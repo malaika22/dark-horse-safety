@@ -4,9 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardToolbarButton, nameCase, personCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { crmApi, downloadPdf, downloadXlsx, type CrmQuoteConvertEligibility, type CrmQuoteConvertResult, type CrmQuoteOverview } from "@/lib/crm-api";
+import { crmApi, downloadPdf, downloadXlsx, type CrmQuoteOverview } from "@/lib/crm-api";
 import { toastApiError, toastInfo, toastSuccess } from "@/lib/toast";
-import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { listBackHref } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
@@ -18,33 +17,21 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { SendQuoteModal, type SendQuotePayload } from "./send-quote-modal";
 import {
-  CannotConvertQuoteModal,
-  ConversionFailedModal,
-  ConvertQuoteToWorkOrderModal,
   MarkAsAcceptedModal,
   QuoteCompareVersionsModal,
   QuotePreviewOverlay,
   QuoteSendFailedModal,
   QuoteSentSuccessModal,
   QuoteVersionHistoryModal,
-  WorkOrderCreatedModal,
   previewOf,
   quoteTaxRate,
   type CompareVersionRow,
-  type ConvertQuotePayload,
   type MarkAcceptedPayload,
   type QuoteVersionListItem,
 } from "./quote-flow-modals";
 import type { EditedLine } from "./quote-line-items";
 import { MUTED, ago, plainSubject, quoteStatus, quoteTotals } from "./quote-parts";
 import { ActivityTab, FormTab, JobsTab, OtherQuotesTab, OverviewTab } from "./quote-tabs";
-
-type Option = { value: string; label: string };
-
-function uniqueOptions(options: Option[]) {
-  const byValue = new Map(options.filter((o) => o.value.trim()).map((o) => [o.value.trim().toLowerCase(), o]));
-  return [...byValue.values()].map((o) => ({ value: o.value, label: o.label || o.value }));
-}
 
 const toBase64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -65,22 +52,17 @@ function QuotePage({ quoteId }: { quoteId: string }) {
   const router = useRouter();
   const canManage = useCanManage();
   const { user } = useSession();
-  const { lookups } = useCrmLookups({ includeLocations: false });
   const [tab, setTab] = useRecordTab();
   const [quote, setQuote] = React.useState<CrmQuoteOverview | null>(null);
   const [error, setError] = React.useState<{ message: string; missing: boolean } | null>(null);
   const [version, setVersion] = React.useState(0);
 
-  const [dialog, setDialog] = React.useState<"send" | "sent" | "sendFailed" | "accept" | "preview" | "history" | "compare" | "convert" | "cannotConvert" | "convertFailed" | "converted" | null>(null);
+  const [dialog, setDialog] = React.useState<"send" | "sent" | "sendFailed" | "accept" | "preview" | "history" | "compare" | null>(null);
   const close = () => setDialog(null);
   const [failReason, setFailReason] = React.useState("");
   const [lastSend, setLastSend] = React.useState<{ recipient: string; versionLabel: string; supersedeWarning: string | null } | null>(null);
   const [versions, setVersions] = React.useState<QuoteVersionListItem[]>([]);
   const [compared, setCompared] = React.useState<{ leftLabel: string; rightLabel: string; rows: CompareVersionRow[] }>({ leftLabel: "V1", rightLabel: "V2", rows: [] });
-  const [created, setCreated] = React.useState<CrmQuoteConvertResult | null>(null);
-  const [eligibility, setEligibility] = React.useState<CrmQuoteConvertEligibility | null>(null);
-  const [overrideReason, setOverrideReason] = React.useState<string | null>(null);
-  const [lastConvert, setLastConvert] = React.useState<ConvertQuotePayload | null>(null);
 
   useSetHeaderBreadcrumb(quote ? `Sales / Quotes / ${quote.quoteNumber}` : "Sales / Quotes / Detail");
   useSetHeaderActions(null, [quoteId]);
@@ -261,36 +243,6 @@ function QuotePage({ quoteId }: { quoteId: string }) {
     }
   };
 
-  const openConvert = async () => {
-    setOverrideReason(null);
-    try {
-      const { data } = await crmApi.quoteConvertEligibility(quoteId);
-      setEligibility(data);
-      if (data.alreadyConverted) toastInfo("This quote already became a work order");
-      else setDialog(data.canConvert ? "convert" : "cannotConvert");
-    } catch (err) {
-      toastApiError(err);
-    }
-  };
-  const convert = async (payload: ConvertQuotePayload) => {
-    setLastConvert(payload);
-    try {
-      const { data } = await crmApi.convertQuoteToWorkOrder(quoteId, { ...payload, ...(overrideReason ? { overrideReason } : {}) });
-      setOverrideReason(null);
-      setCreated(data);
-      setDialog("converted");
-      reload();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "CONVERT_BLOCKED") {
-        await crmApi.quoteConvertEligibility(quoteId).then((res) => setEligibility(res.data), () => undefined);
-        setDialog("cannotConvert");
-        return;
-      }
-      setFailReason(err instanceof Error ? err.message : "The work order was not created");
-      setDialog("convertFailed");
-    }
-  };
-
   const logFollowUp = async () => {
     if (!quote.customer) return router.push("/crm/sales/new");
     const followUpAt = new Date();
@@ -344,7 +296,8 @@ function QuotePage({ quoteId }: { quoteId: string }) {
       ? {
           ...(status === "WON" ? {} : { won: { id: "won", label: "Mark as won", onSelect: () => setDialog("accept") } }),
           ...(status === "LOST" ? {} : { lost: { id: "lost", label: "Mark as lost", onSelect: () => void run(() => crmApi.markQuoteLost(quoteId), "Quote marked as lost") } }),
-          convert: { id: "convert", label: "Turn into a work order", onSelect: () => void openConvert() },
+          // The work order form takes it from here: it is filled in from the quote.
+          ...(firstJob || status === "CONVERTED" ? {} : { convert: { id: "convert", label: "Turn into a work order", onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quoteId)}`) } }),
           // Only drafts can be deleted; the server refuses the rest.
           ...(status === "DRAFT" ? { delete: { id: "delete", label: "Delete draft", destructive: true, onSelect: () => void deleteDraft() } } : {}),
         }
@@ -490,56 +443,6 @@ function QuotePage({ quoteId }: { quoteId: string }) {
         rows={compared.rows}
         onKeepLeft={close}
         onSendRight={() => setDialog("send")}
-      />
-      <ConvertQuoteToWorkOrderModal
-        open={dialog === "convert"}
-        onClose={() => {
-          setDialog((d) => (d === "convert" ? null : d));
-          setOverrideReason(null);
-        }}
-        onConvert={convert}
-        quoteNumber={quote.quoteNumber}
-        customerName={quote.customer?.name ?? ""}
-        amount={Number(quote.amount) || 0}
-        jobTypeOptions={uniqueOptions([...(eligibility?.jobTypeOptions ?? []), ...lookupOptions(lookups, "jobTypes")])}
-        siteOptions={(eligibility?.siteOptions ?? []).map(({ value, label }) => ({ value, label }))}
-        sitesLoading={false}
-        defaultJobType=""
-        defaultSiteId=""
-        defaultServiceDate={eligibility?.defaultServiceDate ?? ""}
-      />
-      <CannotConvertQuoteModal
-        open={dialog === "cannotConvert"}
-        onClose={() => setDialog((d) => (d === "cannotConvert" ? null : d))}
-        eligibility={eligibility}
-        onViewCustomer={() => {
-          const customerId = quote.customer?.id ?? eligibility?.customer?.id;
-          if (customerId) router.push(`/crm/accounts/${customerId}`);
-        }}
-        onOverride={(reason) => {
-          setOverrideReason(reason);
-          setDialog("convert");
-        }}
-      />
-      <ConversionFailedModal
-        open={dialog === "convertFailed"}
-        onClose={close}
-        quoteNumber={quote.quoteNumber}
-        customerName={quote.customer?.name ?? ""}
-        reason={failReason}
-        onRetry={() => {
-          close();
-          void (lastConvert ? convert(lastConvert) : openConvert());
-        }}
-      />
-      <WorkOrderCreatedModal
-        open={dialog === "converted" && Boolean(created)}
-        onClose={() => {
-          close();
-          setCreated(null);
-        }}
-        result={created}
-        quoteId={quote.id}
       />
     </OpsDetailStateGate>
   );

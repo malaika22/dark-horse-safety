@@ -246,12 +246,18 @@ export function WorkOrderFormPage() {
     void (async () => {
       try {
         const [loc, q] = await Promise.all([one("location", locationIdParam), one("quote", quoteIdParam)]);
-        const cust = await one("customer", customerIdParam || loc?.customerId || q?.customerId || "");
+        const [cust, person] = await Promise.all([one("customer", customerIdParam || loc?.customerId || q?.customerId || ""), one("contact", q?.contactId ?? "")]);
         if (cancelled) return;
         if (cust) setCustomer(cust);
         if (loc && (!cust || loc.customerId === cust.value)) setLocation(loc);
         else if (cust) void fillOnlySite(cust.value);
-        if (q) setQuote(q);
+        if (quoteIdParam && (!q || q.status === "CONVERTED")) {
+          toastApiError(new Error(q ? `Quote ${q.label} already became a work order. This job will be made without a quote.` : "That quote is no longer on file. This job will be made without a quote."));
+        } else if (q && q.customerId === cust?.value) {
+          setQuote(q);
+          setContact(person);
+          setPoAfe(q.poNumber ?? "");
+        }
       } catch (err) {
         toastApiError(err);
       }
@@ -401,6 +407,11 @@ export function WorkOrderFormPage() {
                 {fromParam ? (
                   <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] text-[#A1A1AA]">
                     {copiedFrom ? `Filled in from ${copiedFrom}. Check the dates, change what is different, then create. Its quote and PO number are not copied.` : "Filling in from the other work order…"}
+                  </p>
+                ) : null}
+                {quote && quote.value === quoteIdParam ? (
+                  <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] text-[#A1A1AA]">
+                    {`Filled in from quote ${quote.label}. Say when the job starts, change what is different, then create. The quote's items and prices go with it.`}
                   </p>
                 ) : null}
                 <DashboardFormGrid className="gap-x-4 gap-y-5">
