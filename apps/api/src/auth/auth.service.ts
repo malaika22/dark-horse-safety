@@ -19,6 +19,7 @@ import { isActiveAdmin } from './guards/admin.guard';
 import { TokenService } from './token.service';
 import {
   AcceptInviteDto,
+  FirstPasswordDto,
   ForgotPasswordDto,
   GoogleTokenDto,
   LoginDto,
@@ -31,8 +32,15 @@ import {
   canResetPassword,
   findUserByLoginIdentifier,
   liftExpiredLock,
+  updateIfUnchanged,
 } from '../common/utils/user-lookup.util';
 import { normalizePhone } from '../common/utils/phone.util';
+import {
+  FIRST_PASSWORD_TICKET,
+  setPasswordFirstMessage,
+  TEMPORARY_PASSWORD,
+  TICKET_MINUTES,
+} from './temporary-password';
 
 const MAX_ATTEMPTS_DEFAULT = 5;
 const LOCK_MINUTES_DEFAULT = 15;
@@ -93,6 +101,12 @@ export class AuthService {
     const until =
       lockedUntil instanceof Date ? lockedUntil.getTime() : lockedUntil;
     return Math.max(1, Math.ceil((until - Date.now()) / 60_000));
+  }
+
+  /** After the office gives a new temporary password or turns the login on: earlier wrong passwords no longer count. */
+  forgetFailures(user: Pick<User, 'email' | 'phone'>) {
+    if (user.email) this.clearIdentifierFailures(user.email);
+    if (user.phone) this.clearIdentifierFailures(user.phone);
   }
 
   private clearIdentifierFailures(identifier: string) {
@@ -192,10 +206,12 @@ export class AuthService {
       return this.handleFailedLogin(user, identifier);
     }
 
+    if (user.status === AccountStatus.PENDING_PASSWORD)
+      return this.askForFirstPassword(user);
+
     if (
       user.status === AccountStatus.DISABLED ||
-      user.status === AccountStatus.INVITED ||
-      user.status === AccountStatus.PENDING_PASSWORD
+      user.status === AccountStatus.INVITED
     ) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
@@ -208,19 +224,126 @@ export class AuthService {
 
     this.clearIdentifierFailures(identifier);
 
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        status:
-          user.status === AccountStatus.LOCKED
-            ? AccountStatus.ACTIVE
-            : user.status,
-      },
+    const updated = await updateIfUnchanged(this.prisma, user, {
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastSignInAt: new Date(),
+      status:
+        user.status === AccountStatus.LOCKED
+          ? AccountStatus.ACTIVE
+          : user.status,
     });
 
     return this.authResponse(updated);
+  }
+
+  /**
+   * The right temporary password gives no session, only a ticket for POST /auth/first-password. It goes out as a 403,
+   * so the phone app, which has no such screen, shows the message; the web page reads the ticket from `details`.
+   */
+  private async askForFirstPassword(user: User): Promise<never> {
+    const valid = await this.prisma.mobileOtpCode.findFirst({
+      where: {
+        identifier: user.id,
+        purpose: TEMPORARY_PASSWORD,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (!valid) {
+      throw new ForbiddenException({
+        code: 'TEMPORARY_PASSWORD_EXPIRED',
+        message:
+          'This temporary password has expired. Ask the office for a new one.',
+      });
+    }
+    const ticket = generateToken();
+    await this.prisma.mobileOtpCode.create({
+      data: {
+        identifier: user.id,
+        purpose: FIRST_PASSWORD_TICKET,
+        codeHash: hashToken(ticket),
+        expiresAt: new Date(Date.now() + TICKET_MINUTES * 60_000),
+      },
+    });
+    throw new ForbiddenException({
+      code: 'PASSWORD_CHANGE_REQUIRED',
+      message: setPasswordFirstMessage(this.config.get<string>('FRONTEND_URL')),
+      details: { ticket: [ticket] },
+    });
+  }
+
+  /** Swaps the temporary password for the person's own. The ticket works once, and only here. */
+  async firstPassword(dto: FirstPasswordDto) {
+    const expired = () =>
+      new BadRequestException({
+        code: 'TICKET_EXPIRED',
+        message:
+          'This page has expired. Sign in again with your temporary password.',
+      });
+    const row = await this.prisma.mobileOtpCode.findFirst({
+      where: {
+        purpose: FIRST_PASSWORD_TICKET,
+        codeHash: hashToken(dto.ticket),
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    const user =
+      row &&
+      (await this.prisma.user.findUnique({ where: { id: row.identifier } }));
+    if (
+      !row ||
+      !user?.passwordHash ||
+      user.status !== AccountStatus.PENDING_PASSWORD
+    )
+      throw expired();
+    if (await bcrypt.compare(dto.password, user.passwordHash)) {
+      const message =
+        'Choose a password that is different from the temporary one.';
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message,
+        details: { password: [message] },
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const used = await tx.mobileOtpCode.updateMany({
+        where: { id: row.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      // Not when the office disabled the login or reset it again in the meantime.
+      const saved = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          status: AccountStatus.PENDING_PASSWORD,
+          passwordHash: user.passwordHash,
+        },
+        data: {
+          passwordHash,
+          status: AccountStatus.ACTIVE,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      });
+      if (used.count !== 1 || saved.count !== 1) throw expired();
+      await tx.mobileOtpCode.updateMany({
+        where: {
+          identifier: user.id,
+          purpose: { in: [TEMPORARY_PASSWORD, FIRST_PASSWORD_TICKET] },
+          consumedAt: null,
+        },
+        data: { consumedAt: now },
+      });
+    });
+    forgetUser(this.prisma, user.id);
+    this.forgetFailures(user);
+    return {
+      data: { message: 'Password saved. You can sign in with it now.' },
+    };
   }
 
   /** `actorId`: the signed-in user, if any. Only an admin can create another admin. */
@@ -343,16 +466,13 @@ export class AuthService {
 
     if (attempts >= max) {
       const lockedUntil = new Date(Date.now() + this.lockMinutes() * 60 * 1000);
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: attempts,
-          lockedUntil,
-          status:
-            user.status === AccountStatus.ACTIVE
-              ? AccountStatus.LOCKED
-              : user.status,
-        },
+      await updateIfUnchanged(this.prisma, user, {
+        failedLoginAttempts: attempts,
+        lockedUntil,
+        status:
+          user.status === AccountStatus.ACTIVE
+            ? AccountStatus.LOCKED
+            : user.status,
       });
       forgetUser(this.prisma, user.id);
       this.identifierFailures.set(this.normalizeIdentifier(identifier), {
@@ -475,19 +595,19 @@ export class AuthService {
             ? 'This account is locked. Sign in with your password when the lock ends, or reset your password.'
             : user.status === AccountStatus.INVITED
               ? 'Your account is waiting for the office to approve it. If you were sent an invite, open the link in it.'
-              : 'This account is not active. Ask the office.',
+              : user.status === AccountStatus.PENDING_PASSWORD
+                ? 'Sign in with your temporary password first, and choose your own.'
+                : 'This account is not active. Ask the office.',
       });
     }
 
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        googleId: user.googleId ?? profile.googleId,
-        firstName: user.firstName ?? profile.firstName,
-        lastName: user.lastName ?? profile.lastName,
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-      },
+    const updated = await updateIfUnchanged(this.prisma, user, {
+      googleId: user.googleId ?? profile.googleId,
+      firstName: user.firstName ?? profile.firstName,
+      lastName: user.lastName ?? profile.lastName,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastSignInAt: new Date(),
     });
 
     return this.authResponse(updated);
@@ -619,8 +739,7 @@ export class AuthService {
 
     forgetUser(this.prisma, record.userId);
     // Clear in-memory lock tracking so login works immediately after reset
-    if (user.email) this.clearIdentifierFailures(user.email);
-    if (user.phone) this.clearIdentifierFailures(user.phone);
+    this.forgetFailures(user);
 
     return {
       data: { message: 'Password updated successfully' },
@@ -720,6 +839,7 @@ export class AuthService {
               status: AccountStatus.ACTIVE,
               failedLoginAttempts: 0,
               lockedUntil: null,
+              lastSignInAt: new Date(),
             },
           })
         : await tx.user.create({
@@ -728,6 +848,7 @@ export class AuthService {
               passwordHash,
               role: invite.role,
               status: AccountStatus.ACTIVE,
+              lastSignInAt: new Date(),
             },
           });
 

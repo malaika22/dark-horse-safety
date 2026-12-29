@@ -18,6 +18,7 @@ import { csvCell } from '../payroll-review/payroll-review.service';
 import { currentCycle } from '../pay-cycle/cycle-calendar';
 import { loadSseForms } from '../training/sse-forms';
 import { addDays, today as yardToday, weekStart } from '../../safety/records/safety-input';
+import { canResetPassword } from '../../common/utils/user-lookup.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RestrictedService, cleanEdits, profileEdits } from './restricted.service';
@@ -1586,18 +1587,18 @@ export class EmployeesService {
   async resetPassword(id: string) {
     const row = await this.prisma.employee.findFirst({
       where: { id, archivedAt: null },
-      include: { user: { select: { id: true, email: true, passwordHash: true } } },
+      include: { user: { select: { email: true, passwordHash: true, status: true } } },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    const email = (row.user?.email || row.email || '').trim().toLowerCase();
-    if (!email) {
+    if (!row.user?.passwordHash || !canResetPassword(row.user.status)) {
       throw new BadRequestException(
-        'No email on file for this employee. Link a user account first.',
+        'Employee has no working login that can reset a password. An admin can give one under Access.',
       );
     }
-    if (!row.user?.id || !row.user.passwordHash) {
+    const email = row.user.email;
+    if (!email) {
       throw new BadRequestException(
-        'Employee has no linked login account that can reset a password.',
+        'This login has no email to send a link to. An admin can give a new temporary password under Access.',
       );
     }
     await this.auth.forgotPassword({ email });

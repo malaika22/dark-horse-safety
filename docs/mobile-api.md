@@ -157,6 +157,10 @@ Same body and response as request. Same 90-second cooldown.
 
 `role` is lowercase: `admin` | `supervisor` | `technician` | `operator`. `status` is lowercase: `active` | `invited` | `locked` | `disabled` | `pending_password`. Login is rejected unless the account can sign in (`401 FORBIDDEN` for invited, disabled, or pending password).
 
+**Temporary password.** A login made by the office starts as `pending_password`. Until the person has signed in once on the web page and chosen their own password, no sign-in gives a session: a code answers `401 FORBIDDEN`, and `POST /auth/login` with the temporary password answers `403 PASSWORD_CHANGE_REQUIRED` (`403 TEMPORARY_PASSWORD_EXPIRED` after 7 days). Show `error.message`: it tells the person what to do. `error.details.ticket` is for the web page only.
+
+When the office turns a login off or resets it, every token from before is refused with `401`, also after the login works again: sign in anew.
+
 **`purpose: "RESET_PASSWORD"`** does not return a session:
 
 ```json

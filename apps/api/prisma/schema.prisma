@@ -44,6 +44,7 @@ model User {
   status              AccountStatus @default(INVITED)
   failedLoginAttempts Int           @default(0)
   lockedUntil         DateTime?
+  lastSignInAt        DateTime?
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 

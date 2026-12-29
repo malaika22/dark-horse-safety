@@ -309,10 +309,7 @@ type FormState = {
   companyCreditCard: boolean;
   cardLast4: string;
   ppeIssued: string[];
-  roleTemplate: string;
-  moduleOverrides: string;
   mobileAppAccess: boolean;
-  sendInvite: boolean;
   sseEnabled: boolean;
   sseMentorId: string;
   ssePeriodDays: string;
@@ -361,10 +358,7 @@ function fromDetail(d: HrEmployeeDetail): FormState {
     companyCreditCard: d.companyCreditCard ?? false,
     cardLast4: "",
     ppeIssued: d.ppeIssued ?? [],
-    roleTemplate: d.roleTemplate ?? "",
-    moduleOverrides: d.moduleOverrides ?? "",
     mobileAppAccess: d.mobileAppAccess ?? true,
-    sendInvite: d.sendInvite ?? true,
     sseEnabled: d.sseEnabled ?? false,
     sseMentorId: d.sseMentorId ?? "",
     ssePeriodDays: String(d.ssePeriodDays ?? 90),
@@ -412,10 +406,7 @@ export function toPayload(form: FormState) {
     ppeIssued: form.ppeIssued,
     companyCreditCard: form.companyCreditCard,
     cardLast4: form.cardLast4.trim() || undefined,
-    roleTemplate: form.roleTemplate || null,
-    moduleOverrides: form.moduleOverrides.trim() || null,
     mobileAppAccess: form.mobileAppAccess,
-    sendInvite: form.sendInvite,
     sseEnabled: form.sseEnabled,
     sseMentorId: form.sseMentorId || null,
     ssePeriodDays: Number(form.ssePeriodDays) || 90,
@@ -947,36 +938,19 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
               </div>
             </Section>
 
-            <Section title="System Access">
+            <Section title="Phone App">
               <div className="space-y-4">
-                <SelectInput
-                  label="Role Template"
-                  value={form.roleTemplate}
-                  onChange={(v) => set("roleTemplate", v)}
-                  placeholder="Not set"
-                  options={(wizard?.roleTemplates ?? []).map((t) => ({
-                    value: t,
-                    label: t,
-                  }))}
-                />
-                <TextInput
-                  label="Per-Module Overrides"
-                  value={form.moduleOverrides}
-                  onChange={(v) => set("moduleOverrides", v)}
-                  placeholder="None configured"
-                />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <ToggleRow
-                    label="Mobile App Access"
+                    label="Phone App Allowed"
                     checked={form.mobileAppAccess}
                     onChange={(v) => set("mobileAppAccess", v)}
                   />
-                  <ToggleRow
-                    label="Send Invite"
-                    checked={form.sendInvite}
-                    onChange={(v) => set("sendInvite", v)}
-                  />
                 </div>
+                <p className="font-sans text-[12px] text-[#71717B]">
+                  Only for a person who has a login. An admin gives logins under
+                  Access on the employee page.
+                </p>
               </div>
             </Section>
 

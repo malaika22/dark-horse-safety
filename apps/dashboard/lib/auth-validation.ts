@@ -16,7 +16,21 @@ export {
 } from "@dark-horse-safety/types/validation";
 
 import { ApiError } from "@dark-horse-safety/api-client";
-import { firstApiValidationError } from "@dark-horse-safety/types/validation";
+import {
+  VALIDATION_MESSAGES,
+  firstApiValidationError,
+  validateEmail,
+} from "@dark-horse-safety/types/validation";
+
+/** An email or a mobile number, as the API accepts for signing in. */
+export function validateSignInName(value: string): string | null {
+  if (!value.trim()) return VALIDATION_MESSAGES.required;
+  const digits = value.replace(/\D/g, "");
+  const isPhone = !value.includes("@") && digits.length >= 10 && digits.length <= 15;
+  return isPhone || !validateEmail(value)
+    ? null
+    : "Enter a valid email address or mobile number.";
+}
 
 export function mapApiValidationError(err: unknown): {
   message: string;
