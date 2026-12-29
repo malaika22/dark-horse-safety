@@ -227,7 +227,17 @@ export class DeclineDto extends Idem {
   @ApiPropertyOptional({ example: 'Already on another pad', description: 'Required when reason is OTHER.' })
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
+export class ExtraCostDto {
+  @ApiProperty({ example: 'Hotel' })
+  @IsString() @Matches(/\S/, { message: 'label should not be empty' }) @MaxLength(120) label!: string;
+  @ApiProperty({ example: 129.5, minimum: 0 })
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) amount!: number;
+}
 export class CloseoutDto extends Idem {
+  @ApiPropertyOptional({ example: 84.5, minimum: 0, description: 'Miles driven for the job. Left out keeps the earlier value; null clears it.' })
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 1 }) @Min(0) @Max(10_000) mileage?: number | null;
+  @ApiPropertyOptional({ type: [ExtraCostDto], description: 'Send [] when there were none. Left out keeps the earlier list; null clears it.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExtraCostDto) extraCosts?: ExtraCostDto[] | null;
   @ApiPropertyOptional({ example: 'Job complete, customer signed.' })
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
   @ApiPropertyOptional({ type: () => FileInput, description: 'Send the signature inline.' })

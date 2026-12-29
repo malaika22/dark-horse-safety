@@ -2188,6 +2188,10 @@ model CloseoutReview {
   salesTicketId  String?
   /// The technician's notes from mobile; decisionNote is the reviewer's.
   submissionNote String?
+  /// Miles driven, entered by the technician at closeout; null when not entered.
+  mileage        Decimal?       @db.Decimal(8, 1)
+  /// [{ label, amount }], entered by the technician at closeout; null when not entered, [] when there were none.
+  extraCosts     Json?
   decisionNote   String?
   decidedAt      DateTime?
   decidedByName  String?

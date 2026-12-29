@@ -1003,9 +1003,9 @@ Only `photo` is required. Send `lat` and `lng` together. The answer is the photo
     "billableMinutes": 435,
     "nonBillableMinutes": 77,
     "truck": "TRK-42",
-    "mileage": null,
+    "mileage": 84.5,
     "mileageUnit": "MI",
-    "extraCosts": null,
+    "extraCosts": [{ "label": "Hotel", "amount": 129.5 }],
     "purchaseOrder": { "code": "PO-2026-0847", "amount": 1240 },
     "purchaseOrders": [{ "code": "PO-2026-0847", "amount": 1240 }],
     "salesTicket": { "id": "uuid", "code": "ST-100", "status": "SUBMITTED", "amount": 850, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" },
@@ -1031,7 +1031,7 @@ Only `photo` is required. Send `lat` and `lng` together. The answer is the photo
 }
 ```
 
-`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are always `null` today: no screen or import records them for a job yet. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck. `signatureCount` counts the signatures on submitted forms and imported signature files.
+`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are what the technician sent with the closeout, and `null` until then. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck. `signatureCount` counts the signatures on submitted forms and imported signature files.
 
 `salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
 
@@ -1042,10 +1042,14 @@ Idempotent. `422 CLOSEOUT_INCOMPLETE` with `details.items` equal to `flaggedItem
 ```json
 {
   "notes": "optional, max 1000",
+  "mileage": 84.5,
+  "extraCosts": [{ "label": "Hotel", "amount": 129.5 }],
   "signature": { "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<base64>" },
   "clientRequestId": "uuid"
 }
 ```
+
+`mileage` (miles, one decimal) and `extraCosts` (at most 50, dollars) are optional. Send `[]` when there were no extra costs. When the closeout is sent again, a field left out keeps its earlier value and `null` clears it. The office sees both on the closeout review; they do not change the sales ticket or invoice.
 
 `signature` is optional. See Files in section 1.
 

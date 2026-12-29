@@ -289,10 +289,10 @@ export class MobileJobsService {
         assignedTech: employeeName(employee),
         ...labor,
         truck: employee.assignedTruck,
-        // Nothing records the miles driven or extra charges for a job yet, so these stay null rather than guessed.
-        mileage: null,
+        // Entered by the technician with the closeout; null until then.
+        mileage: review?.mileage != null ? num(review.mileage) : null,
         mileageUnit: 'MI',
-        extraCosts: null,
+        extraCosts: (review?.extraCosts ?? null) as { label: string; amount: number }[] | null,
         purchaseOrder: purchaseOrders[0] ?? null,
         purchaseOrders,
         salesTicket,
@@ -329,6 +329,8 @@ export class MobileJobsService {
         status: 'PENDING' as const,
         // The technician's notes; a resubmission clears the reviewer's earlier decision note.
         submissionNote: dto.notes ?? null,
+        mileage: dto.mileage,
+        extraCosts: dto.extraCosts === null ? Prisma.DbNull : dto.extraCosts?.map((c) => ({ label: c.label.trim(), amount: c.amount })),
         decisionNote: null,
         salesTicketId: ticket?.id,
         salesTotal: ticket ? ticket.submittedValue : undefined,

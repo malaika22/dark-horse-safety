@@ -153,6 +153,23 @@ describeWithDatabase('mobile day', () => {
       salesTicket: { verifiedBy: 'QA-Tech-One', verifiedAt: ticket.data.verifiedAt },
     });
     await prisma.purchaseOrder.deleteMany({ where: { workOrderId: job.workOrderId } });
+
+    const path = `/jobs/${job.id}/closeout`;
+    const entered = async () => {
+      const { mileage, extraCosts } = (await mobile('get', path)).data;
+      return { mileage, extraCosts };
+    };
+    for (const bad of [{ mileage: -1 }, { extraCosts: [{ label: ' ', amount: 1 }] }, { extraCosts: [{ label: 'Hotel', amount: -1 }] }])
+      expect((await mobile('post', path, bad)).status).toBe(400);
+    const costs = { mileage: 84.5, extraCosts: [{ label: 'Hotel', amount: 129.5 }] };
+    const sent = await mobile('post', path, costs);
+    expect(sent.data.status).toBe('SUBMITTED');
+    expect(await entered()).toEqual(costs);
+    expect((await call('get', `/hr/closeouts/${sent.data.id}`, undefined, office)).data).toMatchObject(costs);
+    await mobile('post', path, { notes: 'again' });
+    expect(await entered()).toEqual(costs);
+    await mobile('post', path, { mileage: null, extraCosts: [] });
+    expect(await entered()).toEqual({ mileage: null, extraCosts: [] });
   });
 
   it('lists forms with the active job, and takes a form code for an extra form', async () => {

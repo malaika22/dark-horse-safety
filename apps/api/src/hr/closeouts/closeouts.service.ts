@@ -182,6 +182,8 @@ export class CloseoutsService {
       purchaseOrders: unknown;
       salesTicketId: string | null;
       submissionNote: string | null;
+      mileage: Prisma.Decimal | null;
+      extraCosts: unknown;
       decisionNote: string | null;
       decidedAt: Date | null;
       decidedByName: string | null;
@@ -243,6 +245,8 @@ export class CloseoutsService {
       })),
       salesTicketId: row.salesTicketId,
       submissionNote: row.submissionNote,
+      mileage: row.mileage == null ? null : Number(row.mileage),
+      extraCosts: row.extraCosts == null ? null : asArray<{ label: string; amount: number }>(row.extraCosts),
       decisionNote: row.decisionNote,
       decidedAt: row.decidedAt?.toISOString() ?? null,
       decidedByName: row.decidedByName,

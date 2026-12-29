@@ -559,6 +559,36 @@ function CloseoutDetailPanel({
           )}
         </div>
 
+        <div>
+          <SectionLabel>Mileage</SectionLabel>
+          {detail.mileage == null ? (
+            <Empty>Not entered</Empty>
+          ) : (
+            <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">{detail.mileage.toLocaleString("en-US")} mi</p>
+          )}
+        </div>
+
+        <div>
+          <SectionLabel>Extra Costs</SectionLabel>
+          {detail.extraCosts?.length ? (
+            <ul className="space-y-2">
+              {detail.extraCosts.map((cost, i) => (
+                <li
+                  key={i}
+                  className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] px-3 py-2.5 font-sans text-[12px] uppercase"
+                >
+                  <span className="min-w-0 break-words text-[#E4E4E7]">{cost.label}</span>
+                  <span className="shrink-0 text-[#C8C8C8]">
+                    {cost.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>{detail.extraCosts ? "None" : "Not entered"}</Empty>
+          )}
+        </div>
+
         {detail.decisionNote ? (
           <div>
             <SectionLabel>

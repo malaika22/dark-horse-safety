@@ -1746,6 +1746,9 @@ export type HrCloseoutDetail = {
   salesTicketId?: string | null;
   /** The technician's notes from the mobile app. */
   submissionNote?: string | null;
+  /** Entered by the technician at closeout; null when not entered. */
+  mileage?: number | null;
+  extraCosts?: Array<{ label: string; amount: number }> | null;
   decisionNote?: string | null;
   decidedAt?: string | null;
   decidedByName?: string | null;
