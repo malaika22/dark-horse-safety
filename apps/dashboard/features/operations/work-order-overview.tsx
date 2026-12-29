@@ -98,7 +98,7 @@ export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo }: Pr
           more && !more.work.length && { text: "No description of the work" },
           !packet.location && !packet.siteText && { text: "No site recorded" },
           !crewRows(packet) && { text: "No crew or equipment recorded", tab: "crew" },
-          !packet.forms.length && { text: "No forms filed", tab: "forms" },
+          !packet.forms.length && { text: "No safety forms filed", tab: "forms" },
           !packet.charges.documents.length && !billed && { text: isFinished(packet) ? "Not billed" : "Nothing billed yet", tab: "billing" },
           !packet.quote && { text: "No quote attached" },
           !packet.photos.count && { text: "No photos", tab: "photos" },

@@ -341,7 +341,7 @@ export function FormsTab({ customer }: { customer: Customer }) {
           }
         />
       )}
-      empty="No forms filed"
+      empty="No safety forms filed"
       filtered={Boolean(url.formSearch)}
       onClear={() => setUrl(FORM_URL)}
     >
