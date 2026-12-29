@@ -27,7 +27,7 @@ import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
-import { EmptyLine, Facts, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { CrmHistoryModal } from "./crm-action-modals";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -155,13 +155,13 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
   const billedJobs = billed.reduce((sum, year) => sum + year.jobs, 0);
   const figures = receivable?.figures;
   const missing = [
-    counts.contacts ? null : "No contacts",
-    counts.locations ? null : "No sites",
-    counts.jobs ? null : "No jobs",
-    counts.quotes ? null : "No quotes",
-    billedJobs ? null : "Nothing billed",
-    receivable ? null : "No balance on file",
-  ].filter(Boolean);
+    !counts.contacts && { text: "No contacts", tab: "people" },
+    !counts.locations && { text: "No sites", tab: "people" },
+    !counts.jobs && { text: "No jobs", tab: "jobs" },
+    !counts.quotes && { text: "No quotes", tab: "quotes" },
+    !billedJobs && { text: "Nothing billed", tab: "billing" },
+    !receivable && { text: "No balance on file" },
+  ];
   const address = formatAddress(customer.billingAddress);
   const mailing = formatAddress(customer.mailingAddress);
   const details = [
@@ -268,7 +268,7 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
           ) : null}
         </div>
       </div>
-      {missing.length ? <EmptyLine>{missing.join(" · ")}</EmptyLine> : null}
+      <RecordMissing items={missing} openTab={openTab} />
     </>
   );
 }
@@ -493,7 +493,12 @@ export function BillingTab({ customer }: { customer: Customer }) {
           {hasUnits ? <p className="font-sans text-[12px] text-[#71717B]">Hours, days and miles are read from the item&apos;s name.</p> : null}
         </>
       ) : (
-        <EmptyLine>Nothing billed</EmptyLine>
+        <RecordEmpty
+          icon="chart"
+          title="Nothing billed to this customer"
+          why={customer.imported ? "The client's files have no sales ticket for it." : null}
+          later="What was billed by year and each sales ticket show here."
+        />
       )}
     </>
   );

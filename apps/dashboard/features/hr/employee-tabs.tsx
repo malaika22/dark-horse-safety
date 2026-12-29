@@ -4,14 +4,14 @@ import * as React from "react";
 import { DashboardPagination, DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { hrApi, type HrEmployeeDetail, type HrEmployeeJob, type HrEmployeeTicket } from "@/lib/hr-api";
 import { HistoryTimeline } from "@/features/records/history-timeline";
-import { EmptyLine, Facts, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 
 const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
 const hours = (n: number) => `${Math.round(n * 100) / 100} h`;
-const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 /** Values typed on the client's forms: a date when it is one, else the text itself. */
 const dateOr = (value: string | null, none: string) => (value ? (Number.isNaN(Date.parse(value)) ? value : formatYardDate(value)) : none);
 const dayRange = (start: string, end: string | null) => (end && end !== start ? `${formatYardDate(start)} – ${formatYardDate(end)}` : formatYardDate(start));
@@ -31,14 +31,7 @@ export function Loaded<T>({ load, what, children }: { /** Memoised: a new functi
   }, [load, version]);
   if (state.error !== undefined) {
     return (
-      <DashboardPanel className="p-4" role="alert">
-        <EmptyLine>
-          {what} could not be loaded. {state.error}
-        </EmptyLine>
-        <DashboardToolbarButton className="mt-3" onClick={() => setVersion((v) => v + 1)}>
-          Try again
-        </DashboardToolbarButton>
-      </DashboardPanel>
+      <RecordEmpty kind="failed" title={`${what} could not be loaded`} why={state.error} action={{ label: "Try again", onClick: () => setVersion((v) => v + 1) }} />
     );
   }
   if (state.data === undefined) {
@@ -103,10 +96,12 @@ export function OverviewTab({ person, openTab }: { person: HrEmployeeDetail; ope
   const loadExpenses = React.useCallback(async () => ({ data: await hrApi.employeeExpenses(person.id) }), [person.id]);
   const outside = person.code.startsWith("EXT-");
   const missing = [
-    outside || counts.jobs ? null : "No jobs on file",
-    outside || counts.tickets ? null : "No tickets on file",
-    counts.training ? null : "No training on file",
-  ].filter(Boolean);
+    !outside && !counts.jobs && { text: "No jobs", tab: "work" },
+    !outside && !counts.tickets && { text: "No tickets", tab: "tickets" },
+    !counts.training && { text: "No training on file", tab: "training" },
+    !counts.forms && { text: "No forms", tab: "forms" },
+    !outside && !counts.equipment && { text: "No truck or equipment", tab: "equipment" },
+  ];
   const about = [
     { label: "Email", value: person.email ? <span className="normal-case">{person.email}</span> : null },
     { label: "Job title", value: person.jobTitle && person.jobTitle.toUpperCase() !== person.roleTitle ? person.jobTitle : null },
@@ -119,14 +114,12 @@ export function OverviewTab({ person, openTab }: { person: HrEmployeeDetail; ope
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div className="min-w-0 space-y-4">
-        <RecordPanel title="About" icon="lightning">
-          {about.some(({ value }) => value) ? <Facts items={about} /> : <EmptyLine>No contact or payroll details on file</EmptyLine>}
-          {missing.length ? (
-            <div className="mt-4">
-              <EmptyLine>{missing.join(" · ")}</EmptyLine>
-            </div>
-          ) : null}
-        </RecordPanel>
+        {about.some(({ value }) => value) ? (
+          <RecordPanel title="About" icon="lightning">
+            <Facts items={about} />
+          </RecordPanel>
+        ) : null}
+        <RecordMissing items={missing} openTab={openTab} />
         <RelatedList
           title="Direct reports"
           icon="clipboard"
@@ -251,7 +244,7 @@ export function TicketsTab({ employeeId }: { employeeId: string }) {
   );
 }
 
-export function TimeTab({ employeeId }: { employeeId: string }) {
+export function TimeTab({ employeeId, entries }: { employeeId: string; entries: number }) {
   const [page, setPage] = usePage("cycles");
   const load = React.useCallback(() => hrApi.employeeTime(employeeId, page), [employeeId, page]);
   return (
@@ -259,7 +252,7 @@ export function TimeTab({ employeeId }: { employeeId: string }) {
       {({ items, total, pageSize }) => (
         <>
           <p className="font-sans text-[12px] uppercase leading-5 text-[#71717B]">
-            {count(total, "pay cycle")} with time, newest first · <RecordLink href={`/hr/time-entries?tech=${employeeId}`}>Open in Time Entries</RecordLink>
+            {count(entries, "time entry", "time entries")} in {count(total, "pay cycle")}, newest first · <RecordLink href={`/hr/time-entries?tech=${employeeId}`}>Open in Time Entries</RecordLink>
           </p>
           {items.map((cycle, index) => (
             <DashboardPanel key={cycle.label} className="min-w-0 overflow-hidden">
@@ -473,6 +466,16 @@ export function TimeOffTab({ person }: { person: HrEmployeeDetail }) {
   return (
     <Loaded load={load} what="Time off">
       {({ items, paid }) => {
+        if (!items.length && !paid) {
+          return (
+            <RecordEmpty
+              icon="clipboard"
+              title="No time off on file"
+              later="Requests, approved days and paid leave show here."
+              link={{ label: "Request time off", href: "/hr/time-off/request" }}
+            />
+          );
+        }
         const byYear = new Map<string, number>();
         for (const item of items) if (item.status === "APPROVED") byYear.set(item.start.slice(0, 4), (byYear.get(item.start.slice(0, 4)) ?? 0) + item.days);
         return (

@@ -4,7 +4,7 @@ import * as React from "react";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import type { CrmRecordEvent } from "@/lib/crm-api";
 import { formatYardDateTime } from "@/lib/yard-time";
-import { EmptyLine, RecordPanel } from "./record-parts";
+import { EmptyLine, RecordEmpty, RecordPanel } from "./record-parts";
 
 /** "Sep 25, 2026, 1:57 PM CT · 95d ago": the date, then how long ago. */
 function relative(iso: string) {
@@ -52,6 +52,9 @@ export function HistoryTimeline({
     ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${e.userName} · ${relative(e.createdAt)}`, reason: e.reason })),
     ...recorded.map((r) => ({ id: r.id, label: r.label, meta: [recordedBy, relative(r.at)].filter(Boolean).join(" · "), reason: null })),
   ];
+  if (history && !entries.length) {
+    return <RecordEmpty icon="activity" title="No changes recorded yet" later="Who changed what, and when, shows here from the first change on." />;
+  }
   return (
     <RecordPanel title="History" icon="activity">
       {!history ? (

@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { containsCi, paginate, parsePage } from '../../common/utils/pagination.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
-import { linkedRecordPhotos, notSignature } from '../../common/r2-media';
+import { linkedRecordPhotos, notSignature, type LinkedPhoto } from '../../common/r2-media';
 import { NOT_STAFF } from '../../hr/employees/staff';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calStatusOf } from '../calibration/calibration-status';
@@ -11,6 +11,8 @@ import { asciiSafe, shortName } from '../common/fleet.util';
 import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
 import { answersForAsset, flagsOf } from '../inspections/inspections.service';
 import { slug } from '../trucks/trucks.snapshot';
+import { isUnconfirmed } from '../unaccounted/unaccounted.service';
+import { truckPhoto } from '../trucks/trucks.service';
 import {
   appMoves,
   assetChecks,
@@ -20,12 +22,15 @@ import {
   checkoutOff,
   dueBasis,
   inspectionAnswer,
+  inspectionHistory,
   latestEvents,
   mergeCalibrations,
   notRecorded,
   resultState,
   rows,
+  sightings,
   str,
+  whereabouts,
   type AppMove,
   type AssetEvent,
   type AssetFacts,
@@ -55,6 +60,11 @@ const rentalLine = (line: Record<string, unknown>) => ({
   number: str(line.submission_number),
 });
 type RentalLine = ReturnType<typeof rentalLine>;
+
+/** The number both the form's link and the stored file carry. */
+const fileNumber = (url: string | null) => /(\d+)(?:\.\w+)?$/.exec(url ?? '')?.[1] ?? '';
+/** "file.csv|12" to "file.csv|13": the inspection file counts its header line, the hydro-date file does not. */
+const nextLine = (key: string) => key.replace(/\d+$/, (row) => String(Number(row) + 1));
 
 /** The client's rental lines, newest first; the file repeats a line word for word. */
 function rentalLines(profile: Record<string, unknown>): RentalLine[] {
@@ -141,6 +151,58 @@ export class AssetRecordService {
     return written.map((answer) => answer.value).join('. ') || null;
   }
 
+  /**
+   * Pictures that show this asset and nothing else, newest first. A truck inventory has one line and one picture per
+   * asset. The client's hydro-date file has the same lines with the asset number on each, one row number lower, so the
+   * two together say whose picture it is. An asset written on two lines of one form is left out: one of them is wrong.
+   */
+  private async ownPictures(code: string, photos: LinkedPhoto[], vehicle: boolean) {
+    const files = new Map(photos.map((photo) => [fileNumber(photo.url), photo.url]));
+    if (vehicle) {
+      const url = truckPhoto(photos);
+      const number = fileNumber(url);
+      if (!url || !number) return [];
+      const [form] = await this.prisma.$queryRaw<Array<{ form: string; date: string; number: string }>>`
+        SELECT payload->>'form_name' AS form, left(payload->>'submission_date', 10) AS date, payload->>'submission_number' AS number FROM "HandoffRecord"
+        WHERE (dataset = 'supp_vehicle_inspections' OR (dataset = 'supp_fleet_inspection_details' AND payload->>'form_name' = 'TRUCK INSPECTION'))
+          AND (payload->'fields')::text LIKE ${`%/${number}"%`}
+        LIMIT 1`;
+      return form ? [{ url, ...form }] : [];
+    }
+    const lines = await this.prisma.$queryRaw<Array<{ key: string; number: string }>>`
+      SELECT "recordKey" AS key, payload->>'submission_number' AS number FROM "HandoffRecord"
+      WHERE dataset = 'supp_asset_hydro_6yr_dates' AND upper(payload->>'asset_number') = ${code} AND "recordKey" LIKE '%TRUCK\\_INVENTORY.csv|%'`;
+    const once = new Map(lines.filter((line) => lines.filter((other) => other.number === line.number).length === 1).map((line) => [nextLine(line.key), line.number]));
+    if (!once.size) return [];
+    const forms = await this.prisma.handoffRecord.findMany({ where: { dataset: 'supp_fleet_inspection_details', recordKey: { in: [...once.keys()] } }, select: { recordKey: true, payload: true } });
+    return forms
+      .flatMap((row) => {
+        const form = (row.payload ?? {}) as { form_name?: string; submission_number?: string; submission_date?: string; fields?: Record<string, unknown> };
+        const url = files.get(fileNumber(str(form.fields?.PHOTO)));
+        // The two files must agree on the form, else the line is not this asset's.
+        if (!url || form.submission_number !== once.get(row.recordKey)) return [];
+        return [{ url, form: str(form.form_name), date: str(form.submission_date).slice(0, 10), number: str(form.submission_number) }];
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
+  }
+
+  /** A gas monitor's last calibration as somebody typed it on a permit to work. No calibration form backs it. */
+  private async permitCalibration(code: string) {
+    const digits = /^DHS-(\d{4})$/.exec(code)?.[1];
+    if (!digits) return null;
+    const found = await this.prisma.$queryRaw<Array<{ typed: string; date: string }>>`
+      SELECT payload->'fields'->>'LAST CALIBRATION DATE' AS typed, left(payload->>'submission_date', 10) AS date FROM "HandoffRecord"
+      WHERE dataset = 'supp_permit_to_work_details'
+        AND concat_ws(' ', payload->'fields'->>'SERIAL NUMBER', payload->'fields'->>'SERIAL NUMBER.1') ~* ${`DHS\\W*${digits}(\\D|$)`}`;
+    return found
+      .flatMap(({ typed, date }) => {
+        const [, month, dayOf, year] = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((typed ?? '').trim()) ?? [];
+        const last = year ? `${year}-${month}-${dayOf}` : '';
+        return last && last <= date ? [{ last, date }] : [];
+      })
+      .sort((a, b) => b.last.localeCompare(a.last) || b.date.localeCompare(a.date))[0] ?? null;
+  }
+
   async overview(code: string) {
     const row = await this.rowOf(code);
     const key = row.assetCode;
@@ -170,16 +232,19 @@ export class AssetRecordService {
         : [],
       this.assets.reportedHydro(key),
     ]);
+    const lastInventory = missing?.lastTruck ? await this.lastInventory(missing.lastTruck) : null;
     const jobWhere = this.jobWhere(key);
-    const [inspectionCounts, latestInspections, jobCount, latestJobs, repairs, moves, photos, calibrations] = await Promise.all([
-      this.prisma.fleetInspection.groupBy({ by: ['result'], where: { assetCode: key, archivedAt: null }, _count: { _all: true } }),
+    const vehicle = VEHICLE_TYPES.has(row.equipmentType);
+    const calibrates = Boolean(calibration) || /DETECT|MONITOR/.test(`${row.equipmentType} ${row.assetLabel} ${stored.model.toUpperCase()}`);
+    const [allInspections, latestInspections, jobDates, latestJobs, repairs, moves, photos, calibrations, purchases, permit] = await Promise.all([
+      this.prisma.fleetInspection.findMany({ where: { assetCode: key, archivedAt: null }, orderBy: NEWEST_INSPECTION, select: { inspectedAt: true, result: true, inspectorName: true } }),
       this.prisma.fleetInspection.findMany({
         where: { assetCode: key, archivedAt: null },
         orderBy: NEWEST_INSPECTION,
         take: 5,
         select: { id: true, inspectedAt: true, formName: true, type: true, result: true, inspectorName: true, submissionNumber: true },
       }),
-      this.prisma.workOrderAsset.count({ where: jobWhere }),
+      this.prisma.workOrderAsset.findMany({ where: jobWhere, select: { workOrder: { select: { serviceDate: true } } } }),
       this.latestJobs(jobWhere, 0, 5),
       this.prisma.fleetRepairRequest.findMany({
         where: { assetCode: key, archivedAt: null },
@@ -189,7 +254,13 @@ export class AssetRecordService {
       this.movesOf(key),
       this.photosOf(key),
       this.calibrationsOf(key, client),
+      this.prisma.purchaseOrder.count({ where: { assetNumber: { equals: key, mode: 'insensitive' } } }),
+      calibrates ? this.permitCalibration(key) : null,
     ]);
+    const jobCount = jobDates.length;
+    const inspected = inspectionHistory(allInspections);
+    const lastMove = moves.find((move) => move.source === 'app');
+    const where = vehicle ? null : whereabouts(home, sightings(client.inspection_history), lastMove ? { to: lastMove.to, date: lastMove.date } : null);
 
     const rentals = rentalLines(client);
     const maintenance = rows(client.maintenance_history);
@@ -204,9 +275,10 @@ export class AssetRecordService {
       : [];
     const shownRentals = rentals.filter((line) => line.date).slice(0, 5);
     const seenMoves = moves.slice(0, 5);
-    const [jobs, seenOn, finding] = await Promise.all([
+    const [jobs, seenOn, pictures, finding] = await Promise.all([
       this.jobsByCode([...shownRentals.map((line) => line.workOrder), lastRental?.workOrder ?? '']),
-      this.inspectionIds(key, seenMoves.map((move) => move.submission)),
+      this.inspectionIds(key, [...seenMoves.map((move) => move.submission), where?.last?.number ?? null]),
+      this.ownPictures(key, photos, vehicle),
       inspection?.result === 'FAILED' || (inspection && row.exceptions.includes('OUT_OF_SERVICE'))
         ? this.findingOn(inspection.submissionNumber, inspection.assetLabel)
         : null,
@@ -216,6 +288,7 @@ export class AssetRecordService {
       code: key,
       row,
       home,
+      seen: where?.seenOn && where.last ? { truck: where.seenOn, date: where.last.date, form: where.last.form } : null,
       inspection: inspection
         ? {
             id: inspection.id,
@@ -241,7 +314,9 @@ export class AssetRecordService {
         : null,
       openRepairs: openRepairs.map((repair) => ({ ...repair, date: repair.reportedAt.toISOString() })),
       repairsOnFile: repairs.length,
-      missing: missing ? { date: missing.markedMissingAt.toISOString(), truck: missing.lastTruck, person: missing.lastSeenBy ?? missing.lastHolder } : null,
+      missing: missing
+        ? { date: missing.markedMissingAt.toISOString(), truck: missing.lastTruck, person: missing.lastSeenBy ?? missing.lastHolder, unconfirmed: isUnconfirmed(missing), lastInventory }
+        : null,
       register: register
         ? {
             condition: str(register['Last Condition']) || null,
@@ -295,12 +370,11 @@ export class AssetRecordService {
 
     const reasons = assetReasons(facts);
     const checks = assetChecks(facts);
-    const people = await employeeIdsByName(this.prisma, [...reasons, ...checks, ...events].map((item) => item.person).concat(stored.checkedOutTo, facts.register?.person ?? null));
+    const people = await employeeIdsByName(this.prisma, [...reasons, ...checks, ...events].map((item) => item.person).concat(stored.checkedOutTo, facts.register?.person ?? null, ...inspected.people.map((item) => item.person)));
     const named = <T extends { person: string | null }>(item: T) => ({ ...item, person: linked(people, item.person) });
 
-    const vehicle = VEHICLE_TYPES.has(row.equipmentType);
     const model = stored.model;
-    const calibrates = Boolean(calibration) || /DETECT|MONITOR/.test(`${row.equipmentType} ${row.assetLabel} ${model.toUpperCase()}`);
+    const yearAgo = `${Number(yardTodayYmd().slice(0, 4)) - 1}${yardTodayYmd().slice(4)}`;
     const driver = drivers[0];
     const details = [
       { label: 'Category', value: row.equipmentType },
@@ -324,6 +398,9 @@ export class AssetRecordService {
       { label: 'Last hydro test (from a form)', value: hydro.lastDone },
       { label: 'Hydro test due (from the tag)', value: hydro.nextDue },
       ...clientRecord(register, client),
+      ...(permit && permit.last > (iso(calibration?.lastCalAt) ?? '').slice(0, 10)
+        ? [{ label: 'Calibration date typed on a permit', value: `${permit.last}, on the permit of ${permit.date}. No calibration form backs it` }]
+        : []),
       // The note typed on the Edit form; notes added on this page are dated and sit in History.
       { label: 'Notes', value: stored.noteLog.length ? '' : stored.notes },
     ].filter((item) => item.value);
@@ -336,6 +413,7 @@ export class AssetRecordService {
         serial: row.serial,
         model,
         photoUrl: stored.photoUrl,
+        pictures: pictures.slice(0, 12),
         imported: Boolean(client.asset_number),
         status: assetStatus(facts),
         home: home ? { name: home, href: `/fleet/trucks/${slug(home)}` } : null,
@@ -344,9 +422,24 @@ export class AssetRecordService {
         checkedOut: stored.checkedOutTo ? { person: linked(people, stored.checkedOutTo), since: stored.checkedOutAt, due: stored.checkoutDue, reference: stored.checkoutRef } : null,
         checkoutOff: checkoutOff(facts),
         openRepairId: openRepairs[0]?.id ?? null,
+        caseId: missing?.id ?? null,
         replacementValue: row.replacementValue,
         lastInspection: inspection ? { id: inspection.id, date: iso(inspection.inspectedAt), answer: inspectionAnswer(inspection.result), state: resultState(inspection.result) } : null,
         calibrationDue: calibrates ? { date: iso(calibration?.nextDueAt), overdue: calibrationOverdue(facts.calibration), basis: facts.calibration ? dueBasis(facts.calibration) : 'No calibration on file' } : null,
+        where: where && {
+          listed: where.listed ? { name: where.listed, href: `/fleet/trucks/${slug(where.listed)}` } : null,
+          seenOn: where.seenOn ? { name: where.seenOn, href: `/fleet/trucks/${slug(where.seenOn)}` } : null,
+          since: where.since,
+          times: where.times,
+          differs: where.differs,
+          last: where.last && { date: where.last.date, form: where.last.form, href: seenOn.has(where.last.number) ? `/fleet/inspections/${seenOn.get(where.last.number)}` : null },
+        },
+        use: {
+          lastYear: jobDates.filter(({ workOrder }) => (iso(workOrder.serviceDate) ?? '').slice(0, 10) > yearAgo).length,
+          lastJob: latestJobs[0] ? { code: latestJobs[0].code, href: jobHref(latestJobs[0].id), date: latestJobs[0].date, customer: latestJobs[0].customer?.name ?? null } : null,
+          people: inspected.people.map(named),
+        },
+        inspectionYears: inspected.years,
         reasons: reasons.map(named),
         checks: checks.map(named),
         events: events.map(named),
@@ -354,8 +447,7 @@ export class AssetRecordService {
         notRecorded: notRecorded({
           category: row.equipmentType,
           model,
-          serial: row.serial,
-          ...(vehicle ? {} : { truck: home }),
+          ...(vehicle ? {} : { serial: row.serial, truck: home ?? where?.seenOn }),
           condition: stored.condition || facts.register?.condition,
           inspections: latestInspections.length,
           jobs: jobCount,
@@ -370,12 +462,13 @@ export class AssetRecordService {
         }),
         documents: stored.documents,
         notes: stored.noteLog,
-        inspectionResults: Object.fromEntries(inspectionCounts.map((group) => [group.result, group._count._all])),
+        inspectionResults: inspected.results,
         counts: {
-          inspections: inspectionCounts.reduce((sum, group) => sum + group._count._all, 0),
+          inspections: allInspections.length,
           calibrations: calibrations.length,
           repairs: repairs.length,
           maintenance: maintenance.length,
+          purchases,
           moves: moves.length,
           rentals: rentals.length,
           jobs: jobCount,
@@ -386,11 +479,21 @@ export class AssetRecordService {
     };
   }
 
+  /** The day of a truck's latest inventory, from the client's register. */
+  private async lastInventory(truck: string) {
+    const [line] = await this.prisma.$queryRaw<Array<{ day: string | null }>>`
+      SELECT left(payload->>'Last Inventory', 10) AS day FROM "HandoffRecord"
+      WHERE dataset = 'supp_register_truck_summary' AND upper(payload->>'asset_number') = ${truck.toUpperCase()} LIMIT 1`;
+    return line?.day || null;
+  }
+
   /** Previous and next in the Assets list's order. Read after the page: it needs every asset. */
   async neighbors(code: string) {
     const items = await this.assets.catalog();
     const at = items.findIndex((item) => item.assetCode === this.assets.resolveCode(code, items));
-    return { data: { prev: at > 0 ? items[at - 1].assetCode : null, next: at >= 0 ? (items[at + 1]?.assetCode ?? null) : null } };
+    return {
+      data: { prev: at > 0 ? items[at - 1].assetCode : null, next: at >= 0 ? (items[at + 1]?.assetCode ?? null) : null, position: at + 1, total: items.length },
+    };
   }
 
   async inspections(code: string, query: PageQuery & { result?: string }) {
@@ -512,12 +615,17 @@ export class AssetRecordService {
     };
   }
 
-  /** Repair requests with what was done, and a vehicle's maintenance reports. */
+  /** Repair requests with what was done, a vehicle's maintenance reports, and what was bought for the asset. */
   async repairs(code: string) {
     const key = assetKey(code);
-    const [found, client] = await Promise.all([
+    const [found, client, bought] = await Promise.all([
       this.prisma.fleetRepairRequest.findMany({ where: { assetCode: key, archivedAt: null }, orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }] }),
       this.clientProfile(key),
+      this.prisma.purchaseOrder.findMany({
+        where: { assetNumber: { equals: key, mode: 'insensitive' } },
+        orderBy: [{ poDate: { sort: 'desc', nulls: 'last' } }, { code: 'asc' }],
+        select: { id: true, poNumber: true, poDate: true, vendorName: true, itemDescription: true, lineTotal: true },
+      }),
     ]);
     const details = found.length
       ? await this.prisma.$queryRaw<Array<{ id: string; detail: Record<string, unknown> | null }>>`
@@ -551,6 +659,14 @@ export class AssetRecordService {
           };
         }),
         maintenance: maintenance.map((line) => ({ ...line, person: linked(people, line.person) })),
+        purchases: bought.map((line) => ({
+          id: line.id,
+          number: line.poNumber,
+          date: iso(line.poDate),
+          vendor: line.vendorName,
+          item: line.itemDescription,
+          total: Number(line.lineTotal) || null,
+        })),
       },
     };
   }

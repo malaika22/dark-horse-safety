@@ -168,7 +168,10 @@ export type FleetCockpit = {
     calDue14: number;
     /** Null when no unaccounted item has a value on file. */
     unaccountedValue: number | null;
+    /** Reported missing by somebody. */
     unaccountedCount: number;
+    /** Only the client's register says so: not on the truck's last inventory. */
+    unconfirmedCount: number;
     unaccountedOverdue?: number;
   };
   trucks: Array<{
@@ -188,7 +191,7 @@ export type FleetCockpit = {
   categories: Array<{ name: string; ready: number; total: number }>;
   expiry: { overdue: number; overdueFirst: string | null; due7: number; due30: number; current: number; noInterval?: number };
   audit: { audited: number; total: number };
-  unaccounted: Array<{ id: string; assetCode?: string; label: string; meta: string; value: number | null }>;
+  unaccounted: Array<{ id: string; assetCode?: string; label: string; meta: string; value: number | null; unconfirmed: boolean }>;
 };
 
 export const fleetApi = {
@@ -691,12 +694,12 @@ export const fleetApi = {
 
   // The asset page: header and Overview in one read, then one read per tab.
   getAssetOverview: (code: string) => api.get<ApiData<FleetAssetOverview>>(`${assetPath(code)}/overview`),
-  getAssetNeighbors: (code: string) => api.get<ApiData<{ prev: string | null; next: string | null }>>(`${assetPath(code)}/neighbors`),
+  getAssetNeighbors: (code: string) => api.get<ApiData<{ prev: string | null; next: string | null; position: number; total: number }>>(`${assetPath(code)}/neighbors`),
   listAssetInspections: (code: string, params: { result?: string; page: number; pageSize: number }) =>
     api.get<ApiList<FleetAssetInspection>>(`${assetPath(code)}/inspections${q(params)}`),
   listAssetCalibrations: (code: string, params: { page: number; pageSize: number }) =>
     api.get<ApiData<Paginated<FleetAssetCalibration> & { current: FleetAssetCurrentCalibration | null }>>(`${assetPath(code)}/calibrations${q(params)}`),
-  getAssetRepairs: (code: string) => api.get<ApiData<{ repairs: FleetAssetRepair[]; maintenance: FleetAssetMaintenance[] }>>(`${assetPath(code)}/repairs`),
+  getAssetRepairs: (code: string) => api.get<ApiData<{ repairs: FleetAssetRepair[]; maintenance: FleetAssetMaintenance[]; purchases: FleetAssetPurchase[] }>>(`${assetPath(code)}/repairs`),
   listAssetMoves: (code: string, params: { page: number; pageSize: number }) => api.get<ApiList<FleetAssetMove>>(`${assetPath(code)}/moves${q(params)}`),
   listAssetRentals: (code: string, params: { page: number; pageSize: number }) => api.get<ApiList<FleetAssetRental>>(`${assetPath(code)}/rentals${q(params)}`),
   listAssetJobs: (code: string, params: { q?: string; page: number; pageSize: number }) => api.get<ApiList<FleetAssetJob>>(`${assetPath(code)}/jobs${q(params)}`),
@@ -1182,7 +1185,10 @@ export type FleetAsset = {
   exceptionTone?: string | null;
   valueLabel?: string | null;
   blockingDispatch?: boolean;
-  blockingLabel?: string | null;
+  /** Can it be checked out, in words: "Yes", "Yes, with a warning: ..." or "No: ...". */
+  checkoutLabel?: string;
+  /** The day its latest calibration runs out (YYYY-MM-DD). */
+  calibrationDueOn?: string | null;
   inspectionId: string | null;
   calibrationId?: string | null;
   repairId?: string | null;
@@ -1367,6 +1373,8 @@ export type FleetAssetOverview = {
   serial: string | null;
   model: string;
   photoUrl: string | null;
+  /** Pictures that show this asset alone, newest first. */
+  pictures: Array<{ url: string; form: string; date: string; number: string }>;
   imported: boolean;
   status: { key: string; label: string; tone: string };
   home: FleetPlaceLink | null;
@@ -1377,10 +1385,29 @@ export type FleetAssetOverview = {
   /** Why check-out would be refused; null when it is open. */
   checkoutOff: string | null;
   openRepairId: string | null;
+  /** The open Unaccounted Equipment case, reported missing or not confirmed. */
+  caseId: string | null;
   replacementValue: number | null;
   lastInspection: { id: string; date: string | null; answer: string; state: FleetCheckState } | null;
   /** Null when the asset is not something that gets calibrated. */
   calibrationDue: { date: string | null; overdue: boolean; basis: string } | null;
+  /** Where it is: the truck it is listed on, and the one the last form saw it on. Null for a vehicle, or when nothing names a truck. */
+  where: {
+    listed: FleetPlaceLink | null;
+    seenOn: FleetPlaceLink | null;
+    since: string | null;
+    /** Forms in a row that saw it there. */
+    times: number;
+    differs: boolean;
+    last: { date: string; form: string; href: string | null } | null;
+  } | null;
+  use: {
+    lastYear: number;
+    lastJob: { code: string; href: string; date: string | null; customer: string | null } | null;
+    /** The last people who inspected it. */
+    people: Array<{ person: FleetNamedLink | null; date: string | null; count: number }>;
+  };
+  inspectionYears: Array<{ year: string; passed: number; failed: number; other: number }>;
   reasons: FleetAssetReason[];
   checks: FleetAssetCheck[];
   events: FleetAssetEvent[];
@@ -1394,6 +1421,7 @@ export type FleetAssetOverview = {
     calibrations: number;
     repairs: number;
     maintenance: number;
+    purchases: number;
     moves: number;
     rentals: number;
     jobs: number;
@@ -1459,6 +1487,15 @@ export type FleetAssetMaintenance = {
   mileage: number | null;
   person: FleetNamedLink | null;
   number: string;
+};
+
+export type FleetAssetPurchase = {
+  id: string;
+  number: string | null;
+  date: string | null;
+  vendor: string | null;
+  item: string | null;
+  total: number | null;
 };
 
 export type FleetAssetMove = {
@@ -1638,6 +1675,8 @@ export type UnaccountedAsset = {
   /** Who last recorded it (client register "Last Inspected By"). */
   lastSeenBy: string | null;
   markedOn: string | null;
+  /** Only the client's register raised it: not on its truck's last inventory. Nobody reported it missing. */
+  unconfirmed: boolean;
   locateDays: number;
   daysLeft: number;
   locateLabel: string;

@@ -14,6 +14,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset, type FleetRentalReport } from "@/lib/fleet-api";
+import { CalibrationWarning } from "./asset-actions";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
@@ -124,7 +125,8 @@ export function CheckoutPage() {
       !returnedCodes.has(row.assetCode) &&
       !reportOutCodes.has(row.assetCode),
   );
-  // Assets that may not be issued (expired gas monitor, failed inspection, out of service) stay off the board.
+  // Assets that may not go out (failed inspection or calibration, out of service) stay off the board. An overdue
+  // calibration only warns, on the card and again before the check-out is confirmed.
   const available = inYard.filter((row) => !row.blockingDispatch);
   const blocked = inYard.length - available.length;
   const nothingFound =
@@ -390,7 +392,7 @@ export function CheckoutPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   {row.blockingDispatch ? (
                     <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">
-                      Can&apos;t issue · {row.exceptionLabel ?? "blocking dispatch"}
+                      {row.checkoutLabel}
                     </span>
                   ) : canManage ? (
                     <DashboardToolbarButton onClick={() => openCheckout(row)}>Check out</DashboardToolbarButton>
@@ -449,7 +451,7 @@ export function CheckoutPage() {
                 <option value="">Pick an available asset</option>
                 {available.map((row) => (
                   <option key={row.assetCode} value={row.assetCode}>
-                    {row.assetCode} · {row.assetLabel}
+                    {`${row.assetCode} · ${row.assetLabel}${isCalibrationOverdue(row) ? " · calibration overdue" : ""}`}
                   </option>
                 ))}
               </DashboardSelect>
@@ -459,6 +461,7 @@ export function CheckoutPage() {
               {target?.assetCode} · {target?.assetLabel}
             </p>
           )}
+          {target && target.status !== "CHECKED_OUT" && isCalibrationOverdue(target) ? <CalibrationWarning due={target.calibrationDueOn} /> : null}
           <label className="block space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
             <input className={field} list="checkout-people" value={technician} onChange={(e) => setTechnician(e.target.value)} />
@@ -482,6 +485,8 @@ export function CheckoutPage() {
     </div>
   );
 }
+
+const isCalibrationOverdue = (row: FleetAsset) => (row.exceptions ?? []).includes("CALIBRATION_EXPIRED");
 
 const COLUMN_PAGE = 50;
 
@@ -586,6 +591,11 @@ function Card({
       <p className="font-sans text-[12px] uppercase text-[#71717B]">
         {[row.parentTruck, row.holder, row.equipmentType].filter(Boolean).join(" · ")}
       </p>
+      {isCalibrationOverdue(row) ? (
+        <p className="font-sans text-[12px] uppercase text-[#FFB900]">
+          Calibration overdue{row.calibrationDueOn ? ` · was due ${formatYardDate(row.calibrationDueOn)}` : ""}
+        </p>
+      ) : null}
       {row.checkoutRef ? (
         <p className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.checkoutRef}</p>
       ) : null}

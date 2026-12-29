@@ -5,6 +5,13 @@
 @source "../../../packages/ui/src";
 
 /*
+ * Easier reading, switched on per page: put data-readable on a page's outer element and the shared parts on it (menus and
+ * dialogs too) show values in normal case and use a lighter grey. Labels and headings stay in small capitals.
+ * On the app shell it switches on every page that uses the shared parts.
+ */
+@custom-variant readable (&:where(body:has([data-readable]) *));
+
+/*
  * Figma "Dark Horse Safety Masterfile" — Tailwind zinc scale + Inter.
  * zinc/950 #09090B page, zinc/900 #18181B cards, zinc/800 #27272A borders,
  * zinc/200 #E4E4E7 text, zinc/500 #71717B secondary text.

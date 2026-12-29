@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardToolbarButton, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, nameCase, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, type CrmCustomerOverview } from "@/lib/crm-api";
 import { parseAddress } from "@/lib/crm-ui";
@@ -12,7 +12,7 @@ import { formatYardDate } from "@/lib/yard-time";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { EmptyLine, RecordHeader, RecordLink, RecordMenu, money } from "@/features/records/record-parts";
+import { EmptyLine, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, money } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import {
   ActivityTab,
@@ -162,14 +162,26 @@ function CustomerPage({ customerId }: { customerId: string }) {
   const openNeighbor = (id: string | null) => {
     if (id) router.push(`/crm/accounts/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`);
   };
+  // A clock-in radius and the account's own note are one line each in their tabs.
+  const rules = counts.pricingRules + counts.formRules + counts.routeRules + counts.requirements + (customer.clockInRadius ? 1 : 0);
+  const activity = counts.activities + counts.tasks + (customer.documents?.length ?? 0) + (customer.accountNotes?.trim() ? 1 : 0);
   const { city, state } = parseAddress(customer.billingAddress);
 
   return (
     <OpsDetailStateGate>
       <div className="space-y-4 bg-shell p-3 sm:p-5">
         <RecordHeader
-          title={customer.name}
-          code={customer.code}
+          title={nameCase(customer.name)}
+          code={`Customer · ${customer.code}`}
+          neighbors={
+            <RecordNeighbors
+              what="customer"
+              position={archived ? undefined : neighbors.position}
+              total={neighbors.total}
+              onPrevious={neighbors.prevId ? () => openNeighbor(neighbors.prevId) : null}
+              onNext={neighbors.nextId ? () => openNeighbor(neighbors.nextId) : null}
+            />
+          }
           status={STATUS[customer.status] ?? { label: customer.status.replace(/_/g, " "), variant: "warning" }}
           clientRecord={customer.imported ? "From the client's records; its details can be edited" : false}
           facts={[
@@ -181,7 +193,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
               value: figures ? (
                 <>
                   {balanceText(figures.balance)}
-                  {figures.overdue > 0 ? <span className="block text-[12px] text-[#FFB900]">{money(figures.overdue)} overdue</span> : null}
+                  {figures.overdue > 0 ? <span className="block text-[13px] text-[#FFB900]">{money(figures.overdue)} overdue</span> : null}
                 </>
               ) : null,
             },
@@ -190,25 +202,19 @@ function CustomerPage({ customerId }: { customerId: string }) {
               value: lastJob ? (
                 <>
                   <RecordLink href={`/operations/work-orders/${lastJob.id}`}>{lastJob.code}</RecordLink>
-                  <span className="block text-[12px] text-[#71717B]">{formatYardDate(lastJob.serviceDate)}</span>
+                  <span className="block text-[13px] text-[#A1A1AA]">{formatYardDate(lastJob.serviceDate)}</span>
                 </>
               ) : null,
             },
           ]}
           actions={
             <>
+              <RecordMenu items={menu} />
               {main ? (
                 <DashboardToolbarButton variant="primary" onClick={main.onSelect}>
                   {main.label}
                 </DashboardToolbarButton>
               ) : null}
-              <RecordMenu items={menu} />
-              <DashboardToolbarButton disabled={!neighbors.prevId} onClick={() => openNeighbor(neighbors.prevId)}>
-                Previous
-              </DashboardToolbarButton>
-              <DashboardToolbarButton disabled={!neighbors.nextId} onClick={() => openNeighbor(neighbors.nextId)}>
-                Next
-              </DashboardToolbarButton>
             </>
           }
         />
@@ -222,34 +228,92 @@ function CustomerPage({ customerId }: { customerId: string }) {
           onChange={setTab}
           tabs={[
             { id: "overview", label: "Overview", render: () => <OverviewTab customer={customer} openTab={setTab} /> },
-            { id: "jobs", label: "Jobs", count: counts.jobs, show: counts.jobs > 0, render: () => <JobsTab customer={customer} /> },
-            { id: "quotes", label: "Quotes", count: counts.quotes, show: counts.quotes > 0, render: () => <QuotesTab customer={customer} /> },
+            {
+              id: "jobs",
+              label: "Jobs",
+              count: counts.jobs,
+              empty: !counts.jobs && {
+                icon: "lightning",
+                title: "No jobs yet",
+                why: customer.imported ? "The client's records have no work order for this customer." : null,
+                later: "Work orders for this customer show here, newest first.",
+                action: canManage && !archived && { label: newJob.label, onClick: newJob.onSelect },
+              },
+              render: () => <JobsTab customer={customer} />,
+            },
+            {
+              id: "quotes",
+              label: "Quotes",
+              count: counts.quotes,
+              empty: !counts.quotes && {
+                title: "No quotes yet",
+                why: customer.imported ? "The client's records have no quote for this customer." : null,
+                later: "Quotes show here with their amount, status and the job they became.",
+                action: !archived && { label: newQuote.label, onClick: newQuote.onSelect },
+              },
+              render: () => <QuotesTab customer={customer} />,
+            },
             {
               id: "billing",
               label: "Billing",
-              show: customer.billed.length > 0 || customer.receivable !== null,
+              count: counts.tickets,
+              empty: !counts.tickets &&
+                !customer.billed.length &&
+                !customer.receivable && {
+                  icon: "chart",
+                  title: "Nothing billed to this customer",
+                  why: customer.imported ? "The client's files have no sales ticket for it, and it is not on their NetSuite balance list." : null,
+                  later: "What was billed by year, each sales ticket and what they owe show here.",
+                },
               render: () => <BillingTab customer={customer} />,
             },
             {
               id: "people",
               label: "Contacts & sites",
               count: counts.contacts + counts.locations,
-              show: counts.contacts + counts.locations > 0,
+              empty: !(counts.contacts + counts.locations) && {
+                icon: "activity",
+                title: "No contacts or sites yet",
+                later: "The people to call and the places you work at for this customer show here.",
+                action: { label: "Add contact", href: `/crm/contacts/new?customerId=${customerId}` },
+                link: { label: "Add site", href: `/crm/locations/new?customerId=${customerId}` },
+              },
               render: () => <PeopleTab customer={customer} onChanged={reload} />,
             },
-            { id: "equipment", label: "Equipment", count: counts.equipment, show: counts.equipment > 0, render: () => <EquipmentTab customer={customer} /> },
+            {
+              id: "equipment",
+              label: "Equipment",
+              count: counts.equipment,
+              empty: !counts.equipment && {
+                title: "No equipment of their own on file",
+                later: "Equipment this customer owns and you inspect for them shows here.",
+                link: { label: "All customer-owned equipment", href: "/fleet/customer-owned-equipment" },
+              },
+              render: () => <EquipmentTab customer={customer} />,
+            },
             {
               id: "rules",
               label: "Rules",
-              count: counts.pricingRules + counts.formRules + counts.routeRules + counts.requirements,
-              show: counts.pricingRules + counts.formRules + counts.routeRules + counts.requirements > 0 || Boolean(customer.clockInRadius),
+              count: rules,
+              empty: !rules && {
+                icon: "clipboard",
+                title: "No special rules",
+                why: "The standard prices, forms and clock-in rules apply to this customer.",
+                later: "Agreed prices, required forms, route rules and requirements show here.",
+                action: { label: "Add price", href: `/crm/pricing-rules/new?customerId=${customerId}` },
+              },
               render: () => <RulesTab customer={customer} onChanged={reload} />,
             },
             {
               id: "activity",
               label: "Activity",
-              count: counts.activities + counts.tasks + (customer.documents?.length ?? 0),
-              show: counts.activities + counts.tasks + (customer.documents?.length ?? 0) > 0 || Boolean(customer.accountNotes?.trim()),
+              count: activity,
+              empty: !activity && {
+                icon: "activity",
+                title: "No activity yet",
+                later: "Calls, visits, tasks, documents and notes about this customer show here.",
+                action: { label: "Log activity", href: `/crm/sales/new?customerId=${customerId}` },
+              },
               render: () => <ActivityTab customer={customer} onChanged={reload} />,
             },
           ]}

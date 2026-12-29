@@ -9,7 +9,8 @@ import { actorLabel } from '../../safety/records/safety-input';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
-import { yardYmd as checkoutYardYmd } from '../../common/utils/yard-time.util';
+import { isUnconfirmed } from '../unaccounted/unaccounted.service';
+import { yardYmd } from '../../common/utils/yard-time.util';
 
 export type FleetAssetRow = {
   id: string;
@@ -32,7 +33,10 @@ export type FleetAssetRow = {
   replacementValue: number | null;
   valueLabel: string | null;
   blockingDispatch: boolean;
-  blockingLabel: string;
+  /** Can it be checked out, in words: "Yes", "Yes, with a warning: ..." or "No: ...". */
+  checkoutLabel: string;
+  /** The day its latest calibration runs out (YYYY-MM-DD), when a record gives one. */
+  calibrationDueOn: string | null;
   exception: string | null;
   exceptionLabel: string | null;
   exceptionTone: string | null;
@@ -66,16 +70,35 @@ export function equipmentType(category: string) {
   return asciiSafe(category.trim().toUpperCase());
 }
 
-/**
- * The asset's serial: the profile's (app or client fleet_asset), else the client register's, else the calibration
- * form's. The client's forms often put the asset code in the serial field, so a serial equal to the code is skipped.
- */
+/** A maker's serial. The client's forms often have "N/A", a "1" or an asset code (its own, or another asset's) in that box. */
+export const isSerial = (value: string | null | undefined, code = '') => {
+  const text = (value ?? '').trim();
+  return text.length > 2 && /\d/.test(text) && !/^DHS\b|^DHS[\s-]*\d+$/i.test(text) && text.toUpperCase() !== code.toUpperCase();
+};
+
+/** The asset's serial: the profile's (app or client fleet_asset), else the client register's, else the calibration form's. */
 export function assetSerial(code: string, ...candidates: Array<string | null | undefined>) {
-  return candidates.map((s) => (s ?? '').trim()).find((s) => s && s.toUpperCase() !== code.toUpperCase()) ?? '';
+  return candidates.map((s) => (s ?? '').trim()).find((s) => isSerial(s, code)) ?? '';
 }
 
-/** Gas monitors: an expired calibration blocks dispatch. Read from the asset name, as before. */
-export const isMonitor = (row: { assetLabel: string }) => row.assetLabel.includes('MONITOR');
+/**
+ * What stops an asset from being checked out, in words; empty when nothing does. An overdue calibration is a warning on
+ * every asset, gas monitors included (owner's decision, Dec 29, 2026); a failed one stops it.
+ */
+export function checkoutBlocks(exceptions: string[]) {
+  const words: Record<string, string> = {
+    MISSING: 'missing',
+    UNCONFIRMED: 'location not confirmed',
+    OUT_OF_SERVICE: 'out of service',
+    FAILED_INSPECTION: 'inspection failed',
+    CALIBRATION_FAILED: 'calibration failed',
+  };
+  return Object.keys(words).filter((key) => exceptions.includes(key)).map((key) => words[key]);
+}
+
+/** Issues to look at; the rest are red. */
+const AMBER = new Set(['UNCONFIRMED', 'CALIBRATION_EXPIRED', 'OPEN_REPAIR', 'LOW_STOCK']);
+const exceptionWords = (key: string) => (key === 'UNCONFIRMED' ? 'LOCATION NOT CONFIRMED' : key.replace(/_/g, ' '));
 
 /** The client's vehicles (asset type Truck / Trucks & Trailers): trucks, not equipment, so not counted as assets. */
 export const VEHICLE_TYPES = new Set(['TRUCK', 'TRUCKS & TRAILERS']);
@@ -113,7 +136,7 @@ export type RentalReport = {
 export function openRentalCheckouts(rows: Array<RentalReport & { appHolder: string | null; appCheckInAt: string | null }>) {
   return rows
     // The report date is a yard day, so compare the yard day of the app check-in (not its UTC date).
-    .filter((row) => row.direction === 'CHECKING OUT' && !row.appHolder && !(row.appCheckInAt && checkoutYardYmd(new Date(row.appCheckInAt)) >= row.date))
+    .filter((row) => row.direction === 'CHECKING OUT' && !row.appHolder && !(row.appCheckInAt && yardYmd(new Date(row.appCheckInAt)) >= row.date))
     .map(({ appHolder: _holder, appCheckInAt: _checkIn, ...report }) => report);
 }
 
@@ -226,7 +249,8 @@ export class AssetsService {
           replacementValue: null,
           valueLabel: null,
           blockingDispatch: false,
-          blockingLabel: 'NO',
+          checkoutLabel: 'Yes',
+          calibrationDueOn: null,
           exception: null,
           exceptionLabel: null,
           exceptionTone: null,
@@ -255,10 +279,12 @@ export class AssetsService {
       // From the due date's yard day at read time (the stored status is set once). No due date = interval unknown:
       // not expired, no readiness penalty. A failed latest calibration is never ready.
       const days = daysUntil(cal.nextDueAt);
-      const failed = cal.result === 'FAILED';
+      // A calibration record marked out of service can't be used either, as on the Calibration screen.
+      const failed = cal.result === 'FAILED' || cal.status === 'OUT_OF_SERVICE';
       if (failed) row.exceptions.push('CALIBRATION_FAILED');
+      row.calibrationDueOn = cal.nextDueAt ? yardYmd(cal.nextDueAt) : null;
       [row.calibration, row.calibrationTone] =
-        cal.status === 'OUT_OF_SERVICE' || (days != null && days < 0)
+        days != null && days < 0
           ? ['EXPIRED', 'danger']
           : failed
             ? ['FAILED', 'danger']
@@ -298,7 +324,8 @@ export class AssetsService {
       row.valueLabel = money(row.replacementValue);
       row.holder = item.lastHolder;
       if (!row.parentTruck && item.lastTruck) row.parentTruck = asciiSafe(item.lastTruck.toUpperCase());
-      if (!row.exceptions.includes('MISSING')) row.exceptions.push('MISSING');
+      // The register's "Unconfirmed" is not a loss: nobody has reported it missing.
+      row.exceptions.push(isUnconfirmed(item) ? 'UNCONFIRMED' : 'MISSING');
     }
 
     for (const saved of await this.savedProfiles(code)) {
@@ -360,13 +387,15 @@ export class AssetsService {
   private score(row: FleetAssetRow): FleetAssetRow {
     const failed = row.exceptions.includes('FAILED_INSPECTION');
     const missing = row.exceptions.includes('MISSING');
+    const unconfirmed = !missing && row.exceptions.includes('UNCONFIRMED');
     const expired = row.calibration === 'EXPIRED';
     const calFailed = row.exceptions.includes('CALIBRATION_FAILED');
     const open = row.repair === 'OPEN';
     const out = row.status === 'OUT_OF_SERVICE';
     const low = row.exceptions.includes('LOW_STOCK');
     const checked = row.status === 'CHECKED_OUT';
-    const readiness = missing
+    // Nobody can say how ready it is while nobody knows where it is.
+    const readiness = missing || unconfirmed
       ? null
       : assetReadiness({ calibration: row.calibration, failed, open, out }).readiness;
 
@@ -374,13 +403,14 @@ export class AssetsService {
     if (missing) exceptions.push('MISSING');
     if (out) exceptions.push('OUT_OF_SERVICE');
     if (failed) exceptions.push('FAILED_INSPECTION');
-    if (expired) exceptions.push('CALIBRATION_EXPIRED');
     if (calFailed) exceptions.push('CALIBRATION_FAILED');
+    if (unconfirmed) exceptions.push('UNCONFIRMED');
+    if (expired) exceptions.push('CALIBRATION_EXPIRED');
     if (open) exceptions.push('OPEN_REPAIR');
     if (low) exceptions.push('LOW_STOCK');
     const exception = exceptions[0] ?? null;
 
-    const blocking = out || failed || ((expired || calFailed) && isMonitor(row));
+    const blocks = checkoutBlocks(exceptions);
 
     let status = 'READY';
     if (row.status === 'OUT_OF_SERVICE') status = 'OUT_OF_SERVICE';
@@ -389,8 +419,7 @@ export class AssetsService {
 
     const tone =
       status === 'READY' ? 'success' : status === 'OUT_OF_SERVICE' || status === 'CHECKED_OUT' ? 'danger' : 'warning';
-    const exceptionTone =
-      exception === 'OPEN_REPAIR' || exception === 'LOW_STOCK' ? 'warning' : exception ? 'danger' : null;
+    const exceptionTone = exception ? (AMBER.has(exception) ? 'warning' : 'danger') : null;
 
     return {
       ...row,
@@ -398,20 +427,15 @@ export class AssetsService {
       location: isPlace(row.parentTruck) ? row.parentTruck : row.holder ? `CHECKED OUT · ${row.holder}` : null,
       parentTruck: isPlace(row.parentTruck) ? null : row.parentTruck,
       exception,
-      exceptionLabel: exception ? exception.replace(/_/g, ' ') : null,
+      exceptionLabel: exception ? exceptionWords(exception) : null,
       exceptionTone,
       exceptions,
       status,
-      statusLabel: status.replace(/_/g, ' '),
+      statusLabel:
+        status === 'CHECKED_OUT' && missing ? 'MISSING' : status === 'NEEDS_REVIEW' && exception === 'UNCONFIRMED' ? 'NOT CONFIRMED' : status.replace(/_/g, ' '),
       statusTone: tone,
-      blockingDispatch: blocking,
-      blockingLabel: blocking
-        ? isMonitor(row)
-          ? 'YES · REQUIRED'
-          : 'YES'
-        : missing
-          ? 'CHECKED OUT'
-          : 'NO',
+      blockingDispatch: blocks.length > 0,
+      checkoutLabel: blocks.length ? `No: ${blocks.join(', ')}` : expired ? 'Yes, with a warning: calibration overdue' : 'Yes',
       valueLabel: row.valueLabel,
     };
   }
@@ -443,9 +467,9 @@ export class AssetsService {
         ...row,
         id: `${row.id}-${key.toLowerCase()}`,
         exception: key,
-        exceptionLabel: key.replace(/_/g, ' '),
+        exceptionLabel: exceptionWords(key),
         // Same tones as the Assets list.
-        exceptionTone: key === 'OPEN_REPAIR' || key === 'LOW_STOCK' ? 'warning' : 'danger',
+        exceptionTone: AMBER.has(key) ? 'warning' : 'danger',
       })),
     );
     const count = (key: string) => items.filter((row) => row.exception === key).length;
@@ -465,6 +489,7 @@ export class AssetsService {
           { title: 'Failed Insp', value: String(count('FAILED_INSPECTION')), filterKey: 'FAILED_INSPECTION' },
           { title: 'Open Repair', value: String(count('OPEN_REPAIR')), filterKey: 'OPEN_REPAIR' },
           { title: 'Out of Service', value: String(count('OUT_OF_SERVICE')), filterKey: 'OUT_OF_SERVICE' },
+          { title: 'Not confirmed', value: String(count('UNCONFIRMED')), filterKey: 'UNCONFIRMED' },
           { title: 'Missing', value: String(count('MISSING')), filterKey: 'MISSING' },
           { title: 'Low Stock', value: String(count('LOW_STOCK')), filterKey: 'LOW_STOCK' },
           { title: 'Trucks w/ Issues', value: String(trucks.size), meta: 'PARENT TRUCKS' },
@@ -748,12 +773,21 @@ export class AssetsService {
     if (!name) throw new BadRequestException('Technician is required');
     const profile = await this.readProfile(key);
     const row = items.find((item) => item.assetCode === key);
-    // A new checkout (not an extend) of an asset that may not be issued, or one reported missing, is refused.
+    // A new checkout (not an extend) of an asset that may not be issued, is missing or not confirmed, is refused.
     if (!profile.checkedOutTo && row?.blockingDispatch) {
-      throw new BadRequestException(`${key} can't be issued: ${row.exceptionLabel ?? 'blocking dispatch'}`);
+      throw new BadRequestException(`${key} can't be checked out: ${checkoutBlocks(row.exceptions).join(', ')}`);
     }
-    if (!profile.checkedOutTo && row?.unaccountedId) throw new BadRequestException(`${key} is reported missing`);
-    if (!profile.checkedOutTo) profile.checkedOutAt = new Date().toISOString();
+    if (!profile.checkedOutTo) {
+      profile.checkedOutAt = new Date().toISOString();
+      // Allowed, and kept: the asset's notes say it went out with an overdue calibration.
+      if (row?.exceptions.includes('CALIBRATION_EXPIRED')) {
+        profile.noteLog.unshift({
+          id: randomUUID(),
+          text: `Checked out to ${name} with its calibration overdue${row.calibrationDueOn ? ` (was due ${row.calibrationDueOn})` : ''}`,
+          at: profile.checkedOutAt,
+        });
+      }
+    }
     profile.checkedOutTo = name;
     profile.checkoutDue = due?.trim() ? due.trim().slice(0, 10) : profile.checkoutDue || '';
     profile.checkoutRef = reference?.trim()
@@ -1607,6 +1641,8 @@ export function clientRecord(register: Record<string, unknown> | null, profile: 
     .map(obj)
     .sort((a, b) => str(b.date).localeCompare(str(a.date)))[0];
   const plate = str(vehicle.license_plate);
+  const hydro = str(fields['Hydro / Posi (last reported)']);
+  const serials = [...new Map(str(fields['All Serials Reported']).split('|').map((s) => s.trim()).filter((s) => isSerial(s)).map((s) => [s.toUpperCase(), s])).values()];
   const rows: Array<[string, string]> = [
     ['Register status', str(fields['Status'])],
     ['Needs review', str(fields['Needs Review'])],
@@ -1617,8 +1653,10 @@ export function clientRecord(register: Record<string, unknown> | null, profile: 
     ['Last inspected (register)', day(fields['Last Inspected'])],
     ['Last inspected by (register)', str(fields['Last Inspected By'])],
     ['Trucks seen on', str(fields['Trucks Seen On'])],
-    ['All serials reported', str(fields['All Serials Reported'])],
-    ['Hydro / posi (last reported)', str(fields['Hydro / Posi (last reported)'])],
+    ['All serials reported', serials.length > 1 ? serials.join(' | ') : ''],
+    ['Hydro / posi (last reported)', /\d/.test(hydro) ? hydro : ''],
+    // "Dirty", "Needs replaced": written where the date belongs. Marks such as "/" and "Ok" say nothing.
+    ['Written in the hydro date box', !/\d/.test(hydro) && hydro.length > 3 ? hydro : ''],
     ['VIN', str(vehicle.vin)],
     ['Model year', str(vehicle.model_year)],
     // The export fills unknown plates with zeros.

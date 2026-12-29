@@ -33,6 +33,7 @@ const CHIPS = [
   { id: "FAILED_INSPECTION", label: "Failed insp" },
   { id: "OPEN_REPAIR", label: "Open repair" },
   { id: "OUT_OF_SERVICE", label: "Out of service" },
+  { id: "UNCONFIRMED", label: "Not confirmed" },
   { id: "MISSING", label: "Missing" },
   { id: "LOW_STOCK", label: "Low stock" },
 ];
@@ -46,6 +47,7 @@ function barColor(readiness: number) {
 function actionLabel(row: FleetAsset) {
   if (row.exception === "FAILED_INSPECTION") return "Create repair";
   if (row.exception === "CALIBRATION_EXPIRED" || row.exception === "CALIBRATION_FAILED") return "Calibrate";
+  if (row.exception === "UNCONFIRMED") return "Confirm location";
   if (row.exception === "MISSING") return "Open case";
   if (row.exception === "OUT_OF_SERVICE" || row.exception === "OPEN_REPAIR") return "Move asset";
   if (row.exception === "LOW_STOCK") return "Adjust qty";
@@ -94,6 +96,12 @@ export function AssetReadinessPage() {
     return true;
   });
 
+  // The client gave no replacement values; the column shows once an asset has one.
+  const hasValues = items.some((row) => row.replacementValue != null);
+  const columns = hasValues
+    ? "grid-cols-[minmax(0,1.4fr)_minmax(190px,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px]"
+    : "grid-cols-[minmax(0,1.4fr)_minmax(190px,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_240px]";
+
   async function runAction(row: FleetAsset) {
     const label = actionLabel(row);
     setBusyId(row.id);
@@ -116,6 +124,10 @@ export function AssetReadinessPage() {
         router.push(path);
         return;
       }
+      if (label === "Confirm location") {
+        router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=found`);
+        return;
+      }
       if (label === "Open case") {
         router.push(`/fleet/unaccounted?q=${encodeURIComponent(row.assetCode)}`);
         return;
@@ -133,7 +145,7 @@ export function AssetReadinessPage() {
   const showAction = (row: FleetAsset) => {
     const label = actionLabel(row);
     if (!label) return false;
-    if (!canManage && ["Move asset", "Adjust qty", "Calibrate", "Create repair"].includes(label)) return false;
+    if (!canManage && ["Move asset", "Confirm location", "Adjust qty", "Calibrate", "Create repair"].includes(label)) return false;
     return !(label === "Create repair" && row.repairId);
   };
 
@@ -148,9 +160,9 @@ export function AssetReadinessPage() {
   }
 
   const exportRows = () => {
-    const header = ["Asset", "Code", "Exception", "Readiness", "Value", "Blocking"];
+    const header = ["Asset", "Code", "Exception", "Readiness", "Value", "Can it go out?"];
     const body = visible.map((row) =>
-      [row.assetLabel.replace(/\s+/g, " "), row.assetCode, row.exceptionLabel ?? "", row.readiness ?? "", row.valueLabel ?? "", row.blockingLabel]
+      [row.assetLabel.replace(/\s+/g, " "), row.assetCode, row.exceptionLabel ?? "", row.readiness ?? "", row.valueLabel ?? "", row.checkoutLabel]
         .map((value) => `"${String(value).replace(/"/g, '""')}"`)
         .join(","),
     );
@@ -172,7 +184,7 @@ export function AssetReadinessPage() {
       <div className="space-y-3">
         {[cells.slice(0, 5), cells.slice(5)].map((row, index) => (
           <div key={index} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
-            <DashboardStatRow columns={index === 0 ? 5 : 4}>
+            <DashboardStatRow columns={5}>
               {row.map((cell) => (
                 <button
                   key={cell.title}
@@ -210,12 +222,12 @@ export function AssetReadinessPage() {
       {/* Scrolls sideways on narrow screens instead of squeezing the columns. */}
       <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A]">
         <div className="min-w-[1000px]">
-        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(190px,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+        <div className={`grid ${columns} gap-3 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]`}>
           <span>Asset</span>
           <span>Exception</span>
           <span>Readiness / stock</span>
-          <span>Replacement value</span>
-          <span>Blocking dispatch</span>
+          {hasValues ? <span>Replacement value</span> : null}
+          <span>Can it go out?</span>
           <span>Actions</span>
         </div>
         {visible.length === 0 ? (
@@ -224,7 +236,7 @@ export function AssetReadinessPage() {
           </p>
         ) : (
           visible.map((row) => (
-            <div key={row.id} className="grid grid-cols-[minmax(0,1.4fr)_minmax(190px,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_240px] items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
+            <div key={row.id} className={`grid ${columns} items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0`}>
               <div>
                 <div className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
                 <div className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -248,9 +260,9 @@ export function AssetReadinessPage() {
                   </div>
                 )}
               </div>
-              <div className="font-sans text-[13px] text-[#E4E4E7]">{row.valueLabel ?? "—"}</div>
-              <div className={`font-sans text-[13px] uppercase ${row.blockingDispatch ? "text-[#FF8A9A]" : "text-[#C8C8C8]"}`}>
-                {row.blockingLabel}
+              {hasValues ? <div className="font-sans text-[13px] text-[#E4E4E7]">{row.valueLabel ?? "Not set"}</div> : null}
+              <div className={`font-sans text-[13px] uppercase ${row.checkoutLabel?.startsWith("No") ? "text-[#FF8A9A]" : row.checkoutLabel === "Yes" ? "text-[#C8C8C8]" : "text-[#FFB900]"}`}>
+                {row.checkoutLabel}
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => view(row)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
