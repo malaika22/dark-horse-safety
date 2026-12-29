@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -22,6 +23,7 @@ import {
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { TrucksService } from './trucks.service';
 
 class AssignTruckDto {
@@ -292,6 +294,12 @@ export class TrucksController {
   @ApiOperation({ summary: 'Consumable lines stored on truck and location profiles' })
   inventory() {
     return this.service.listInventory();
+  }
+
+  @Get(':id/equipment-jobs')
+  @ApiOperation({ summary: 'Jobs that used equipment kept on the truck and do not name the truck itself, newest first (paged)' })
+  equipmentJobs(@Param('id') id: string, @Query() query: ListQueryDto) {
+    return this.service.equipmentJobs(id, query);
   }
 
   @Get(':id')

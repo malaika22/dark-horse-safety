@@ -285,15 +285,12 @@ export function CalibrationFormPage() {
         await fleetApi.bulkAssets({ codes: [assetCode], action: "OUT_OF_SERVICE" });
       }
       let moved = false;
-      let readiness: number | null = null;
       const home = parentTruck.trim();
       const current = detail?.from?.name ?? "";
       if (home && current && current.toUpperCase() !== home.toUpperCase()) {
         try {
           await fleetApi.moveAsset(assetCode, { to: home, reason: `Calibration ${created.data.code}` });
           moved = true;
-          const overview = await fleetApi.trucksOverview();
-          readiness = overview.data.cards.find((card) => card.name.toUpperCase() === home.toUpperCase())?.readiness ?? null;
         } catch {
           setOutcome({
             kind: "partial",
@@ -308,7 +305,6 @@ export function CalibrationFormPage() {
       const detailText = [
         `${created.data.code} saved.`,
         moved ? `${detail?.asset.name ?? assetCode} returned to ${home}.` : null,
-        readiness != null ? `${home} readiness updated to ${readiness}%.` : null,
         due ? `Next calibration due ${due}.` : null,
         technician ? `Technician ${technician} is recorded on this calibration.` : null,
       ].filter(Boolean).join(" ");

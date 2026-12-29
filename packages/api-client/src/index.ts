@@ -40,6 +40,23 @@ export class ApiError extends Error {
   }
 }
 
+/** The server has no such address: an older server than the page. Not the same as a record that does not exist. */
+const NO_ROUTE = /^Cannot (?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \//;
+/** What a server or framework says by itself, as opposed to the messages the API writes for people. */
+const TECHNICAL = /^(?:an unexpected error occurred|internal server error|bad gateway|service unavailable|gateway timeout|not found|bad request|request failed|unexpected token)\b.{0,40}$/i;
+
+/** Plain words for every failed call, made here once: pages show an error's message as it is. */
+function plainError(status: number, message: string | undefined, reading: boolean): { status: number; message: string } {
+  const noRoute = Boolean(message && NO_ROUTE.test(message));
+  if (message && !noRoute && message !== "Forbidden resource" && !TECHNICAL.test(message)) return { status, message };
+  if (status === 403) return { status, message: "You don't have access to this." };
+  return {
+    // Not a 404, which the pages read as "this record does not exist".
+    status: noRoute ? 503 : status,
+    message: `This can't be ${reading ? "shown" : "done"} right now. Try again in a few minutes.`,
+  };
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly getToken?: ApiClientConfig["getToken"];
@@ -60,10 +77,15 @@ export class ApiClient {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      ...init,
-      headers,
-    });
+    const reading = (init.method ?? "GET") === "GET";
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    } catch (error) {
+      // No answer at all: the browser's own words are "Failed to fetch". A call the page itself stopped stays what it is.
+      if (!(error instanceof TypeError)) throw error;
+      throw new ApiError(0, { code: "INTERNAL_ERROR", message: plainError(0, undefined, reading).message });
+    }
 
     if (!response.ok) {
       let payload: { error?: AuthApiError } | null = null;
@@ -72,10 +94,10 @@ export class ApiClient {
       } catch {
         payload = null;
       }
-      throw new ApiError(response.status, {
+      const { status, message } = plainError(response.status, payload?.error?.message, reading);
+      throw new ApiError(status, {
         code: payload?.error?.code ?? "INTERNAL_ERROR",
-        message:
-          payload?.error?.message ?? `Request failed (${response.status})`,
+        message,
         attemptsLeft: payload?.error?.attemptsLeft,
         lockedUntil: payload?.error?.lockedUntil,
         lockDurationMinutes: payload?.error?.lockDurationMinutes,

@@ -43,6 +43,7 @@ describe('customer detail', () => {
   const count = (n: number) => ({ count: jest.fn(() => n) });
   const prisma = {
     customer: {
+      ...count(4),
       findUnique: jest.fn(() => customer),
       findFirst: jest.fn((args: { orderBy: Array<{ name: string }> }) =>
         args.orderBy[0].name === 'desc' ? { id: 'c1' } : null,
@@ -61,6 +62,7 @@ describe('customer detail', () => {
     },
     contact: { ...count(116), findMany: jest.fn(() => []) },
     quote: count(3),
+    safetyFormSubmission: count(7),
     salesTicket: count(30),
     customerOwnedEquipment: count(14),
     salesActivity: count(2),
@@ -74,11 +76,11 @@ describe('customer detail', () => {
 
   it('returns what each tab holds, the sites last worked at first, and the neighbours by name', async () => {
     const { data } = await service(prisma).overview('c2');
-    expect(data.counts).toMatchObject({ jobs: 40, tickets: 30, quotes: 3, contacts: 116, locations: 952, equipment: 14, pricingRules: 23 });
+    expect(data.counts).toMatchObject({ jobs: 40, forms: 7, tickets: 30, quotes: 3, contacts: 116, locations: 952, equipment: 14, pricingRules: 23 });
     expect(data.sites.map((s) => s.id)).toEqual(['l2', 'l1']);
     expect(data.imported).toBe(true);
     expect(data.receivable).toBeNull();
-    expect(data.neighbors).toEqual({ prevId: 'c1', nextId: null });
+    expect(data.neighbors).toEqual({ prevId: 'c1', nextId: null, position: 5, total: 4 });
   });
 
   it('pages past equal names by id', async () => {

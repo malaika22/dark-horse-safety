@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, cn, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import type { CrmPossibleJob, CrmQuoteJob, CrmQuoteOverview } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
 import { formatYardDate, formatYardDateTime, yardTodayYmd, yardYmd } from "@/lib/yard-time";
-import { RecordLink, RecordPanel, money } from "@/features/records/record-parts";
+import { RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/record-parts";
 import { splitQuoteNotes } from "./quote-flow-modals";
 import { LineItems, shortItem, type EditedLine } from "./quote-line-items";
-import { LINK, MUTED, NothingHere, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plain, plainSubject, quoteTotals } from "./quote-parts";
+import { LINK, MUTED, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plainSubject, quoteTotals } from "./quote-parts";
 
 type Quote = CrmQuoteOverview;
 const POSSIBLE_DAYS = 60;
@@ -17,7 +17,7 @@ const POSSIBLE_DAYS = 60;
 const jobHref = (id: string) => `/operations/work-orders/${id}`;
 const customerJobs = (quote: Quote) => (quote.customer ? `/crm/accounts/${quote.customer.id}?tab=jobs` : null);
 const billedText = (job: CrmQuoteJob) => (job.billed === null ? <span className={MUTED}>Not billed</span> : <>{money(job.billed)}<span className={cn("block", MUTED)}>billed</span></>);
-const jobPlace = (job: CrmQuoteJob) => [job.jobType ? plain(job.jobType) : null, job.location ? plain(job.location.name) : null].filter(Boolean).join(" · ");
+const jobPlace = (job: CrmQuoteJob) => [job.jobType ? sentenceCase(job.jobType) : null, job.location ? nameCase(job.location.name) : null].filter(Boolean).join(" · ");
 const telephone = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
 const Phone = ({ value }: { value: string }) => <a href={telephone(value)} className={LINK}>{value}</a>;
@@ -60,7 +60,7 @@ function LinkedJobRow({ job }: { job: CrmQuoteJob }) {
           {job.serviceDate ? <span className={MUTED}>{formatYardDate(job.serviceDate)}</span> : null}
         </>
       }
-      lines={[jobPlace(job), plain(job.status.replace(/_/g, " "))]}
+      lines={[jobPlace(job), sentenceCase(job.status.replace(/_/g, " "))]}
       trailing={billedText(job)}
     />
   );
@@ -151,8 +151,8 @@ function ContactPanel({ quote }: { quote: Quote }) {
             label: "Name",
             value: name ? (
               <>
-                <RecordLink href={contact ? `/crm/contacts/${contact.id}` : null}>{name}</RecordLink>
-                {contact?.roleTitle ? <span className={cn("block", MUTED)}>{plain(contact.roleTitle)}</span> : null}
+                <RecordLink href={contact ? `/crm/contacts/${contact.id}` : null}>{personCase(name)}</RecordLink>
+                {contact?.roleTitle ? <span className={cn("block", MUTED)}>{sentenceCase(contact.roleTitle)}</span> : null}
               </>
             ) : quote.clientForm ? (
               <span className="text-[#A1A1AA]">The quote form names no one</span>
@@ -170,7 +170,7 @@ function ContactPanel({ quote }: { quote: Quote }) {
               <>
                 {matches.slice(0, 3).map((m) => (
                   <span key={m.id} className="block">
-                    <RecordLink href={`/crm/contacts/${m.id}`}>{m.fullName}</RecordLink> <span className={MUTED}>same {m.by.join(" and ")}</span>
+                    <RecordLink href={`/crm/contacts/${m.id}`}>{personCase(m.fullName)}</RecordLink> <span className={MUTED}>same {m.by.join(" and ")}</span>
                   </span>
                 ))}
                 {more.map((item, index) => <span key={index} className="block">{item}</span>)}
@@ -189,7 +189,7 @@ function ContactPanel({ quote }: { quote: Quote }) {
         <div className="mt-4 border-t-[0.5px] border-[#27272A] pt-4">
           <Pairs
             items={[
-              { label: "Customer", value: <RecordLink href={`/crm/accounts/${customer.id}`}>{customer.name}</RecordLink> },
+              { label: "Customer", value: <RecordLink href={`/crm/accounts/${customer.id}`}>{nameCase(customer.name)}</RecordLink> },
               { label: "Billing address", value: address !== "—" ? address : null },
               { label: "Company phone", value: customer.phone ? <Phone value={customer.phone} /> : null },
               { label: "Company email", value: customer.email && customer.email !== email ? <Email value={customer.email} /> : null },
@@ -217,7 +217,7 @@ function validity(expiresAt: string) {
 function QuoteDetails({ quote }: { quote: Quote }) {
   const notes = quote.ownNotes ?? "";
   const noted = (label: string) => notes.match(new RegExp(`^${label}:\\s*(.+)$`, "im"))?.[1]?.trim();
-  const approval = quote.approvalStatus && quote.approvalStatus !== "NOT_REQUIRED" ? plain(quote.approvalStatus.replace(/_/g, " ")) : null;
+  const approval = quote.approvalStatus && quote.approvalStatus !== "NOT_REQUIRED" ? sentenceCase(quote.approvalStatus.replace(/_/g, " ")) : null;
   const open = quote.status === "DRAFT" && !quote.clientForm;
   const items = [
     {
@@ -287,9 +287,7 @@ export function JobsTab({ quote, taxRate }: { quote: Quote; taxRate: number }) {
   }
   if (!quote.possibleJobs.length) {
     return (
-      <NothingHere icon="lightning" title="No job from this quote" action={link}>
-        {noJobText(quote)}
-      </NothingHere>
+      <RecordEmpty icon="lightning" title="No job from this quote" why={noJobText(quote)} link={all && quote.customerJobs.total ? { label: `All ${count(quote.customerJobs.total, "job")} of this customer`, href: all } : null} />
     );
   }
   const telling = quote.possibleJobs.filter((job) => job.same.some((s) => !s.everyday));
@@ -317,9 +315,11 @@ export function OtherQuotesTab({ quote }: { quote: Quote }) {
   const { otherQuotes: others, customer } = quote;
   if (!others.length) {
     return (
-      <NothingHere title="The only quote for this customer" action={customer ? <RecordLink href={`/crm/quotes/new?customer=${encodeURIComponent(customer.name)}&customerId=${customer.id}`} className={cn("font-sans", MUTED)}>New quote</RecordLink> : null}>
-        Other quotes for {customer?.name ?? "this customer"} show here with their total and the job they became.
-      </NothingHere>
+      <RecordEmpty
+        title="The only quote for this customer"
+        later={`Other quotes for ${customer ? nameCase(customer.name) : "this customer"} show here with their total and the job they became.`}
+        action={customer && { label: "New quote", href: `/crm/quotes/new?customer=${encodeURIComponent(customer.name)}&customerId=${customer.id}` }}
+      />
     );
   }
   return (
@@ -371,19 +371,12 @@ export function ActivityTab({ quote }: { quote: Quote }) {
   const { activities, tasks, attachments } = quote;
   if (!activities.length && !tasks.length && !attachments.length) {
     return (
-      <NothingHere
+      <RecordEmpty
         icon="activity"
         title="No calls, tasks or files yet"
-        action={
-          quote.customer ? (
-            <RecordLink href={`/crm/sales/new?customerId=${quote.customer.id}&quoteId=${quote.id}`} className={cn("font-sans", MUTED)}>
-              Log a call or visit
-            </RecordLink>
-          ) : null
-        }
-      >
-        Follow-ups about this quote and files sent with it show here.
-      </NothingHere>
+        later="Follow-ups about this quote and files sent with it show here."
+        action={quote.customer && { label: "Log a call or visit", href: `/crm/sales/new?customerId=${quote.customer.id}&quoteId=${quote.id}` }}
+      />
     );
   }
   return (
@@ -396,7 +389,7 @@ export function ActivityTab({ quote }: { quote: Quote }) {
             getKey={(a) => a.id}
             render={(a) => (
               <Row
-                title={<RecordLink href={`/crm/sales/${a.id}`}>{a.subject || plain(a.type.replace(/_/g, " "))}</RecordLink>}
+                title={<RecordLink href={`/crm/sales/${a.id}`}>{a.subject || sentenceCase(a.type.replace(/_/g, " "))}</RecordLink>}
                 lines={[
                   [dayAndAgo(a.activityAt), [a.rep?.firstName, a.rep?.lastName].filter(Boolean).join(" ") || a.repName].filter(Boolean).join(" · "),
                   a.followUpAt ? `Follow up ${formatYardDate(a.followUpAt)}` : null,
@@ -408,7 +401,7 @@ export function ActivityTab({ quote }: { quote: Quote }) {
       ) : null}
       {tasks.length ? (
         <RecordPanel title={`Tasks · ${tasks.length}`} icon="clipboard">
-          <Rows items={tasks} first={10} getKey={(t) => t.id} render={(t) => <Row title={<RecordLink href={`/crm/tasks/${t.id}`}>{t.title}</RecordLink>} lines={[plain(t.status.replace(/_/g, " ")), t.dueAt ? `Due ${formatYardDate(t.dueAt)}` : null]} />} />
+          <Rows items={tasks} first={10} getKey={(t) => t.id} render={(t) => <Row title={<RecordLink href={`/crm/tasks/${t.id}`}>{t.title}</RecordLink>} lines={[sentenceCase(t.status.replace(/_/g, " ")), t.dueAt ? `Due ${formatYardDate(t.dueAt)}` : null]} />} />
         </RecordPanel>
       ) : null}
       {attachments.length ? (
@@ -425,15 +418,13 @@ export function FormTab({ quote }: { quote: Quote }) {
   const form = quote.clientForm;
   if (!form) {
     return (
-      <NothingHere title="Made in the app">
-        This quote was written here, so there is no form behind it. Quotes from the client&apos;s records show their original answers here.
-      </NothingHere>
+      <RecordEmpty kind="na" title="Made in the app" why="This quote was written here, so there is no form behind it." later="Quotes from the client's records show their original answers here." />
     );
   }
   const columns = [
     { label: "Quantity", value: (l: (typeof form.lines)[number]) => l.quantity },
     { label: "Price", value: (l: (typeof form.lines)[number]) => l.price },
-    { label: "Total", value: (l: (typeof form.lines)[number]) => l.total },
+    { label: "Total", value: (l: (typeof form.lines)[number]) => (l.total && /^[\d,.]+$/.test(l.total) ? `$${l.total}` : l.total) },
   ];
   return (
     <>

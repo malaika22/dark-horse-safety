@@ -27,7 +27,7 @@ import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { listBackHref } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
-import { Facts, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
+import { Facts, RecordEmpty, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { TicketLines } from "@/features/records/ticket-lines";
 
@@ -56,19 +56,6 @@ function billingState(ticket: SalesTicketDetail) {
   if (ticket.billingFlag) return words(ticket.billingFlag);
   const label = ticket.netsuiteLabel ?? "NOT SENT";
   return label === "PRE-PLATFORM" ? "Client history" : `NetSuite: ${label.toLowerCase().replace(/_/g, " ")}`;
-}
-
-/** A tab with nothing in it, said so that it reads as finished. */
-function RecordEmpty({ title, why, later }: { title: string; why?: string; later?: string }) {
-  return (
-    <DashboardPanel>
-      <div className="flex flex-col items-center px-4 py-10 text-center font-sans">
-        <h2 className="text-[16px] font-[510] leading-6 text-[#E4E4E7]">{title}</h2>
-        {why ? <p className="mt-1 max-w-[52ch] text-[14px] leading-5 text-[#A1A1AA]">{why}</p> : null}
-        {later ? <p className="mt-1 max-w-[52ch] text-[14px] leading-5 text-[#A1A1AA]">{later}</p> : null}
-      </div>
-    </DashboardPanel>
-  );
 }
 
 /** The steps of a ticket that is still being worked on. */

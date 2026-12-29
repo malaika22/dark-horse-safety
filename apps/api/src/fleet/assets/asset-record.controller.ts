@@ -68,7 +68,7 @@ export class AssetRecordController {
   }
 
   @Get('photos')
-  @ApiOperation({ summary: 'Pictures from the forms the asset is on, signatures left out (paged)' })
+  @ApiOperation({ summary: 'Other pictures on the forms that name the asset; its own are in the overview (paged)' })
   photos(@Param('code') code: string, @Query() query: ListQueryDto) {
     return this.records.photos(code, query);
   }

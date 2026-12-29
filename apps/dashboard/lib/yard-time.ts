@@ -85,6 +85,21 @@ export function yardDateTimeToIso(local: string) {
   return new Date(t).toISOString();
 }
 
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** How far a due day is from today: "3 years 8 months overdue", "12 days overdue", "Due today", "Due in 5 days". */
+export function dueWords(due: string, today = yardTodayYmd()) {
+  const [from, to] = [due.slice(0, 10), today].sort() as [string, string];
+  if (from === to) return "Due today";
+  const [y1, m1, d1] = from.split("-").map(Number) as [number, number, number];
+  const [y2, m2, d2] = to.split("-").map(Number) as [number, number, number];
+  const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+  const gap = months
+    ? [Math.floor(months / 12) && count(Math.floor(months / 12), "year"), months % 12 && count(months % 12, "month")].filter(Boolean).join(" ")
+    : count(Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000), "day");
+  return from === today ? `Due in ${gap}` : `${gap} overdue`;
+}
+
 /** Shift a "YYYY-MM-DD" by whole days. */
 export function addDaysYmd(ymd: string, days: number) {
   const d = new Date(`${ymd}T12:00:00Z`);

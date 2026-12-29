@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { JobLabel } from "@/lib/job-label";
 import type { PeriodInfo } from "@/features/dashboard/period-picker";
 
 export type ApiData<T> = { data: T };
@@ -1002,8 +1003,8 @@ export const crmApi = {
         startingToday: number;
       }>
     >("/crm/work-orders/kpi"),
-  workOrdersOpsKpi: () =>
-    api.get<ApiData<CrmWorkOrderOpsKpi>>("/crm/work-orders/ops-kpi"),
+  /** The list's figures and filter choices for the same filters as listWorkOrders. */
+  workOrderFilters: (params?: CrmListParams) => api.get<ApiData<CrmWorkOrderFilters>>(`/crm/work-orders/filters${q(params)}`),
   workOrderFormOptions: () =>
     api.get<ApiData<CrmWorkOrderFormOptions>>("/crm/work-orders/form-options"),
   /** Create form pickers searched on the server: up to 25 matches for q, or the one record id. */
@@ -1435,6 +1436,8 @@ export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
   imported: boolean;
   counts: {
     jobs: number;
+    /** JSAs and permits filed on this customer's jobs. */
+    forms: number;
     openJobs: number;
     quotes: number;
     tickets: number;
@@ -1459,7 +1462,7 @@ export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
   /** `heldBy`: another customer with the same NetSuite id carries the balance, so it is counted once. */
   receivable: { heldBy: { id: string; name: string } | null; figures: CrmReceivable | null } | null;
   /** Previous / next customer by name. */
-  neighbors: { prevId: string | null; nextId: string | null };
+  neighbors: { prevId: string | null; nextId: string | null; position: number; total: number };
 };
 
 /** One billed job: its tickets and other documents, each with its lines. */
@@ -2150,6 +2153,8 @@ export type CrmQuoteOverview = Omit<CrmQuote, "workOrders"> & {
 };
 
 export type CrmWorkOrder = {
+  /** Shown instead of the status (lib/job-label). */
+  jobLabel?: JobLabel | null;
   /** List rows only: what the job was billed (null: not billed) and how many forms were filed on it. */
   billed?: number | null;
   formsFiled?: number;
@@ -2256,22 +2261,20 @@ export type WorkOrderCancelPreview = {
   ruleLabel: string;
 };
 
-export type CrmWorkOrderOpsKpi = {
-  active: number;
-  activeMeta: string;
-  multiDayJobs: number;
-  multiDayMeta: string;
-  missingStLink: number;
-  missingStLinkMeta: string;
-  closeoutNotSubmitted: number;
-  closeoutMeta: string;
-  missingReqDocs: number;
-  missingDocsMeta: string;
-  payrollReadyWos: number;
-  payrollReadyMeta: string;
+/** One choice of a filter and the number of jobs it gives, with the other filters that are on. */
+export type CrmWorkOrderChoice = { value: string; label: string; n: number };
+export type CrmWorkOrderFilters = {
+  /** Jobs with every filter but the figures on top. */
+  all: number;
+  /** The money on the jobs shown. */
+  billed: number;
+  choices: Record<"status" | "billing" | "forms" | "days" | "customerId" | "locationId" | "jobType" | "tech" | "truck", CrmWorkOrderChoice[]>;
+  period: PeriodInfo;
 };
 
 export type CrmOpsWorkOrderRow = {
+  /** Shown instead of the status (lib/job-label). */
+  jobLabel?: JobLabel | null;
   /** Timesheet hours booked to this work order (list rows only). */
   hoursWorked?: number | null;
   id: string;
@@ -2282,7 +2285,6 @@ export type CrmOpsWorkOrderRow = {
   customerId: string;
   customerName: string;
   locationName: string;
-  locationShort: string;
   /** False when locationName is the client's own text (not in the location list). */
   locationLinked?: boolean;
   jobType: string;
@@ -2291,19 +2293,22 @@ export type CrmOpsWorkOrderRow = {
   assignedTech: string;
   /** True when assignedTech is the client's name text that matched no employee. */
   techUnconfirmed?: boolean;
-  techStatus: string;
-  closeoutAge: string;
-  closeoutTone: string;
+  /** Everyone on the job; no id for a name that matched no employee. */
+  technicians?: Array<{ id: string | null; name: string }>;
+  /** The job's total on its Billing tab; null when it was not billed. */
+  billed?: number | null;
+  /** NOT_BILLED: finished with paperwork on file and nothing billed. Null: open, only scheduled, or no paperwork. */
+  billing?: "BILLED" | "WAITING" | "NOT_BILLED" | null;
+  formsFiled?: number;
+  /** The close-out's checklist, for a job closed in the app. */
+  closeoutForms?: { done: number; total: number } | null;
   salesTicketId?: string | null;
   salesTicketCode?: string | null;
   /** The client's own sales ticket number(s). */
   salesTicketNumber?: string | null;
-  docsLabel: string;
-  docsTone: string;
-  billLabel: string;
-  billTone: string;
+  /** What the ticket asks for, approved or not. */
+  ticketValue?: number | null;
   crossesCycle: boolean;
-  warning: boolean;
   serviceDate?: string | null;
   scheduledStart?: string | null;
   scheduledEnd?: string | null;
@@ -2363,6 +2368,8 @@ export type BillDocument = {
 };
 
 export type FiledForm = {
+  /** Opens the form (formsApi.get); null for a draft. */
+  id: string | null;
   kind: "JSA" | "PERMIT" | "AIR" | "SITE" | "ASSET" | "SUBMITTAL" | "CALIBRATION" | "AUDIT" | "OTHER";
   name: string;
   number: string | null;
@@ -2377,6 +2384,8 @@ export type FiledForm = {
 };
 
 export type CrmJobPacket = {
+  /** Shown instead of the status (lib/job-label). */
+  jobLabel?: JobLabel | null;
   id: string;
   code: string;
   /** First to last day of the job. */

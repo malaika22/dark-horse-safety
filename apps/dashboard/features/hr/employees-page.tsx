@@ -30,6 +30,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { rangeText } from "@/features/dashboard/period-picker";
+import type { DashboardPeriod } from "@/lib/operations-api";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import {
   OffboardingChecklistModal,
@@ -387,6 +389,7 @@ export function EmployeesPage() {
   const [kpi, setKpi] = React.useState({
     active: 0,
     activeDelta: 0,
+    period: null as DashboardPeriod | null,
     hoursThisCycle: 0,
     hoursAvg: 0,
     pendingRequests: 0,
@@ -423,6 +426,7 @@ export function EmployeesPage() {
         setKpi({
           active: res.data.active ?? 0,
           activeDelta: res.data.activeDelta ?? 0,
+          period: res.data.period ?? null,
           hoursThisCycle: res.data.hoursThisCycle ?? 0,
           hoursAvg: res.data.hoursAvg ?? 0,
           pendingRequests: res.data.pendingRequests ?? 0,
@@ -630,6 +634,8 @@ export function EmployeesPage() {
     [saved.savedViews],
   );
 
+  // While the current pay cycle is empty, the hours are those of the latest worked one: say which.
+  const hoursLabel = !kpi.period || kpi.period.isCurrent ? "Hours This Cycle" : `Hours ${rangeText({ from: kpi.period.startDate.slice(0, 10), to: kpi.period.endDate.slice(0, 10) })}`;
   const columns = React.useMemo<DashboardDataTableColumn<HrEmployee>[]>(
     () => [
       {
@@ -720,11 +726,11 @@ export function EmployeesPage() {
       },
       {
         id: "hours",
-        header: "Hours This Cycle",
+        header: kpi.period?.isCurrent === false ? "Hours" : "Hours This Cycle",
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
-            {row.hoursThisCycle.toFixed(1)} Hrs
+            {row.hoursThisCycle ? `${row.hoursThisCycle.toFixed(1)} Hrs` : "None"}
           </span>
         ),
       },
@@ -778,7 +784,7 @@ export function EmployeesPage() {
         ),
       },
     ],
-    [rows, selected, router],
+    [rows, selected, router, kpi.period],
   );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
@@ -794,7 +800,7 @@ export function EmployeesPage() {
             icon="document"
           />
           <DashboardStatCell
-            title="Hours This Cycle"
+            title={hoursLabel}
             value={kpi.hoursThisCycle.toFixed(1)}
             meta={`Per Tech Avg ${kpi.hoursAvg.toFixed(1)}H`}
             icon="time"
@@ -905,7 +911,7 @@ export function EmployeesPage() {
                 },
                 {
                   id: "hours",
-                  label: "Hours This Cycle",
+                  label: hoursLabel,
                   onSelect: () => setSort("hours", "desc"),
                 },
                 {

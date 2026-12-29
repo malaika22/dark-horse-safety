@@ -43,7 +43,7 @@ export function DashboardField({
       className={cn("flex min-w-0 flex-col", showLabel ? "gap-2" : "gap-0", className)}
     >
       {showLabel ? (
-        <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+        <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
           <FieldLabelText label={label} />
         </span>
       ) : null}
@@ -53,7 +53,7 @@ export function DashboardField({
 }
 
 const controlClass =
-  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] disabled:cursor-not-allowed disabled:opacity-50 md:text-[13px]";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] disabled:cursor-not-allowed disabled:opacity-50 md:text-[13px]";
 
 const errorControlClass =
   "border-[#E5484D] bg-[#2A1515] focus:border-[#E5484D] focus:bg-[#2A1515]";
@@ -61,7 +61,7 @@ const errorControlClass =
 function FieldError({ error }: { error?: string | null }) {
   if (!error) return null;
   return (
-    <span className="font-sans text-[12px] font-normal uppercase text-[#E5484D]">
+    <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E5484D] readable:text-[#FF6467]">
       {error}
     </span>
   );
@@ -70,7 +70,7 @@ function FieldError({ error }: { error?: string | null }) {
 function FieldHint({ hint }: { hint?: string | null }) {
   if (!hint) return null;
   return (
-    <span className="font-sans text-[12px] uppercase text-[#6F6F72]">
+    <span className="font-sans text-[12px] uppercase readable:normal-case text-[#6F6F72] readable:text-[#A1A1AA]">
       {hint}
     </span>
   );
@@ -135,7 +135,7 @@ export function DashboardTextAreaField({
         rows={rows}
         aria-invalid={Boolean(error)}
         className={cn(
-          "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] disabled:cursor-not-allowed disabled:opacity-50 md:text-[13px]",
+          "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase readable:normal-case leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] disabled:cursor-not-allowed disabled:opacity-50 md:text-[13px]",
           error && errorControlClass,
           className,
         )}
@@ -285,7 +285,7 @@ export function DashboardChoiceChips({
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       {label ? (
-        <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+        <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
           {label}
         </span>
       ) : null}

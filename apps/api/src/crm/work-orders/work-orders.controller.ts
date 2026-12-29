@@ -45,16 +45,16 @@ export class WorkOrdersController {
     return this.workOrders.list(query);
   }
 
+  @Get('filters')
+  @ApiOperation({ summary: 'Figures and filter choices of the work order list, each with its number of jobs' })
+  filters(@Query() query: WorkOrderListQueryDto) {
+    return this.workOrders.filters(query);
+  }
+
   @Get('kpi')
   @ApiOperation({ summary: 'Work orders KPI strip' })
   kpi() {
     return this.workOrders.kpi();
-  }
-
-  @Get('ops-kpi')
-  @ApiOperation({ summary: 'Operations work-order list KPI strip' })
-  opsKpi() {
-    return this.workOrders.opsKpi();
   }
 
   @Get('form-options')

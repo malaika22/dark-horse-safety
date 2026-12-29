@@ -1,9 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { yardYmd } from '../../common/utils/yard-time.util';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { ensureFleetTables } from '../ensure-fleet-tables';
 import { NOT_STAFF } from '../../hr/employees/staff';
+import type { FleetAssetRow } from '../assets/assets.service';
 
 export type CardStatus = 'NEED_REVIEW' | 'READY' | 'ACTIVE' | 'IN_REPAIR' | 'AT_CAPACITY';
 
@@ -17,6 +19,8 @@ export type FleetPlaceCard = {
   readiness: number | null;
   assets: number;
   repairs: number;
+  /** The truck itself has an open repair request (not a piece of equipment on it). */
+  inShop: boolean;
   calibExpired: number;
   inspFailed: number;
   lastAudit: string | null;
@@ -87,6 +91,32 @@ export function inventoryStatus(qty: number, minimum: number | null) {
   return 'STOCKED';
 }
 
+/**
+ * What is wrong with the equipment on a truck: each problem of the one asset readiness rule (AssetsService.catalog) and
+ * how many pieces have it. A form that failed an item and put it out of service is one problem, not two.
+ */
+export function truckProblems(items: Array<{ exceptions: string[] }>) {
+  const counts: Record<string, number> = {};
+  for (const { exceptions } of items) {
+    for (const key of exceptions) if (key !== 'FAILED_INSPECTION' || !exceptions.includes('OUT_OF_SERVICE')) counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * A truck's status with the equipment on it: the one rule of the Trucks list, the truck page and the Fleet dashboard.
+ * `card` adds what the truck's own records say (its repair, its inspection).
+ */
+export function truckStatus(card: Pick<FleetPlaceCard, 'status' | 'inShop'>, items: Array<{ exceptions: string[] }>) {
+  const count = (key: string) => items.filter((item) => item.exceptions.includes(key)).length;
+  // Equipment in repair does not put its truck in the shop.
+  if (card.inShop) return { key: 'IN_SHOP', label: 'IN SHOP', tone: 'error' };
+  if (count('MISSING')) return { key: 'MISSING', label: `${count('MISSING')} MISSING`, tone: 'error' };
+  if (count('UNCONFIRMED')) return { key: 'NEED_REVIEW', label: `${count('UNCONFIRMED')} NOT CONFIRMED`, tone: 'warning' };
+  const ready = card.status === 'READY' && items.every((item) => !item.exceptions.length);
+  return ready ? { key: 'READY', label: 'READY', tone: 'success' } : { key: 'NEED_REVIEW', label: 'NEED REVIEW', tone: 'warning' };
+}
+
 type TruckRecord = {
   label: string;
   model: string | null;
@@ -98,7 +128,7 @@ type TruckRecord = {
 
 export async function loadFleetPlaces(prisma: PrismaService) {
   await ensureFleetTables(prisma);
-  const [employees, calibrations, inspections, repairs, savedLocations, vehicles, profiles] = await Promise.all([
+  const [employees, foundCalibrations, foundInspections, foundRepairs, savedLocations, vehicles, profiles, homes, openCases] = await Promise.all([
     prisma.employee.findMany({
       where: { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF },
       select: {
@@ -128,7 +158,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
         status::text AS status, "lastCalAt", "nextDueAt"
       FROM "FleetCalibration"
       WHERE "archivedAt" IS NULL
-      ORDER BY "assetCode", "updatedAt" DESC
+      ORDER BY "assetCode", ("supersededAt" IS NOT NULL), "updatedAt" DESC
     `,
     prisma.$queryRaw<
       Array<{
@@ -148,7 +178,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
         result::text AS result, "inspectedAt", "inspectorName", type
       FROM "FleetInspection"
       WHERE "archivedAt" IS NULL
-      ORDER BY "assetCode", "inspectedAt" DESC NULLS LAST
+      ORDER BY "assetCode", "inspectedAt" DESC NULLS LAST, "submissionNumber" DESC NULLS LAST, id
     `,
     prisma.fleetRepairRequest.findMany({
       where: { archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
@@ -172,7 +202,19 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       SELECT payload AS p FROM "HandoffRecord" WHERE dataset = 'supp_truck_assignments'`,
     prisma.$queryRaw<Array<{ name: string; inventory: unknown }>>`
       SELECT name, inventory FROM "FleetTruckProfile"`.catch(() => []),
+    // Where each asset is kept: set in the app, else the client's current truck. Vehicles are trucks, not equipment on one.
+    prisma.$queryRaw<Array<{ code: string; home: string }>>`
+      SELECT upper(trim("assetCode")) AS code, upper(COALESCE(NULLIF(trim(profile->>'home'), ''), trim(profile->>'current_truck'))) AS home FROM "FleetAssetProfile"
+      WHERE COALESCE(NULLIF(trim(profile->>'home'), ''), NULLIF(trim(profile->>'current_truck'), '')) IS NOT NULL AND upper(COALESCE(profile->>'category', '')) NOT IN ('TRUCK', 'TRUCKS & TRAILERS')`.catch(() => []),
+    prisma.unaccountedAsset.findMany({ where: { archivedAt: null, status: { not: 'RECOVERED' } }, select: { assetCode: true, lastTruck: true } }),
   ]);
+  // An asset counts on the truck it is kept on, as on its own page and in the Assets list. A form or a calibration keeps
+  // the truck it named at the time.
+  const homeOf = new Map((homes as Array<{ code: string; home: string }>).map((row) => [asciiSafe(row.code), asciiSafe(row.home)] as const));
+  const kept = <T extends { assetCode: string; parentTruck: string | null }>(row: T): T => ({ ...row, parentTruck: homeOf.get(asciiSafe(row.assetCode.trim().toUpperCase())) ?? row.parentTruck });
+  const calibrations = foundCalibrations.map(kept);
+  const inspections = foundInspections.map(kept);
+  const repairs = foundRepairs.map(kept);
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const vehicleByName = new Map<string, TruckRecord>();
   for (const { p } of vehicles) {
@@ -238,8 +280,12 @@ export async function loadFleetPlaces(prisma: PrismaService) {
     );
     const assetIds = new Set<string>();
     for (const row of [...cals, ...insps, ...openRepairs]) {
-      if (row.assetCode) assetIds.add(row.assetCode);
+      // The truck itself is not equipment on it.
+      if (row.assetCode && asciiSafe(row.assetCode.toUpperCase()) !== name) assetIds.add(row.assetCode);
     }
+    for (const [code, home] of homeOf) if (home === name) assetIds.add(code);
+    // Equipment nobody can place, reported missing or not confirmed.
+    const unplaced = openCases.filter((row) => (homeOf.get(asciiSafe(row.assetCode.toUpperCase())) ?? asciiSafe(row.lastTruck ?? '').toUpperCase()) === name).length;
     const calibExpired = cals.filter((row) => calibrationExpired(row, now)).length;
     const inspFailed = insps.filter((row) => row.result === 'FAILED').length;
     const latest = insps
@@ -266,7 +312,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
         inventoryShort: stock?.short ?? 0,
       }).weighted;
       status =
-        inspFailed > 0 || calibExpired > 0 || openRepairs.length > 0 || readiness < 85
+        inspFailed > 0 || calibExpired > 0 || openRepairs.length > 0 || unplaced > 0 || readiness < 85
           ? 'NEED_REVIEW'
           : 'READY';
     } else if (saved?.status === 'INACTIVE') {
@@ -291,6 +337,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       readiness,
       assets: assetIds.size,
       repairs: openRepairs.length,
+      inShop: openRepairs.some((row) => asciiSafe(row.assetCode.toUpperCase()) === name),
       calibExpired,
       inspFailed,
       lastAudit: fmtShortDate(latest),
@@ -302,236 +349,135 @@ export async function loadFleetPlaces(prisma: PrismaService) {
   return { employees, calibrations, inspections, repairs, savedLocations, cards, now, vehicleByName, inventoryByName, baseYard };
 }
 
-export async function fleetDetail(prisma: PrismaService, id: string) {
+/** The equipment kept on a truck or in a yard: the Assets list's own rows, so its status is the one the asset page shows. */
+export const equipmentOn = (catalog: FleetAssetRow[], place: string) => catalog.filter((row) => (row.parentTruck ?? row.location) === place);
+
+export async function fleetDetail(prisma: PrismaService, id: string, catalog: FleetAssetRow[]) {
   const snap = await loadFleetPlaces(prisma);
-  const card = snap.cards.find((row) => row.id === id);
+  // Typed or shared addresses come in capitals too ("DHS-1025").
+  const card = snap.cards.find((row) => row.id === slug(id));
   if (!card) throw new NotFoundException('Truck or location not found');
   const peers = snap.cards.filter((row) => row.kind === card.kind);
   const index = peers.findIndex((row) => row.id === card.id);
-  const sameName = (value?: string | null) =>
-    asciiSafe(value ?? '').toUpperCase() === card.name;
 
-  const cals = snap.calibrations.filter((row) => sameName(row.parentTruck));
-  const insps = snap.inspections.filter((row) => sameName(row.parentTruck));
-  const openRepairs = snap.repairs.filter((row) => sameName(row.parentTruck));
-
-  const children = new Map<
-    string,
-    {
-      id: string;
-      assetLabel: string;
-      assetCode: string;
-      equipmentType: string;
-      status: string;
-      statusLabel: string;
-      statusTone: string;
-      readiness: number | null;
-      calibration: string;
-      repair: string;
-      inspectionId: string | null;
-      calibrationId: string | null;
-      repairId: string | null;
-      lastCalibration: string | null;
-      nextDue: string | null;
-      dueDays: number | null;
-      registerStatus: string | null;
-      reviewNote: string | null;
-    }
-  >();
-
-  const ensure = (code: string, label: string | null | undefined, type?: string | null) => {
-    const key = code || label || 'ASSET';
-    const current = children.get(key);
-    if (current) {
-      if (type && current.equipmentType === 'EQUIPMENT') current.equipmentType = type;
-      return current;
-    }
-    const created = {
-      id: key,
-      assetLabel: (label || code).toUpperCase(),
-      assetCode: asciiSafe(code.toUpperCase()),
-      equipmentType: type ? asciiSafe(type.toUpperCase()) : 'EQUIPMENT',
-      status: 'READY',
-      statusLabel: 'READY',
-      statusTone: 'success',
-      readiness: 100,
-      calibration: 'N/A',
-      repair: 'NONE',
-      inspectionId: null as string | null,
-      calibrationId: null as string | null,
-      repairId: null as string | null,
-      lastCalibration: null as string | null,
-      nextDue: null as string | null,
-      dueDays: null as number | null,
-      registerStatus: null as string | null,
-      reviewNote: null as string | null,
+  const equipment = equipmentOn(catalog, card.name);
+  const codes = equipment.map((row) => row.assetCode);
+  const ids = (key: 'inspectionId' | 'calibrationId') => equipment.map((row) => row[key]).filter((value): value is string => Boolean(value));
+  const [inspections, calibrations, register] = await Promise.all([
+    prisma.fleetInspection.findMany({ where: { id: { in: ids('inspectionId') } }, select: { id: true, code: true, formName: true, type: true, result: true, inspectedAt: true, inspectorName: true } }),
+    prisma.fleetCalibration.findMany({ where: { id: { in: ids('calibrationId') } }, select: { id: true, lastCalAt: true, nextDueAt: true } }),
+    // The client's asset register: Confirmed / Unconfirmed on this truck, and its review note.
+    codes.length
+      ? prisma.$queryRaw<Array<{ code: string; status: string | null; note: string | null }>>`
+          SELECT DISTINCT ON (upper(payload->'fields'->>'Asset #')) upper(payload->'fields'->>'Asset #') AS code,
+                 payload->'fields'->>'Status' AS status, payload->'fields'->>'Review Notes' AS note
+          FROM "HandoffRecord"
+          WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ANY(${codes})
+          ORDER BY upper(payload->'fields'->>'Asset #'), "recordKey"`
+      : ([] as Array<{ code: string; status: string | null; note: string | null }>),
+  ]);
+  const inspectionOf = new Map(inspections.map((row) => [row.id, row] as const));
+  const calibrationOf = new Map(calibrations.map((row) => [row.id, row] as const));
+  const registerOf = new Map(register.map((row) => [row.code, row] as const));
+  const children = equipment.map((row) => {
+    const inspection = inspectionOf.get(row.inspectionId ?? '');
+    const calibration = calibrationOf.get(row.calibrationId ?? '');
+    const onRegister = registerOf.get(row.assetCode);
+    return {
+      ...row,
+      equipmentType: row.equipmentType || 'EQUIPMENT',
+      lastCalibration: fmtShortDate(calibration?.lastCalAt),
+      nextDue: fmtShortDate(calibration?.nextDueAt),
+      dueDays: daysUntil(calibration?.nextDueAt, snap.now),
+      lastInspection: inspection
+        ? {
+            id: inspection.id,
+            code: inspection.code,
+            type: inspection.type,
+            form: (inspection.formName ?? inspection.type ?? 'INSPECTION').trim(),
+            result: String(inspection.result),
+            date: inspection.inspectedAt ? yardYmd(inspection.inspectedAt) : null,
+            person: inspection.inspectorName,
+          }
+        : null,
+      registerStatus: onRegister?.status?.trim().toUpperCase() || null,
+      reviewNote: onRegister?.note?.trim() || null,
     };
-    children.set(key, created);
-    return created;
-  };
-
-  for (const row of cals) {
-    const child = ensure(row.assetCode, row.assetLabel, row.model);
-    child.calibrationId = row.id;
-    const expired = calibrationExpired(row, snap.now);
-    // Same words as the Assets screen: no due date is unknown, not current.
-    child.calibration = expired ? 'EXPIRED' : row.nextDueAt ? 'CURRENT' : 'DUE DATE UNKNOWN';
-    child.lastCalibration = fmtShortDate(row.lastCalAt);
-    child.nextDue = fmtShortDate(row.nextDueAt);
-    child.dueDays = daysUntil(row.nextDueAt, snap.now);
-    if (expired) {
-      child.status = 'NEED_REVIEW';
-      child.statusLabel = 'NEED REVIEW';
-      child.statusTone = 'warning';
-      child.readiness = 70;
-    }
-  }
-  for (const row of insps) {
-    const child = ensure(row.assetCode, row.assetLabel);
-    child.inspectionId = row.id;
-    if (row.result === 'FAILED') {
-      child.status = 'NEED_REVIEW';
-      child.statusLabel = 'NEED REVIEW';
-      child.statusTone = 'warning';
-      child.readiness = Math.min(child.readiness ?? 100, 60);
-    }
-  }
-  for (const row of openRepairs) {
-    const child = ensure(row.assetCode, row.assetLabel);
-    child.repairId = row.id;
-    child.repair = 'OPEN';
-    child.status = 'NEED_REVIEW';
-    child.statusLabel = 'NEED REVIEW';
-    child.statusTone = 'warning';
-    child.readiness = Math.min(child.readiness ?? 100, 75);
-  }
-
-  // The client's asset register: category (the equipment type), Confirmed / Unconfirmed on this truck, and its review note.
-  const codes = [...children.values()].map((child) => child.assetCode).filter(Boolean);
-  const register = codes.length
-    ? await prisma.$queryRaw<Array<{ code: string; category: string | null; status: string | null; note: string | null }>>`
-        SELECT DISTINCT ON (upper(payload->'fields'->>'Asset #')) upper(payload->'fields'->>'Asset #') AS code,
-               payload->'fields'->>'Category' AS category, payload->'fields'->>'Status' AS status,
-               payload->'fields'->>'Review Notes' AS note
-        FROM "HandoffRecord"
-        WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ANY(${codes})
-        ORDER BY upper(payload->'fields'->>'Asset #'), "recordKey"`
-    : [];
-  const registerByCode = new Map(register.map((row) => [row.code, row]));
-  for (const child of children.values()) {
-    const hit = registerByCode.get(child.assetCode);
-    if (!hit) continue;
-    if (hit.category?.trim()) child.equipmentType = hit.category.trim().toUpperCase();
-    child.registerStatus = hit.status?.trim().toUpperCase() || null;
-    child.reviewNote = hit.note?.trim() || null;
-  }
-
-  const childList = [...children.values()];
-  const expired = card.calibExpired;
-  const stock = snap.inventoryByName.get(card.name);
-  const breakdown = truckReadiness({
-    assets: card.assets,
-    calibrations: cals.length,
-    calibExpired: card.calibExpired,
-    inspections: insps.length,
-    inspFailed: card.inspFailed,
-    openRepairs: openRepairs.length,
-    inventoryTracked: stock?.tracked ?? 0,
-    inventoryShort: stock?.short ?? 0,
   });
+
   const vehicle = card.kind === 'TRUCK' ? snap.vehicleByName.get(card.name) : undefined;
-
-  const latestInspections = [...insps].sort((a, b) => (b.inspectedAt?.getTime() ?? 0) - (a.inspectedAt?.getTime() ?? 0));
-  const activity = latestInspections
-    .slice(0, 3)
-    .map((row) => ({
-      asset: `${row.assetCode} · ${row.assetLabel}`,
-      event: row.result === 'FAILED' ? 'FAILED INSPECTION' : `${row.type ?? 'INSPECTION'} ${row.result}`,
-      when: fmtShortDate(row.inspectedAt),
-      place: card.name,
-      who: row.inspectorName,
-    }));
-
-  const services = [...cals]
-    .filter((row) => row.nextDueAt)
-    .sort((a, b) => a.nextDueAt!.getTime() - b.nextDueAt!.getTime())
-    .slice(0, 6)
-    .map((row) => {
-      const days = daysUntil(row.nextDueAt, snap.now)!;
-      return {
-        label: `${row.assetCode} · ${row.assetLabel ?? row.model}`,
-        due: fmtShortDate(row.nextDueAt),
-        days,
-        tone: days < 0 ? 'danger' : days <= 14 ? 'warning' : 'success',
-      };
-    });
-
-  const saved = snap.savedLocations.find(
-    (location) => asciiSafe(location.name).toUpperCase() === card.name,
-  );
+  const driver = snap.employees.find((employee) => asciiSafe(employee.assignedTruck ?? '').toUpperCase() === card.name);
+  const saved = snap.savedLocations.find((location) => asciiSafe(location.name).toUpperCase() === card.name);
+  const stock = snap.inventoryByName.get(card.name);
 
   return {
     data: {
       card,
-      children: childList,
-      trucks: snap.cards
-        .filter((row) => row.kind === 'TRUCK')
-        .map((row) => ({ id: row.id, name: row.name, unit: row.unit })),
+      status: truckStatus(card, equipment),
+      children,
       prevId: index > 0 ? peers[index - 1].id : null,
       nextId: index >= 0 && index < peers.length - 1 ? peers[index + 1].id : null,
       index,
       total: peers.length,
       technician: card.driver,
+      driver: driver ? { id: driver.id, name: driver.displayName?.trim() || shortName(driver.firstName, driver.lastName) } : null,
       baseLocation: card.site ?? (card.kind === 'TRUCK' ? snap.baseYard : null),
-      lastInspection: card.lastAudit,
-      openIssues: `${openRepairs.length} REPAIR · ${expired} CALIB`,
-      fleetNo: vehicle?.label ?? null,
       model: vehicle?.model ?? null,
       vin: vehicle?.vin ?? null,
       plate: vehicle?.plate ?? null,
       recalls: vehicle?.recalls ?? null,
       inService: vehicle?.inService ?? null,
-      // Latest inspection of each asset on the truck, newest first.
-      inspections: latestInspections.map((row) => ({
-        id: row.id,
-        code: row.code,
-        asset: `${row.assetCode} · ${row.assetLabel}`,
-        type: row.type,
-        result: row.result,
-        when: fmtShortDate(row.inspectedAt),
-        inspector: row.inspectorName,
-      })),
-      breakdown,
-      workOrder: null,
-      services,
-      activity,
       employees: snap.employees.map((employee) => ({
         id: employee.id,
-        name:
-          employee.displayName?.trim() ||
-          shortName(employee.firstName, employee.lastName),
+        name: employee.displayName?.trim() || shortName(employee.firstName, employee.lastName),
         assignedTruck: employee.assignedTruck,
       })),
-      location: saved
-        ? {
-            id: saved.id,
-            name: saved.name,
-            type: saved.type,
-            address: saved.address,
-            city: saved.city,
-            state: saved.state,
-            latitude: saved.latitude ? Number(saved.latitude) : null,
-            longitude: saved.longitude ? Number(saved.longitude) : null,
-            responsibleName: saved.responsibleName,
-            accessHours: saved.accessHours,
-            maxCapacity: saved.maxCapacity,
-            bayCount: saved.bayCount,
-            emergencyContact: saved.emergencyContact,
-            status: saved.status,
-            notes: saved.notes,
-          }
-        : null,
+      location: saved ? locationData(saved) : null,
+      ...phoneFields(card, children, {
+        calibrations: calibrations.length,
+        inspections: inspections.length,
+        inventoryTracked: stock?.tracked ?? 0,
+        inventoryShort: stock?.short ?? 0,
+      }),
+      fleetNo: vehicle?.label ?? null,
+      trucks: snap.cards.filter((row) => row.kind === 'TRUCK').map((row) => ({ id: row.id, name: row.name, unit: row.unit })),
     },
+  };
+}
+
+type TruckChild = {
+  assetCode: string;
+  assetLabel: string;
+  nextDue: string | null;
+  dueDays: number | null;
+  lastInspection: { id: string; code: string; type: string | null; result: string; date: string | null; person: string } | null;
+};
+
+/** Older summaries of the same rows. The dashboard no longer reads them; the phone app gets this whole record (GET /mobile/v1/fleet/truck). */
+function phoneFields(card: FleetPlaceCard, children: TruckChild[], have: { calibrations: number; inspections: number; inventoryTracked: number; inventoryShort: number }) {
+  const asset = (row: TruckChild) => `${row.assetCode} · ${row.assetLabel}`;
+  const when = (ymd: string | null) => fmtShortDate(ymd ? new Date(`${ymd}T00:00:00Z`) : null);
+  const inspections = children
+    .flatMap((row) => (row.lastInspection ? [{ ...row.lastInspection, asset: asset(row) }] : []))
+    .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+    .map((row) => ({ id: row.id, code: row.code, asset: row.asset, type: row.type, result: row.result, when: when(row.date), inspector: row.person }));
+  return {
+    workOrder: null,
+    lastInspection: card.lastAudit,
+    openIssues: `${card.repairs} REPAIR · ${card.calibExpired} CALIB`,
+    inspections,
+    breakdown: truckReadiness({ assets: card.assets, calibExpired: card.calibExpired, inspFailed: card.inspFailed, openRepairs: card.repairs, ...have }),
+    services: children
+      .flatMap((row) => (row.dueDays == null ? [] : [{ label: asset(row), due: row.nextDue, days: row.dueDays, tone: row.dueDays < 0 ? 'danger' : row.dueDays <= 14 ? 'warning' : 'success' }]))
+      .sort((a, b) => a.days - b.days)
+      .slice(0, 6),
+    activity: inspections.slice(0, 3).map((row) => ({
+      asset: row.asset,
+      event: row.result === 'FAILED' ? 'FAILED INSPECTION' : `${row.type ?? 'INSPECTION'} ${row.result}`,
+      when: row.when,
+      place: card.name,
+      who: row.inspector,
+    })),
   };
 }
 

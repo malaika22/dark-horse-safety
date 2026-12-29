@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, cn, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastInfo } from "@/lib/toast";
 import { RecordMenu, RecordPanel, money } from "@/features/records/record-parts";
 import { CrmPickModal } from "./crm-action-modals";
-import { LINK, MUTED, plain, quoteTotals, splitItem, type QuoteLine } from "./quote-parts";
+import { LINK, MUTED, quoteTotals, splitItem, type QuoteLine } from "./quote-parts";
 
 const UNITS = { HOUR: ["hour", "hours"], DAY: ["day", "days"], MILE: ["mile", "miles"] } as const;
 
@@ -287,4 +287,4 @@ export function LineItems({
 }
 
 /** For the "same items" reasons: the item without its code, in normal case. */
-export const shortItem = (item: string) => plain(splitItem(item).name.replace(/\s*\([^)]*\)/g, "").trim());
+export const shortItem = (item: string) => sentenceCase(splitItem(item).name.replace(/\s*\([^)]*\)/g, "").trim());

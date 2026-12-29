@@ -25,10 +25,11 @@ import { fleetApi, type FleetKpiCell, type UnaccountedAsset } from "@/lib/fleet-
 import { hrApi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
+import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDateTime } from "@/lib/yard-time";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
@@ -37,7 +38,8 @@ const LIST_DEFAULTS = { status: "", page: "1", size: "25" };
 
 const STATUS_TABS = [
   { id: "", label: "Unaccounted" },
-  { id: "OPEN", label: "Locating / Overdue" },
+  { id: "UNCONFIRMED", label: "Not confirmed" },
+  { id: "OPEN", label: "Reported missing" },
   { id: "CHARGE_PENDING", label: "Charge Pending" },
   { id: "WRITTEN_OFF", label: "Written Off" },
   { id: "RECOVERED", label: "Recovered" },
@@ -46,7 +48,8 @@ const STATUS_TABS = [
 
 const EMPTY_REPORT = { assetCode: "", assetLabel: "", replacementValue: "", lastTruck: "", lastHolder: "" };
 
-const isOpen = (row: UnaccountedAsset) => row.status === "LOCATING" || row.status === "OVERDUE";
+/** Reported missing and still being looked for. A row that is only not confirmed was reported by nobody. */
+const isOpen = (row: UnaccountedAsset) => !row.unconfirmed && row.status === "LOCATING" || row.status === "OVERDUE";
 
 export function UnaccountedPage() {
   const router = useRouter();
@@ -214,6 +217,14 @@ export function UnaccountedPage() {
         onSelect: () => void run(() => fleetApi.extendLocateWindow(row.id, 7), "Locate window extended 7 days"),
       });
     }
+    if (row.unconfirmed) {
+      const asset = `/fleet/assets/${encodeURIComponent(row.assetCode)}`;
+      items.push(
+        { id: "confirm", label: "Confirm Location", onSelect: () => router.push(`${asset}?action=found`) },
+        { id: "missing", label: "Report Missing", destructive: true, onSelect: () => router.push(`${asset}?action=missing`) },
+      );
+      return items;
+    }
     if (row.status !== "RECOVERED") {
       items.push({
         id: "recover",
@@ -270,25 +281,34 @@ export function UnaccountedPage() {
         </div>
       ),
     },
-    { id: "value", header: "Replacement Value", cell: (row) => <span className={cellText}>{row.valueLabel}</span> },
+    // The client gave no values; the column is there once somebody enters one.
+    ...(rows.some((row) => row.replacementValue != null)
+      ? [{ id: "value", header: "Replacement Value", cell: (row: UnaccountedAsset) => <span className={cellText}>{row.replacementValue == null ? "Not set" : row.valueLabel}</span> }]
+      : []),
     {
       id: "truck",
       header: "Last Known Truck",
       cell: (row) => (
         <div>
-          <div className={cellText}>{row.lastTruck ?? "—"}</div>
+          <div className={cellText}>{row.lastTruck ?? "Not recorded"}</div>
           {row.lastSeenBy ? <div className="font-sans text-[12px] uppercase text-[#71717B]">Seen by {row.lastSeenBy}</div> : null}
         </div>
       ),
     },
-    { id: "holder", header: "Last Holder", cell: (row) => <span className={cellText}>{row.lastHolder ?? "—"}</span> },
-    { id: "marked", header: "Marked Missing On", cell: (row) => <span className={cellText}>{row.markedOn ?? "—"}</span> },
+    ...(rows.some((row) => row.lastHolder)
+      ? [{ id: "holder", header: "Last Holder", cell: (row: UnaccountedAsset) => <span className={cellText}>{row.lastHolder ?? "Not recorded"}</span> }]
+      : []),
+    {
+      id: "marked",
+      header: "Since",
+      cell: (row) => <span className={cellText}>{row.markedOn ? `${row.unconfirmed ? "Last seen" : "Reported"} ${row.markedOn}` : "No date"}</span>,
+    },
     {
       id: "window",
       header: "Locate Window",
       cell: (row) => (
-        <span className={row.daysLeft < 0 && isOpen(row) ? "font-sans text-[12px] uppercase text-[#FF8A9A]" : "font-sans text-[12px] uppercase text-[#E8C547]"}>
-          {row.locateLabel}
+        <span className={`font-sans text-[12px] uppercase ${!isOpen(row) ? "text-[#A1A1AA]" : row.daysLeft < 0 ? "text-[#FF8A9A]" : "text-[#E8C547]"}`}>
+          {row.unconfirmed || isOpen(row) ? row.locateLabel : "Closed"}
         </span>
       ),
     },
@@ -300,8 +320,8 @@ export function UnaccountedPage() {
     { id: "actions", header: "", cell: (row) => <DashboardRowActionMenu items={rowActions(row)} /> },
   ];
 
-  if (!loaded) return <OpsLoadingListState />;
-  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState description={error} onRetry={refresh} />;
+  if (!loaded) return <CrmListSkeleton kpiCount={4} />;
+  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState className="m-5" description={error} onRetry={refresh} />;
 
   const statusLabel = STATUS_TABS.find((tab) => tab.id === params.status)?.label ?? "Unaccounted";
 
@@ -327,6 +347,10 @@ export function UnaccountedPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
+      <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
+        Not confirmed: the asset wasn&apos;t on its truck&apos;s last inventory, so nobody knows for sure where it is. Reported missing: a person said so.
+      </p>
+
       <DashboardFilterTabs tabs={STATUS_TABS} value={params.status} onChange={(status) => setParams({ status, page: "1" })} />
 
       <DashboardListToolbar
@@ -349,7 +373,7 @@ export function UnaccountedPage() {
                 onSelect: () =>
                   downloadCsv(
                     "unaccounted.csv",
-                    ["Asset", "Code", "Value", "Last truck", "Seen by", "Holder", "Marked missing", "Locate window", "Status"],
+                    ["Asset", "Code", "Value", "Last truck", "Seen by", "Holder", "Since", "Locate window", "Status"],
                     rows.map((row) => [row.assetLabel, row.assetCode, row.valueLabel, row.lastTruck, row.lastSeenBy, row.lastHolder, row.markedOn, row.locateLabel, row.statusLabel]),
                   ),
               },

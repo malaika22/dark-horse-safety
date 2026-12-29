@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardToolbarButton, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, nameCase, personCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, downloadPdf, downloadXlsx, type CrmQuoteConvertEligibility, type CrmQuoteConvertResult, type CrmQuoteOverview } from "@/lib/crm-api";
 import { toastApiError, toastInfo, toastSuccess } from "@/lib/toast";
@@ -35,7 +35,7 @@ import {
   type QuoteVersionListItem,
 } from "./quote-flow-modals";
 import type { EditedLine } from "./quote-line-items";
-import { MUTED, ago, plain, plainSubject, quoteStatus, quoteTotals } from "./quote-parts";
+import { MUTED, ago, plainSubject, quoteStatus, quoteTotals } from "./quote-parts";
 import { ActivityTab, FormTab, JobsTab, OtherQuotesTab, OverviewTab } from "./quote-tabs";
 
 type Option = { value: string; label: string };
@@ -374,17 +374,14 @@ function QuotePage({ quoteId }: { quoteId: string }) {
 
   const dates = [quote.sentAt ?? quote.createdAt, quote.sentAt ? "Sent" : "Written"] as const;
   const preview = previewOf(quote);
-  const answers = quote.clientForm?.answers.length ?? 0;
   const jobs = quote.workOrders.length || quote.possibleJobs.length;
   const activity = quote.activities.length + quote.tasks.length + quote.attachments.length;
-  // The tab bar leaves out a count of 0, so 0 is part of the name.
-  const counted = (label: string, n: number) => (n ? { label, count: n } : { label: `${label} (0)` });
 
   return (
     <OpsDetailStateGate>
       <div className="space-y-4 bg-shell p-3 sm:p-5" data-readable>
         <RecordHeader
-          title={quote.customer?.name ?? "No customer"}
+          title={quote.customer ? nameCase(quote.customer.name) : "No customer"}
           code={`Quote ${quote.quoteNumber}${revision > 1 ? ` · version ${revision}` : ""}`}
           status={quoteStatus(status)}
           statusNote={
@@ -396,19 +393,19 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           }
           clientRecord={isClient ? "The client's own quote: its items and prices stay as they wrote them" : false}
           facts={[
-            { label: "Quote for", value: quote.subject ? <span className="normal-case">{plainSubject(quote.subject)}</span> : null },
-            { label: "Total", value: <span className="text-[22px] font-[590] leading-7 tabular-nums">{money(total)}</span> },
+            { label: "Quote for", value: quote.subject ? plainSubject(quote.subject) : null },
+            { label: "Total", value: <span className="whitespace-nowrap text-[18px] font-[590] leading-6 tabular-nums">{money(total)}</span> },
             {
               label: dates[1],
               value: (
-                <span className="normal-case">
+                <>
                   {formatYardDate(dates[0])}
                   <span className={`block ${MUTED}`}>{ago(dates[0])}</span>
-                </span>
+                </>
               ),
             },
-            { label: "Salesperson", value: salesperson ? <span className="normal-case">{salesperson}</span> : null },
-            { label: "Contact", value: contactName ? <span className="normal-case">{contactName}</span> : null },
+            { label: "Salesperson", value: salesperson ? personCase(salesperson) : null },
+            { label: "Contact", value: contactName ? personCase(contactName) : null },
           ]}
           actions={
             <>
@@ -425,10 +422,10 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           onChange={setTab}
           tabs={[
             { id: "overview", label: "Overview", render: () => <OverviewTab quote={quote} taxRate={taxRate} canEditItems={!isClient && status !== "CONVERTED"} onSaveItems={saveItems} openTab={setTab} /> },
-            { id: "jobs", ...counted(quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", jobs), render: () => <JobsTab quote={quote} taxRate={taxRate} /> },
-            { id: "quotes", ...counted("Other quotes", quote.otherQuotes.length), render: () => <OtherQuotesTab quote={quote} /> },
-            { id: "activity", ...counted("Activity & files", activity), render: () => <ActivityTab quote={quote} /> },
-            { id: "form", ...counted("Original form", answers), render: () => <FormTab quote={quote} /> },
+            { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} taxRate={taxRate} /> },
+            { id: "quotes", label: "Other quotes", count: quote.otherQuotes.length, render: () => <OtherQuotesTab quote={quote} /> },
+            { id: "activity", label: "Activity & files", count: activity, render: () => <ActivityTab quote={quote} /> },
+            { id: "form", label: "Original form", count: quote.clientForm ? 1 : 0, render: () => <FormTab quote={quote} /> },
           ]}
         />
       </div>
@@ -439,7 +436,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
         defaultRecipient={recipient}
         defaultSubject={`Quote ${quote.quoteNumber} from Dark Horse Safety: ${money(total)}`}
         defaultMessage={[
-          `Hi ${contactName ? plain(contactName.split(/\s+/)[0]!) : "there"},`,
+          `Hi ${contactName ? personCase(contactName.split(/\s+/)[0]!) : "there"},`,
           `Here is quote ${quote.quoteNumber} for ${money(total)}${quote.expiresAt ? `, valid until ${formatYardDate(quote.expiresAt)}` : ""}.`,
           "Let me know if you have any questions.",
           `${quote.owner && salesperson ? salesperson : sessionDisplayName(user)}\nDark Horse Safety`,

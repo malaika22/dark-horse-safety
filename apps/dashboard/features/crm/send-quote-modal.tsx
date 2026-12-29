@@ -35,7 +35,7 @@ function FieldLabel({
   required?: boolean;
 }) {
   return (
-    <span className="font-sans text-[12px] uppercase text-[#71717B]">
+    <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
       {children}
       {required ? <span className="text-[#FF6B6B]"> *</span> : null}
     </span>
@@ -111,7 +111,7 @@ export function SendQuoteModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
+            className="font-sans text-[13px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -192,15 +192,15 @@ export function SendQuoteModal({
           <FieldLabel>Attachments</FieldLabel>
           {includePdf && defaultPdfName ? (
             <div className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5">
-              <span className="text-[#71717B]" aria-hidden>
+              <span className="text-[#71717B] readable:text-[#A1A1AA]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
+                <p className="truncate font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
                   {defaultPdfName}
                 </p>
                 {defaultPdfSizeLabel ? (
-                  <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="mt-0.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     {defaultPdfSizeLabel}
                   </p>
                 ) : null}
@@ -209,7 +209,7 @@ export function SendQuoteModal({
                 type="button"
                 aria-label="Remove PDF"
                 onClick={() => setIncludePdf(false)}
-                className="text-[#71717B] hover:text-[#E4E4E7]"
+                className="text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -220,14 +220,14 @@ export function SendQuoteModal({
               key={`${file.name}-${idx}`}
               className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5"
             >
-              <span className="text-[#71717B]" aria-hidden>
+              <span className="text-[#71717B] readable:text-[#A1A1AA]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
+                <p className="truncate font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
                   {file.name}
                 </p>
-                <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-0.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   {formatBytes(file.size)}
                 </p>
               </div>
@@ -237,7 +237,7 @@ export function SendQuoteModal({
                 onClick={() =>
                   setFiles((prev) => prev.filter((_, i) => i !== idx))
                 }
-                className="text-[#71717B] hover:text-[#E4E4E7]"
+                className="text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -272,7 +272,7 @@ export function SendQuoteModal({
                 key={value}
                 type="button"
                 onClick={() => setSchedule(value)}
-                className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
+                className="inline-flex items-center gap-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]"
               >
                 <span
                   className={cn(

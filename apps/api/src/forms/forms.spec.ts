@@ -217,8 +217,10 @@ describe('GET /forms/:id', () => {
       workOrderPhoto: { findMany: () => Promise.resolve([{ storageKey: 'media/x/11.jpg', kind: 'photo', formName: 'ANOTHER FORM', columnName: 'X', workOrder: { code: '900' } }]) },
       $queryRaw: () =>
         Promise.resolve([
-          ...jsaRows.map((payload) => ({ dataset: 'supp_jsa_details', payload })),
-          { dataset: 'supp_jsa_calibration_due_dates', payload: { calibration_due_raw: '6/1/24' } },
+          ...jsaRows.map((payload) => ({ dataset: 'supp_jsa_details', payload: { submission_number: '2099 1-JSA', ...payload } })),
+          { dataset: 'supp_jsa_calibration_due_dates', payload: { submission_number: '2099 1-JSA', calibration_due_raw: '6/1/24' } },
+          // A form read in the same go: never mixed in.
+          { dataset: 'supp_jsa_details', payload: { submission_number: '2099 2-JSA', fields: { 'Section Name': 'NAME', NAME: 'Other Example' } } },
         ]),
     } as unknown as PrismaService);
 
@@ -232,6 +234,7 @@ describe('GET /forms/:id', () => {
     });
     expect(answer(data, 'TECHNICIAN SIGNATURE')?.photos[0].url).toMatch(/media\/x\/11\.jpg$/);
     expect(answer(data, 'CALIBRATION DUE DATE')?.text).toBe('6/1/24');
+    expect(section(data, 'Crew sign-off')?.table?.rows).toHaveLength(2);
   });
 
   it('links the person of an app form, and says where it is reviewed', async () => {

@@ -152,6 +152,8 @@ export function FleetDashboardPage() {
 
   const h = d.health;
   const e = d.expiry;
+  // The client gave no replacement values; the column shows once an asset has one.
+  const hasValues = d.trucks.some((t) => t.value > 0);
 
   return (
     <div className="min-w-0 space-y-5 bg-[#09090B] p-5">
@@ -183,12 +185,16 @@ export function FleetDashboardPage() {
             href="/fleet/calibration"
           />
           <StatCard
-            title="Unaccounted value"
+            title="Location not confirmed"
             icon={AlertCircleIcon}
-            value={h.unaccountedValue != null ? compactMoney(h.unaccountedValue) : h.unaccountedCount ? "Not set" : "$0"}
-            tone={h.unaccountedCount ? RED : undefined}
-            meta={`${h.unaccountedCount} item${h.unaccountedCount === 1 ? "" : "s"} missing${h.unaccountedOverdue ? ` · ${h.unaccountedOverdue} overdue` : ""}`}
-            href="/fleet/unaccounted"
+            value={h.unconfirmedCount}
+            tone={h.unconfirmedCount ? AMBER : undefined}
+            meta={
+              h.unaccountedCount
+                ? `${h.unaccountedCount} reported missing${h.unaccountedValue != null ? ` · ${compactMoney(h.unaccountedValue)}` : ""}${h.unaccountedOverdue ? ` · ${h.unaccountedOverdue} overdue` : ""}`
+                : "None reported missing"
+            }
+            href={h.unconfirmedCount ? "/fleet/unaccounted?status=UNCONFIRMED" : "/fleet/unaccounted"}
           />
         </div>
       </section>
@@ -206,7 +212,7 @@ export function FleetDashboardPage() {
                     <th className="px-3 py-2 text-right font-normal">Assigned to</th>
                     <th className="px-3 py-2 text-right font-normal">Manifest</th>
                     <th className="px-3 py-2 text-right font-normal">Last audit</th>
-                    <th className="px-3 py-2 text-right font-normal">Value</th>
+                    {hasValues ? <th className="px-3 py-2 text-right font-normal">Value</th> : null}
                     <th className="px-3 py-2 font-normal">Status</th>
                   </tr>
                 </thead>
@@ -228,7 +234,7 @@ export function FleetDashboardPage() {
                         <td className="whitespace-nowrap px-3 py-2 text-right" style={{ color: t.auditStale ? AMBER : "#E4E4E7" }}>
                           {t.lastAudit}
                         </td>
-                        <td className="px-3 py-2 text-right text-[#71717B]">{compactMoney(t.value)}</td>
+                        {hasValues ? <td className="px-3 py-2 text-right text-[#71717B]">{t.value ? compactMoney(t.value) : "Not set"}</td> : null}
                         <td className="whitespace-nowrap px-3 py-2">
                           <Pill tone={pillTone(t.statusTone)}>{t.status}</Pill>
                         </td>
@@ -339,7 +345,7 @@ export function FleetDashboardPage() {
                       <span className="block truncate font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{u.label}</span>
                       <span className="block truncate font-sans text-[12px] uppercase leading-4 text-[#71717B]">{u.meta}</span>
                     </span>
-                    <Pill tone="red">{compactMoney(u.value)}</Pill>
+                    <Pill tone={u.unconfirmed ? "amber" : "red"}>{u.unconfirmed ? "Not confirmed" : u.value ? compactMoney(u.value) : "Missing"}</Pill>
                   </Link>
                 ))
               ) : (
@@ -349,7 +355,7 @@ export function FleetDashboardPage() {
               )}
             </DashboardPanel>
             <p className="mt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
-              Missing items are charged after the locate window
+              {h.unconfirmedCount ? "Not confirmed: not on the truck's last inventory" : "Missing items are charged after the locate window"}
             </p>
           </section>
         </div>

@@ -1,9 +1,13 @@
 import {
   effectiveStatus,
+  isUnconfirmed,
   locateDaysLeft,
+  reportOpenCase,
   statusWhere,
   yardQuarter,
 } from './unaccounted.service';
+import type { UnaccountedAsset } from '@prisma/client';
+import type { PrismaService } from '../../prisma/prisma.service';
 import { ruleAppliesTo } from '../equipment-rules/equipment-rules.service';
 
 describe('unaccounted equipment helpers', () => {
@@ -55,11 +59,88 @@ describe('unaccounted equipment helpers', () => {
 
   it('lists every row not recovered by default, like the Items KPI', () => {
     expect(statusWhere()).toEqual({ status: { not: 'RECOVERED' } });
-    expect(statusWhere('open')).toEqual({
+    expect(statusWhere('open', ['u1'])).toEqual({
       status: { in: ['LOCATING', 'OVERDUE'] },
+      id: { notIn: ['u1'] },
     });
+    expect(statusWhere('UNCONFIRMED', ['u1'])).toEqual({ id: { in: ['u1'] } });
     expect(statusWhere('RECOVERED')).toEqual({ status: 'RECOVERED' });
     expect(statusWhere('ALL')).toEqual({});
+  });
+});
+
+describe('not confirmed is not missing', () => {
+  const register = {
+    at: '2026-08-01T00:00:00.000Z',
+    entry: 'CLIENT REGISTER: LAST SEEN 2026-08-01',
+  };
+  const open = {
+    id: 'u1',
+    assetCode: 'TST-1',
+    status: 'LOCATING',
+    lastTruck: 'TST-T1',
+    lastHolder: null,
+    history: [register],
+  } as unknown as UnaccountedAsset;
+
+  it('is only so while the register is the one source and the case is open', () => {
+    expect(isUnconfirmed(open)).toBe(true);
+    expect(
+      isUnconfirmed({
+        ...open,
+        history: [register, { at: '', entry: 'LOCATE WINDOW EXTENDED 7 DAYS' }],
+      }),
+    ).toBe(true);
+    expect(
+      isUnconfirmed({
+        ...open,
+        history: [register, { at: '', entry: 'REPORTED MISSING' }],
+      }),
+    ).toBe(false);
+    expect(
+      isUnconfirmed({
+        ...open,
+        history: [
+          { at: '', entry: 'REPORTED MISSING FROM TST-T1 BY A TESTER' },
+        ],
+      }),
+    ).toBe(false);
+    expect(isUnconfirmed({ ...open, status: 'WRITTEN_OFF' })).toBe(false);
+    expect(isUnconfirmed({ ...open, history: null })).toBe(false);
+  });
+
+  it('turns into a reported case, with its own window and its register lines kept', async () => {
+    const update = jest.fn();
+    await reportOpenCase(
+      { unaccountedAsset: { update } } as unknown as PrismaService,
+      open,
+      { by: ' FROM TST-T2 BY A TESTER', truck: 'TST-T2' },
+    );
+    const [{ data }] = update.mock.calls[0] as [
+      {
+        data: { lastTruck: string; markedMissingAt: Date; history: unknown[] };
+      },
+    ];
+    expect(data).toMatchObject({
+      lastTruck: 'TST-T2',
+      lastHolder: null,
+      locateDays: 14,
+    });
+    expect(data).not.toHaveProperty('replacementValue');
+    expect(data.history).toMatchObject([
+      register,
+      { entry: 'REPORTED MISSING FROM TST-T2 BY A TESTER' },
+    ]);
+  });
+
+  it('refuses a second report', async () => {
+    const twice = {
+      ...open,
+      history: [register, { at: '', entry: 'REPORTED MISSING' }],
+    };
+    await expect(
+      reportOpenCase({} as PrismaService, twice, { by: '' }),
+    ).rejects.toThrow('already on the unaccounted list');
   });
 });
 

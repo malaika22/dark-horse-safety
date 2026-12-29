@@ -15,7 +15,7 @@ import { AssetsService } from '../../fleet/assets/assets.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks, payAmounts } from '../payroll-review/cycle-checks';
 import { csvCell } from '../payroll-review/payroll-review.service';
-import { currentCycle } from '../pay-cycle/cycle-calendar';
+import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { addDays, today as yardToday, weekStart } from '../../safety/records/safety-input';
 import { canResetPassword } from '../../common/utils/user-lookup.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
@@ -581,7 +581,8 @@ export class EmployeesService {
     });
 
     // Same per-person cycle hours the list rows show.
-    const cycleHours = [...(await this.cycleHours()).values()];
+    const { hours: byPerson, period } = await this.cycleHours();
+    const cycleHours = [...byPerson.values()];
     const hours = cycleHours.reduce((sum, h) => sum + h, 0);
     const avg = cycleHours.length ? hours / cycleHours.length : 0;
 
@@ -589,6 +590,8 @@ export class EmployeesService {
       data: {
         active,
         activeDelta: newThisMonth,
+        /** The pay cycle the hours are from. */
+        period,
         hoursThisCycle: Number(hours.toFixed(1)),
         hoursAvg: Number(avg.toFixed(1)),
         pendingRequests: pendingEdits + timeOff + needReview,
@@ -602,7 +605,7 @@ export class EmployeesService {
 
   async list(query: EmployeeQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const [spelled, noRecent, hours] = await Promise.all([
+    const [spelled, noRecent, { hours }] = await Promise.all([
       this.payrollNamesSpelled(query.q),
       this.noRecentPay(),
       this.cycleHours(),
@@ -678,25 +681,24 @@ export class EmployeesService {
   }
 
   /**
-   * Hours per employee id for the current pay cycle (currentCycle(), as the payroll screens): timesheet hours, or that cycle's pay
-   * checks when it has no timesheets (the HR cockpit's rule). Employee.hoursThisCycle holds each person's own
+   * Hours per employee id for the dashboards' pay cycle (dashboardCycle(): the current one, or the latest worked one
+   * while that is empty), with that cycle's dates: timesheet hours, or that cycle's pay checks when it has no timesheets (the HR cockpit's rule). Employee.hoursThisCycle holds each person's own
    * latest check, whatever cycle that was, so it is not used here.
    */
   private async cycleHours() {
+    const { cycle, period } = await dashboardCycle(this.prisma);
     const hours = new Map<string, number>();
-    for (const [id, t] of await this.cycleTotals()) hours.set(id, t.rt + t.ot + t.pto);
-    return hours;
+    if (cycle) for (const [id, t] of await this.cycleTotals(cycle)) hours.set(id, t.rt + t.ot + t.pto);
+    return { hours, period };
   }
 
-  /** RT / OT / PTO per employee id for the same cycle and rule as cycleHours(), so the detail page agrees with the list. */
-  private async cycleTotals() {
+  /** RT / OT / PTO per employee id. */
+  private async cycleTotals(cycle: { code: string; startDate: Date; endDate: Date }) {
     const totals = new Map<string, { rt: number; ot: number; pto: number }>();
     const add = (id: string, rt: number, ot: number, pto: number) => {
       const t = totals.get(id) ?? { rt: 0, ot: 0, pto: 0 };
       totals.set(id, { rt: t.rt + rt, ot: t.ot + ot, pto: t.pto + pto });
     };
-    const cycle = await currentCycle(this.prisma);
-    if (!cycle) return totals;
     const entries = await this.prisma.timeEntry.groupBy({
       by: ['employeeId', 'category'],
       where: { workDate: { gte: cycle.startDate, lte: cycle.endDate }, duplicateOfId: null },
@@ -850,7 +852,7 @@ export class EmployeesService {
     if (!row) throw new NotFoundException('Employee not found');
     const { manager, admin } = viewer;
     const today = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
-    const [otherNames, usual, noRecent, profile, company, off, jobs, tickets, time, forms, training, timeOff, history] = await Promise.all([
+    const [otherNames, usual, noRecent, profile, company, off, jobs, tickets, time, forms, training, timeOff, history, equipment] = await Promise.all([
       this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']),
       row.supervisor ? new Map<string, string>() : this.usualSupervisors([row.displayName ?? '']),
       this.noRecentPay(),
@@ -868,6 +870,7 @@ export class EmployeesService {
       this.prisma.trainingRecord.count({ where: { employeeId: id } }),
       this.prisma.timeOffRequest.count({ where: { employeeId: id, archivedAt: null } }),
       admin ? this.prisma.recordEvent.count({ where: { recordType: 'EMPLOYEE_ACCESS', recordId: id } }) : 0,
+      this.records.equipmentCount(row),
     ]);
     const link = (p: { id: string; code: string; firstName: string; lastName: string; displayName: string | null }) => ({
       id: p.id,
@@ -912,7 +915,7 @@ export class EmployeesService {
         truck: truckOf(row.assignedTruck),
         payrollProfile: profile,
         company,
-        /** What each tab holds for this viewer; a tab with nothing is not shown. */
+        /** How many rows each tab holds for this viewer. */
         counts: {
           jobs,
           tickets,
@@ -920,7 +923,7 @@ export class EmployeesService {
           forms,
           training: training + asArray(row.trainingCerts).length,
           timeOff,
-          equipment: (row.assignedTruck?.trim() ? 1 : 0) + asArray(row.assignedEquipment).length + asArray(row.ppeIssued).length,
+          equipment,
           history: admin ? history + recorded.length : 0,
         },
         ...(manager

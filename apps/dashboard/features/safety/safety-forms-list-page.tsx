@@ -10,8 +10,8 @@ import {
 import { safetyApi, type SafetyFormListItem } from "@/lib/safety-api";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
 } from "@/features/operations/operations-states";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const columns: DashboardDataTableColumn<SafetyFormListItem>[] = [
   {
@@ -108,9 +108,9 @@ export function SafetyFormsListPage() {
     void load();
   }, [load]);
 
-  if (loading) return <OpsLoadingListState />;
+  if (loading) return <CrmListSkeleton kpiCount={0} />;
   if (error)
-    return <OpsLoadFailedState description={error} onRetry={load} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={load} />;
 
   return (
     <div className="space-y-4 bg-shell p-5">

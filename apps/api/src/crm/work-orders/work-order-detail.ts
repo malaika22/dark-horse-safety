@@ -1,4 +1,5 @@
 import type { Prisma, SalesTicketStatus } from '@prisma/client';
+import { recordFormId } from '../../forms/form-records';
 import { packetOf, ticketLines } from '../../operations/common/ticket-packet';
 
 type Row = Record<string, unknown>;
@@ -302,6 +303,8 @@ export type FiledForm = {
     | 'CALIBRATION'
     | 'AUDIT'
     | 'OTHER';
+  /** What the form is opened with on the job page and at /forms/<id>; null for a draft. */
+  id: string | null;
   name: string;
   number: string | null;
   date: string | null;
@@ -333,6 +336,7 @@ export function assetForms(
     const key = `${i.formName ?? ''}|${i.submissionNumber ?? i.id}`;
     const form = forms.get(key) ?? {
       kind: 'ASSET',
+      id: i.submissionNumber ? recordFormId('asset', i.submissionNumber) : null,
       name: i.formName ?? i.type ?? 'Asset inspection',
       number: i.submissionNumber,
       date: i.inspectedAt?.toISOString() ?? null,
@@ -354,10 +358,15 @@ export function assetForms(
   }));
 }
 
+/** One line per form: a calibration report can be on the work order row and among its own readings. The first one stays. */
+export const uniqueForms = (forms: FiledForm[]) =>
+  forms.filter((form, i) => !form.id || forms.findIndex((other) => other.id === form.id) === i);
+
 /** The client's monitor and calibration reports, kept on the work order row. The app has no page for them. */
 export function calibrationForms(services: unknown): FiledForm[] {
   return rows(services).map((s) => ({
     kind: 'CALIBRATION',
+    id: text(s.submission_number) ? recordFormId('calibration', text(s.submission_number)!) : null,
     name: text(s.form) ?? 'Calibration report',
     number: text(s.submission_number),
     date: text(s.date)?.slice(0, 10) ?? null,
