@@ -40,6 +40,7 @@ import { nextLine, rowOfAsset, splitRow, type FormRow } from './form-row';
 import { yardRangeWhere } from './date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
+import { nextCode, previewCode } from '../../common/services/next-code';
 
 type ChecklistItem = {
   label: string;
@@ -613,8 +614,7 @@ export class InspectionsService {
     if (!inspection) throw new NotFoundException('Inspection not found');
 
     const { truck } = await assetNow(this.prisma, inspection.assetCode);
-    const count = await this.prisma.fleetCorrectiveAction.count();
-    const code = `CA-${String(count + 1).padStart(4, '0')}`;
+    const code = await nextCode(this.prisma, 'correctiveAction');
     const dueAt = parseDate(dto.dueAt);
     const action = await this.prisma.fleetCorrectiveAction.create({
       data: {
@@ -820,7 +820,7 @@ export class InspectionsService {
           nextId,
           orderLabel: 'ORDERED BY DATE',
         },
-        nextCode: `INS-${String((await this.prisma.fleetInspection.count()) + 1).padStart(4, '0')}`,
+        nextCode: await previewCode(this.prisma, 'inspection'),
         lockedFields: [
           'ASSET ID',
           'SERIAL NUMBER',
@@ -913,8 +913,7 @@ export class InspectionsService {
     }
 
     const { truck } = await assetNow(this.prisma, parent.assetCode);
-    const count = await this.prisma.fleetInspection.count();
-    const code = `INS-${String(count + 1).padStart(4, '0')}`;
+    const code = await nextCode(this.prisma, 'inspection');
     const dueAt = parseDate(dto.dueAt);
     const inspector = dto.inspectorName?.trim()
       ? asciiSafe(dto.inspectorName.trim().toUpperCase())
@@ -1089,8 +1088,7 @@ export class InspectionsService {
         `${open.code} is already open for ${inspection.code}`,
       );
     const { truck } = await assetNow(this.prisma, inspection.assetCode);
-    const count = await this.prisma.fleetRepairRequest.count();
-    const code = `RR-${String(2000 + count + 1).padStart(4, '0')}`;
+    const code = await nextCode(this.prisma, 'inspectionRepair');
     const issue =
       dto.issue?.trim() ||
       inspection.findingsSummary ||
@@ -1269,8 +1267,7 @@ export class InspectionsService {
       picked ?? (failed.length ? 'FAILED' : 'PASS');
     const status: FleetInspectionStatus =
       result === 'PASS' ? 'COMPLETE' : 'NEEDS_REVIEW';
-    const count = await this.prisma.fleetInspection.count();
-    const code = `INS-${String(count + 1).padStart(4, '0')}`;
+    const code = await nextCode(this.prisma, 'inspection');
     const dueAt =
       dto.reinspectionRequired && dto.reinspectionDueAt
         ? parseDate(dto.reinspectionDueAt)

@@ -18,6 +18,7 @@ import {
   EquipmentRuleListQueryDto,
   UpdateEquipmentRuleDto,
 } from './dto/equipment-rule.dto';
+import { nextCode } from '../../common/services/next-code';
 
 type OverrideRow = {
   customerId: string;
@@ -78,17 +79,6 @@ export class EquipmentRulesService {
       WHERE w."archivedAt" IS NULL AND btrim(t) <> ''
       GROUP BY 1 ORDER BY 2 DESC, 1`;
     return rows;
-  }
-
-  /** Next free ER-nnnn code (a count would reuse a code after a hard delete). */
-  private async nextCode() {
-    const last = await this.prisma.equipmentRule.findFirst({
-      where: { code: { startsWith: 'ER-' } },
-      orderBy: { code: 'desc' },
-      select: { code: true },
-    });
-    const n = Number(last?.code.slice(3)) || 0;
-    return `ER-${String(n + 1).padStart(4, '0')}`;
   }
 
   private mapRow(row: {
@@ -333,7 +323,7 @@ export class EquipmentRulesService {
     }
     const row = await this.prisma.equipmentRule.create({
       data: {
-        code: await this.nextCode(),
+        code: await nextCode(this.prisma, 'equipmentRule'),
         equipment: asciiSafe(dto.equipment.trim().toUpperCase()),
         qty: dto.qty ?? 1,
         per: dto.per ?? 'JOB',
@@ -412,7 +402,7 @@ export class EquipmentRulesService {
     }
     const row = await this.prisma.equipmentRule.create({
       data: {
-        code: await this.nextCode(),
+        code: await nextCode(this.prisma, 'equipmentRule'),
         equipment: existing.equipment,
         qty: existing.qty,
         per: existing.per,

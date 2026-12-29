@@ -25,7 +25,7 @@ describe('SupervisorRoutingService', () => {
   it('saves a route without made-up escalation, coverage or approvals', async () => {
     const create = jest.fn().mockImplementation(({ data }) => ({ ...data, id: 'r1', supervisorEmployee: null }));
     const prisma = { supervisorRoute: { count: jest.fn().mockResolvedValue(0), findFirst: jest.fn().mockResolvedValue(null), create } };
-    const { data } = await new SupervisorRoutingService(prisma as never).create({ name: 'North crew' });
+    const { data } = await new SupervisorRoutingService(prisma as never).create({ name: 'North crew', code: 'SR-001' });
     expect(create.mock.calls[0][0].data).toMatchObject({ escalatesTo: '', escalateDelay: '', coverageWindow: '', approvesTimeEdit: false, approvesTimeOff: false });
     expect(data.escalateLabel).toBe('—');
     expect(data.coverageWindow).toBeNull();

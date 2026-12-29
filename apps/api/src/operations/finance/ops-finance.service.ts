@@ -16,6 +16,7 @@ import {
 } from './purchase-orders';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { nextCode, previewCode } from '../../common/services/next-code';
 
 function moneyLabel(n: number) {
   return `$${n.toLocaleString('en-US', {
@@ -108,14 +109,6 @@ export class OpsFinanceService {
     return purchaseOrderDetail(this.prisma, key);
   }
 
-  /** App-made PO codes: PO-APP-0001 upward, from POs already stored on tickets. */
-  private async nextAppPoCode() {
-    const [row] = await this.prisma.$queryRaw<Array<{ n: number }>>`
-      SELECT COALESCE(SUM(jsonb_array_length("detailPacket"->'vendorPos'->'items')), 0)::int AS n
-      FROM "SalesTicket" WHERE jsonb_typeof("detailPacket"->'vendorPos'->'items') = 'array'`;
-    return `PO-APP-${String((row?.n ?? 0) + 1).padStart(4, '0')}`;
-  }
-
   async createPurchaseOrder(
     dto: {
       vendor: string;
@@ -201,7 +194,7 @@ export class OpsFinanceService {
     const billable = Math.round(subtotal * (1 + markup / 100) * 100) / 100;
     const overThreshold = subtotal >= PO_APPROVAL_THRESHOLD;
 
-    const code = await this.nextAppPoCode();
+    const code = await nextCode(this.prisma, 'purchaseOrder');
     const actor = asciiSafe(await actorName(this.prisma, user));
     const category = dto.category?.trim()
       ? asciiSafe(dto.category.trim().toUpperCase())
@@ -308,7 +301,7 @@ export class OpsFinanceService {
           ...new Set(staff.map((e) => techLabel(e)).filter((v) => v !== '—')),
         ],
         approvalThreshold: PO_APPROVAL_THRESHOLD,
-        nextPoCode: await this.nextAppPoCode(),
+        nextPoCode: await previewCode(this.prisma, 'purchaseOrder'),
       },
     };
   }

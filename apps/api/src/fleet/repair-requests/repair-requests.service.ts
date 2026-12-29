@@ -41,6 +41,7 @@ import { yardRangeWhere } from '../inspections/date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { nextCode } from '../../common/services/next-code';
 
 type RepairExtra = {
   serial?: string;
@@ -770,19 +771,12 @@ export class RepairRequestsService {
           where: { code: dto.inspectionCode, archivedAt: null },
         })
       : null;
-    const rows = await this.prisma.fleetRepairRequest.findMany({
-      select: { code: true },
-    });
-    const max = rows.reduce((n, row) => {
-      const match = /^REP-(\d+)$/.exec(row.code);
-      return Math.max(n, match ? Number(match[1]) : 0);
-    }, 0);
     const now = await assetNow(this.prisma, codeKey);
     const reportedAt = parseDate(dto.reportedAt) ?? new Date();
     const etaAt = parseDate(dto.etaAt);
     const created = await this.prisma.fleetRepairRequest.create({
       data: {
-        code: `REP-${String(max + 1).padStart(4, '0')}`,
+        code: await nextCode(this.prisma, 'repair'),
         assetCode: known?.assetCode ?? codeKey,
         assetLabel: asciiSafe(
           (dto.assetLabel || now.name || known?.assetLabel || codeKey).trim(),
