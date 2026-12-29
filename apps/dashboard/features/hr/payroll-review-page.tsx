@@ -7,22 +7,18 @@ import { downloadCsv, hrApi, type HrPayrollException, type HrPayrollKpi } from "
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
 import {
-  LockPayCycleModal,
-  RequestCycleUnlockModal,
   ResolveClockOutModal,
   ResolveDocsModal,
   ResolveEditRequestModal,
   ResolveFormModal,
   ResolveGpsModal,
-  ResolveLockedEntryModal,
   type ResolveKind,
 } from "@/features/hr/payroll-resolve-modals";
+import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
 import { PayrollReady, PayrollScreen, usePayroll } from "./payroll-parts";
 import { hours } from "./time-words";
 
 const SOURCE = { kpi: hrApi.payrollReviewKpi, rows: hrApi.listPayrollReview };
-type LockPreview = Awaited<ReturnType<typeof hrApi.payrollLockPreview>>["data"];
-type UnlockPreview = Awaited<ReturnType<typeof hrApi.payrollUnlockPreview>>["data"];
 /** The exception being resolved, with what its dialog shows. */
 type Resolving = { kind: ResolveKind; id: string; meta: string; entry: Record<string, string> };
 
@@ -37,12 +33,10 @@ export function PayrollReviewPage() {
 function Review() {
   const router = useRouter();
   const payroll = usePayroll(SOURCE);
-  const { busy, run, reload, filter, kpi } = payroll;
-  const cycleId = kpi?.cycleId;
+  const { busy, run, reload } = payroll;
   const { askConfirm, dialogs } = useCrmDialogs();
   const [resolving, setResolving] = React.useState<Resolving | null>(null);
-  const [lock, setLock] = React.useState<LockPreview | null>(null);
-  const [unlock, setUnlock] = React.useState<UnlockPreview | null>(null);
+  const [lock, setLock] = React.useState<{ Dialog: typeof LockCycleDialog; cycleId: string } | null>(null);
 
   const openException = (exception: HrPayrollException) =>
     void run(async () => {
@@ -101,10 +95,15 @@ function Review() {
             ]}
           />
           <DashboardToolbarButton onClick={() => router.push(`/hr/payroll-export?cycle=${cycle.cycleId}`)}>Payroll export</DashboardToolbarButton>
-          {/* A paid cycle has nothing left to approve or lock; the API refuses it too. */}
+          {/* A paid cycle has nothing left to approve, lock or unlock; the API refuses it too. */}
           {!cycle.paidOn && cycle.canLock ? (
-            <DashboardToolbarButton disabled={busy} onClick={() => void run(async () => setLock((await hrApi.payrollLockPreview(cycle.cycleId)).data))}>
+            <DashboardToolbarButton disabled={busy} onClick={() => setLock({ Dialog: LockCycleDialog, cycleId: cycle.cycleId })}>
               Lock cycle
+            </DashboardToolbarButton>
+          ) : null}
+          {!cycle.paidOn && cycle.locked ? (
+            <DashboardToolbarButton disabled={busy} onClick={() => setLock({ Dialog: UnlockCycleDialog, cycleId: cycle.cycleId })}>
+              Unlock cycle
             </DashboardToolbarButton>
           ) : null}
           {!cycle.paidOn && !cycle.locked && !cycle.payrollApprovedAt && cycle.people ? (
@@ -158,58 +157,16 @@ function Review() {
         onMarkError={() => resolve((id) => hrApi.payrollResolveGps(id, "error").then(message))}
         onConfirm={() => resolve((id) => hrApi.payrollResolveGps(id, "confirm").then(message))}
       />
-      <ResolveLockedEntryModal
-        {...dialog("locked")}
-        lockedOn={entry.lockedOn ?? ""}
-        payrollExported={entry.payrollExported ?? ""}
-        impact={entry.impact ?? ""}
-        onRequestUnlock={() => {
-          setResolving(null);
-          void run(async () => setUnlock((await hrApi.payrollUnlockPreview(cycleId)).data));
-        }}
-      />
-      <LockPayCycleModal
-        open={Boolean(lock)}
-        busy={busy}
-        cycle={lock?.cycle ?? ""}
-        dateRange={lock?.dateRange ?? ""}
-        employees={lock?.employees ?? ""}
-        totalHours={lock?.totalHours ?? ""}
-        grossTotal={lock?.grossTotal ?? ""}
-        unresolved={lock?.unresolved ?? []}
-        warning={lock?.warning ?? ""}
-        onClose={() => setLock(null)}
-        onViewException={(id) => {
-          setLock(null);
-          if (id === "time-off") router.push("/hr/time-off?status=PENDING");
-          else filter(id === "gps" ? { hasExceptions: "YES" } : { status: "BLOCK" });
-        }}
-        onLock={() =>
-          void run(async () => {
-            const done = message(await hrApi.payrollLockCycle(lock?.cycleId ?? cycleId));
+      {lock ? (
+        <lock.Dialog
+          cycleId={lock.cycleId}
+          onClose={() => setLock(null)}
+          onDone={() => {
             setLock(null);
             reload();
-            return done;
-          })
-        }
-      />
-      <RequestCycleUnlockModal
-        open={Boolean(unlock)}
-        busy={busy}
-        metaLine={unlock?.metaLine ?? ""}
-        lockedOn={unlock?.entry.lockedOn ?? ""}
-        lockedBy={unlock?.entry.lockedBy ?? ""}
-        payrollExported={unlock?.entry.payrollExported ?? ""}
-        exportedBadge={unlock?.exportedBadge ?? ""}
-        onClose={() => setUnlock(null)}
-        onSubmit={(reason) =>
-          void run(async () => {
-            const done = message(await hrApi.payrollUnlockRequest(reason, unlock?.cycleId ?? cycleId));
-            setUnlock(null);
-            return done;
-          })
-        }
-      />
+          }}
+        />
+      ) : null}
     </PayrollScreen>
   );
 }

@@ -3,7 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PayCycleStatus, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NOT_STAFF } from '../employees/staff';
@@ -15,10 +16,9 @@ import {
   daysRemaining,
   ensureCycles,
   isLocked,
-  lockCycleRow,
   paidDates,
-  refusePaid,
 } from './cycle-calendar';
+import { lockCycle, unlockCycle } from './cycle-lock';
 import {
   AddHolidayDto,
   AddPayCycleNoteDto,
@@ -201,6 +201,7 @@ export class PayCycleService {
         status: cycleStatusLabel(status, paidOn),
         locked,
         canLock: canLock(status),
+        canUnlock: status === 'LOCKED',
         hours: isUpcoming || c.totalHours == null ? null : dec(c.totalHours),
         amount: amount ?? null,
         amountLabel:
@@ -270,6 +271,7 @@ export class PayCycleService {
                 currentStatus && cycleStatusLabel(currentStatus, currentPaidOn),
               locked: isLocked(currentDb),
               canLock: currentStatus ? canLock(currentStatus) : false,
+              canUnlock: currentStatus === 'LOCKED',
               activeEmployees,
               daysRemaining: daysRemaining(currentDb.endDate, today),
               totalHours:
@@ -298,26 +300,13 @@ export class PayCycleService {
     };
   }
 
-  /** Locks the cycle and its time entries, the same as Lock Cycle on Payroll Review. */
-  async closeCycle(id: string) {
-    const row = await this.prisma.payCycle.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException('Pay cycle not found');
-    const updated = await lockCycleRow(this.prisma, row);
+  async closeCycle(id: string, user: AuthUser) {
+    const updated = await lockCycle(this.prisma, id, user);
     return { data: { id: updated.id, status: cycleStatusLabel('LOCKED') } };
   }
 
-  /** Unlocks a locked cycle. Other cycles are left as they are; its locked time entries stay locked. */
-  async reopenCycle(id: string) {
-    const row = await this.prisma.payCycle.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException('Pay cycle not found');
-    if (!isLocked(row))
-      throw new BadRequestException(`Cycle ${row.code} is not locked`);
-    // Reopened, it could never be locked again: a paid cycle refuses that too.
-    await refusePaid(this.prisma, row, 'unlocked');
-    const updated = await this.prisma.payCycle.update({
-      where: { id },
-      data: { status: PayCycleStatus.OPEN, closedAt: null },
-    });
+  async reopenCycle(id: string, reason: string, user: AuthUser) {
+    const updated = await unlockCycle(this.prisma, id, reason, user);
     return {
       data: {
         id: updated.id,

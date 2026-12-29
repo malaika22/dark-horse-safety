@@ -35,10 +35,15 @@ import {
   dashboardCycle,
   ensureCycles,
   isLocked,
-  lockCycleRow,
   paidDates,
   refusePaid,
 } from '../pay-cycle/cycle-calendar';
+import {
+  CYCLE_HISTORY,
+  lockCheck,
+  lockCycle,
+  unlockCycle,
+} from '../pay-cycle/cycle-lock';
 import {
   payBasis,
   payrollStatus,
@@ -140,7 +145,7 @@ function dayLabel(d: Date, year = true) {
 
 type ExceptionTone = 'warn' | 'danger' | 'info';
 
-type ExceptionKind = 'clock-out' | 'edit' | 'gps' | 'docs' | 'form' | 'locked';
+type ExceptionKind = 'clock-out' | 'edit' | 'gps' | 'docs' | 'form';
 
 type ExceptionChip = {
   id: string;
@@ -331,7 +336,6 @@ export class PayrollReviewService {
           category: true,
           nonBillableReason: true,
           status: true,
-          locked: true,
           gpsFlagged: true,
           missingDocs: true,
           docsRequired: true,
@@ -434,7 +438,6 @@ export class PayrollReviewService {
     const gpsCount = new Map<string, number>();
     const docsMissing = new Map<string, number>();
     const formFirst = new Map<string, { entryId: string; formName: string }>();
-    const lockedFirst = new Map<string, string>();
 
     const timesheets = new Map<string, HoursEntry[]>();
 
@@ -446,11 +449,6 @@ export class PayrollReviewService {
 
       if (e.status === TimeEntryStatus.MISSING_CO) {
         if (!missingCo.has(e.employeeId)) missingCo.set(e.employeeId, e.id);
-      }
-      if (e.status === TimeEntryStatus.LOCKED || e.locked) {
-        if (!lockedFirst.has(e.employeeId)) {
-          lockedFirst.set(e.employeeId, e.id);
-        }
       }
       if (e.gpsFlagged) {
         gpsCount.set(e.employeeId, (gpsCount.get(e.employeeId) ?? 0) + 1);
@@ -637,15 +635,6 @@ export class PayrollReviewService {
           tone: 'danger',
           kind: 'form',
           targetId: form.entryId,
-        });
-      }
-      if (lockedFirst.has(row.employeeId)) {
-        exceptions.push({
-          id: 'locked',
-          label: 'Locked entry',
-          tone: 'warn',
-          kind: 'locked',
-          targetId: lockedFirst.get(row.employeeId),
         });
       }
       row.exceptions = exceptions;
@@ -1006,12 +995,7 @@ export class PayrollReviewService {
   async resolveContext(kind: string, targetId: string) {
     if (!targetId) throw new BadRequestException('targetId is required');
 
-    if (
-      kind === 'clock-out' ||
-      kind === 'gps' ||
-      kind === 'form' ||
-      kind === 'locked'
-    ) {
+    if (kind === 'clock-out' || kind === 'gps' || kind === 'form') {
       const entry = await this.prisma.timeEntry.findUnique({
         where: { id: targetId },
         include: {
@@ -1105,32 +1089,6 @@ export class PayrollReviewService {
           },
         };
       }
-
-      // locked
-      return {
-        data: {
-          kind,
-          targetId,
-          metaLine: [name, wo, `CYCLE ${entry.cycleLabel}`]
-            .filter(Boolean)
-            .join(' · '),
-          lockedOn: '',
-          payrollExported: '',
-          impact: '',
-          entry: {
-            lockedOn: entry.updatedAt
-              .toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-                timeZone: YARD_TZ,
-              })
-              .toUpperCase(),
-            payrollExported: 'YES',
-            impact: 'Cannot be changed until an unlock is approved',
-          },
-        },
-      };
     }
 
     if (kind === 'edit') {
@@ -1338,64 +1296,44 @@ export class PayrollReviewService {
   async lockPreview(cycleId?: string) {
     const cycle = await this.resolveCycle(cycleId);
     await refusePaid(this.prisma, cycle, 'locked');
-    const rows = await this.buildRows(cycle);
-    const missingCo = rows.filter((r) =>
-      r.exceptions.some((e) => e.kind === 'clock-out'),
-    ).length;
-    const gps = rows.filter((r) =>
-      r.exceptions.some((e) => e.kind === 'gps'),
-    ).length;
-    const pendingTo = await this.prisma.timeOffRequest.count({
-      where: {
-        ...WAITING_FOR_DECISION,
-        startDate: { lte: cycle.endDate },
-        endDate: { gte: cycle.startDate },
-      },
-    });
-    const totalHours = rows.reduce(
-      (s, r) => s + r.totalHours,
-      0,
-    );
+    const [rows, { problems, toLock }, timeOffWaiting] = await Promise.all([
+      this.buildRows(cycle),
+      lockCheck(this.prisma, cycle),
+      this.prisma.timeOffRequest.count({
+        where: {
+          ...WAITING_FOR_DECISION,
+          startDate: { lte: cycle.endDate },
+          endDate: { gte: cycle.startDate },
+        },
+      }),
+    ]);
     const known = rows.filter((r) => r.gross != null);
     const gross = known.reduce((s, r) => s + (r.gross ?? 0), 0);
     return {
       data: {
         cycleId: cycle.id,
         cycle: cycle.code,
-        locked: isLocked(cycle),
-        dateRange: `${dayLabel(cycle.startDate, false)} – ${dayLabel(cycle.endDate)}`,
+        startDate: ymd(cycle.startDate),
+        endDate: ymd(cycle.endDate),
+        canLock: canLock(cycleStatus(cycle)),
         employees: people(rows.length),
-        totalHours: hoursLabel(round2(totalHours)),
+        totalHours: hoursLabel(
+          round2(rows.reduce((s, r) => s + r.totalHours, 0)),
+        ),
         grossTotal: payLabel(known.length ? money(gross) : null),
-        unresolved: [
-          {
-            id: 'clock-out',
-            label: `${missingCo} without a clock-out`,
-            count: missingCo,
-            tone: 'danger' as const,
-          },
-          {
-            id: 'gps',
-            label: `${gps} with a GPS flag`,
-            count: gps,
-            tone: 'warn' as const,
-          },
-          {
-            id: 'time-off',
-            label: `${pendingTo} time-off requests waiting`,
-            count: pendingTo,
-            tone: 'warn' as const,
-          },
-        ],
-        warning:
-          'Locking this cycle finalizes hours for payroll export. Once locked, entries can only be changed through an approved unlock request, which is permanently logged to the audit trail.',
+        /** Each one stops the lock. */
+        problems,
+        /** Approved app entries that the lock closes. */
+        toLock,
+        /** Worth knowing; it does not stop the lock. */
+        timeOffWaiting,
       },
     };
   }
 
-  async lockCycle(cycleId?: string) {
+  async lockCycle(cycleId: string | undefined, actor: AuthUser) {
     const cycle = await this.namedCycle(cycleId);
-    const updated = await lockCycleRow(this.prisma, cycle);
+    const updated = await lockCycle(this.prisma, cycle.id, actor);
     return {
       data: {
         id: updated.id,
@@ -1406,67 +1344,43 @@ export class PayrollReviewService {
   }
 
   async unlockPreview(cycleId?: string) {
-    const cycle = await this.resolveCycle(cycleId);
-    const settings = await this.prisma.payCycleSettings.findUnique({
-      where: { id: 'default' },
-    });
-    const lockedAt = cycle.lockAt || cycle.closedAt;
-    return {
-      data: {
-        cycleId: cycle.id,
-        metaLine: `CYCLE ${cycle.code} · ${dayLabel(cycle.startDate, false)} – ${dayLabel(cycle.endDate)}`,
-        lockedOn: '',
-        lockedBy: '',
-        payrollExported: '',
-        exportedBadge: cycle.payrollReportAt ? 'EXPORTED' : 'NOT EXPORTED',
-        entry: {
-          // Imported cycles arrive closed with no lock time; who locked is not recorded.
-          lockedOn: lockedAt ? ctStamp(lockedAt) : '—',
-          lockedBy: '—',
-          payrollExported: cycle.payrollReportAt
-            ? `YES — EXPORTED ${ctStamp(cycle.payrollReportAt)}`
-            : 'NO',
-        },
-        auditItems: [
-          'Who unlocked it and sent the request',
-          'When it was unlocked',
-          'Hours before and after for every changed entry',
-          'The difference in pay per entry',
-          'The off-cycle run it ends up in',
-        ],
-        notes: settings?.notes ?? null,
-      },
-    };
-  }
-
-  async requestUnlock(cycleId: string | undefined, reason: string) {
-    const text = reason?.trim();
-    if (!text) throw new BadRequestException('Reason is required');
     const cycle = await this.namedCycle(cycleId);
     await refusePaid(this.prisma, cycle, 'unlocked');
-    const settings = await this.ensureSettingsRow();
-    const stamp = ctStamp(new Date());
-    const line = `[UNLOCK REQUEST ${stamp}] ${cycle.code}: ${text}`;
-    await this.prisma.payCycleSettings.update({
-      where: { id: settings.id },
-      data: {
-        notes: settings.notes ? `${settings.notes}\n${line}` : line,
-      },
-    });
+    // A cycle that arrived closed in the client's files has no lock time and nobody who locked it.
+    const lock = cycle.closedAt
+      ? await this.prisma.recordEvent.findFirst({
+          where: {
+            recordType: CYCLE_HISTORY,
+            recordId: cycle.id,
+            action: 'LOCK',
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { userName: true },
+        })
+      : null;
     return {
       data: {
-        message: 'Unlock request submitted',
         cycleId: cycle.id,
+        cycle: cycle.code,
+        startDate: ymd(cycle.startDate),
+        endDate: ymd(cycle.endDate),
+        lockedAt: cycle.closedAt?.toISOString() ?? null,
+        lockedBy: lock?.userName ?? null,
+        exportedAt: cycle.payrollReportAt?.toISOString() ?? null,
       },
     };
   }
 
-  private async ensureSettingsRow() {
-    return this.prisma.payCycleSettings.upsert({
-      where: { id: 'default' },
-      create: { id: 'default' },
-      update: {},
-    });
+  async unlockCycle(
+    cycleId: string | undefined,
+    reason: string,
+    actor: AuthUser,
+  ) {
+    const cycle = await this.namedCycle(cycleId);
+    const updated = await unlockCycle(this.prisma, cycle.id, reason, actor);
+    return {
+      data: { id: updated.id, message: `Cycle ${cycle.code} unlocked` },
+    };
   }
 
   async offCycleKpi() {

@@ -17,6 +17,8 @@ const READERS = {
   EMPLOYEE_ACCESS: ['ADMIN'],
   /** A login with no employee; the record id is the user's. */
   LOGIN: ['ADMIN'],
+  /** A pay cycle: locked and unlocked. */
+  PAY_CYCLE: ['ADMIN'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 
