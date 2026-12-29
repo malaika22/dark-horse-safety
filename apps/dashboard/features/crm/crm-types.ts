@@ -191,45 +191,23 @@ export type SalesActivityRow = {
   activityId: string;
   time: string;
   date: string;
-  type: string;
-  customer: string;
+  /** "Visit", "Text message". */
+  kind: string;
+  /** What it was for, when that says more than the kind. */
+  purpose: string | null;
+  notes: string | null;
+  /** From the client's call logs: it stays as the rep wrote it. */
+  clientRecord: boolean;
+  customer: string | null;
   customerId: string | null;
-  contact: string;
-  rep: string;
+  contact: string | null;
+  rep: string | null;
   /** The rep's login, when there is one (name-only reps can't be task assignees). */
   repId?: string | null;
-  subject: string;
-  outcome: StatusBadge;
+  result: { label: string; value: string } | null;
   followUp: StatusBadge | null;
-  followUpAt: string | null;
-  status: StatusBadge;
   linkedQuoteId: string | null;
   linkedQuoteNumber: string | null;
-};
-
-export type QuoteRow = {
-  id: string;
-  customerId: string | null;
-  quoteNumber: string;
-  /** Only from the second version on. */
-  version: string | null;
-  /** What it is for: the job information, else its first items. */
-  subject: string | null;
-  jobs: { id: string; code?: string | null }[];
-  createdAt: string;
-  createdDate: string;
-  customer: string;
-  contact: string | null;
-  contactDetail: string | null;
-  amount: string;
-  amountValue: number;
-  created: string;
-  createdDetail: string;
-  validUntil: string | null;
-  expired: boolean;
-  owner: string;
-  status: StatusBadge;
-  approval: string | null;
 };
 
 export type KpiCell = {

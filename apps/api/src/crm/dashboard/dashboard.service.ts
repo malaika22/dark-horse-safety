@@ -384,6 +384,8 @@ export class DashboardService {
             contact: a.contact?.fullName ?? a.sourceContact,
             rep: a.rep ? `${a.rep.firstName ?? ''} ${a.rep.lastName ?? ''}`.trim() : a.repName,
             note: a.subject,
+            notes: a.notes,
+            channel: a.sourceChannel,
           })),
         },
         tasks: openTasks.map((t) => ({ id: t.id, title: t.title, due: t.dueAt ? yardYmd(t.dueAt) : null, customer: t.customer?.name ?? null })),

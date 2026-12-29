@@ -26,7 +26,6 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { useCanManage } from "@/features/app-shell/managers-only";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
   OpsNoOpenRequestsState,
 } from "@/features/operations/operations-states";
 import {
@@ -35,6 +34,7 @@ import {
   useUrlSearch,
 } from "@/lib/use-url-search";
 import { CreateFormCorrectionModal } from "@/features/operations/form-correction-action-modals";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
@@ -313,9 +313,9 @@ export function FormCorrectionsPage() {
     [],
   );
 
-  if (loading) return <OpsLoadingListState />;
+  if (loading) return <CrmListSkeleton kpiCount={5} />;
   if (error)
-    return <OpsLoadFailedState description={error} onRetry={load} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
       <div className="bg-[#09090B] p-5">

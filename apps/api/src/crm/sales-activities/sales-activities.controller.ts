@@ -68,6 +68,12 @@ export class SalesActivitiesController {
     return this.salesActivities.getById(id);
   }
 
+  @Get(':id/overview')
+  @ApiOperation({ summary: 'Sales activity page: the activity with its customer, other activity and what came after' })
+  overview(@Param('id') id: string) {
+    return this.salesActivities.overview(id);
+  }
+
   @Patch(':id')
   @ApiOperation({ summary: 'Update sales activity' })
   update(

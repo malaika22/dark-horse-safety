@@ -39,10 +39,10 @@ export class QuotesController {
     return this.quotes.list(query);
   }
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Quotes KPI strip' })
-  kpi(@Query() query: QuoteListQueryDto) {
-    return this.quotes.kpi(query);
+  @Get('filters')
+  @ApiOperation({ summary: 'Figures and filter choices of the quote list, each with its number of quotes' })
+  filters(@Query() query: QuoteListQueryDto) {
+    return this.quotes.filters(query);
   }
 
   @Get('export')

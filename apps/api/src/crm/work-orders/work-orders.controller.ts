@@ -94,6 +94,12 @@ export class WorkOrdersController {
     return this.workOrders.jobPacket(id, await isAdmin(this.prisma, user.id));
   }
 
+  @Get(':id/overview')
+  @ApiOperation({ summary: 'What the forms say was done, how to reach contact and site, and the jobs around this one' })
+  overview(@Param('id') id: string) {
+    return this.workOrders.overview(id);
+  }
+
   @Get(':id/hours-by-pay-cycle')
   @ApiOperation({ summary: 'Hours by pay cycle for work order' })
   hoursByPayCycle(@Param('id') id: string) {

@@ -44,6 +44,7 @@ import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
+import { jobOverview } from './job-overview';
 import {
   AttachPurchaseOrderDto,
   CancelWorkOrderDto,
@@ -2804,6 +2805,11 @@ export class WorkOrdersService {
       });
     }
     return [...forms, ...assetForms(inspections.map((i) => ({ ...i, inspectorName: clientTechName(i.inspectorName) })))];
+  }
+
+  /** What the job page's Overview shows besides the packet. */
+  overview(id: string) {
+    return jobOverview(this.prisma, id, (customerId, name) => this.contactIdOf(customerId, name));
   }
 
   /**

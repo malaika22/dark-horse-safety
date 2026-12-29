@@ -25,17 +25,18 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import {
   BillingTab,
   CrewTab,
-  OverviewTab,
   PhotosTab,
   billingRows,
   crewRows,
   isFinished,
   jobDays,
 } from "@/features/operations/work-order-tabs";
+import { WorkOrderOverview } from "@/features/operations/work-order-overview";
 import {
   CancelWorkOrderModal,
   CloseRuleModal,
@@ -251,12 +252,13 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             </ul>
           </DashboardPanel>
         ) : null}
+        <MissingParts of={packet} onRetry={reload} />
         <RecordTabs
           label={`Work order ${packet.code}`}
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Overview", render: () => <OverviewTab packet={packet} formProblems={formProblems} openTab={setTab} /> },
+            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} /> },
             {
               id: "crew",
               label: "Crew & equipment",

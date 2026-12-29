@@ -7,9 +7,6 @@ import {
   DashboardPagination,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   nameCase,
@@ -23,7 +20,7 @@ import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUr
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { OpsDetailStateGate, OpsWorkOrdersEmptyState } from "./operations-states";
@@ -304,12 +301,12 @@ function JobList() {
           }}
         />
         <PeriodPicker period={period} onPick={(pick) => filter(pick)} onAll={() => filter({ period: "", from: "", to: "" })} />
-        <Choose label="Customer" all="All customers" value={url.customerId} choices={choices.customerId} words={nameCase} onChange={(customerId) => filter({ customerId, locationId: "" })} />
+        <FilterChoice label="Customer" all="All customers" value={url.customerId} choices={choices.customerId} words={nameCase} onChange={(customerId) => filter({ customerId, locationId: "" })} />
         {url.customerId || url.locationId ? (
-          <Choose label="Site" all="All sites" value={url.locationId} choices={choices.locationId} words={nameCase} onChange={(locationId) => filter({ locationId })} />
+          <FilterChoice label="Site" all="All sites" value={url.locationId} choices={choices.locationId} words={nameCase} onChange={(locationId) => filter({ locationId })} />
         ) : null}
-        <Choose label="Job type" all="All job types" value={url.jobType} choices={choices.jobType} words={sentenceCase} onChange={(jobType) => filter({ jobType })} />
-        <Choose
+        <FilterChoice label="Job type" all="All job types" value={url.jobType} choices={choices.jobType} words={sentenceCase} onChange={(jobType) => filter({ jobType })} />
+        <FilterChoice
           label="Crew"
           all="Any crew"
           value={url.tech}
@@ -317,7 +314,7 @@ function JobList() {
           words={(name) => (name === "NONE" ? "No crew" : personCase(name))}
           onChange={(tech) => filter({ tech })}
         />
-        <Choose label="Truck" all="Any truck" value={url.truck} choices={choices.truck} words={(name) => name} onChange={(truck) => filter({ truck })} />
+        <FilterChoice label="Truck" all="Any truck" value={url.truck} choices={choices.truck} words={(name) => name} onChange={(truck) => filter({ truck })} />
         <RecordSelect
           label="Sort"
           value={SORTS.some(({ value }) => value === `${url.sort}.${url.dir}`) ? `${url.sort}.${url.dir}` : "serviceDate.desc"}
@@ -332,19 +329,19 @@ function JobList() {
       {several || url.dates || linked.length || url.rep || Object.keys(asked).length ? (
         <div role="group" aria-label="More filters" className="flex flex-wrap items-center gap-2">
           {several || url.dates === "MULTI-DAY" ? (
-            <Chip on={url.dates === "MULTI-DAY"} onClick={() => filter({ dates: url.dates === "MULTI-DAY" ? "" : "MULTI-DAY" })}>
+            <FilterChip on={url.dates === "MULTI-DAY"} onClick={() => filter({ dates: url.dates === "MULTI-DAY" ? "" : "MULTI-DAY" })}>
               Jobs of several days ({count(several)})
-            </Chip>
+            </FilterChip>
           ) : null}
           {linked.map((words) => (
-            <Chip key={words} on onClick={() => filter({ exceptions: "", dates: "" })}>
+            <FilterChip key={words} on onClick={() => filter({ exceptions: "", dates: "" })}>
               Only: {words} ×
-            </Chip>
+            </FilterChip>
           ))}
           {url.rep ? (
-            <Chip on onClick={() => filter({ rep: "" })}>
+            <FilterChip on onClick={() => filter({ rep: "" })}>
               Customers of {/^[0-9a-f-]{36}$/.test(url.rep) ? "one sales rep" : personCase(url.rep)} ×
-            </Chip>
+            </FilterChip>
           ) : null}
           {Object.keys(asked).length ? <DashboardToolbarButton onClick={clear}>Clear all filters</DashboardToolbarButton> : null}
         </div>
@@ -423,53 +420,11 @@ function Figures({ data, url, onPick }: { data: CrmWorkOrderFilters; url: typeof
   const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
   const shown = figures.filter((figure, index) => !index || figure.n || (Object.values(figure.patch).some(Boolean) && isOn(figure.patch)));
   return (
-    <DashboardStatGrid>
-      <DashboardStatRow className={cn("grid-cols-2", shown.length >= 7 ? "xl:grid-cols-7" : shown.length === 6 && "xl:grid-cols-6")}>
-        {shown.map((figure, index) => {
-          const on = isOn(figure.patch);
-          return (
-            <button
-              key={figure.title}
-              type="button"
-              aria-pressed={on}
-              className={cn("text-left hover:bg-white/[0.03]", on && index > 0 && "bg-white/[0.06]")}
-              onClick={() => onPick(on ? {} : figure.patch)}
-            >
-              <DashboardStatCell title={figure.title} value={figure.value ?? count(figure.n)} meta={figure.meta} />
-            </button>
-          );
-        })}
-      </DashboardStatRow>
-    </DashboardStatGrid>
-  );
-}
-
-function Choose({ label, all, value, choices, words, onChange }: { label: string; all: string; value: string; choices: CrmWorkOrderChoice[]; words: (label: string) => string; onChange: (next: string) => void }) {
-  if (!choices.length && !value) return null;
-  return (
-    <RecordSelect
-      label={label}
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: "", label: all },
-        ...choices.map((choice) => ({ value: choice.value, label: `${words(choice.label)} (${count(choice.n)})` })),
-        // Picked, but no job is left with the other filters.
-        ...(value && !choices.some((choice) => choice.value === value) ? [{ value, label: `This ${label.toLowerCase()} (0)` }] : []),
-      ]}
+    <FilterFigures
+      figures={shown.map((figure) => {
+        const on = isOn(figure.patch);
+        return { title: figure.title, value: figure.value ?? count(figure.n), meta: figure.meta, on, onPick: () => onPick(on ? {} : figure.patch) };
+      })}
     />
-  );
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[13px] leading-5", on ? "border-[#E4E4E7] bg-[#27272A] text-[#E4E4E7]" : "border-[#3F3F46] text-[#A1A1AA] hover:text-[#E4E4E7]")}
-    >
-      {children}
-    </button>
   );
 }

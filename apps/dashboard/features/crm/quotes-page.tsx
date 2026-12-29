@@ -3,44 +3,37 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  DashboardSelect,
-  DashboardBadge,
   DashboardBulkSelectBar,
-  DashboardDataTable,
   DashboardExportMenu,
   DashboardFilterChips,
-  DashboardListToolbar,
   DashboardPagination,
   DashboardRowActionMenu,
   DashboardSaveNewViewModal,
   DashboardSaveViewsModal,
   DashboardSearchInput,
-  DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
-  DashboardTablePrimaryCell,
   DashboardToolbarButton,
   DashboardToolbarIcons,
-  type DashboardDataTableColumn,
-  type DashboardSortDirection,
   Dialog,
   DialogTitle,
   SheetContent,
+  cn,
+  nameCase,
+  personCase,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
-import { mapQuoteRow } from "@/lib/crm-mappers";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
-import { useCrmList } from "@/lib/use-crm-list";
-import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
+import { crmApi, downloadCsv, downloadPdf, downloadXlsx, type CrmAfterQuote, type CrmQuote, type CrmQuoteFilters } from "@/lib/crm-api";
+import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { QUOTES_KPI_SHELL, QUOTES_SORT_OPTIONS } from "./crm-constants";
-import type { QuoteRow } from "./crm-types";
+import { PeriodPicker } from "@/features/dashboard/period-picker";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { RecordLink, money } from "@/features/records/record-parts";
+import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { count, plainSubject, quoteStatus } from "./quote-parts";
 import {
   CannotConvertQuoteModal,
   ConversionFailedModal,
@@ -58,8 +51,8 @@ import type {
   CrmQuoteConvertEligibility,
   CrmQuoteConvertResult,
 } from "@/lib/crm-api";
-import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
-import { formatYardDate } from "@/lib/yard-time";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 
 function mergeJobTypeOptions(
@@ -77,20 +70,6 @@ function mergeJobTypeOptions(
   return out;
 }
 
-function formatOpenQuotesSummary(amount: number, count: number | null) {
-  // "—" only while unknown; a real zero shows as 0.
-  if (count == null) return "Total — Across — Open Quotes";
-  const compact =
-    amount >= 1000
-      ? `$${Math.round(amount / 1000)}K`
-      : new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: "USD",
-          maximumFractionDigits: 0,
-        }).format(amount);
-  return `Total ${compact} Across ${count} Open Quotes`;
-}
-
 async function fileToBase64(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   let binary = "";
@@ -101,194 +80,108 @@ async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-/* ─── filter state ──────────────────────────────────────────── */
-
-type QuoteFilters = {
-  status: string;
-  customer: string;
-  rep: string;
-  valueMin: string;
-  valueMax: string;
-  createdMin: string;
-  createdMax: string;
-  expiresMin: string;
-  expiresMax: string;
-  hasPo: boolean;
-  /** "yes": what the CRM dashboard's "Quotes to follow up" opens. */
-  followUp: string;
-};
-
-const DEFAULT_FILTERS: QuoteFilters = {
-  status: "", customer: "", rep: "",
-  valueMin: "", valueMax: "",
-  createdMin: "", createdMax: "",
-  expiresMin: "", expiresMax: "",
-  hasPo: false,
-  followUp: "",
-};
-
-/** What removing each chip resets. */
-const CHIP_RESET: Record<string, Partial<QuoteFilters>> = {
-  status: { status: "" },
-  customer: { customer: "" },
-  rep: { rep: "" },
-  value: { valueMin: "", valueMax: "" },
-  created: { createdMin: "", createdMax: "" },
-  expires: { expiresMin: "", expiresMax: "" },
-  hasPo: { hasPo: false },
-  followUp: { followUp: "" },
-};
-
-/* ─── sort ──────────────────────────────────────────────────── */
-
+/* ─── filters ───────────────────────────────────────────────── */
 
 const chipMoney = (v: string) =>
   Number(v).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 // Date inputs give "YYYY-MM-DD" yard days.
 const chipDate = (ymd: string) => (ymd ? formatYardDate(`${ymd}T00:00:00.000Z`) : "any");
 
-/** Filters, sort and page as they sit in the URL (?status=SENT&sort=amount&page=2). */
-const URL_DEFAULTS = {
-  status: "", customerId: "", rep: "",
-  valueMin: "", valueMax: "",
-  createdMin: "", createdMax: "",
-  expiresMin: "", expiresMax: "",
-  hasPo: "", followUp: "",
-  sort: "quoteNumber", dir: "desc", page: "1", pageSize: "25",
-};
-type QuoteUrlState = typeof URL_DEFAULTS;
+/** The filters the figures on top set; pressing one replaces the others. */
+const NO_FIGURE = { status: "", after: "", followUp: "" };
+/** What "More filters" sets. Client quotes hold no expiry and no PO number, so these find quotes made here. */
+const NO_MORE = { valueMin: "", valueMax: "", expiresMin: "", expiresMax: "", hasPo: "" };
+const NO_FILTERS = { ...NO_FIGURE, ...NO_MORE, customerId: "", rep: "", period: "", createdMin: "", createdMax: "" };
+/** Filters, sort and page as they sit in the URL (?after=NONE&sort=amount&page=2). */
+const URL_DEFAULTS = { ...NO_FILTERS, sort: "createdAt", dir: "desc", page: "1", pageSize: "25" };
+type Filters = typeof NO_FILTERS;
+type MoreFilters = typeof NO_MORE;
+const FILTER_KEYS = Object.keys(NO_FILTERS) as (keyof Filters)[];
+const MORE_KEYS = Object.keys(NO_MORE) as (keyof MoreFilters)[];
 
-function filtersFromUrl(u: QuoteUrlState): QuoteFilters {
-  return {
-    status: u.status, customer: u.customerId, rep: u.rep,
-    valueMin: u.valueMin, valueMax: u.valueMax,
-    createdMin: u.createdMin, createdMax: u.createdMax,
-    expiresMin: u.expiresMin, expiresMax: u.expiresMax,
-    hasPo: u.hasPo === "true", followUp: u.followUp,
-  };
-}
+const SORTS = [
+  { value: "createdAt.desc", label: "Newest first" },
+  { value: "createdAt.asc", label: "Oldest first" },
+  { value: "amount.desc", label: "Highest amount first" },
+  { value: "amount.asc", label: "Lowest amount first" },
+  { value: "customer.asc", label: "Customer, A to Z" },
+  { value: "owner.asc", label: "Rep, A to Z" },
+];
 
-function filtersToUrl(f: QuoteFilters): Partial<QuoteUrlState> {
-  const { customer, hasPo, ...rest } = f;
-  return { ...rest, customerId: customer, hasPo: hasPo ? "true" : "", page: "1" };
+/** A saved view from before the filters moved: its customer had another name, and its PO switch was a yes or no. */
+function filtersFromView(saved: Record<string, unknown>): Filters {
+  const known: Record<string, unknown> = { ...saved, customerId: saved.customerId ?? saved.customer };
+  return Object.fromEntries(FILTER_KEYS.map((key) => [key, known[key] === true ? "true" : typeof known[key] === "string" ? known[key] : ""])) as Filters;
 }
 
 function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
+      <span className="shrink-0 font-sans text-[13px] text-[#E4E4E7]">
         {label}
       </span>
-      <div className="flex min-w-0 max-w-[200px] flex-1 justify-end">{children}</div>
+      <div className="flex min-w-0 max-w-[232px] flex-1 justify-end">{children}</div>
     </div>
   );
 }
 
-function chipsFromFilters(
-  f: QuoteFilters,
-  opts: {
-    statuses: { value: string; label: string }[];
-    customers: { value: string; label: string }[];
-    reps: { value: string; label: string }[];
-  },
-) {
-  const chips: { id: string; label: string }[] = [];
-  if (f.status)
-    chips.push({ id: "status", label: optionLabel(opts.statuses, f.status) });
-  if (f.customer)
-    chips.push({
-      id: "customer",
-      label: optionLabel(opts.customers, f.customer),
-    });
-  if (f.rep)
-    chips.push({ id: "rep", label: optionLabel(opts.reps, f.rep) });
-  if (f.valueMin || f.valueMax)
-    chips.push({
-      id: "value",
-      label: `Value: ${f.valueMin ? chipMoney(f.valueMin) : "$0"} – ${f.valueMax ? chipMoney(f.valueMax) : "any"}`,
-    });
-  if (f.createdMin || f.createdMax)
-    chips.push({
-      id: "created",
-      label: `Created: ${chipDate(f.createdMin)} – ${chipDate(f.createdMax)}`,
-    });
-  if (f.expiresMin || f.expiresMax)
-    chips.push({
-      id: "expires",
-      label: `Expires: ${chipDate(f.expiresMin)} – ${chipDate(f.expiresMax)}`,
-    });
-  if (f.hasPo) chips.push({ id: "hasPo", label: "Has PO" });
-  if (f.followUp) chips.push({ id: "followUp", label: "To follow up: sent in the last 6 months, no job since" });
-  return chips;
+function moreChips(f: Filters) {
+  return [
+    f.valueMin || f.valueMax ? { id: "value", label: `Amount: ${f.valueMin ? chipMoney(f.valueMin) : "$0"} – ${f.valueMax ? chipMoney(f.valueMax) : "any"}`, reset: { valueMin: "", valueMax: "" } } : null,
+    f.expiresMin || f.expiresMax ? { id: "expires", label: `Valid until: ${chipDate(f.expiresMin)} – ${chipDate(f.expiresMax)}`, reset: { expiresMin: "", expiresMax: "" } } : null,
+    f.hasPo ? { id: "hasPo", label: "Has a PO", reset: { hasPo: "" } } : null,
+  ].flatMap((chip) => chip ?? []);
 }
 
 /* ─── filters drawer ────────────────────────────────────────── */
 
 function QuotesFiltersDrawer({
   open, onClose, value, onChange, onApply, onClearAll,
-  statusOptions, customerOptions, repOptions,
 }: {
   open: boolean;
   onClose: () => void;
-  value: QuoteFilters;
-  onChange: (v: QuoteFilters) => void;
+  value: MoreFilters;
+  onChange: (v: MoreFilters) => void;
   onApply: () => void;
   onClearAll: () => void;
-  statusOptions: { value: string; label: string }[];
-  customerOptions: { value: string; label: string }[];
-  repOptions: { value: string; label: string }[];
 }) {
-  const sel = (field: keyof QuoteFilters, val: string) => onChange({ ...value, [field]: val });
-  const range = (minKey: keyof QuoteFilters, maxKey: keyof QuoteFilters, minVal: string, maxVal: string) =>
+  const range = (minKey: keyof MoreFilters, maxKey: keyof MoreFilters, minVal: string, maxVal: string) =>
     onChange({ ...value, [minKey]: minVal, [maxKey]: maxVal });
 
   const rangeError =
     value.valueMin && value.valueMax && Number(value.valueMin) > Number(value.valueMax)
-      ? "Value: the minimum is above the maximum."
-      : [["Created", value.createdMin, value.createdMax], ["Expires", value.expiresMin, value.expiresMax]]
-          .filter(([, a, b]) => a && b && a > b)
-          .map(([label]) => `${label}: the start date is after the end date.`)[0] ?? null;
+      ? "Amount: the minimum is above the maximum."
+      : value.expiresMin && value.expiresMax && value.expiresMin > value.expiresMax
+        ? "Valid until: the start date is after the end date."
+        : null;
 
-  const controlClass =
-    "h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] px-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
-
-  // Render functions, not components: a component declared here remounts on every key and the input loses focus.
-  const selectEl = (fieldKey: keyof QuoteFilters, label: string, options: { value: string; label: string }[]) => (
-    <div className="relative w-full">
-      <DashboardSelect
-        aria-label={label}
-        value={value[fieldKey] as string}
-        onChange={(e) => sel(fieldKey, e.target.value)}
-        className={controlClass}
-      >
-        <option value="">Any</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </DashboardSelect>
-    </div>
+  // A render function, not a component: a component declared here remounts on every key and the input loses focus.
+  const dateRange = (minKey: keyof MoreFilters, maxKey: keyof MoreFilters, label: string) => (
+    <DashboardDateRange
+      label={label}
+      from={value[minKey]}
+      to={value[maxKey]}
+      onChange={({ from, to }) => range(minKey, maxKey, from, to)}
+      className="h-8 w-full rounded-md border-0 text-[13px]"
+    />
   );
 
-  const rangePair = (minKey: keyof QuoteFilters, maxKey: keyof QuoteFilters, label: string, type = "text") => (
+  const rangePair = (minKey: keyof MoreFilters, maxKey: keyof MoreFilters, label: string) => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <input
-        type={type}
-        inputMode={type === "text" ? "decimal" : undefined}
+        inputMode="decimal"
         aria-label={`${label} from`}
-        value={value[minKey] as string}
-        onChange={(e) => range(minKey, maxKey, e.target.value, value[maxKey] as string)}
-        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
+        value={value[minKey]}
+        onChange={(e) => range(minKey, maxKey, e.target.value, value[maxKey])}
+        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
       />
       <span className="text-[#E4E4E7]" aria-hidden>-</span>
       <input
-        type={type}
-        inputMode={type === "text" ? "decimal" : undefined}
+        inputMode="decimal"
         aria-label={`${label} to`}
-        value={value[maxKey] as string}
-        onChange={(e) => range(minKey, maxKey, value[minKey] as string, e.target.value)}
-        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
+        value={value[maxKey]}
+        onChange={(e) => range(minKey, maxKey, value[minKey], e.target.value)}
+        className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7] outline-none sm:w-[72px] sm:flex-none"
       />
     </div>
   );
@@ -298,8 +191,8 @@ function QuotesFiltersDrawer({
       <SheetContent className="w-[min(100%,360px)] border-divider shadow-xl">
         <div className="flex items-center justify-between border-b-[0.5px] border-divider px-5 py-4">
           <DialogTitle asChild>
-            <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-              Filters
+            <span className="font-sans text-[14px] font-normal text-[#E4E4E7]">
+              More filters
             </span>
           </DialogTitle>
           <button type="button" onClick={onClose} className="text-[#E4E4E7] hover:opacity-70" aria-label="Close">
@@ -310,24 +203,21 @@ function QuotesFiltersDrawer({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-hidden">
-          <FilterRow label="Status">{selectEl("status", "Status", statusOptions)}</FilterRow>
-          <FilterRow label="Customer">{selectEl("customer", "Customer", customerOptions)}</FilterRow>
-          <FilterRow label="Rep">{selectEl("rep", "Rep", repOptions)}</FilterRow>
-          <FilterRow label="Value">{rangePair("valueMin", "valueMax", "Value")}</FilterRow>
-          <FilterRow label="Created">{rangePair("createdMin", "createdMax", "Created", "date")}</FilterRow>
-          <FilterRow label="Expires">{rangePair("expiresMin", "expiresMax", "Expires", "date")}</FilterRow>
+          <FilterRow label="Amount">{rangePair("valueMin", "valueMax", "Amount")}</FilterRow>
+          <FilterRow label="Valid until">{dateRange("expiresMin", "expiresMax", "Valid until")}</FilterRow>
           {rangeError ? (
             <p role="alert" className="font-sans text-[12px] text-[#FF6B6B]">{rangeError}</p>
           ) : null}
           <div className="flex items-center justify-between gap-3">
-            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-              Has PO?
+            <span className="font-sans text-[13px] text-[#E4E4E7]">
+              Has a PO
             </span>
             <button
               type="button"
               role="switch"
-              aria-checked={value.hasPo}
-              onClick={() => onChange({ ...value, hasPo: !value.hasPo })}
+              aria-label="Has a PO"
+              aria-checked={Boolean(value.hasPo)}
+              onClick={() => onChange({ ...value, hasPo: value.hasPo ? "" : "true" })}
               className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${value.hasPo ? "bg-[#E4E4E7]" : "bg-[#27272A]"}`}
             >
               <span
@@ -344,7 +234,7 @@ function QuotesFiltersDrawer({
             Close
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onClearAll} className="flex-1 justify-center">
-            Clear All
+            Clear
           </DashboardToolbarButton>
           <DashboardToolbarButton
             variant="primary"
@@ -362,26 +252,101 @@ function QuotesFiltersDrawer({
 
 /* ─── page ──────────────────────────────────────────────────── */
 
+/** What came after a quote, for its row. Dates only: the client's files hold no answer to any quote. */
+function AfterCell({ quote }: { quote: CrmQuote }) {
+  const possible = quote.possibleJobs ?? 0;
+  const [job, ...more] = quote.workOrders ?? [];
+  if (job) {
+    return (
+      <>
+        Became <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code ?? "a job"}</RecordLink>
+        {more.length ? <span className={cn("block", quiet)}>and {count(more.length, "more job")}</span> : null}
+      </>
+    );
+  }
+  if (possible) {
+    return (
+      <>
+        <RecordLink href={`/crm/quotes/${quote.id}?tab=jobs`} className={plainLink}>{count(possible, "possible job")}</RecordLink>
+        {quote.after === "SAME_ITEMS" ? <span className={cn("block", quiet)}>Same items billed</span> : null}
+      </>
+    );
+  }
+  if (quote.after === "LATER" && quote.nextJobDay) return <span className={quiet}>Next job {formatYardDate(quote.nextJobDay)}</span>;
+  return <span className={quiet}>{quote.after ? "No job since" : "Not sent yet"}</span>;
+}
+
+const quiet = "text-[#A1A1AA]";
+const plainLink = "no-underline hover:underline focus-visible:underline";
+const repName = (quote: CrmQuote) => (quote.owner ? [quote.owner.firstName, quote.owner.lastName].filter(Boolean).join(" ") || quote.owner.email : quote.ownerName) || null;
+/** A client quote has no answer on file: "Sent" alone could read as if one is still expected. */
+const statusWords = ({ status, after }: CrmQuote) => (status === "SENT" && after !== "JOB" ? "Sent, no answer on file" : quoteStatus(status).label);
+const APPROVALS: Record<string, string> = { APPROVED: "Approved by the customer", REJECTED: "Turned down by the customer" };
+
+const COLUMNS: RecordColumn<CrmQuote>[] = [
+  {
+    id: "customer",
+    header: "Customer and contact",
+    cell: ({ customer, contact, sourceContact }) => {
+      const person = contact?.fullName ?? sourceContact?.name;
+      return (
+        <>
+          {customer ? <RecordLink href={`/crm/accounts/${customer.id}`} className={plainLink}>{nameCase(customer.name)}</RecordLink> : <span className={quiet}>No customer</span>}
+          {person ? <span className={cn("block", quiet)}>{personCase(person)}</span> : null}
+        </>
+      );
+    },
+  },
+  {
+    id: "subject",
+    header: "Quote for",
+    cell: ({ subject }) => (subject ? <span className="line-clamp-2" title={plainSubject(subject)}>{plainSubject(subject)}</span> : <span className={quiet}>No items listed</span>),
+  },
+  {
+    id: "date",
+    header: "Date",
+    className: "w-[120px]",
+    cell: ({ createdAt, expiresAt }) => (
+      <>
+        {formatYardDate(createdAt)}
+        {expiresAt ? (
+          <span className={cn("block", yardYmd(expiresAt) < yardTodayYmd() ? "text-[#FFB900]" : quiet)}>
+            {yardYmd(expiresAt) < yardTodayYmd() ? "Ended" : "Valid until"} {formatYardDate(expiresAt)}
+          </span>
+        ) : null}
+      </>
+    ),
+  },
+  { id: "rep", header: "Rep", className: "w-[140px]", cell: (quote) => (repName(quote) ? personCase(repName(quote)!) : <span className={quiet}>No rep</span>) },
+  { id: "after", header: "After the quote", className: "w-[150px]", cell: (quote) => <AfterCell quote={quote} /> },
+  { id: "amount", header: "Amount", align: "right", className: "w-[125px]", cell: ({ amount }) => money(Number(amount) || 0) },
+];
+
 export function QuotesPage() {
+  useRememberListUrl();
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <QuoteList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+}
+
+function QuoteList() {
   const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
-  const debouncedQuery = useDebouncedValue(query);
+  const q = useDebouncedValue(query.trim());
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  // Filters, sort and page live in the URL; "View all quotes" on a customer links here with ?customerId=.
-  const [urlState, setUrlState] = useUrlParams(URL_DEFAULTS);
-  const appliedFilters = React.useMemo(() => filtersFromUrl(urlState), [urlState]);
-  const [draftFilters, setDraftFilters] = React.useState<QuoteFilters>(appliedFilters);
-  const setAppliedFilters = (f: QuoteFilters) => setUrlState(filtersToUrl(f));
-  const sortField = urlState.sort;
-  const sortDirection: DashboardSortDirection = urlState.dir === "asc" ? "asc" : "desc";
-  const setSortField = (sort: string) => setUrlState({ sort, page: "1" });
-  const setSortDirection = (dir: DashboardSortDirection) => setUrlState({ dir, page: "1" });
-  const page = Math.max(1, Number(urlState.page) || 1);
-  const pageSize = Number(urlState.pageSize) || 25;
-  const setPage = (p: number) => setUrlState({ page: String(p) });
-  const setPageSize = (size: number) => setUrlState({ pageSize: String(size), page: "1" });
+  // Filters, sort and page live in the URL; the customer page and the CRM dashboard link here with them.
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const [draftFilters, setDraftFilters] = React.useState<MoreFilters>(NO_MORE);
+  const sortDirection = url.dir === "asc" ? ("asc" as const) : ("desc" as const);
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  /** Another filter starts at the first page. */
+  const filter = (patch: Partial<Filters>) => setUrl({ ...patch, page: "1" });
+  const clear = () => {
+    setQuery("");
+    filter(NO_FILTERS);
+  };
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [sendOpen, setSendOpen] = React.useState(false);
   const [sendQuoteId, setSendQuoteId] = React.useState<string | null>(null);
@@ -442,71 +407,31 @@ export function QuotesPage() {
     deleteView,
   } = useCrmSavedViews("QUOTES");
 
-  const { lookups, customers, repFilters: repUsers } = useCrmLookups({ includeLocations: false });
-
-  const reps = React.useMemo(
-    () => [{ value: "unassigned", label: "Unassigned" }, ...repUsers],
-    [repUsers],
-  );
-  const statusOptions = lookupOptions(lookups, "quoteStatuses");
-  const chips = chipsFromFilters(appliedFilters, { statuses: statusOptions, customers, reps });
+  const { lookups } = useCrmLookups({ includeLocations: false });
   const lookupJobTypes = lookupOptions(lookups, "jobTypes");
+  const chips = moreChips(url);
 
-  const extraParams = React.useMemo(() => {
-    const params: Record<string, string | undefined> = {};
-    if (appliedFilters.status) params.status = appliedFilters.status;
-    if (appliedFilters.customer) params.customerId = appliedFilters.customer;
-    if (appliedFilters.rep) params.ownerId = appliedFilters.rep;
-    if (appliedFilters.valueMin) params.valueMin = appliedFilters.valueMin;
-    if (appliedFilters.valueMax) params.valueMax = appliedFilters.valueMax;
-    if (appliedFilters.createdMin) params.createdMin = appliedFilters.createdMin;
-    if (appliedFilters.createdMax) params.createdMax = appliedFilters.createdMax;
-    if (appliedFilters.expiresMin) params.expiresMin = appliedFilters.expiresMin;
-    if (appliedFilters.expiresMax) params.expiresMax = appliedFilters.expiresMax;
-    if (appliedFilters.hasPo) params.hasPo = "true";
-    if (appliedFilters.followUp) params.followUp = "yes";
-    return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters]);
-
-  const { rows: rawRows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
-    list: (p) => crmApi.listQuotes(p),
-    mapRow: mapQuoteRow,
-    // The KPI strip and total follow the same search and filters as the table.
-    kpi: () => crmApi.quotesKpi({ q: debouncedQuery || undefined, ...extraParams }),
-    q: debouncedQuery,
-    page,
-    pageSize,
-    sort: sortField,
-    direction: sortDirection,
-    extraParams,
-  });
-
-  const rows = rawRows;
-
-  const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(QUOTES_KPI_SHELL, kpiData),
-    [kpiData],
-  );
-
-  const openQuotesSummary = React.useMemo(() => {
-    const count = kpiData.openCount == null ? NaN : Number(kpiData.openCount);
-    const amount = Number(kpiData.openAmount ?? 0);
-    return formatOpenQuotesSummary(
-      Number.isFinite(amount) ? amount : 0,
-      Number.isFinite(count) ? count : null,
-    );
-  }, [kpiData.openAmount, kpiData.openCount]);
+  const { rep, ...rest } = Object.fromEntries(FILTER_KEYS.flatMap((key) => (url[key] ? [[key, url[key]]] : []))) as Partial<Filters>;
+  const extraParams = { ...rest, ...(rep ? { ownerId: rep } : {}) };
+  const asked = { ...extraParams, ...(q ? { q } : {}) };
+  const paging = { page, pageSize, sort: url.sort, direction: sortDirection };
+  const list = useRecordData(JSON.stringify([asked, paging]), () => crmApi.listQuotes({ ...asked, ...paging }));
+  const figures = useRecordData(JSON.stringify(asked), () => crmApi.quoteFilters(asked));
+  const reload = () => {
+    list.reload();
+    figures.reload();
+  };
+  const rows = list.data?.items ?? [];
+  const total = list.data?.total ?? 0;
 
   const bulkOpen = selectedIds.length > 0;
   // Delete shows only when every selected quote is a draft on this page; sent client quotes are kept.
-  const selectedAreDrafts = selectedIds.every((id) => rows.find((r) => r.id === id)?.status.label === "Draft");
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
+  const selectedAreDrafts = selectedIds.every((id) => rows.find((r) => r.id === id)?.status === "DRAFT");
 
   function currentViewPayload() {
     return {
-      filters: appliedFilters,
-      sortField,
+      filters: Object.fromEntries(FILTER_KEYS.map((key) => [key, url[key]])),
+      sortField: url.sort,
       sortDirection,
       query,
     };
@@ -515,19 +440,17 @@ export function QuotesPage() {
   function applySavedViewPayload(payload: unknown) {
     if (!payload || typeof payload !== "object") return;
     const p = payload as {
-      filters?: QuoteFilters;
+      filters?: Record<string, unknown>;
       sortField?: string;
-      sortDirection?: DashboardSortDirection;
+      sortDirection?: string;
       query?: string;
     };
-    const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
-    setUrlState({
-      ...(p.filters ? filtersToUrl(nextFilters) : {}),
+    setUrl({
+      ...(p.filters ? filtersFromView(p.filters) : {}),
       ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
       ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
       page: "1",
     });
-    if (p.filters) setDraftFilters(nextFilters);
     if (typeof p.query === "string") setQuery(p.query);
   }
 
@@ -544,8 +467,8 @@ export function QuotesPage() {
       }
       const format = opts?.format ?? "csv";
       const res = await crmApi.exportQuotes({
-        q: opts?.all ? undefined : query || undefined,
-        sort: sortField,
+        q: opts?.all ? undefined : q || undefined,
+        sort: url.sort,
         direction: sortDirection,
         format: format === "csv" ? undefined : format,
         ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
@@ -647,7 +570,7 @@ export function QuotesPage() {
       const target = {
         id,
         quoteNumber: q.quoteNumber ?? row?.quoteNumber ?? "—",
-        customerName: q.customer?.name ?? row?.customer ?? "—",
+        customerName: q.customer?.name ?? row?.customer?.name ?? "—",
         customerId: q.customer?.id,
         amount: Number(q.amount) || 0,
       };
@@ -734,7 +657,7 @@ export function QuotesPage() {
     }
   }
 
-  async function openSendQuote(row: QuoteRow) {
+  async function openSendQuote(row: { id: string }) {
     try {
       const res = await crmApi.getQuote(row.id);
       const q = res.data;
@@ -766,7 +689,7 @@ export function QuotesPage() {
     }
   }
 
-  async function openVersionHistory(row: QuoteRow) {
+  async function openVersionHistory(row: { id: string }) {
     try {
       const res = await crmApi.listQuoteVersions(row.id);
       setHistoryQuoteId(row.id);
@@ -831,152 +754,60 @@ export function QuotesPage() {
     }
   }
 
-  const columns: DashboardDataTableColumn<QuoteRow>[] = React.useMemo(
-    () => [
-      {
-        id: "quoteNumber",
-        header: "Quote #",
-        // The full number: its last digits tell quotes apart (the date is in Created).
-        className: "min-w-[150px]",
-        cell: (row) => (
-          <DashboardTablePrimaryCell
-            title={row.quoteNumber}
-            subtitle={row.version ?? undefined}
-            className="max-w-none"
-            underline
+  const rowMenu = (quote: CrmQuote) =>
+    [
+      { id: "open", label: "Open quote", onSelect: () => router.push(`/crm/quotes/${quote.id}`) },
+      { id: "edit", label: "Edit", onSelect: () => router.push(`/crm/quotes/${quote.id}/edit`) },
+      { id: "dup", label: "Duplicate as a new draft", onSelect: () => void handleDuplicate(quote.id) },
+      { id: "send", label: quote.sentAt ? "Send again" : "Send to customer", onSelect: () => void openSendQuote(quote) },
+      { id: "versions", label: "Version history", onSelect: () => void openVersionHistory(quote) },
+      { id: "pdf", label: "Download PDF", onSelect: () => void handleDownloadPdf(quote.id) },
+      { id: "convert", label: "Turn into a work order", onSelect: () => void handleConvertToWorkOrder(quote.id) },
+      { id: "won", label: "Mark as won", onSelect: () => void handleMarkWon(quote.id) },
+      { id: "lost", label: "Mark as lost", onSelect: () => void handleMarkLost(quote.id) },
+      // Only drafts can be deleted; the API refuses the rest.
+      ...(quote.status === "DRAFT" ? [{ id: "delete", label: "Delete draft", destructive: true, onSelect: () => void handleArchive(quote.id) }] : []),
+    ].filter((item) => canManage || !["convert", "won", "lost", "delete"].includes(item.id));
+
+  const columns: RecordColumn<CrmQuote>[] = [
+    {
+      id: "quote",
+      header: "Quote",
+      className: "w-[200px]",
+      cell: (quote) => (
+        <div className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            aria-label={`Select quote ${quote.quoteNumber}`}
+            checked={selectedIds.includes(quote.id)}
+            onChange={(event) => setSelectedIds((ids) => (event.target.checked ? [...ids, quote.id] : ids.filter((id) => id !== quote.id)))}
+            className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#E4E4E7]"
           />
-        ),
-      },
-      {
-        id: "customer",
-        header: "Customer",
-        className: "min-w-[110px] max-w-[150px]",
-        cell: (row) => (
-          <span className="block truncate">{row.customer}</span>
-        ),
-      },
-      {
-        id: "subject",
-        header: "Quote for",
-        className: "min-w-[160px] max-w-[260px] hidden md:table-cell",
-        cell: (row) => <span className="line-clamp-2" title={row.subject ?? undefined}>{row.subject}</span>,
-      },
-      {
-        id: "contact",
-        header: "Contact",
-        className: "min-w-[110px] max-w-[190px] hidden lg:table-cell",
-        cell: (row) => (
-          <div>
-            <span className="block truncate">{row.contact ?? <span className="text-[#A1A1AA]">Not named</span>}</span>
-            {row.contactDetail ? <span className="mt-0.5 block truncate text-[12px] normal-case text-[#A1A1AA]">{row.contactDetail}</span> : null}
+          <div className="min-w-0">
+            <RecordLink href={`/crm/quotes/${quote.id}`} className="font-[510]">{quote.quoteNumber}</RecordLink>
+            {(quote.revision ?? 1) > 1 ? <span className={quiet}> version {quote.revision}</span> : null}
+            <span className={cn("block", quiet)}>{statusWords(quote)}</span>
+            {quote.approvalStatus && APPROVALS[quote.approvalStatus] ? <span className={cn("block", quiet)}>{APPROVALS[quote.approvalStatus]}</span> : null}
           </div>
-        ),
-      },
-      {
-        id: "amount",
-        header: "Amount",
-        className: "min-w-[90px]",
-        cell: (row) => row.amount,
-      },
-      {
-        id: "created",
-        header: "Created",
-        className: "min-w-[100px] hidden md:table-cell",
-        cell: (row) => (
-          <div>
-            <div>{row.created}</div>
-            {row.createdDetail ? (
-              <div className="mt-0.5 text-[12px] uppercase text-[#A1A1AA]">
-                {row.createdDetail}
-              </div>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        id: "owner",
-        header: "Rep",
-        className: "min-w-[90px] max-w-[120px] hidden lg:table-cell",
-        cell: (row) => (
-          <span>{row.owner}</span>
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        // Valid until, approval and jobs are empty on most quotes, so they show here only when there are any.
-        className: "min-w-[120px]",
-        cell: (row) => (
-          <div>
-            <DashboardBadge variant={row.status.variant} pill className="max-w-full">
-              {row.status.label}
-            </DashboardBadge>
-            {[row.validUntil, row.approval, row.jobs.length ? `Became ${row.jobs[0].code ?? "a job"}${row.jobs.length > 1 ? ` and ${row.jobs.length - 1} more` : ""}` : null].map((line, i) =>
-              line ? (
-                <div key={line} className={`mt-1 text-[12px] ${i === 0 && row.expired ? "text-[#FFB900]" : "text-[#A1A1AA]"}`}>
-                  {line}
-                </div>
-              ) : null,
-            )}
-          </div>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        className: "w-12",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              { id: "open",    label: "Open Quote",              onSelect: () => router.push(`/crm/quotes/${row.id}`) },
-              { id: "edit",    label: "Edit",                    onSelect: () => router.push(`/crm/quotes/${row.id}/edit`) },
-              { id: "dup",     label: "Duplicate Quote",         onSelect: () => void handleDuplicate(row.id) },
-              {
-                id: "send",
-                label: "Send to Customer",
-                onSelect: () => void openSendQuote(row),
-              },
-              {
-                id: "versions",
-                label: "Version History",
-                onSelect: () => void openVersionHistory(row),
-              },
-              { id: "pdf",     label: "Download PDF",            onSelect: () => void handleDownloadPdf(row.id) },
-              {
-                id: "convert",
-                label: "Convert to Work Order",
-                onSelect: () => void handleConvertToWorkOrder(row.id),
-              },
-              { id: "won",     label: "Mark as Won",             onSelect: () => void handleMarkWon(row.id) },
-              { id: "lost",    label: "Mark as Lost",            onSelect: () => void handleMarkLost(row.id) },
-              // Only drafts can be deleted; the API refuses the rest.
-              ...(row.status.label === "Draft"
-                ? [{ id: "delete", label: "Delete Draft", destructive: true, onSelect: () => void handleArchive(row.id) }]
-                : []),
-            ].filter((item) => canManage || !["convert", "won", "lost", "delete"].includes(item.id))}
-          />
-        ),
-      },
-    ],
-    [router, canManage],
-  );
+        </div>
+      ),
+    },
+    ...COLUMNS,
+  ];
+
+  if (!list.data || !figures.data) {
+    const error = list.error ?? figures.error;
+    return (
+      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+        {null}
+      </OpsDetailStateGate>
+    );
+  }
+  const { choices, period, shownAmount } = figures.data;
 
   return (
-    <CrmListLoadGate
-      loading={loading}
-      hasData={!initialLoading}
-      error={error}
-      onRetry={reload}
-      kpiCount={5}
-    >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      <Figures data={figures.data} url={url} onPick={(patch) => filter({ ...NO_FIGURE, ...patch })} />
 
       {bulkOpen ? (
         <DashboardBulkSelectBar
@@ -1012,130 +843,112 @@ export function QuotesPage() {
           }
         />
       ) : (
-        <DashboardListToolbar
-          search={
-            <DashboardSearchInput
-              placeholder="Search Quote #, Customer, Notes..."
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                if (page !== 1) setPage(1);
-              }}
-            />
-          }
-          filters={
-            <DashboardToolbarButton
-              leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
-              onClick={() => { setDraftFilters(appliedFilters); setFiltersOpen(true); }}
-            >
-              Filter
-            </DashboardToolbarButton>
-          }
-          actions={
-            <>
-              <DashboardSortMenu
-                options={QUOTES_SORT_OPTIONS}
-                field={sortField}
-                direction={sortDirection}
-                directionFormat={["amount", "createdAt", "expiresAt"].includes(sortField) ? "long" : "alpha"}
-                onFieldChange={setSortField}
-                onDirectionChange={setSortDirection}
-              />
-              <DashboardExportMenu
-                items={[
-                  { id: "view-csv", label: "Export current view • CSV", onSelect: () => void runExport() },
-                  { id: "all-csv",  label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
-                  {
-                    id: "xlsx",
-                    label: "Export as Excel",
-                    onSelect: () => void runExport({ format: "xlsx" }),
-                  },
-                  {
-                    id: "pdf",
-                    label: "Export as PDF",
-                    onSelect: () => void runExport({ format: "pdf" }),
-                  },
-                ]}
-              />
-              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
-                Saved Views
-              </DashboardToolbarButton>
-            </>
-          }
-          chips={
-            chips.length > 0 ? (
-              <DashboardFilterChips
-                chips={chips.map((c) =>
-                  // Customer names load after the chip is made (URL / saved view), so label it here.
-                  c.id === "customer"
-                    ? { ...c, label: optionLabel(customers, appliedFilters.customer, "Customer") }
-                    : c,
-                )}
-                onRemove={(id) => {
-                  const next = { ...appliedFilters, ...CHIP_RESET[id] };
-                  setAppliedFilters(next);
-                  setDraftFilters(next);
-                }}
-                onClearAll={() => {
-                  setAppliedFilters(DEFAULT_FILTERS);
-                  setDraftFilters(DEFAULT_FILTERS);
-                }}
-              />
-            ) : null
-          }
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardSearchInput
+            containerClassName="w-full flex-none sm:w-[280px]"
+            aria-label="Search quote, customer, rep or notes"
+            placeholder="Search quote, customer, rep or notes"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (page !== 1) setUrl({ page: "1" });
+            }}
+          />
+          <PeriodPicker
+            what="quotes"
+            period={period}
+            onPick={(pick) => filter({ period: pick.period, createdMin: pick.from, createdMax: pick.to })}
+            onAll={() => filter({ period: "", createdMin: "", createdMax: "" })}
+          />
+          <FilterChoice label="Customer" all="All customers" value={url.customerId} choices={choices.customerId} words={nameCase} onChange={(customerId) => filter({ customerId })} />
+          <FilterChoice label="Rep" all="All reps" value={url.rep} choices={choices.ownerId} words={(name) => (name === "unassigned" ? "No rep" : personCase(name))} onChange={(next) => filter({ rep: next })} />
+          <DashboardToolbarButton
+            leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
+            onClick={() => {
+              setDraftFilters(Object.fromEntries(MORE_KEYS.map((key) => [key, url[key]])) as MoreFilters);
+              setFiltersOpen(true);
+            }}
+          >
+            More filters
+          </DashboardToolbarButton>
+          <RecordSelect
+            label="Sort"
+            value={SORTS.some(({ value }) => value === `${url.sort}.${url.dir}`) ? `${url.sort}.${url.dir}` : "createdAt.desc"}
+            onChange={(next) => {
+              const [sort, dir] = next.split(".");
+              setUrl({ sort, dir, page: "1" });
+            }}
+            options={SORTS}
+          />
+          <DashboardExportMenu
+            items={[
+              { id: "view-csv", label: "Export this list (CSV)", onSelect: () => void runExport() },
+              { id: "xlsx", label: "Export this list (Excel)", onSelect: () => void runExport({ format: "xlsx" }) },
+              { id: "pdf", label: "Export this list (PDF)", onSelect: () => void runExport({ format: "pdf" }) },
+              { id: "all-csv", label: "Export every quote (CSV)", onSelect: () => void runExport({ all: true }) },
+            ]}
+          />
+          <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>Saved views</DashboardToolbarButton>
+        </div>
       )}
 
-      <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
-        {openQuotesSummary}
-      </p>
+      {chips.length ? <DashboardFilterChips chips={chips} onRemove={(id) => filter(chips.find((chip) => chip.id === id)?.reset ?? {})} onClearAll={() => filter(NO_MORE)} /> : null}
 
-      <DashboardDataTable
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        emptyMessage={
-          <CrmListEmptyState
-            query={query}
-            filtersActive={chips.length > 0}
-            emptyDescription="Create your first quote to get started."
-            createLabel="+ New Quote"
-            createHref="/crm/quotes/new"
-            onClearFilters={() => {
-              setAppliedFilters(DEFAULT_FILTERS);
-              setDraftFilters(DEFAULT_FILTERS);
-            }}
-            onClearSearch={() => setQuery("")}
+      {Object.keys(asked).length ? (
+        <div className="flex flex-wrap items-center gap-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+          <span>
+            {count(total, "quote")}, {money(shownAmount)} in all
+          </span>
+          <DashboardToolbarButton onClick={clear}>Clear all filters</DashboardToolbarButton>
+        </div>
+      ) : null}
+
+      {rows.length ? (
+        <>
+          {/* Old rows stay readable but dimmed while the next page loads. */}
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+            <RecordTable
+              label="Quotes"
+              className="sm:min-w-[1040px]"
+              columns={columns}
+              rows={rows}
+              getKey={(quote) => quote.id}
+              rowHref={(quote) => `/crm/quotes/${quote.id}`}
+              menu={(quote) => <DashboardRowActionMenu items={rowMenu(quote)} />}
+            />
+          </div>
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(next) => setUrl({ page: String(next) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
           />
-        }
-        selectable
-        getRowLabel={(row) => `quote ${row.quoteNumber}`}
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-        onRowClick={(row) => router.push(`/crm/quotes/${row.id}`)} rowHref={(row) => `/crm/quotes/${row.id}`}
-      />
-
-      <DashboardPagination
-        page={safePage}
-        pageSize={pageSize}
-        total={total}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
-      />
+        </>
+      ) : total ? (
+        <DashboardToolbarButton onClick={() => setUrl({ page: "1" })}>Nothing on this page. Go to the first page</DashboardToolbarButton>
+      ) : (
+        <CrmListEmptyState
+          query={q}
+          filtersActive={Object.keys(extraParams).length > 0}
+          emptyDescription="Create your first quote to get started."
+          createLabel="+ New Quote"
+          createHref="/crm/quotes/new"
+          onClearFilters={() => filter(NO_FILTERS)}
+          onClearSearch={() => setQuery("")}
+        />
+      )}
 
       <QuotesFiltersDrawer
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         value={draftFilters}
         onChange={setDraftFilters}
-        onApply={() => setAppliedFilters(draftFilters)}
+        onApply={() => filter(draftFilters)}
         onClearAll={() => {
-          setDraftFilters(DEFAULT_FILTERS);
-          setAppliedFilters(DEFAULT_FILTERS);
+          setDraftFilters(NO_MORE);
+          filter(NO_MORE);
         }}
-        statusOptions={statusOptions}
-        customerOptions={customers}
-        repOptions={reps}
       />
 
       <DashboardSaveViewsModal
@@ -1278,6 +1091,36 @@ export function QuotesPage() {
       />
       {dialogs}
     </div>
-    </CrmListLoadGate>
+  );
+}
+
+const AFTER_FIGURES: Array<{ value: CrmAfterQuote; title: string; meta: string }> = [
+  { value: "JOB", title: "Became a job", meta: "Work order made" },
+  { value: "SAME_ITEMS", title: "Likely job found", meta: "Same items billed" },
+  { value: "POSSIBLE", title: "Possible job", meta: "Within 60 days" },
+  { value: "LATER", title: "Job later on", meta: "After 60 days" },
+  { value: "NONE", title: "No job since", meta: "Customer had none" },
+];
+
+/** Every figure is a filter, and shows the number of quotes it gives. One with no quotes is left out. */
+function Figures({ data, url, onPick }: { data: CrmQuoteFilters; url: Filters; onPick: (patch: Partial<typeof NO_FIGURE>) => void }) {
+  const n = (key: keyof typeof NO_FIGURE, value: string) => data.choices[key].find((choice) => choice.value === value)?.n ?? 0;
+  const figures: Array<{ title: string; n: number; value?: string; meta: string; patch: Partial<typeof NO_FIGURE> }> = [
+    { title: "All quotes", n: data.all, meta: `${money(data.allAmount)} in all`, patch: {} },
+    { title: "To follow up", n: n("followUp", "yes"), meta: "Recent, no job since", patch: { followUp: "yes" } },
+    ...AFTER_FIGURES.map(({ value, title, meta }) => ({ title, n: n("after", value), meta, patch: { after: value } })),
+    // Every client quote is "sent": said on the rows. Any other status comes from this app.
+    ...data.choices.status.filter(({ value }) => value !== "SENT").map(({ value }) => ({ title: quoteStatus(value).label, n: n("status", value), meta: "Set in this app", patch: { status: value } })),
+  ];
+  const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
+  return (
+    <FilterFigures
+      figures={figures
+        .filter((figure, index) => !index || figure.n || isOn(figure.patch))
+        .map((figure) => {
+          const on = isOn(figure.patch);
+          return { title: figure.title, value: figure.n.toLocaleString("en-US"), meta: figure.meta, on, onPick: () => onPick(on ? {} : figure.patch) };
+        })}
+    />
   );
 }

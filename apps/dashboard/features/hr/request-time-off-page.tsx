@@ -368,7 +368,6 @@ export function RequestTimeOffPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, startDate: e.target.value }))
               }
-              placeholder="YYYY-MM-DD"
             />
             <DashboardTextField
               label="To"
@@ -377,7 +376,6 @@ export function RequestTimeOffPage() {
               onChange={(e) =>
                 setForm((f) => ({ ...f, endDate: e.target.value }))
               }
-              placeholder="YYYY-MM-DD"
             />
             {datesReversed ? (
               <p className="col-span-2 font-sans text-[12px] uppercase text-[#F87171]" role="alert">

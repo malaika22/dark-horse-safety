@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
-import { DashboardTextField, DashboardToolbarButton, Popover, PopoverContent, PopoverTrigger, cn } from "@dark-horse-safety/ui";
+import { DashboardTextField, DashboardToolbarButton, Popover, PopoverContent, PopoverTrigger, cn, DashboardDateRange } from "@dark-horse-safety/ui";
 import { Icon } from "./cockpit-ui";
 
 /** Matches periodInfo() in the API (common/utils/period.util.ts), which works out every date. */
@@ -160,10 +160,16 @@ function Choices({ period, what, onPick }: { period: PeriodInfo; what: string; o
         }}
       >
         <p className={cn(heading, "px-0")}>Your own dates</p>
-        <div className="grid grid-cols-2 gap-2">
-          <DashboardTextField label="From" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
-          <DashboardTextField label="To" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
-        </div>
+        <DashboardDateRange
+          label="Your own dates"
+          from={from}
+          to={to}
+          onChange={(range) => {
+            setFrom(range.from);
+            setTo(range.to);
+          }}
+          className="w-full"
+        />
         <DashboardToolbarButton type="submit" variant="primary" disabled={!from || !to} className="mt-2 w-full">
           Show these dates
         </DashboardToolbarButton>

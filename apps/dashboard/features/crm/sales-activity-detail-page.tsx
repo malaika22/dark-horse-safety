@@ -1,851 +1,746 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import {
-  DashboardBadge,
-  DashboardField,
-  DashboardModal,
-  DashboardPanel,
-  DashboardPanelTitle,
-  DashboardTextField,
-  DashboardToggle,
-  DashboardToolbarButton,
-} from "@dark-horse-safety/ui";
-import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
-import { activityOutcomeLabel } from "@/lib/crm-mappers";
-import { formatPhone } from "@/lib/crm-ui";
-import { formatYardDate, formatYardTime, yardDateTimeToIso } from "@/lib/yard-time";
+import { useRouter } from "next/navigation";
+import { DashboardBadge, DashboardTextAreaField, DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { ApiError } from "@dark-horse-safety/api-client";
+import { crmApi, type CrmActivityLine, type CrmSalesActivityOverview, type CrmTask } from "@/lib/crm-api";
+import { activityKind, activityPurpose, activityResult } from "@/lib/sales-activity-words";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { CrmDetailStateGate } from "@/features/crm/crm-states";
+import { listBackHref } from "@/lib/use-url-search";
+import { formatYardDate, formatYardDateTime, formatYardTime, yardDateTimeToIso, yardTodayYmd, yardYmd } from "@/lib/yard-time";
+import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
+import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
-import { NewExpenseModal } from "@/features/crm/new-expense-modal";
-import {
-  CreateTaskModal,
-  TaskCreatedSuccessModal,
-  type CreateTaskFormPayload,
-} from "@/features/crm/create-task-modals";
-import { TaskDetailsDrawer } from "@/features/crm/task-details-drawer";
+  EmptyLine,
+  Facts,
+  RecordEmpty,
+  RecordHeader,
+  RecordLink,
+  RecordMenu,
+  RecordPanel,
+  RecordRows,
+  RelatedList,
+  RelatedRow,
+  money,
+} from "@/features/records/record-parts";
+import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { CreateTaskModal, TaskCreatedSuccessModal, type CreateTaskFormPayload } from "./create-task-modals";
+import { balanceText } from "./customer-tabs";
+import { NewExpenseModal } from "./new-expense-modal";
+import { QuoteStatusBadge, count, plainSubject } from "./quote-parts";
+import { TaskDetailsDrawer } from "./task-details-drawer";
 
-function userShort(
-  user?: {
-    firstName?: string | null;
-    lastName?: string | null;
-    email?: string | null;
-  } | null,
-) {
-  if (!user) return "—";
-  const first = (user.firstName ?? "").trim();
-  const last = (user.lastName ?? "").trim();
-  if (first && last) return `${first.charAt(0)}. ${last}`.toUpperCase();
-  return (last || first || user.email || "—").toUpperCase();
-}
+type Activity = CrmSalesActivityOverview;
+type Account = NonNullable<Activity["account"]>;
 
-/** Yard (Texas) date with year, plus the time when there is one. */
-function formatActivityWhen(iso: string, sep: "," | "·" = ",") {
-  const date = formatYardDate(iso).toUpperCase();
-  const time = formatYardTime(iso);
-  return time ? `${date}${sep === "·" ? " · " : ", "}${time}` : date;
-}
+const MUTED = "text-[13px] leading-5 text-[#A1A1AA]";
+const jobHref = (id: string) => `/operations/work-orders/${id}`;
+const customerHref = (id: string, tab?: string) => `/crm/accounts/${id}${tab ? `?tab=${tab}` : ""}`;
 
-function formatShortDate(iso?: string | null) {
-  return formatYardDate(iso).toUpperCase();
-}
-
-function formatTaskDue(iso?: string | null) {
-  if (!iso) return "";
-  const time = formatYardTime(iso);
-  const date = formatYardDate(iso, { month: "short", day: "numeric" });
-  return time ? `Due ${date}, ${time}` : `Due ${date}`;
-}
-
-function money(n: number) {
-  return n.toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  });
-}
-
-function outcomeVariant(outcome?: string | null) {
-  const u = (outcome ?? "").toUpperCase();
-  if (u.includes("POSITIVE") || u.includes("WON")) return "success" as const;
-  if (u.includes("NO ANSWER") || u.includes("CALLBACK") || u.includes("NEUTRAL"))
-    return "warning" as const;
-  if (u.includes("NEGATIVE") || u.includes("LOST")) return "error" as const;
-  return "neutral" as const;
-}
-
-function statusVariant(status?: string | null) {
-  const u = (status ?? "").toUpperCase();
-  if (u.includes("OVERDUE")) return "error" as const;
-  if (u.includes("OPEN") || u.includes("COMPLETE") || u.includes("ACTIVE"))
-    return "success" as const;
-  if (u.includes("PENDING") || u.includes("DRAFT") || u.includes("SENT"))
-    return "gold" as const;
-  return "neutral" as const;
-}
-
-function DetailPair({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[12px]">
-        {label}
-      </p>
-      <div className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[13px]">
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function RowKV({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b-[0.5px] border-divider py-3 last:border-b-0">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">
-        {label}
-      </span>
-      <div className="min-w-0 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function PencilIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function TaskIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-      <path
-        d="M9 5a2 2 0 012-2h2a2 2 0 012 2v1H9V5z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-      <path
-        d="M9 14l2 2 4-4"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-export type FollowUpPayload = {
-  followUpDate: string;
-  notes: string;
-  createFollowUp: boolean;
+/** What a rep typed for "nothing": "NA", ".", "none". */
+const typed = (value?: string | null) => {
+  const text = value?.trim().replace(/^'/, "");
+  return text && !/^(n\/?a|none|[^a-z0-9]*)$/i.test(text) ? text : null;
 };
 
-export function LogFollowUpModal({
-  open,
-  onClose,
-  onConfirm,
-  clientName,
-  activityLabel,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onConfirm?: (payload: FollowUpPayload) => void | Promise<void>;
-  clientName?: string;
-  activityLabel?: string;
-}) {
-  const [followUpDate, setFollowUpDate] = React.useState("");
-  const [notes, setNotes] = React.useState("");
-  const [createFollowUp, setCreateFollowUp] = React.useState(false);
-  const [submitting, setSubmitting] = React.useState(false);
+/** The company as the page calls it: the linked customer, else the name the rep typed. */
+const companyOf = (a: Activity) => a.customer?.name ?? typed(a.sourceCustomer);
+const contactOf = (a: Activity) => a.contact?.fullName ?? typed(a.sourceContact);
+const repOf = (a: Activity) => (a.rep ? [a.rep.firstName, a.rep.lastName].filter(Boolean).join(" ") || a.rep.email : a.repName) || null;
 
-  React.useEffect(() => {
-    if (!open) return;
-    setFollowUpDate("");
-    setNotes("");
-    setCreateFollowUp(false);
-    setSubmitting(false);
-  }, [open]);
-
-  return (
-    <DashboardModal
-      open={open}
-      onClose={onClose}
-      title="Log Follow-up"
-      widthClassName="max-w-xl"
-      footer={
-        <>
-          <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton
-            variant="primary"
-            disabled={submitting || !followUpDate}
-            onClick={() => {
-              void (async () => {
-                setSubmitting(true);
-                try {
-                  await onConfirm?.({
-                    followUpDate,
-                    notes,
-                    createFollowUp,
-                  });
-                  onClose();
-                } catch {
-                  /* toast handled by caller */
-                } finally {
-                  setSubmitting(false);
-                }
-              })();
-            }}
-          >
-            Save Follow-up
-          </DashboardToolbarButton>
-        </>
-      }
-    >
-      {(clientName || activityLabel) && (
-        <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">
-          {clientName || "—"}
-          {activityLabel ? ` · ${activityLabel}` : ""}
-        </p>
-      )}
-      <div className="space-y-4">
-        <DashboardToggle
-          label="Create Follow-up Task"
-          checked={createFollowUp}
-          onCheckedChange={setCreateFollowUp}
-        />
-        <DashboardField label="Follow-up Date">
-          <input
-            type="date"
-            value={followUpDate}
-            onChange={(e) => setFollowUpDate(e.target.value)}
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
-          />
-        </DashboardField>
-        <DashboardTextField
-          label="Notes (Optional)"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </div>
-    </DashboardModal>
-  );
-}
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
+const toBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result ?? "");
-      const comma = result.indexOf(",");
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("Read failed"));
+    reader.onload = () => resolve(String(reader.result ?? "").split(",").pop() ?? "");
+    reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+
+/** Another activity opens clean, on its own address. */
+export function SalesActivityDetailPage({ activityId }: { activityId: string }) {
+  return <ActivityPage key={activityId} activityId={activityId} />;
 }
 
-export function SalesActivityDetailPage({ activityId }: { activityId: string }) {
-  const [followUpOpen, setFollowUpOpen] = React.useState(false);
-  const [taskOpen, setTaskOpen] = React.useState(false);
-  const [taskBusy, setTaskBusy] = React.useState(false);
+function ActivityPage({ activityId }: { activityId: string }) {
+  const router = useRouter();
+  const [tab, setTab] = useRecordTab();
+  const [activity, setActivity] = React.useState<Activity | null>(null);
+  const [error, setError] = React.useState<{ message: string; missing: boolean } | null>(null);
+  const [version, setVersion] = React.useState(0);
+  const [dialog, setDialog] = React.useState<"task" | "expense" | null>(null);
+  const [busy, setBusy] = React.useState(false);
   const [createdTask, setCreatedTask] = React.useState<CrmTask | null>(null);
-  const [successOpen, setSuccessOpen] = React.useState(false);
-  const [expenseOpen, setExpenseOpen] = React.useState(false);
-  const [taskDrawerId, setTaskDrawerId] = React.useState<string | null>(null);
-  const [detail, setDetail] = React.useState<CrmSalesActivity | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [reloadKey, setReloadKey] = React.useState(0);
-  const [newNote, setNewNote] = React.useState("");
-  const [savingNote, setSavingNote] = React.useState(false);
-  const [reps, setReps] = React.useState<{ value: string; label: string }[]>(
-    [],
-  );
+  const [openTask, setOpenTask] = React.useState<string | null>(null);
+  const [reps, setReps] = React.useState<{ value: string; label: string }[]>([]);
 
-  async function reload() {
-    const res = await crmApi.getSalesActivity(activityId);
-    setDetail(res.data);
-  }
-
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const [res, repsRes] = await Promise.all([
-          crmApi.getSalesActivity(activityId),
-          crmApi.lookupReps(),
-        ]);
-        if (cancelled) return;
-        setDetail(res.data);
-        setReps(
-          repsRes.data.map((r) => ({
-            value: r.id,
-            label:
-              [r.firstName, r.lastName].filter(Boolean).join(" ") ||
-              r.email ||
-              r.id,
-          })),
-        );
-      } catch (err) {
-        toastApiError(err);
-        if (!cancelled) {
-          setDetail(null);
-          setLoadError(
-            err instanceof Error ? err.message : "Couldn't load activity",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [activityId, reloadKey]);
-
-  async function handleFollowUpConfirm(payload: FollowUpPayload) {
-    const followUpAt = payload.followUpDate
-      ? new Date(`${payload.followUpDate}T12:00:00`).toISOString()
-      : new Date().toISOString();
-    try {
-      await crmApi.followUpSalesActivity(activityId, {
-        followUpAt,
-        notes: payload.notes.trim() || undefined,
-      });
-      if (payload.createFollowUp && detail) {
-        const related = [
-          detail.customer?.name,
-          detail.activityCode,
-          detail.linkedQuote?.quoteNumber,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        await crmApi.createTask({
-          taskType: "FOLLOW-UP",
-          title: payload.notes.trim() || detail.subject || "Follow-up",
-          dueAt: followUpAt,
-          notes: payload.notes.trim() || undefined,
-          relatedLabel: related,
-          salesActivityId: activityId,
-          customerId: detail.customer?.id ?? detail.customerId,
-          quoteId: detail.linkedQuote?.id ?? detail.linkedQuoteId,
-          assigneeId: detail.rep?.id ?? detail.repId,
-        });
-      }
-      toastSuccess("Follow-up logged");
-      await reload();
-    } catch (err) {
-      toastApiError(err);
-      throw err;
-    }
-  }
-
-  async function handleAddNote() {
-    if (!detail || !newNote.trim()) return;
-    setSavingNote(true);
-    try {
-      const stamp = formatShortDate(new Date().toISOString());
-      const author = userShort(detail.rep);
-      const merged = detail.notes?.trim()
-        ? `${detail.notes.trim()}\n\n[${stamp} · ${author}] ${newNote.trim()}`
-        : `[${stamp} · ${author}] ${newNote.trim()}`;
-      await crmApi.updateSalesActivity(activityId, { notes: merged });
-      toastSuccess("Note added");
-      setNewNote("");
-      await reload();
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setSavingNote(false);
-    }
-  }
-
-  async function handleCreateTask(payload: CreateTaskFormPayload) {
-    setTaskBusy(true);
-    try {
-      let attachmentUrl: string | undefined;
-      let attachmentFileName: string | undefined;
-      if (payload.file) {
-        if (payload.file.size > 10 * 1024 * 1024) {
-          toastApiError("File must be 10MB or smaller");
-          return;
-        }
-        const contentBase64 = await fileToBase64(payload.file);
-        const uploaded = await crmApi.uploadFile({
-          folder: "tasks",
-          fileName: payload.file.name,
-          mimeType: payload.file.type || undefined,
-          contentBase64,
-        });
-        attachmentUrl = uploaded.data.url;
-        attachmentFileName = uploaded.data.fileName;
-      }
-      const dueAt = yardDateTimeToIso(`${payload.dueDate}T${payload.dueTime || "10:00"}`);
-      const created = await crmApi.createTask({
-        taskType: payload.taskType,
-        title: payload.notes.trim() || payload.taskType,
-        priority: payload.priority,
-        dueAt,
-        reminder: payload.reminder,
-        notes: payload.notes,
-        relatedLabel: payload.relatedTo,
-        attachmentUrl,
-        attachmentFileName,
-        salesActivityId: activityId,
-        customerId: detail?.customer?.id ?? detail?.customerId,
-        quoteId: detail?.linkedQuote?.id ?? detail?.linkedQuoteId,
-        assigneeId: payload.assignedTo || detail?.rep?.id,
-      });
-      setCreatedTask(created.data);
-      setTaskOpen(false);
-      setSuccessOpen(true);
-      await reload();
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setTaskBusy(false);
-    }
-  }
-
-  useSetHeaderBreadcrumb(
-    detail?.activityCode
-      ? `CRM / Sales / Sales Activity / ${detail.activityCode}`
-      : "CRM / Sales / Sales Activity",
-  );
-
+  const company = activity ? companyOf(activity) : null;
+  useSetHeaderBreadcrumb(activity ? `CRM / Sales / ${company ? nameCase(company) : activityKind(activity)}` : "CRM / Sales / Sales activity");
   useSetHeaderActions(null, [activityId]);
 
-  if (loading || !detail || loadError) {
+  const reload = () => {
+    setError(null);
+    setVersion((v) => v + 1);
+  };
+
+  // A reload keeps the page (and the open tab) on screen until the new data is in.
+  React.useEffect(() => {
+    let live = true;
+    crmApi
+      .getSalesActivityOverview(activityId)
+      .then((res) => live && setActivity(res.data))
+      .catch((err: unknown) => {
+        if (!live) return;
+        toastApiError(err);
+        setError({ message: err instanceof Error ? err.message : "Couldn't load this activity", missing: err instanceof ApiError && err.status === 404 });
+      });
+    return () => {
+      live = false;
+    };
+  }, [activityId, version]);
+
+  if (!activity) {
     return (
-      <CrmDetailStateGate
-        loading={loading}
-        error={loadError}
-        missing={!loading && !detail && !loadError}
-        missingTitle="Activity Not Found"
-        missingDescription="This sales activity could not be found or is no longer available."
-        onRetry={() => setReloadKey((k) => k + 1)}
+      <OpsDetailStateGate
+        loading={!error}
+        error={error?.message}
+        errorTitle={error?.missing ? "Activity not found" : undefined}
+        backHref={error?.missing ? listBackHref("/crm/sales") : undefined}
+        onRetry={error?.missing ? undefined : reload}
       >
         {null}
-      </CrmDetailStateGate>
+      </OpsDetailStateGate>
     );
   }
 
-  const whenLabel = formatActivityWhen(detail.activityAt, ",");
-  const dateFieldLabel = formatActivityWhen(detail.activityAt, "·");
-  const statusLabel = detail.status.replace(/_/g, " ");
-  const nextAction = detail.nextAction?.trim() || "—";
-  const quote = detail.linkedQuote;
-  const tasks = detail.tasks ?? [];
-  const expenses = detail.expenses ?? [];
-  const customerName = detail.customer?.name ?? detail.sourceCustomer ?? null;
-  const relatedLabel = [
-    customerName,
-    detail.activityCode,
-    quote?.quoteNumber,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const customerId = detail.customer?.id || detail.customerId;
-  const quoteBlurb =
-    quote?.notes?.trim() ||
-    quote?.terms?.trim() ||
-    (quote ? "Linked quote" : "");
+  const { account, companyActivities, sameDay, callLog } = activity;
+  const kind = activityKind(activity);
+  const contact = contactOf(activity);
+  const rep = repOf(activity);
+  const result = activityResult(activity.outcome, callLog?.potentialOf5);
+  const purpose = activityPurpose(activity.subject);
+  const tasks = activity.tasks ?? [];
+  const expenses = activity.expenses ?? [];
+  // Only a real link is stored on what is made here, never the probable customer.
+  const customerId = activity.customer?.id;
+  const time = formatYardTime(activity.activityAt);
+  const after = account ? account.quotesAfter.length + account.jobsAfter.total : 0;
+  const title = company ? nameCase(company) : contact ? personCase(contact) : kind;
+
+  const openTaskDialog = () => {
+    setDialog("task");
+    if (!reps.length) {
+      crmApi.lookupReps().then(
+        (res) => setReps(res.data.map((r) => ({ value: r.id, label: [r.firstName, r.lastName].filter(Boolean).join(" ") || r.email || r.id }))),
+        toastApiError,
+      );
+    }
+  };
+  const createTask = async (payload: CreateTaskFormPayload) => {
+    setBusy(true);
+    try {
+      let file: { url: string; fileName: string } | undefined;
+      if (payload.file) {
+        if (payload.file.size > 10 * 1024 * 1024) throw new Error("File must be 10MB or smaller");
+        const contentBase64 = await toBase64(payload.file);
+        file = (await crmApi.uploadFile({ folder: "tasks", fileName: payload.file.name, mimeType: payload.file.type || undefined, contentBase64 })).data;
+      }
+      const { data } = await crmApi.createTask({
+        taskType: payload.taskType,
+        title: payload.notes.trim() || payload.taskType,
+        priority: payload.priority,
+        dueAt: yardDateTimeToIso(`${payload.dueDate}T${payload.dueTime || "10:00"}`),
+        reminder: payload.reminder,
+        notes: payload.notes,
+        relatedLabel: payload.relatedTo,
+        attachmentUrl: file?.url,
+        attachmentFileName: file?.fileName,
+        salesActivityId: activityId,
+        customerId,
+        quoteId: activity.linkedQuote?.id,
+        assigneeId: payload.assignedTo || activity.rep?.id,
+      });
+      setDialog(null);
+      setCreatedTask(data);
+      reload();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const go = (id: string, label: string, href: string): DashboardMenuItem => ({ id, label, onSelect: () => router.push(href) });
+  const menu: DashboardMenuItem[] = [
+    // The client's own log stays as the rep wrote it.
+    ...(callLog ? [] : [go("edit", "Edit activity", `/crm/sales/${activityId}/edit`)]),
+    go("log", customerId ? "Log another activity with them" : "Log another activity", `/crm/sales/new${customerId ? `?customerId=${customerId}` : ""}`),
+    go("quote", "New quote", customerId && company ? `/crm/quotes/new?customer=${encodeURIComponent(company)}&customerId=${customerId}` : "/crm/quotes/new"),
+    ...(customerId ? [{ id: "expense", label: "Log expense", onSelect: () => setDialog("expense") }] : []),
+    { id: "print", label: "Print this page", onSelect: () => window.print() },
+  ];
+
+  const noCustomer = company ? `${nameCase(company)} is not in the customer list` : "No company was named";
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-2.5">
-          <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
-            Sales Activity · {detail.activityCode}
-          </h1>
-          <div className="flex flex-wrap items-center gap-2">
-            <DashboardBadge variant={statusVariant(detail.status)} pill>
-              {statusLabel}
-            </DashboardBadge>
-            <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-              {detail.activityCode} · {detail.type} · {whenLabel}
-            </span>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/crm/sales/${activityId}/edit`}>
-            <DashboardToolbarButton>Edit</DashboardToolbarButton>
-          </Link>
-          <DashboardToolbarButton
-            variant="primary"
-            leftIcon={<TaskIcon />}
-            onClick={() => setTaskOpen(true)}
-          >
-            Create Task
-          </DashboardToolbarButton>
-        </div>
+    <OpsDetailStateGate>
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+        <RecordHeader
+          title={title}
+          code={`${kind} · ${activity.activityCode}`}
+          // Every activity in the client's logs is a finished one: "Complete" says nothing there.
+          status={activity.status === "COMPLETE" ? undefined : { label: sentenceCase(activity.status.replace(/_/g, " ")), variant: "warning" }}
+          statusNote={<CustomerNote activity={activity} />}
+          clientRecord={callLog ? "From the client's call log: it stays as the rep wrote it" : false}
+          facts={[
+            {
+              label: "Date",
+              value: (
+                <>
+                  {formatYardDate(activity.activityAt)}
+                  {time ? <span className={`block ${MUTED}`}>{time}</span> : null}
+                </>
+              ),
+            },
+            { label: "Rep", value: rep ? personCase(rep) : null },
+            { label: "Contact", value: contact ? personCase(contact) : null },
+            { label: "Purpose", value: purpose },
+            { label: result?.label ?? "Outcome", value: result?.value },
+            { label: "Next step", value: activity.nextAction?.trim() && activity.nextAction.trim().toUpperCase() !== "OTHER" ? sentenceCase(activity.nextAction.trim()) : null },
+            { label: "Follow up on", value: activity.followUpAt ? formatYardDate(activity.followUpAt) : null },
+            { label: "Duration", value: activity.duration },
+          ]}
+          actions={
+            <>
+              <RecordMenu items={menu} />
+              <DashboardToolbarButton variant="primary" onClick={openTaskDialog}>
+                Create task
+              </DashboardToolbarButton>
+            </>
+          }
+        />
+
+        <RecordTabs
+          label={`Sales activity with ${title}`}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "overview", label: "Overview", render: () => <OverviewTab activity={activity} openTab={setTab} onSaved={reload} /> },
+            {
+              id: "company",
+              label: "Same company",
+              count: companyActivities.length,
+              empty: !companyActivities.length && {
+                icon: "activity",
+                title: company ? `Nothing else logged with ${nameCase(company)}` : "No company to look for",
+                why: company ? "This is the only call, visit or message on file with this company." : "The rep did not name a company on this one.",
+              },
+              render: () => (
+                <RecordPanel title={`Other activity with ${nameCase(company ?? "")} · ${companyActivities.length}`} icon="activity">
+                  <CompanyLines activity={activity} />
+                </RecordPanel>
+              ),
+            },
+            {
+              id: "after",
+              label: "Quotes & jobs after",
+              count: after,
+              empty: !after && {
+                icon: "lightning",
+                kind: account ? "none" : "na",
+                title: account ? "No quote or job since" : noCustomer,
+                why: account
+                  ? `${nameCase(account.name)} has no quote and no job from ${formatYardDate(activity.activityAt)} on.`
+                  : "Quotes and jobs belong to customers, so there are none to show.",
+                link: account?.jobs ? { label: "Jobs before that day", href: customerHref(account.id, "jobs") } : null,
+              },
+              render: () => account && <AfterTab account={account} day={yardYmd(activity.activityAt)} />,
+            },
+            {
+              id: "day",
+              label: "Same day",
+              count: sameDay.length,
+              empty: !sameDay.length && {
+                icon: "activity",
+                title: `Nothing else logged on ${formatYardDate(activity.activityAt)}`,
+                why: rep ? `${personCase(rep)} logged no other company that day.` : "No rep is named on this activity.",
+              },
+              render: () => (
+                <RelatedList
+                  title={`Also logged by ${personCase(rep ?? "")} on ${formatYardDate(activity.activityAt)}`}
+                  icon="activity"
+                  first={15}
+                  items={sameDay}
+                  getKey={(line) => line.id}
+                  render={(line) => <DayLine line={line} />}
+                />
+              ),
+            },
+            {
+              id: "tasks",
+              label: "Tasks & expenses",
+              count: tasks.length + expenses.length,
+              empty: !(tasks.length + expenses.length) && {
+                icon: "clipboard",
+                title: "No tasks or expenses",
+                later: "Tasks made from this activity, and what it cost, show here.",
+                action: { label: "Create task", onClick: openTaskDialog },
+              },
+              render: () => <TasksTab activity={activity} onOpen={setOpenTask} />,
+            },
+          ]}
+        />
       </div>
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(280px,1fr)]">
-        <div className="space-y-4">
-          <DashboardPanel className="overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-                Activity Details
-              </p>
-              <Link
-                href={`/crm/sales/${activityId}/edit`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
-                aria-label="Edit activity"
-              >
-                <PencilIcon />
-              </Link>
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="space-y-5 p-4 sm:p-5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
-                  {(customerName ?? "?").charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] md:text-[14px]">
-                    {customerId && customerName ? (
-                      <Link href={`/crm/accounts/${customerId}`} className="underline underline-offset-2 hover:opacity-80">
-                        {customerName}
-                      </Link>
-                    ) : (
-                      customerName ?? "—"
-                    )}
-                  </p>
-                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                    {detail.type}
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
-                <DetailPair
-                  label="Contact"
-                  value={detail.contact?.fullName ?? detail.sourceContact ?? "—"}
-                />
-                {detail.sourcePhone || detail.sourceEmail ? (
-                  <DetailPair
-                    label="Contact Phone / Email (as typed)"
-                    value={
-                      <span className="normal-case">
-                        {[detail.sourcePhone ? formatPhone(detail.sourcePhone) : null, detail.sourceEmail]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    }
-                  />
-                ) : null}
-                <DetailPair label="Rep" value={detail.rep ? userShort(detail.rep) : detail.repName || "—"} />
-                <DetailPair label="Date" value={dateFieldLabel} />
-                <DetailPair
-                  label="Duration"
-                  value={(detail.duration ?? "—").toUpperCase()}
-                />
-                <DetailPair
-                  label="Subject"
-                  value={(detail.subject ?? "—").toUpperCase()}
-                />
-                {/* Imported calls keep only the GPS point where the form was filled: show it as such, with a map link. */}
-                {!detail.location && /^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(detail.sourceLocation?.trim() ?? "") ? (
-                  <DetailPair
-                    label="Form GPS"
-                    value={
-                      <a
-                        href={`https://www.google.com/maps?q=${encodeURIComponent(detail.sourceLocation!.trim())}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline underline-offset-2 hover:opacity-80"
-                      >
-                        {detail.sourceLocation!.trim()} · Map
-                      </a>
-                    }
-                  />
-                ) : (
-                  <DetailPair
-                    label="Location"
-                    value={(detail.location?.name ?? detail.sourceLocation ?? "—").toUpperCase()}
-                  />
-                )}
-              </div>
-            </div>
-          </DashboardPanel>
-
-          <DashboardPanel className="overflow-hidden">
-            <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-                Outcome & Next Steps
-              </p>
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="px-4 sm:px-5">
-              <RowKV
-                label="Outcome"
-                value={
-                  detail.outcome ? (
-                    <DashboardBadge
-                      variant={outcomeVariant(detail.outcome)}
-                      pill
-                    >
-                      {activityOutcomeLabel(detail.outcome)}
-                    </DashboardBadge>
-                  ) : (
-                    "—"
-                  )
-                }
-              />
-              <RowKV
-                label="Follow-up"
-                value={formatShortDate(detail.followUpAt)}
-              />
-              <RowKV label="Next Action" value={nextAction} />
-            </div>
-          </DashboardPanel>
-
-          <DashboardPanel className="overflow-hidden">
-            <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-                Tasks From This Activity · {tasks.length}
-              </p>
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="divide-y divide-divider">
-              {tasks.length === 0 ? (
-                <p className="px-4 py-4 font-sans text-[13px] uppercase text-[#71717B] sm:px-5">
-                  No tasks yet
-                </p>
-              ) : (
-                tasks.map((t) => {
-                  const st = (t.displayStatus ?? t.status).toUpperCase();
-                  const due = formatTaskDue(t.dueAt);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTaskDrawerId(t.id)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-opacity hover:opacity-80 sm:px-5"
-                    >
-                      <p className="min-w-0 truncate font-sans text-[13px] text-[#7EB6FF] underline underline-offset-2">
-                        <span className="uppercase">{t.code}</span>
-                        {" · "}
-                        {t.title}
-                        {due ? ` · ${due}` : ""}
-                      </p>
-                      <DashboardBadge
-                        variant={st === "OVERDUE" ? "error" : statusVariant(st)}
-                        pill
-                      >
-                        {st}
-                      </DashboardBadge>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </DashboardPanel>
-
-          <DashboardPanel className="overflow-hidden">
-            <div className="px-4 pt-4 pb-3 sm:px-5">
-              <DashboardPanelTitle icon="lightning" title="Customer Notes" />
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="space-y-5 p-4 sm:p-5">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    Previous Note
-                  </p>
-                  <div className="flex items-center gap-4">
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      {detail.rep ? userShort(detail.rep) : detail.repName || "—"}
-                    </p>
-                    <p className="font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
-                      {formatShortDate(detail.activityAt)}
-                    </p>
-                  </div>
-                </div>
-                <p className="mt-2.5 whitespace-pre-wrap font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7] md:text-[13px]">
-                  {detail.notes?.trim() || "No notes yet."}
-                </p>
-              </div>
-              <div>
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Add Note
-                </p>
-                <input
-                  value={newNote}
-                  onChange={(e) => setNewNote(e.target.value)}
-                  placeholder="Add a new note"
-                  disabled={savingNote}
-                  className="mt-2 h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] disabled:opacity-60"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void handleAddNote();
-                  }}
-                />
-              </div>
-            </div>
-          </DashboardPanel>
-        </div>
-
-        <div className="space-y-4">
-          <DashboardPanel className="overflow-hidden">
-            <div className="px-4 pt-4 pb-3 sm:px-5">
-              <DashboardPanelTitle icon="lightning" title="Linked Quote" />
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="p-4 sm:p-5">
-              {quote ? (
-                <Link
-                  href={`/crm/quotes/${quote.id}`}
-                  className="flex items-start justify-between gap-3 transition-opacity hover:opacity-80"
-                >
-                  <div className="min-w-0">
-                    <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-                      {quote.quoteNumber}
-                    </p>
-                    <p className="mt-1.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
-                      {quoteBlurb}
-                    </p>
-                  </div>
-                  <DashboardBadge variant={statusVariant(quote.status)} pill>
-                    {quote.status ?? "Pending"}
-                  </DashboardBadge>
-                </Link>
-              ) : (
-                <div className="space-y-3">
-                  <p className="font-sans text-[13px] uppercase text-[#71717B]">
-                    No linked quote
-                  </p>
-                  <Link href="/crm/quotes/new">
-                    <DashboardToolbarButton>Create Quote</DashboardToolbarButton>
-                  </Link>
-                </div>
-              )}
-            </div>
-          </DashboardPanel>
-
-          <DashboardPanel className="overflow-hidden">
-            <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-                Related
-              </p>
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="p-4 sm:p-5">
-              <p className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
-                No separate opportunity object in this CRM — the linked quote
-                above is the deal record. Its stage is the quote&apos;s status.
-              </p>
-            </div>
-          </DashboardPanel>
-
-          <DashboardPanel className="overflow-hidden">
-            <div className="px-4 pt-4 pb-3 sm:px-5">
-              <p className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-                Expense
-              </p>
-            </div>
-            <div className="divider-line-full w-full" aria-hidden />
-            <div className="space-y-3 p-4 sm:p-5">
-              {expenses.length === 0 ? (
-                <p className="font-sans text-[13px] uppercase text-[#71717B]">
-                  No expense logged for this activity.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {expenses.map((e) => (
-                    <li
-                      key={e.id}
-                      className="flex items-center justify-between gap-3 font-sans text-[13px] uppercase text-[#E4E4E7]"
-                    >
-                      <span className="truncate">
-                        {e.code} · {e.merchant}
-                      </span>
-                      <span className="text-[#71717B]">
-                        {money(Number(e.amount))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {customerId ? (
-                <DashboardToolbarButton onClick={() => setExpenseOpen(true)}>
-                  Log Expense
-                </DashboardToolbarButton>
-              ) : null}
-            </div>
-          </DashboardPanel>
-        </div>
-      </div>
-
-      <LogFollowUpModal
-        open={followUpOpen}
-        onClose={() => setFollowUpOpen(false)}
-        onConfirm={handleFollowUpConfirm}
-        clientName={detail.customer?.name ?? detail.contact?.fullName ?? ""}
-        activityLabel={detail.subject ?? detail.type}
-      />
 
       <CreateTaskModal
-        open={taskOpen}
-        onClose={() => setTaskOpen(false)}
-        busy={taskBusy}
-        defaults={{
-          relatedTo: relatedLabel,
-          assignedTo: detail.rep?.id ?? "",
-          notes: "",
-        }}
+        open={dialog === "task"}
+        onClose={() => setDialog(null)}
+        busy={busy}
+        defaults={{ relatedTo: [company, activity.activityCode, activity.linkedQuote?.quoteNumber].filter(Boolean).join(" · "), assignedTo: activity.rep?.id ?? "", notes: "" }}
         reps={reps}
-        onCreate={handleCreateTask}
+        onCreate={createTask}
       />
-
       <TaskCreatedSuccessModal
-        open={successOpen}
-        onClose={() => setSuccessOpen(false)}
+        open={Boolean(createdTask)}
+        onClose={() => setCreatedTask(null)}
         task={createdTask}
         onCreateAnother={() => {
-          setSuccessOpen(false);
-          setTaskOpen(true);
+          setCreatedTask(null);
+          openTaskDialog();
         }}
       />
-
-      <TaskDetailsDrawer
-        open={Boolean(taskDrawerId)}
-        taskId={taskDrawerId}
-        onClose={() => setTaskDrawerId(null)}
-        onCompleted={() => setReloadKey((k) => k + 1)}
-      />
-
+      <TaskDetailsDrawer open={Boolean(openTask)} taskId={openTask} onClose={() => setOpenTask(null)} onCompleted={reload} />
       {customerId ? (
         <NewExpenseModal
-          open={expenseOpen}
-          onClose={() => setExpenseOpen(false)}
+          open={dialog === "expense"}
+          onClose={() => setDialog(null)}
           customerId={customerId}
           salesActivityId={activityId}
           onCreated={() => {
-            setExpenseOpen(false);
-            void reload();
+            setDialog(null);
+            reload();
           }}
         />
       ) : null}
+    </OpsDetailStateGate>
+  );
+}
+
+/** Under the name: the customer's page, the probable customer, or that there is none. */
+function CustomerNote({ activity }: { activity: Activity }) {
+  const { account, customersWithName } = activity;
+  if (account?.probable) {
+    return (
+      <span title="No link is on file. It is the only customer with the name the rep typed.">
+        Probably <RecordLink href={customerHref(account.id)}>{nameCase(account.name)}</RecordLink>
+      </span>
+    );
+  }
+  if (account) return <RecordLink href={customerHref(account.id)}>Customer page</RecordLink>;
+  if (!companyOf(activity)) return null;
+  return <span>{customersWithName ? `${customersWithName} customers have this name` : "Not in the customer list"}</span>;
+}
+
+function OverviewTab({ activity, openTab, onSaved }: { activity: Activity; openTab: (id: string) => void; onSaved: () => void }) {
+  const { account, companyActivities, sameDay, linkedQuote: quote } = activity;
+  const rep = repOf(activity);
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+      <div className="min-w-0 space-y-4">
+        <RecordPanel title="What the rep wrote" icon="document">
+          {activity.notes?.trim() ? (
+            <p className="whitespace-pre-wrap break-words font-sans text-[15px] leading-6 text-[#E4E4E7]">{plainText(activity.notes.trim())}</p>
+          ) : (
+            <EmptyLine>No note was written</EmptyLine>
+          )}
+          {activity.callLog ? null : <AddNote activity={activity} onSaved={onSaved} />}
+        </RecordPanel>
+        {account ? <AfterPanel account={account} openTab={openTab} /> : null}
+        {companyActivities.length ? (
+          <RecordPanel title="With this company before and after" icon="activity">
+            <CompanyLines activity={activity} first={4} />
+            {companyActivities.length > 4 ? (
+              <DashboardToolbarButton className="mt-3" onClick={() => openTab("company")}>
+                See all {companyActivities.length}
+              </DashboardToolbarButton>
+            ) : null}
+          </RecordPanel>
+        ) : null}
+        {/* Nothing else is known about the company: what the rep did that day is the closest thing on file. */}
+        {!account && !companyActivities.length && sameDay.length ? (
+          <RecordPanel title="Also logged that day" icon="activity">
+            <RecordRows items={sameDay.slice(0, 5)} getKey={(line) => line.id} render={(line) => <DayLine line={line} />} />
+            {sameDay.length > 5 ? (
+              <DashboardToolbarButton className="mt-3" onClick={() => openTab("day")}>
+                See all {sameDay.length}{rep ? ` by ${personCase(rep)}` : ""}
+              </DashboardToolbarButton>
+            ) : null}
+          </RecordPanel>
+        ) : null}
+      </div>
+      <div className="min-w-0 space-y-4">
+        <CustomerPanel activity={activity} />
+        <ContactPanel activity={activity} />
+        {quote ? (
+          <RecordPanel title="Linked quote" icon="document">
+            <RelatedRow
+              title={<RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink>}
+              meta={[quote.status ? <QuoteStatusBadge key="status" status={quote.status} /> : null]}
+              trailing={quote.amount ? money(Number(quote.amount)) : null}
+            />
+          </RecordPanel>
+        ) : null}
+        <LogPanel activity={activity} />
+      </div>
     </div>
+  );
+}
+
+function AddNote({ activity, onSaved }: { activity: Activity; onSaved: () => void }) {
+  const { user } = useSession();
+  const [note, setNote] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const line = `[${formatYardDate(new Date().toISOString())} · ${sessionDisplayName(user)}] ${note.trim()}`;
+      await crmApi.updateSalesActivity(activity.id, { notes: [activity.notes?.trim(), line].filter(Boolean).join("\n\n") });
+      toastSuccess("Note added");
+      setNote("");
+      onSaved();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-4 space-y-2" data-print-hide>
+      <DashboardTextAreaField label="Add a note" value={note} disabled={saving} onChange={(e) => setNote(e.target.value)} />
+      {note.trim() ? (
+        <DashboardToolbarButton disabled={saving} onClick={() => void save()}>
+          Save note
+        </DashboardToolbarButton>
+      ) : null}
+    </div>
+  );
+}
+
+function CustomerPanel({ activity }: { activity: Activity }) {
+  const { account, customersWithName } = activity;
+  const company = companyOf(activity);
+  if (!account) {
+    return (
+      <RecordPanel title="Customer" icon="chart">
+        <EmptyLine>
+          {!company
+            ? "No company was named."
+            : customersWithName
+              ? `${customersWithName} customers are called ${nameCase(company)}, so it can't be told which one this is.`
+              : `No customer is called ${nameCase(company)}, so there are no quotes, jobs or bills to show.`}
+        </EmptyLine>
+      </RecordPanel>
+    );
+  }
+  const { receivable, lastJob } = account;
+  const figures = receivable?.figures;
+  return (
+    <RecordPanel title={account.probable ? "Probably this customer" : "Customer"} icon="chart">
+      <Facts
+        items={[
+          { label: "Name", value: <RecordLink href={customerHref(account.id)}>{nameCase(account.name)}</RecordLink> },
+          {
+            label: "Open balance",
+            value: figures ? (
+              <>
+                {figures.balance ? balanceText(figures.balance) : "Nothing owed"}
+                {figures.overdue > 0 ? <span className="block text-[13px] text-[#FFB900]">{money(figures.overdue)} overdue</span> : null}
+              </>
+            ) : receivable?.heldBy ? (
+              <>
+                On file for <RecordLink href={customerHref(receivable.heldBy.id, "billing")}>{nameCase(receivable.heldBy.name)}</RecordLink>
+              </>
+            ) : null,
+          },
+          {
+            label: "Last job",
+            value: lastJob ? (
+              <>
+                <RecordLink href={jobHref(lastJob.id)}>{lastJob.code}</RecordLink>
+                <span className={`block ${MUTED}`}>{formatYardDate(lastJob.serviceDate)}</span>
+              </>
+            ) : (
+              "No jobs yet"
+            ),
+          },
+          { label: "Billed so far", value: account.billed ? <RecordLink href={customerHref(account.id, "billing")}>{money(account.billed)}</RecordLink> : null },
+        ]}
+      />
+      {account.probable ? (
+        <p className={`mt-3 font-sans ${MUTED}`}>The rep typed “{activity.sourceCustomer?.trim()}”. No link is on file, but it is the only customer with that name.</p>
+      ) : null}
+    </RecordPanel>
+  );
+}
+
+function ContactPanel({ activity }: { activity: Activity }) {
+  const { contact } = activity;
+  const name = contactOf(activity);
+  const typedEmail = typed(activity.sourceEmail);
+  const typedPhone = typed(activity.sourcePhone);
+  const emails = [contact?.email, typedEmail].flatMap((e) => e ?? []);
+  // The newer log has one box for the phone or the email.
+  const phones = [contact?.officePhone, contact?.mobile, typedPhone === typedEmail || typedPhone?.includes("@") ? null : typedPhone].flatMap((p) => p ?? []);
+  if (!name && !emails.length && !phones.length) {
+    return (
+      <RecordPanel title="Contact" icon="activity">
+        <EmptyLine>Nobody was named</EmptyLine>
+      </RecordPanel>
+    );
+  }
+  return (
+    <RecordPanel title="Contact" icon="activity">
+      <Facts
+        items={[
+          {
+            label: "Name",
+            value: name ? (
+              <>
+                <RecordLink href={contact ? `/crm/contacts/${contact.id}` : null}>{personCase(name)}</RecordLink>
+                {contact?.roleTitle ? <span className={`block ${MUTED}`}>{sentenceCase(contact.roleTitle)}</span> : null}
+              </>
+            ) : null,
+          },
+          {
+            label: "Phone",
+            value: phones.length ? [...new Set(phones)].map((phone) => <span key={phone} className="block"><PhoneLink phone={phone} /></span>) : null,
+          },
+          {
+            label: "Email",
+            value: emails.length
+              ? [...new Set(emails)].map((email) => <span key={email} className="block">{/^\S+@\S+\.\S+$/.test(email) ? <EmailLink email={email} /> : email}</span>)
+              : null,
+          },
+        ]}
+      />
+      {!contact && activity.callLog ? <p className={`mt-3 font-sans ${MUTED}`}>As typed on the call log; not in the contact list.</p> : null}
+    </RecordPanel>
+  );
+}
+
+/** Where it was, who else was there, and the client's form it comes from. */
+function LogPanel({ activity }: { activity: Activity }) {
+  const { callLog: log, location } = activity;
+  const people = (activity.attendees ?? []).map((person) => person.label).filter(Boolean);
+  const items = [
+    { label: "Place", value: location ? <RecordLink href={`/crm/locations/${location.id}`}>{nameCase(location.name)}</RecordLink> : null },
+    { label: "Also there", value: people.length ? people.join(", ") : null },
+    { label: "Form number", value: log?.number },
+    {
+      label: "Filled in at",
+      value: log?.gps ? (
+        <a href={`https://www.google.com/maps?q=${log.gps.lat},${log.gps.lng}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          Show on a map
+        </a>
+      ) : null,
+    },
+    { label: "Note on the whole sheet", value: log?.sheetNote },
+  ];
+  if (!items.some(({ value }) => value)) return null;
+  return (
+    <RecordPanel title={log ? "From the call log" : "Details"} icon="clipboard">
+      <Facts items={items} />
+    </RecordPanel>
+  );
+}
+
+const quotedText = (quote: Account["quotesAfter"][number]) => money(Number(quote.amount) || 0);
+const billedText = (billed: number | null) => (billed === null ? <span className={MUTED}>Not billed</span> : money(billed));
+
+/** The first quote and job from that day on. Only the dates are known, not that one led to the other. */
+function AfterPanel({ account, openTab }: { account: Account; openTab: (id: string) => void }) {
+  const { quotesAfter, quotesBefore, jobsAfter, lastJobBefore } = account;
+  const [quote] = quotesAfter;
+  const [job] = jobsAfter.first;
+  return (
+    <RecordPanel title="What came after" icon="lightning">
+      <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[14px] leading-5 text-[#E4E4E7]">
+        <li className="pb-3">
+          {quote ? (
+            <RelatedRow
+              title={<>First quote: <RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink></>}
+              meta={[formatYardDate(quote.createdAt), quote.subject ? plainSubject(quote.subject) : null]}
+              trailing={quotedText(quote)}
+            />
+          ) : (
+            <span className="text-[#A1A1AA]">No quote from this day on</span>
+          )}
+        </li>
+        <li className="pt-3">
+          {job ? (
+            <RelatedRow
+              title={<>First job: <RecordLink href={jobHref(job.id)}>{job.code}</RecordLink></>}
+              meta={[formatYardDate(job.serviceDate), job.jobType ? sentenceCase(job.jobType) : null]}
+              trailing={billedText(job.billed)}
+            />
+          ) : (
+            <span className="text-[#A1A1AA]">No job from this day on</span>
+          )}
+        </li>
+      </ul>
+      <p className={`mt-3 font-sans ${MUTED}`}>
+        {lastJobBefore ? (
+          <>
+            Already a customer: the last job before was <RecordLink href={jobHref(lastJobBefore.id)}>{lastJobBefore.code}</RecordLink> on {formatYardDate(lastJobBefore.serviceDate)}.
+          </>
+        ) : quotesBefore ? (
+          `No job before this day, but ${count(quotesBefore, "quote")}.`
+        ) : (
+          "No quote or job before this day."
+        )}
+      </p>
+      {quotesAfter.length + jobsAfter.total > 2 ? (
+        <DashboardToolbarButton className="mt-3" onClick={() => openTab("after")}>
+          See {[quotesAfter.length ? count(quotesAfter.length, "quote") : null, jobsAfter.total ? count(jobsAfter.total, "job") : null].filter(Boolean).join(" and ")}
+        </DashboardToolbarButton>
+      ) : null}
+    </RecordPanel>
+  );
+}
+
+function AfterTab({ account, day }: { account: Account; day: string }) {
+  const { quotesAfter, jobsAfter } = account;
+  const more = jobsAfter.total - jobsAfter.first.length;
+  return (
+    <>
+      <p className={`font-sans ${MUTED}`}>From {formatYardDate(day)} on, oldest first. Nothing on file says that this activity led to them.</p>
+      <RelatedList
+        title="Quotes"
+        icon="document"
+        items={quotesAfter}
+        getKey={(quote) => quote.id}
+        empty="No quote from this day on"
+        render={(quote) => (
+          <RelatedRow
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                <RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink>
+                <QuoteStatusBadge status={quote.status} />
+              </span>
+            }
+            meta={[formatYardDate(quote.createdAt), quote.subject ? plainSubject(quote.subject) : null]}
+            trailing={quotedText(quote)}
+          />
+        )}
+      />
+      <RecordPanel title={`Jobs · ${jobsAfter.total}`} icon="lightning">
+        {jobsAfter.first.length ? (
+          <RecordRows
+            items={jobsAfter.first}
+            getKey={(job) => job.id}
+            render={(job) => (
+              <RelatedRow
+                title={<RecordLink href={jobHref(job.id)}>{job.code}</RecordLink>}
+                meta={[formatYardDate(job.serviceDate), job.jobType ? sentenceCase(job.jobType) : null, job.location ? nameCase(job.location.name) : null]}
+                trailing={billedText(job.billed)}
+              />
+            )}
+          />
+        ) : (
+          <EmptyLine>No job from this day on</EmptyLine>
+        )}
+        {more > 0 ? (
+          <RecordLink href={`/operations/work-orders?customerId=${account.id}&from=${day}&to=${jobsAfter.until}&sort=serviceDate&dir=asc`} className="mt-3 inline-block font-sans text-[13px] text-[#D4D4D8]">
+            See all {jobsAfter.total} in the job list
+          </RecordLink>
+        ) : null}
+      </RecordPanel>
+    </>
+  );
+}
+
+const lineWords = (line: CrmActivityLine) => {
+  const result = activityResult(line.outcome);
+  return [activityPurpose(line.subject), result ? `${result.label} ${result.value.toLowerCase()}` : null];
+};
+
+function CompanyLines({ activity, first }: { activity: Activity; first?: number }) {
+  // Newest first, so the later ones come before the earlier ones.
+  const { companyActivities, activityAt } = activity;
+  const later = companyActivities.filter((line) => line.activityAt > activityAt).length;
+  // On the overview: the ones closest to this activity, both ways.
+  const start = first ? Math.max(0, Math.min(later - Math.ceil(first / 2), companyActivities.length - first)) : 0;
+  return (
+    <RecordRows
+      items={first ? companyActivities.slice(start, start + first) : companyActivities}
+      getKey={(line) => line.id}
+      render={(line) => (
+        <RelatedRow
+          title={
+            <RecordLink href={`/crm/sales/${line.id}`}>
+              {activityKind({ type: line.type, sourceChannel: line.channel })}
+              {line.contact ? ` with ${personCase(line.contact)}` : ""}
+            </RecordLink>
+          }
+          meta={[line.repName ? personCase(line.repName) : null, ...lineWords(line), line.notes?.trim()]}
+          trailing={
+            <>
+              {formatYardDate(line.activityAt)}
+              <span className={`block ${MUTED}`}>{yardYmd(line.activityAt) === yardYmd(activityAt) ? "Same day" : line.activityAt > activityAt ? "Later" : "Earlier"}</span>
+            </>
+          }
+        />
+      )}
+    />
+  );
+}
+
+function DayLine({ line }: { line: CrmActivityLine }) {
+  const kind = activityKind({ type: line.type, sourceChannel: line.channel });
+  return (
+    <RelatedRow
+      title={<RecordLink href={`/crm/sales/${line.id}`}>{line.company ? nameCase(line.company) : line.contact ? personCase(line.contact) : kind}</RecordLink>}
+      meta={[kind, line.company && line.contact ? personCase(line.contact) : null, ...lineWords(line), line.notes?.trim()]}
+      trailing={formatYardTime(line.activityAt) || null}
+    />
+  );
+}
+
+function TasksTab({ activity, onOpen }: { activity: Activity; onOpen: (id: string) => void }) {
+  const tasks = activity.tasks ?? [];
+  const expenses = activity.expenses ?? [];
+  const today = yardTodayYmd();
+  return (
+    <>
+      <RelatedList
+        title="Tasks"
+        icon="clipboard"
+        items={tasks}
+        getKey={(task) => task.id}
+        render={(task) => {
+          const late = task.status !== "COMPLETE" && Boolean(task.dueAt) && yardYmd(task.dueAt) < today;
+          return (
+            <RelatedRow
+              title={
+                <button type="button" onClick={() => onOpen(task.id)} className="text-left underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  {task.title}
+                </button>
+              }
+              meta={[task.dueAt ? `Due ${formatYardDateTime(task.dueAt)}` : null]}
+              trailing={<DashboardBadge variant={late ? "error" : "neutral"}>{late ? "Overdue" : sentenceCase(task.status.replace(/_/g, " "))}</DashboardBadge>}
+            />
+          );
+        }}
+      />
+      <RelatedList
+        title="Expenses"
+        icon="chart"
+        items={expenses}
+        getKey={(expense) => expense.id}
+        render={(expense) => <RelatedRow title={sentenceCase(expense.merchant)} meta={[formatYardDate(expense.expenseDate), expense.category ? sentenceCase(expense.category) : null]} trailing={money(Number(expense.amount))} />}
+      />
+    </>
   );
 }

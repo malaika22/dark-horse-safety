@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardModal, DashboardSelect, DashboardToolbarButton, sentenceCase } from "@dark-horse-safety/ui";
+import { DashboardModal, DashboardSelect, DashboardToolbarButton, sentenceCase, DashboardDateInput } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetOverview } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate, yardDateTimeToIso } from "@/lib/yard-time";
@@ -188,7 +188,7 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
             </label>
             <label className={labelClass}>
               Due back
-              <input type="date" className={fieldClass} value={due} onChange={(event) => setDue(event.target.value)} />
+              <DashboardDateInput className={fieldClass} value={due} onChange={(event) => setDue(event.target.value)} />
             </label>
           </div>
         ) : null}
@@ -215,7 +215,7 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={labelClass}>
               Date and time (empty means now)
-              <input type="datetime-local" className={fieldClass} value={when} onChange={(event) => setWhen(event.target.value)} />
+              <DashboardDateInput type="datetime-local" className={fieldClass} value={when} onChange={(event) => setWhen(event.target.value)} />
             </label>
             <label className={labelClass}>
               Result

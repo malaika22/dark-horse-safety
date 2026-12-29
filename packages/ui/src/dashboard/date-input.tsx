@@ -28,6 +28,8 @@ export interface DashboardDateInputProps
   value?: string;
   min?: string;
   max?: string;
+  /** Tints these days in the calendar (DashboardDateRange). */
+  range?: { from: string; to: string };
 }
 
 const PLACEHOLDER: Record<DateKind, string> = {
@@ -36,6 +38,9 @@ const PLACEHOLDER: Record<DateKind, string> = {
   month: "MM/YYYY",
   "datetime-local": "MM/DD/YYYY HH:MM AM",
 };
+
+/** Characters the field makes room for when the caller sets no width. */
+const SIZE: Record<DateKind, number> = { date: 10, time: 8, month: 7, "datetime-local": 18 };
 
 /** The app's date, time or month field. Type a value, or pick one. Takes the same props as the native input. */
 export function DashboardDateInput({
@@ -53,6 +58,7 @@ export function DashboardDateInput({
   placeholder,
   onBlur,
   "aria-invalid": invalid,
+  range,
   ...rest
 }: DashboardDateInputProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -93,8 +99,10 @@ export function DashboardDateInput({
       <PopoverAnchor asChild>
         <span
           className={cn(
-            "inline-flex min-w-0 items-center gap-2 focus-within:border-[#8A8A8E]",
+            "min-w-0 items-center gap-2 focus-within:border-[#8A8A8E]",
             className,
+            // After the caller's classes: a "block" meant for an input would stack the icon under the text.
+            "inline-flex",
             (outside || invalid === true || invalid === "true") && "border-[#E5484D]",
             disabled && "opacity-50",
           )}
@@ -103,6 +111,7 @@ export function DashboardDateInput({
             {...rest}
             ref={inputRef}
             type="text"
+            size={SIZE[type]}
             autoComplete="off"
             required={required}
             disabled={disabled}
@@ -133,7 +142,7 @@ export function DashboardDateInput({
             onClick={(event) => {
               if ((event.nativeEvent as PointerEvent).pointerType === "touch" && !locked) setOpen(true);
             }}
-            className="w-full min-w-0 flex-1 truncate bg-transparent leading-4 text-inherit [font-size:inherit] [text-transform:inherit] outline-none placeholder:text-[#71717B] disabled:cursor-not-allowed"
+            className="w-full min-w-0 flex-1 truncate bg-transparent leading-[inherit] text-inherit [font-size:inherit] [text-transform:inherit] outline-none placeholder:text-[#71717B] disabled:cursor-not-allowed"
           />
           {name ? <input type="hidden" name={name} form={form} value={value} disabled={disabled} /> : null}
           <PopoverTrigger asChild>
@@ -179,6 +188,7 @@ export function DashboardDateInput({
             day={showValue(type, value) ? value.slice(0, 10) : ""}
             min={min}
             max={max}
+            range={range}
             onPick={(day) =>
               type === "date" ? pick(day) : pick(`${day}T${value.slice(11, 16) || yardNow().slice(11)}`, false)
             }
@@ -224,6 +234,81 @@ export function DashboardDateInput({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The app's time field: "HH:MM" in, "HH:MM" out. */
+export const DashboardTimeInput = (props: Omit<DashboardDateInputProps, "type" | "range">) => (
+  <DashboardDateInput {...props} type="time" />
+);
+
+export interface DashboardDateRangeProps {
+  /** What the two dates limit, for screen readers: "Created" gives "Created from" and "Created to". */
+  label: string;
+  from: string;
+  to: string;
+  /** Both dates, "YYYY-MM-DD" or "" for no limit on that side. */
+  onChange: (range: { from: string; to: string }) => void;
+  min?: string;
+  max?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+/** Two dates in one field. Either side can stay empty; the calendar of one side stops at the other. */
+export function DashboardDateRange({ label, from, to, onChange, min, max, disabled, className }: DashboardDateRangeProps) {
+  // Typing can still put the dates the wrong way round. Red text: a caller may have turned the border off.
+  const reversed = Boolean(from && to && from > to);
+  const part = cn("flex-1 [font-size:inherit]", reversed && "text-[#FF6467]");
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        "flex h-9 min-w-[232px] items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 font-sans text-[13px] text-[#E4E4E7] focus-within:border-[#8A8A8E]",
+        className,
+        reversed && "border-[#E5484D]",
+      )}
+    >
+      <DashboardDateInput
+        aria-label={`${label} from`}
+        placeholder="From"
+        value={from}
+        min={min}
+        max={to || max}
+        range={{ from, to }}
+        disabled={disabled}
+        onChange={(event) => onChange({ from: event.target.value, to })}
+        className={part}
+      />
+      <span aria-hidden className="shrink-0 text-[#A1A1AA]">
+        –
+      </span>
+      <DashboardDateInput
+        aria-label={`${label} to`}
+        placeholder="To"
+        value={to}
+        min={from || min}
+        max={max}
+        range={{ from, to }}
+        disabled={disabled}
+        onChange={(event) => onChange({ from, to: event.target.value })}
+        className={part}
+      />
+    </div>
+  );
+}
+
+const KINDS: DateKind[] = ["date", "time", "month", "datetime-local"];
+
+/** An input of any type: the date and time types get the app's own field, the rest the browser's. */
+export function DashboardInput({ type, value, min, max, ...props }: React.ComponentPropsWithoutRef<"input">) {
+  const kind = KINDS.find((k) => k === type);
+  const text = (v?: string | number | readonly string[]) => (v === undefined ? undefined : String(v));
+  return kind ? (
+    <DashboardDateInput type={kind} value={text(value)} min={text(min)} max={text(max)} {...props} />
+  ) : (
+    <input type={type} value={value} min={min} max={max} {...props} />
   );
 }
 
@@ -284,11 +369,13 @@ function Calendar({
   day,
   min,
   max,
+  range,
   onPick,
 }: {
   day: string;
   min?: string;
   max?: string;
+  range?: { from: string; to: string };
   onPick: (day: string) => void;
 }) {
   const today = yardNow().slice(0, 10);
@@ -296,7 +383,9 @@ function Calendar({
   const maxDay = max?.slice(0, 10);
   /** The day the keyboard is on; its month is the one shown. */
   const [at, setAt] = React.useState(() => {
-    if (day) return day;
+    // An empty end of a range opens next to the other end.
+    const near = day || range?.from || range?.to;
+    if (near) return near;
     if (minDay && today < minDay) return minDay;
     return maxDay && today > maxDay ? maxDay : today;
   });
@@ -381,6 +470,7 @@ function Calendar({
                   className={cn(
                     "flex h-9 w-9 items-center justify-center rounded-md font-sans text-[13px] leading-none text-[#E4E4E7] transition-colors hover:bg-white/5",
                     date === today && "border-[0.5px] border-[#71717B]",
+                    range?.from && range.to && date >= range.from && date <= range.to && "bg-white/10",
                     date === day && "bg-white text-[#09090B] hover:bg-white",
                     !inRange(date, minDay, maxDay) && "cursor-not-allowed text-[#3F3F46] hover:bg-transparent",
                   )}

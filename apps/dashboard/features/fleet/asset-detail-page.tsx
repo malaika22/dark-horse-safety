@@ -15,6 +15,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useRecordData } from "@/features/records/record-list";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors, type RecordEmptyProps } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { AssetActionDialog, type AssetAction } from "./asset-actions";
 import { CalibrationTab, InspectionsTab, JobsTab, MovementTab, NotesTab, OverviewTab, PersonLink, PhotosTab, ReasonsPanel, RepairsTab, mainProblem, pictureCaption } from "./asset-tabs";
@@ -93,6 +94,7 @@ function AssetPage({ code }: { code: string }) {
       <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
         <AssetHeader asset={asset} allowed={allowed} canManage={canManage} tab={tab} onAction={setRequested} />
         <ReasonsPanel asset={asset} />
+        <MissingParts of={asset} onRetry={reload} />
         <RecordTabs
           label={`Asset ${asset.code}`}
           value={tab}

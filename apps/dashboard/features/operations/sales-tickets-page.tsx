@@ -23,12 +23,12 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
 } from "@/features/operations/operations-states";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { fetchAllPages } from "@/lib/crm-api";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { formatYardDate } from "@/lib/yard-time";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const EMPTY_KPI: SalesTicketQueueKpi = {
   waitingReview: 0,
@@ -358,7 +358,7 @@ export function SalesTicketsPage() {
 
   // The full-page states are for the first load only: a refetch keeps the search box mounted and focused.
   if (!loaded && loading) {
-    return <OpsLoadingListState />;
+    return <CrmListSkeleton kpiCount={4} />;
   }
   if (!loaded && loadError) {
     return (

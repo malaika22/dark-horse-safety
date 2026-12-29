@@ -19,6 +19,7 @@ import {
   type DashboardSortDirection,
   Dialog,
   SheetContent,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   CrmLocationsListPanel,
@@ -186,37 +187,19 @@ function FilterRangeRow({
   label,
   from,
   to,
-  onFromChange,
-  onToChange,
+  onChange,
 }: {
   label: string;
   from: string;
   to: string;
-  onFromChange: (v: string) => void;
-  onToChange: (v: string) => void;
+  onChange: (range: { from: string; to: string }) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <div className="flex flex-col gap-2">
       <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </p>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => onFromChange(e.target.value)}
-          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[128px] sm:flex-none"
-        />
-        <span className="font-sans text-[12px] text-[#E4E4E7]" aria-hidden>
-          -
-        </span>
-        <input
-          type="date"
-          value={to}
-          onChange={(e) => onToChange(e.target.value)}
-          className="h-8 w-full min-w-0 flex-1 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none sm:w-[128px] sm:flex-none"
-        />
-      </div>
+      <DashboardDateRange label={label} from={from} to={to} onChange={onChange} className="h-8 w-full rounded-md border-0 text-[12px]" />
     </div>
   );
 }
@@ -304,8 +287,7 @@ function LocationsFiltersDrawer({
             label="Last Visited"
             from={value.lastVisitedFrom}
             to={value.lastVisitedTo}
-            onFromChange={(v) => patch({ lastVisitedFrom: v })}
-            onToChange={(v) => patch({ lastVisitedTo: v })}
+            onChange={({ from, to }) => patch({ lastVisitedFrom: from, lastVisitedTo: to })}
           />
         </div>
 

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardSelect, DashboardModal, DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardModal, DashboardSelectField, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { hrApi } from "@/lib/hr-api";
 import { safetyRecordsApi, type IncidentReport } from "@/lib/safety-records-api";
@@ -152,7 +152,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
             {TYPES.map((type) => <button key={type} type="button" onClick={() => setForm({ ...form, type })} className={`rounded-md px-3 py-1.5 text-[12px] uppercase ${form.type === type ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{type}</button>)}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="text-[12px] uppercase text-[#71717B]">Date and time (CT)<input type="datetime-local" value={form.when} max={yardDateTimeLocal(new Date().toISOString())} onChange={(event) => setForm({ ...form, when: event.target.value })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#71717B]">Date and time (CT)<DashboardDateInput type="datetime-local" value={form.when} max={yardDateTimeLocal(new Date().toISOString())} onChange={(event) => setForm({ ...form, when: event.target.value })} className={`${field} mt-1`} /></label>
             <DashboardSelectField label="Discovered by *" value={form.discoveredBy} onChange={(event) => setForm({ ...form, discoveredBy: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
           </div>
           <label className="block text-[12px] uppercase text-[#71717B]">Description *<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${field} mt-1`} /></label>
@@ -235,14 +235,14 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
         <div className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
             <DashboardSelectField label="Investigator *" value={form.investigator} onChange={(event) => setForm({ ...form, investigator: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
-            <label className="text-[12px] uppercase text-[#71717B]">Investigation due date<input type="date" min={yardTodayYmd()} value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#71717B]">Investigation due date<DashboardDateInput min={yardTodayYmd()} value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={`${field} mt-1`} /></label>
           </div>
           <p className="text-[12px] uppercase text-[#71717B]">Initial corrective actions</p>
           {form.actions.map((action, index) => (
             <div key={index} className="grid gap-2 md:grid-cols-[1fr_140px_110px]">
               <input value={action.text} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, text: event.target.value } : row) })} className={field} />
               <DashboardSelect aria-label="Owner" value={action.owner} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, owner: event.target.value } : row) })} className={field}><option value="">Select…</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
-              <input type="date" min={yardTodayYmd()} aria-label="Due date" value={action.due} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, due: event.target.value } : row) })} className={field} />
+              <DashboardDateInput min={yardTodayYmd()} aria-label="Due date" value={action.due} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, due: event.target.value } : row) })} className={field} />
             </div>
           ))}
           <button type="button" className="text-[12px] uppercase text-[#E6D7A2]" onClick={() => setForm({ ...form, actions: [...form.actions, emptyAction()] })}>+ Add corrective action</button>

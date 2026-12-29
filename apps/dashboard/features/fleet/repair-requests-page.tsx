@@ -22,6 +22,7 @@ import {
   useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
+  DashboardInput,
 } from "@dark-horse-safety/ui";
 import {
   fleetApi,
@@ -41,7 +42,6 @@ import { FleetFilteredEmptyState } from "./fleet-empty-state";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
 } from "@/features/operations/operations-states";
 import {
   useDebouncedValue,
@@ -52,6 +52,7 @@ import {
 } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const SORT_OPTIONS = [
   { id: "priority", label: "Priority Then Age" },
@@ -478,10 +479,10 @@ export function RepairRequestsPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table and the search focus.
   if (!loaded && !error) {
-    return <OpsLoadingListState />;
+    return <CrmListSkeleton kpiCount={5} />;
   }
   if (error && rows.length === 0) {
-    return <OpsLoadFailedState description={error} onRetry={reload} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;
   }
 
   return (
@@ -749,7 +750,7 @@ export function RepairRequestsPage() {
           </DashboardToolbarButton>
         }
       >
-        <input
+        <DashboardInput
           type={bulkKind === "eta" ? "date" : "text"}
           value={bulkValue}
           onChange={(event) => setBulkValue(event.target.value)}
@@ -780,7 +781,7 @@ export function RepairRequestsPage() {
           <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             {modalTitle}
           </span>
-          <input
+          <DashboardInput
             type={modalKind === "eta" ? "date" : "text"}
             value={modalValue}
             onChange={(e) => setModalValue(e.target.value)}

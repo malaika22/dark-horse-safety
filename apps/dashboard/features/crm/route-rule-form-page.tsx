@@ -835,35 +835,13 @@ export function RouteRuleFormPage({
                   value={effectiveFrom}
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                 />
-                <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
-                    Effective To
-                  </span>
-                  <div className="relative">
-                    <input
-                      type="date"
-                      value={effectiveTo}
-                      onChange={(e) => setEffectiveTo(e.target.value)}
-                      className={cn(
-                        "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46] md:text-[13px]",
-                        !effectiveTo && "text-transparent",
-                      )}
-                    />
-                    {!effectiveTo ? (
-                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-sans text-[13px] uppercase text-[#71717B] md:text-[13px]">
-                        No end date
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEffectiveTo("")}
-                        className="absolute top-1/2 right-3 -translate-y-1/2 font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <DashboardTextField
+                  label="Effective To"
+                  type="date"
+                  placeholder="No end date"
+                  value={effectiveTo}
+                  onChange={(e) => setEffectiveTo(e.target.value)}
+                />
               </DashboardFormGrid>
             </div>
           ),

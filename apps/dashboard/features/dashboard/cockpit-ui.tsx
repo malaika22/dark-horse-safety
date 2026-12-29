@@ -35,9 +35,9 @@ export function Icon({
 export function SectionHead({ title, href, action }: { title: string; href?: string; action?: string }) {
   return (
     <div className="mb-2 flex items-center justify-between">
-      <h2 className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">{title}</h2>
+      <h2 className="font-sans text-[13px] uppercase leading-5 text-[#71717B] readable:text-[#A1A1AA]">{title}</h2>
       {href && action ? (
-        <Link href={href} className="flex items-center gap-0.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] hover:text-white">
+        <Link href={href} className="flex items-center gap-0.5 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7] hover:text-white">
           {action}
           <Icon icon={ArrowUpRight01Icon} />
         </Link>

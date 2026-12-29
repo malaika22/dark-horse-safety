@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import { whole } from "@/lib/whole-answer";
 import type { BillDocument, CrmRecordEvent } from "@/lib/crm-api";
 import type { DashboardPeriod } from "@/lib/operations-api";
 
@@ -269,6 +270,7 @@ export type HrTerminationPreview = HrOffboarding & {
 export type HrEmployeeKpi = {
   active: number;
   activeDelta: number;
+  period?: DashboardPeriod | null;
   hoursThisCycle: number;
   hoursAvg: number;
   pendingRequests: number;
@@ -748,6 +750,10 @@ export type HrPayrollReviewKpi = {
   banner: string;
   /** Set while this cycle is empty: the latest cycle that was worked. */
   latestWithData?: { id: string; dateRange: string } | null;
+  /** Set while another cycle than the current one is shown. */
+  currentCycle?: { id: string; dateRange: string } | null;
+  /** The screen opened on the last worked cycle because the current one is empty. */
+  currentIsEmpty?: boolean;
   regularTimeTotal: string;
   regularTimeMeta: string;
   overTimeTotal: string;
@@ -917,7 +923,7 @@ export const hrApi = {
   employeeFilterOptions: () =>
     api.get<ApiData<HrEmployeeFilterOptions>>("/hr/employees/filter-options"),
   getEmployee: (id: string) =>
-    api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`),
+    api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`).then(whole<HrEmployeeDetail>({ otherNames: [], reports: [], counts: {} })),
   /** Admins only (403 for others). */
   employeePayChecks: (id: string) => api.get<ApiData<HrPayCheck[]>>(`/hr/employees/${id}/pay-checks`),
   employeeJobs: (id: string, page: number, pageSize = 25) =>
@@ -1373,6 +1379,8 @@ export const hrApi = {
         /** "derived": dates worked out from the client's pay check dates; "generated": the app's biweekly calendar made the cycle. */
         cycleSource: "derived" | "generated" | null;
         exportedLabel: string | null;
+        currentCycle?: { id: string; dateRange: string } | null;
+        currentIsEmpty?: boolean;
         ready: number;
         readyMeta: string;
         exported: number;

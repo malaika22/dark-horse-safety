@@ -10,6 +10,7 @@ import {
   DashboardSearchInput,
   cn,
   type DashboardDataTableColumn,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   safetyApi,
@@ -568,7 +569,6 @@ function FormSubmissions({ formId }: { formId: string }) {
       "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase",
       active ? "border-[#3B82F6] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B] hover:text-[#E4E4E7]",
     );
-  const dateInput = "h-8 rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[13px] text-[#E4E4E7]";
 
   return (
     <div className="space-y-3">
@@ -590,14 +590,7 @@ function FormSubmissions({ formId }: { formId: string }) {
           onChange={(e) => setParams({ q: e.target.value, page: "1" })}
           containerClassName="min-w-[220px]"
         />
-        <label className="flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
-          From
-          <input type="date" className={dateInput} value={params.from} max={params.to || undefined} onChange={(e) => setParams({ from: e.target.value, page: "1" })} />
-        </label>
-        <label className="flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
-          To
-          <input type="date" className={dateInput} value={params.to} min={params.from || undefined} onChange={(e) => setParams({ to: e.target.value, page: "1" })} />
-        </label>
+        <DashboardDateRange label="Submitted" from={params.from} to={params.to} onChange={(range) => setParams({ ...range, page: "1" })} className="h-8" />
       </div>
       {error ? (
         <p className="font-sans text-[13px] uppercase text-[#E31C23]">{error}</p>
