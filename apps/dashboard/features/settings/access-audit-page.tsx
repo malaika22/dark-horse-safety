@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
@@ -220,9 +220,9 @@ function Select({ label, hint, value, options, onChange }: { label: string; hint
   return (
     <label className={`${labelClass} mb-4`}>
       {label}
-      <select className={`${fieldClass} mt-1`} value={value} onChange={(event) => onChange(event.target.value)}>
+      <DashboardSelect className={`${fieldClass} mt-1`} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option}>{option}</option>)}
-      </select>
+      </DashboardSelect>
       {hint ? <span className="mt-1 block font-sans text-[12px] uppercase text-[#6E6E73]">{hint}</span> : null}
     </label>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type PayrollRulesInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
@@ -191,11 +191,11 @@ function Select({
 }) {
   const choices = options.includes(value) ? options : [value, ...options];
   const control = (
-    <select className={cn(fieldClass, compact && "w-[140px]")} value={value} onChange={(event) => onChange(event.target.value)}>
+    <DashboardSelect className={cn(fieldClass, compact && "w-[140px]")} value={value} onChange={(event) => onChange(event.target.value)}>
       {choices.map((option) => (
         <option key={option}>{option}</option>
       ))}
-    </select>
+    </DashboardSelect>
   );
   if (!label) return control;
   return (

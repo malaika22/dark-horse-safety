@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardDataTable,
   DashboardDrawer,
@@ -172,7 +173,7 @@ function RateAdjustmentsFiltersDrawer({
           <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Customer
           </span>
-          <select
+          <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
             value={draft.customerId}
             onChange={(e) =>
@@ -184,14 +185,14 @@ function RateAdjustmentsFiltersDrawer({
                 {o.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
 
         <label className="flex items-center justify-between gap-3">
           <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Adjusted By
           </span>
-          <select
+          <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
             value={draft.adjustedById}
             onChange={(e) =>
@@ -205,14 +206,14 @@ function RateAdjustmentsFiltersDrawer({
                 </option>
               ),
             )}
-          </select>
+          </DashboardSelect>
         </label>
 
         <label className="flex items-center justify-between gap-3">
           <span className="max-w-[120px] shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7]">
             Delta Above Threshold
           </span>
-          <select
+          <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
             value={draft.deltaThreshold}
             onChange={(e) =>
@@ -226,7 +227,7 @@ function RateAdjustmentsFiltersDrawer({
                 {o.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
       </div>
     </DashboardDrawer>

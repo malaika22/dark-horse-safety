@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardField,
   DashboardFormGrid,
@@ -959,7 +960,7 @@ export function CreateQuotePage({
               hint={!contactId && typedContact ? `On the client's quote: ${typedContact}` : null}
             />
             <DashboardField label="Location">
-              <select
+              <DashboardSelect
                 className={inputClass}
                 value={locationId}
                 onChange={(e) => setLocationId(e.target.value)}
@@ -970,7 +971,7 @@ export function CreateQuotePage({
                     {l.label}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
               <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
                 This customer&apos;s locations only.
               </p>

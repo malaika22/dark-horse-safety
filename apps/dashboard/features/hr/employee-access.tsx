@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  DashboardSelect,
 } from "@dark-horse-safety/ui";
 import {
   hrApi,
@@ -79,7 +80,7 @@ export function RoleSelect({
   return (
     <label className="block">
       <span className={LABEL}>Role</span>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value as HrLoginRole)}
         className={INPUT}
@@ -89,7 +90,7 @@ export function RoleSelect({
             {r.label}
           </option>
         ))}
-      </select>
+      </DashboardSelect>
     </label>
   );
 }

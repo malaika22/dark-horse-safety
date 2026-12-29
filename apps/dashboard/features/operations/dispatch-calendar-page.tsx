@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardDataTable,
   DashboardFilterChips,
   DashboardPagination,
@@ -543,7 +544,8 @@ export function DispatchCalendarPage() {
               />
             </div>
             {options?.crews.length ? (
-              <select
+              <DashboardSelect
+                aria-label="Crew"
                 className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
                 value={crew}
                 onChange={(e) => setFilter({ crew: e.target.value })}
@@ -554,9 +556,10 @@ export function DispatchCalendarPage() {
                     {c.label}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             ) : null}
-            <select
+            <DashboardSelect
+              aria-label="Customer"
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#27272A] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
               value={customerId}
               onChange={(e) => setFilter({ customer: e.target.value })}
@@ -567,7 +570,7 @@ export function DispatchCalendarPage() {
                   {c.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </div>
 
           <DashboardFilterChips

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardToolbarButton,
   cn,
@@ -68,20 +69,6 @@ function ApproveIcon() {
       />
       <path
         d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ChevronDownIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M6 9l6 6 6-6"
         stroke="currentColor"
         strokeWidth="1.75"
         strokeLinecap="round"
@@ -822,10 +809,10 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         Reason
                       </span>
                       <div className="relative">
-                        <select
+                        <DashboardSelect
                           value={nbReason}
                           onChange={(e) => setNbReason(e.target.value)}
-                          className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+                          className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                         >
                           <option value="">Select reason</option>
                           {withSaved(NB_REASONS, nbReason).map((r) => (
@@ -833,10 +820,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                               {r}
                             </option>
                           ))}
-                        </select>
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#71717B]">
-                          <ChevronDownIcon />
-                        </span>
+                        </DashboardSelect>
                       </div>
                     </label>
                     <label className="block">
@@ -844,10 +828,10 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                         Hours
                       </span>
                       <div className="relative">
-                        <select
+                        <DashboardSelect
                           value={nbHours}
                           onChange={(e) => setNbHours(e.target.value)}
-                          className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+                          className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
                         >
                           <option value="">Select hours</option>
                           {withSaved(NB_HOURS, nbHours).map((h) => (
@@ -855,10 +839,7 @@ export function TimeEntryDetailPage({ entryId }: { entryId: string }) {
                               {h}
                             </option>
                           ))}
-                        </select>
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#71717B]">
-                          <ChevronDownIcon />
-                        </span>
+                        </DashboardSelect>
                       </div>
                     </label>
                     <label className="block">

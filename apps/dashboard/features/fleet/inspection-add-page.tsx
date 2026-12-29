@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardPanel,
   DashboardPanelTitle,
   DashboardToolbarButton,
@@ -264,7 +265,7 @@ export function InspectionAddPage() {
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Asset *</span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={type === "RE-INSPECTION" && parent ? parent.assetCode : assetCode}
               disabled={type === "RE-INSPECTION"}
@@ -281,7 +282,7 @@ export function InspectionAddPage() {
                   {row.assetCode} · {row.assetLabel}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Parent Truck (auto)</span>
@@ -306,7 +307,7 @@ export function InspectionAddPage() {
           {type === "RE-INSPECTION" ? (
             <label className="block md:col-span-2">
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Based on</span>
-              <select
+              <DashboardSelect
                 className={fieldClass}
                 value={parentId}
                 onChange={(e) => setParentId(e.target.value)}
@@ -316,7 +317,7 @@ export function InspectionAddPage() {
                     {row.code} · {row.resultLabel} · {row.dateLabel ?? "—"} · {row.assetCode}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
           ) : null}
           {type === "POST-INCIDENT" ? (
@@ -438,12 +439,12 @@ export function InspectionAddPage() {
             {checks.length ? (
               <input className={fieldClass} readOnly value={overall ? overall.replace(/_/g, " ") : "—"} />
             ) : (
-              <select className={fieldClass} value={overallPick} onChange={(e) => setOverallPick(e.target.value as Overall)}>
+              <DashboardSelect className={fieldClass} value={overallPick} onChange={(e) => setOverallPick(e.target.value as Overall)}>
                 <option value="">Select result</option>
                 <option value="PASS">Pass</option>
                 <option value="PASS_WITH_FINDINGS">Pass with findings</option>
                 <option value="FAILED">Failed</option>
-              </select>
+              </DashboardSelect>
             )}
           </label>
           {checks.length ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
 
@@ -267,7 +267,7 @@ export function NewActivityModal({
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Activity Type
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={type}
               onChange={(e) => setType(e.target.value)}
@@ -278,13 +278,13 @@ export function NewActivityModal({
                   {t}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1.5">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Customer
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={customerId}
               onChange={(e) => {
@@ -299,13 +299,13 @@ export function NewActivityModal({
                   {c.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1.5">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Contact
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={contactId}
               disabled={!customerId || lookupsLoading}
@@ -317,13 +317,13 @@ export function NewActivityModal({
                   {c.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1.5">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Location
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={locationId}
               disabled={!customerId || lookupsLoading}
@@ -335,7 +335,7 @@ export function NewActivityModal({
                   {l.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         </div>
 
@@ -378,7 +378,7 @@ export function NewActivityModal({
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Rep
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={repId}
               onChange={(e) => setRepId(e.target.value)}
@@ -389,13 +389,13 @@ export function NewActivityModal({
                   {r.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1.5">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Duration
             </span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
@@ -406,7 +406,7 @@ export function NewActivityModal({
                   {d}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         </div>
 

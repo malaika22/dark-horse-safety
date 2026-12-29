@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardFilterTabs,
   DashboardListToolbar,
@@ -748,7 +749,7 @@ export function RequiredEquipmentRulesPage() {
           </label>
           <label className="block space-y-1">
             <span className={labelClass}>Job Type</span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={formJobType}
               onChange={(e) => setFormJobType(e.target.value)}
@@ -759,7 +760,7 @@ export function RequiredEquipmentRulesPage() {
                   {j}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
@@ -774,7 +775,7 @@ export function RequiredEquipmentRulesPage() {
             </label>
             <label className="block space-y-1">
               <span className={labelClass}>Per</span>
-              <select
+              <DashboardSelect
                 className={fieldClass}
                 value={formPer}
                 onChange={(e) => setFormPer(e.target.value)}
@@ -782,12 +783,12 @@ export function RequiredEquipmentRulesPage() {
                 <option value="JOB">Job</option>
                 <option value="TECHNICIAN">Technician</option>
                 <option value="TRUCK">Truck</option>
-              </select>
+              </DashboardSelect>
             </label>
           </div>
           <label className="block space-y-1">
             <span className={labelClass}>Enforcement</span>
-            <select
+            <DashboardSelect
               className={fieldClass}
               value={formEnforcement}
               onChange={(e) => setFormEnforcement(e.target.value)}
@@ -795,7 +796,7 @@ export function RequiredEquipmentRulesPage() {
               <option value="BLOCKS_DISPATCH">Blocks Dispatch</option>
               <option value="WARNING">Warning</option>
               <option value="INFORMATIONAL">Informational</option>
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block space-y-1">
             <span className={labelClass}>Substitutes</span>
@@ -835,7 +836,7 @@ export function RequiredEquipmentRulesPage() {
       >
         <label className="block space-y-1">
           <span className={labelClass}>Target Job Type</span>
-          <select
+          <DashboardSelect
             className={fieldClass}
             value={copyJobType}
             onChange={(e) => setCopyJobType(e.target.value)}
@@ -848,7 +849,7 @@ export function RequiredEquipmentRulesPage() {
                   {j}
                 </option>
               ))}
-          </select>
+          </DashboardSelect>
         </label>
       </DashboardModal>
 
@@ -882,7 +883,7 @@ export function RequiredEquipmentRulesPage() {
         </label>
         <label className="mb-3 block space-y-1">
           <span className={labelClass}>Customer</span>
-          <select
+          <DashboardSelect
             className={fieldClass}
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
@@ -893,7 +894,7 @@ export function RequiredEquipmentRulesPage() {
                 {c.name}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
         <label className="block space-y-1">
           <span className={labelClass}>
