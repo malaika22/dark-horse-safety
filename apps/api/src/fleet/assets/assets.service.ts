@@ -11,6 +11,7 @@ import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot'
 import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
 import { isUnconfirmed } from '../unaccounted/unaccounted.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
+import { nextCode } from '../../common/services/next-code';
 
 export type FleetAssetRow = {
   id: string;
@@ -701,7 +702,7 @@ export class AssetsService {
   async create(body: AssetProfileInput & { assetCode?: string }) {
     const items = await this.catalog();
     const requested = asciiSafe(body.assetCode ?? '').trim().toUpperCase();
-    const key = requested || this.nextCode(items, body.category || body.name || '');
+    const key = requested || (await this.nextCode(items, body.category || body.name || ''));
     const errors: Record<string, string[]> = {};
     if (items.some((item) => item.assetCode === key)) {
       errors.assetCode = [`${key} already exists. Asset ids must be unique.`];
@@ -1018,7 +1019,7 @@ export class AssetsService {
     }
   }
 
-  private nextCode(items: FleetAssetRow[], hint: string) {
+  private async nextCode(items: FleetAssetRow[], hint: string) {
     const blob = hint.toUpperCase();
     const prefix = blob.includes('MONITOR') || blob.includes('DETECT')
       ? 'GM'
@@ -1031,12 +1032,11 @@ export class AssetsService {
             : blob.includes('FILTER') || blob.includes('CONSUM')
               ? 'SF'
               : 'AS';
-    const numbers = items
-      .map((item) => item.assetCode.match(new RegExp(`^${prefix}-(\\d+)$`))?.[1])
-      .filter((value): value is string => Boolean(value))
-      .map((value) => Number(value));
-    const next = (numbers.length ? Math.max(...numbers) : 1000) + 1;
-    return `${prefix}-${next}`;
+    // The catalog also has assets known only from the client's calibrations, inspections and repairs.
+    for (;;) {
+      const code = await nextCode(this.prisma, `asset${prefix}`);
+      if (!items.some((item) => item.assetCode === code)) return code;
+    }
   }
 
   private async markOut(code: string) {
@@ -1077,12 +1077,9 @@ export class AssetsService {
       });
       return;
     }
-    // count+1 collides once codes have gaps; take the highest CAL-n instead (same as CalibrationService).
-    const [top] = await this.prisma.$queryRaw<Array<{ n: number | null }>>`
-      SELECT max(substring(code from 5)::int) AS n FROM "FleetCalibration" WHERE code ~ '^CAL-[0-9]+$'`;
     await this.prisma.fleetCalibration.create({
       data: {
-        code: `CAL-${String(Number(top?.n ?? 0) + 1).padStart(4, '0')}`,
+        code: await nextCode(this.prisma, 'calibration'),
         assetCode: code,
         assetLabel: asciiSafe(profile.name || code),
         model: asciiSafe(profile.model || profile.name || code),

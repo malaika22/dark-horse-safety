@@ -38,6 +38,7 @@ import {
   CalibrationListQueryDto,
   SaveCalibrationDto,
 } from './dto/calibration.dto';
+import { nextCode } from '../../common/services/next-code';
 
 type CalibrationExtra = {
   method?: string;
@@ -633,13 +634,6 @@ export class CalibrationService {
     };
   }
 
-  /** Next CAL-0001 style code; the handoff's CAL-H-<hash> codes are not numbers. */
-  private async nextCode() {
-    const [row] = await this.prisma.$queryRaw<Array<{ n: number | null }>>`
-      SELECT max(substring(code from 5)::int) AS n FROM "FleetCalibration" WHERE code ~ '^CAL-[0-9]+$'`;
-    return `CAL-${String(Number(row?.n ?? 0) + 1).padStart(4, '0')}`;
-  }
-
   /** Only an asset's latest calibration is listed; the earlier ones stay as its previous records (nothing archived). */
   private async supersedeOlder(assetCode: string) {
     const latest = await this.prisma.fleetCalibration.findFirst({
@@ -694,7 +688,7 @@ export class CalibrationService {
       : null;
     const created = await this.prisma.fleetCalibration.create({
       data: {
-        code: await this.nextCode(),
+        code: await nextCode(this.prisma, 'calibration'),
         assetCode,
         assetLabel: asciiSafe(
           (dto.assetLabel || known?.assetLabel || assetCode).trim(),
