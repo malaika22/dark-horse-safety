@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsNumber,
@@ -160,6 +161,16 @@ export class UpdateQuoteDto {
   @IsString()
   status?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  hasPo?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  poNumber?: string;
+
   @ApiPropertyOptional({ type: [QuoteLineItemInputDto] })
   @IsOptional()
   @IsArray()
@@ -212,6 +223,11 @@ export class SendQuoteDto {
   @ApiPropertyOptional({ description: 'Attach generated PDF summary to email' })
   @IsOptional()
   attachPdf?: boolean | string;
+
+  @ApiPropertyOptional({ description: 'A copy for the office: the quote stays as it was, not marked sent' })
+  @IsOptional()
+  @IsBoolean()
+  copyOnly?: boolean;
 
   @ApiPropertyOptional({ enum: ['now', 'later'] })
   @IsOptional()

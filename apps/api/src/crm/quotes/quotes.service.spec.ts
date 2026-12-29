@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import * as billing from '../common/job-billing';
 import { QuotesService, mergeQuoteLines, quoteTaxRate } from './quotes.service';
 
 const service = (prisma: unknown) =>
@@ -117,6 +118,72 @@ describe('version history', () => {
     expect(cmp.data.rows.find((r) => r.field === 'Other charges / adjustment')?.right).toBe('$7,200.00');
     expect(prisma.quoteVersion.upsert).not.toHaveBeenCalled();
     expect(prisma.quoteVersion.create).not.toHaveBeenCalled();
+    expect(prisma.quote.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("the client's own quotes", () => {
+  const formRow = {
+    quote: 'Q-1',
+    fields: { 'PRODUCT OR SERVICE DESCRIPTION': 'AIR TRUCK', QUANTITY: 1, PRICE: 200, 'CONTACT NAME & PHONE NUMBER': 'Jane Doe', 'EMAIL ADDRESS': 'jane@example.com', 'ADDITIONAL INFORMATION': 'With trailer' },
+  };
+  const day = (ymd: string) => new Date(`${ymd}T18:00:00Z`);
+  const quote = {
+    id: 'q1', quoteNumber: 'Q-1', customerId: 'c1', status: 'SENT', revision: 1, amount: '200.00', notes: 'Contact: Jane Doe\nEmail: jane@example.com\nWith trailer',
+    createdAt: day('2026-01-10'), sentAt: day('2026-01-10'), customer: { id: 'c1', name: 'Acme Test Co', email: null }, contact: null, owner: null,
+    lineItems: [{ id: 'l1', item: 'AIR TRUCK', quantity: '1.00', rate: '200.00', amount: '200.00', sortOrder: 0 }],
+    workOrders: [], attachments: [], versions: [],
+  };
+  const prismaWith = (rows: unknown[], more: object = {}) => {
+    const prisma: { quote: Record<'findUnique' | 'findMany' | 'update', jest.Mock>; quoteLineItem: Record<string, jest.Mock> } & Record<string, unknown> = {
+      quote: { findUnique: jest.fn().mockResolvedValue(quote), findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
+      quoteLineItem: { findMany: jest.fn().mockResolvedValue(quote.lineItems), findFirst: jest.fn().mockResolvedValue(quote.lineItems[0]), count: jest.fn().mockResolvedValue(1), create: jest.fn(), update: jest.fn(), delete: jest.fn(), deleteMany: jest.fn(), createMany: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue(rows),
+      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+      ...more,
+    };
+    return prisma;
+  };
+
+  it('never changes their items', async () => {
+    const prisma = prismaWith([formRow]);
+    const refused = { response: { code: 'CLIENT_RECORD' } };
+    await expect(service(prisma).update('q1', { lineItems: [{ item: 'OTHER', quantity: 1, rate: 1 }] })).rejects.toMatchObject(refused);
+    await expect(service(prisma).addLineItem('q1', { item: 'OTHER', rate: 1 })).rejects.toMatchObject(refused);
+    await expect(service(prisma).updateLineItem('q1', 'l1', { rate: 1 })).rejects.toMatchObject(refused);
+    await expect(service(prisma).deleteLineItem('q1', 'l1')).rejects.toMatchObject(refused);
+    for (const write of ['create', 'update', 'delete', 'deleteMany', 'createMany'] as const) expect(prisma.quoteLineItem[write]).not.toHaveBeenCalled();
+    expect(prisma.quote.update).not.toHaveBeenCalled();
+  });
+
+  it('mails a copy to the office without marking the quote as sent', async () => {
+    const prisma = prismaWith([]);
+    const sendCrmEmail = jest.fn<Promise<void>, [{ to: string }]>().mockResolvedValue(undefined);
+    const deps = [prisma, { sendCrmEmail }, { sendCrmEmail }, { sendCrmEmail }, { sendCrmEmail }, { sendCrmEmail }] as unknown as ConstructorParameters<typeof QuotesService>;
+    await new QuotesService(...deps).send('q1', { to: 'office@example.com', copyOnly: true });
+    expect(sendCrmEmail.mock.calls[0][0].to).toBe('office@example.com');
+    expect(prisma.quote.update).not.toHaveBeenCalled();
+  });
+
+  it('reads the form behind the quote and suggests the jobs after it, writing nothing', async () => {
+    const job = (id: string, ymd: string, quoteId: string | null = null) => ({ id, code: id.toUpperCase(), status: 'COMPLETED', serviceDate: day(ymd), jobType: null, location: null, quoteId });
+    const prisma = prismaWith([formRow], {
+      workOrder: { findMany: jest.fn().mockResolvedValue([job('before', '2026-01-09'), job('near', '2026-01-20'), job('taken', '2026-01-21', 'q9'), job('late', '2026-06-01')]) },
+      contact: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', fullName: 'J. Doe', email: 'jane@example.com', mobile: null, officePhone: null, roleTitle: null }, { id: 'p2', fullName: 'Jane Doe', email: null, mobile: null, officePhone: null, roleTitle: null }]) },
+      fleetLocation: { findFirst: jest.fn().mockResolvedValue(null) },
+      salesActivity: { findMany: jest.fn().mockResolvedValue([]) },
+      crmTask: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    const quotes = service(prisma);
+    jest.spyOn(quotes as never, 'chargedOn').mockResolvedValue(new Map([['near', [{ lines: [{ item: 'Air Trucks', unitPrice: 200 }] }]]]) as never);
+    jest.spyOn(billing, 'billedByJob').mockResolvedValue(new Map([['near', 640]]));
+    const { data } = await quotes.overview('q1');
+    expect(data.sourceContact).toMatchObject({ name: 'Jane Doe', email: 'jane@example.com' });
+    expect(data.lineItems[0]).toMatchObject({ note: 'With trailer', quantityTyped: true });
+    expect(data.ownNotes).toBeNull();
+    expect(data.possibleJobs).toEqual([expect.objectContaining({ id: 'near', days: 10, billed: 640, same: [{ item: 'AIR TRUCK', samePrice: true, everyday: false }] })]);
+    expect(data.customerJobs).toMatchObject({ total: 4, next: { id: 'near' }, last: { id: 'before' } });
+    expect(data.contactMatches.map((c) => c.id)).toEqual(['p1']);
     expect(prisma.quote.update).not.toHaveBeenCalled();
   });
 });
