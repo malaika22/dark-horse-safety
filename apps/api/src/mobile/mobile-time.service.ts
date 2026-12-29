@@ -118,7 +118,10 @@ export class MobileTimeService {
   }
 
   /** TS-8 */
-  editReasons() { return { data: { items: EDIT_REASONS } }; }
+  async editReasons(userId: string) {
+    await this.ctx.actor(userId);
+    return { data: { items: EDIT_REASONS } };
+  }
 
   /** TS-4 */
   async createEdit(userId: string, dto: EditRequestDto) {

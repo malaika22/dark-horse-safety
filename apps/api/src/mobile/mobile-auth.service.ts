@@ -1,18 +1,19 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AccountStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import { MailService, maskEmails } from '../auth/mail.service';
+import { sessionMayContinue } from '../auth/session-user';
 import { TokenService } from '../auth/token.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { canResetPassword, findUserByLoginIdentifier, parseLoginIdentifier } from '../common/utils/user-lookup.util';
+import { canResetPassword, findUserByLoginIdentifier, liftExpiredLock, parseLoginIdentifier } from '../common/utils/user-lookup.util';
 import { OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
 
 const CODE_LENGTH = 5;
@@ -134,8 +135,10 @@ export class MobileAuthService {
     if (!user) throw invalid();
 
     if (dto.purpose === 'LOGIN') {
-      this.assertActive(user.status);
-      return { data: this.session(user) };
+      const resumed = await liftExpiredLock(this.prisma, user);
+      // A code proves the mailbox, so a password lock (five wrong passwords, by anyone) does not block it.
+      if (!sessionMayContinue(resumed.status)) throw this.notActive();
+      return { data: this.session(resumed) };
     }
     if (!canResetPassword(user.status)) throw invalid();
     const resetToken = randomBytes(32).toString('hex');
@@ -183,9 +186,15 @@ export class MobileAuthService {
 
   /** AU-5: sliding session — trade a valid token for a fresh one. */
   async refresh(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { employeeProfile: { select: { mobileAppAccess: true, archivedAt: true } } },
+    });
     if (!user) throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Session expired' });
-    this.assertActive(user.status);
+    if (!sessionMayContinue(user.status)) throw this.notActive();
+    if (user.employeeProfile && (user.employeeProfile.archivedAt || !user.employeeProfile.mobileAppAccess)) {
+      throw new ForbiddenException({ code: 'MOBILE_ACCESS_DISABLED', message: 'Mobile app access is disabled for this employee.' });
+    }
     return { data: this.session(user) };
   }
 
@@ -202,9 +211,7 @@ export class MobileAuthService {
     return { ...t, user: this.tokens.toSessionUser(user) };
   }
 
-  private assertActive(status: AccountStatus) {
-    if (status === AccountStatus.DISABLED || status === AccountStatus.INVITED || status === AccountStatus.PENDING_PASSWORD) {
-      throw new UnauthorizedException({ code: 'FORBIDDEN', message: 'Account is not active.' });
-    }
+  private notActive() {
+    return new UnauthorizedException({ code: 'FORBIDDEN', message: 'Account is not active.' });
   }
 }

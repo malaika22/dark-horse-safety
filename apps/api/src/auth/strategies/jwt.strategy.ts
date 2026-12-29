@@ -1,13 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { requireSecret } from '../../common/utils/env.util';
+import { PrismaService } from '../../prisma/prisma.service';
+import { sessionUser } from '../session-user';
 import { AccessTokenPayload } from '../token.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -15,12 +20,20 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  validate(payload: AccessTokenPayload) {
+  /** The token only says who it is; role and status come from the database, so a change counts at once. */
+  async validate(payload: AccessTokenPayload) {
+    const user = await sessionUser(this.prisma, payload.sub);
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'Your session has ended. Sign in again.',
+      });
+    }
     return {
       id: payload.sub,
       email: payload.email,
-      role: payload.role,
-      status: payload.status,
+      role: user.role,
+      status: user.status,
     };
   }
 }

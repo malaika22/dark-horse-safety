@@ -5,36 +5,19 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { sessionUser, type UserReader } from '../session-user';
 
-type RoleReader = {
-  user: {
-    findUnique(args: {
-      where: { id: string };
-      select: { role: true };
-    }): Promise<{ role: string } | null>;
-  };
-};
-
-/** Reads the role fresh from the database, so a demoted admin's old login token stops working at once. */
-export async function isAdmin(prisma: RoleReader, userId: string | undefined) {
-  if (!userId) return false;
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { role: true },
-  });
-  return user?.role === 'ADMIN';
+/** An admin now, whatever their login token says, whose session may continue. */
+export async function isAdmin(prisma: UserReader, userId: string | undefined) {
+  return (await sessionUser(prisma, userId))?.role === 'ADMIN';
 }
 
 /** For creating accounts: an admin whose own account is not disabled or locked. */
 export async function isActiveAdmin(
-  prisma: PrismaService,
+  prisma: UserReader,
   userId: string | undefined,
 ) {
-  if (!userId) return false;
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { role: true, status: true },
-  });
+  const user = await sessionUser(prisma, userId);
   return user?.role === 'ADMIN' && user.status === 'ACTIVE';
 }
 
@@ -62,10 +45,7 @@ export class ManagerGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<{ user?: { id: string } }>();
-    const id = request.user?.id;
-    const user = id
-      ? await this.prisma.user.findUnique({ where: { id }, select: { role: true } })
-      : null;
+    const user = await sessionUser(this.prisma, request.user?.id);
     if (user?.role !== 'ADMIN' && user?.role !== 'SUPERVISOR')
       throw new ForbiddenException('Only admins and supervisors can do this');
     return true;

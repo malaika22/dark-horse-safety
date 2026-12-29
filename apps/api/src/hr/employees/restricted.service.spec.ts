@@ -54,7 +54,12 @@ function fakePrisma(role: string, rows: ReturnType<typeof encrypt>[]) {
     user: {
       findUnique: jest
         .fn()
-        .mockResolvedValue({ role, firstName: 'A', lastName: 'B' }),
+        .mockResolvedValue({
+          role,
+          status: 'ACTIVE',
+          firstName: 'A',
+          lastName: 'B',
+        }),
     },
     accessAuditEvent: { create: jest.fn(({ data }) => audits.push(data)) },
     restrictedRecord: {
@@ -248,7 +253,7 @@ describe('pay data is admin only', () => {
       }) as never;
     const guard = (role: string) =>
       new AdminGuard({
-        user: { findUnique: jest.fn().mockResolvedValue({ role }) },
+        user: { findUnique: jest.fn().mockResolvedValue({ role, status: 'ACTIVE' }) },
       } as never);
     await expect(guard('ADMIN').canActivate(context('u1'))).resolves.toBe(true);
     await expect(
