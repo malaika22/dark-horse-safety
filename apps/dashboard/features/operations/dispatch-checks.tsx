@@ -47,6 +47,16 @@ function Sentences({ checks, className }: { checks: DispatchCheck[]; className?:
   );
 }
 
+function Folded({ title, checks, className }: { title: string; checks: DispatchCheck[]; className: string }) {
+  if (!checks.length) return null;
+  return (
+    <details className={cn("font-sans text-[13px]", className)}>
+      <summary className="cursor-pointer">{title}</summary>
+      <Sentences checks={checks} className="mt-1 text-[#A1A1AA]" />
+    </details>
+  );
+}
+
 /** The checks of one choice, before it is saved. Nothing at all where there is nothing to check. */
 export function DispatchChecks({ checks, ready = true }: { checks: DispatchCheck[] | undefined; ready?: boolean }) {
   if (!ready) return <p className="font-sans text-[13px] text-[#A1A1AA]">Checking…</p>;
@@ -56,13 +66,9 @@ export function DispatchChecks({ checks, ready = true }: { checks: DispatchCheck
     <div className="space-y-2">
       {blocks.length ? <Sentences checks={blocks} className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-2.5 text-[#E8A0A0]" /> : null}
       {warnings.length ? <Sentences checks={warnings} className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 text-[#CAC897]" /> : null}
-      {notChecked.length ? <Sentences checks={notChecked} className="text-[#A1A1AA]" /> : null}
-      {passed.length ? (
-        <details className="font-sans text-[13px] text-[#ACEBCE]">
-          <summary className="cursor-pointer">{passed.length === 1 ? "1 check passed" : `${passed.length} checks passed`}</summary>
-          <Sentences checks={passed} className="mt-1 text-[#A1A1AA]" />
-        </details>
-      ) : null}
+      {/* The same few can't be checked on nearly every job yet, so they take one line. */}
+      <Folded title={notChecked.length === 1 ? "1 thing not checked" : `${notChecked.length} things not checked`} checks={notChecked} className="text-[#A1A1AA]" />
+      <Folded title={passed.length === 1 ? "1 check passed" : `${passed.length} checks passed`} checks={passed} className="text-[#ACEBCE]" />
     </div>
   );
 }

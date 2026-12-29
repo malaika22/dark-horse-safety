@@ -383,7 +383,7 @@ export function EligibilityCheckModal({
       ) : (
         <div className="space-y-4">
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
-            {data.workOrderCode} · {data.customerName} · {data.locationName}
+            {[data.workOrderCode, data.customerName, data.locationName].filter((part) => part && part !== "—").join(" · ")}
           </p>
           {data.dispatchBlocked ? (
             <p className="font-sans text-[13px] text-[#CAC897]">{data.dispatchBlocked}</p>
