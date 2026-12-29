@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { Prisma, TimeEntry, TimeEntryCategory } from '@prisma/client';
+import { NOT_CLIENT, isClientRecord } from '../common/client-record';
+import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, hhmm, isoDate, newNote, num } from './mobile-context.service';
@@ -21,7 +23,7 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 
 @Injectable()
 export class MobileClockService {
-  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
+  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService) {}
 
   /** The site's geofence in feet, resolved the same way CRM Route Rules shows it. */
   private async siteRadiusFt(loc: { id: string; customerId: string; geofenceRadius: string | null } | null) {
@@ -35,7 +37,8 @@ export class MobileClockService {
   }
 
   private openEntry(employeeId: string) {
-    return this.prisma.timeEntry.findFirst({ where: { employeeId, clockOut: null, archivedAt: null }, orderBy: { createdAt: 'desc' } });
+    // Never one of the client's own entries: some have no clock-out, and the phone must not close or change them.
+    return this.prisma.timeEntry.findFirst({ where: { employeeId, clockOut: null, archivedAt: null, ...NOT_CLIENT.TIME }, orderBy: { createdAt: 'desc' } });
   }
 
   private async view(entry: TimeEntry | null) {
@@ -82,7 +85,7 @@ export class MobileClockService {
   }
 
   /** CL-2 */
-  async clockIn(userId: string, dto: ClockInDto) {
+  async clockIn(userId: string, dto: ClockInDto, offline = false) {
     const { employee: e } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (await this.openEntry(e.id)) {
@@ -96,6 +99,14 @@ export class MobileClockService {
       const wo = dto.workOrderId
         ? await this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } })
         : null;
+      // Work can't start on a held job. An offline phone couldn't know about the hold and drops a refused event for good,
+      // so its clock-in is always kept; the job stays on hold (START is not allowed from there).
+      if (wo?.status === 'ON_HOLD' && !offline) {
+        const hold = await this.flow.lastHold(this.prisma, wo.id);
+        if (!hold || hold.at <= at) {
+          throw new ConflictException({ code: 'JOB_ON_HOLD', message: `${wo.code} is on hold${hold?.reason ? `: ${hold.reason}` : ''}. The office has to release it before work can start.` });
+        }
+      }
       const loc = wo?.location ?? null;
       const hasGps = dto.lat != null && dto.lng != null;
       const jobHasCoords = loc?.latitude != null && loc?.longitude != null;
@@ -112,33 +123,40 @@ export class MobileClockService {
       if (!hasGps) flagType = 'GPS_UNAVAILABLE';
       else if (distM !== null && distM * FT_PER_M > r) flagType = 'OUTSIDE_GEOFENCE';
 
-      const entry = await this.prisma.timeEntry.create({
-        data: {
-          employeeId: e.id,
-          workDate: dateOnly(at),
-          cycleLabel: await this.ctx.cycleLabelFor(at),
-          workOrderShort: wo?.code,
-          workOrderCode: wo?.code,
-          category,
-          clockIn: hhmm(at),
-          clockInAt: at,
-          notes: noteText(dto.note) ? [newNote(noteText(dto.note), at, 'CLOCK_IN')] : undefined,
-          source: 'MOBILE',
-          billable: category !== 'NON_BILLABLE',
-          nonBillableReason: category === 'NON_BILLABLE' ? dto.nonBillableReason : undefined,
-          customerName: wo?.customer.name,
-          jobLocation: loc?.name,
-          jobSiteLabel: loc?.name,
-          jobLat: loc?.latitude,
-          jobLng: loc?.longitude,
-          clockInLat: dto.lat,
-          clockInLng: dto.lng,
-          clockInDistanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : undefined,
-          gpsFlagged: flagType !== null,
-          gpsLabel: flagType ? 'FLAGGED' : 'CLEAR',
-          status: 'PENDING',
-          editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
-        },
+      const cycleLabel = await this.ctx.cycleLabelFor(at);
+      const entry = await this.flow.run(async (tx) => {
+        const made = await tx.timeEntry.create({
+          data: {
+            employeeId: e.id,
+            workDate: dateOnly(at),
+            cycleLabel,
+            workOrderShort: wo?.code,
+            workOrderCode: wo?.code,
+            category,
+            clockIn: hhmm(at),
+            clockInAt: at,
+            notes: noteText(dto.note) ? [newNote(noteText(dto.note), at, 'CLOCK_IN')] : undefined,
+            source: 'MOBILE',
+            billable: category !== 'NON_BILLABLE',
+            nonBillableReason: category === 'NON_BILLABLE' ? dto.nonBillableReason : undefined,
+            customerName: wo?.customer.name,
+            jobLocation: loc?.name,
+            jobSiteLabel: loc?.name,
+            jobLat: loc?.latitude,
+            jobLng: loc?.longitude,
+            clockInLat: dto.lat,
+            clockInLng: dto.lng,
+            clockInDistanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : undefined,
+            gpsFlagged: flagType !== null,
+            gpsLabel: flagType ? 'FLAGGED' : 'CLEAR',
+            status: 'PENDING',
+            editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
+          },
+        });
+        // The first clock-in by someone who is on the job starts it; later ones, and other jobs' states, change nothing.
+        const onJob = wo && (await tx.dispatchAssignment.count({ where: { workOrderId: wo.id, employeeId: e.id, status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] } } }));
+        if (wo && onJob && !isClientRecord('JOB', wo)) await this.flow.tryMove(tx, wo.id, 'START', { by: 'TECHNICIAN', user: technicianUser(userId) });
+        return made;
       });
 
       let gpsFlag: { raised: boolean; id?: string; type?: string; explanationRequired?: boolean } = { raised: false };
@@ -264,7 +282,7 @@ export class MobileClockService {
     for (const ev of dto.events) {
       const body = { ...(ev.payload as object), clientRequestId: ev.clientRequestId } as never;
       try {
-        if (ev.type === 'CLOCK_IN') await this.clockIn(userId, body);
+        if (ev.type === 'CLOCK_IN') await this.clockIn(userId, body, true);
         else if (ev.type === 'CLOCK_OUT') await this.clockOut(userId, body);
         else if (ev.type === 'PAUSE') await this.pause(userId, body);
         else await this.resume(userId, body);

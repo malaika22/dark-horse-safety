@@ -52,7 +52,7 @@ Every success body is:
 | 403 | `EMPLOYEE_NOT_LINKED` | User has no employee record. Do not retry |
 | 403 | `MOBILE_ACCESS_DISABLED` | HR turned mobile access off |
 | 404 | `NOT_FOUND` | Id is unknown or belongs to another employee |
-| 409 | `CONFLICT`, `ALREADY_CLOCKED_IN`, `NOT_CLOCKED_IN`, `ALREADY_PAUSED`, `NOT_PAUSED`, `ALREADY_EXISTS`, `HOME_LOCATION_EXISTS`, `EDIT_ALREADY_PENDING`, `INVALID_STATE` | Show the `message`. Do not blindly retry |
+| 409 | `CONFLICT`, `ALREADY_CLOCKED_IN`, `NOT_CLOCKED_IN`, `ALREADY_PAUSED`, `NOT_PAUSED`, `ALREADY_EXISTS`, `HOME_LOCATION_EXISTS`, `EDIT_ALREADY_PENDING`, `INVALID_STATE`, `INVALID_MOVE`, `JOB_ON_HOLD`, `CLIENT_RECORD` (imported from the client, read-only) | Show the `message`. Do not blindly retry |
 | 422 | `CLOSEOUT_INCOMPLETE` | `details.items` lists blockers |
 | 422 | `INSUFFICIENT_BALANCE` | Time-off request exceeds the balance |
 | 423 | `ENTRY_LOCKED` | Pay period is closed. Time cannot be edited |
@@ -558,7 +558,9 @@ Call this before clock-in if you want to warn the user. Clock-in itself is not b
 
 ### `POST /clock/in`
 
-Idempotent. `409 ALREADY_CLOCKED_IN` if a shift is already open.
+Idempotent. `409 ALREADY_CLOCKED_IN` if a shift is already open. `409 JOB_ON_HOLD` if the office put the job on hold: show the `message`, no time is recorded.
+
+The first clock-in by a technician on the job starts it (the office sees "In progress").
 
 ```json
 {
@@ -685,7 +687,7 @@ Idempotent. `409 NOT_PAUSED` if nothing is paused.
 
 ### `POST /clock/sync` — replay offline events
 
-Send events in the order they happened. Each event is applied with its own `clientRequestId`, so a replay of an event that already succeeded is a no-op. The batch itself always returns **200**. Per-event failures are inside `results`, not as an HTTP error.
+Send events in the order they happened. Each event is applied with its own `clientRequestId`, so a replay of an event that already succeeded is a no-op. A `CLOCK_IN` made offline is kept even if the job was put on hold meanwhile. The batch itself always returns **200**. Per-event failures are inside `results`, not as an HTTP error.
 
 ```json
 {
@@ -923,7 +925,7 @@ Card fields above, plus:
 
 ### `POST /jobs/:id/accept`
 
-Idempotent. Only when status is `POSTED`. Otherwise `409 INVALID_STATE`.
+Idempotent. Only when status is `POSTED`. Otherwise `409 INVALID_STATE`. `409 INVALID_MOVE` if the job is on hold, cancelled or finished: show the `message`.
 
 ```json
 { "clientRequestId": "uuid" }

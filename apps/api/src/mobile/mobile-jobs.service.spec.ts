@@ -89,7 +89,9 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
     mustFind: (p: unknown) => p,
     fileUrl: () => Promise.resolve(undefined),
   };
-  const service = new MobileJobsService(ctx as never, prisma as never, {} as never);
+  // The job's step is checked against a real database in test/job-flow.spec.ts.
+  const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), move: jest.fn(), tryMove: jest.fn() };
+  const service = new MobileJobsService(ctx as never, prisma as never, {} as never, flow as never);
   jest
     .spyOn(service, 'closeout')
     .mockResolvedValue({ data: { canSubmit: true } } as never);

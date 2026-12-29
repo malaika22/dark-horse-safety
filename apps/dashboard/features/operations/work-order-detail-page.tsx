@@ -7,14 +7,15 @@ import {
   DashboardToolbarButton,
   nameCase,
   personCase,
+  plainText,
   sentenceCase,
   useConfirm,
-  type DashboardBadgeVariant,
   type DashboardMenuItem,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, type CrmJobPacket, type CrmJobPacketExport, type CrmRecordEvent } from "@/lib/crm-api";
-import { jobLabelBadge } from "@/lib/job-label";
+import { jobStatusBadge } from "@/lib/job-label";
+import { formatYardDateTime } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
@@ -43,13 +44,6 @@ import {
   JobPacketPrintPreview,
   RequestDocumentModal,
 } from "@/features/operations/work-order-modals";
-
-const STATUS: Record<string, { label: string; variant: DashboardBadgeVariant }> = {
-  COMPLETE: { label: "Complete", variant: "success" },
-  IN_PROGRESS: { label: "In progress", variant: "offline" },
-  ON_HOLD: { label: "On hold", variant: "warning" },
-  ARCHIVED: { label: "Cancelled", variant: "neutral" },
-};
 
 type History = { items: CrmRecordEvent[]; total: number };
 
@@ -126,28 +120,39 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const onHold = packet.status === "ON_HOLD";
   const canWrite = canManage && !finished;
   const reasonFor = (action: string) => history?.items.find((event) => event.action === action)?.reason;
+  const hold = onHold ? history?.items.find((event) => event.action === "HOLD") : null;
+
+  // A move of the job. The API refuses it when someone else changed the job since this page loaded.
+  const move = async (send: () => Promise<unknown>, done: string) => {
+    try {
+      await send();
+      toastSuccess(done);
+    } catch (err) {
+      toastApiError(err);
+    }
+    reload();
+  };
+  const release = () => move(() => crmApi.releaseWorkOrder(workOrderId, { expectedStatus: packet.status }), "Work order released");
+  const ready = () => move(() => crmApi.updateWorkOrder(workOrderId, { status: "OPEN", expectedStatus: packet.status }), "Work order ready to dispatch");
 
   // The API checks the forms are filed (and stamps crew / equipment only when they are on the job).
   const approve = async () => {
     if (!(await confirm(`Approve ${packet.code}? It becomes complete and read-only.`, { confirmLabel: "Approve" }))) return;
-    try {
-      await crmApi.updateWorkOrder(workOrderId, { status: "COMPLETE" });
-      toastSuccess("Work order approved");
-      reload();
-    } catch (err) {
-      toastApiError(err);
-    }
+    await move(() => crmApi.updateWorkOrder(workOrderId, { status: "COMPLETE", expectedStatus: packet.status }), "Work order approved");
   };
 
   const assignAction: DashboardMenuItem = { id: "assign", label: "Assign technicians", onSelect: () => router.push("/operations/dispatch") };
   const approveAction: DashboardMenuItem = { id: "approve", label: "Approve", onSelect: () => void approve() };
   const exportAction: DashboardMenuItem = { id: "export", label: "Export packet", onSelect: () => setModal("export") };
+  const releaseAction: DashboardMenuItem = { id: "release", label: "Release", onSelect: () => void release() };
+  const readyAction: DashboardMenuItem = { id: "ready", label: "Ready to dispatch", onSelect: () => void ready() };
+  const draft = packet.status === "DRAFT" || packet.status === "PENDING";
   const nobodyAssigned = !packet.crew.some((person) => person.dispatches.length);
-  // One main action for the state; on hold, or while the technician acts next, there is none.
-  const main = !canWrite ? exportAction : onHold ? null : nobodyAssigned ? assignAction : packet.canApprove ? approveAction : null;
+  // One main action for the step the job is at; while the technician acts next, there is none.
+  const main = !canWrite ? exportAction : onHold ? releaseAction : draft ? readyAction : nobodyAssigned ? assignAction : packet.canApprove ? approveAction : null;
   const menu = [
-    ...(canWrite && packet.canApprove ? [approveAction] : []),
-    ...(canWrite ? [assignAction] : []),
+    ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
+    ...(canWrite && !onHold ? [assignAction] : []),
     exportAction,
     { id: "refresh", label: "Refresh", onSelect: reload },
     ...(canWrite && !onHold ? [{ id: "hold", label: "Put on hold", onSelect: () => setModal("hold") }] : []),
@@ -166,10 +171,30 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
         <RecordHeader
           title={packet.code}
-          status={jobLabelBadge(packet) ?? STATUS[packet.status] ?? { label: sentenceCase(packet.status.replace(/_/g, " ")), variant: "warning" }}
+          status={jobStatusBadge(packet)}
+          statusNote={
+            packet.nextStep ? (
+              <span className="text-[#E4E4E7]">
+                Next: <RecordLink href={canManage ? packet.nextStep.href : null}>{packet.nextStep.text}</RecordLink>
+              </span>
+            ) : null
+          }
           code="Work order"
           clientRecord={packet.imported}
-          problem={onHold ? { tone: "warning", text: `On hold${reasonFor("HOLD") ? `: ${reasonFor("HOLD")}` : ". No reason was written down"}` } : null}
+          problem={
+            onHold
+              ? {
+                  tone: "warning",
+                  text: [
+                    `On hold${hold?.reason ? `: ${plainText(hold.reason)}` : ". No reason was written down"}`,
+                    hold ? `Put on hold by ${personCase(hold.userName)}, ${formatYardDateTime(hold.createdAt)}` : null,
+                    "Technicians can't accept or start it until it is released",
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                }
+              : null
+          }
           facts={[
             { label: "Customer", value: <RecordLink href={`/crm/accounts/${packet.customer.id}`}>{nameCase(packet.customer.name)}</RecordLink> },
             {

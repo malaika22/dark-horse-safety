@@ -40,9 +40,9 @@ describe('jobs with no paperwork', () => {
 
   it('are filtered apart from the completed ones', async () => {
     expect([isJobLabel('SCHEDULED'), isJobLabel('COMPLETE')]).toEqual([true, false]);
-    const service = new WorkOrdersService(db(jobs, ['903']) as never, null as never, null as never, null as never) as unknown as { where(q: object): Promise<{ AND: unknown[] }> };
+    const service = new WorkOrdersService(db(jobs, ['903']) as never, null as never, null as never, null as never, null as never) as unknown as { where(q: object): Promise<{ AND: unknown[] }> };
     const status = async (value: string) => (await service.where({ status: value })).AND.find((part) => JSON.stringify(part).includes('"id"'));
-    expect(await status('COMPLETE')).toEqual({ OR: [{ status: { in: [] } }, { status: 'COMPLETE', id: { notIn: ['w1', 'w2'] } }, { id: { in: [] } }] });
-    expect(await status('OPEN,NO_PAPERWORK')).toEqual({ OR: [{ status: { in: ['OPEN'] } }, { id: { in: ['w1'] } }] });
+    expect(await status('COMPLETE')).toEqual({ OR: [{ status: 'COMPLETE', id: { notIn: ['w1', 'w2'] } }, { id: { in: [] } }] });
+    expect(await status('ON_HOLD,NO_PAPERWORK')).toEqual({ OR: [{ status: 'ON_HOLD' }, { id: { in: ['w1'] } }] });
   });
 });

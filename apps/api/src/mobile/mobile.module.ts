@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthModule } from '../auth/auth.module';
+import { JobFlowModule } from '../crm/work-orders/job-flow.service';
 import { MailService } from '../auth/mail.service';
 import { FleetModule } from '../fleet/fleet.module';
 import { TimeOffModule } from '../hr/time-off/time-off.module';
@@ -29,7 +30,7 @@ import {
 /** Mobile app API. Fleet, time off, and time-edit flags go through the admin portal services. */
 @Module({
   imports: [
-    AuthModule, FleetModule, TimeOffModule,
+    AuthModule, FleetModule, TimeOffModule, JobFlowModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

@@ -16,6 +16,7 @@ import {
   CreateWorkOrderDto,
   ExportJobPacketDto,
   HoldCancelWorkOrderDto,
+  ReleaseWorkOrderDto,
   RequestDocumentDto,
   RequestPurchaseOrderDto,
   UpdateWorkOrderDto,
@@ -132,6 +133,17 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.workOrders.hold(id, dto, user);
+  }
+
+  @Post(':id/release')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Release a held work order: it goes back to the step it was at' })
+  release(
+    @Param('id') id: string,
+    @Body() dto: ReleaseWorkOrderDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.workOrders.release(id, dto, user);
   }
 
   @Post(':id/cancel')

@@ -14,7 +14,8 @@ import {
   sentenceCase,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmOpsWorkOrderRow, type CrmWorkOrderChoice, type CrmWorkOrderFilters } from "@/lib/crm-api";
-import { jobLabelBadge, type JobLabel } from "@/lib/job-label";
+import { jobStatusBadge } from "@/lib/job-label";
+import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
@@ -60,11 +61,12 @@ const LINKED: Record<string, string> = {
 const count = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
-const STATUS_WORDS: Record<string, string> = { ARCHIVED: "Cancelled", COMPLETE: "Complete", IN_PROGRESS: "In progress", NEEDS_REVIEW: "Needs review", ON_HOLD: "On hold" };
-const statusWord = (state: string) => jobLabelBadge({ jobLabel: state as JobLabel })?.label ?? STATUS_WORDS[state] ?? sentenceCase(state.replace(/_/g, " "));
-const stateOf = (row: CrmOpsWorkOrderRow) => row.jobLabel ?? row.status;
+/** The same words as the job's own page (lib/job-label). */
+const statusWord = (state: string) => jobStatusBadge({ status: state, jobLabel: state === "NO_PAPERWORK" ? state : null }).label;
+/** The client's label, else the step the job is at (Scheduled and Waiting for review are worked out by the API). */
+const stateOf = (row: CrmOpsWorkOrderRow) => row.jobLabel ?? row.shownStatus ?? row.status;
 /** The office has to do something before these go on. */
-const WAITS = ["ON_HOLD", "PENDING", "NEEDS_REVIEW"];
+const WAITS = ["ON_HOLD", "PENDING", "NEEDS_REVIEW", "WAITING_REVIEW"];
 const isOpen = (state: string) => !["COMPLETE", "ARCHIVED", "NO_PAPERWORK", "SCHEDULED"].includes(state);
 
 const typeWords = (types: string) => sentenceCase(types.split(";").map((type) => type.trim()).filter(Boolean).join(", "));
@@ -365,7 +367,9 @@ function JobList() {
                     // Finished and cancelled jobs (all client history) are read-only; changes are for managers.
                     ...(canManage && row.status !== "COMPLETE" && row.status !== "ARCHIVED"
                       ? [
-                          { id: "hold", label: "Put on hold…", onSelect: () => setCloseId(row.id) },
+                          row.status === "ON_HOLD"
+                            ? { id: "release", label: "Release from hold", onSelect: () => void crmApi.releaseWorkOrder(row.id, { expectedStatus: row.status }).then(refresh, toastApiError) }
+                            : { id: "hold", label: "Put on hold…", onSelect: () => setCloseId(row.id) },
                           { id: "cancel", label: "Cancel job…", onSelect: () => setCancelId(row.id) },
                         ]
                       : []),
@@ -409,7 +413,7 @@ function Figures({ data, url, onPick }: { data: CrmWorkOrderFilters; url: typeof
     ...(["NO_PAPERWORK", "SCHEDULED", "ARCHIVED"] as const).map((state) => ({
       title: statusWord(state),
       n: n(status, state),
-      meta: { NO_PAPERWORK: "Only the work order", SCHEDULED: "Planned after the last records", ARCHIVED: "Called off" }[state],
+      meta: { NO_PAPERWORK: "Only the work order", SCHEDULED: "Planned, not started yet", ARCHIVED: "Called off" }[state],
       patch: { status: state },
     })),
   ];
