@@ -1,5 +1,6 @@
 import { toCycleCheck } from '../payroll-review/cycle-checks';
 import { NotFoundException } from '@nestjs/common';
+import { opsPayCycle } from '../../operations/common/cycle-work-orders';
 import { OpsCockpitService } from '../../operations/dashboard/ops-cockpit.service';
 import { HrCockpitService } from '../dashboard/hr-cockpit.service';
 import { PayrollReviewService } from '../payroll-review/payroll-review.service';
@@ -82,7 +83,7 @@ describe('dashboardCycle', () => {
     await expect(dashboardCycle(fakePrisma([]), now, 'nope')).rejects.toThrow(NotFoundException);
   });
 
-  it('puts the HR and Operations dashboards on the same older cycle, and payroll review on the real current one', async () => {
+  it('puts the HR and Operations dashboards, payroll and billing on the same older cycle', async () => {
     const prisma = fakePrisma([both('c19')]);
     const hr = await new HrCockpitService(prisma).cockpit({ id: 'u1' } as never);
     const ops = await new OpsCockpitService(prisma).cockpit();
@@ -92,15 +93,25 @@ describe('dashboardCycle', () => {
     expect(ops.data.cycle).toMatchObject({ label: 'c19', lockIn: 'LOCKED' });
 
     const review = new PayrollReviewService(prisma) as unknown as { resolveCycle(): Promise<{ id: string }> };
-    expect((await review.resolveCycle()).id).toBe('now');
+    expect((await review.resolveCycle()).id).toBe('c19');
+    expect((await opsPayCycle(prisma)).cycle?.id).toBe('c19');
   });
 
-  it('an empty payroll review offers the cycle the dashboards show; that cycle itself offers nothing', async () => {
+  it('payroll says why it opened on an older cycle, and each empty cycle leads to the worked one', async () => {
     const review = new PayrollReviewService(fakePrisma([both('c19')]));
-    const offered = async (id?: string) =>
-      ((await review.kpi(id)) as { data: { latestWithData: { id: string } | null } }).data.latestWithData;
-    expect(await offered()).toMatchObject({ id: 'c19' });
-    expect(await offered('c19')).toBeNull();
+    expect((await review.kpi()).data).toMatchObject({ cycleId: 'c19', currentIsEmpty: true, currentCycle: { id: 'now' }, latestWithData: null });
+    expect((await review.kpi('now')).data).toMatchObject({ currentIsEmpty: false, currentCycle: null, latestWithData: { id: 'c19' } });
+    expect((await review.kpi('empty')).data).toMatchObject({ currentIsEmpty: false, currentCycle: { id: 'now' }, latestWithData: { id: 'c19' } });
+    expect((await review.adpExportKpi()).data).toMatchObject({ cycleId: 'c19', currentIsEmpty: true });
+  });
+
+  it('never approves, locks, unlocks or exports a cycle that was not named', async () => {
+    const review = new PayrollReviewService(fakePrisma([both('c19')]));
+    const actor = { id: 'u1' } as never;
+    await expect(review.approve(undefined, actor)).rejects.toThrow('Choose a pay cycle first');
+    await expect(review.lockCycle()).rejects.toThrow('Choose a pay cycle first');
+    await expect(review.requestUnlock(undefined, 'a reason')).rejects.toThrow('Choose a pay cycle first');
+    await expect(review.adpExportNow(undefined, actor)).rejects.toThrow('Choose a pay cycle first');
   });
 
   it('takes the older cycle\'s gross payroll from its pay checks, and never shows $0 for hours with no pay on file', async () => {

@@ -10,8 +10,8 @@ import {
   TimeEntryStatus,
 } from '@prisma/client';
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
-import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { moneyLabel } from '../payroll-review/payroll-review.service';
 import {
   AddTimeEditNoteDto,
@@ -145,15 +145,11 @@ export class TimeEditRequestsService {
 
   /**
    * Pending counts every open request (same scope as the list and the HR dashboard). Approved / rejected and the
-   * turnaround cover the pay cycle that today falls in, by its code; there is none when no cycle is set up for today.
+   * turnaround cover the pay cycle every screen opens on (dashboardCycle()), by its code.
    */
   async kpi() {
-    const today = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
-    const cycle = await this.prisma.payCycle.findFirst({
-      where: { startDate: { lte: today }, endDate: { gte: today } },
-      select: { code: true, label: true, status: true, lockAt: true },
-    });
-    // No cycle covers today: nothing counts as "this cycle".
+    const { cycle } = await dashboardCycle(this.prisma);
+    // No cycle at all: nothing counts as "this cycle".
     const inCycle: Prisma.TimeEditRequestWhereInput = cycle ? { cycleLabel: cycle.code } : { id: { in: [] } };
 
     const [pending, needsClarification, approved, rejected, approvedRows] =

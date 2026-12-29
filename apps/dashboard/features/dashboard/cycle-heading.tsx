@@ -24,8 +24,8 @@ export function cycleWords(p?: DashboardPeriod | null) {
     now: isCurrent ? "" : " · now",
     inCycle: isCurrent ? "this cycle" : "in that cycle",
     dates: p ? cycleDates(p) : "",
-    /** A link into a list that opens on the current cycle, kept on the cycle shown here. */
-    link: (path: string) => (isCurrent || !p ? path : `${path}?cycle=${p.id}`),
+    /** A link into a list, kept on the cycle shown here when the list would open on another. */
+    link: (path: string) => (!p || p.id === p.latestId ? path : `${path}?cycle=${p.id}`),
   };
 }
 
