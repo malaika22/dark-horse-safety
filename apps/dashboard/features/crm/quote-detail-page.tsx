@@ -374,7 +374,6 @@ function QuotePage({ quoteId }: { quoteId: string }) {
 
   const dates = [quote.sentAt ?? quote.createdAt, quote.sentAt ? "Sent" : "Written"] as const;
   const preview = previewOf(quote);
-  const answers = quote.clientForm?.answers.length ?? 0;
   const jobs = quote.workOrders.length || quote.possibleJobs.length;
   const activity = quote.activities.length + quote.tasks.length + quote.attachments.length;
 
@@ -426,7 +425,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
             { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} taxRate={taxRate} /> },
             { id: "quotes", label: "Other quotes", count: quote.otherQuotes.length, render: () => <OtherQuotesTab quote={quote} /> },
             { id: "activity", label: "Activity & files", count: activity, render: () => <ActivityTab quote={quote} /> },
-            { id: "form", label: "Original form", count: answers, render: () => <FormTab quote={quote} /> },
+            { id: "form", label: "Original form", count: quote.clientForm ? 1 : 0, render: () => <FormTab quote={quote} /> },
           ]}
         />
       </div>

@@ -25,7 +25,6 @@ import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
   OpsNoOpenRequestsState,
 } from "@/features/operations/operations-states";
 import {
@@ -33,6 +32,7 @@ import {
   useUrlParams,
   useUrlSearch,
 } from "@/lib/use-url-search";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
@@ -293,9 +293,9 @@ export function AdditionalFormRequestsPage() {
     [],
   );
 
-  if (loading) return <OpsLoadingListState />;
+  if (loading) return <CrmListSkeleton kpiCount={4} />;
   if (error)
-    return <OpsLoadFailedState description={error} onRetry={load} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={load} />;
   if (items.length === 0) {
     return (
       <div className="bg-[#09090B] p-5">
