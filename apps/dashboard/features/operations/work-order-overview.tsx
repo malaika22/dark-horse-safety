@@ -147,9 +147,9 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
     { label: "Rig number", value: packet.rigNumber },
     { label: "Approved by", value: known(packet.approvedBy) && personCase(packet.approvedBy) },
     { label: "Office owner", value: known(packet.assignedRep?.name) },
-    { label: "Form number", value: packet.submissionNumber },
+    { label: "Work order form no.", value: packet.submissionNumber },
     {
-      label: "Form filled in at",
+      label: "Work order written at",
       value: packet.formLocation ? <OutLink href={mapUrl(packet.formLocation.lat, packet.formLocation.lng)}>Open map</OutLink> : null,
     },
   ];
