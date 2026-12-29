@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { RESET_REASONS } from '../mobile-sync.defaults';
 import { Type } from 'class-transformer';
 
@@ -119,6 +119,21 @@ export class StepDoneDto {
   done!: boolean;
 }
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export class OnCallAreaDto {
+  @IsNumber() @Min(-90) @Max(90) lat!: number;
+  @IsNumber() @Min(-180) @Max(180) lng!: number;
+  @IsInt() @Min(1) @Max(1_000_000) radiusFt!: number;
+}
+
+/** The area a technician checks in to, per on-call zone. */
+export class OnCallZoneAreasDto {
+  @IsOptional() @ValidateNested() @Type(() => OnCallAreaDto) NORTH?: OnCallAreaDto | null;
+  @IsOptional() @ValidateNested() @Type(() => OnCallAreaDto) SOUTH?: OnCallAreaDto | null;
+  @IsOptional() @ValidateNested() @Type(() => OnCallAreaDto) CENTRAL?: OnCallAreaDto | null;
+}
+
 export class OnCallRulesDto {
   @Type(() => Number) @IsInt() maxConsecutiveDays!: number;
   @Type(() => Number) @IsInt() minRestDays!: number;
@@ -128,6 +143,11 @@ export class OnCallRulesDto {
   @IsBoolean() requireBackup!: boolean;
   @IsBoolean() sameZoneSwaps!: boolean;
   @IsBoolean() notifyBeforeShift!: boolean;
+  /** Default shift window, "HH:mm" Texas time. */
+  @IsOptional() @Matches(HHMM, { message: 'shiftStart must be HH:mm' }) shiftStart?: string | null;
+  @IsOptional() @Matches(HHMM, { message: 'shiftEnd must be HH:mm' }) shiftEnd?: string | null;
+  @IsOptional() @IsInt() @Min(1) @Max(1440) responseMinutes?: number | null;
+  @IsOptional() @ValidateNested() @Type(() => OnCallZoneAreasDto) zoneAreas?: OnCallZoneAreasDto;
 }
 
 export class FormFieldDto {

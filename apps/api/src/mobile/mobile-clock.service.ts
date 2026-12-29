@@ -3,9 +3,11 @@ import { Prisma, TimeEntry, TimeEntryCategory } from '@prisma/client';
 import { NOT_CLIENT, isClientRecord } from '../common/client-record';
 import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ClockInDto, GeoDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
-import { MILES_PER_METER, MobileContext, dateOnly, haversineMeters, hhmm, isoDate, num } from './mobile-context.service';
+import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
+import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, hhmm, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+import { YARD_TZ } from '../common/utils/yard-time.util';
+import { shiftInstants } from './shift-instants';
 import { DEFAULT_GEOFENCE_FT, effectiveRadius, parseRadiusFt } from '../common/utils/geofence-radius.util';
 
 const FT_PER_M = 3.28084;
@@ -14,10 +16,10 @@ const FT_PER_M = 3.28084;
 export function radiusFt(raw?: string | null) {
   return parseRadiusFt(raw) ?? DEFAULT_GEOFENCE_FT;
 }
-const toMin = (hm: string) => {
-  const [h, m] = hm.split(':').map(Number);
-  return h * 60 + m;
-};
+/** Offline events reach the service without DTO checks, so a note is read defensively. */
+const noteText = (note: unknown) => (typeof note === 'string' ? note.trim().slice(0, 500) : '');
+/** A phone clock may run this far behind the server before a clock-out "before the clock-in" is refused. */
+const CLOCK_SKEW_MS = 5 * 60_000;
 
 @Injectable()
 export class MobileClockService {
@@ -46,6 +48,8 @@ export class MobileClockService {
       status: pause ? 'PAUSED' : 'CLOCKED_IN',
       timeEntryId: entry.id,
       clockIn: entry.clockIn,
+      clockInAt: shiftInstants(entry).clockInAt,
+      timeZone: YARD_TZ,
       workDate: isoDate(entry.workDate),
       workOrderCode: entry.workOrderCode,
       customerName: entry.customerName,
@@ -129,6 +133,8 @@ export class MobileClockService {
             workOrderCode: wo?.code,
             category,
             clockIn: hhmm(at),
+            clockInAt: at,
+            notes: noteText(dto.note) ? [newNote(noteText(dto.note), at, 'CLOCK_IN')] : undefined,
             source: 'MOBILE',
             billable: category !== 'NON_BILLABLE',
             nonBillableReason: category === 'NON_BILLABLE' ? dto.nonBillableReason : undefined,
@@ -143,7 +149,7 @@ export class MobileClockService {
             gpsFlagged: flagType !== null,
             gpsLabel: flagType ? 'FLAGGED' : 'CLEAR',
             status: 'PENDING',
-            editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)' }] as Prisma.InputJsonValue,
+            editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
           },
         });
         // The first clock-in by someone who is on the job starts it; later ones, and other jobs' states, change nothing.
@@ -188,20 +194,24 @@ export class MobileClockService {
   }
 
   /** CL-3 */
-  async clockOut(userId: string, dto: GeoDto) {
+  async clockOut(userId: string, dto: ClockOutDto) {
     const { employee: e } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const entry = await this.openEntry(e.id);
       if (!entry) throw new ConflictException({ code: 'NOT_CLOCKED_IN', message: 'You are not clocked in.' });
-      const at = dto.capturedAt ? new Date(dto.capturedAt) : new Date();
+      const sent = dto.capturedAt ? new Date(dto.capturedAt) : new Date();
+      const startedAt = shiftInstants(entry).clockInAt ?? sent;
+      if (sent.getTime() < startedAt.getTime() - CLOCK_SKEW_MS) {
+        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'The clock-out time is before the clock-in time.', details: { capturedAt: 'Must be after the clock-in.' } });
+      }
+      const at = sent < startedAt ? startedAt : sent;
       await this.closeOpenPause(entry.id, at);
       const pauses = await this.prisma.timeEntryPause.findMany({ where: { timeEntryId: entry.id } });
       const breakMin = pauses.filter((p) => p.reason === 'BREAK').reduce((s, p) => s + Math.round(((p.endedAt ?? at).getTime() - p.startedAt.getTime()) / 60000), 0);
       const pauseMin = pauses.reduce((s, p) => s + Math.round(((p.endedAt ?? at).getTime() - p.startedAt.getTime()) / 60000), 0);
 
       const out = hhmm(at);
-      let total = toMin(out) - toMin(entry.clockIn ?? out);
-      if (total < 0) total += 24 * 60;
+      const total = Math.round((at.getTime() - startedAt.getTime()) / 60000);
       const workMin = Math.max(0, total - pauseMin);
       const hours = +(workMin / 60).toFixed(2);
       const distM = dto.lat != null && dto.lng != null && entry.jobLat != null && entry.jobLng != null
@@ -210,12 +220,13 @@ export class MobileClockService {
       await this.prisma.timeEntry.update({
         where: { id: entry.id },
         data: {
-          clockOut: out, hours, workHours: hours,
+          clockOut: out, clockOutAt: at, hours, workHours: hours,
           billableHours: entry.billable ? hours : 0,
           nonBillableHours: entry.billable ? undefined : hours,
           clockOutLat: dto.lat, clockOutLng: dto.lng,
           clockOutDistanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : undefined,
-          editHistory: [...((entry.editHistory as unknown[] | null) ?? []), { at: at.toISOString(), what: 'Clocked out (mobile)' }] as Prisma.InputJsonValue,
+          notes: noteText(dto.note) ? ([...((entry.notes as unknown[] | null) ?? []), newNote(noteText(dto.note), at, 'CLOCK_OUT')] as Prisma.InputJsonValue) : undefined,
+          editHistory: [...((entry.editHistory as unknown[] | null) ?? []), { at: at.toISOString(), what: 'Clocked out (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
         },
       });
       const wo = entry.workOrderCode
@@ -225,7 +236,7 @@ export class MobileClockService {
       await this.link.recordHeartbeat(e);
       return {
         data: {
-          status: 'CLOCKED_OUT', timeEntryId: entry.id, clockOut: out,
+          status: 'CLOCKED_OUT', timeEntryId: entry.id, clockOut: out, clockInAt: startedAt, clockOutAt: at, timeZone: YARD_TZ,
           summary: { workMinutes: workMin, breakMinutes: breakMin, pauseMinutes: pauseMin, totalMinutes: total },
           formsMissing,
         },

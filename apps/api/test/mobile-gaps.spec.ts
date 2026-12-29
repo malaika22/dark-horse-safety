@@ -1,0 +1,195 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- reads the API's JSON answers */
+import { randomUUID } from 'crypto';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { yardTodayYmd } from '../src/common/utils/yard-time.util';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { createDatabaseTestApp, describeWithDatabase } from './test-app';
+import { signInAs } from './test-users';
+
+type Json = Record<string, any>;
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** One technician's day over HTTP, as the mobile app makes it. */
+describeWithDatabase('mobile day', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  let tech: string;
+  let office: string;
+  let employeeId: string;
+  let job: { workOrderId: string; id: string; code: string };
+  let customerId: string;
+  let rulesBefore: Json | null;
+  const code = `QA-GAPS-${randomUUID().slice(0, 8)}`;
+
+  async function call(method: 'get' | 'post' | 'put' | 'patch', path: string, body?: object, token = tech) {
+    const res = await request(app.getHttpServer() as Parameters<typeof request>[0])
+      [method](path)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+    return { status: res.status, data: (res.body as Json).data as Json, error: (res.body as Json).error as Json };
+  }
+  const mobile = (method: 'get' | 'post' | 'put', path: string, body?: object) => call(method, `/mobile/v1${path}`, body);
+
+  beforeAll(async () => {
+    app = await createDatabaseTestApp();
+    prisma = app.get(PrismaService);
+    [tech, office] = [await signInAs(app, 'TECHNICIAN'), await signInAs(app, 'SUPERVISOR')];
+    employeeId = (await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-ONE' } })).id;
+    await prisma.timeEntry.deleteMany({ where: { employeeId } });
+    rulesBefore = await prisma.onCallRules.findUnique({ where: { id: 'default' } });
+    await prisma.onCallRules.upsert({ where: { id: 'default' }, create: { id: 'default', maxConsecutiveDays: 5, minRestDays: 2, leadHours: 24 }, update: {} });
+    const customer = await prisma.customer.create({
+      data: { code, name: code },
+    });
+    customerId = customer.id;
+    await prisma.contact.create({ data: { code, fullName: 'QA CONTACT', isPrimary: true, primaryCustomerId: customerId } });
+    const wo = await prisma.workOrder.create({
+      data: {
+        code, customerId, title: 'QA Tubing inspection', status: 'OPEN', jobType: 'FALL PROTECTION',
+        dispatchAssignments: { create: { employeeId, scheduledDate: new Date(`${yardTodayYmd()}T00:00:00.000Z`), status: 'ACCEPTED', startTime: '07:00' } },
+      },
+      include: { dispatchAssignments: true },
+    });
+    job = { workOrderId: wo.id, id: wo.dispatchAssignments[0].id, code };
+  });
+
+  afterAll(async () => {
+    if (job) {
+      await prisma.onCallAssignment.deleteMany({ where: { employeeId } });
+      await prisma.supervisorMessage.deleteMany({ where: { employeeId } });
+      await prisma.additionalFormRequest.deleteMany({ where: { workOrderId: job.workOrderId } });
+      await prisma.salesTicket.deleteMany({ where: { workOrderId: job.workOrderId } });
+      await prisma.timeEntry.deleteMany({ where: { employeeId } });
+      await prisma.workOrder.delete({ where: { id: job.workOrderId } });
+      await prisma.contact.deleteMany({ where: { code } });
+      await prisma.customer.delete({ where: { id: customerId } });
+      const { shiftStart = null, shiftEnd = null, responseMinutes = null, zoneAreas = {} } = rulesBefore ?? {};
+      await prisma.onCallRules.update({ where: { id: 'default' }, data: { shiftStart, shiftEnd, responseMinutes, zoneAreas: zoneAreas ?? {} } });
+    }
+    await app?.close();
+  });
+
+  it("offers today's accepted job on the home screen", async () => {
+    const { data } = await mobile('get', '/home');
+    expect(data).toMatchObject({ timeZone: 'America/Chicago', nextJob: { assignmentId: job.id, workOrderCode: code } });
+  });
+
+  it('finds a job by text, with its kind of work, contact and form counts', async () => {
+    const { data } = await mobile('get', `/jobs?tab=ACCEPTED&q=${code.toLowerCase()}`);
+    expect(data.items).toHaveLength(1);
+    expect(data.items[0]).toMatchObject({ assignmentId: job.id, serviceType: 'FALL PROTECTION', contactName: 'QA CONTACT', formsRequired: expect.any(Number), formsSubmitted: 0, timeZone: 'America/Chicago' });
+    expect((await mobile('get', '/jobs?tab=ACCEPTED&q=no-such-job')).data.items).toEqual([]);
+  });
+
+  it('keeps notes and real times through a shift longer than a day, and shows who approved it', async () => {
+    const start = new Date(Date.now() - 26 * 3_600_000);
+    const clockIn = await mobile('post', '/clock/in', { workOrderId: job.workOrderId, capturedAt: start.toISOString(), note: 'At the gate', clientRequestId: randomUUID() });
+    expect(clockIn.data).toMatchObject({ status: 'CLOCKED_IN', clockInAt: start.toISOString(), timeZone: 'America/Chicago' });
+    expect((await mobile('get', '/clock/status')).data.clockInAt).toBe(start.toISOString());
+
+    const early = await mobile('post', '/clock/out', { capturedAt: new Date(start.getTime() - 3_600_000).toISOString() });
+    expect([early.status, early.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+
+    const end = new Date();
+    const out = await mobile('post', '/clock/out', { capturedAt: end.toISOString(), note: 'Gate locked', clientRequestId: randomUUID() });
+    expect(out.data).toMatchObject({ status: 'CLOCKED_OUT', clockOutAt: end.toISOString(), summary: { totalMinutes: 1560 } });
+
+    const id = clockIn.data.timeEntryId as string;
+    await mobile('post', `/timesheet/entries/${id}/notes`, { text: 'Waited on crane' });
+    await mobile('put', `/timesheet/entries/${id}/notes`, { notes: 'first' });
+    await mobile('put', `/timesheet/entries/${id}/notes`, { notes: 'second' });
+    expect((await call('post', `/hr/time-entries/${id}/approve`, {}, office)).status).toBeLessThan(300);
+
+    const { data } = await mobile('get', `/timesheet/entries/${id}`);
+    expect(data).toMatchObject({ title: 'QA Tubing inspection', hours: 26, inProgress: false, clockInAt: start.toISOString(), clockOutAt: end.toISOString() });
+    expect(data.notes.map((n: Json) => n.text).sort()).toEqual(['At the gate', 'Gate locked', 'Waited on crane', 'second']);
+    expect(data.activity.map((a: Json) => [a.what, a.actor])).toEqual([
+      ['Clocked in (mobile)', 'QA-Tech-One'],
+      ['Clocked out (mobile)', 'QA-Tech-One'],
+      ['Approved by admin', 'QA QA-Supervisor'],
+    ]);
+  });
+
+  it('records a bulk approval on each entry', async () => {
+    const entry = await prisma.timeEntry.create({
+      data: { employeeId, workDate: new Date(), cycleLabel: 'QA', clockIn: '07:00', clockOut: '08:00', hours: 1, category: 'REGULAR', editHistory: [{ at: '2026-01-01T00:00:00.000Z', what: 'Clocked in (mobile)' }] },
+    });
+    const res = await call('patch', '/hr/time-entries/bulk-approve', { ids: [entry.id] }, office);
+    expect(res.status).toBe(200);
+    const after = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
+    expect(after.status).toBe('APPROVED');
+    expect(after.editHistory).toMatchObject([{ label: 'Approved by admin', actor: 'QA QA-Supervisor' }, { what: 'Clocked in (mobile)' }]);
+    await prisma.timeEntry.delete({ where: { id: entry.id } });
+  });
+
+  it('saves a photo once, and only a picture', async () => {
+    const body = { photo: { fileName: 'site.png', mimeType: 'image/png', contentBase64: PNG }, formName: 'JSA', columnName: 'Site photos', lat: 32.78, lng: -96.8, capturedAt: '2026-11-07T18:00:00.000Z', clientRequestId: randomUUID() };
+    const first = await mobile('post', `/jobs/${job.id}/photos`, body);
+    expect(first.data).toMatchObject({ formName: 'JSA', columnName: 'Site photos', lat: 32.78, lng: -96.8, capturedAt: '2026-11-07T18:00:00.000Z' });
+    expect((await mobile('post', `/jobs/${job.id}/photos`, body)).data.id).toBe(first.data.id);
+    expect((await mobile('get', `/jobs/${job.id}`)).data.photos).toEqual([first.data]);
+    const served = await request(app.getHttpServer() as Parameters<typeof request>[0]).get(first.data.url as string);
+    expect([served.status, served.type]).toEqual([200, 'image/png']);
+    const html = await mobile('post', `/jobs/${job.id}/photos`, { photo: { fileName: 'x.html', mimeType: 'text/html', contentBase64: PNG } });
+    expect(html.status).toBe(400);
+  });
+
+  it('asks what the help is about', async () => {
+    expect((await mobile('post', `/jobs/${job.id}/request-help`, { note: 'x' })).status).toBe(400);
+    const sent = await mobile('post', `/jobs/${job.id}/request-help`, { issueType: 'EQUIPMENT_ISSUE', note: 'Crane down' });
+    expect(sent.data.issueType).toBe('EQUIPMENT_ISSUE');
+    expect(await prisma.supervisorMessage.findUnique({ where: { id: sent.data.id } })).toMatchObject({ kind: 'JOB_HELP', issueType: 'EQUIPMENT_ISSUE' });
+  });
+
+  it('fills the closeout, with null where nothing is recorded', async () => {
+    await prisma.purchaseOrder.create({ data: { code: `${code}-PO`, poNumber: 'PO-1', workOrderId: job.workOrderId, quantity: 2, unitPrice: 620, lineTotal: 1240 } });
+    const ticket = await mobile('post', `/jobs/${job.id}/sales-ticket`, { lineItems: [{ item: 'Labor', hours: 8, rate: 95 }] });
+    expect(ticket.data).toMatchObject({ amount: 760, verifiedBy: 'QA-Tech-One', verifiedAt: expect.any(String) });
+    const { data } = await mobile('get', `/jobs/${job.id}/closeout`);
+    expect(data).toMatchObject({
+      customer: code, location: null, jobDate: yardTodayYmd(), assignedTech: 'QA-Tech-One', totalMinutes: 1560, billableMinutes: 1560, nonBillableMinutes: 0,
+      mileage: null, mileageUnit: 'MI', extraCosts: null, purchaseOrder: { code: 'PO-1', amount: 1240 }, photoCount: 1, signatureCount: 0,
+      salesTicket: { verifiedBy: 'QA-Tech-One', verifiedAt: ticket.data.verifiedAt },
+    });
+    await prisma.purchaseOrder.deleteMany({ where: { workOrderId: job.workOrderId } });
+  });
+
+  it('lists forms with the active job, and takes a form code for an extra form', async () => {
+    const form = await prisma.safetyForm.create({ data: { code, title: 'QA Hot Work Permit', status: 'ACTIVE', definition: {} } });
+    try {
+      const { data } = await mobile('get', `/forms?tab=OPTIONAL&q=${code}`);
+      expect(data).toMatchObject({ activeJob: { workOrderCode: code }, progress: { submitted: 0, drafts: 0 }, items: [{ code, description: 'Permit for welding, cutting or other spark-producing work' }] });
+      const body = { workOrderId: job.workOrderId, reason: 'r', scopeChangeDescription: 's', urgency: 'LOW' };
+      expect((await mobile('post', '/additional-form-requests', { ...body, formId: code })).data.formRequested).toBe('QA Hot Work Permit');
+      expect((await mobile('post', '/additional-form-requests', body)).status).toBe(400);
+      expect((await mobile('post', '/additional-form-requests', { ...body, formId: 'nope' })).status).toBe(404);
+    } finally {
+      await prisma.safetyForm.delete({ where: { id: form.id } });
+    }
+  });
+
+  it("shows the on-call window and area the office saved, and the shift's own times over them", async () => {
+    const { data: rules } = await call('get', '/settings/on-call-rules', undefined, office);
+    const saved = Object.fromEntries(Object.entries(rules).filter(([key]) => !['id', 'createdAt', 'updatedAt'].includes(key)));
+    const put = await call('put', '/settings/on-call-rules', { ...saved, shiftStart: '20:00', shiftEnd: '08:00', responseMinutes: 15, zoneAreas: { NORTH: { lat: 32, lng: -102, radiusFt: 5280 }, SOUTH: null } }, office);
+    expect([put.status, put.error]).toEqual([200, undefined]);
+    const shift = await prisma.onCallAssignment.create({ data: { date: new Date('2026-11-08T00:00:00.000Z'), employeeId, zone: 'NORTH', status: 'CONFIRMED', published: true } });
+    const path = `/on-call/shifts/${shift.id}`;
+    expect((await mobile('get', path)).data).toMatchObject({ startsAt: '2026-11-09T02:00:00.000Z', endsAt: '2026-11-09T14:00:00.000Z', responseMinutes: 15, area: { radiusFeet: 5280 }, workOrderCode: null });
+    const edit = await call('patch', `/hr/on-call/${shift.id}`, { startTime: '08:30', endTime: '20:00', dispatchAssignmentId: job.id }, office);
+    expect([edit.status, edit.error]).toEqual([200, undefined]);
+    expect((await mobile('get', path)).data).toMatchObject({ startTime: '08:30', startsAt: '2026-11-08T14:30:00.000Z', workOrderCode: code, assignmentId: job.id });
+    expect((await mobile('post', `${path}/check-in`, { lat: 32.001, lng: -102 })).data.withinArea).toBe(true);
+    expect((await call('put', '/settings/on-call-rules', { ...saved, shiftStart: '8pm' }, office)).status).toBe(400);
+  });
+
+  it('says address lookup is not set up when there is no key', async () => {
+    const before = process.env.GOOGLE_MAPS_API_KEY;
+    process.env.GOOGLE_MAPS_API_KEY = '';
+    const res = await mobile('get', '/places/autocomplete?q=410%20W%20Texas');
+    if (before !== undefined) process.env.GOOGLE_MAPS_API_KEY = before;
+    expect([res.status, res.error.code]).toEqual([503, 'ADDRESS_LOOKUP_NOT_CONFIGURED']);
+    expect((await mobile('get', '/geocode/reverse?lat=x')).status).toBe(400);
+  });
+});

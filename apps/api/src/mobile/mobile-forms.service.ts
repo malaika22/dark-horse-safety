@@ -6,7 +6,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
 import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, FormSubmitDto, FormsQuery } from './dto/mobile.dto';
-import { MobileContext, MobileActor } from './mobile-context.service';
+import { formDescription } from './form-descriptions';
+import { MobileContext, MobileActor, dateOnly } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 
 type Hist = { when: string; text: string }[];
@@ -34,13 +35,52 @@ export async function correctionsOf(prisma: PrismaService, employee: Pick<Employ
 export class MobileFormsService {
   constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
 
+  /**
+   * The job behind the forms screen: the one asked for, else the one clocked in to, else today's accepted job.
+   * Counts cover the job's required forms, and this technician's drafts on it.
+   */
+  private async activeJob(employeeId: string, workOrderId?: string) {
+    const mine = { some: { employeeId } };
+    const pick = { id: true, code: true, title: true, customerId: true, location: { select: { name: true } } } as const;
+    let wo = workOrderId ? await this.prisma.workOrder.findFirst({ where: { id: workOrderId, dispatchAssignments: mine }, select: pick }) : null;
+    if (!workOrderId) {
+      const open = await this.prisma.timeEntry.findFirst({
+        where: { employeeId, clockOut: null, archivedAt: null, workOrderCode: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        select: { workOrderCode: true },
+      });
+      wo = open?.workOrderCode ? await this.prisma.workOrder.findUnique({ where: { code: open.workOrderCode }, select: pick }) : null;
+      wo ??= (await this.prisma.dispatchAssignment.findFirst({
+        where: { employeeId, status: 'ACCEPTED', scheduledDate: dateOnly(new Date()) },
+        orderBy: { startTime: 'asc' },
+        select: { workOrder: { select: pick } },
+      }))?.workOrder ?? null;
+    }
+    if (!wo) return { activeJob: null, progress: null };
+    const [forms, drafts] = await Promise.all([
+      this.link.formProgress([{ id: wo.id, customerId: wo.customerId }]),
+      this.prisma.safetyFormSubmission.count({ where: { workOrderId: wo.id, submittedById: employeeId, status: 'DRAFT' } }),
+    ]);
+    const counts = forms.get(wo.id);
+    return {
+      activeJob: { workOrderId: wo.id, workOrderCode: wo.code, title: wo.title, location: wo.location?.name ?? null },
+      progress: { required: counts?.required ?? 0, submitted: counts?.submitted ?? 0, drafts },
+    };
+  }
+
   /** FM-1 */
   async list(userId: string, q: FormsQuery) {
     const { employee: e } = await this.ctx.actor(userId);
     const tab = q.tab ?? 'REQUIRED';
-    const forms = await this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, orderBy: { title: 'asc' } });
+    const [forms, job] = await Promise.all([
+      this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, orderBy: { title: 'asc' } }),
+      this.activeJob(e.id, q.workOrderId),
+    ]);
+    const needle = q.q?.trim().toLowerCase() ?? '';
+    const found = (f: { title: string; code: string }) => !needle || f.title.toLowerCase().includes(needle) || f.code.toLowerCase().includes(needle);
     const subs = await this.prisma.safetyFormSubmission.findMany({
       where: { submittedById: e.id, ...(q.workOrderId ? { workOrderId: q.workOrderId } : {}) },
+      include: { form: { select: { title: true, code: true } } },
       orderBy: { updatedAt: 'desc' },
       take: 200,
     });
@@ -72,17 +112,20 @@ export class MobileFormsService {
     const onThisJob = (workOrderId: string | null) => Boolean(q.workOrderId) && workOrderId === q.workOrderId;
     const doneIds = new Set(subs.filter((s) => s.status !== 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
     const draftIds = new Set(subs.filter((s) => s.status === 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
-    const form = (f: (typeof forms)[number]) => ({ formId: f.id, code: f.code, title: f.title, version: f.version, required: isReq(f) });
+    const form = (f: (typeof forms)[number]) => ({ formId: f.id, code: f.code, title: f.title, description: formDescription(f.title), version: f.version, required: isReq(f) });
 
     if (tab === 'SUBMITTED' || tab === 'DRAFT') {
+      const matches = (s: { code: string; title: string; formCode?: string }) => found(s) || found({ title: s.title, code: s.formCode ?? '' });
       const want = subs.filter((s) => (tab === 'DRAFT' ? s.status === 'DRAFT' : s.status !== 'DRAFT'));
-      const mine = want.map((s) => ({ submissionId: s.id, code: s.code, formId: s.formId, status: s.status, workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, updatedAt: s.updatedAt, source: 'MOBILE' }));
+      const mine = want.map((s) => ({ submissionId: s.id, code: s.code, title: s.form.title, formCode: s.form.code as string | undefined, formId: s.formId, status: s.status, workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, updatedAt: s.updatedAt, source: 'MOBILE' }));
       const filed = tab === 'SUBMITTED'
         ? handoff.filings
             .filter((row) => !mine.some((item) => item.code === row.code))
             .map((row) => ({
               submissionId: row.id,
               code: row.code,
+              title: row.title,
+              formCode: undefined as string | undefined,
               formId: forms.find((item) => handoffCoversForm(item.title, [row.kind]) || handoffCoversForm(item.code, [row.kind]))?.id ?? row.kind,
               status: 'SUBMITTED',
               workOrderCode: owned?.code ?? row.workOrderCode,
@@ -91,12 +134,12 @@ export class MobileFormsService {
               source: 'HANDOFF',
             }))
         : [];
-      return { data: { items: [...mine, ...filed] } };
+      return { data: { ...job, items: [...mine, ...filed].filter(matches) } };
     }
     const alreadyFiled = (item: (typeof forms)[number]) => handoff.kinds.length > 0 && (handoffCoversForm(item.title, handoff.kinds) || handoffCoversForm(item.code, handoff.kinds));
     const pool = forms.filter((f) => !doneIds.has(f.id) && !draftIds.has(f.id) && !alreadyFiled(f));
-    const items = pool.filter((f) => (tab === 'REQUIRED' ? isReq(f) : !isReq(f))).map(form);
-    return { data: { items } };
+    const items = pool.filter(found).filter((f) => (tab === 'REQUIRED' ? isReq(f) : !isReq(f))).map(form);
+    return { data: { ...job, items } };
   }
 
   /**
@@ -336,6 +379,13 @@ export class MobileFormsService {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const wo = await this.ctx.mustFind(this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } }), 'Work order');
+      const form = dto.formId
+        ? await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: dto.formId }, { code: dto.formId }], status: 'ACTIVE' } }), 'Form')
+        : null;
+      const formRequested = form?.title ?? dto.formType?.trim();
+      if (!formRequested) {
+        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Choose the form you need.', details: { formId: 'Send formId, or formType for a form that is not in the list.' } });
+      }
       const stopped = dto.urgency === 'HIGH_WORK_STOPPED';
       const photoUrl = await this.ctx.fileUrl('scope', undefined, dto.photo);
       const now = new Date().toISOString();
@@ -343,14 +393,14 @@ export class MobileFormsService {
         data: {
           code: `AFR-M-${Date.now().toString(36).toUpperCase()}`,
           workOrderId: wo.id, customerName: wo.customer.name, locationLabel: wo.location?.name ?? '—',
-          technicianName: full(employee), formRequested: dto.formType,
+          technicianName: full(employee), formRequested,
           reasonShort: dto.reason.slice(0, 120), reason: dto.scopeChangeDescription,
           urgency: stopped ? 'HIGH' : (dto.urgency as 'LOW' | 'MEDIUM' | 'HIGH'),
           rule: 'Mobile scope change',
           history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: 'Photo attached', url: photoUrl }] : [])] as Prisma.InputJsonValue,
         },
       });
-      return { data: { id: row.id, code: row.code, status: row.status } };
+      return { data: { id: row.id, code: row.code, formRequested: row.formRequested, status: row.status } };
     });
   }
 

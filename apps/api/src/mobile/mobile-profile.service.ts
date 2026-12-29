@@ -1,14 +1,20 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { OnCallRules, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { normalizePhone } from '../common/utils/phone.util';
 import { RestrictedService } from '../hr/employees/restricted.service';
+import { YARD_TZ, yardInstant } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ChangePasswordDto, DeviceDto, HomeLocationChangeDto, HomeLocationDto, NoteDto,
   SettingsDto, SupervisorMessageDto, UpdateProfileDto,
 } from './dto/mobile.dto';
-import { MobileContext, dateOnly, isoDate } from './mobile-context.service';
+import { MobileContext, dateOnly, haversineMeters, isoDate } from './mobile-context.service';
+import { clockMinutes, shiftInstants } from './shift-instants';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+
+type Area = { lat: number; lng: number; radiusFt: number };
+type OnCallRow = Prisma.OnCallAssignmentGetPayload<object>;
 
 @Injectable()
 export class MobileProfileService {
@@ -237,6 +243,7 @@ export class MobileProfileService {
       this.link.syncSnapshot(e, userId),
     ]);
 
+    const rules = oncall ? await this.onCallRules() : null;
     const mode = open ? 'WORKING' : oncall ? (oncall.employeeId === e.id ? 'ON_CALL' : 'STANDBY') : 'OFF_DUTY';
     const schedule = assignments.map((a) => ({
       assignmentId: a.id,
@@ -251,12 +258,15 @@ export class MobileProfileService {
     return {
       data: {
         date: isoDate(day),
+        // The zone of every "HH:mm" below.
+        timeZone: YARD_TZ,
         mode,
         blockedReason: null,
         clock: {
           status: open ? (pause ? 'PAUSED' : 'CLOCKED_IN') : 'CLOCKED_OUT',
           timeEntryId: open?.id ?? null,
           clockIn: open?.clockIn ?? null,
+          clockInAt: open ? shiftInstants(open).clockInAt : null,
           workOrderCode: open?.workOrderCode ?? null,
         },
         attentionCount: attention,
@@ -265,9 +275,35 @@ export class MobileProfileService {
         unsyncedCount: sync.pendingCount + sync.failedCount,
         nextJob: schedule[0] ?? null,
         schedule,
-        onCall: oncall ? { zone: oncall.zone, status: oncall.status, role: oncall.employeeId === e.id ? 'PRIMARY' : 'BACKUP' } : null,
+        onCall: oncall ? { id: oncall.id, ...this.shiftWindow(oncall, rules), zone: oncall.zone, status: oncall.status, role: oncall.employeeId === e.id ? 'PRIMARY' : 'BACKUP' } : null,
       },
     };
+  }
+
+  private onCallRules() {
+    return this.prisma.onCallRules.findUnique({ where: { id: 'default' } });
+  }
+
+  /** The shift's own times, else the on-call rules' defaults; null until the office sets either. */
+  private shiftWindow(r: OnCallRow, rules: OnCallRules | null) {
+    const startTime = r.startTime ?? rules?.shiftStart ?? null;
+    const endTime = r.endTime ?? rules?.shiftEnd ?? null;
+    const start = clockMinutes(startTime);
+    const end = clockMinutes(endTime);
+    const day = isoDate(r.date);
+    return {
+      startTime, endTime,
+      startsAt: start === null ? null : yardInstant(day, start),
+      // A shift that ends at or before its start time ends the next day.
+      endsAt: end === null ? null : yardInstant(day, end + (start !== null && end <= start ? 1440 : 0)),
+      timeZone: YARD_TZ,
+      responseMinutes: r.responseMinutes ?? rules?.responseMinutes ?? null,
+    };
+  }
+
+  private shiftArea(r: OnCallRow, rules: OnCallRules | null) {
+    const area = r.zone ? (rules?.zoneAreas as Record<string, Area> | null)?.[r.zone] : null;
+    return area ? { lat: area.lat, lng: area.lng, radiusFeet: area.radiusFt, radiusMeters: Math.round(area.radiusFt / 3.28084) } : null;
   }
 
   /** OC-1 */
@@ -279,11 +315,11 @@ export class MobileProfileService {
       where: { date: { gte: start, lte: end }, published: true, OR: [{ employeeId: e.id }, { backupId: e.id }] },
       orderBy: { date: 'asc' },
     });
-    const settings = await this.link.snapshot();
+    const [settings, rules] = await Promise.all([this.link.snapshot(), this.onCallRules()]);
     return {
       data: {
         rules: settings.onCall,
-        items: rows.map((r) => ({ id: r.id, date: isoDate(r.date), zone: r.zone, status: r.status, role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', notes: r.notes })),
+        items: rows.map((r) => ({ id: r.id, date: isoDate(r.date), ...this.shiftWindow(r, rules), zone: r.zone, status: r.status, role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', notes: r.notes })),
       },
     };
   }
@@ -297,11 +333,17 @@ export class MobileProfileService {
   /** OC-2 */
   async onCallShift(userId: string, id: string) {
     const { employee: e } = await this.ctx.actor(userId);
-    const r = await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] } }), 'On-call shift');
-    const supervisor = e.supervisorId ? await this.prisma.employee.findUnique({ where: { id: e.supervisorId }, include: { user: { select: { phone: true } } } }) : null;
+    const r = await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] }, include: { dispatchAssignment: { select: { id: true, workOrder: { select: { code: true } } } } } }), 'On-call shift');
+    const [supervisor, rules] = await Promise.all([
+      e.supervisorId ? this.prisma.employee.findUnique({ where: { id: e.supervisorId }, include: { user: { select: { phone: true } } } }) : null,
+      this.onCallRules(),
+    ]);
     return {
       data: {
-        id: r.id, date: isoDate(r.date), zone: r.zone, status: r.status,
+        id: r.id, date: isoDate(r.date), ...this.shiftWindow(r, rules), zone: r.zone, status: r.status,
+        area: this.shiftArea(r, rules),
+        workOrderCode: r.dispatchAssignment?.workOrder.code ?? null,
+        assignmentId: r.dispatchAssignment?.id ?? null,
         role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', instructions: r.notes,
         supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null } : null,
       },
@@ -311,12 +353,16 @@ export class MobileProfileService {
   /** OC-3 */
   async onCallCheckIn(userId: string, id: string, dto: { clientRequestId?: string; lat?: number; lng?: number }) {
     const { employee: e } = await this.ctx.actor(userId);
-    await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] } }), 'On-call shift');
+    const shift = await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] } }), 'On-call shift');
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      const area = this.shiftArea(shift, await this.onCallRules());
+      // Unknown (null) when the phone sent no position or the office has not drawn the zone's area.
+      const withinArea = area && dto.lat != null && dto.lng != null
+        ? haversineMeters(dto.lat, dto.lng, area.lat, area.lng) * 3.28084 <= area.radiusFeet : null;
       const row = await this.prisma.supervisorMessage.create({
-        data: { userId, employeeId: e.id, supervisorId: e.supervisorId, kind: 'ONCALL_CHECKIN', subject: id, body: `On-call check-in at ${dto.lat ?? '?'},${dto.lng ?? '?'}` },
+        data: { userId, employeeId: e.id, supervisorId: e.supervisorId, kind: 'ONCALL_CHECKIN', subject: id, body: `On-call check-in at ${dto.lat ?? '?'},${dto.lng ?? '?'}${withinArea === null ? '' : withinArea ? ' (inside the area)' : ' (outside the area)'}` },
       });
-      return { data: { checkedInAt: row.createdAt, withinArea: null } };
+      return { data: { checkedInAt: row.createdAt, withinArea } };
     });
   }
 }
