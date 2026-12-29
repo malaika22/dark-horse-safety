@@ -20,6 +20,7 @@ import {
   cycleStatus,
   cycleStatusLabel,
   dashboardCycle,
+  paidDates,
 } from '../../hr/pay-cycle/cycle-calendar';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
@@ -67,13 +68,17 @@ export class OpsCockpitService {
       },
     });
     const today = yardTodayYmd();
+    const paid = await paidDates(this.prisma);
     return {
       data: rows.map((c) => ({
         id: c.id,
         code: c.code,
         startDate: c.startDate.toISOString(),
         endDate: c.endDate.toISOString(),
-        status: cycleStatusLabel(cycleStatus(c, today)),
+        status: cycleStatusLabel(
+          cycleStatus(c, today, paid.get(c.code)),
+          paid.get(c.code),
+        ),
       })),
     };
   }
@@ -241,7 +246,7 @@ export class OpsCockpitService {
       totalDays,
       Math.max(1, Math.round((today.getTime() - start.getTime()) / DAY) + 1),
     );
-    const state = cycle ? cycleStatus(cycle, todayYmd) : 'OPEN';
+    const state = cycle ? cycleStatus(cycle, todayYmd, shown.paidOn) : 'OPEN';
 
     // ---- unbilled
     const workedHours = num(workedAgg._sum.hours);
@@ -318,11 +323,11 @@ export class OpsCockpitService {
           startDate: start.toISOString(),
           endDate: end.toISOString(),
           lockAt: cycle?.lockAt?.toISOString() ?? null,
-          status: cycleStatusLabel(state),
+          status: cycleStatusLabel(state, shown.paidOn),
           lockIn:
             state === 'OPEN'
               ? lockLabel(cycle?.lockAt ?? null, now)
-              : cycleStatusLabel(state),
+              : cycleStatusLabel(state, shown.paidOn),
           day,
           totalDays,
           approved: cycleApproved,

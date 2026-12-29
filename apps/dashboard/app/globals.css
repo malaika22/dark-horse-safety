@@ -154,6 +154,8 @@ label:has(> :is(input, textarea):focus) {
     height: auto !important;
     overflow: visible !important;
     background: #fff !important;
+    /* The dark theme would paint the paper's margins black. */
+    color-scheme: light !important;
     color: #111 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

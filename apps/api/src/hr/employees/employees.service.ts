@@ -34,6 +34,7 @@ import {
   UpdateOffboardingDto,
 } from './dto/employee.dto';
 import { NOT_STAFF } from './staff';
+import { nextCode } from '../../common/services/next-code';
 
 const SORT_MAP: Record<string, string> = {
   name: 'lastName',
@@ -701,7 +702,7 @@ export class EmployeesService {
     };
     const entries = await this.prisma.timeEntry.groupBy({
       by: ['employeeId', 'category'],
-      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate }, duplicateOfId: null },
+      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate }, duplicateOfId: null, archivedAt: null },
       _sum: { hours: true },
     });
     // Timesheets have no PTO category: overtime is OT, every other category is regular time.
@@ -1001,24 +1002,12 @@ export class EmployeesService {
     return new Map(rows.map((r) => [r.k, r.s.trim().toUpperCase()]));
   }
 
-  private async nextCode() {
-    const rows = await this.prisma.employee.findMany({
-      select: { code: true },
-    });
-    let max = 1000;
-    for (const r of rows) {
-      const m = /^EMP-(\d+)$/i.exec(r.code);
-      if (m) max = Math.max(max, Number(m[1]));
-    }
-    return `EMP-${max + 1}`;
-  }
-
   async create(dto: CreateEmployeeDto, actor: AuthUser) {
     // Restricted inputs go only to the encrypted edits row; check the actor may write them before anything is saved.
     const restricted = profileEdits(dto);
     const hasRestricted = Object.values(restricted).some(Boolean);
     if (hasRestricted) await this.restricted.assertCanEdit(actor);
-    const code = await this.nextCode();
+    const code = await nextCode(this.prisma, 'employee');
     const certName = dto.certificationHeld?.trim() || null;
     const equipmentTags = (dto.assignedEquipment ?? []).filter(Boolean);
     const ppeTags = (dto.ppeIssued ?? []).filter(Boolean);

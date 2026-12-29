@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assetsNow } from '../common/asset-now';
 import {
   asciiSafe,
   buildDueLabel,
@@ -11,7 +12,8 @@ import {
 import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { AssetsService } from '../assets/assets.service';
 import { CalibrationService } from '../calibration/calibration.service';
-import { CalStatus, calStatusOf, calStatusWhere } from '../calibration/calibration-status';
+import { latestCalibrations } from '../calibration/calibration-now';
+import { CalStatus, calStatusOf } from '../calibration/calibration-status';
 import { coStatusWhere } from '../customer-owned/customer-owned-status';
 import { CustomerOwnedService } from '../customer-owned/customer-owned.service';
 import { InspectionsService } from '../inspections/inspections.service';
@@ -77,7 +79,6 @@ export class FleetDashboardService {
       customerOwnedTotal,
       customerNeedsReview,
       failedInsp,
-      dueSoonCalib,
       openRepairCount,
       places,
       assetCatalog,
@@ -97,13 +98,8 @@ export class FleetDashboardService {
         take: 6,
       }),
       // Latest calibration per asset, status worked out from Texas today (same rule as the Calibration screen).
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null, supersededAt: null },
-        select: { status: true, result: true, nextDueAt: true },
-      }),
-      this.prisma.fleetInspection.count({
-        where: { archivedAt: null, status: { in: ['NEEDS_REVIEW', 'EXPIRED'] } },
-      }),
+      latestCalibrations(this.prisma),
+      this.inspections.openCount(),
       this.prisma.customerOwnedEquipment.count({ where: { archivedAt: null } }),
       this.prisma.customerOwnedEquipment.count({
         where: { AND: [{ archivedAt: null }, coStatusWhere('NEEDS_REVIEW')] },
@@ -112,15 +108,6 @@ export class FleetDashboardService {
         where: { archivedAt: null, result: 'FAILED' },
         orderBy: { updatedAt: 'desc' },
         take: 30,
-      }),
-      this.prisma.fleetCalibration.findMany({
-        where: {
-          archivedAt: null,
-          supersededAt: null,
-          OR: [calStatusWhere('DUE_SOON'), calStatusWhere('OVERDUE')],
-        },
-        orderBy: { nextDueAt: 'asc' },
-        take: 5,
       }),
       this.prisma.fleetRepairRequest.count({
         where: { archivedAt: null, status: { in: ['OPEN', 'IN_REPAIR', 'AWAITING_PARTS'] } },
@@ -131,6 +118,12 @@ export class FleetDashboardService {
     ]);
     const calibCount = (status: CalStatus) =>
       calibGroups.filter((row) => calStatusOf(row) === status).length;
+
+    const dueSoonCalib = calibGroups
+      .filter((row) => ['DUE_SOON', 'OVERDUE'].includes(calStatusOf(row)))
+      .sort((a, b) => a.nextDueAt!.getTime() - b.nextDueAt!.getTime());
+    // Where each of these assets is today, as its own page says.
+    const now = await assetsNow(this.prisma, [...failedInsp.slice(0, 5), ...openRepairs.slice(0, 5), ...dueSoonCalib.slice(0, 5)].map((row) => row.assetCode));
 
     const oosCalibCount = calibCount('OUT_OF_SERVICE');
     const assetsReady = calibCount('CURRENT');
@@ -211,12 +204,12 @@ export class FleetDashboardService {
       },
     ];
 
-    const repairInfo = await this.repairs.infoFor(openRepairs.slice(0, 5));
+    const repairInfo = await this.repairs.infoFor([...openRepairs.slice(0, 5), ...closedRepairs.slice(0, 2)]);
     const openRepairItems = openRepairs.slice(0, 5).map((r) => ({
       id: r.id,
       code: r.code,
       assetLabel: r.assetLabel,
-      truck: r.parentTruck ?? '—',
+      truck: now.get(r.assetCode)?.truck ?? r.parentTruck ?? '—',
       ageLabel: ageLabel(r.reportedAt),
       priority: r.priority,
       priorityLabel: repairInfo.get(r.id)?.priorityUnset ? '—' : r.priority.replace(/_/g, ' '),
@@ -234,7 +227,7 @@ export class FleetDashboardService {
       const expired = days != null && days < 0;
       return {
         id: c.id,
-        assetLabel: c.assetLabel ?? c.model,
+        assetLabel: now.get(c.assetCode)?.name ?? c.assetLabel ?? c.model,
         assetCode: c.assetCode,
         status: expired ? 'OVERDUE' : 'DUE_SOON',
         statusLabel: expired
@@ -252,7 +245,7 @@ export class FleetDashboardService {
         id: i.id,
         code: i.code,
         assetLabel: i.assetLabel,
-        truck: i.parentTruck ?? '—',
+        truck: now.get(i.assetCode)?.truck ?? i.parentTruck ?? '—',
         type: i.type ?? 'INSPECTION',
         ageLabel: ageLabel(i.updatedAt),
         result: i.result,
@@ -297,9 +290,10 @@ export class FleetDashboardService {
       });
     }
     for (const c of closedRepairs.slice(0, 2)) {
+      const back = repairInfo.get(c.id)?.returnedTo ?? c.parentTruck;
       movement.push({
         id: `mv-c-${c.id}`,
-        text: asciiSafe(`${c.assetLabel} → ${c.parentTruck ? `TRUCK ${c.parentTruck}` : '—'}`),
+        text: asciiSafe(`${c.assetLabel} → ${back ? `TRUCK ${back}` : '—'}`),
         meta: asciiSafe(`RETURNED · ${c.code}`),
         when: ageLabel(c.updatedAt),
       });
@@ -387,10 +381,7 @@ export class FleetDashboardService {
         where: { archivedAt: null, status: 'ACTIVE', assignedTruck: { not: null } },
         select: { firstName: true, lastName: true, assignedTruck: true },
       }),
-      this.prisma.fleetCalibration.findMany({
-        where: { archivedAt: null, supersededAt: null },
-        select: { assetCode: true, nextDueAt: true, status: true, result: true },
-      }),
+      latestCalibrations(this.prisma),
       this.prisma.unaccountedAsset.findMany({
         where: { archivedAt: null, status: { not: 'RECOVERED' } },
         orderBy: [{ replacementValue: { sort: 'desc', nulls: 'last' } }, { markedMissingAt: 'desc' }, { id: 'asc' }],

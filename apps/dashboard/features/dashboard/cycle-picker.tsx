@@ -17,12 +17,12 @@ export type CycleChoice = {
 
 /** The year of a cycle code: "2026-19" → "2026". */
 export const cycleYear = (code: string) => code.slice(0, 4);
-/** Nearly every past cycle is locked, so only the others are worth a word. */
+/** Nearly every past cycle is paid or locked, so only the others are worth a word. */
 export const cycleState = (status: string) =>
-  /^(LOCKED|CLOSED)$/i.test(status) ? undefined : /^ENDED/i.test(status) ? "Not locked" : status;
+  /^(PAID.*|LOCKED|CLOSED)$/i.test(status) ? undefined : /^ENDED/i.test(status) ? "Not locked" : status;
 
 const itemClass =
-  "flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left font-sans text-[13px] uppercase leading-none text-[#E4E4E7] transition-colors hover:bg-white/5 focus-visible:bg-white/5";
+  "flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left font-sans text-[13px] uppercase readable:normal-case leading-none text-[#E4E4E7] transition-colors hover:bg-white/5 focus-visible:bg-white/5";
 
 const startHere = (el: HTMLElement | null) => {
   if (el) requestAnimationFrame(() => el.focus());

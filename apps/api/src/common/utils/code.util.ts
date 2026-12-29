@@ -1,6 +1,6 @@
 /** Sequential human-readable codes: CUST-000001, CON-000042, etc. */
-export function formatEntityCode(prefix: string, sequence: number) {
-  return `${prefix}-${String(sequence).padStart(6, '0')}`;
+export function formatEntityCode(prefix: string, sequence: number, pad = 6) {
+  return `${prefix}-${String(sequence).padStart(pad, '0')}`;
 }
 
 export const CRM_CODE_PREFIX = {
@@ -15,7 +15,6 @@ export const CRM_CODE_PREFIX = {
   salesActivity: 'SA',
   expense: 'EXP',
   cardReconciliation: 'CR',
-  paymentCard: 'CARD',
   quote: 'Q',
   workOrder: 'WO',
   task: 'TASK',

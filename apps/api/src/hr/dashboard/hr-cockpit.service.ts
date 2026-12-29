@@ -10,6 +10,7 @@ import {
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks } from '../payroll-review/cycle-checks';
+import { inPayBasis } from '../payroll-review/payroll-hours';
 import { workOrdersMissingForms } from '../../operations/common/cycle-work-orders';
 import { NOT_ON_JOB } from '../employees/employee-record.service';
 import { NOT_STAFF, currentStaffWhere } from '../employees/staff';
@@ -51,8 +52,8 @@ export class HrCockpitService {
     // Today, the quarter and the cycle day in yard (Texas) time, as @db.Date values (UTC midnight).
     const today = new Date(`${yardTodayYmd(now)}T00:00:00.000Z`);
     // Same rule as the main and Operations dashboards.
-    const { cycle, period } = await dashboardCycle(this.prisma, now, cycleId);
-    const state = cycle ? cycleStatus(cycle, yardTodayYmd(now)) : 'OPEN';
+    const { cycle, period, paidOn } = await dashboardCycle(this.prisma, now, cycleId);
+    const state = cycle ? cycleStatus(cycle, yardTodayYmd(now), paidOn) : 'OPEN';
     const start = cycle?.startDate ?? new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
     const end = cycle?.endDate ?? today;
     const endEx = new Date(end.getTime() + DAY);
@@ -140,7 +141,8 @@ export class HrCockpitService {
     const rateOf = new Map(people.map((row) => [row.id, rateFor(row)]));
     // ---- gross payroll
     let regH = 0, otH = 0, regV = 0, otV = 0;
-    for (const e of entryGroups) {
+    // The same hours Payroll Review works pay out from, so both give the same gross.
+    for (const e of entryGroups.filter(inPayBasis)) {
       const h = num(e._sum.hours);
       const rate = rateOf.get(e.employeeId) ?? 0;
       if (e.category === TimeEntryCategory.OVERTIME) { otH += h; otV += h * rate * 1.5; }
@@ -149,6 +151,7 @@ export class HrCockpitService {
     let ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
     let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * rateFor(r.employee), 0);
     let otherV = 0;
+    let otherH = 0;
     /** False when the pay checks give hours without saying which are overtime or PTO, as the client's recent ones do. */
     let split = true;
     const techIds = new Set(entryGroups.map((e) => e.employeeId));
@@ -161,6 +164,7 @@ export class HrCockpitService {
       otH = sum((c) => c.overtimeHours); otV = sum((c) => c.overtimePay);
       ptoH = sum((c) => c.ptoHours); ptoV = sum((c) => c.ptoPay);
       otherV = sum((c) => c.otherPay);
+      otherH = sum((c) => c.otherHours);
       split = !checks.some((c) => c.unclassifiedHours);
       techCount = checks.length;
     }
@@ -268,7 +272,7 @@ export class HrCockpitService {
           status: cycle?.status ?? null,
           day,
           totalDays,
-          lockIn: state === 'OPEN' ? lockLabel(cycle?.lockAt ?? null, now) : cycleStatusLabel(state),
+          lockIn: state === 'OPEN' ? lockLabel(cycle?.lockAt ?? null, now) : cycleStatusLabel(state, paidOn),
           latestEntryDay: lastEntry?._max.workDate?.toISOString().slice(0, 10) ?? null,
         },
         kpis: {
@@ -279,7 +283,9 @@ export class HrCockpitService {
         },
         gross: admin
           ? {
-              total: pay(regV + otV + ptoV + otherV), split, other: pay(otherV), hours: regH + otH, techs: techCount,
+              total: pay(regV + otV + ptoV + otherV), split, other: pay(otherV),
+              // Every hour paid, as "Paid hours" on Payroll Review.
+              hours: regH + otH + ptoH + otherH, techs: techCount,
               cycleCode: cycle?.code ?? null,
               // The client codes a cycle by the year it ends (2027-01 runs DEC 27 - JAN 9), so screens show its dates.
               cycleDates: cycle ? `${shortDay(cycle.startDate)} - ${shortDay(cycle.endDate)}` : null,

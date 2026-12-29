@@ -6,7 +6,18 @@ import {
 } from '@nestjs/common';
 import { FleetRepairPriority, FleetRepairStatus, Prisma } from '@prisma/client';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
+import {
+  assertNotClientRecord,
+  isClientRecord,
+  NOT_CLIENT,
+} from '../../common/client-record';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  assetKey,
+  assetNow,
+  assetsNow,
+  setAssetHome,
+} from '../common/asset-now';
 import {
   asciiSafe,
   buildDueLabel,
@@ -30,6 +41,7 @@ import { yardRangeWhere } from '../inspections/date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { nextCode } from '../../common/services/next-code';
 
 type RepairExtra = {
   serial?: string;
@@ -74,6 +86,8 @@ export type RepairInfo = {
   reportedBy: string | null;
   priorityUnset: boolean;
   closedAt: Date | null;
+  /** Where the asset went when the repair was resolved in the app. */
+  returnedTo: string | null;
 };
 
 /** Who reported it, whether its priority is real, and when it was closed (from the app timeline). */
@@ -89,12 +103,13 @@ export function repairInfo(
     reportedBy: extra.reportedBy || handoffReporter || null,
     // The handoff has no priority; the loader stored MEDIUM on every row.
     priorityUnset:
-      (row.code.startsWith('REP-H-') && !extra.prioritySet) ||
+      (isClientRecord('REPAIR', row) && !extra.prioritySet) ||
       extra.prioritySet === false,
     closedAt:
       (row.status === 'CLOSED' || row.status === 'CANCELLED') && closing
         ? new Date(closing.at)
         : null,
+    returnedTo: extra.returnTo || null,
   };
 }
 
@@ -225,6 +240,8 @@ export class RepairRequestsService {
     return {
       id: row.id,
       code: row.code,
+      /** The client's own answers are read-only; status, parts and notes are kept beside them. */
+      clientRecord: isClientRecord('REPAIR', row),
       assetCode: row.assetCode,
       assetLabel: row.assetLabel,
       issue: row.issue,
@@ -257,6 +274,32 @@ export class RepairRequestsService {
         : null,
       reportedBy: info?.reportedBy ?? null,
     };
+  }
+
+  /** An open repair is where its asset is now; a finished one keeps the truck it was reported on. */
+  private async onTruckNow<
+    T extends {
+      assetCode: string;
+      parentTruck: string | null;
+      status: FleetRepairStatus;
+    },
+  >(rows: T[]): Promise<T[]> {
+    const open = rows.filter(
+      (row) => row.status !== 'CLOSED' && row.status !== 'CANCELLED',
+    );
+    const now = await assetsNow(
+      this.prisma,
+      open.map((row) => row.assetCode),
+    );
+    return rows.map((row) =>
+      open.includes(row)
+        ? {
+            ...row,
+            parentTruck:
+              now.get(assetKey(row.assetCode))?.truck ?? row.parentTruck,
+          }
+        : row,
+    );
   }
 
   /** repairInfo for many rows: one read of the detail table plus the cached handoff reporters. */
@@ -331,14 +374,6 @@ export class RepairRequestsService {
       archivedAt: null,
       ...(query.status ? { status: query.status } : {}),
       ...(query.priority ? { priority: query.priority } : {}),
-      ...(query.parentTruck?.trim()
-        ? {
-            parentTruck: {
-              contains: query.parentTruck.trim(),
-              mode: 'insensitive',
-            },
-          }
-        : {}),
       ...(query.asset?.trim()
         ? {
             AND: [
@@ -368,10 +403,15 @@ export class RepairRequestsService {
         ...((where.AND as Prisma.FleetRepairRequestWhereInput[]) ?? []),
         range,
       ];
-    const rows = await this.prisma.fleetRepairRequest.findMany({
-      where,
-      orderBy: { code: 'asc' },
-    });
+    const truck = query.parentTruck?.trim().toUpperCase();
+    const rows = (
+      await this.onTruckNow(
+        await this.prisma.fleetRepairRequest.findMany({
+          where,
+          orderBy: { code: 'asc' },
+        }),
+      )
+    ).filter((row) => !truck || row.parentTruck?.toUpperCase().includes(truck));
     const info = await this.infoFor(rows);
     const q = query.q?.trim().toUpperCase();
     const mapped = rows
@@ -542,12 +582,15 @@ export class RepairRequestsService {
         }),
       ),
     ]);
-    const info = await this.infoFor(lists.flat());
+    const [info, shown] = await Promise.all([
+      this.infoFor(lists.flat()),
+      Promise.all(lists.map((list) => this.onTruckNow(list))),
+    ]);
     const columns = stages.map((status, i) => ({
       status,
       statusLabel: labelOf(status),
       count: groups.find((g) => g.status === status)?._count._all ?? 0,
-      items: lists[i].map((r) => this.mapRow(r, info.get(r.id))),
+      items: shown[i].map((r) => this.mapRow(r, info.get(r.id))),
     }));
     return { data: { columns } };
   }
@@ -564,8 +607,17 @@ export class RepairRequestsService {
   async update(id: string, dto: UpdateRepairDto, actor: string) {
     const existing = await this.findRow(id);
     const extra = await this.readExtra(existing.id);
+    // What the client wrote stays; sending it back unchanged is no change.
+    if (
+      (dto.issue !== undefined &&
+        asciiSafe(dto.issue.trim()) !== existing.issue) ||
+      (dto.category !== undefined &&
+        asciiSafe(dto.category.trim()) !== (extra.category ?? ''))
+    )
+      assertNotClientRecord('REPAIR', existing);
     // The edit form shows the truck when no location was set: only a real change is a move.
-    const currentLocation = extra.location || existing.parentTruck || '';
+    const [{ parentTruck: truckNow }] = await this.onTruckNow([existing]);
+    const currentLocation = extra.location || truckNow || '';
     const nextLocation =
       dto.location !== undefined
         ? asciiSafe(dto.location.trim())
@@ -653,6 +705,13 @@ export class RepairRequestsService {
       );
     }
     const extra = await this.readExtra(existing.id);
+    // A cost on the client's form is the client's.
+    if (
+      dto.actualCost != null &&
+      extra.actualCost != null &&
+      dto.actualCost !== extra.actualCost
+    )
+      assertNotClientRecord('REPAIR', existing);
     // The outcome pick has its own field: the client's "Repairs made" text (resolution) is kept as it is.
     if (dto.resolution?.trim())
       extra.outcome = asciiSafe(dto.resolution.trim());
@@ -666,21 +725,29 @@ export class RepairRequestsService {
       : extra.returnTo;
     extra.requiresReinspection = Boolean(dto.requiresReinspection);
     extra.closeFollowUp = dto.closeFollowUp !== false;
-    const destination = extra.returnTo || existing.parentTruck;
+    const destination =
+      extra.returnTo || (await this.onTruckNow([existing]))[0].parentTruck;
     this.pushEvent(
       extra,
       destination ? `RESOLVED · RETURNED TO ${destination}` : 'RESOLVED',
       actor,
     );
     await this.writeExtra(existing.id, extra);
+    // The asset itself says where it is now; a client's repair and calibration keep the truck written on them.
+    if (dto.returnTo?.trim())
+      await setAssetHome(this.prisma, existing.assetCode, dto.returnTo);
     if (destination) {
-      await this.prisma.fleetRepairRequest.update({
-        where: { id: existing.id },
+      await this.prisma.fleetRepairRequest.updateMany({
+        where: { ...NOT_CLIENT.REPAIR, id: existing.id },
         data: { parentTruck: destination },
       });
       // Past inspections keep the truck they were done on; only the calibration record follows the asset.
       await this.prisma.fleetCalibration.updateMany({
-        where: { assetCode: existing.assetCode, archivedAt: null },
+        where: {
+          ...NOT_CLIENT.CALIBRATION,
+          assetCode: existing.assetCode,
+          archivedAt: null,
+        },
         data: { parentTruck: destination },
       });
     }
@@ -704,26 +771,23 @@ export class RepairRequestsService {
           where: { code: dto.inspectionCode, archivedAt: null },
         })
       : null;
-    const rows = await this.prisma.fleetRepairRequest.findMany({
-      select: { code: true },
-    });
-    const max = rows.reduce((n, row) => {
-      const match = /^REP-(\d+)$/.exec(row.code);
-      return Math.max(n, match ? Number(match[1]) : 0);
-    }, 0);
+    const now = await assetNow(this.prisma, codeKey);
     const reportedAt = parseDate(dto.reportedAt) ?? new Date();
     const etaAt = parseDate(dto.etaAt);
     const created = await this.prisma.fleetRepairRequest.create({
       data: {
-        code: `REP-${String(max + 1).padStart(4, '0')}`,
+        code: await nextCode(this.prisma, 'repair'),
         assetCode: known?.assetCode ?? codeKey,
         assetLabel: asciiSafe(
-          (dto.assetLabel || known?.assetLabel || codeKey).trim(),
+          (dto.assetLabel || now.name || known?.assetLabel || codeKey).trim(),
         ),
         issue: asciiSafe(dto.issue.trim()),
         parentTruck: dto.parentTruck
           ? asciiSafe(dto.parentTruck.trim())
-          : (known?.parentTruck ?? inspection?.parentTruck ?? null),
+          : (now.truck ??
+            known?.parentTruck ??
+            inspection?.parentTruck ??
+            null),
         priority: dto.priority ?? 'MEDIUM',
         status: 'OPEN',
         reportedAt,
@@ -893,7 +957,7 @@ export class RepairRequestsService {
     ];
   }
 
-  private async present(row: {
+  private async present(stored: {
     id: string;
     code: string;
     assetCode: string;
@@ -911,6 +975,7 @@ export class RepairRequestsService {
     reportedAt: Date;
     inspectionCode: string | null;
   }) {
+    const [row] = await this.onTruckNow([stored]);
     const [
       extra,
       calibration,
@@ -932,7 +997,7 @@ export class RepairRequestsService {
         : Promise.resolve(null),
       // Prev/Next in the list's default order.
       this.ordered({}),
-      row.code.startsWith('REP-H-')
+      isClientRecord('REPAIR', row)
         ? this.handoffReporters()
         : Promise.resolve(new Map<string, string>()),
       this.prisma.$queryRaw<Array<{ serial: string | null }>>`
@@ -965,7 +1030,7 @@ export class RepairRequestsService {
         register.get(row.assetCode.toUpperCase()),
       ),
       category: extra.category || null,
-      location: extra.location || row.parentTruck,
+      location: extra.location || extra.returnTo || row.parentTruck,
       notes: extra.notes ?? null,
       photos: extra.photos ?? [],
       parts: extra.parts ?? [],
@@ -977,6 +1042,8 @@ export class RepairRequestsService {
       actualCost: extra.actualCost ?? null,
       partsUsed: extra.partsUsed ?? null,
       returnTo: extra.returnTo ?? row.parentTruck,
+      /** The client's form gave the cost: it can't be changed when the repair is resolved. */
+      clientCost: isClientRecord('REPAIR', row) && extra.actualCost != null,
       requiresReinspection: Boolean(extra.requiresReinspection),
       closeFollowUp: extra.closeFollowUp !== false,
       inspectionId: inspection?.id ?? null,

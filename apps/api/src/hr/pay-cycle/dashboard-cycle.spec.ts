@@ -102,7 +102,6 @@ describe('dashboardCycle', () => {
     expect((await review.kpi()).data).toMatchObject({ cycleId: 'c19', currentIsEmpty: true, currentCycle: { id: 'now' }, latestWithData: null });
     expect((await review.kpi('now')).data).toMatchObject({ currentIsEmpty: false, currentCycle: null, latestWithData: { id: 'c19' } });
     expect((await review.kpi('empty')).data).toMatchObject({ currentIsEmpty: false, currentCycle: { id: 'now' }, latestWithData: { id: 'c19' } });
-    expect((await review.adpExportKpi()).data).toMatchObject({ cycleId: 'c19', currentIsEmpty: true });
   });
 
   it('never approves, locks, unlocks or exports a cycle that was not named', async () => {

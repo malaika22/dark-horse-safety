@@ -150,8 +150,8 @@ export class AssetsController {
   @Patch(':code')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Save asset identity, stock, rental terms, clocks, documents, and home' })
-  save(@Param('code') code: string, @Body() body: SaveAssetDto) {
-    return this.service.save(code, body as Parameters<AssetsService["save"]>[1]);
+  async save(@Param('code') code: string, @Body() body: SaveAssetDto, @CurrentUser() user: AuthUser) {
+    return this.service.save(code, body as Parameters<AssetsService["save"]>[1], await this.service.actorName(user.id));
   }
 
   @Post(':code/move')

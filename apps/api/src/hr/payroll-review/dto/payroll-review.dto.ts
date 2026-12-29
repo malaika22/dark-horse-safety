@@ -2,15 +2,15 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
-// Review statuses (payroll review) plus export statuses (ADP export); both lists share this DTO.
+// Payroll Review and Payroll Export list the same rows with the same statuses (payrollStatus()).
 const PAYROLL_STATUSES = [
   'ANY',
   'READY',
   'REVIEW',
   'BLOCK',
   'EXPORTED',
-  'HOLD',
-  'ERROR',
+  'PAID',
+  'NO_CHECK',
 ];
 
 export class PayrollReviewQueryDto extends ListQueryDto {

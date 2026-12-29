@@ -122,7 +122,7 @@ export function FleetFiltersDrawer({
               <option value="">ANY</option>
               {statusOptions.map((o) => (
                 <option key={o} value={o}>
-                  {o.replace(/_/g, " ")}
+                  {o === "MISSING" || o === "NOT_DONE" ? "NO RESULT" : o.replace(/_/g, " ")}
                 </option>
               ))}
             </DashboardSelect>
@@ -142,7 +142,7 @@ export function FleetFiltersDrawer({
               <option value="">ANY</option>
               {resultOptions.map((o) => (
                 <option key={o} value={o}>
-                  {o.replace(/_/g, " ")}
+                  {o === "MISSING" || o === "NOT_DONE" ? "NO RESULT" : o.replace(/_/g, " ")}
                 </option>
               ))}
             </DashboardSelect>

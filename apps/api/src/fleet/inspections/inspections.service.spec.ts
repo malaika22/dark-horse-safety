@@ -6,13 +6,14 @@ import {
   inspectionListWhere,
   inspectionOrder,
 } from './inspections.service';
+import { clientStatus, type FollowUp } from './inspection-beside';
 import { pickSerial } from './serial.util';
 import { yardRangeWhere } from './date-range.util';
 
 // A client (handoff) inspection: no checklist, result taken from the client's form.
 const handoff = {
   id: 'i1',
-  code: 'INS-H-1',
+  code: 'INS-H-0a1b2c3d4e5f',
   assetCode: 'DHS-2294',
   assetLabel: 'AIR HOSE',
   parentTruck: 'DHS-1015',
@@ -51,21 +52,32 @@ type Sent = {
 const sent = (update: jest.Mock) =>
   (update.mock.calls[0] as [{ data: Sent }])[0].data;
 
+/** The same record made in the app: only those can be edited. */
+const appMade = { ...handoff, code: 'INS-0001', source: 'WEB' };
+
 function service(row: Record<string, unknown>) {
   const update = jest
     .fn()
     .mockImplementation(({ data }) => Promise.resolve({ ...row, ...data }));
+  const executeRaw = jest.fn().mockResolvedValue(1);
   const prisma = {
-    fleetInspection: { findFirst: jest.fn().mockResolvedValue(row), update },
+    fleetInspection: {
+      findFirst: jest.fn().mockResolvedValue(row),
+      findMany: jest.fn().mockResolvedValue([]),
+      update,
+    },
+    fleetRepairRequest: { findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    $executeRaw: executeRaw,
   };
-  return { svc: new InspectionsService(prisma as never), update };
+  return { svc: new InspectionsService(prisma as never), update, executeRaw };
 }
 
-describe('InspectionsService.edit keeps the client result', () => {
+describe('InspectionsService.edit keeps the recorded result', () => {
   it.each(['FAILED', 'PASS_WITH_FINDINGS', 'NOT_DONE'])(
-    'a save with no checklist leaves a %s client inspection as it was',
+    'a save with no checklist leaves a %s inspection as it was',
     async (result) => {
-      const { svc, update } = service({ ...handoff, result });
+      const { svc, update } = service({ ...appMade, result });
       // What the edit page sends for a row with no checklist: an empty list and no result pick.
       await svc.edit(
         'i1',
@@ -85,7 +97,7 @@ describe('InspectionsService.edit keeps the client result', () => {
       { label: 'HOSE', detail: 'OK', result: 'PASS' },
       { label: 'FITTING', detail: 'OK', result: 'PASS' },
     ];
-    const row = { ...handoff, result: 'PASS_WITH_FINDINGS', checklistItems };
+    const row = { ...appMade, result: 'PASS_WITH_FINDINGS', checklistItems };
     const same = service(row);
     await same.svc.edit(
       'i1',
@@ -116,7 +128,7 @@ describe('InspectionsService.edit keeps the client result', () => {
   });
 
   it('an explicit result pick wins', async () => {
-    const { svc, update } = service(handoff);
+    const { svc, update } = service(appMade);
     await svc.edit(
       'i1',
       { reason: 'RESULT CORRECTION', details: 'x', result: 'PASS' },
@@ -126,10 +138,37 @@ describe('InspectionsService.edit keeps the client result', () => {
   });
 });
 
+describe('client inspections are read-only', () => {
+  const refused = { response: { code: 'CLIENT_RECORD' }, status: 409 };
+  it('refuses an edit and writes nothing', async () => {
+    const { svc, update } = service(handoff);
+    await expect(
+      svc.edit('i1', { reason: 'OTHER', details: 'x', result: 'PASS' }, 'A'),
+    ).rejects.toMatchObject(refused);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses mark reviewed when one of the picked rows is a client record', async () => {
+    const updateMany = jest.fn();
+    const findMany = jest.fn().mockResolvedValue([appMade, handoff]);
+    const svc = new InspectionsService({
+      fleetInspection: { findMany, updateMany },
+    } as never);
+    await expect(
+      svc.bulkMarkReviewed({ ids: ['i0', 'i1'] }, 'A'),
+    ).rejects.toMatchObject(refused);
+    expect(updateMany).not.toHaveBeenCalled();
+
+    findMany.mockResolvedValue([appMade]);
+    await svc.bulkMarkReviewed({ ids: ['i0'] }, 'A');
+    expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('InspectionsService.addNote', () => {
   it('appends a note and touches nothing else', async () => {
     const { svc, update } = service({
-      ...handoff,
+      ...appMade,
       flags: {
         clientResult: 'OUT OF SERVICE',
         notes: [{ text: 'first', by: 'B', at: 'x' }],
@@ -140,6 +179,40 @@ describe('InspectionsService.addNote', () => {
     expect(Object.keys(data)).toEqual(['flags']);
     expect(data.flags.clientResult).toBe('OUT OF SERVICE');
     expect(data.flags.notes.map((n) => n.text)).toEqual(['first', 'second']);
+  });
+
+  it("keeps a note on a client's inspection beside it", async () => {
+    const { svc, update, executeRaw } = service(handoff);
+    await svc.addNote('i1', 'second', 'A. ADMIN');
+    expect(update).not.toHaveBeenCalled();
+    const [sql, ...values] = executeRaw.mock.calls[0] as [
+      string[],
+      ...string[],
+    ];
+    expect(sql.join('')).toContain('"FleetAssetProfile"');
+    expect(values).toContain('DHS-2294');
+    expect(values).toContain('i1');
+  });
+});
+
+describe('the status words of a client inspection', () => {
+  const words = (result: string, followUp?: FollowUp) =>
+    clientStatus({ code: 'INS-H-1', result, status: 'NEEDS_REVIEW' }, followUp)
+      ?.label;
+  it('never asks for a review nobody can give', () => {
+    expect(words('PASS')).toBe('COMPLETE');
+    expect(words('NOT_DONE')).toBe('NO RESULT');
+    expect(words('FAILED')).toBe('NO NEWER PASS');
+    expect(words('FAILED', 'PASSED_SINCE')).toBe('PASSED SINCE');
+    expect(words('PASS_WITH_FINDINGS', 'REPAIR_RAISED')).toBe('REPAIR RAISED');
+  });
+  it('leaves one made in the app to its own status', () => {
+    expect(
+      clientStatus(
+        { code: 'INS-0001', result: 'FAILED', status: 'NEEDS_REVIEW' },
+        undefined,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -196,15 +269,36 @@ describe('yard date range', () => {
 
 describe('formPhotos', () => {
   const v = (id: number) => `https://www.gocanvas.com/values/${id}`;
-  const media = (id: number, columnName: string, kind = 'photo/attachment') => ({
-    url: `https://r2.example/media/${id}.jpg`, kind, formName: 'PRE-JOB ASSET INSPECTION', columnName,
+  const media = (
+    id: number,
+    columnName: string,
+    kind = 'photo/attachment',
+  ) => ({
+    url: `https://r2.example/media/${id}.jpg`,
+    kind,
+    formName: 'PRE-JOB ASSET INSPECTION',
+    columnName,
   });
-  it('captions shared pictures by question and a line\'s own by its item, without signatures', () => {
+  it("captions shared pictures by question and a line's own by its item, without signatures", () => {
     const lines = [
-      { 'ASSET DESCRIPTION': 'SCOTT MASK - MEDIUM', 'CYLINDER #1 PSI': v(1), 'PICTURE OF EQUIPMENT': v(10), 'EMPLOYEE SIGNATURE': v(99) },
-      { 'ASSET DESCRIPTION': '100 FT HOSE', 'CYLINDER #1 PSI': v(1), 'PICTURE OF EQUIPMENT': v(11) },
+      {
+        'ASSET DESCRIPTION': 'SCOTT MASK - MEDIUM',
+        'CYLINDER #1 PSI': v(1),
+        'PICTURE OF EQUIPMENT': v(10),
+        'EMPLOYEE SIGNATURE': v(99),
+      },
+      {
+        'ASSET DESCRIPTION': '100 FT HOSE',
+        'CYLINDER #1 PSI': v(1),
+        'PICTURE OF EQUIPMENT': v(11),
+      },
     ];
-    const photos = formPhotos(lines, [media(1, 'CYLINDER #1 PSI'), media(10, 'PICTURE OF EQUIPMENT'), media(11, 'PICTURE OF EQUIPMENT'), media(99, 'EMPLOYEE SIGNATURE', 'signature')]);
+    const photos = formPhotos(lines, [
+      media(1, 'CYLINDER #1 PSI'),
+      media(10, 'PICTURE OF EQUIPMENT'),
+      media(11, 'PICTURE OF EQUIPMENT'),
+      media(99, 'EMPLOYEE SIGNATURE', 'signature'),
+    ]);
     expect(photos.map((p) => p.caption)).toEqual([
       'CYLINDER #1 PSI',
       'PICTURE OF EQUIPMENT · SCOTT MASK - MEDIUM',

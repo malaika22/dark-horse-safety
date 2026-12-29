@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PayCycleStatus, TimeEntryStatus } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
@@ -45,8 +49,40 @@ export function cyclesAfter(
   return out;
 }
 
-/** One vocabulary for a cycle on every screen: LOCKED (by HR, or imported as closed), UPCOMING, OPEN, or ENDED (past its end, not locked). */
-export type CycleState = 'LOCKED' | 'UPCOMING' | 'OPEN' | 'ENDED';
+/** One vocabulary for a cycle on every screen: PAID (the client's pay checks for it are here), LOCKED (by HR, or imported as closed), UPCOMING, OPEN, or ENDED (past its end, not locked). */
+export type CycleState = 'PAID' | 'LOCKED' | 'UPCOMING' | 'OPEN' | 'ENDED';
+
+/** The check date ("2026-09-25") of every cycle the client's payroll has pay checks for, by cycle code. */
+export async function paidDates(prisma: PrismaService) {
+  const rows = await prisma.$queryRaw<{ code: string; checkDate: string }[]>`
+    SELECT payload->>'code' AS code, payload->>'check_date' AS "checkDate" FROM "HandoffRecord"
+    WHERE dataset = 'supp_pay_cycles' AND payload->>'check_date' IN (
+      SELECT payload->>'check_date' FROM "HandoffRecord" WHERE dataset = 'payroll_check')`;
+  return new Map(rows.map((r) => [r.code, r.checkDate]));
+}
+
+/** "Sep 25, 2026" */
+const checkDay = (day: string) =>
+  utc(day).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** 409 for anything that would approve, lock, unlock or export a cycle the client has already paid. */
+export async function refusePaid(
+  prisma: PrismaService,
+  cycle: { code: string },
+  action: 'approved' | 'locked' | 'unlocked' | 'exported',
+) {
+  const paidOn = (await paidDates(prisma)).get(cycle.code);
+  if (paidOn)
+    throw new ConflictException({
+      code: 'CYCLE_PAID',
+      message: `Cycle ${cycle.code} is already paid: the client's pay checks are dated ${checkDay(paidOn)}. It cannot be ${action}.`,
+    });
+}
 
 export const isLocked = (c: { status: PayCycleStatus; closedAt: Date | null }) =>
   c.status === PayCycleStatus.CLOSED || Boolean(c.closedAt);
@@ -59,7 +95,9 @@ export function cycleStatus(
     closedAt: Date | null;
   },
   today = yardTodayYmd(),
+  paidOn?: string | null,
 ): CycleState {
+  if (paidOn) return 'PAID';
   if (isLocked(c)) return 'LOCKED';
   if (today < ymd(c.startDate)) return 'UPCOMING';
   if (today > ymd(c.endDate)) return 'ENDED';
@@ -67,8 +105,12 @@ export function cycleStatus(
 }
 
 /** What a state shows as. */
-export const cycleStatusLabel = (s: CycleState) =>
-  s === 'ENDED' ? 'ENDED – NOT LOCKED' : s;
+export const cycleStatusLabel = (s: CycleState, paidOn?: string | null) =>
+  s === 'ENDED'
+    ? 'ENDED – NOT LOCKED'
+    : s === 'PAID' && paidOn
+      ? `PAID ${checkDay(paidOn).toUpperCase()}`
+      : s;
 
 /** A cycle can be locked once it has started and until it is locked. */
 export const canLock = (s: CycleState) => s === 'OPEN' || s === 'ENDED';
@@ -85,6 +127,7 @@ export async function lockCycleRow(
     closedAt: Date | null;
   },
 ) {
+  await refusePaid(prisma, cycle, 'locked');
   const state = cycleStatus(cycle);
   if (!canLock(state))
     throw new BadRequestException(
@@ -228,15 +271,18 @@ export async function dashboardCycle(
       ? await prisma.payCycle.findUnique({ where: { id } })
       : current;
   if (cycleId && !cycle) throw new NotFoundException('Pay cycle not found');
+  const paidOn = (cycle && (await paidDates(prisma)).get(cycle.code)) ?? null;
   return {
     cycle,
+    /** The client's check date when the cycle is paid. */
+    paidOn,
     /** What the dashboards' heading needs. */
     period: cycle &&
       current && {
         id: cycle.id,
         startDate: cycle.startDate.toISOString(),
         endDate: cycle.endDate.toISOString(),
-        state: cycleStatusLabel(cycleStatus(cycle, today)),
+        state: cycleStatusLabel(cycleStatus(cycle, today, paidOn), paidOn),
         isCurrent: cycle.id === current.id,
         latestId,
         current: {
