@@ -194,6 +194,23 @@ describeWithDatabase('the steps of a job', () => {
     expect(await actions(job.id)).toEqual(['HOLD']);
   });
 
+  it('keeps the hours of a technician who was offline when the job was put on hold; the job stays on hold', async () => {
+    const job = await makeJob(false);
+    ok(await office('post', `/crm/work-orders/${job.id}/hold`, { reason: 'QA OFFLINE' }));
+    const event = (type: string, minutesAgo: number) => {
+      const capturedAt = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+      return { clientRequestId: randomUUID(), type, payload: { ...(type === 'CLOCK_IN' ? { workOrderId: job.id } : {}), capturedAt } };
+    };
+    // One minute from now, so after the hold: a live clock-in at that time is refused.
+    const events = [event('CLOCK_IN', -1), event('CLOCK_OUT', -61)];
+    const sent = ok(await call(phone.one, 'post', '/mobile/v1/clock/sync', { events }));
+    expect((sent.body.data as { results: unknown }).results).toMatchObject([{ ok: true }, { ok: true }]);
+    const { code } = await prisma.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { code: true } });
+    expect(await prisma.timeEntry.findMany({ where: { workOrderCode: code }, select: { hours: true } }).then((rows) => rows.map((row) => Number(row.hours)))).toEqual([1]);
+    expect(await packet(job.id)).toMatchObject({ status: 'ON_HOLD' });
+    expect(await actions(job.id)).toEqual(['HOLD']);
+  });
+
   it('a hold needs a reason, and a technician cannot hold', async () => {
     const job = await makeJob();
     expect((await office('post', `/crm/work-orders/${job.id}/hold`, { reason: '  ' })).status).toBe(400);

@@ -85,7 +85,7 @@ export class MobileClockService {
   }
 
   /** CL-2 */
-  async clockIn(userId: string, dto: ClockInDto) {
+  async clockIn(userId: string, dto: ClockInDto, offline = false) {
     const { employee: e } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (await this.openEntry(e.id)) {
@@ -99,8 +99,9 @@ export class MobileClockService {
       const wo = dto.workOrderId
         ? await this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } })
         : null;
-      // Work can't start on a held job. A clock-in made before the hold (sent later from an offline phone) still counts.
-      if (wo?.status === 'ON_HOLD') {
+      // Work can't start on a held job. An offline phone couldn't know about the hold and drops a refused event for good,
+      // so its clock-in is always kept; the job stays on hold (START is not allowed from there).
+      if (wo?.status === 'ON_HOLD' && !offline) {
         const hold = await this.flow.lastHold(this.prisma, wo.id);
         if (!hold || hold.at <= at) {
           throw new ConflictException({ code: 'JOB_ON_HOLD', message: `${wo.code} is on hold${hold?.reason ? `: ${hold.reason}` : ''}. The office has to release it before work can start.` });
@@ -281,7 +282,7 @@ export class MobileClockService {
     for (const ev of dto.events) {
       const body = { ...(ev.payload as object), clientRequestId: ev.clientRequestId } as never;
       try {
-        if (ev.type === 'CLOCK_IN') await this.clockIn(userId, body);
+        if (ev.type === 'CLOCK_IN') await this.clockIn(userId, body, true);
         else if (ev.type === 'CLOCK_OUT') await this.clockOut(userId, body);
         else if (ev.type === 'PAUSE') await this.pause(userId, body);
         else await this.resume(userId, body);
