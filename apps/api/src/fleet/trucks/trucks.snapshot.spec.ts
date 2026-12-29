@@ -2,6 +2,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import type { AssetsService, FleetAssetRow } from '../assets/assets.service';
 import { calibrationExpired, currentTrucks, equipmentOn, inventoryShort, inventoryStatus, isOldTruck, truckProblems, truckStatus, withoutForm } from './trucks.snapshot';
 import { lastOilChange, TrucksService } from './trucks.service';
+import { truckJobWhere } from '../../crm/work-orders/job-trucks';
 
 const asset = (assetCode: string, parentTruck: string | null, exceptions: string[] = [], location: string | null = null) => ({ assetCode, parentTruck, location, exceptions }) as unknown as FleetAssetRow;
 
@@ -86,7 +87,7 @@ describe('equipment on a truck', () => {
     jest.spyOn(service as unknown as { placeName: () => Promise<string> }, 'placeName').mockResolvedValue('DHS-9001');
     const { data } = await service.equipmentJobs('dhs-9001', {});
     expect(data).toMatchObject({ total: 1, items: [{ code: '1001', date: '2026-08-03T00:00:00.000Z', assets: ['DHS-9101'] }] });
-    const where = { archivedAt: null, assets: { some: { assetCode: { in: ['DHS-9101'] } }, none: { assetCode: 'DHS-9001' } } };
+    const where = { archivedAt: null, assets: { some: { assetCode: { in: ['DHS-9101'] } } }, NOT: truckJobWhere('DHS-9001') };
     expect(count).toHaveBeenCalledWith({ where });
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
   });

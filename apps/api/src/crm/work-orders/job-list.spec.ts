@@ -18,7 +18,7 @@ const n = (choices: Array<{ value: string; n: number }>) => Object.fromEntries(c
 
 describe('work order list filters', () => {
   const jobs = [
-    job({ types: ['MAINTENANCE', 'HOT WORK'], severalDays: true, trucks: ['DHS-9001'] }),
+    job({ types: ['MAINTENANCE', 'HOT WORK'], severalDays: true, trucks: [{ name: 'DHS-9001', old: false }, { name: 'DHS-9009', old: true }] }),
     job({ billing: 'NOT_BILLED', billed: null, crew: [] }),
     job({ billing: 'NOT_BILLED', billed: null, forms: false, customer: { id: 'c2', name: 'OTHER OIL' }, site: null }),
     job({ state: 'NO_PAPERWORK', billing: null, billed: null, forms: false, types: [], crew: [] }),
@@ -34,7 +34,8 @@ describe('work order list filters', () => {
     expect(n(choices.forms)).toEqual({ FILED: 2, NONE: 1 });
     expect(n(choices.jobType)).toEqual({ MAINTENANCE: 3, 'HOT WORK': 1 });
     expect(n(choices.tech)).toEqual({ e1: 2, NONE: 2 });
-    expect(n(choices.truck)).toEqual({ 'DHS-9001': 1 });
+    expect(n(choices.truck)).toEqual({ 'DHS-9001': 1, 'DHS-9009': 1 });
+    expect(choices.truck.map((choice) => choice.label)).toEqual(['DHS-9001', 'DHS-9009 (not on the vehicle list)']);
   });
 
   it('a filter narrows the other filters, not its own choices', () => {

@@ -832,6 +832,7 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
         "endTime": "16:00",
         "status": "POSTED",
         "jobType": "VISIT",
+        "jobTruck": "DHS-1025",
         "serviceType": "FALL PROTECTION",
         "timeZone": "America/Chicago",
         "contactName": "Linda M.",
@@ -858,7 +859,7 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
 }
 ```
 
-`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `contactName` is the contact chosen for this job, else the site contact, else the customer’s main contact. `location`, `serviceType` and `contactName` may be `null`.
+`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `jobTruck` is the truck the office gave this technician for this job, by its fleet name (`DHS-1025`), or `null` when none was picked; it can change until the job is done, and it is not the technician’s usual truck (`assignedTruck` on the profile, which the `/fleet` calls use). `contactName` is the contact chosen for this job, else the site contact, else the customer’s main contact. `location`, `serviceType` and `contactName` may be `null`.
 
 ### `GET /jobs/:id`
 
@@ -878,6 +879,7 @@ Card fields above, plus:
     "endTime": "16:00",
     "status": "POSTED",
     "jobType": "VISIT",
+    "jobTruck": "DHS-1025",
     "serviceType": "FALL PROTECTION",
     "timeZone": "America/Chicago",
     "contactName": "Linda M.",
@@ -1006,6 +1008,7 @@ Only `photo` is required. Send `lat` and `lng` together. The answer is the photo
     "billableMinutes": 435,
     "nonBillableMinutes": 77,
     "truck": "TRK-42",
+    "jobTruck": "DHS-1025",
     "mileage": null,
     "mileageUnit": "MI",
     "extraCosts": null,
@@ -1034,7 +1037,7 @@ Only `photo` is required. Send `lat` and `lng` together. The answer is the photo
 }
 ```
 
-`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are always `null` today: no screen or import records them for a job yet. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck. `signatureCount` counts the signatures on submitted forms and imported signature files.
+`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are always `null` today: no screen or import records them for a job yet. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck; `jobTruck` is the one the office picked for this job, or `null`. `signatureCount` counts the signatures on submitted forms and imported signature files.
 
 `salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
 

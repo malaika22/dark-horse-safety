@@ -82,8 +82,8 @@ export class WorkOrdersController {
   @Post()
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create work order' })
-  create(@Body() dto: CreateWorkOrderDto) {
-    return this.workOrders.create(dto);
+  create(@Body() dto: CreateWorkOrderDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.create(dto, user);
   }
 
   @Get(':id/packet')

@@ -18,6 +18,7 @@ import {
 import { DispatchService } from './dispatch.service';
 import {
   AssignDispatchJobDto,
+  AssignmentTruckDto,
   CancelDispatchDto,
   DispatchAcceptanceQueryDto,
   DispatchRangeQueryDto,
@@ -163,6 +164,17 @@ export class DispatchController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.service.override(id, dto, user);
+  }
+
+  @Patch(':id/truck')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Set, change or take off the truck of an assignment' })
+  setTruck(
+    @Param('id') id: string,
+    @Body() dto: AssignmentTruckDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.setTruck(id, dto, user);
   }
 
   @Patch(':id/cancel')

@@ -463,16 +463,16 @@ function EquipmentStatus({ row }: { row: FleetTruckAsset }) {
 
 const EQUIPMENT_JOB_URL = { eqJobSearch: "", eqJobPage: "1" };
 
-export function TruckJobsTab({ truck, own, version }: TruckTabProps) {
+export function TruckJobsTab({ truck, version }: TruckTabProps) {
   const [url, setUrl] = useUrlParams(EQUIPMENT_JOB_URL);
   const { name, id } = truck.card;
   return (
     <>
-      {own?.counts.jobs ? (
-        <JobsTab asset={own} version={version} title="This truck was on the job" />
+      {truck.counts.jobs ? (
+        <JobsTab asset={{ code: name }} version={version} title="This truck was on the job" />
       ) : (
         <RecordPanel title="This truck was on the job" icon="lightning">
-          <EmptyLine>No work order or job form names {name} itself</EmptyLine>
+          <EmptyLine>No technician took {name} on a job, and no work order or job form names it</EmptyLine>
         </RecordPanel>
       )}
       {truck.counts.equipmentJobs ? (

@@ -18,6 +18,7 @@ import { AssetsService } from '../assets/assets.service';
 import { containsCi, paginate, parsePage } from '../../common/utils/pagination.util';
 import { reportOpenCase } from '../unaccounted/unaccounted.service';
 import { shownStatuses } from '../../crm/work-orders/job-shown';
+import { truckJobs, truckJobWhere } from '../../crm/work-orders/job-trucks';
 
 const fileId = (url: string) => Number(/(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
 
@@ -95,12 +96,26 @@ export class TrucksService {
     };
   }
 
+  /** The trucks a job can be given: the current ones, each with what somebody should look at first. None is left out for it. */
+  async choices() {
+    const [snap, catalog] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog()]);
+    const items = currentTrucks(truckCards(snap, catalog, [])).map(({ name, driver, truck }) => ({
+      name,
+      model: snap.vehicleByName.get(name)?.model ?? null,
+      driver,
+      status: { key: truck.key, label: truck.label, tone: truck.tone },
+      problems: truck.problems,
+      shortStock: truck.shortStock,
+    }));
+    return { data: { items } };
+  }
+
   async detail(id: string) {
     const base = await fleetDetail(this.prisma, id, await this.assets.catalog());
     const { name } = base.data.card;
     const nameOf = new Map(base.data.children.map((row) => [row.assetCode, row.name] as const));
     const codes = [...nameOf.keys()];
-    const [profile, register, photos, seen, equipmentRepairs, equipmentJobs] = await Promise.all([
+    const [profile, register, photos, seen, equipmentRepairs, equipmentJobs, jobs] = await Promise.all([
       this.readProfile(name),
       this.registerSummary(name),
       linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', name.toUpperCase()),
@@ -108,6 +123,8 @@ export class TrucksService {
       // Repairs of the truck itself are read with its own record.
       repairLines(this.prisma, { assetCode: { in: codes } }),
       codes.length ? this.prisma.workOrder.count({ where: this.equipmentJobWhere(name, codes) }) : 0,
+      // The jobs the truck itself was on: listed by GET /fleet/assets/:code/jobs, with the same rule.
+      this.prisma.workOrder.count({ where: truckJobs(name) }),
     ]);
     // Moves made in the app first, then the moves seen in the client's records.
     const moves = [...profile.movements.map((move) => ({ ...move, source: 'app' as const })), ...seen.map((move) => ({ ...move, source: 'client' as const }))];
@@ -118,7 +135,7 @@ export class TrucksService {
         children: base.data.children.map((row) => ({ ...row, lastInspection: row.lastInspection && { ...row.lastInspection, by: linked(people, row.lastInspection.person) } })),
         register: register && { ...register, submittedByLink: linked(people, register.submittedBy), inspectedByLink: linked(people, register.inspectedBy) },
         equipmentRepairs: equipmentRepairs.map((repair) => ({ ...repair, assetName: nameOf.get(repair.asset) ?? repair.assetName })),
-        counts: { equipmentJobs },
+        counts: { equipmentJobs, jobs },
         photoUrl: truckPhoto(photos),
         documents: profile.documents,
         inventory: profile.inventory,
@@ -133,7 +150,8 @@ export class TrucksService {
     const contains = containsCi(q);
     return {
       archivedAt: null,
-      assets: { some: { assetCode: { in: codes } }, none: { assetCode: truck } },
+      assets: { some: { assetCode: { in: codes } } },
+      NOT: truckJobWhere(truck),
       ...(contains ? { OR: [{ code: contains }, { customer: { name: contains } }, { location: { name: contains } }] } : {}),
     };
   }
