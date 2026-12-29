@@ -24,11 +24,11 @@ import {
   JobsTab,
   OverviewTab,
   PeopleTab,
-  QuotesTab,
   RulesTab,
   accountOwner,
   balanceText,
 } from "./customer-tabs";
+import { QuotesTab } from "./customer-quotes";
 import { useCrmDialogs } from "./use-crm-dialogs";
 
 const STATUS: Record<string, { label: string; variant: DashboardBadgeVariant }> = {

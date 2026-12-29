@@ -92,7 +92,7 @@ function noJobText(quote: Quote) {
   const nearest = next ?? last;
   return (
     <>
-      No job is linked, and this customer had no job in the {POSSIBLE_DAYS} days after the quote.
+      {quote.clientForm ? "The client's records don't link a job to this quote" : "No job is linked"}, and this customer had no job in the {POSSIBLE_DAYS} days after the quote.
       {nearest ? (
         <>
           {" "}
@@ -103,7 +103,8 @@ function noJobText(quote: Quote) {
   );
 }
 
-function JobOutcome({ quote, taxRate, openTab }: { quote: Quote; taxRate: number; openTab: (id: string) => void }) {
+/** The client's files hold no link between a quote and its job, so for their quotes the reason is said. */
+export function JobOutcome({ quote, taxRate, openTab }: { quote: Quote; taxRate: number; openTab: (id: string) => void }) {
   const { workOrders, possibleJobs } = quote;
   const list = workOrders.length ? workOrders : possibleJobs;
   return (
@@ -113,7 +114,7 @@ function JobOutcome({ quote, taxRate, openTab }: { quote: Quote; taxRate: number
         {workOrders.length
           ? null
           : possibleJobs.length
-            ? `No job is linked. ${possibleJobs.length === 1 ? "One job" : count(possibleJobs.length, "job")} of this customer in the ${POSSIBLE_DAYS} days after may have come from it:`
+            ? `${quote.clientForm ? "The client's records don't say which job came from this quote." : "No job is linked."} ${possibleJobs.length === 1 ? "One job" : count(possibleJobs.length, "job")} of this customer in the ${POSSIBLE_DAYS} days after may have come from it:`
             : noJobText(quote)}
       </p>
       {workOrders.length ? (
@@ -324,7 +325,7 @@ export function OtherQuotesTab({ quote }: { quote: Quote }) {
     );
   }
   return (
-    <RecordPanel title={`Other quotes for this customer · ${others.length}`} icon="document">
+    <RecordPanel title={`The customer's other quotes · ${others.length}`} icon="document">
       <Rows
         items={others}
         first={25}

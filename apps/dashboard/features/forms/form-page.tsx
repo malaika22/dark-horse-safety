@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardToolbarButton, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { formsApi, type FiledForm } from "@/lib/forms-api";
@@ -76,6 +77,23 @@ export function FormPage({ id }: { id: string }) {
     };
   }, [id, version]);
   const form = result?.form;
+  // "Print" on a job's form opens this page with ?print=1. Paper needs the pictures and signatures, so it waits for them.
+  const router = useRouter();
+  const printAsked = useSearchParams().get("print") === "1";
+  const loaded = Boolean(form);
+  React.useEffect(() => {
+    if (!loaded || !printAsked) return;
+    let live = true;
+    const done = () => router.replace(`/forms/${encodeURIComponent(id)}`);
+    window.addEventListener("afterprint", done);
+    const pictures = [...document.querySelectorAll<HTMLImageElement>("[data-print-root] img")].map((picture) => picture.decode().catch(() => undefined));
+    const enough = new Promise((resolve) => window.setTimeout(resolve, 10_000));
+    void Promise.race([Promise.all(pictures), enough]).then(() => live && window.print());
+    return () => {
+      live = false;
+      window.removeEventListener("afterprint", done);
+    };
+  }, [loaded, printAsked, id, router]);
   useSetHeaderBreadcrumb(form ? `Safety & Comp. / Forms / ${form.name}` : "Safety & Comp. / Forms");
   useSetHeaderActions(null, [id]);
 
