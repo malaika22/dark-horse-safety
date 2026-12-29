@@ -13,11 +13,8 @@ import {
   FORM_DRAFT,
   FORM_LIBRARY_STAT,
   FORM_TEMPLATES,
-  NETSUITE_SUMMARY,
   NOTIFICATION_PREFERENCES,
   ON_CALL_RULES,
-  SAMPLE_ARCHIVED_CANVASES,
-  STALE_NETSUITE_SUMMARY,
 } from './forms.defaults';
 import { type FormDocument, type FormField, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
 import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
@@ -146,11 +143,7 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.formTemplate.count()) === 0) {
       await this.prisma.formTemplate.createMany({ data: FORM_TEMPLATES });
     }
-    // Earlier builds seeded RIG INSPECTION twice (OPERATIONS and PURCHASING); keep the OPERATIONS one.
-    await this.prisma.formTemplate.deleteMany({ where: { name: 'RIG INSPECTION', category: 'PURCHASING' } });
     // No demo form rules are seeded any more: the 8 that were (CHEVRON GPS PACKET, …) were never client rules.
-    // Archived GoCanvas forms come only from the handoff import; drop the made-up ones earlier builds seeded.
-    await this.prisma.archivedCanvas.deleteMany({ where: sampleArchivedWhere() });
     if ((await this.prisma.formDraft.count()) === 0) {
       await this.prisma.formDraft.create({ data: FORM_DRAFT });
     }
@@ -161,12 +154,6 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.dataIntegration.count()) === 0) {
       await this.prisma.dataIntegration.createMany({ data: DATA_INTEGRATIONS });
     }
-    // Earlier builds stored NetSuite as a working export and a made-up "2 REVIEW" count; fix only those stale values.
-    await this.prisma.dataIntegration.updateMany({
-      where: { code: 'INT-02', summary: STALE_NETSUITE_SUMMARY },
-      data: { badge: 'NOT CONNECTED', summary: NETSUITE_SUMMARY },
-    });
-    await this.prisma.businessRule.updateMany({ where: { code: 'BR-BLOCKING', statusLabel: '2 REVIEW' }, data: { statusLabel: 'REVIEW' } });
   }
 
   /** The pay cycle covering today, else the latest one. Null when no cycles exist. */
@@ -1643,6 +1630,24 @@ export class SettingsService implements OnModuleInit {
     return { data: { items } };
   }
 
+  /**
+   * The start-up data steps (scripts/run-data-steps.cjs): each marker with its date, and what the last start that had
+   * something to run did (ran, failed, waiting). `counts` is read only for that one row: other rows hold load details.
+   */
+  async dataSteps() {
+    const [markers, lastRun] = await Promise.all([
+      this.prisma.handoffLoad.findMany({ where: { id: { not: 'data-steps' } }, select: { id: true, version: true, loadedAt: true }, orderBy: { loadedAt: 'asc' } }),
+      this.prisma.handoffLoad.findUnique({ where: { id: 'data-steps' } }),
+    ]);
+    return {
+      data: {
+        // The v8 marker's value is its list of 32 parts: too long to show.
+        markers: markers.map((row) => ({ ...row, version: row.version.length > 40 ? `${row.version.split(',').length} parts` : row.version })),
+        lastRun: lastRun && { at: lastRun.loadedAt, outcome: lastRun.version, ...(lastRun.counts as object) },
+      },
+    };
+  }
+
   async saveFormDraft(dto: FormDraftDto) {
     await this.ensure();
     const row = await this.prisma.formDraft.upsert({
@@ -1726,11 +1731,6 @@ export function payCycleReadout(cycle: { code: string; startDate: Date; endDate:
     currentCycleStart: cycleDay(cycle.startDate),
     payCycle: `CYCLE ${cycle.code} · ${cycleDay(cycle.startDate)} – ${cycleDay(cycle.endDate)}`,
   };
-}
-
-/** Archived rows still holding a seeded sample's exact name, version and count. Real imports use version GOCANVAS. */
-export function sampleArchivedWhere(): Prisma.ArchivedCanvasWhereInput {
-  return { OR: SAMPLE_ARCHIVED_CANVASES.map(({ name, version, subs }) => ({ name, version, subs })) };
 }
 
 function newestVersion(versions: string[]) {

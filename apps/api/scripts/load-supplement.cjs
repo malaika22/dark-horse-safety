@@ -347,4 +347,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { VERSION, checkEncoding, loadTables, recordKeys };
+module.exports = { VERSION, LINK_STEPS, checkEncoding, loadTables, recordKeys };

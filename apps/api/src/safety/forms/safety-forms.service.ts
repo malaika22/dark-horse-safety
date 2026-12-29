@@ -2,7 +2,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
 import { Prisma, SafetyFormStatus, type SafetyForm } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -105,10 +104,6 @@ export const FIELD_LIBRARY = [
     ],
   },
 ] as const;
-
-// Sample form and submission earlier builds recreated on every request; cleaned up once at startup.
-const DEMO_FORM_CODE = 'SF-000001';
-const DEMO_SUBMISSION_CODE = 'SUB-20260918-001';
 
 /** The client's GoCanvas forms (load-handoff-links.cjs): history, read-only here. */
 export const isClientForm = (code: string) => code.startsWith('SF-HANDOFF-');
@@ -338,29 +333,8 @@ function masked(detail: SubmissionDetail): SubmissionDetail {
 }
 
 @Injectable()
-export class SafetyFormsService implements OnModuleInit {
+export class SafetyFormsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  async onModuleInit() {
-    try {
-      await this.prisma.safetyFormSubmission.deleteMany({
-        where: { code: DEMO_SUBMISSION_CODE },
-      });
-      // Delete the sample form only if nobody filed against it; otherwise archive it.
-      await this.prisma.safetyForm.deleteMany({
-        where: { code: DEMO_FORM_CODE, submissions: { none: {} } },
-      });
-      await this.prisma.safetyForm.updateMany({
-        where: {
-          code: DEMO_FORM_CODE,
-          status: { not: SafetyFormStatus.ARCHIVED },
-        },
-        data: { status: SafetyFormStatus.ARCHIVED },
-      });
-    } catch {
-      // DB may not be migrated yet during boot
-    }
-  }
 
   async list(query: SafetyFormListQueryDto) {
     const where: Prisma.SafetyFormWhereInput = {};

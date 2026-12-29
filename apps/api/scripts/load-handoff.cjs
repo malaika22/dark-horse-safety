@@ -1,6 +1,6 @@
 /**
  * Load the DHS v7.11 client handoff into Postgres.
- * The mobile tester account (EMP-4602 / WO-46005950–53) is kept so the app screens have data.
+ * It clears no demo rows: a clean-up by code pattern (WO-*, CUST-*) would also match what people make in the app.
  * Reads seeds from DHS_HANDOFF_DIR, apps/api/data/handoff, or the Downloads package.
  * Safe to run again: a finished load is skipped, and inserts use the natural keys.
  */
@@ -11,7 +11,6 @@ const { PrismaClient } = require('@prisma/client');
 const { DROP_DATASETS, trimPayload } = require('./handoff-trim.cjs');
 
 const VERSION = 'v7.11';
-const DEMO_WORK_ORDERS = ['WO-46005950', 'WO-46005951', 'WO-46005952', 'WO-46005953'];
 
 function handoffDir() {
   const candidates = [
@@ -189,17 +188,6 @@ async function restoreRaw(prisma, root) {
   console.log('Restored handoff datasets', counts);
 }
 
-async function removeDemo(prisma) {
-  // EMP-4602, WO-46005950–53, SF-MOBILE, and MOBILE pay cycles stay.
-  // Those rows are the mobile tester account the app uses to open every screen.
-  await prisma.timeEntry.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
-  await prisma.timeOffRequest.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
-  await prisma.hrGpsFlag.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
-  await prisma.dispatchAssignment.deleteMany({ where: { employee: { code: 'EMP-1042' } } }).catch(() => {});
-  await prisma.employee.updateMany({ where: { supervisor: { code: 'EMP-1042' } }, data: { supervisorId: null } }).catch(() => {});
-  await prisma.employee.deleteMany({ where: { code: 'EMP-1042' } }).catch(() => {});
-}
-
 function keptAsset(row) {
   return Boolean(row.asset_number) && row.asset_number !== 'DHS-4055';
 }
@@ -211,82 +199,9 @@ function doubtfulPayrollNames(root) {
   return new Set(rows.filter((row) => row.confidence === 'medium').map((row) => String(row.ticket_name || '').toLowerCase()));
 }
 
-async function removeExcluded(prisma) {
-  // Demo-seed cleanup for a fresh database only. Once any handoff has loaded, people use the app,
-  // and the patterns below (WO-*, CUST-*, EMP-*) are also the codes the app gives new records.
-  if (await prisma.handoffLoad.findUnique({ where: { id: 'handoff' } }).catch(() => null)) {
-    console.log('Handoff loaded before: leaving app records alone (no demo cleanup)');
-    return;
-  }
-  await removeDemo(prisma);
-  // Only prisma/seed.ts's own demo request; real mobile requests are AFR-M-<time>.
-  await prisma.additionalFormRequest.deleteMany({ where: { code: 'AFR-M-1042' } }).catch(() => {});
-  // seed.ts's demo gear is GAS-1042 only; app-made and client records keep any asset code.
-  const demoGear = { assetCode: 'GAS-1042' };
-  const demoGearExceptTester = {
-    AND: [
-      demoGear,
-      { NOT: { code: { in: ['CAL-M-4602', 'INS-M-4602', 'REP-M-4602'] } } },
-    ],
-  };
-  await prisma.fleetCorrectiveAction.deleteMany({ where: { inspection: demoGear } }).catch(() => {});
-  await prisma.fleetCalibration.deleteMany({ where: demoGearExceptTester }).catch(() => {});
-  await prisma.fleetInspection.deleteMany({ where: demoGearExceptTester }).catch(() => {});
-  await prisma.fleetRepairRequest.deleteMany({ where: demoGearExceptTester }).catch(() => {});
-  await prisma.unaccountedAsset.deleteMany({ where: demoGear }).catch(() => {});
-  await prisma.fleetLocation.deleteMany({ where: { name: { in: ['MAIN YARD', 'REPAIR BAY'] } } }).catch(() => {});
-  await prisma.fleetTruckProfile.deleteMany({ where: { name: { in: ['TRK-42', 'TRUCK 101', 'TRUCK 204', 'TRUCK 318', 'TRUCK 422', 'MAIN YARD', 'REPAIR BAY'] } } }).catch(() => {});
-  await prisma.hrGpsFlag.deleteMany({
-    where: {
-      explanation: {
-        in: [
-          'Parked at lease road entrance; gate locked on arrival.',
-          'Job pin outdated after pad move overnight.',
-          'No GPS fix inside metal building; manual clock-in.',
-          'Traffic delay on Hwy 191; arrived 22 min late.',
-          'Clocked in at wrong well pad (adjacent lease).',
-          'Staging area outside 500 ft geofence while waiting HSE.',
-        ],
-      },
-    },
-  }).catch(() => {});
-  await prisma.customerOwnedEquipment.deleteMany({ where: { serial: { startsWith: 'COE-' } } }).catch(() => {});
-  await prisma.fleetAssetProfile.deleteMany({ where: { assetCode: 'DHS-4055' } }).catch(() => {});
-  const leftoverDemoWorkOrder = {
-    OR: [{ code: { startsWith: 'WO-' } }, { customer: { code: { startsWith: 'CUST-' } } }],
-    NOT: { code: { in: DEMO_WORK_ORDERS } },
-  };
-  await prisma.dispatchAssignment.deleteMany({ where: { workOrder: leftoverDemoWorkOrder } }).catch(() => {});
-  await prisma.salesTicket.deleteMany({ where: { workOrder: leftoverDemoWorkOrder } }).catch(() => {});
-  await prisma.closeoutReview.deleteMany({ where: { workOrder: leftoverDemoWorkOrder } }).catch(() => {});
-  await prisma.workOrder.deleteMany({ where: leftoverDemoWorkOrder }).catch(() => {});
-  await prisma.customer.deleteMany({ where: { code: { startsWith: 'CUST-' }, NOT: { code: 'CUST-M-4602' } } }).catch(() => {});
-
-  const demoEmployees = await prisma.employee.findMany({
-    where: {
-      NOT: { OR: [{ code: { startsWith: 'PAY-' } }, { code: { in: ['EMP-4602', 'EMP-1001'] } }] },
-      OR: [
-        { code: 'EMP-1042' },
-        { AND: [{ lastName: 'Rivera' }, { code: { startsWith: 'EMP-' } }] },
-        { assignedTruck: { in: ['TRK-14', 'TRUCK 12', 'TRUCK 15'] } },
-      ],
-    },
-    select: { id: true, userId: true },
-  });
-  const ids = demoEmployees.map((row) => row.id);
-  const userIds = demoEmployees.map((row) => row.userId).filter(Boolean);
-  if (ids.length) {
-    await prisma.employee.updateMany({ where: { supervisorId: { in: ids } }, data: { supervisorId: null } }).catch(() => {});
-    await prisma.salesTicket.deleteMany({ where: { employeeId: { in: ids } } }).catch(() => {});
-    await prisma.dispatchAssignment.deleteMany({ where: { employeeId: { in: ids } } }).catch(() => {});
-    await prisma.employee.deleteMany({ where: { id: { in: ids } } }).catch(() => {});
-  }
-  if (userIds.length) {
-    await prisma.mobileNotification.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
-    await prisma.mobileProfile.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
-    await prisma.homeLocationChangeRequest.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
-  }
-}
+// Markers written only after a finished base load: the steps that run after it (run-data-steps.cjs).
+const LATER_MARKERS = ['step:links', 'supplement', 'supplement-links', 'handoff-v8'];
+const reloadRefused = (marker, laterMarkers, env) => Boolean(marker || laterMarkers) && env.HANDOFF_RELOAD !== '1';
 
 async function main() {
   if (process.env.LOAD_HANDOFF === 'false') {
@@ -296,6 +211,7 @@ async function main() {
   const root = handoffDir();
   if (!root) {
     console.error('Handoff folder not found. Set DHS_HANDOFF_DIR.');
+    process.exitCode = 1;
     return;
   }
   const prisma = new PrismaClient();
@@ -308,14 +224,16 @@ async function main() {
       console.log(`Handoff ${VERSION} already loaded`);
       return;
     }
-    if (process.env.HANDOFF_FILL_GAPS === '1') {
-      console.log('Filling missing handoff rows and leaving the rows already loaded');
-    } else {
-      // Clears the demo seed before the first load only. It matches by code pattern
-      // (CUST-*, WO-*, AFR-M*), which is also what the app gives new records, so it
-      // must never run once real users are working: this script runs on every API start.
-      await removeExcluded(prisma);
+    // The load below replaces the tickets, assignments, certificates, time off and time entries of the handoff's jobs
+    // and people, with what was added or changed in the app since. So it runs by itself only on a database that never
+    // finished a load: not after a version change, and not when just this marker is missing.
+    const later = await prisma.handoffLoad.count({ where: { id: { in: LATER_MARKERS } } });
+    if (reloadRefused(done, later, process.env)) {
+      console.error(`Handoff ${VERSION} not loaded: this database was loaded before (marker ${done ? done.version : 'missing'}). To load it again by hand, set HANDOFF_RELOAD=1.`);
+      process.exitCode = 1;
+      return;
     }
+    if (process.env.HANDOFF_FILL_GAPS === '1') console.log('Filling missing handoff rows and leaving the rows already loaded');
     console.log(`Loading DHS handoff ${VERSION} from ${root}`);
     console.log('Leaving out photo files, CSV copies, docs, the checksum file, the ledger, DHS-4055, and unconfirmed aliases');
 
@@ -598,6 +516,7 @@ async function main() {
     console.log(`Handoff ${VERSION} loaded`, counts);
   } catch (error) {
     console.error('Handoff load failed', error);
+    process.exitCode = 1;
   } finally {
     await prisma.$disconnect();
   }
@@ -605,4 +524,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { RAW, handoffDir, readJson, checkEncoding, insertRecords };
+module.exports = { RAW, VERSION, RESTORED_MARKER: RESTORED.join(','), handoffDir, readJson, checkEncoding, insertRecords, reloadRefused };
