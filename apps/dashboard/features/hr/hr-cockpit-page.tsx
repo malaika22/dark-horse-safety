@@ -163,9 +163,19 @@ export function HrCockpitPage() {
                 </p>
                 <SegBar parts={[{ value: d.gross.regular.value ?? 0, color: GREEN }, { value: d.gross.overtime.value ?? 0, color: AMBER }, { value: d.gross.pto.value ?? 0, color: BLUE }]} />
                 <div className="divide-y-[0.5px] divide-[#27272A]">
-                  <Row label={`● Regular time · ${hoursLabel(d.gross.regular.hours)}`} value={payLabel(d.gross.regular.value)} />
-                  <Row label={`● Overtime · ${hoursLabel(d.gross.overtime.hours)}`} value={payLabel(d.gross.overtime.value)} />
-                  <Row label={`● PTO · ${hoursLabel(d.gross.pto.hours)}`} value={payLabel(d.gross.pto.value)} />
+                  <Row label={`● ${d.gross.split ? "Regular time" : "Hours paid"} · ${hoursLabel(d.gross.regular.hours)}`} value={payLabel(d.gross.regular.value)} />
+                  {d.gross.split || d.gross.overtime.hours > 0 ? (
+                    <Row label={`● Overtime · ${hoursLabel(d.gross.overtime.hours)}`} value={payLabel(d.gross.overtime.value)} />
+                  ) : null}
+                  {d.gross.split || d.gross.pto.hours > 0 ? (
+                    <Row label={`● PTO · ${hoursLabel(d.gross.pto.hours)}`} value={payLabel(d.gross.pto.value)} />
+                  ) : null}
+                  {d.gross.other ? <Row label="● Other pay" value={payLabel(d.gross.other)} /> : null}
+                  {d.gross.split ? null : (
+                    <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+                      These pay checks don&apos;t say which hours are overtime or PTO
+                    </p>
+                  )}
                 </div>
               </DashboardPanel>
             </section>

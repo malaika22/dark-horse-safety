@@ -1,3 +1,4 @@
+import { toCycleCheck } from '../payroll-review/cycle-checks';
 import { NotFoundException } from '@nestjs/common';
 import { OpsCockpitService } from '../../operations/dashboard/ops-cockpit.service';
 import { HrCockpitService } from '../dashboard/hr-cockpit.service';
@@ -114,5 +115,26 @@ describe('dashboardCycle', () => {
       findMany: () => Promise.resolve([{ recordKey: 'k1', payload: { employee_name: 'T', regular_hours: 12, gross_pay: 300 } }]),
     };
     expect(await cockpit({ handoffRecord, restrictedRecord: { findMany: none } })).toMatchObject({ source: 'PAY_CHECKS', hours: 12, total: 300 });
+  });
+});
+
+describe('pay checks that do not split their hours', () => {
+  it('keeps the unsplit hours apart, so the dashboard does not claim zero overtime', () => {
+    const check = toCycleCheck({
+      unclassified_hours: 70,
+      gross_pay: 1000,
+      other_pay: 100,
+    });
+    expect(check).toMatchObject({
+      regularHours: 70,
+      unclassifiedHours: 70,
+      overtimeHours: 0,
+      regularPay: 900,
+      otherPay: 100,
+      gross: 1000,
+    });
+    expect(
+      toCycleCheck({ regular_hours: 70, gross_pay: 1000 }).unclassifiedHours,
+    ).toBe(0);
   });
 });

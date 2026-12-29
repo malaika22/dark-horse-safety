@@ -148,6 +148,9 @@ export class HrCockpitService {
     }
     let ptoH = ptoApproved.reduce((a, r) => a + num(r.hoursRequested), 0);
     let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * rateFor(r.employee), 0);
+    let otherV = 0;
+    /** False when the pay checks give hours without saying which are overtime or PTO, as the client's recent ones do. */
+    let split = true;
     const techIds = new Set(entryGroups.map((e) => e.employeeId));
     let techCount = techIds.size;
     // The pay checks issued for the cycle are what was paid (Payroll Review's rule); hours × rate only without them.
@@ -157,10 +160,12 @@ export class HrCockpitService {
       regH = sum((c) => c.regularHours); regV = sum((c) => c.regularPay);
       otH = sum((c) => c.overtimeHours); otV = sum((c) => c.overtimePay);
       ptoH = sum((c) => c.ptoHours); ptoV = sum((c) => c.ptoPay);
+      otherV = sum((c) => c.otherPay);
+      split = !checks.some((c) => c.unclassifiedHours);
       techCount = checks.length;
     }
     // Hours but no pay found (no rate on file, or no key to read it): not available, never $0.
-    const noPay = regV + otV + ptoV === 0 && regH + otH + ptoH > 0;
+    const noPay = regV + otV + ptoV + otherV === 0 && regH + otH + ptoH > 0;
     const pay = (value: number) => (noPay ? null : value);
     const countGroups = (rows: typeof entryGroups) => rows.reduce((sum, row) => sum + row._count._all, 0);
 
@@ -174,9 +179,10 @@ export class HrCockpitService {
     // ---- docs
     let docsSub = entryGroups.reduce((a, e) => a + num(e._sum.docsSubmitted), 0);
     let docsReq = entryGroups.reduce((a, e) => a + num(e._sum.docsRequired), 0);
-    // No timesheet rows this cycle: the cycle's work orders with their forms filed, the rule the
+    // No document counts on the cycle's timesheets (imported ones have none): its work orders with their forms filed, the rule the
     // operations and safety dashboards use for "missing required docs", so the three agree.
-    if (!entryGroups.length) {
+    const docsFromJobs = docsReq === 0;
+    if (docsFromJobs) {
       const gaps = await cycleWorkOrderGaps(this.prisma, { archivedAt: null, serviceDate: { gte: start, lt: endEx } });
       docsReq = gaps.total;
       docsSub = gaps.total - gaps.docsMissing;
@@ -265,12 +271,12 @@ export class HrCockpitService {
           technicians, blockedAtGate: needReview, leaving,
           // Nothing required: no percentage (not a green 0%).
           docsPct: docsReq > 0 ? pct(docsSub, docsReq) : null, docsSubmitted: docsSub, docsRequired: docsReq,
-          docsUnit: entryGroups.length ? 'time entry docs submitted' : 'work orders with forms filed',
+          docsUnit: docsFromJobs ? 'work orders with forms filed' : 'time entry docs submitted',
           decisions, queues, blocking: pending + blocked,
         },
         gross: admin
           ? {
-              total: pay(regV + otV + ptoV), hours: regH + otH, techs: techCount,
+              total: pay(regV + otV + ptoV + otherV), split, other: pay(otherV), hours: regH + otH, techs: techCount,
               cycleCode: cycle?.code ?? null,
               // The client codes a cycle by the year it ends (2027-01 runs DEC 27 - JAN 9), so screens show its dates.
               cycleDates: cycle ? `${shortDay(cycle.startDate)} - ${shortDay(cycle.endDate)}` : null,

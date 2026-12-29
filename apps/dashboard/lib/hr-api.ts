@@ -769,6 +769,10 @@ export type HrCockpit = {
   /** Null for anyone but an admin (company pay data). Amounts are null when there are hours but no pay on file. */
   gross: null | {
     total: number | null; hours: number; techs: number;
+    /** False: the pay checks don't say which hours are overtime or PTO, so `regular` holds them all. */
+    split: boolean;
+    /** Pay outside regular, overtime and PTO. Part of `total`. */
+    other: number | null;
     /** Cycle shown; source PAY_CHECKS = totals are the pay checks issued for the cycle. */
     cycleCode: string | null; cycleDates?: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
     regular: { hours: number; value: number | null }; overtime: { hours: number; value: number | null }; pto: { hours: number; value: number | null };
