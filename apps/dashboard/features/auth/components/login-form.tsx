@@ -126,8 +126,9 @@ export function LoginForm() {
       toastSuccess("Signed in successfully");
       router.replace("/dashboard");
     } catch (err) {
-      if (err instanceof Error) {
-        toastApiError(err);
+      if (err instanceof ApiError) {
+        // Stays on the page: unknown Google account, or one waiting for the office.
+        setCredError(err.message);
       } else {
         toastApiError(err, "Google sign-in failed. Try again.");
       }

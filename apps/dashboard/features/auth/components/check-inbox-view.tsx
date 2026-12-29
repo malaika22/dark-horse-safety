@@ -68,7 +68,7 @@ export function CheckInboxView({ email }: { email: string }) {
         dividerClassName="mb-3 sm:mb-3"
         description={
           <>
-            A password reset link has been sent to{" "}
+            If there is an active account, a password reset link was sent to{" "}
             <span className="auth-inbox-description-emphasis">
               {email || "your email"}
             </span>
@@ -78,7 +78,7 @@ export function CheckInboxView({ email }: { email: string }) {
         footer={
           <AuthFooter showSupportCopy={false}>
             <p>
-              Reset link sent. The link{" "}
+              The link{" "}
               <span className="auth-footer-emphasis">
                 expires in {mm}:{ss}
               </span>
@@ -91,8 +91,9 @@ export function CheckInboxView({ email }: { email: string }) {
             Didn&apos;t receive the email?
           </p>
           <p className="auth-inbox-help-body">
-            Check your spam folder, or wait a minute and try again. If the
-            issue persists, contact your administrator.
+            Check your spam folder, or wait a minute and try again. No email is
+            sent if your account is waiting for approval or switched off: ask
+            the office.
           </p>
         </div>
 

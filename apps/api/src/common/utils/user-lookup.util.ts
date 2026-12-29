@@ -1,4 +1,5 @@
 import { EMAIL_REGEX } from '@dark-horse-safety/types/validation';
+import { AccountStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizePhone } from './phone.util';
 
@@ -13,6 +14,11 @@ export function parseLoginIdentifier(raw: string): {
   }
 
   return { phone: normalizePhone(trimmed) };
+}
+
+/** Only working accounts may reset a password; a waiting or disabled one must never be opened that way. */
+export function canResetPassword(status: AccountStatus) {
+  return status === AccountStatus.ACTIVE || status === AccountStatus.LOCKED;
 }
 
 export async function findUserByLoginIdentifier(

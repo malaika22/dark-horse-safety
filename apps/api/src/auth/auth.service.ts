@@ -26,11 +26,17 @@ import {
   ResendInviteDto,
   ResetPasswordDto,
 } from './dto/auth.dto';
-import { findUserByLoginIdentifier } from '../common/utils/user-lookup.util';
+import {
+  canResetPassword,
+  findUserByLoginIdentifier,
+} from '../common/utils/user-lookup.util';
 import { normalizePhone } from '../common/utils/phone.util';
 
 const MAX_ATTEMPTS_DEFAULT = 5;
 const LOCK_MINUTES_DEFAULT = 15;
+/** The same for every email, so it does not tell which accounts exist or are switched off. */
+const RESET_SENT_MESSAGE =
+  'If this email has an active account, a reset link has been sent. If your account is waiting for approval or switched off, ask the office.';
 
 type IdentifierFailure = {
   attempts: number;
@@ -189,7 +195,10 @@ export class AuthService {
     ) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'Account is not active. Complete invite activation first.',
+        message:
+          user.status === AccountStatus.INVITED
+            ? 'Your account is waiting for the office to approve it. If you were sent an invite, open the link in it.'
+            : 'This account is not active. Ask the office.',
       });
     }
 
@@ -280,13 +289,20 @@ export class AuthService {
         firstName: dto.firstName?.trim() || null,
         lastName: dto.lastName?.trim() || null,
         role,
-        status: AccountStatus.ACTIVE,
+        // A self-made account waits: login, codes, Google and resets all refuse INVITED.
+        status:
+          role === UserRole.ADMIN
+            ? AccountStatus.ACTIVE
+            : AccountStatus.INVITED,
       },
     });
 
     return {
       data: {
-        message: 'User registered successfully. You can sign in now.',
+        message:
+          role === UserRole.ADMIN
+            ? 'User registered successfully. You can sign in now.'
+            : 'Account created. The office must approve it before you can sign in.',
         user: this.tokens.toSessionUser(user),
       },
     };
@@ -314,7 +330,11 @@ export class AuthService {
       data: {
         failedLoginAttempts: 0,
         lockedUntil: null,
-        status: AccountStatus.ACTIVE,
+        // The end of a lock must not open a waiting or disabled account.
+        status:
+          user.status === AccountStatus.LOCKED
+            ? AccountStatus.ACTIVE
+            : user.status,
       },
     });
   }
@@ -348,7 +368,10 @@ export class AuthService {
         data: {
           failedLoginAttempts: attempts,
           lockedUntil,
-          status: AccountStatus.LOCKED,
+          status:
+            user.status === AccountStatus.ACTIVE
+              ? AccountStatus.LOCKED
+              : user.status,
         },
       });
       this.identifierFailures.set(this.normalizeIdentifier(identifier), {
@@ -443,57 +466,50 @@ export class AuthService {
     });
   }
 
+  /** Signs in an existing ACTIVE account. Never creates or activates one. */
   async upsertGoogleUser(profile: {
     googleId: string;
     email: string;
     firstName?: string;
     lastName?: string;
   }) {
-    let user = await this.prisma.user.findFirst({
+    const user = await this.prisma.user.findFirst({
       where: {
         OR: [{ googleId: profile.googleId }, { email: profile.email }],
       },
     });
 
     if (!user) {
-      user = await this.prisma.user.create({
-        data: {
-          email: profile.email,
-          googleId: profile.googleId,
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          status: AccountStatus.ACTIVE,
-          role: UserRole.OPERATOR,
-        },
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message:
+          'This Google account is not recognised. Ask the office for a login.',
       });
-    } else {
-      if (user.status === AccountStatus.DISABLED) {
-        throw new ForbiddenException({
-          code: 'FORBIDDEN',
-          message: 'Account is disabled',
-        });
-      }
-
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          googleId: user.googleId ?? profile.googleId,
-          firstName: user.firstName ?? profile.firstName,
-          lastName: user.lastName ?? profile.lastName,
-          status:
-            user.status === AccountStatus.INVITED ||
-            user.status === AccountStatus.PENDING_PASSWORD
-              ? AccountStatus.ACTIVE
-              : user.status === AccountStatus.LOCKED
-                ? AccountStatus.ACTIVE
-                : user.status,
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-        },
+    }
+    if (user.status !== AccountStatus.ACTIVE) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message:
+          user.status === AccountStatus.LOCKED
+            ? 'This account is locked. Sign in with your password when the lock ends, or reset your password.'
+            : user.status === AccountStatus.INVITED
+              ? 'Your account is waiting for the office to approve it. If you were sent an invite, open the link in it.'
+              : 'This account is not active. Ask the office.',
       });
     }
 
-    return this.authResponse(user);
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        googleId: user.googleId ?? profile.googleId,
+        firstName: user.firstName ?? profile.firstName,
+        lastName: user.lastName ?? profile.lastName,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+
+    return this.authResponse(updated);
   }
 
   async me(userId: string) {
@@ -512,7 +528,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     // Always succeed to avoid email enumeration
-    if (user?.passwordHash) {
+    if (user?.passwordHash && canResetPassword(user.status)) {
       const raw = generateToken();
       const minutes = Number(
         this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60),
@@ -533,7 +549,7 @@ export class AuthService {
 
     return {
       data: {
-        message: 'If an account exists, a reset link has been sent',
+        message: RESET_SENT_MESSAGE,
         expiresInSeconds:
           Number(this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60)) * 60,
       },
@@ -544,7 +560,7 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
 
-    if (user?.passwordHash) {
+    if (user?.passwordHash && canResetPassword(user.status)) {
       const raw = generateToken();
       const minutes = Number(
         this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60),
@@ -565,7 +581,7 @@ export class AuthService {
 
     return {
       data: {
-        message: 'If an account exists, a reset link has been sent',
+        message: RESET_SENT_MESSAGE,
         expiresInSeconds:
           Number(this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60)) * 60,
       },
@@ -586,7 +602,12 @@ export class AuthService {
       include: { user: true },
     });
 
-    if (!record || record.usedAt || record.expiresAt < new Date()) {
+    if (
+      !record ||
+      record.usedAt ||
+      record.expiresAt < new Date() ||
+      !canResetPassword(record.user.status)
+    ) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
         message: 'Reset link is invalid or expired',
@@ -603,7 +624,10 @@ export class AuthService {
           passwordHash,
           failedLoginAttempts: 0,
           lockedUntil: null,
-          status: AccountStatus.ACTIVE,
+          // Only lifts a lock; every other status stays as it is.
+          ...(user.status === AccountStatus.LOCKED && {
+            status: AccountStatus.ACTIVE,
+          }),
         },
       }),
       this.prisma.passwordResetToken.update({
@@ -680,11 +704,17 @@ export class AuthService {
     const invite = await this.prisma.invite.findUnique({
       where: { tokenHash },
     });
+    const email = invite?.email.toLowerCase() ?? '';
+    const invited = invite
+      ? await this.prisma.user.findUnique({ where: { email } })
+      : null;
 
+    // An old invite must not switch a disabled account back on; an admin has to send it again.
     if (
       !invite ||
       invite.status !== InviteStatus.PENDING ||
-      invite.expiresAt < new Date()
+      invite.expiresAt < new Date() ||
+      invited?.status === AccountStatus.DISABLED
     ) {
       throw new HttpException(
         {
@@ -696,7 +726,6 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
-    const email = invite.email.toLowerCase();
 
     const user = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.user.findUnique({ where: { email } });
@@ -793,7 +822,9 @@ export class AuthService {
       orderBy: { createdAt: 'desc' },
       include: { inviter: true },
     });
-    if (!pending && !mayCreate) return null;
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    const disabled = existing?.status === AccountStatus.DISABLED;
+    if (!mayCreate && (!pending || disabled)) return null;
 
     const raw = generateToken();
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -808,8 +839,13 @@ export class AuthService {
           acceptedAt: null,
         },
       });
+      if (existing && disabled) {
+        await this.prisma.user.update({
+          where: { id: existing.id },
+          data: { status: AccountStatus.INVITED },
+        });
+      }
     } else {
-      const existing = await this.prisma.user.findUnique({ where: { email } });
       if (
         existing?.status === AccountStatus.ACTIVE ||
         existing?.status === AccountStatus.LOCKED
@@ -824,7 +860,11 @@ export class AuthService {
         data: {
           email,
           tokenHash: hashToken(raw),
-          role: UserRole.OPERATOR,
+          // Approving a technician's own sign-up must not turn it into an office account.
+          role:
+            existing?.role === UserRole.TECHNICIAN
+              ? UserRole.TECHNICIAN
+              : UserRole.OPERATOR,
           status: InviteStatus.PENDING,
           expiresAt,
         },

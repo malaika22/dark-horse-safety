@@ -2,9 +2,14 @@ const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcrypt");
 
 async function main() {
+  const email = process.env.UPSERT_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.UPSERT_ADMIN_PASSWORD;
+  if (!email || !password) {
+    console.error("Set UPSERT_ADMIN_EMAIL and UPSERT_ADMIN_PASSWORD first. Nothing was changed.");
+    process.exit(1);
+  }
   const prisma = new PrismaClient();
-  const email = "admin@darkhorseops.com";
-  const passwordHash = await bcrypt.hash("Password123!", 12);
+  const passwordHash = await bcrypt.hash(password, 12);
 
   const user = await prisma.user.upsert({
     where: { email },
@@ -12,8 +17,6 @@ async function main() {
       passwordHash,
       status: "ACTIVE",
       role: "ADMIN",
-      firstName: "R.",
-      lastName: "Crawford",
       failedLoginAttempts: 0,
       lockedUntil: null,
     },
@@ -22,16 +25,11 @@ async function main() {
       passwordHash,
       status: "ACTIVE",
       role: "ADMIN",
-      firstName: "R.",
-      lastName: "Crawford",
     },
     select: {
       id: true,
-      email: true,
       role: true,
       status: true,
-      firstName: true,
-      lastName: true,
     },
   });
 
