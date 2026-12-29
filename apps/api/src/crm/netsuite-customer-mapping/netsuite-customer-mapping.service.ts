@@ -10,6 +10,7 @@ import {
   paginate,
   parsePage,
 } from '../../common/utils/pagination.util';
+import { companyKey } from '../common/company-name';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   MapNetSuiteCustomerDto,
@@ -43,19 +44,6 @@ const SORT_MAP: Record<string, string> = {
   updatedAt: 'updatedAt',
   createdAt: 'createdAt',
 };
-
-function normalizeName(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(
-      /\b(llc|inc|incorporated|ltd|limited|co|company|corp|corporation|lp|llp|plc|partners|holdings|services)\b/g,
-      ' ',
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 @Injectable()
 export class NetSuiteCustomerMappingService {
@@ -449,8 +437,8 @@ export class NetSuiteCustomerMappingService {
 
     const byName = new Map<string, { netsuiteId: string; name: string }[]>();
     for (const entry of directory) {
-      const key = normalizeName(entry.name);
-      const legalKey = entry.legalName ? normalizeName(entry.legalName) : '';
+      const key = companyKey(entry.name);
+      const legalKey = entry.legalName ? companyKey(entry.legalName) : '';
       const item = {
         netsuiteId: entry.netsuiteId.toUpperCase(),
         name: entry.name,
@@ -470,8 +458,8 @@ export class NetSuiteCustomerMappingService {
     let matched = 0;
     for (const c of unmatched) {
       const keys = [
-        normalizeName(c.name),
-        c.legalEntityName ? normalizeName(c.legalEntityName) : '',
+        companyKey(c.name),
+        c.legalEntityName ? companyKey(c.legalEntityName) : '',
       ].filter(Boolean);
 
       let candidate: { netsuiteId: string; name: string } | undefined;

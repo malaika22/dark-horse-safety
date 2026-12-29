@@ -19,7 +19,6 @@ import type {
   FormRuleRow,
   LocationCard,
   PricingRuleRow,
-  QuoteRow,
   RequirementRow,
   RouteLocationCard,
   RouteRuleRow,
@@ -27,6 +26,7 @@ import type {
   StatusBadge,
 } from "@/features/crm/crm-types";
 import { formatPhone } from "@/lib/crm-ui";
+import { activityKind, activityPurpose, activityResult } from "@/lib/sales-activity-words";
 import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 import { addDaysYmd, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 
@@ -36,12 +36,6 @@ function titleCaseStatus(status: string) {
     .split("_")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
-}
-
-/** Handoff sales calls have no outcome, only the 0–5 "potential" score, which the loader put in outcome. */
-export function activityOutcomeLabel(outcome?: string | null) {
-  const v = outcome?.trim() ?? "";
-  return /^[0-5]$/.test(v) ? `Potential ${v}/5` : v;
 }
 
 function statusBadge(status: string): {
@@ -536,27 +530,22 @@ export function mapEodReportRow(r: CrmEodReport): EodReportRow {
 }
 
 export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
-  const followUpStatus = salesFollowUpStatus(a.followUpAt, a.status);
   return {
     id: a.id,
     activityId: a.activityCode,
     time: formatYardTime(a.activityAt),
     date: formatYardDate(a.activityAt, { month: "short", day: "2-digit", year: "numeric" }),
-    type: a.type,
-    customer: a.customer?.name ?? a.sourceCustomer ?? a.location?.name ?? a.sourceLocation ?? "—",
+    kind: activityKind(a),
+    purpose: activityPurpose(a.subject),
+    notes: a.notes?.trim() || null,
+    clientRecord: Boolean(a.clientRecord),
+    customer: a.customer?.name ?? a.sourceCustomer ?? a.location?.name ?? a.sourceLocation ?? null,
     customerId: a.customerId ?? a.customer?.id ?? null,
-    contact: a.contact?.fullName ?? a.sourceContact ?? "—",
-    rep: a.rep ? userName(a.rep) : a.repName || "—",
+    contact: a.contact?.fullName ?? a.sourceContact ?? null,
+    rep: (a.rep ? userName(a.rep) : a.repName) || null,
     repId: a.rep?.id ?? null,
-    subject: a.subject ?? "—",
-    outcome: !a.outcome
-      ? { label: "—", variant: "neutral" }
-      : /^[0-5]$/.test(a.outcome.trim())
-        ? { label: activityOutcomeLabel(a.outcome), variant: "neutral" }
-        : statusBadge(a.outcome.replace(/\s+/g, "_").toUpperCase()),
-    followUp: followUpStatus,
-    followUpAt: a.followUpAt ?? null,
-    status: followUpStatus,
+    result: activityResult(a.outcome),
+    followUp: salesFollowUpStatus(a.followUpAt, a.status),
     linkedQuoteId: a.linkedQuoteId ?? a.linkedQuote?.id ?? null,
     linkedQuoteNumber: a.linkedQuote?.quoteNumber ?? null,
   };
@@ -565,14 +554,12 @@ export function mapSalesActivityRow(a: CrmSalesActivity): SalesActivityRow {
 function salesFollowUpStatus(
   followUpAt?: string | null,
   status?: string | null,
-): StatusBadge {
-  if (!followUpAt) {
-    return { label: "No Follow-up", variant: "neutral" };
-  }
+): StatusBadge | null {
+  if (!followUpAt) return null;
   const due = new Date(followUpAt);
   const dateLabel = Number.isNaN(due.getTime())
     ? ""
-    : formatYardDate(followUpAt, { month: "short", day: "numeric" }).toUpperCase();
+    : formatYardDate(followUpAt, { month: "short", day: "numeric" });
   const complete = (status ?? "").toUpperCase() === "COMPLETE";
   if (complete) {
     return {
@@ -589,91 +576,5 @@ function salesFollowUpStatus(
   return {
     label: dateLabel ? `${dateLabel} - Open` : "Open",
     variant: "neutral",
-  };
-}
-
-/** Whole yard days from `value` to today ("3 Days Ago", "In 2 Days"). */
-function relativeFrom(value?: string | null) {
-  const ymd = yardYmd(value);
-  if (!ymd) return "";
-  const days = Math.round((Date.parse(yardTodayYmd()) - Date.parse(ymd)) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "1 Day Ago";
-  if (days > 1) return `${days} Days Ago`;
-  if (days === -1) return "In 1 Day";
-  return `In ${Math.abs(days)} Days`;
-}
-
-function shortPersonName(full?: string | null) {
-  if (!full?.trim()) return "—";
-  // "JR" / "SR" / "III" are suffixes, not the last name.
-  const parts = full.trim().split(/\s+/).filter((p, i) => i === 0 || !/^(jr|sr|ii|iii|iv)\.?$/i.test(p));
-  if (parts.length === 1) return parts[0]!.toUpperCase();
-  return `${parts[0]![0]}. ${parts[parts.length - 1]}`.toUpperCase();
-}
-
-function quoteStatusBadge(
-  status: string,
-  approvalStatus?: string | null,
-): { label: string; variant: DashboardBadgeVariant } {
-  const s = status.toUpperCase();
-  if (s === "CONVERTED") return { label: "Converted", variant: "gold" };
-  if (s === "WON") return { label: "Won", variant: "success" };
-  // Red is for problems: a sent quote is not one.
-  if (s === "EXPIRED") return { label: "Expired", variant: "warning" };
-  if (s === "SENT") return { label: "Sent", variant: "info" };
-  if (s === "DRAFT") return { label: "Draft", variant: "neutral" };
-  if (s === "LOST") return { label: "Lost", variant: "neutral" };
-  if (
-    s === "OPEN" ||
-    s === "APPROVED" ||
-    approvalStatus?.toUpperCase() === "APPROVED"
-  ) {
-    return { label: "Approved", variant: "success" };
-  }
-  return statusBadge(status);
-}
-
-function quoteApprovalLabel(status?: string | null) {
-  const s = (status ?? "").toUpperCase();
-  if (!s || s === "NOT_REQUIRED") return "—";
-  if (s === "PENDING") return "Pending";
-  if (s === "APPROVED") return "Approved";
-  if (s === "REJECTED") return "Rejected";
-  return titleCaseStatus(status!);
-}
-
-export function mapQuoteRow(q: CrmQuote): QuoteRow {
-  const expiresAt = q.expiresAt ?? null;
-  // Valid through its whole valid-until day (a date-only value).
-  const expired =
-    Boolean(expiresAt) &&
-    (q.status.toUpperCase() === "EXPIRED" || yardYmd(expiresAt) < yardTodayYmd());
-  const quoteDate = (iso?: string | null) =>
-    formatYardDate(iso, { month: "short", day: "2-digit", year: "numeric" }).toUpperCase();
-  const amountNum =
-    typeof q.amount === "number" ? q.amount : Number(q.amount);
-  const approval = quoteApprovalLabel(q.approvalStatus);
-  return {
-    id: q.id,
-    customerId: q.customer?.id ?? null,
-    quoteNumber: q.quoteNumber,
-    version: (q.revision ?? 1) > 1 ? `Version ${q.revision}` : null,
-    subject: q.subject ?? null,
-    jobs: q.workOrders ?? [],
-    createdAt: q.createdAt,
-    createdDate: quoteDate(q.createdAt),
-    customer: q.customer?.name ?? "—",
-    contact: q.contact?.fullName ?? q.sourceContact?.name ?? null,
-    contactDetail: q.sourceContact?.phone ?? q.contact?.email ?? q.sourceContact?.email ?? null,
-    amount: money(q.amount),
-    amountValue: Number.isFinite(amountNum) ? amountNum : 0,
-    created: quoteDate(q.createdAt),
-    createdDetail: relativeFrom(q.createdAt),
-    validUntil: expiresAt ? `${expired ? "Ended" : "Valid until"} ${quoteDate(expiresAt)}` : null,
-    expired,
-    owner: shortPersonName(q.owner ? userName(q.owner) : q.ownerName),
-    status: quoteStatusBadge(q.status, q.approvalStatus),
-    approval: approval === "—" ? null : `Approval: ${approval}`,
   };
 }
