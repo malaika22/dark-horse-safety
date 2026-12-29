@@ -42,6 +42,7 @@ import {
   type ResolveKind,
 } from "@/features/hr/payroll-resolve-modals";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
+import { CurrentCycleNote } from "@/features/dashboard/current-cycle-note";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 type SortKey = "name" | "gross" | "total" | "status" | "rt";
@@ -676,6 +677,7 @@ export function PayrollReviewPage() {
             {kpi.payrollApprovedLabel ? `Payroll approved ${kpi.payrollApprovedLabel}` : "Payroll not approved"}
             {kpi.payrollExportedLabel ? ` · Exported ${kpi.payrollExportedLabel}` : ""}
           </p>
+          {kpi.currentCycle ? <CurrentCycleNote cycle={kpi.currentCycle} isEmpty={kpi.currentIsEmpty} onShow={(cycle) => setUrl({ cycle, page: "1" })} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CyclePicker

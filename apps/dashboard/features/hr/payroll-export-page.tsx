@@ -29,6 +29,7 @@ import {
   ExportFailedModal,
 } from "@/features/hr/payroll-export-modals";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
+import { CurrentCycleNote } from "@/features/dashboard/current-cycle-note";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 
 /** Cycle, status filter, sort and page live in the URL so Back keeps them. */
@@ -62,6 +63,8 @@ type ExportKpi = {
   cycleStatus: string;
   cycleSource: "derived" | "generated" | null;
   exportedLabel: string | null;
+  currentCycle?: { id: string; dateRange: string } | null;
+  currentIsEmpty?: boolean;
   ready: number;
   readyMeta: string;
   exported: number;
@@ -557,6 +560,7 @@ export function PayrollExportPage() {
                   ? " · Cycle dates derived from the pay check dates, not sent by the client"
                   : ""}
             </p>
+            {kpi.currentCycle ? <CurrentCycleNote cycle={kpi.currentCycle} isEmpty={kpi.currentIsEmpty} onShow={(cycle) => setUrl({ cycle, page: "1" })} /> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <CyclePicker

@@ -177,25 +177,40 @@ type PayrollRow = {
 export class PayrollReviewService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The asked cycle, else the one holding today (yard day). */
+  /** The cycle on screen: the asked one, else the one the dashboards open on. */
   private async resolveCycle(cycleId?: string) {
-    if (cycleId) {
-      const row = await this.prisma.payCycle.findUnique({
-        where: { id: cycleId },
-      });
-      if (!row) throw new NotFoundException('Pay cycle not found');
-      return row;
-    }
-    const row = await currentCycle(this.prisma);
-    if (!row) throw new NotFoundException('No pay cycles configured');
+    if (cycleId) return this.namedCycle(cycleId);
+    const { cycle } = await dashboardCycle(this.prisma);
+    if (!cycle) throw new NotFoundException('No pay cycles configured');
+    return cycle;
+  }
+
+  /** For approve, lock, unlock and export: never a default, so an old cycle can't be changed by accident. */
+  private async namedCycle(cycleId?: string) {
+    if (!cycleId) throw new BadRequestException('Choose a pay cycle first');
+    const row = await this.prisma.payCycle.findUnique({
+      where: { id: cycleId },
+    });
+    if (!row) throw new NotFoundException('Pay cycle not found');
     return row;
   }
 
-  /** For an empty cycle: the one the dashboards show meanwhile, or null when that is this one. */
-  private async latestWithData(shownId: string) {
-    const { cycle } = await dashboardCycle(this.prisma);
-    if (!cycle || cycle.id === shownId) return null;
-    return { id: cycle.id, dateRange: `${dayLabel(cycle.startDate, false)} – ${dayLabel(cycle.endDate)}` };
+  /** Where the banner can lead: from an empty cycle to the latest worked one, from an older cycle to the current one. */
+  private async otherCycles(shownId: string, empty: boolean) {
+    const [current, { cycle: latest }] = await Promise.all([
+      currentCycle(this.prisma),
+      dashboardCycle(this.prisma),
+    ]);
+    const link = (c: typeof latest) =>
+      c && c.id !== shownId
+        ? { id: c.id, dateRange: `${dayLabel(c.startDate, false)} – ${dayLabel(c.endDate)}` }
+        : null;
+    return {
+      latestWithData: empty ? link(latest) : null,
+      currentCycle: link(current),
+      // Only while the current one is empty does the screen open on another by itself.
+      currentIsEmpty: Boolean(current && latest && current.id !== latest.id && latest.id === shownId),
+    };
   }
 
   /** Every pay cycle, newest first, for the cycle picker. */
@@ -701,7 +716,7 @@ export class PayrollReviewService {
         payrollExportedLabel: cycle.payrollReportAt
           ? ctStamp(cycle.payrollReportAt)
           : null,
-        latestWithData: rows.length ? null : await this.latestWithData(cycle.id),
+        ...(await this.otherCycles(cycle.id, !rows.length)),
         banner: !rows.length
           ? 'No time entries or pay checks in this cycle yet.'
           : fromChecks && !timesheet
@@ -797,7 +812,7 @@ export class PayrollReviewService {
   }
 
   async approve(cycleId: string | undefined, actor: AuthUser) {
-    const cycle = await this.resolveCycle(cycleId);
+    const cycle = await this.namedCycle(cycleId);
     if (isLocked(cycle))
       throw new BadRequestException(
         `Cycle ${cycle.code} is locked; its payroll can no longer be approved`,
@@ -1293,7 +1308,7 @@ export class PayrollReviewService {
   }
 
   async lockCycle(cycleId?: string) {
-    const cycle = await this.resolveCycle(cycleId);
+    const cycle = await this.namedCycle(cycleId);
     const updated = await lockCycleRow(this.prisma, cycle);
     return {
       data: {
@@ -1341,7 +1356,7 @@ export class PayrollReviewService {
   async requestUnlock(cycleId: string | undefined, reason: string) {
     const text = reason?.trim();
     if (!text) throw new BadRequestException('Reason is required');
-    const cycle = await this.resolveCycle(cycleId);
+    const cycle = await this.namedCycle(cycleId);
     const settings = await this.ensureSettingsRow();
     const stamp = ctStamp(new Date());
     const line = `[UNLOCK REQUEST ${stamp}] ${cycle.code}: ${text}`;
@@ -1680,6 +1695,7 @@ export class PayrollReviewService {
           : /\(derived\)/.test(cycle.label)
             ? 'derived'
             : null,
+        ...(await this.otherCycles(cycle.id, !rows.length)),
         exportedLabel: cycle.payrollReportAt
           ? ctStamp(cycle.payrollReportAt)
           : null,
@@ -1839,6 +1855,7 @@ export class PayrollReviewService {
   }
 
   async adpExportNow(cycleId: string | undefined, actor: AuthUser) {
+    await this.namedCycle(cycleId);
     const { cycle, rows } = await this.adpRows(cycleId);
     const missingAdp = rows.filter((r) => r.status === 'ERROR');
     if (missingAdp.length > 0) {
