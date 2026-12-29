@@ -1,6 +1,8 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { isManagerRole } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { DashboardService } from './dashboard.service';
 
 @ApiTags('crm-dashboard')
@@ -25,7 +27,7 @@ export class DashboardController {
 
   @Get('notifications')
   @ApiOperation({ summary: 'CRM dashboard notifications feed' })
-  notifications() {
-    return this.dashboard.notifications();
+  notifications(@CurrentUser() user: AuthUser) {
+    return this.dashboard.notifications(isManagerRole(user.role));
   }
 }

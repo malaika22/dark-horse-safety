@@ -268,8 +268,28 @@ Returns the full `GET /me` body. `409 CONFLICT` if the phone belongs to another 
 Same body as set-home, plus optional `reason` (max 500). Does **not** change the active home location. HR approves it.
 
 ```json
-{ "data": { "id": "uuid", "status": "PENDING" } }
+{ "data": { "id": "uuid", "status": "PENDING_REVIEW" } }
 ```
+
+### `GET /me/home-location/change-requests`
+
+The last 20, newest first. `status`: `PENDING_REVIEW` | `APPROVED` | `REJECTED`. Approved, the address is the home location from then on (`GET /me` shows it).
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "uuid", "status": "REJECTED", "createdAt": "2026-11-07T14:22:00.000Z",
+        "reviewer": "G. HOPPER", "decidedAt": "2026-11-07T15:00:00.000Z", "decisionNote": "Send the full street name",
+        "address": "9 Oak Ave, Midland, TX", "lat": 32.0, "lng": -102.1, "reason": "Moved"
+      }
+    ]
+  }
+}
+```
+
+`decisionNote` (new) is what the office wrote with its decision: always there when `REJECTED`, `null` when nothing was written.
 
 ### `POST /me/change-password`
 
@@ -330,8 +350,24 @@ Ask the supervisor to turn location permission guidance on. Idempotent.
 ```
 
 ```json
-{ "data": { "id": "uuid", "status": "PENDING" } }
+{ "data": { "id": "uuid", "status": "SENT" } }
 ```
+
+### `GET /me/location-access-requests`
+
+The last 20, newest first. `status`: `SENT` | `APPROVED` | `DENIED`. An approval changes nothing on the phone: the technician still allows location in the phone's settings.
+
+```json
+{
+  "data": {
+    "items": [
+      { "id": "uuid", "status": "DENIED", "createdAt": "2026-11-07T14:22:00.000Z", "reviewer": "G. HOPPER", "decidedAt": "2026-11-07T15:00:00.000Z", "note": "Location is off on my phone", "decisionNote": "Call us first" }
+    ]
+  }
+}
+```
+
+`decisionNote` (new): as for the home location above.
 
 ### `POST /supervisor/messages`
 
@@ -349,6 +385,32 @@ Idempotent.
 ```json
 { "data": { "id": "uuid", "sentAt": "2026-11-07T14:22:00.000Z" } }
 ```
+
+### `GET /supervisor/messages?page=1&pageSize=25`
+
+New. What this technician sent, newest first, with the answers of the office: messages, calls for help (`POST /jobs/:id/request-help`) and on-call check-ins.
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "uuid", "kind": "JOB_HELP", "issueType": "SAFETY_ISSUE", "subject": "WO-100", "body": "Gas alarm at the wellhead",
+        "sentAt": "2026-11-07T14:22:00.000Z", "shiftId": null,
+        "workOrderId": "uuid", "workOrderCode": "WO-100", "assignmentId": "uuid",
+        "status": "DONE", "doneAt": "2026-11-07T14:40:00.000Z", "doneBy": "G. HOPPER", "doneNote": null,
+        "replies": [{ "id": "uuid", "body": "Stop work. A second crew is on its way.", "by": "G. HOPPER", "sentAt": "2026-11-07T14:25:00.000Z" }]
+      }
+    ],
+    "page": 1, "pageSize": 25, "total": 1
+  }
+}
+```
+
+- `kind`: `MESSAGE` | `JOB_HELP` | `ONCALL_CHECKIN`. `issueType` is set for `JOB_HELP` only.
+- `status`: `OPEN` | `DONE` | `NO_ANSWER_NEEDED` (a check-in). An answer does not close a message, and the office can still answer one that is `DONE`: show every reply, oldest first.
+- `doneNote`: what the office wrote when it marked the message as done, or `null`.
+- `assignmentId` opens the job; `null` when there is no job, or the technician is no longer on it. `shiftId` is set for `ONCALL_CHECKIN` only.
 
 ### `POST /devices`
 
@@ -1867,9 +1929,15 @@ A notification is saved at the moment the office decides something, together wit
 | `CLOSEOUT_NEEDS_REVIEW` | The closeout came back; `body` has the reason. Open it and send it again. `reference.id` is the **work order id** |
 | `CLOSEOUT_ACCEPTED` | Informational |
 | `CLOSEOUT_HELD` | Informational. The office has not decided yet; nothing to send |
+| `MESSAGE_ANSWERED` | Informational. The office answered a message, a call for help or a check-in; `body` has the answer. `GET /supervisor/messages` has all of them |
+| `MESSAGE_DONE` | Informational. The office marked a message or a call for help as done; `body` has the note, if any |
+| `HOME_LOCATION_APPROVED` | Informational. The new home location is in use. Reload `GET /me` |
+| `HOME_LOCATION_REJECTED` | Informational. `body` has the reason |
+| `LOCATION_ACCESS_APPROVED` | Allow location for the app in the phone's settings |
+| `LOCATION_ACCESS_DENIED` | Informational. `body` has the reason |
 | `OFFLINE_SYNC_FAILED` | Something the server recorded as a failed sync |
 
-`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes. `FORM` carries `formId`, `workOrderId` and `assignmentId`; the last two are `null` for a form without a job.
+`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF" | "MESSAGE" | "HOME_LOCATION_REQUEST" | "LOCATION_ACCESS_REQUEST", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes. `FORM` carries `formId`, `workOrderId` and `assignmentId`; the last two are `null` for a form without a job. `MESSAGE` carries `workOrderId` and `assignmentId`, both `null` for a message without a job.
 
 ### `GET /notifications?tab=ALL&page=1&pageSize=25`
 

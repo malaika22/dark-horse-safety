@@ -6,6 +6,7 @@ import { FormRequestsModule } from './form-requests/form-requests.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { SalesTicketsModule } from './sales-tickets/sales-tickets.module';
 import { RecurringSeriesModule } from './recurring-series/recurring-series.module';
+import { TechMessagesModule } from './tech-messages/tech-messages.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { RecurringSeriesModule } from './recurring-series/recurring-series.modul
     OpsFinanceModule,
     FormRequestsModule,
     InvoicesModule,
+    TechMessagesModule,
   ],
 })
 export class OperationsModule {}

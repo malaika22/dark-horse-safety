@@ -38,6 +38,7 @@ import {
   isFinished,
   jobDays,
 } from "@/features/operations/work-order-tabs";
+import { OpenHelpCalls } from "@/features/operations/tech-messages-parts";
 import { WorkOrderOverview } from "@/features/operations/work-order-overview";
 import { AddPoModal } from "@/features/operations/work-order-po";
 import {
@@ -260,6 +261,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
           }
         />
 
+        <OpenHelpCalls workOrderId={packet.id} />
         {packet.openItems.length ? (
           <DashboardPanel className="p-4">
             <h2 className="font-sans text-[14px] font-[510] leading-5 text-[#E4E4E7]">Still to do</h2>

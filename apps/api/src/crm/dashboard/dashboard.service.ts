@@ -101,11 +101,12 @@ export class DashboardService {
     };
   }
 
-  async notifications() {
+  /** `manager`: what technicians send is for admins and supervisors only. */
+  async notifications(manager: boolean) {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [pendingEod, followUps, expiringQuotes, eodPushFollowups, scheduledQuotes] =
+    const [pendingEod, followUps, expiringQuotes, eodPushFollowups, scheduledQuotes, helpCalls, safetyCalls] =
       await Promise.all([
       this.prisma.eodReport.count({
         where: {
@@ -145,9 +146,18 @@ export class DashboardService {
           scheduledSendAt: { not: null, lte: new Date() },
         },
       }),
+      manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null } }) : 0,
+      manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null, issueType: 'SAFETY_ISSUE' } }) : 0,
     ]);
 
     const items = [
+      helpCalls > 0
+        ? {
+            id: 'help-calls',
+            title: `${helpCalls} open call${helpCalls === 1 ? '' : 's'} for help from technicians${safetyCalls ? `, ${safetyCalls} about safety` : ''}`,
+            href: '/operations/tech-messages?state=open&kind=HELP',
+          }
+        : null,
       pendingEod > 0
         ? {
             id: 'eod-pending',

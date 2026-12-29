@@ -217,6 +217,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/fleet/assets", breadcrumb: "Fleet & Assets", pageTitle: null },
   { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
+  { path: "/operations/tech-messages", breadcrumb: "Operations / From technicians", pageTitle: null },
   {
     path: "/operations/form-corrections",
     breadcrumb: "Operations",
