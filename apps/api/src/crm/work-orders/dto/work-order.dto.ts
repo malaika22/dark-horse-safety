@@ -62,6 +62,40 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @IsString()
   @MaxLength(120)
   rep?: string;
+
+  @ApiPropertyOptional({ description: 'Job dates by name: 30d, 12m, 2026, 2026-Q3, 2026-07 (instead of from / to)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  period?: string;
+
+  @ApiPropertyOptional({ description: 'One job type, as the client writes it; RIG for rig work orders' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  jobType?: string;
+
+  @ApiPropertyOptional({ description: 'Employee id of someone on the job, or NONE for nobody' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  tech?: string;
+
+  @ApiPropertyOptional({ description: 'Truck number named on the work order' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  truck?: string;
+
+  @ApiPropertyOptional({ enum: ['BILLED', 'WAITING', 'NOT_BILLED'] })
+  @IsOptional()
+  @IsIn(['BILLED', 'WAITING', 'NOT_BILLED'])
+  billing?: 'BILLED' | 'WAITING' | 'NOT_BILLED';
+
+  @ApiPropertyOptional({ enum: ['FILED', 'NONE'] })
+  @IsOptional()
+  @IsIn(['FILED', 'NONE'])
+  forms?: 'FILED' | 'NONE';
 }
 
 export class HoldCancelWorkOrderDto {
