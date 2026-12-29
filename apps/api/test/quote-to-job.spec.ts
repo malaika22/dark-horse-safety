@@ -92,10 +92,10 @@ describeWithDatabase('a job made from a quote', () => {
     const customerId = await customer('F');
     const { id } = await quote(customerId, 'F');
     await prisma.quote.update({ where: { id }, data: { status: 'DRAFT', hasPo: true, poNumber: 'QA-PO-1' } });
-    const byLink = async () => (await send('get', `/crm/work-orders/form-search?kind=quote&id=${id}`)).body.data as unknown as object[];
+    const byLink = async () => (await send('get', `/crm/work-orders/form-options/search?kind=quote&id=${id}`)).body.data as unknown as object[];
     expect(await byLink()).toEqual([expect.objectContaining({ value: id, customerId, status: 'DRAFT', poNumber: 'QA-PO-1', contactId: null })]);
     // The list to pick from still holds only quotes that can become a job.
-    expect((await send('get', `/crm/work-orders/form-search?kind=quote&customerId=${customerId}`)).body.data).toEqual([]);
+    expect((await send('get', `/crm/work-orders/form-options/search?kind=quote&customerId=${customerId}`)).body.data).toEqual([]);
 
     expect(seen(await make(customerId, id))).toEqual({ status: 403, code: 'CONVERT_BLOCKED' });
     expect((await make(customerId, id, { overrideReason: 'QA agreed by phone' })).status).toBe(201);

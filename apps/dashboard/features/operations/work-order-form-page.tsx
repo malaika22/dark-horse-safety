@@ -245,7 +245,12 @@ export function WorkOrderFormPage() {
       id ? ((await crmApi.workOrderFormSearch({ kind, id })).data?.[0] ?? null) : null;
     void (async () => {
       try {
-        const [loc, q] = await Promise.all([one("location", locationIdParam), one("quote", quoteIdParam)]);
+        const [loc, q, words] = await Promise.all([
+          one("location", locationIdParam),
+          one("quote", quoteIdParam),
+          // What the client wrote the quote for, in their own words; the job can be made without it.
+          quoteIdParam ? crmApi.getQuote(quoteIdParam).then((res) => res.data.clientForm?.jobInformation?.trim() ?? "", () => "") : "",
+        ]);
         const [cust, person] = await Promise.all([one("customer", customerIdParam || loc?.customerId || q?.customerId || ""), one("contact", q?.contactId ?? "")]);
         if (cancelled) return;
         if (cust) setCustomer(cust);
@@ -257,6 +262,7 @@ export function WorkOrderFormPage() {
           setQuote(q);
           setContact(person);
           setPoAfe(q.poNumber ?? "");
+          setScope(/^(n\/a|none)\b/i.test(words) ? "" : words);
         }
       } catch (err) {
         toastApiError(err);
@@ -544,7 +550,7 @@ export function WorkOrderFormPage() {
                 {quoteStopped ? <p className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-2.5 font-sans text-[13px] text-[#E8A0A0]">{quoteAnswer?.blockerMessage ?? "This quote can't become a job."}</p> : null}
                 {quoteWarnings.length ? (
                   <p className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[13px] text-[#CAC897]">
-                    About this quote: {quoteWarnings.map((check) => `${check.label}: ${sentenceCase(check.detail)}`).join(". ")}. You can still go ahead.
+                    About this quote: {quoteWarnings.map((check) => `${check.label}: ${sentenceCase(check.detail.replace(/_/g, " "))}`).join(". ")}. You can still go ahead.
                   </p>
                 ) : null}
               </div>
