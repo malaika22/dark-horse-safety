@@ -123,15 +123,16 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
+      'ready-forms',
     ]);
     expect(first).toMatchObject({ failed: [], waiting: [] });
 
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(9);
+    expect(second.done).toHaveLength(10);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 9 steps are done',
+      'Data steps: nothing to do, all 10 steps are done',
     ]);
   });
 
@@ -139,9 +140,10 @@ describe('data steps runner', () => {
     const db = bench();
     db.exits.handoff = 1;
     const first = await db.start();
-    expect(db.started).toEqual(['media-ties', 'handoff']);
+    // The ready-made forms need none of the client's records.
+    expect(db.started).toEqual(['media-ties', 'handoff', 'ready-forms']);
     expect(first).toMatchObject({
-      ran: ['media-ties'],
+      ran: ['media-ties', 'ready-forms'],
       failed: ['handoff'],
       waiting: [
         'links',
@@ -210,7 +212,7 @@ describe('data steps runner', () => {
     expect(db.started).toEqual(['media-ties']);
   });
 
-  it("on today's live markers starts no base, supplement or v8 load: only the photo-tie and links loaders, which never had a marker, the pay sealing and the two job detail steps", async () => {
+  it("on today's live markers starts no base, supplement or v8 load: only the photo-tie and links loaders, which never had a marker, the pay sealing, the two job detail steps and the ready-made forms", async () => {
     const db = bench(LIVE_MARKERS);
     const first = await db.start();
     // One run of the links loader: v8 was done before it, so it also counts as the run after v8.
@@ -220,6 +222,7 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
+      'ready-forms',
     ]);
     expect(first.done).toEqual([
       'handoff',
@@ -233,6 +236,7 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
+      'ready-forms',
     ]);
     expect(db.table.has('step:links-after-v8')).toBe(true);
 
@@ -251,6 +255,7 @@ describe('data steps runner', () => {
         'step:pay-sealed': '1',
         'step:job-contacts': '1',
         'step:job-po': '1',
+        'step:ready-forms': '1',
       },
       [...STEPS, { id: 'new-step', script: 'new.cjs', needs: ['v8'] }],
     );
@@ -268,6 +273,7 @@ describe('data steps runner', () => {
       'step:pay-sealed': '1',
       'step:job-contacts': '1',
       'step:job-po': '1',
+      'step:ready-forms': '1',
       'supplement-links': 'customers,quotes',
     });
     await db.start();
@@ -292,6 +298,7 @@ describe('data steps runner', () => {
       'step:links-after-v8': '1',
       'step:job-contacts': '1',
       'step:job-po': '1',
+      'step:ready-forms': '1',
     };
     const db = bench(live);
     // No key on the server: the script exits with 1.

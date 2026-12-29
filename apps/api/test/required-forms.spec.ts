@@ -78,7 +78,7 @@ describeWithDatabase('required forms', () => {
   // Only what this file made. A customer takes its jobs with it.
   afterAll(async () => {
     if (prisma && customerId) {
-      await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...ruleIds] } } });
+      await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...ruleIds, formId] } } });
       await prisma.formRule.deleteMany({ where: { id: { in: ruleIds } } });
       if (settingsRuleId) await prisma.settingsFormRule.delete({ where: { id: settingsRuleId } });
       await prisma.customer.deleteMany({ where: { id: { in: [customerId, otherCustomerId].filter(Boolean) } } });
@@ -189,17 +189,21 @@ describeWithDatabase('required forms', () => {
 
   it('keeps a form that a rule asks for with the technicians until the rule is off', async () => {
     const rule = await addRule();
-    const archive = () => call('ADMIN', 'patch', `/safety/forms/${formId}`, { status: 'ARCHIVED' });
+    const archive = () => call('ADMIN', 'post', `/safety/forms/${formId}/archive`);
     const answer = await archive();
     refused(answer, 409, 'FORM_IN_USE');
     expect(answer.body.error?.message).toContain('Required Forms');
-    ok(await call('ADMIN', 'patch', `/safety/forms/${formId}`, { status: 'ACTIVE' }));
 
     ok(await office('patch', `/crm/form-rules/${rule.id}`, { on: false }));
+    // The job made above was asked for it on its own and does not have it yet.
+    const waiting = await archive();
+    refused(waiting, 409, 'FORM_IN_USE');
+    expect(waiting.body.error?.message).toMatch(/^An open job still needs/);
+    await prisma.workOrder.updateMany({ where: { id: { in: jobIds } }, data: { status: 'COMPLETE' } });
     ok(await archive());
     refused(await office('patch', `/crm/form-rules/${rule.id}`, { on: true }), 409, 'FORM_NOT_LIVE');
     // The database itself refuses to lose the form of a rule.
     await expect(prisma.safetyForm.delete({ where: { id: formId } })).rejects.toThrow();
-    ok(await call('ADMIN', 'patch', `/safety/forms/${formId}`, { status: 'ACTIVE' }));
+    ok(await call('ADMIN', 'post', `/safety/forms/${formId}/publish`));
   });
 });

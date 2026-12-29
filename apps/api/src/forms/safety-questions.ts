@@ -2,6 +2,7 @@
  * The yes/no questions of the client's JSAs, permits and rescue plans, sorted by hand. Only a No in the first list is a
  * problem, with the plain words to say it in. An entry ending in "…" is the start of a long statement (answered True or
  * False). A new question fails form-checks.spec.ts until a person puts it in one of the three lists.
+ * The ready-made forms (scripts/ready-forms.cjs) put the client's typing mistakes right, so a few are here in both spellings.
  */
 export const NO_IS_BAD: Record<string, string> = {
   // Job safety analysis
@@ -21,6 +22,7 @@ export const NO_IS_BAD: Record<string, string> = {
   'HAS PRE-JOB MEETING BEEN CONDUCTED?': 'Pre-job meeting not held',
   // Hot work permit
   'DO ALL PERSONNEL HAVE ADQUATE PPE FOR THE TASKS BEING PERFORMED?': 'Not everyone has the right PPE',
+  'DO ALL PERSONNEL HAVE ADEQUATE PPE FOR THE TASKS BEING PERFORMED?': 'Not everyone has the right PPE',
   'DO YOU HAVE ACCESS TO SUITABLE FIRE EXTINGUISHING EQUIPMENT WITHIN 2.5FT OF YOUR WORK SITE?': 'No fire extinguishing equipment within 2.5 ft',
   'HAS THE NEAREST RADIO OR TELEPHONE BEEN LOCATED IN CASE OF EMERGENCY?': 'Nearest radio or phone not located',
   'HAVE ALL EQUIPMENT ISOLATIONS REQUIRED BEEN IDENTIFIED AND ISOLATED?': 'Required equipment isolations not done',
@@ -47,12 +49,14 @@ export const NO_IS_BAD: Record<string, string> = {
 /** No is as good as Yes: what the job is, or whether something is needed. The hazard lists (foldsNo) count here too. */
 export const NO_IS_FINE = [
   'ARE ANY ADDITONAL WORK PERMITS REQUIRED FOR THIS TASK?',
+  'ARE ANY ADDITIONAL WORK PERMITS REQUIRED FOR THIS TASK?',
   'ARE YOU WORKING AROUND LIVE SYSTEMS?',
   'DOES THE TASK INVOLVE A CONFINED SPACE?',
   'IS AIR MONITORING REQUIRED?',
   'IS AN SDS REVIEW NECESSARY FOR THIS TASK?',
   'IS THERE A LANGUAGE BARRIER BETWEEN ON-SITE SAFETY & CREW?',
   'ARE THERE ANY OTHER ADDITIONAL HAZARD THAT NEED TO BE ADDRESSED?',
+  'ARE THERE ANY OTHER ADDITIONAL HAZARDS THAT NEED TO BE ADDRESSED?',
   'CAN HOT WORK BE MOVED OUTSIDE?',
   'IS A COMPETENT FIRE WATCH REQUIRED FOR 30 MINUTES AFTER HOT WORK HAS BEEN COMPLETED?',
   'IS A COMPETENT FIRE WATCH REQUIRED TO ENSURE THE AREA IS SAFE WHILE WORK IS IN PROGRESS?',
@@ -67,6 +71,7 @@ export const NO_IS_UNCLEAR = [
   'IF THE WORK AREA IS CONGESTED, HAS THE WORK PLAN BEEN COORDINATED WITH OTHER CRAFTS?',
   'HAVE ELECTRICAL HAZARDS BEEN IDENTIFIED?',
   'HAVE YOU PROVIDED PROTECTION FOR CONVEYORS, ELECTRICAL CABLES, LIQUID OR PNUMATIC HOSES, INSTRUMENTS, ETC?',
+  'HAVE YOU PROVIDED PROTECTION FOR CONVEYORS, ELECTRICAL CABLES, LIQUID OR PNEUMATIC HOSES, INSTRUMENTS, ETC?',
   'HAVE YOU REMOVED YOUR LOCK?',
 ];
 

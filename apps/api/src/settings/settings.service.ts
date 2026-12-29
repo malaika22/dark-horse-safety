@@ -1211,8 +1211,21 @@ export class SettingsService implements OnModuleInit {
   async saveFormDraft(dto: FormDraftDto) {
     await this.ensure();
     const name = dto.title.trim().toUpperCase() || 'UNTITLED FORM';
-    const published = await this.prisma.safetyForm.findUnique({ where: { code: builderCode(name) }, select: { definition: true } });
-    if (published && wouldEmpty(published.definition, dto.sections)) throw new ConflictException(WOULD_EMPTY);
+    const code = builderCode(name);
+    const same = await this.prisma.safetyForm.findMany({
+      where: { OR: [{ code }, { title: { equals: name, mode: 'insensitive' } }] },
+      select: { code: true, title: true, status: true, definition: true },
+    });
+    // Only this page's own draft is saved again. A form on the phones, one taken off them, or one made elsewhere is left as it is.
+    const other = same.find((form) => form.code !== code || form.title.toUpperCase() !== name || form.status !== 'DRAFT');
+    if (other) {
+      const where = { ACTIVE: 'It is on the phones', ARCHIVED: 'It was taken off the phones', DRAFT: 'It is a draft' }[other.status];
+      throw new ConflictException({
+        code: 'FORM_EXISTS',
+        message: `There is already a form called ${other.title}. ${where}. Change that one under Safety → Form templates, or give this form another title.`,
+      });
+    }
+    if (same[0] && wouldEmpty(same[0].definition, dto.sections)) throw new ConflictException(WOULD_EMPTY);
     const row = await this.prisma.formDraft.upsert({
       where: { id: 'current' },
       update: { title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
@@ -1223,13 +1236,12 @@ export class SettingsService implements OnModuleInit {
       const count = await this.prisma.formTemplate.count();
       await this.prisma.formTemplate.create({ data: { name, category: 'OPERATIONS', submissions: 0, sortOrder: count + 1 } });
     }
-    const mobileCode = await this.publishBuilderForm(name, dto.sections);
+    const mobileCode = await this.saveBuilderForm(code, name, dto.sections);
     return { data: { ...row, sections: dto.sections, mobileCode } };
   }
 
-  /** The generated canvas becomes a mobile form the technician can open. */
-  private async publishBuilderForm(title: string, sections: FormDraftDto['sections']) {
-    const code = builderCode(title);
+  /** The generated canvas becomes a draft of a phone form. An admin publishes it under Safety → Form templates (safety/forms). */
+  private async saveBuilderForm(code: string, title: string, sections: FormDraftDto['sections']) {
     const definition = sections.map((section) => {
       const screen = readBuilderConfig(section.config);
       return {
@@ -1260,8 +1272,8 @@ export class SettingsService implements OnModuleInit {
     const payload = definition as Prisma.InputJsonValue;
     await this.prisma.safetyForm.upsert({
       where: { code },
-      update: { title, status: 'ACTIVE', definition: payload },
-      create: { code, title, status: 'ACTIVE', version: 'V1.0', definition: payload },
+      update: { definition: payload },
+      create: { code, title, status: 'DRAFT', version: 'V1.0', definition: payload },
     });
     return code;
   }

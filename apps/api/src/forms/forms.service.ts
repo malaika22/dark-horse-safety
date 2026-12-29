@@ -41,8 +41,9 @@ const day = (value: unknown) => {
   const at = text(value) ? new Date(text(value)) : null;
   return at && !Number.isNaN(at.getTime()) ? at : null;
 };
-/** The forms a permit's "valid from / until" is about; a JSA has the times of the job. */
-const isPermit = (name: string) => /PERMIT/i.test(name);
+/** The forms a permit's "valid from / until" is about; a JSA has the times of the job. A form made in the app may be renamed, its code stays. */
+const isPermit = ({ form, formName: name }: Pick<Submission, 'form' | 'formName'>) =>
+  isClient(form.code) ? /PERMIT/i.test(formName(form, name)) : /PERMIT|PTW/i.test(`${form.title} ${form.code}`);
 
 /** What a form opens with: its facts, and what is wrong on it. */
 function checked(body: FormBody, permit: boolean) {
@@ -72,6 +73,7 @@ const jsaOrPermit: Prisma.SafetyFormSubmissionWhereInput = {
     OR: [
       { code: { in: [JSA, PERMITS] } },
       ...['JSA', 'JOB SAFETY', 'PERMIT'].map((word) => ({ title: { contains: word, mode: 'insensitive' as const } })),
+      ...['JSA', 'PTW'].map((word) => ({ code: { contains: word, mode: 'insensitive' as const } })),
     ],
   },
 };
@@ -164,7 +166,6 @@ export class FormsService {
     const client = isClient(row.form.code);
     const values = (row.values ?? {}) as Record<string, unknown>;
     const body = client ? await this.clientForm(row, values) : this.appForm(row, review?.answers ?? this.appRound(row, row));
-    const title = `${row.form.title} ${row.form.code}`;
     return {
       data: {
         id: row.id,
@@ -187,9 +188,9 @@ export class FormsService {
         round: review?.round ?? null,
         changes: review?.changes ?? null,
         // An approved permit is extended on its own page.
-        extendHref: review?.review.state === 'APPROVED' && /PERMIT|PTW/i.test(title) ? `/safety/permits/${encodeURIComponent(row.code)}?extend=1` : null,
+        extendHref: review?.review.state === 'APPROVED' && isPermit(row) ? `/safety/permits/${encodeURIComponent(row.code)}?extend=1` : null,
         pageHref: null as string | null,
-        ...checked(body, isPermit(formName(row.form, row.formName))),
+        ...checked(body, isPermit(row)),
       },
     };
   }
@@ -430,18 +431,22 @@ export class FormsService {
     return answers;
   }
 
-  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound {
-    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string };
+  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound & { place: string | null } {
+    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string; gps?: { lat?: unknown; lng?: unknown } | null };
+    const { lat, lng } = kept.gps ?? {};
     return {
       // As the form was when it was filled in; later versions may ask other things.
       definition: Array.isArray(kept.definition?.sections) ? kept.definition : normalizeDefinition(row.form.definition),
       values: (values ?? {}) as Record<string, unknown>,
       signatureUrl: kept.signatureUrl,
+      place: typeof lat === 'number' && typeof lng === 'number' ? `${lat}, ${lng}` : null,
     };
   }
 
-  private appForm(row: Submission, { definition, values, signatureUrl }: AppRound): FormBody {
+  private appForm(row: Submission, { definition, values, signatureUrl, place }: ReturnType<FormsService['appRound']>): FormBody {
     const body = appFormBody(definition, values, row.submittedByName);
+    // Where the phone was: the client's JSA asks for it as "COORDINATES".
+    if (place) (body.sections.find((section) => section.title === 'Job details') ?? body.sections[0])?.items.push({ question: 'COORDINATES', kind: 'gps', text: place, photos: [] });
     if (signatureUrl) {
       body.sections.push({
         title: 'Signature',
