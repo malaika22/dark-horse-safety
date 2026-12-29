@@ -1,5 +1,6 @@
 import { yardYmd } from '../../common/utils/yard-time.util';
 import type { PoState } from '../../crm/work-orders/job-po';
+import { hoursWords, meet, type Span } from './job-hours';
 import { byOutcome, checkId, type Check, type Outcome } from '../../fleet/readiness/readiness';
 
 /**
@@ -13,16 +14,17 @@ export { byOutcome, checkId, type Check, type Outcome };
 
 /** Days are "YYYY-MM-DD", which compare as text. */
 export type CertificateFact = { id: string; label: string; given: string | null; expires: string | null; expired: boolean };
-export type OtherJobFact = { assignmentId: string; workOrderId: string; code: string; startTime: string | null; endTime: string | null };
+export type OtherJobFact = { assignmentId: string; workOrderId: string; code: string; span: Span };
 export type PersonFacts = {
   id: string;
   name: string;
-  archived: boolean;
+  /** No longer works here. */
+  gone: boolean;
   active: boolean;
   onLeave: boolean;
   timeOff: Array<{ id: string; startDate: Date; endDate: Date }>;
   certificates: CertificateFact[];
-  /** Their other jobs that day. */
+  /** Their other jobs around that day. */
   otherJobs: OtherJobFact[];
 };
 
@@ -44,9 +46,10 @@ const employment = (person: PersonFacts): Check => ({
   key: 'PERSON',
   ref: person.id,
   about: 'PERSON',
-  outcome: person.archived || !person.active ? 'BLOCK' : 'OK',
-  text: person.archived ? `${person.name} no longer works here.` : person.active ? `${person.name} is an active employee.` : `${person.name} is not an active employee.`,
+  outcome: person.gone || !person.active ? 'BLOCK' : 'OK',
+  text: person.gone ? `${person.name} no longer works here, so choose somebody else.` : person.active ? `${person.name} is an active employee.` : `${person.name} is not an active employee.`,
   href: `/hr/employees/${person.id}`,
+  ...(person.gone ? { final: true } : {}),
 });
 
 function timeOff(person: PersonFacts, day: string): Check[] {
@@ -68,17 +71,20 @@ function timeOff(person: PersonFacts, day: string): Check[] {
   return away.length ? away : [{ key: 'TIME_OFF', ref: person.id, about, outcome: 'OK', text: `${person.name} has no approved time off that day.`, href: null }];
 }
 
-/** Any other job that day stops it. Comparing the hours comes with the overlap rule: only this function changes then. */
-function otherJobs(person: PersonFacts): Check[] {
-  if (!person.otherJobs.length) return [{ key: 'OTHER_JOB', ref: person.id, about: 'PERSON', outcome: 'OK', text: `${person.name} has no other job that day.`, href: null }];
-  return person.otherJobs.map((job) => ({
-    key: 'OTHER_JOB',
-    ref: job.assignmentId,
-    about: 'PERSON',
-    outcome: 'BLOCK',
-    text: `${person.name} is already on ${job.code} that day${job.startTime && job.endTime ? `, ${job.startTime} to ${job.endTime}` : ''}.`,
-    href: `/operations/work-orders/${job.workOrderId}`,
-  }));
+/** Hours that overlap stop it, real start to real end, also past midnight and over several days. Hours nobody wrote down only warn. */
+export function otherJobs(person: Pick<PersonFacts, 'id' | 'name' | 'otherJobs'>, span: Span): Check[] {
+  const about = 'PERSON';
+  const near = person.otherJobs.flatMap((job): Check[] => {
+    const how = meet(span, job.span);
+    if (how === 'APART') return [];
+    const hours = hoursWords(job.span, span.from);
+    const check = { key: 'OTHER_JOB', ref: job.assignmentId, about, href: `/operations/work-orders/${job.workOrderId}` } as const;
+    if (how === 'OVERLAP') return [{ ...check, outcome: 'BLOCK', text: `${person.name} is already on ${job.code} at that time, ${hours}.` }];
+    if (how === 'BESIDE') return [{ ...check, outcome: 'OK', text: `${person.name} is also on ${job.code}, ${hours}, which does not overlap.` }];
+    const missing = job.span.start && job.span.end ? ' This job has no start or no end time.' : '';
+    return [{ ...check, outcome: 'WARNING', text: `${person.name} is also on ${job.code}, ${hours}.${missing} Make sure the two don't overlap.` }];
+  });
+  return near.length ? near : [{ key: 'OTHER_JOB', ref: person.id, about, outcome: 'OK', text: `${person.name} has no other job that day.`, href: null }];
 }
 
 /**
@@ -124,7 +130,7 @@ function certificates(person: PersonFacts, day: string): Check[] {
   ];
 }
 
-export const personChecks = (person: PersonFacts, day: string): Check[] => [employment(person), ...timeOff(person, day), ...otherJobs(person), ...certificates(person, day)];
+export const personChecks = (person: PersonFacts, day: string, span: Span): Check[] => [employment(person), ...timeOff(person, day), ...otherJobs(person, span), ...certificates(person, day)];
 
 /** Forms due before the work starts. Never a block: the technician files them on site, after being sent there. */
 function formsBeforeWork(forms: Array<{ name: string; filed: boolean }> | null): [Outcome, string] {

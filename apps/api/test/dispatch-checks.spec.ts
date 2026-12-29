@@ -106,12 +106,12 @@ describeWithDatabase('the dispatch checks', () => {
     const { refusal, checks } = await check({ workOrderId: id, employeeId: who.free, date: day, truck: good });
     expect(refusal).toBeNull();
     expect(outcomes(checks)).toEqual({
-      TRUCK_EQUIPMENT: 'WARNING',
+      TRUCK_EQUIPMENT: 'WARNING', TRUCK_CALIBRATION: 'WARNING',
       CERTIFICATE: 'NOT_CHECKED', CERTIFICATES_NEEDED: 'NOT_CHECKED', EQUIPMENT_NEEDED: 'NOT_CHECKED', FORMS_BEFORE_WORK: 'NOT_CHECKED',
       PERSON: 'OK', TIME_OFF: 'OK', OTHER_JOB: 'OK', INSPECTION: 'OK', CUSTOMER_PO: 'OK',
     });
     // One line for all of the truck's equipment. An overdue calibration warns, also on a gas monitor.
-    expect(checks[0].text).toBe(`Equipment on ${good}: 1 failed inspection, 1 calibration overdue.`);
+    expect(checks.slice(0, 2).map((item: any) => item.text)).toEqual([`Equipment on ${good}: 1 failed inspection.`, `The calibration of 1 item on ${good} is overdue.`]);
     // A form due before work that is not in: the technician sends it from the site, so it warns and stops nobody.
     const form = await prisma.safetyForm.create({ data: { code: tag, title: `${tag} FORM`, status: 'ACTIVE', definition: [] } });
     const rule = await ok(office('post', '/crm/form-rules', { customerId, jobType: null, formId: form.id, stage: 'BEFORE_WORK' }));
@@ -160,10 +160,11 @@ describeWithDatabase('the dispatch checks', () => {
     expect(await overrides(id)).toEqual([{ reason: 'QA agreed with him', blocks: [expect.stringMatching(/^TIME_OFF:/)] }]);
     // A reason nobody needed is not kept as an override.
     const plain = await make();
-    await ok(assign(plain, who.spare, { overrideReason: 'QA' }));
+    const hours = { startTime: '06:00', endTime: '10:00' };
+    await ok(assign(plain, who.spare, { ...hours, overrideReason: 'QA' }));
     expect([(await rows(plain))[0].overrideReason, await overrides(plain)]).toEqual([null, []]);
-    // The other job that day.
-    await blocked(assign(id, who.spare), 'OTHER_JOB');
+    // The other job at that time.
+    await blocked(assign(id, who.spare, hours), 'OTHER_JOB');
   });
 
   it('refuses a new work order as a whole, and people added later', async () => {
@@ -218,7 +219,7 @@ describeWithDatabase('the dispatch checks', () => {
     const postDay = dayAfter(30);
     const [clear, twice, second, off, old, held] = [await make(), await make(), await make(), await make(), await make(), await make()];
     const put = async (workOrderId: string, employeeId: string, more: object = {}) =>
-      (await prisma.dispatchAssignment.create({ data: { workOrderId, employeeId, scheduledDate: date(postDay), ...more } })).id;
+      (await prisma.dispatchAssignment.create({ data: { workOrderId, employeeId, scheduledDate: date(postDay), startTime: '06:00', endTime: '10:00', ...more } })).id;
     await prisma.timeOffRequest.create({ data: { employeeId: who.away, ...timeOff(postDay) } });
     const free = await put(clear, who.free);
     const [one, two] = [await put(twice, who.spare), await put(second, who.spare)];

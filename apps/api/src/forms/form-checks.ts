@@ -186,7 +186,10 @@ export function formSummary(sections: FormSection[], permit: boolean): FormFact[
   const add = (label: string, value: string | null) => value && facts.push({ label, value });
   const from = answerTo(sections, ['ENTRY START TIME', 'START TIME', 'JOB START TIME']);
   if (permit) {
-    add('Permit type', answerTo(sections.filter((s) => s.title === 'Job details'), ['PERMIT TYPE'])?.split('\n').join(', ') ?? null);
+    const details = sections.filter((s) => s.title === 'Job details');
+    // The app's permit asks each type apart: "PERMIT TYPE: HOT WORK PERMIT", Yes or No.
+    const types = details.flatMap(({ items }) => items).flatMap(({ question, text }) => (text === 'YES' && question.startsWith('PERMIT TYPE: ') ? [question.slice(13)] : []));
+    add('Permit type', answerTo(details, ['PERMIT TYPE'])?.split('\n').join(', ') ?? types.join(', '));
     add('Valid from', from);
     add('Valid until', answerTo(sections, ['EXPIRATION TIME']));
   } else {

@@ -21,12 +21,16 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A form template (Safety → Form templates): put on the phones and taken off. */
+  SAFETY_FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** What a technician sent (message, call for help, check-in, location access): answered and handled. */
   TECH_MESSAGE: ['ADMIN', 'SUPERVISOR'],
   /** A new home address a technician asked for: a personal detail. */
   HOME_ADDRESS_REQUEST: ['ADMIN'],
   /** A pay cycle: locked and unlocked. */
   PAY_CYCLE: ['ADMIN'],
+  /** A setting of the office; the record id names the page's part ("dispatch-checks"). */
+  SETTING: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 

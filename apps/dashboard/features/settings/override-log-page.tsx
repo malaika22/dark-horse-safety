@@ -4,6 +4,7 @@ import * as React from "react";
 import { DashboardSelect, DashboardDataTable, DashboardSearchInput, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { settingsApi, type RuleOverride } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
+import { DispatchCheckSettings } from "./dispatch-check-settings";
 import { SettingsPanel, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 
@@ -54,6 +55,7 @@ export function OverrideLogPage() {
 
   return (
     <div className={settingsPageClass}>
+      <DispatchCheckSettings />
       <div className="flex flex-col gap-3 sm:flex-row">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search record, rule or approver" containerClassName="min-w-0 flex-1" />
         <DashboardSelect aria-label="Domain" value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">

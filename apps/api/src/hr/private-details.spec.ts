@@ -7,6 +7,7 @@ import { FormRequestsController } from '../operations/form-requests/form-request
 import { FormRequestsService } from '../operations/form-requests/form-requests.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SafetyFormsController } from '../safety/forms/safety-forms.controller';
+import { RecordEventsService } from '../common/services/record-events.service';
 import { SafetyFormsService } from '../safety/forms/safety-forms.service';
 import { BbsDetailsService } from '../safety/records/bbs-details';
 import { JsaDetailsService } from '../safety/records/jsa-details';
@@ -302,6 +303,7 @@ describe('private details', () => {
         SafetyOpsService,
         JsaDetailsService,
         BbsDetailsService,
+        RecordEventsService,
         SafetyFormsService,
         FormRequestsService,
         TimeOffService,

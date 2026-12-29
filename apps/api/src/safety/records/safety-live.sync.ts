@@ -2,6 +2,8 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../../prisma/prisma.service';
 import { r2ObjectUrl, recordPhotosMap, type LinkedPhoto } from '../../common/r2-media';
 import { reviewOf } from '../../forms/form-review';
+import { appAnswerTo } from '../../forms/form-view';
+import type { MobileDefinition } from '../../mobile/mobile-form-schema';
 import { applyLiveSafetyOps, withForms } from './safety-ops.service';
 import { applyLiveSafetyRecords, safetyDocuments, safetyIncidents, safetyObservations } from './safety-records.service';
 import { addDays, dayLabel, eventDay, oshaRate, today } from './safety-input';
@@ -320,6 +322,13 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
     const when = yardYmd(at);
     const { state, round, standing } = reviewOf(row.reviews);
     const waits = !standing && row.status !== 'LOCKED';
+    // How long it holds, when the form asks it: read as on the client's permits (mapPtw).
+    const { definition } = (row.meta ?? {}) as { definition?: MobileDefinition };
+    const answer = (...questions: string[]) =>
+      type === 'PTW' && Array.isArray(definition?.sections) ? appAnswerTo({ definition, values: (row.values ?? {}) as Record<string, unknown> }, questions) : '';
+    const start = answer('ENTRY START TIME', 'START TIME', 'JOB START TIME');
+    const until = answer('EXPIRATION TIME');
+    const expiresAt = permitExpiresAt(when, start, until);
     return permit({
       id: row.code || row.id,
       type,
@@ -336,11 +345,15 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
       date: permitDay(when),
       dateOn: when,
       submittedWhen: yardStamp(at.toISOString()),
+      expiry: expiresAt ? yardStamp(expiresAt) : until,
+      expiresAt,
       source: 'mobile',
       submissionId: row.id,
       fields: [
         { label: type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: row.form.title },
         { label: 'LOCATION / WELL', value: row.locationLabel || '—' },
+        ...(start ? [{ label: 'VALID FROM', value: `${permitDay(when)} · ${start}` }] : []),
+        ...(until ? [{ label: 'VALID UNTIL', value: expiresAt ? yardStamp(expiresAt) : until }] : []),
       ],
       history: [
         ...row.reviews.map((review) => ({

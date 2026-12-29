@@ -237,9 +237,60 @@ const appAnswer = (field: Pick<MobileField, 'collectsFile'>, answer: string): Fo
     ? { text: null, photos: answer.split('\n').map((url) => ({ url })) }
     : { text: answer || null, photos: [] };
 
+/** A question asked once per line ("crew__2__name", asked as "2. NAME"): the phone has no repeating groups. */
+const LINE = /^(.+?)__(\d+)__(.+)$/;
+const lineOf = ({ key, label }: MobileField) => {
+  const match = LINE.exec(key);
+  return match && { group: match[1], line: Number(match[2]), column: match[3], question: (label || key).replace(/^\d+\.\s*/, '') };
+};
+const hidden = ({ visibleWhen }: MobileField, values: Record<string, unknown>) =>
+  Boolean(visibleWhen) && values[visibleWhen!.field] !== visibleWhen!.equals;
+
+/** The numbered questions of one section as the table they are, its empty lines left out; the questions nobody answered apart. */
+function lineTable(fields: MobileField[], values: Record<string, unknown>): { table?: FormSection['table']; blank: string[] } {
+  const columns = new Map<string, { question: string; kind: QuestionKind; collectsFile: boolean; required: boolean }>();
+  const rows = new Map<number, Map<string, string>>();
+  for (const field of fields) {
+    const { line, column, question } = lineOf(field)!;
+    const answer = show(values[field.key]);
+    if (!answer && hidden(field, values)) continue;
+    const known = columns.get(column);
+    if (known) known.required ||= field.required;
+    else columns.set(column, { question, kind: APP_KINDS[field.type] ?? 'text', collectsFile: field.collectsFile, required: field.required });
+    if (answer) rows.set(line, (rows.get(line) ?? new Map<string, string>()).set(column, answer));
+  }
+  const lines = [...rows].sort(([a], [b]) => a - b).map(([, line]) => line);
+  const asked = [...columns];
+  // A column nobody filled in is only shown when the form requires it.
+  const shown = asked
+    .filter(([key, { required }]) => lines.length && (required || lines.some((line) => line.has(key))))
+    .sort(([, a], [, b]) => Number(isPicture(a.kind)) - Number(isPicture(b.kind)));
+  return {
+    blank: asked.filter((column) => !shown.includes(column)).map(([, { question }]) => question),
+    ...(shown.length
+      ? {
+          table: {
+            columns: shown.map(([, { question, kind, required }]) => ({ question, kind, ...(required ? { expected: true as const } : {}) })),
+            rows: lines.map((line) => shown.map(([key, column]) => appAnswer(column, line.get(key) ?? ''))),
+          },
+        }
+      : {}),
+  };
+}
+
 /** One round of a form filed in the app: the form as it was, the answers and the signature. */
 export type AppRound = { definition: MobileDefinition; values: Record<string, unknown>; signatureUrl?: string | null };
 export type FormChange = { section: string; question: string; kind: QuestionKind; before: FormAnswer; after: FormAnswer };
+
+/** The first answer to one of these questions of a form filed in the app; '' when it was not asked or not answered. */
+export function appAnswerTo({ definition, values }: Pick<AppRound, 'definition' | 'values'>, questions: string[]): string {
+  const fields = definition.sections.flatMap((section) => section.fields);
+  for (const { key, label } of fields) {
+    const answer = questions.includes(label) ? show(values[key]) : '';
+    if (answer) return answer;
+  }
+  return '';
+}
 
 /** The answers that are not the same in the two rounds, in the order of the form. */
 export function formChanges(before: AppRound, after: AppRound): FormChange[] {
@@ -269,13 +320,16 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
   const known = new Set<string>();
   const sections = definition.sections.map((part) => {
     const section: FormSection = { title: part.title || 'Details', items: [], blank: [], notHeld: [] };
+    // One table per section; the lines of a second group, if an admin mixed them, stay single questions.
+    const group = part.fields.map(lineOf).find(Boolean)?.group;
+    const inTable = (field: MobileField) => group !== undefined && !field.displayOnly && lineOf(field)?.group === group;
     for (const field of part.fields) {
       known.add(field.key);
       const value = values[field.key];
-      if (field.displayOnly) continue;
+      if (field.displayOnly || inTable(field)) continue;
       const answer = show(value);
       if (!answer) {
-        if (field.visibleWhen && values[field.visibleWhen.field] !== field.visibleWhen.equals) continue;
+        if (hidden(field, values)) continue;
         if (!field.required) {
           section.blank.push(field.label || field.key);
           continue;
@@ -289,6 +343,11 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
         ...(kind === 'signature' ? { signer } : {}),
       });
     }
+    if (group !== undefined) {
+      const { table, blank } = lineTable(part.fields.filter(inTable), values);
+      if (table) section.table = table;
+      section.blank.push(...blank);
+    }
     return section;
   });
   const other = Object.entries(values).filter(([key, value]) => !known.has(key) && show(value));
@@ -299,5 +358,5 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
       blank: [],
       notHeld: [],
     });
-  return { sections: sections.filter((s) => s.items.length || s.blank.length), unused: [] };
+  return { sections: sections.filter((s) => s.items.length || s.table || s.blank.length), unused: [] };
 }

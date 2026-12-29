@@ -244,8 +244,8 @@ export function FormBuilderPage() {
       return;
     }
     try {
-      const saved = await settingsApi.saveFormDraft({ title, sections: toPayload(sections) });
-      toastSuccess(saved.data.mobileCode ? `Form generated · ${saved.data.mobileCode}` : "Form generated");
+      await settingsApi.saveFormDraft({ title, sections: toPayload(sections) });
+      toastSuccess("Saved as a draft, not on the phones yet. An admin publishes it under Safety → Form templates.");
       router.push("/settings/forms");
     } catch (error) {
       toastApiError(error);

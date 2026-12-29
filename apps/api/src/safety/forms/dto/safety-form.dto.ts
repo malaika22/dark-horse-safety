@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  Allow,
   IsArray,
   IsBoolean,
   IsIn,
@@ -54,6 +55,16 @@ export class SafetySubmissionListQueryDto {
   pageSize?: string;
 }
 
+/** Asked only while another question has this answer. */
+export class SafetyFormVisibleWhenDto {
+  @IsString()
+  @MinLength(1)
+  field!: string;
+
+  @Allow()
+  equals!: unknown;
+}
+
 export class SafetyFormFieldDto {
   @IsString()
   @MinLength(1)
@@ -79,6 +90,26 @@ export class SafetyFormFieldDto {
   @IsArray()
   @IsString({ each: true })
   options?: string[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SafetyFormVisibleWhenDto)
+  visibleWhen?: SafetyFormVisibleWhenDto | null;
+
+  /** Limits the phone checks (min, max, minLength, maxLength, pattern). */
+  @IsOptional()
+  @IsObject()
+  validation?: Record<string, unknown>;
+
+  // Kept as they came: a form made in Settings → Form Builder has these, and saving it here must not lose them.
+  @Allow()
+  value?: unknown;
+
+  @Allow()
+  style?: unknown;
+
+  @Allow()
+  conditions?: unknown;
 }
 
 export class SafetyFormSectionDto {
@@ -98,8 +129,28 @@ export class SafetyFormSectionDto {
   @ValidateNested({ each: true })
   @Type(() => SafetyFormFieldDto)
   fields!: SafetyFormFieldDto[];
+
+  // The Form Builder's screen settings, kept as they came.
+  @Allow()
+  style?: unknown;
+
+  @Allow()
+  conditions?: unknown;
+
+  @Allow()
+  showFieldsOnPdf?: unknown;
+
+  @Allow()
+  showFieldsOnWeb?: unknown;
+
+  @Allow()
+  showScreenName?: unknown;
+
+  @Allow()
+  pageBreakAfter?: unknown;
 }
 
+/** Not the status: a form goes on the phones and off them through publish and archive, admins only. */
 export class UpdateSafetyFormDto {
   @IsOptional()
   @IsString()
@@ -109,10 +160,6 @@ export class UpdateSafetyFormDto {
   @IsOptional()
   @IsString()
   version?: string;
-
-  @IsOptional()
-  @IsIn(['DRAFT', 'ACTIVE', 'ARCHIVED'])
-  status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
 
   @IsOptional()
   @IsArray()

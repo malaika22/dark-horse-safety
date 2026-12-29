@@ -35,6 +35,8 @@ const ACTIONS: Record<string, string> = {
   PO_RECEIVED: "PO marked received",
   PO_ATTACHED: "PO added",
   OVERRIDE: "Dispatch override",
+  PUBLISHED: "Put on the phones",
+  TAKEN_OFF_PHONES: "Taken off the phones",
   CREATE_LOGIN: "App access given",
   APPROVE_SIGN_UP: "Sign-up approved",
   RESET_PASSWORD: "Temporary password given",
@@ -59,6 +61,7 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
 }
 
 function eventLabel(event: CrmRecordEvent) {
+  if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   const what = ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
   if (event.action === "STATUS" && typeof event.new?.status === "string") {
