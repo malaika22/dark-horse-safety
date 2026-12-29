@@ -28,6 +28,7 @@ import {
   SheetContent,
   nameCase,
   personCase,
+  plainText,
   sentenceCase,
   DashboardDateRange,
 } from "@dark-horse-safety/ui";
@@ -995,7 +996,7 @@ export function SalesActivityPage() {
         header: "What the rep wrote",
         className: "min-w-[240px]",
         wrap: true,
-        cell: (row) => (row.notes ? <span className="line-clamp-2 leading-5" title={row.notes}>{row.notes}</span> : <span className={QUIET}>No note</span>),
+        cell: (row) => (row.notes ? <span className="line-clamp-2 leading-5" title={plainText(row.notes)}>{plainText(row.notes)}</span> : <span className={QUIET}>No note</span>),
       },
       {
         id: "rep",
@@ -1164,7 +1165,7 @@ export function SalesActivityPage() {
                 setFiltersOpen(true);
               }}
             >
-              {`Filter (${chips.length > 0 ? chips.length : "-"})`}
+              {chips.length > 0 ? `Filter (${chips.length})` : "Filter"}
             </DashboardToolbarButton>
           }
           actions={
@@ -1182,6 +1183,7 @@ export function SalesActivityPage() {
               />
               <DashboardSortMenu
                 options={SALES_SORT_OPTIONS}
+                directionFormat="long"
                 field={sortField}
                 direction={sortDirection}
                 onFieldChange={setSortField}

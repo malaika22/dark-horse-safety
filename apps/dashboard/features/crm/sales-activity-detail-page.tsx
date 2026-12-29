@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardTextAreaField, DashboardToolbarButton, nameCase, personCase, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardTextAreaField, DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, type CrmActivityLine, type CrmSalesActivityOverview, type CrmTask } from "@/lib/crm-api";
 import { activityKind, activityPurpose, activityResult } from "@/lib/sales-activity-words";
@@ -351,7 +351,7 @@ function OverviewTab({ activity, openTab, onSaved }: { activity: Activity; openT
       <div className="min-w-0 space-y-4">
         <RecordPanel title="What the rep wrote" icon="document">
           {activity.notes?.trim() ? (
-            <p className="whitespace-pre-wrap break-words font-sans text-[15px] leading-6 text-[#E4E4E7]">{activity.notes.trim()}</p>
+            <p className="whitespace-pre-wrap break-words font-sans text-[15px] leading-6 text-[#E4E4E7]">{plainText(activity.notes.trim())}</p>
           ) : (
             <EmptyLine>No note was written</EmptyLine>
           )}
