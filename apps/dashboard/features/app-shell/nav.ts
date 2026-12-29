@@ -74,7 +74,6 @@ export const APP_NAV: NavItem[] = [
     children: [
       { id: "crm-dashboard", label: "CRM Dashboard", href: "/crm" },
       { id: "crm-customers", label: "Customers", href: "/crm/accounts" },
-      { id: "sales-eod", label: "EOD Reports", href: "/crm/eod-reports" },
       { id: "sales-accountability", label: "Accountability", href: "/crm/accountability" },
       { id: "sales-activity", label: "Sales", href: "/crm/sales" },
       { id: "crm-contacts", label: "Contacts", href: "/crm/contacts" },
@@ -101,11 +100,6 @@ export const APP_NAV: NavItem[] = [
         id: "sales-calendar",
         label: "Sales Calendar",
         href: "/crm/sales-calendar",
-      },
-      {
-        id: "calendar-settings",
-        label: "Connected Calendar",
-        href: "/crm/calendar-settings",
       },
       {
         id: "crm-ns-customer-mapping",
@@ -150,11 +144,6 @@ export const APP_NAV: NavItem[] = [
         label: "Payroll Export",
         href: "/hr/payroll-export",
         adminOnly: true,
-      },
-      {
-        id: "hr-supervisor",
-        label: "Supervisor Routing",
-        href: "/hr/supervisor-routing",
       },
       { id: "hr-training", label: "Training", href: "/hr/training" },
       {
@@ -221,11 +210,6 @@ export const APP_NAV: NavItem[] = [
         label: "Customer-Owned Equipment",
         href: "/fleet/customer-owned-equipment",
       },
-      {
-        id: "fleet-equipment-rules",
-        label: "Required Equipment Rules",
-        href: "/fleet/required-equipment-rules",
-      },
     ],
   },
   {
@@ -274,11 +258,6 @@ export const APP_NAV: NavItem[] = [
         label: "Purchase Order",
         href: "/operations/purchase-orders",
       },
-      {
-        id: "ops-netsuite",
-        label: "NetSuite Handoff",
-        href: "/operations/netsuite",
-      },
     ],
   },
   {
@@ -305,9 +284,7 @@ export const APP_NAV: NavItem[] = [
     label: "Reports",
     icon: "report",
     children: [
-      { id: "reports-hub", label: "Reports Overview", href: "/reports" },
-      { id: "reports-catalogue", label: "Report Catalogue", href: "/reports/catalogue" },
-      { id: "reports-payroll", label: "Payroll-ready Report", href: "/reports/r/RPT-01" },
+      { id: "reports-hub", label: "All Reports", href: "/reports" },
       { id: "reports-history", label: "Run History", href: "/reports/runs" },
     ],
   },
@@ -320,11 +297,7 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-company", label: "Company Profile", href: "/settings/company-profile" },
       { id: "settings-payroll", label: "Payroll Rules", href: "/settings/payroll-rules" },
       { id: "settings-time", label: "Time Categories", href: "/settings/time-categories" },
-      { id: "settings-rules", label: "Business Rules", href: "/settings/business-rules" },
       { id: "settings-overrides", label: "Override Log", href: "/settings/override-log" },
-      { id: "settings-retention", label: "Data Retention", href: "/settings/data-retention" },
-      { id: "settings-defaults", label: "Global Defaults", href: "/settings/global-defaults" },
-      { id: "settings-recipients", label: "Notification Recipients", href: "/settings/notification-recipients" },
       { id: "settings-mobile-sync", label: "Mobile Sync", href: "/settings/mobile-sync" },
       { id: "settings-users", label: "Users", href: "/settings/access-control/users", adminOnly: true },
       { id: "settings-on-call", label: "On-Call Rules", href: "/settings/on-call-rules" },
@@ -332,7 +305,6 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-forms", label: "Form Library", href: "/settings/forms" },
       { id: "settings-notifications", label: "Notifications", href: "/settings/notifications" },
       { id: "settings-integrations", label: "Integrations", href: "/settings/integrations" },
-      { id: "settings-record-statuses", label: "Record Statuses", href: "/settings/record-statuses" },
       { id: "settings-audit", label: "Audit Log", href: "/settings/access-control/audit" },
     ],
   },

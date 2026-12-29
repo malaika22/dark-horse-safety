@@ -30,7 +30,7 @@ export function ReportDocumentPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#71717B]">{failed ? "This report couldn't be loaded." : "Loading report..."}</p>
-        {failed ? <DashboardToolbarButton onClick={() => router.push("/reports/catalogue")}>Open report catalogue</DashboardToolbarButton> : null}
+        {failed ? <DashboardToolbarButton onClick={() => router.push("/reports")}>All reports</DashboardToolbarButton> : null}
       </div>
     );
   }

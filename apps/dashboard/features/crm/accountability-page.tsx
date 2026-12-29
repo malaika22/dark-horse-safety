@@ -35,6 +35,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 
 const TABS = ["overview", "daily", "weekly", "monthly"] as const;
 type Tab = (typeof TABS)[number];
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", daily: "EOD reports", weekly: "Weekly reports", monthly: "Book club" };
 const KIND_LABEL = { EOD: "EOD report", WEEKLY: "Weekly report", MONTHLY: "Book club" } as const;
 const REMIND_MESSAGE = {
   ALL: "Your report is missing or late. Please submit it as soon as possible — reach out if you're blocked.",
@@ -438,7 +439,7 @@ export function AccountabilityPage() {
               tab === item ? "border-[#E4E4E7] text-[#E4E4E7]" : "border-transparent text-[#71717B] hover:text-[#E4E4E7]"
             }`}
           >
-            {item}
+            {TAB_LABELS[item]}
           </button>
         ))}
       </div>
