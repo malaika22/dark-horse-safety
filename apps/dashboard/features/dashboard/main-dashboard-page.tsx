@@ -9,9 +9,10 @@ import { hours } from "@/features/hr/time-words";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ShortList } from "@/features/records/short-list";
 import { AMBER, SectionHead, money } from "./cockpit-ui";
 import { CycleHeading } from "./cycle-heading";
-import { Change, JobsToLookAt, Quiet, ShortList, ShortLists, Tile, TileRow, count, href, shortMoney } from "./dashboard-parts";
+import { Change, JobsToLookAt, Quiet, ShortLists, Tile, TileRow, count, href, shortMoney } from "./dashboard-parts";
 import { dayText, rangeText } from "./period-picker";
 
 /** The lists behind the numbers, each filtered so that it adds up to the number it is opened from. */

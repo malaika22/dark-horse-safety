@@ -16,7 +16,7 @@ import {
 import { crmApi, downloadCsv, type CrmDashboardSummary } from "@/lib/crm-api";
 import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
 import { AMBER, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
-import { Change, Quiet, ShortList, Tile, TileRow, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
+import { Change, Quiet, Tile, TileRow, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
 import { PeriodPicker, dayText, rangeText, type PeriodPick } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
