@@ -511,7 +511,7 @@ function RulePanel({
               placeholder="Choose…"
               loading={!options}
               emptyMessage="No form is published yet"
-              hint={options && !options.forms.length ? "Publish a form in Safety → Form templates first. Archived forms can't be required." : null}
+              hint={options && !options.forms.length ? "No form is on the technicians' phones yet. An admin makes one in Settings → Form Builder. Archived forms can't be required." : null}
               value={draft.formId}
               options={formOptions}
               onChange={(event) => set({ formId: event.target.value })}

@@ -3161,18 +3161,32 @@ export class WorkOrdersService {
       return { data: rows.map((c) => ({ value: c.id, label: c.fullName, customerId: c.primaryCustomerId, role: c.roleTitle })) };
     }
     if (params.kind === 'location') {
-      const rows = await this.prisma.location.findMany({
+      const customerId = id ? undefined : params.customerId;
+      const found = await this.prisma.location.findMany({
         where: {
           archivedAt: null,
           ...(params.customerId ? { customerId: params.customerId } : {}),
           ...(id ? { id } : q ? { OR: [{ name: containsCi(q) }, { county: containsCi(q) }, { city: containsCi(q) }] } : {}),
         },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        take,
+        // One customer's sites (952 at most today) are sorted by their last job below.
+        take: customerId ? undefined : take,
         select: { id: true, name: true, customerId: true, state: true, county: true },
       });
+      const jobs = customerId
+        ? await this.prisma.workOrder.groupBy({ by: ['locationId'], where: { customerId, locationId: { not: null }, serviceDate: { not: null }, archivedAt: null }, _max: { serviceDate: true } })
+        : [];
+      const lastJob = new Map(jobs.map((job) => [job.locationId, job._max.serviceDate?.toISOString().slice(0, 10) ?? '']));
+      // The sort keeps the order by name where the last job is the same day, or there was none.
+      const rows = customerId ? found.sort((a, b) => (lastJob.get(b.id) ?? '').localeCompare(lastJob.get(a.id) ?? '')).slice(0, take) : found;
       return {
-        data: rows.map((l) => ({ value: l.id, label: l.name.toUpperCase(), customerId: l.customerId, meta: [l.county, l.state].filter(Boolean).join(', ') })),
+        data: rows.map((l) => ({
+          value: l.id,
+          label: l.name.toUpperCase(),
+          customerId: l.customerId,
+          meta: [l.county, l.state].filter(Boolean).join(', '),
+          lastJob: lastJob.get(l.id) || null,
+        })),
       };
     }
     if (params.kind === 'quote') {

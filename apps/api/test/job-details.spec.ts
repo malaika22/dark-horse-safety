@@ -157,6 +157,16 @@ describeWithDatabase('job details and the customer PO', () => {
     expect(listed.map((option) => option.value)).toEqual([contactId]);
   });
 
+  it("lists a customer's sites by the last job there, with the ones never used last", async () => {
+    const [used, never] = await Promise.all(['OLDER', 'NEVER'].map((name) => prisma.location.create({ data: { code: `${tag}-${name}`, name: `${tag} A ${name}`, customerId } })));
+    await make({ locationId: used.id, serviceDate: '2030-01-02' });
+    await make({ locationId: siteId, serviceDate: '2030-01-03' });
+    const sites = async (more = '') =>
+      (ok(await office('get', `/crm/work-orders/form-options/search?kind=location&customerId=${customerId}${more}`)).body.data as unknown as Array<{ value: string; lastJob: string | null }>).map((site) => [site.value, site.lastJob]);
+    expect(await sites()).toEqual([[siteId, '2030-01-03'], [used.id, '2030-01-02'], [never.id, null]]);
+    expect(await sites('&q=never')).toEqual([[never.id, null]]);
+  });
+
   it('does not complete a job before a form required for that one job is filed', async () => {
     const id = await make({ serviceDate: today, technicianIds: [tech.id], requiredForms: [tag] });
     const job = await prisma.workOrder.findUniqueOrThrow({ where: { id }, select: { id: true, code: true, customerId: true, formsCompletedAt: true } });

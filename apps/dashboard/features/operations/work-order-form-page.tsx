@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   DashboardChoiceChips,
@@ -58,7 +59,7 @@ function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
 }
 
 /** Server-searched options for one picker (no capped first page). */
-function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true) {
+function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true, /** Raise it to read the list again. */ refresh = 0) {
   const q = useDebouncedValue(query.trim());
   const [options, setOptions] = React.useState<CrmWorkOrderPickerOption[]>([]);
   const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
@@ -77,7 +78,7 @@ function usePickerSearch(kind: PickerKind, query: string, customerId?: string, e
     return () => {
       alive = false;
     };
-  }, [kind, q, customerId, enabled, key]);
+  }, [kind, q, customerId, enabled, key, refresh]);
   // Also while the typing pause runs: the options still answer what was typed before.
   return { options, loading: enabled && loadedFor !== `${kind}|${query.trim()}|${customerId ?? ""}` };
 }
@@ -132,6 +133,20 @@ export function WorkOrderFormPage() {
   /** Missing fields are marked from the first try on. */
   const [tried, setTried] = React.useState(false);
 
+  // A customer with one location has nothing to choose, so it is filled in. With more, a guess could send people to the
+  // wrong site: the list starts with the sites of the last jobs instead.
+  const wantedSite = React.useRef("");
+  const fillOnlySite = React.useCallback(async (of: string) => {
+    wantedSite.current = of;
+    try {
+      const { data: sites } = await crmApi.workOrderFormSearch({ kind: "location", customerId: of });
+      const only = sites.length === 1 ? sites[0] : undefined;
+      if (only && wantedSite.current === of) setLocation((chosen) => chosen ?? only);
+    } catch (err) {
+      toastApiError(err);
+    }
+  }, []);
+
   // The forms the rules already ask of this customer and job type (CRM → Required Forms).
   const [ruleForms, setRuleForms] = React.useState<string[]>([]);
   const customerId = customer?.value;
@@ -148,7 +163,19 @@ export function WorkOrderFormPage() {
   }, [customerId, jobType]);
 
   const customerSearch = usePickerSearch("customer", customerQ);
-  const locationSearch = usePickerSearch("location", locationQ, customer?.value);
+  const [siteLoad, setSiteLoad] = React.useState(0);
+  const locationSearch = usePickerSearch("location", locationQ, customer?.value, true, siteLoad);
+  const noSites = Boolean(customer) && !location && !locationQ && !locationSearch.loading && !locationSearch.options.length;
+  // The location is added in another tab, so what is typed here stays; coming back finds it.
+  React.useEffect(() => {
+    if (!noSites || !customerId) return;
+    const back = () => {
+      setSiteLoad((count) => count + 1);
+      void fillOnlySite(customerId);
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [noSites, customerId, fillOnlySite]);
   const contactSearch = usePickerSearch("contact", contactQ, customer?.value, Boolean(customer));
   const quoteSearch = usePickerSearch("quote", quoteQ, customer?.value, Boolean(customer));
   const techSearch = usePickerSearch("technician", techQ);
@@ -223,6 +250,7 @@ export function WorkOrderFormPage() {
         if (cancelled) return;
         if (cust) setCustomer(cust);
         if (loc && (!cust || loc.customerId === cust.value)) setLocation(loc);
+        else if (cust) void fillOnlySite(cust.value);
         if (q) setQuote(q);
       } catch (err) {
         toastApiError(err);
@@ -231,7 +259,7 @@ export function WorkOrderFormPage() {
     return () => {
       cancelled = true;
     };
-  }, [customerIdParam, locationIdParam, quoteIdParam, fromParam]);
+  }, [customerIdParam, locationIdParam, quoteIdParam, fromParam, fillOnlySite]);
 
   const quoteId = quote?.value;
   React.useEffect(() => {
@@ -386,6 +414,8 @@ export function WorkOrderFormPage() {
                       setContact(null);
                       setQuote(null);
                       setPoRequired(null);
+                      wantedSite.current = "";
+                      if (e.target.value) void fillOnlySite(e.target.value);
                     }}
                     options={customerOptions.map((c) => ({ value: c.value, label: c.label }))}
                     placeholder="Choose a customer"
@@ -394,26 +424,38 @@ export function WorkOrderFormPage() {
                     emptyMessage="No customer matches"
                     error={tried ? missing.customer : null}
                   />
-                  <DashboardSelectField
-                    label="Location / Well"
-                    value={location?.value ?? ""}
-                    onChange={(e) => {
-                      const loc = locationOptions.find((l) => l.value === e.target.value) ?? null;
-                      setLocation(loc);
-                      // A site picked first brings its customer: the API refuses a site of another customer.
-                      if (loc?.customerId && !customer) {
-                        crmApi
-                          .workOrderFormSearch({ kind: "customer", id: loc.customerId })
-                          .then((res) => setCustomer((chosen) => chosen ?? res.data?.[0] ?? null))
-                          .catch(toastApiError);
-                      }
-                    }}
-                    options={locationOptions.map((l) => ({ value: l.value, label: l.meta ? `${l.label} · ${l.meta}` : l.label }))}
-                    placeholder={customer ? "Choose a location" : "Choose a location of any customer"}
-                    loading={locationSearch.loading}
-                    onSearch={setLocationQ}
-                    emptyMessage={customer ? "This customer has no location like that" : "No location matches"}
-                  />
+                  <div>
+                    <DashboardSelectField
+                      label="Location / Well"
+                      value={location?.value ?? ""}
+                      onChange={(e) => {
+                        const loc = locationOptions.find((l) => l.value === e.target.value) ?? null;
+                        setLocation(loc);
+                        // A site picked first brings its customer: the API refuses a site of another customer.
+                        if (loc?.customerId && !customer) {
+                          crmApi
+                            .workOrderFormSearch({ kind: "customer", id: loc.customerId })
+                            .then((res) => setCustomer((chosen) => chosen ?? res.data?.[0] ?? null))
+                            .catch(toastApiError);
+                        }
+                      }}
+                      options={locationOptions.map((l) => ({ value: l.value, label: [l.label, l.meta, l.lastJob && l.value !== location?.value && `last job ${formatYardDate(l.lastJob)}`].filter(Boolean).join(" · ") }))}
+                      placeholder={customer ? "Choose a location" : "Choose a location of any customer"}
+                      loading={locationSearch.loading}
+                      onSearch={setLocationQ}
+                      emptyMessage={noSites ? "No locations on file for this customer" : customer ? "This customer has no location like that" : "No location matches"}
+                      hint={customer && location && !locationQ && locationSearch.options.length === 1 && locationSearch.options[0]?.value === location.value ? "The customer's only location" : null}
+                    />
+                    {noSites && customer && canManage ? (
+                      <Link
+                        href={`/crm/locations/new?customerId=${encodeURIComponent(customer.value)}`}
+                        target="_blank"
+                        className="mt-1.5 inline-block font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2"
+                      >
+                        Add a location (opens a new tab)
+                      </Link>
+                    ) : null}
+                  </div>
                   <DashboardTextField
                     label="Job start (CT) *"
                     type="datetime-local"
@@ -575,7 +617,13 @@ export function WorkOrderFormPage() {
                   ))}
                 </ul>
                 <p className="font-sans text-[13px] text-[#A1A1AA]">
-                  {options && !options.requiredForms.length ? "No form is published yet. Publish one in Safety → Form templates to require it here." : "The job can't be completed until these are filed."}
+                  {options && !options.requiredForms.length ? <>
+                      No form is on the technicians&apos; phones yet, so none can be required. An admin makes one in{" "}
+                      <Link href="/settings/forms/builder" target="_blank" className="text-[#E4E4E7] underline underline-offset-2">
+                        Settings → Form Builder
+                      </Link>
+                      .
+                    </> : "The job can't be completed until these are filed."}
                 </p>
               </div>
             ),
