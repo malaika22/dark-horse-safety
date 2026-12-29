@@ -31,6 +31,8 @@ import {
   OpsNoVariancesState,
 } from "@/features/operations/operations-states";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
+import { cycleDates } from "@/features/dashboard/cycle-heading";
+import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 
@@ -347,23 +349,12 @@ export function BillingReconciliationPage() {
           placeholder="Search ticket, ST #, WO, customer or location"
           containerClassName="min-w-[220px] flex-1"
         />
-        <label className="sr-only" htmlFor="billing-cycle">
-          Pay cycle
-        </label>
-        <select
-          id="billing-cycle"
+        <CyclePicker
           value={url.cycle || cycleId || ""}
-          onChange={(e) => setUrl({ cycle: e.target.value, page: "1" })}
-          className="h-8 max-w-[280px] rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-        >
-          {!url.cycle && !cycleId ? <option value="">Current cycle</option> : null}
-          <option value="all">All time</option>
-          {cycles.map((c) => (
-            <option key={c.id} value={c.id}>
-              {`${c.code} · ${formatYardDate(c.startDate)} – ${formatYardDate(c.endDate)}`}
-            </option>
-          ))}
-        </select>
+          onPick={(cycle) => setUrl({ cycle, page: "1" })}
+          pinned={[{ id: "all", label: "All time" }]}
+          cycles={cycles.map((c) => ({ id: c.id, dates: cycleDates(c), year: cycleYear(c.code), state: cycleState(c.status) }))}
+        />
         <DashboardToolbarButton ref={filterRef} aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
           {url.status ? `Filter: ${statusLabel}` : "Filter"}
         </DashboardToolbarButton>

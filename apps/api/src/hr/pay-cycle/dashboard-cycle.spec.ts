@@ -95,6 +95,15 @@ describe('dashboardCycle', () => {
     expect((await review.resolveCycle()).id).toBe('now');
   });
 
+  it('an empty payroll review offers the cycle the dashboards show; that cycle itself offers nothing', async () => {
+    const review = new PayrollReviewService(fakePrisma([both('c19')]));
+    const admin = { id: 'u1', role: 'ADMIN' } as never;
+    const offered = async (id?: string) =>
+      ((await review.kpi(id, false, admin)) as { data: { latestWithData: { id: string } | null } }).data.latestWithData;
+    expect(await offered()).toMatchObject({ id: 'c19' });
+    expect(await offered('c19')).toBeNull();
+  });
+
   it('takes the older cycle\'s gross payroll from its pay checks, and never shows $0 for hours with no pay on file', async () => {
     const none = () => Promise.resolve([]);
     const extra = {
