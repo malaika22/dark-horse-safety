@@ -1,10 +1,10 @@
-import { RequestMethod, type CanActivate, type Type } from '@nestjs/common';
+import { RequestMethod, type Type } from '@nestjs/common';
 import {
   GUARDS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
-import { APP_GUARD, MetadataScanner, ModulesContainer } from '@nestjs/core';
+import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AdminGuard, ManagerGuard } from '../src/auth/guards/admin.guard';
@@ -12,8 +12,7 @@ import {
   JwtAuthGuard,
   OptionalJwtAuthGuard,
 } from '../src/auth/guards/auth.guards';
-import { MobileRoleGuard } from '../src/mobile/mobile-role.guard';
-import { createTestApp } from './test-app';
+import { createTestApp, mobileGuardSeeingTechnician } from './test-app';
 import { useNoDatabase } from './test-env';
 
 const READS = ['GET', 'HEAD', 'OPTIONS'];
@@ -39,26 +38,20 @@ function level(guards: unknown[]) {
 }
 
 /** Every write route Nest knows, with the guards on it. */
-function writeRoutes(app: NestExpressApplication) {
+async function writeRoutes(app: NestExpressApplication) {
   const modules = [...app.get(ModulesContainer).values()];
-  const globalGuards = modules
-    .flatMap((module) => [...module.providers.values()])
-    .filter(({ token }) => String(token).startsWith(APP_GUARD))
-    .map(({ instance }) => instance as CanActivate);
-  // The only app-wide guard, and it needs no database, so it can be asked directly.
-  const [mobileRole] = globalGuards;
-  if (globalGuards.length !== 1 || !(mobileRole instanceof MobileRoleGuard))
-    throw new Error('The app-wide guards changed: update this test');
+  // The only app-wide guard. It is asked directly, as a technician.
+  const mobileRole = mobileGuardSeeingTechnician(app);
   // Only read by that guard, never sent to a route.
-  const token = app.get(JwtService).sign({ role: 'TECHNICIAN' });
+  const token = app.get(JwtService).sign({ sub: 'technician' });
   const headers = { authorization: `Bearer ${token}` };
-  const technicianStopped = (url: string) => {
+  const technicianStopped = async (url: string) => {
     const context = {
       getType: () => 'http',
       switchToHttp: () => ({ getRequest: () => ({ url, headers }) }),
-    } as unknown as Parameters<MobileRoleGuard['canActivate']>[0];
+    } as unknown as Parameters<(typeof mobileRole)['canActivate']>[0];
     try {
-      return !mobileRole.canActivate(context);
+      return !(await mobileRole.canActivate(context));
     } catch {
       return true;
     }
@@ -92,7 +85,9 @@ function writeRoutes(app: NestExpressApplication) {
             const fields = [
               `${method} ${path}`,
               level(guards),
-              technicianStopped(path) ? 'office only' : 'technicians too',
+              (await technicianStopped(path))
+                ? 'office only'
+                : 'technicians too',
               guards.map((guard) => guard.name).join('+') || '-',
               `${module.name}.${controller.name}.${name}`,
             ];
@@ -129,8 +124,8 @@ describe('write routes', () => {
 
   afterAll(() => app.close());
 
-  it('finds every write route the server serves', () => {
-    const found = writeRoutes(app).map(
+  it('finds every write route the server serves', async () => {
+    const found = (await writeRoutes(app)).map(
       ({ method, path }) => `${method} ${path}`,
     );
     expect(found.sort()).toEqual(servedWriteRoutes(app).sort());
@@ -141,11 +136,9 @@ describe('write routes', () => {
    * method path | role check | does the app-wide mobile guard stop technicians | guards | where
    * A new or changed line is a change in who can write: check it, then run `npx jest write-routes -u`.
    */
-  it('has the recorded guard on every write route', () => {
+  it('has the recorded guard on every write route', async () => {
     expect(
-      writeRoutes(app)
-        .map(({ line }) => line)
-        .sort(),
+      (await writeRoutes(app)).map(({ line }) => line).sort(),
     ).toMatchSnapshot();
   });
 });
