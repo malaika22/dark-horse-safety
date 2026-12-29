@@ -66,6 +66,10 @@ type RuleOn = Awaited<ReturnType<typeof rulesOn>>[number];
 const BEST: RequiredFormState[] = ['APPROVED', 'FILED', 'RETURNED'];
 const stateOf = ({ reviews: [standing] }: Filing): RequiredFormState => standing?.decision ?? 'FILED';
 
+/** What is due before the work, then what is due before the closeout. */
+const firstDueFirst = (list: RequiredForm[]) =>
+  [FormStage.BEFORE_WORK, FormStage.BEFORE_CLOSEOUT].flatMap((stage) => list.filter((form) => form.stage === stage));
+
 /** Collects what one job needs. The same form asked for twice is one form, needed at the earlier of the two moments. */
 function needs(sent: Filing[]) {
   const list: RequiredForm[] = [];
@@ -94,7 +98,7 @@ function needs(sent: Filing[]) {
 export async function formsForNewJob(prisma: PrismaService, customerId: string | null, jobType: string | null): Promise<RequiredForm[]> {
   const { list, byRules } = needs([]);
   byRules(await rulesOn(prisma, customerId ? [customerId] : []), { customerId, jobType, category: null });
-  return list;
+  return firstDueFirst(list);
 }
 
 /**
@@ -140,7 +144,7 @@ export async function requiredFormsOf(prisma: PrismaService, jobIds: string[]): 
       const { kinds } = await handoffCoverageForWorkOrder(prisma, job.code);
       for (const item of list) if (!item.formId && !item.filed && handoffCoversForm(item.name, kinds)) Object.assign(item, { state: 'FILED', submissionId: null, filed: true });
     }
-    out.set(job.id, list);
+    out.set(job.id, firstDueFirst(list));
   }
   return out;
 }
