@@ -164,6 +164,22 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
   ].filter(Boolean);
   const address = formatAddress(customer.billingAddress);
   const mailing = formatAddress(customer.mailingAddress);
+  const details = [
+    { label: "Legal name", value: customer.legalEntityName },
+    { label: "Billing address", value: address === "—" ? null : address },
+    { label: "Mailing address", value: mailing === "—" || mailing === address ? null : mailing },
+    { label: "Phone", value: customer.phone ? <PhoneLink phone={customer.phone} /> : null },
+    { label: "Email", value: customer.email ? <EmailLink email={customer.email} /> : null },
+    { label: "Website", value: customer.website ? <a href={customer.website} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">{customer.website}</a> : null },
+    { label: "Parent company", value: customer.parentCompany ? <RecordLink href={`/crm/accounts/${customer.parentCompany.id}`}>{customer.parentCompany.name}</RecordLink> : null },
+    { label: "NetSuite ID", value: customer.netsuiteId },
+    { label: "Tax exempt", value: customer.taxExempt ? "Yes" : null },
+    { label: "Customer PO", value: customer.requiresPo ? "Required before invoicing" : null },
+    { label: "Service agreement", value: customer.msaExpiry ? `Until ${formatYardDate(customer.msaExpiry)}` : customer.msaOnFile ? "On file" : null },
+    { label: "Insurance certificate", value: customer.coiExpiry ? `Until ${formatYardDate(customer.coiExpiry)}` : null },
+    { label: "First job", value: customer.firstJobAt ? formatYardDate(customer.firstJobAt) : null },
+    { label: "Added", value: customer.imported ? null : formatYardDate(customer.createdAt) },
+  ];
   return (
     <>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
@@ -245,26 +261,11 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
               ) : null}
             </RecordPanel>
           ) : null}
-          <RecordPanel title="Details" icon="document">
-            <Facts
-              items={[
-                { label: "Legal name", value: customer.legalEntityName },
-                { label: "Billing address", value: address === "—" ? null : address },
-                { label: "Mailing address", value: mailing === "—" || mailing === address ? null : mailing },
-                { label: "Phone", value: customer.phone ? <PhoneLink phone={customer.phone} /> : null },
-                { label: "Email", value: customer.email ? <EmailLink email={customer.email} /> : null },
-                { label: "Website", value: customer.website ? <a href={customer.website} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">{customer.website}</a> : null },
-                { label: "Parent company", value: customer.parentCompany ? <RecordLink href={`/crm/accounts/${customer.parentCompany.id}`}>{customer.parentCompany.name}</RecordLink> : null },
-                { label: "NetSuite ID", value: customer.netsuiteId },
-                { label: "Tax exempt", value: customer.taxExempt ? "Yes" : null },
-                { label: "Customer PO", value: customer.requiresPo ? "Required before invoicing" : null },
-                { label: "Service agreement", value: customer.msaExpiry ? `Until ${formatYardDate(customer.msaExpiry)}` : customer.msaOnFile ? "On file" : null },
-                { label: "Insurance certificate", value: customer.coiExpiry ? `Until ${formatYardDate(customer.coiExpiry)}` : null },
-                { label: "First job", value: customer.firstJobAt ? formatYardDate(customer.firstJobAt) : null },
-                { label: "Added", value: customer.imported ? null : formatYardDate(customer.createdAt) },
-              ]}
-            />
-          </RecordPanel>
+          {details.some((item) => item.value) ? (
+            <RecordPanel title="Details" icon="document">
+              <Facts items={details} />
+            </RecordPanel>
+          ) : null}
         </div>
       </div>
       {missing.length ? <EmptyLine>{missing.join(" · ")}</EmptyLine> : null}
