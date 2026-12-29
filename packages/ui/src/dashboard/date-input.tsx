@@ -186,7 +186,7 @@ export function DashboardDateInput({
         )}
         {type === "datetime-local" ? (
           <div className="flex items-center gap-3 border-t-[0.5px] border-[#27272A] px-3 py-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Time</span>
+            <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">Time</span>
             <DashboardSelect
               aria-label="Time"
               value={value.slice(11, 16)}
@@ -333,7 +333,7 @@ function Calendar({
   };
 
   const headSelect =
-    "h-8 rounded-md px-2 font-sans text-[13px] uppercase text-[#E4E4E7] transition-colors hover:bg-white/5";
+    "h-8 rounded-md px-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] transition-colors hover:bg-white/5";
   return (
     <div className="p-3">
       <div className="mb-2 flex items-center gap-1">
@@ -357,7 +357,7 @@ function Calendar({
       <div ref={gridRef} role="grid" aria-label={`${MONTHS[month - 1]} ${year}`} onKeyDown={onKeyDown}>
         <div role="row" className="grid grid-cols-7">
           {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((name) => (
-            <span key={name} role="columnheader" aria-label={name} className="flex h-8 w-9 items-center justify-center font-sans text-[12px] uppercase text-[#71717B]">
+            <span key={name} role="columnheader" aria-label={name} className="flex h-8 w-9 items-center justify-center font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
               {name.slice(0, 2)}
             </span>
           ))}
@@ -417,7 +417,7 @@ function FooterButton({ children, disabled, onClick }: { children: React.ReactNo
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-md px-2 py-1.5 font-sans text-[13px] uppercase leading-none text-[#A1A1AA] transition-colors hover:bg-white/5 hover:text-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
+      className="rounded-md px-2 py-1.5 font-sans text-[13px] uppercase readable:normal-case leading-none text-[#A1A1AA] transition-colors hover:bg-white/5 hover:text-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>

@@ -1,17 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardModal, DashboardSelect, DashboardToolbarButton, sentenceCase } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetOverview } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { yardDateTimeToIso } from "@/lib/yard-time";
+import { formatYardDate, yardDateTimeToIso } from "@/lib/yard-time";
 import { useRecordData } from "@/features/records/record-list";
 
-export type AssetAction = "checkout" | "checkin" | "oos" | "missing" | "retire" | "cal" | "note";
+export type AssetAction = "checkout" | "checkin" | "found" | "oos" | "missing" | "retire" | "cal" | "note";
 
 const DIALOGS: Record<AssetAction, { title: string; button: string }> = {
   checkout: { title: "Check out equipment", button: "Check out" },
   checkin: { title: "Check in equipment", button: "Check in" },
+  found: { title: "Where is it?", button: "Save" },
   oos: { title: "Mark out of service", button: "Mark out of service" },
   missing: { title: "Mark asset missing", button: "Mark missing" },
   retire: { title: "Retire asset", button: "Retire asset" },
@@ -19,26 +20,40 @@ const DIALOGS: Record<AssetAction, { title: string; button: string }> = {
   note: { title: "Add a note", button: "Save note" },
 };
 
-const fieldClass = "mt-1 h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
-const labelClass = "block font-sans text-[12px] uppercase text-[#71717B]";
+const fieldClass = "mt-1 h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]";
+const labelClass = "block font-sans text-[12px] uppercase text-[#71717B] readable:text-[#A1A1AA]";
+
+/** Shown before somebody confirms a check-out. It does not stop them. */
+export function CalibrationWarning({ due }: { due: string | null | undefined }) {
+  return (
+    <p role="status" className="rounded-lg border-[0.5px] border-[#6B4E00] bg-[#461901] px-3 py-2 font-sans text-[13px] leading-5 text-[#FFD166]">
+      Calibration is overdue{due ? `: it was due ${formatYardDate(due)}` : ""}. You can still check it out. The asset&apos;s notes will say it went out overdue.
+    </p>
+  );
+}
 
 /** Opens on `?action=`; each action writes what the Fleet lists write. */
 export function AssetActionDialog({ action, asset, onClose, onDone }: { action: AssetAction; asset: FleetAssetOverview; onClose: () => void; onDone: () => void }) {
   const { code, name } = asset;
   const home = asset.home?.name ?? "";
+  /** Nobody reported it missing; it only has no confirmed place. */
+  const unconfirmed = asset.reasons.some((reason) => reason.key === "UNCONFIRMED");
   const needsPerson = action === "checkout" || action === "cal";
+  const needsPlace = action === "checkin" || (action === "found" && !asset.truckPage);
   const needsReason = action === "oos" || action === "missing" || action === "retire";
   // Names and places to pick from, read when a dialog needs them.
-  const lists = useRecordData(`${needsPerson || action === "checkin"}`, async () =>
-    needsPerson || action === "checkin" ? fleetApi.trucksOverview() : { data: null },
+  const lists = useRecordData(`${needsPerson || needsPlace}`, async () =>
+    needsPerson || needsPlace ? fleetApi.trucksOverview() : { data: null },
   );
-  const places = [...new Set([home, ...(lists.data?.cards ?? []).map((card) => card.name)].filter(Boolean))];
+  // A form may have seen it on another truck than the one it is listed on.
+  const seenOn = (action === "found" && asset.where?.seenOn?.name) || "";
+  const places = [...new Set([home, seenOn, ...(lists.data?.cards ?? []).map((card) => card.name)].filter(Boolean))];
   // Only the person who has the asset's truck is filled in; nobody else is guessed.
   const [person, setPerson] = React.useState(action === "checkout" ? (asset.driver?.name ?? "") : "");
   const [when, setWhen] = React.useState("");
   const [due, setDue] = React.useState("");
   const [reference, setReference] = React.useState("");
-  const [destination, setDestination] = React.useState(home);
+  const [destination, setDestination] = React.useState(seenOn || home);
   const [reason, setReason] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [result, setResult] = React.useState("PASS");
@@ -68,6 +83,13 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
           return `${code} was checked in, but the move to ${destination} did not complete`;
         }
         return `${code} checked in to ${destination}`;
+      }
+      case "found": {
+        const moves = Boolean(destination) && destination.toUpperCase() !== home.toUpperCase();
+        if (moves) await fleetApi.moveAsset(code, { to: destination, reason: unconfirmed ? "LOCATION CONFIRMED" : "FOUND" });
+        await fleetApi.markRecovered(asset.caseId!);
+        if (note) await fleetApi.addAssetNote(code, `${unconfirmed ? "LOCATION CONFIRMED" : "FOUND"} · ${note}`);
+        return `${code} ${unconfirmed ? "confirmed" : "found"}${destination ? ` on ${destination}` : ""}`;
       }
       case "oos":
         await fleetApi.bulkAssets({ codes: [code], action: "OUT_OF_SERVICE" });
@@ -111,6 +133,7 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
 
   async function submit() {
     if (needsPerson && !person.trim()) return setError("A person is required");
+    if (action === "found" && needsPlace && !destination) return setError("Pick the truck or yard it is on");
     if (needsReason && !reason.trim()) return setError("A reason is required");
     if (action === "note" && !notes.trim()) return setError("Write the note first");
     setBusy(true);
@@ -141,7 +164,10 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
       }
     >
       <div className="space-y-3">
-        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{[name, code, home].filter(Boolean).join(" · ")}</p>
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">{[sentenceCase(name), code, home].filter(Boolean).join(" · ")}</p>
+        {action === "checkout" && asset.calibrationDue?.overdue ? (
+          <CalibrationWarning due={asset.calibrationDue.date} />
+        ) : null}
         {action === "checkin" && asset.checkedOut?.person ? <p className={labelClass}>Returned by {asset.checkedOut.person.name}</p> : null}
         {needsPerson ? (
           <label className={labelClass}>
@@ -166,17 +192,23 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
             </label>
           </div>
         ) : null}
-        {action === "checkin" ? (
+        {action === "found" ? (
+          <p className="font-sans text-[13px] leading-5 text-[#E4E4E7]">
+            {unconfirmed ? "Only save this if somebody has seen it. " : "This closes the missing case. "}
+            It can be checked out again after this, unless something else stops it.
+          </p>
+        ) : null}
+        {needsPlace ? (
           <label className={labelClass}>
-            Return to
-            <select className={fieldClass} value={destination} onChange={(event) => setDestination(event.target.value)}>
+            {action === "found" ? "It is on" : "Return to"}
+            <DashboardSelect className={fieldClass} value={destination} onChange={(event) => setDestination(event.target.value)}>
               {home ? null : <option value="">No truck or yard</option>}
               {places.map((place) => (
                 <option key={place} value={place}>
                   {place}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         ) : null}
         {action === "cal" ? (
@@ -187,11 +219,11 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
             </label>
             <label className={labelClass}>
               Result
-              <select className={fieldClass} value={result} onChange={(event) => setResult(event.target.value)}>
+              <DashboardSelect className={fieldClass} value={result} onChange={(event) => setResult(event.target.value)}>
                 <option value="PASS">Pass</option>
                 <option value="PASS_WITH_ADJUSTMENT">Pass with adjustment</option>
                 <option value="FAILED">Fail</option>
-              </select>
+              </DashboardSelect>
             </label>
           </div>
         ) : null}
@@ -202,17 +234,17 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
           </label>
         ) : null}
         {action === "oos" ? (
-          <label className="flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
+          <label className="flex items-center gap-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
             <input type="checkbox" checked={createRepair} onChange={(event) => setCreateRepair(event.target.checked)} />
             Create a repair request from this reason
           </label>
         ) : null}
         {action === "missing" ? (
-          <p className="font-sans text-[12px] uppercase text-[#E8C547]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#E8C547]">
             {asset.replacementValue == null ? "No replacement value on the asset record" : `Replacement value on the asset record: $${asset.replacementValue.toLocaleString("en-US")}`}
           </p>
         ) : null}
-        {action === "retire" ? <p className="font-sans text-[12px] uppercase text-[#E8C547]">This takes the asset out of the active inventory and can&apos;t be undone.</p> : null}
+        {action === "retire" ? <p className="font-sans text-[12px] uppercase readable:normal-case text-[#E8C547]">This takes the asset out of the active inventory and can&apos;t be undone.</p> : null}
         {/* Only where the note is saved; the other actions keep their reason. */}
         {needsReason ? null : (
           <label className={labelClass}>
@@ -221,7 +253,7 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
           </label>
         )}
         {error ? (
-          <p role="alert" className="rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2 font-sans text-[13px] uppercase text-[#FF8A9A]">
+          <p role="alert" className="rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2 font-sans text-[13px] uppercase readable:normal-case text-[#FF8A9A]">
             {error}
           </p>
         ) : null}

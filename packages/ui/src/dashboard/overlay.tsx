@@ -135,13 +135,13 @@ export function DashboardMenuPopover({
                     onClose();
                   }}
                   className={cn(
-                    "-mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left font-sans text-[13px] font-normal uppercase leading-none transition-colors hover:bg-white/5 focus-visible:bg-white/5",
+                    "-mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left font-sans text-[13px] font-normal uppercase readable:normal-case leading-none transition-colors hover:bg-white/5 focus-visible:bg-white/5",
                     item.destructive ? "text-[#FF4D4D]" : "text-[#E4E4E7]",
                   )}
                 >
                   {item.label}
                   {item.hint ? (
-                    <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#71717B]">
+                    <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#71717B] readable:text-[#A1A1AA]">
                       {item.hint}
                     </span>
                   ) : null}
@@ -259,7 +259,7 @@ export function DashboardCloseButton({ className }: { className?: string }) {
     <DialogClose
       aria-label="Close"
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]",
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]",
         className,
       )}
     >
@@ -323,7 +323,7 @@ export function useConfirm() {
           <button
             type="button"
             onClick={() => settle(false)}
-            className="h-8 rounded-lg px-3 font-sans text-[12px] uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7]"
+            className="h-8 rounded-lg px-3 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -331,7 +331,7 @@ export function useConfirm() {
             type="button"
             onClick={() => settle(true)}
             className={cn(
-              "h-8 rounded-lg px-3 font-sans text-[12px] font-[510] uppercase transition-colors",
+              "h-8 rounded-lg px-3 font-sans text-[12px] font-[510] uppercase readable:normal-case transition-colors",
               request?.destructive
                 ? "bg-[#FF4D4D] text-white hover:bg-[#FF4D4D]/90"
                 : "bg-white text-[#09090B] hover:bg-white/90",

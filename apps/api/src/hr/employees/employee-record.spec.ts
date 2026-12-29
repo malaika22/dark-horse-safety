@@ -457,7 +457,8 @@ describe('employee page', () => {
       time: 0,
       forms: 0,
       training: 2,
-      equipment: 1,
+      // The truck and the two assets on it: the rows the tab lists.
+      equipment: 3,
       history: 0,
     });
     expect(await of('SUPERVISOR')).toMatchObject({

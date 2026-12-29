@@ -78,9 +78,11 @@ export function DashboardBadge({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center border-[0.5px] font-sans text-[12px] font-normal uppercase leading-4",
+        "inline-flex max-w-full items-center border-[0.5px] font-sans text-[12px] font-normal uppercase readable:normal-case leading-4",
         pill ? "rounded-full px-1.5 py-0.5" : "rounded-[4px] px-1.5 py-0.5",
         variantClasses[variant],
+        // Grey on grey is too faint to read.
+        tone?.color === "#71717B" && "readable:text-[#D4D4D8]!",
         className,
       )}
       style={

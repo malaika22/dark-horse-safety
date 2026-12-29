@@ -849,7 +849,7 @@ export class EmployeesService {
     if (!row) throw new NotFoundException('Employee not found');
     const { manager, admin } = viewer;
     const today = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
-    const [otherNames, usual, noRecent, profile, company, off, jobs, tickets, time, forms, training, timeOff, history] = await Promise.all([
+    const [otherNames, usual, noRecent, profile, company, off, jobs, tickets, time, forms, training, timeOff, history, equipment] = await Promise.all([
       this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']),
       row.supervisor ? new Map<string, string>() : this.usualSupervisors([row.displayName ?? '']),
       this.noRecentPay(),
@@ -867,6 +867,7 @@ export class EmployeesService {
       this.prisma.trainingRecord.count({ where: { employeeId: id } }),
       this.prisma.timeOffRequest.count({ where: { employeeId: id, archivedAt: null } }),
       admin ? this.prisma.recordEvent.count({ where: { recordType: 'EMPLOYEE_ACCESS', recordId: id } }) : 0,
+      this.records.equipmentCount(row),
     ]);
     const link = (p: { id: string; code: string; firstName: string; lastName: string; displayName: string | null }) => ({
       id: p.id,
@@ -911,7 +912,7 @@ export class EmployeesService {
         truck: truckOf(row.assignedTruck),
         payrollProfile: profile,
         company,
-        /** What each tab holds for this viewer; a tab with nothing is not shown. */
+        /** How many rows each tab holds for this viewer. */
         counts: {
           jobs,
           tickets,
@@ -919,7 +920,7 @@ export class EmployeesService {
           forms,
           training: training + asArray(row.trainingCerts).length,
           timeOff,
-          equipment: (row.assignedTruck?.trim() ? 1 : 0) + asArray(row.assignedEquipment).length + asArray(row.ppeIssued).length,
+          equipment,
           history: admin ? history + recorded.length : 0,
         },
         ...(manager

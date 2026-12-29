@@ -10,6 +10,7 @@ import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug } from './trucks.snapshot';
 import { linkedRecordPhotos, linkedRecordPhotosFor, type LinkedPhoto } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
+import { reportOpenCase } from '../unaccounted/unaccounted.service';
 
 const fileId = (url: string) => Number(/(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
 
@@ -510,9 +511,10 @@ export class TrucksService {
     const existing = await this.prisma.unaccountedAsset.findFirst({
       where: { assetCode: code, archivedAt: null, status: { not: 'RECOVERED' } },
     });
-    // A second click must not log a second loss.
-    if (existing) throw new ConflictException(`${code} is already on the unaccounted list`);
-    await this.prisma.unaccountedAsset.create({
+    // A second click must not log a second loss; a case the register only calls unconfirmed becomes a reported one.
+    if (existing) {
+      await reportOpenCase(this.prisma, existing, { by: ` FROM ${from} BY ${actor}`, truck: from, holder: holder && asciiSafe(holder), value: value != null && value > 0 ? value : null });
+    } else await this.prisma.unaccountedAsset.create({
       data: {
         assetLabel: asciiSafe((assetLabel || code).trim().toUpperCase()),
         assetCode: code,

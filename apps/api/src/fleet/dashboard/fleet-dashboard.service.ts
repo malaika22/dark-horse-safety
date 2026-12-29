@@ -18,7 +18,7 @@ import { InspectionsService } from '../inspections/inspections.service';
 import { RepairRequestsService } from '../repair-requests/repair-requests.service';
 import { TrucksService } from '../trucks/trucks.service';
 import { loadFleetPlaces } from '../trucks/trucks.snapshot';
-import { effectiveStatus, locateDaysLeft } from '../unaccounted/unaccounted.service';
+import { effectiveStatus, isUnconfirmed, locateDaysLeft } from '../unaccounted/unaccounted.service';
 
 function ageLabel(from: Date) {
   const ms = Math.max(0, Date.now() - from.getTime());
@@ -416,6 +416,7 @@ export class FleetDashboardService {
       total: number;
       ready: number;
       missing: number;
+      unconfirmed: number;
       inShop: boolean;
       value: number;
       lastAudit: Date | null;
@@ -423,7 +424,7 @@ export class FleetDashboardService {
     const trucks = new Map<string, Truck>(
       truckCards.map((card) => [
         key(card.name),
-        { id: card.id, status: card.status, name: key(card.name), assignedTo: null, total: 0, ready: 0, missing: 0, inShop: false, value: 0, lastAudit: null },
+        { id: card.id, status: card.status, name: key(card.name), assignedTo: null, total: 0, ready: 0, missing: 0, unconfirmed: 0, inShop: false, value: 0, lastAudit: null },
       ]),
     );
     for (const e of crew) {
@@ -436,7 +437,9 @@ export class FleetDashboardService {
       t.total += 1;
       if (a.status === 'READY') t.ready += 1;
       if (a.exceptions.includes('MISSING')) t.missing += 1;
-      if (a.exceptions.includes('OPEN_REPAIR') && a.blockingDispatch) t.inShop = true;
+      if (a.exceptions.includes('UNCONFIRMED')) t.unconfirmed += 1;
+      // Not placed is not in the shop.
+      if (a.exceptions.includes('OPEN_REPAIR') && ['OUT_OF_SERVICE', 'FAILED_INSPECTION', 'CALIBRATION_FAILED'].some((key) => a.exceptions.includes(key))) t.inShop = true;
       t.value += a.replacementValue ?? 0;
     }
     for (const i of truckAudits) {
@@ -451,6 +454,8 @@ export class FleetDashboardService {
         ? { label: 'IN SHOP', tone: 'error' }
         : t.missing > 0
           ? { label: `${t.missing} MISSING`, tone: 'error' }
+          : t.unconfirmed > 0
+          ? { label: `${t.unconfirmed} NOT CONFIRMED`, tone: 'warning' }
           : t.status === 'READY'
             ? { label: 'READY', tone: 'success' }
             : { label: t.status.replace(/_/g, ' '), tone: 'warning' };
@@ -502,16 +507,18 @@ export class FleetDashboardService {
     const noInterval = live.filter((c) => c.days == null).length;
     const firstOverdue = overdue[0];
 
+    const reported = unaccounted.filter((u) => !isUnconfirmed(u));
     // Values the client never gave stay out of the sum; null when no item has one.
-    const valued = unaccounted.filter((u) => u.replacementValue != null);
+    const valued = reported.filter((u) => u.replacementValue != null);
     const missingValue = valued.length ? valued.reduce((s, u) => s + Number(u.replacementValue), 0) : null;
     // Same read-time rule as the Unaccounted screen: overdue once the locate window has passed (yard days).
-    const unaccountedOverdue = unaccounted.filter(
+    const unaccountedOverdue = reported.filter(
       (u) => effectiveStatus(u.status, locateDaysLeft(u.markedMissingAt, u.locateDays)) === 'OVERDUE',
     ).length;
-    const accounted = catalog.filter((a) => !a.exceptions.includes('MISSING')).length;
+    const placed = (a: { exceptions: string[] }) => !a.exceptions.includes('MISSING') && !a.exceptions.includes('UNCONFIRMED');
+    const accounted = catalog.filter(placed).length;
     const accountedValue = catalog.reduce(
-      (s, a) => s + (a.exceptions.includes('MISSING') ? 0 : (a.replacementValue ?? 0)),
+      (s, a) => s + (!placed(a) ? 0 : (a.replacementValue ?? 0)),
       0,
     );
 
@@ -532,7 +539,9 @@ export class FleetDashboardService {
           calOverdue: overdue.length,
           calDue14: due14,
           unaccountedValue: missingValue,
-          unaccountedCount: unaccounted.length,
+          // Reported missing by somebody; the others are only not confirmed by the client's register.
+          unaccountedCount: reported.length,
+          unconfirmedCount: unaccounted.length - reported.length,
           unaccountedOverdue,
         },
         trucks: truckRows.slice(0, 4),
@@ -552,18 +561,20 @@ export class FleetDashboardService {
           noInterval,
         },
         audit: { audited: auditedCount, total: trucks.size },
-        unaccounted: unaccounted.slice(0, 4).map((u) => ({
+        // Reported missing first.
+        unaccounted: [...reported, ...unaccounted.filter(isUnconfirmed)].slice(0, 4).map((u) => ({
           id: u.id,
           assetCode: asciiSafe(u.assetCode),
           label: `${asciiSafe(u.assetLabel)} · ${asciiSafe(u.assetCode)}`,
           meta: [
             u.lastTruck,
             u.lastHolder ? holderName(u.lastHolder) : null,
-            effectiveStatus(u.status, locateDaysLeft(u.markedMissingAt, u.locateDays)).replace(/_/g, ' '),
+            isUnconfirmed(u) ? `NOT CONFIRMED · LAST SEEN ${fmtShortDate(u.markedMissingAt)}` : effectiveStatus(u.status, locateDaysLeft(u.markedMissingAt, u.locateDays)).replace(/_/g, ' '),
           ]
             .filter(Boolean)
             .join(' · '),
           value: u.replacementValue == null ? null : Number(u.replacementValue),
+          unconfirmed: isUnconfirmed(u),
         })),
       },
     };

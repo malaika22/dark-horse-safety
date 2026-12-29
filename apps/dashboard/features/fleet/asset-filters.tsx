@@ -26,6 +26,7 @@ const ISSUES = [
   { value: "CALIBRATION_FAILED", label: "Failed calibration" },
   { value: "OPEN_REPAIR", label: "Open repair" },
   { value: "OUT_OF_SERVICE", label: "Out of service" },
+  { value: "UNCONFIRMED", label: "Location not confirmed" },
   { value: "MISSING", label: "Missing" },
   { value: "LOW_STOCK", label: "Low stock" },
 ];
