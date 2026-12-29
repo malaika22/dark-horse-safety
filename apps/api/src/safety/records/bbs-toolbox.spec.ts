@@ -69,6 +69,31 @@ describe('BBS list', () => {
     ]);
   });
 
+  it('counts a follow-up only on cards made in the app', () => {
+    const client = { readOnlyReason: 'Client history' };
+    const mixed = [
+      card('APP-OPEN', '2026-01-04', true),
+      card('APP-DONE', '2026-01-03', true, { closed: true }),
+      card('CLIENT-RISK', '2026-01-02', true, client),
+      card('CLIENT-SAFE', '2026-01-01', false, client),
+    ];
+    const ids = (query: Record<string, string>) =>
+      bbsRows(query, mixed).map((row) => row.id);
+    expect(ids({ chip: 'follow-up' })).toEqual(['APP-OPEN']);
+    expect(ids({ view: 'follow-ups' })).toEqual(['APP-OPEN']);
+    expect(ids({ chip: 'closed' })).toEqual(['APP-DONE']);
+    expect(ids({ chip: 'at-risk' })).toEqual([
+      'APP-OPEN',
+      'APP-DONE',
+      'CLIENT-RISK',
+    ]);
+    applyLiveSafetyRecords({ observations: mixed });
+    expect(new SafetyRecordsService().observations({}).summary).toMatchObject({
+      followUp: 1,
+      closed: 1,
+    });
+  });
+
   it('pages the whole list and reports the total', () => {
     applyLiveSafetyRecords({
       observations: Array.from({ length: 30 }, (_, i) =>
