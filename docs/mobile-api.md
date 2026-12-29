@@ -737,7 +737,7 @@ Drop `ok: true` events from the local queue. When `ok` is false, `permanent` tel
 { "data": { "pendingCount": 0, "failedCount": 0, "lastSyncedAt": "2026-11-07T14:22:00.000Z" } }
 ```
 
-`pendingCount` is always 0 (the device owns the queue). `failedCount` counts unresolved `OFFLINE_SYNC_FAILED` notifications. `lastSyncedAt` is the time of this request, not the last successful replay.
+`pendingCount` is always 0 (the device owns the queue). `failedCount` counts unread `OFFLINE_SYNC_FAILED` notifications when the server knows no device for this person. `lastSyncedAt` is the time of this request, not the last successful replay.
 
 ### `POST /clock/gps-explanation`
 
@@ -1736,29 +1736,47 @@ The row is archived and drops off `GET /time-off`.
 
 ## 8. Notifications
 
-Bearer required. There is no push payload contract yet. Register the device (section 3), then poll.
+Bearer required. Nothing is pushed yet and there is no push payload contract. Register the device (section 3), then poll: call `GET /notifications` or `GET /notifications/unread-count` when the app foregrounds.
 
-`GET /notifications` and `GET /notifications/unread-count` also materialize notifications from jobs, time edits, form corrections, sales tickets, closeouts, and additional-form decisions. Call one of them when the app foregrounds.
+A notification is saved at the moment the office decides something, together with the decision. Reading the list creates nothing. Each decision gives one notification: a second return or a second hold is a new one, the same button pressed twice is not. People are not told about their own actions.
+
+**Types you do not know.** More types will come. Every notification has a plain `title` and `body` that make sense alone. For an unknown `type`, or an unknown `reference.type`, show those two and open nothing. Do not hide the row and do not fail on it.
+
+**Switching off.** `PATCH /me/settings` with `notificationsEnabled: false` only silences: no push will be sent once push exists. The notification is still saved, listed and counted. If the app shows its own alert or sound after a poll, it should check `settings.notificationsEnabled` from `GET /me` first.
 
 ### Types
 
 | `type` | User should |
 |---|---|
 | `NEW_JOB_ASSIGNED` | Open the job (`reference.id` is the assignment id) and accept or decline |
-| `JOB_REASSIGNED` | Informational |
-| `GPS_FLAG_NEEDS_EXPLANATION` | Open the GPS flag and submit an explanation |
-| `TIME_CORRECTION_NEEDS_INFO` | Reply on the edit request |
+| `JOB_REASSIGNED` | Informational. The job was given to someone else |
+| `JOB_REMOVED` | Informational. Taken off the job, and nobody else was put on it by this step |
+| `JOB_RESCHEDULED` | Informational. `body` gives the old and the new date. Reload the job |
+| `JOB_ON_HOLD` | Informational. `body` gives the reason. Accepting and clocking in are refused until it is released |
+| `JOB_RELEASED` | Informational. The job is no longer on hold |
+| `JOB_CANCELLED` | Informational. `body` gives the reason |
+| `GPS_FLAG_NEEDS_EXPLANATION` | Open the GPS flag and submit an explanation. Also sent when the office asks a question about the flag; `body` has the question |
+| `GPS_FLAG_ACCEPTED` | Informational |
+| `GPS_FLAG_REJECTED` | Informational. `body` may contain the reason |
+| `TIME_CORRECTION_NEEDS_INFO` | Reply on the edit request. `body` has the question |
 | `TIME_CORRECTION_APPROVED` | Informational |
 | `TIME_CORRECTION_REJECTED` | Informational. `body` may contain the admin note |
-| `FORM_CORRECTION_REQUESTED` | Resubmit the form |
+| `TIME_OFF_APPROVED` | Informational. `reference.id` is the time-off request id |
+| `TIME_OFF_DENIED` | Informational. `body` contains the reason |
+| `FORM_CORRECTION_REQUESTED` | Resubmit the form. Sent again when the office sends a resubmitted form back |
+| `FORM_CORRECTION_REJECTED` | Informational. The resubmitted form was not accepted; `body` has the reason |
 | `ADDITIONAL_FORM_NEEDS_INFO` | Reply on the scope-change request |
 | `ADDITIONAL_FORM_APPROVED` | The form is available on the job |
 | `ADDITIONAL_FORM_DENIED` | Informational |
 | `SALES_TICKET_NEEDS_CORRECTION` | `PUT` the sales ticket. `reference.id` is the ticket id. The jobs route still needs the assignment id |
-| `CLOSEOUT_NEEDS_REVIEW` | Open closeout. `reference.id` is the **work order id** |
+| `SALES_TICKET_APPROVED` | Informational |
+| `SALES_TICKET_RATE_ADJUSTED` | Informational. The office changed the hourly rate |
+| `CLOSEOUT_NEEDS_REVIEW` | The closeout came back; `body` has the reason. Open it and send it again. `reference.id` is the **work order id** |
+| `CLOSEOUT_ACCEPTED` | Informational |
+| `CLOSEOUT_HELD` | Informational. The office has not decided yet; nothing to send |
 | `OFFLINE_SYNC_FAILED` | Something the server recorded as a failed sync |
 
-`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT", "id": "uuid" }`, or `null`.
+`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes.
 
 ### `GET /notifications?tab=ALL&page=1&pageSize=25`
 
@@ -1789,7 +1807,7 @@ Bearer required. There is no push payload contract yet. Register the device (sec
 }
 ```
 
-`actionLabel` is `null` on informational items. `resolved` is true when the underlying action is done, or when an informational item has been marked read.
+`actionLabel` is `null` on informational items. `resolved` is true when the underlying action is done (answered, sent again, or no longer needed), or when an informational item has been marked read.
 
 ### `GET /notifications/unread-count`
 

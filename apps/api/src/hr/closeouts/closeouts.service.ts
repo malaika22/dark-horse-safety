@@ -6,8 +6,10 @@ import {
 import { CloseoutStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { isClientRecord } from '../../common/client-record';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
+import { assignmentOf, tell } from '../../mobile/notices';
 import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
 import {
   PO_APPROVAL_THRESHOLD,
@@ -523,13 +525,15 @@ export class CloseoutsService {
     // The decision, its line in the job's history and, if it was the last thing missing, the job completing: saved together.
     const count = await this.flow.run(async (tx) => {
       await this.flow.lock(tx, row.workOrderId);
+      const before = await tx.closeoutReview.findUnique({ where: { id }, select: { status: true, decisionNote: true, submittedById: true, workOrder: { select: { code: true, recordKind: true } } } });
+      const decidedAt = new Date();
       // Pending and held closeouts can be decided; the status check and the write are one query.
       const decided = await tx.closeoutReview.updateMany({
         where: { id, status: { in: [CloseoutStatus.PENDING, CloseoutStatus.HELD] } },
         data: {
           status,
           decisionNote: note,
-          decidedAt: new Date(),
+          decidedAt,
           decidedById: user.id,
           decidedByName: actor ? displayUser(actor) : user.email,
         },
@@ -537,6 +541,9 @@ export class CloseoutsService {
       if (!decided.count) return 0;
       const sent = (await this.flow.closeoutRounds(tx, row.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').length;
       await this.flow.note(tx, row.workOrderId, `CLOSEOUT_${status}`, user, { reason: note, new: { round: sent || 1 } });
+      // Holding a held closeout again for the same reason is no news.
+      const news = before && !(before.status === status && before.decisionNote === note);
+      if (news && !isClientRecord('JOB', before.workOrder)) await this.tellSender(tx, user, { id, workOrderId: row.workOrderId, submittedById: before.submittedById, code: before.workOrder.code }, status, note, decidedAt);
       if (status === CloseoutStatus.ACCEPTED) await this.flow.completeIfDone(tx, row.workOrderId, 'CLOSEOUT_ACCEPTED', user);
       return decided.count;
     });
@@ -554,5 +561,25 @@ export class CloseoutsService {
       });
     }
     return this.getOne(id);
+  }
+
+  /** The technician who sent the closeout is told what the office answered. */
+  private async tellSender(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    closeout: { id: string; workOrderId: string; submittedById: string | null; code: string },
+    status: 'ACCEPTED' | 'RETURNED' | 'HELD',
+    note: string | null,
+    at: Date,
+  ) {
+    const { id, workOrderId, submittedById, code } = closeout;
+    if (!submittedById) return;
+    const text = {
+      ACCEPTED: { type: 'CLOSEOUT_ACCEPTED', title: 'Closeout accepted', body: `Your closeout for ${code} was accepted.` },
+      RETURNED: { type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout returned', body: `Your closeout for ${code} came back: ${note}`, actionLabel: 'Review' },
+      HELD: { type: 'CLOSEOUT_HELD', title: 'Closeout on hold', body: `The office is holding your closeout for ${code}${note ? `: ${note}` : '.'}` },
+    }[status];
+    const reference = { type: 'CLOSEOUT', id: workOrderId, workOrderId, assignmentId: await assignmentOf(tx, submittedById, workOrderId) };
+    await tell(tx, user.id, [{ to: submittedById, thread: `co:${id}`, at, ...text, reference }]);
   }
 }

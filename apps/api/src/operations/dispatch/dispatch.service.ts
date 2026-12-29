@@ -25,6 +25,7 @@ import { NOT_STAFF } from '../../hr/employees/staff';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
 import { NOT_CLIENT } from '../../common/client-record';
 import { dispatchRefusal } from '../../crm/work-orders/job-flow';
+import { assignmentChanged, jobPosted } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AssignDispatchJobDto,
@@ -349,6 +350,37 @@ export class DispatchService {
     }
     const refusal = assigning ? dispatchRefusal(row.workOrder) : null;
     if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
+  }
+
+  /**
+   * Changes one assignment and tells the technician, both or neither. Only if it is still as it was read: when two
+   * people decide at once the second is refused, so nobody is told twice.
+   */
+  private async change(
+    tx: Prisma.TransactionClient,
+    row: AssignmentRow,
+    user: AuthUser,
+    data: Prisma.DispatchAssignmentUncheckedUpdateManyInput,
+  ) {
+    const { count } = await tx.dispatchAssignment.updateMany({
+      where: {
+        id: row.id,
+        status: row.status,
+        employeeId: row.employeeId,
+        scheduledDate: row.scheduledDate,
+      },
+      data,
+    });
+    if (!count)
+      throw new ConflictException(
+        'This assignment was just changed by someone else. Open it again.',
+      );
+    const saved = await tx.dispatchAssignment.findUniqueOrThrow({
+      where: { id: row.id },
+      include: CARD_INCLUDE,
+    });
+    await assignmentChanged(tx, user.id, row, saved);
+    return saved;
   }
 
   private async findRow(id: string) {
@@ -819,7 +851,16 @@ export class DispatchService {
     return { data: await this.buildGates(workOrderId) };
   }
 
-  async assign(dto: AssignDispatchJobDto) {
+  async assign(dto: AssignDispatchJobDto, user: AuthUser) {
+    const plan = await this.checkAssign(dto);
+    const created = await this.prisma.$transaction((tx) =>
+      this.saveAssign(tx, dto, plan, user),
+    );
+    return { data: this.mapCard(created) };
+  }
+
+  /** `replacing`: the assignment this one takes the place of, which no longer counts as being on the job. */
+  private async checkAssign(dto: AssignDispatchJobDto, replacing?: string) {
     const date = parseDay(dto.scheduledDate);
     if (!date) throw new BadRequestException('scheduledDate is required');
 
@@ -841,6 +882,7 @@ export class DispatchService {
         employeeId: dto.employeeId,
         scheduledDate: date,
         status: { notIn: INACTIVE },
+        ...(replacing ? { id: { not: replacing } } : {}),
       },
     });
     if (duplicate)
@@ -849,6 +891,15 @@ export class DispatchService {
       );
 
     const tech = await this.evaluateTech(dto.employeeId, date, dto.workOrderId);
+    return { date, wo, tech };
+  }
+
+  private async saveAssign(
+    tx: Prisma.TransactionClient,
+    dto: AssignDispatchJobDto,
+    { date, wo, tech }: Awaited<ReturnType<DispatchService['checkAssign']>>,
+    user: AuthUser,
+  ) {
     let status: DispatchAssignmentStatus = DispatchAssignmentStatus.TO_DISPATCH;
     let conflictKind: DispatchConflictKind = DispatchConflictKind.NONE;
     let conflictLabel: string | null = null;
@@ -868,7 +919,7 @@ export class DispatchService {
       status = DispatchAssignmentStatus.POSTED;
     }
 
-    const created = await this.prisma.dispatchAssignment.create({
+    const created = await tx.dispatchAssignment.create({
       data: {
         workOrderId: dto.workOrderId,
         employeeId: dto.employeeId,
@@ -887,13 +938,14 @@ export class DispatchService {
     });
 
     if (!wo.crewAssignedAt) {
-      await this.prisma.workOrder.update({
+      await tx.workOrder.update({
         where: { id: wo.id },
         data: { crewAssignedAt: new Date() },
       });
     }
-
-    return { data: this.mapCard(created) };
+    if (status === DispatchAssignmentStatus.POSTED)
+      await jobPosted(tx, user.id, [created]);
+    return created;
   }
 
   /** Assigned jobs waiting to post on one yard day (the day only; never other dates). */
@@ -947,7 +999,10 @@ export class DispatchService {
   }
 
   /** Posts the day's assigned jobs: the mobile app lists POSTED jobs. No push or text message is sent. */
-  async postToMobile(dto?: { ids?: string[]; date?: string }) {
+  async postToMobile(
+    dto: { ids?: string[]; date?: string } | undefined,
+    user: AuthUser,
+  ) {
     const preview = (await this.postToMobilePreview(dto?.date)).data;
     const ids = dto?.ids?.length
       ? dto.ids.filter((id) => preview.assignmentIds.includes(id))
@@ -964,13 +1019,18 @@ export class DispatchService {
       );
     }
 
-    const result = await this.prisma.dispatchAssignment.updateMany({
-      where: {
-        id: { in: ids },
-        status: DispatchAssignmentStatus.TO_DISPATCH,
-        employeeId: { not: null },
-      },
-      data: { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() },
+    const posted = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.dispatchAssignment.updateManyAndReturn({
+        where: {
+          id: { in: ids },
+          status: DispatchAssignmentStatus.TO_DISPATCH,
+          employeeId: { not: null },
+        },
+        data: { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() },
+        include: { workOrder: true },
+      });
+      await jobPosted(tx, user.id, rows);
+      return rows.length;
     });
     const technicians = preview.technicians
       .filter((t) => t.assignmentIds.some((id) => ids.includes(id)))
@@ -980,17 +1040,17 @@ export class DispatchService {
       data: {
         ok: true as const,
         outcome: 'success' as const,
-        jobs: result.count,
+        jobs: posted,
         technicianCount: technicians.length,
         deliveredCount: technicians.length,
         dateLabel: preview.dateLabel,
-        title: `SCHEDULE POSTED — ${result.count} JOBS TO ${technicians.length} TECHNICIANS`,
+        title: `SCHEDULE POSTED — ${posted} JOBS TO ${technicians.length} TECHNICIANS`,
         message:
           'TECHNICIANS SEE THESE JOBS IN THE MOBILE APP JOB LIST. NO PUSH NOTIFICATION OR TEXT IS SENT.',
-        banner: `${result.count} JOBS POSTED · ${preview.dateLabel}`,
+        banner: `${posted} JOBS POSTED · ${preview.dateLabel}`,
         summaryLine: preview.summaryLine,
         technicians,
-        updated: result.count,
+        updated: posted,
       },
     };
   }
@@ -1033,9 +1093,9 @@ export class DispatchService {
     const reason = dto.reason?.trim();
     if (!reason) throw new BadRequestException('Reason is required');
 
-    const updated = await this.prisma.dispatchAssignment.update({
-      where: { id },
-      data: {
+    const actor = await actorName(this.prisma, user);
+    const updated = await this.prisma.$transaction((tx) =>
+      this.change(tx, row, user, {
         employeeId: nextEmpId,
         scheduledDate: nextDate,
         status: tech.eligible
@@ -1051,12 +1111,11 @@ export class DispatchService {
         notes: appendNote(
           row.notes,
           `RESCHEDULED ${dayKey(row.scheduledDate)} → ${dayKey(nextDate)}`,
-          await actorName(this.prisma, user),
+          actor,
           reason,
         ),
-      },
-      include: CARD_INCLUDE,
-    });
+      }),
+    );
 
     return { data: { preview: false, assignment: this.mapCard(updated) } };
   }
@@ -1111,7 +1170,7 @@ export class DispatchService {
     };
   }
 
-  async reassign(id: string, dto: ReassignDispatchDto) {
+  async reassign(id: string, dto: ReassignDispatchDto, user: AuthUser) {
     const row = await this.findRow(id);
     this.assertActive(row, true);
 
@@ -1136,12 +1195,8 @@ export class DispatchService {
     const originalName = row.employee
       ? shortName(row.employee.firstName, row.employee.lastName)
       : '—';
-    await this.prisma.dispatchAssignment.update({
-      where: { id },
-      data: { status: DispatchAssignmentStatus.REASSIGNED },
-    });
     const posted = dto.notifyTechnician !== false;
-    await this.assign({
+    const next: AssignDispatchJobDto = {
       workOrderId: row.workOrderId,
       employeeId: dto.employeeId,
       scheduledDate: dayKey(row.scheduledDate),
@@ -1150,6 +1205,14 @@ export class DispatchService {
       endTime: row.endTime ?? undefined,
       notes: dto.note?.trim() || undefined,
       postToMobile: posted,
+    };
+    const plan = await this.checkAssign(next, id);
+    // One leaves and the other comes, both or neither.
+    await this.prisma.$transaction(async (tx) => {
+      await this.change(tx, row, user, {
+        status: DispatchAssignmentStatus.REASSIGNED,
+      });
+      await this.saveAssign(tx, next, plan, user);
     });
 
     return {
@@ -1185,9 +1248,8 @@ export class DispatchService {
       row.workOrderId,
     );
     const actor = await actorName(this.prisma, user);
-    await this.prisma.dispatchAssignment.update({
-      where: { id },
-      data: {
+    await this.prisma.$transaction((tx) =>
+      this.change(tx, row, user, {
         overrideReason: justification,
         overrideByName: actor,
         overriddenAt: new Date(),
@@ -1200,8 +1262,8 @@ export class DispatchService {
         // Keep unassigned / declined — do not reassign yet
         employeeId: null,
         status: DispatchAssignmentStatus.TO_DISPATCH,
-      },
-    });
+      }),
+    );
 
     return {
       data: {
@@ -1215,19 +1277,18 @@ export class DispatchService {
     };
   }
 
-  async leaveUnassigned(id: string) {
-    this.assertActive(await this.findRow(id));
-    const updated = await this.prisma.dispatchAssignment.update({
-      where: { id },
-      data: {
+  async leaveUnassigned(id: string, user: AuthUser) {
+    const row = await this.findRow(id);
+    this.assertActive(row);
+    const updated = await this.prisma.$transaction((tx) =>
+      this.change(tx, row, user, {
         employeeId: null,
         status: DispatchAssignmentStatus.TO_DISPATCH,
         declineReason: null,
         conflictKind: DispatchConflictKind.NONE,
         conflictLabel: null,
-      },
-      include: CARD_INCLUDE,
-    });
+      }),
+    );
     return { data: this.mapCard(updated) };
   }
 
@@ -1253,19 +1314,15 @@ export class DispatchService {
 
     const overrideByName = await actorName(this.prisma, user);
     const updated = await this.prisma.$transaction(async (tx) => {
-      const saved = await tx.dispatchAssignment.update({
-        where: { id },
-        data: {
-          conflictKind: DispatchConflictKind.NONE,
-          conflictLabel: null,
-          overrideReason: reason,
-          overrideByName,
-          overriddenAt: new Date(),
-          ...(posts
-            ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
-            : {}),
-        },
-        include: CARD_INCLUDE,
+      const saved = await this.change(tx, row, user, {
+        conflictKind: DispatchConflictKind.NONE,
+        conflictLabel: null,
+        overrideReason: reason,
+        overrideByName,
+        overriddenAt: new Date(),
+        ...(posts
+          ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
+          : {}),
       });
       // On the job's history: an assignment has no page of its own. assignmentId says which one.
       await this.events.record(tx, {
@@ -1301,19 +1358,13 @@ export class DispatchService {
     if (!reason) throw new BadRequestException('Reason is required');
     const row = await this.findRow(id);
     this.assertActive(row);
-    const updated = await this.prisma.dispatchAssignment.update({
-      where: { id },
-      data: {
+    const actor = await actorName(this.prisma, user);
+    const updated = await this.prisma.$transaction((tx) =>
+      this.change(tx, row, user, {
         status: DispatchAssignmentStatus.CANCELLED,
-        notes: appendNote(
-          row.notes,
-          'CANCELLED',
-          await actorName(this.prisma, user),
-          reason,
-        ),
-      },
-      include: CARD_INCLUDE,
-    });
+        notes: appendNote(row.notes, 'CANCELLED', actor, reason),
+      }),
+    );
     return { data: this.mapCard(updated) };
   }
 

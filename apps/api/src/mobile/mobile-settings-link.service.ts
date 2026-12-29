@@ -184,7 +184,8 @@ export class MobileSettingsLink {
     const rows = await this.devicesFor(employee);
     if (!rows.length) {
       const failed = await this.prisma.mobileNotification.count({
-        where: { userId, type: 'OFFLINE_SYNC_FAILED', resolved: false },
+        // These ask for nothing, so they are done once read.
+        where: { userId, type: 'OFFLINE_SYNC_FAILED', resolved: false, readAt: null },
       });
       return { pendingCount: 0, failedCount: failed, lastSyncedAt: null as Date | null, devices: [] as { deviceId: string; status: string; appVersion: string; queued: number; failed: number; lastSyncLabel: string }[] };
     }
@@ -203,7 +204,7 @@ export class MobileSettingsLink {
     };
   }
 
-  /** In-app delivery follows Settings → Notifications. Unlisted types stay on. */
+  /** Settings → Notifications: off means the notice is saved without a sound. Unlisted types stay on. */
   async inAppAllowed(type: string) {
     if (type !== 'OFFLINE_SYNC_FAILED') return true;
     const pref = await this.prisma.notificationPreference.findFirst({ where: { event: SYNC_FAILED } });

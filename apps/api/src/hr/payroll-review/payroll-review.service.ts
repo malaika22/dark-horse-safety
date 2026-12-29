@@ -14,6 +14,7 @@ import {
 import { parsePage, paginate } from '../../common/utils/pagination.util';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { timeEditsDecided } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
 import { WAITING_FOR_DECISION } from '../time-off/time-off-status';
@@ -1600,9 +1601,18 @@ export class PayrollReviewService {
     });
     const label = `OFF-CYCLE ${yardTodayYmd()}`;
     const approver = await actorName(this.prisma, actor);
-    for (const row of pending) {
-      await this.prisma.timeEditRequest.update({
-        where: { id: row.id },
+    // Approved and told together; one that was answered meanwhile is left as it is.
+    const processed = await this.prisma.$transaction(async (tx) => {
+      const approved = await tx.timeEditRequest.updateManyAndReturn({
+        where: {
+          id: { in: pending.map((row) => row.id) },
+          status: {
+            in: [
+              TimeEditRequestStatus.PENDING,
+              TimeEditRequestStatus.NEEDS_CLARIFICATION,
+            ],
+          },
+        },
         data: {
           status: TimeEditRequestStatus.APPROVED,
           resolvedAt: new Date(),
@@ -1611,12 +1621,14 @@ export class PayrollReviewService {
           overrideAt: new Date(),
         },
       });
-    }
+      await timeEditsDecided(tx, actor.id, approved, 'APPROVED');
+      return approved.length;
+    });
     return {
       data: {
-        processed: pending.length,
+        processed,
         runLabel: label,
-        message: `Processed ${pending.length} off-cycle adjustment(s)`,
+        message: `Processed ${processed} off-cycle adjustment(s)`,
       },
     };
   }

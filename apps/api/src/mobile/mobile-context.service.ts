@@ -10,6 +10,7 @@ import { ensureCycles } from '../hr/pay-cycle/cycle-calendar';
 import { YARD_TZ, yardYmd } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+import { saveNotices, type NoticeText } from './notices';
 
 export const MILES_PER_METER = 0.000621371;
 
@@ -160,37 +161,9 @@ export class MobileContext {
       : `${d.getUTCFullYear()}-${pad(cycle.cycleNumber)}`;
   }
 
-  async notify(
-    userId: string,
-    n: {
-      dedupeKey: string;
-      type: string;
-      title: string;
-      body: string;
-      actionLabel?: string;
-      reference?: Record<string, unknown>;
-      requiresAction?: boolean;
-    },
-  ) {
-    const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
-    if (profile && !profile.notificationsEnabled) return;
-    if (!(await this.link.inAppAllowed(n.type))) return;
-    try {
-      await this.prisma.mobileNotification.create({
-        data: {
-          userId,
-          dedupeKey: n.dedupeKey,
-          type: n.type,
-          title: n.title,
-          body: n.body,
-          actionLabel: n.actionLabel,
-          reference: (n.reference ?? undefined) as Prisma.InputJsonValue | undefined,
-          requiresAction: n.requiresAction ?? false,
-        },
-      });
-    } catch {
-      // duplicate dedupeKey — already notified
-    }
+  /** A notice about the phone's own step (a flagged clock-in, a failed sync). The office's decisions use `tell`. */
+  async notify(tx: Prisma.TransactionClient, userId: string, notice: NoticeText) {
+    await saveNotices(tx, [{ ...notice, userId }], !(await this.link.inAppAllowed(notice.type)));
   }
 
   async mustFind<T>(p: Promise<T | null>, what: string): Promise<T> {

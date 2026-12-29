@@ -33,6 +33,7 @@ import {
   workedHoursOf,
 } from '../common/ticket-hours';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
+import { assignmentOf, tell, type NoticeText } from '../../mobile/notices';
 import { ticketLines, withAudit } from '../common/ticket-packet';
 import {
   AdjustSalesTicketRateDto,
@@ -111,6 +112,8 @@ const OPEN_STATUSES: SalesTicketStatus[] = [
   SalesTicketStatus.UNDER_REVIEW,
   SalesTicketStatus.ADJUSTED,
 ];
+
+const TICKET_CHANGED = 'This ticket was just changed by someone else. Open it again.';
 
 /** Why a ticket can't be changed, or null. Client history (PRE_PLATFORM) and approved tickets are read-only. */
 export function readOnlyReason(row: {
@@ -983,6 +986,26 @@ export class SalesTicketsService {
     return actor ? displayUser(actor) : user.email;
   }
 
+  /** The technician of the ticket is told what the office decided, in the transaction of the decision. */
+  private async tellTechnician(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    ticket: { id: string; employeeId: string | null; workOrderId: string | null },
+    text: Pick<NoticeText, 'type' | 'title' | 'body' | 'actionLabel'>,
+    at: Date,
+  ) {
+    if (!ticket.employeeId) return;
+    const reference = {
+      type: 'SALES_TICKET',
+      id: ticket.id,
+      workOrderId: ticket.workOrderId,
+      assignmentId: await assignmentOf(tx, ticket.employeeId, ticket.workOrderId),
+    };
+    await tell(tx, user.id, [
+      { to: ticket.employeeId, thread: `st:${ticket.id}`, at, ...text, reference },
+    ]);
+  }
+
   async accept(id: string, user: AuthUser) {
     const row = await this.openTicket(id);
     const packet = withAudit(
@@ -1009,7 +1032,8 @@ export class SalesTicketsService {
           detailPacket: packet as Prisma.InputJsonValue,
         },
       });
-      if (!count) throw new ConflictException('This ticket was just changed by someone else. Open it again.');
+      if (!count) throw new ConflictException(TICKET_CHANGED);
+      await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_APPROVED', title: 'Sales ticket approved', body: `${row.code} was approved.` }, new Date());
       if (row.workOrderId) await this.flow.completeIfDone(tx, row.workOrderId, 'TICKET_APPROVED', user);
       return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
     });
@@ -1070,20 +1094,29 @@ export class SalesTicketsService {
     const rateDifference =
       Math.round((adjustedValue - submittedValue) * 100) / 100;
 
-    const updated = await this.prisma.salesTicket.update({
-      where: { id: row.id },
-      data: {
-        adjustedRate,
-        adjustedValue,
-        rateDifference,
-        rateAdjustReason: dto.reason.trim(),
-        rateAdjustedAt: new Date(),
-        rateAdjustedById: user.id,
-        rateAdjustedByName: await this.actorName(user),
-        status: SalesTicketStatus.ADJUSTED,
-        approvalStatus: 'PENDING_REVIEW',
-      },
-      include: this.include,
+    const rateAdjustedAt = new Date();
+    const rateAdjustedByName = await this.actorName(user);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.salesTicket.updateMany({
+        where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
+        data: {
+          adjustedRate,
+          adjustedValue,
+          rateDifference,
+          rateAdjustReason: dto.reason.trim(),
+          rateAdjustedAt,
+          rateAdjustedById: user.id,
+          rateAdjustedByName,
+          status: SalesTicketStatus.ADJUSTED,
+          approvalStatus: 'PENDING_REVIEW',
+        },
+      });
+      if (!count) throw new ConflictException(TICKET_CHANGED);
+      // The same rate again is no news. The amounts stay on the ticket, out of the notice.
+      if (row.adjustedRate == null || money(row.adjustedRate) !== adjustedRate) {
+        await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_RATE_ADJUSTED', title: 'Rate changed', body: `The office changed the hourly rate on ${row.code}.` }, rateAdjustedAt);
+      }
+      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
     });
 
     return { data: await this.detailOf(updated) };
@@ -1117,23 +1150,31 @@ export class SalesTicketsService {
       dueBackBy = new Date(Date.now() + 24 * 60 * 60 * 1000);
     }
 
-    const updated = await this.prisma.salesTicket.update({
-      where: { id: row.id },
-      data: {
-        corrections,
-        returnNote: dto.note?.trim() || null,
-        dueBackBy,
-        // In-app notice only: there is no email service for these.
-        notifyPush: true,
-        notifyEmail: false,
-        returnedAt: new Date(),
-        returnedById: user.id,
-        returnedByName: await this.actorName(user),
-        status: SalesTicketStatus.RETURNED,
-        approvalStatus: 'CORRECTION_REQUESTED',
-        workflowStep: 'CORRECTION_NEEDED',
-      },
-      include: this.include,
+    const returnedAt = new Date();
+    const returnedByName = await this.actorName(user);
+    const returnNote = dto.note?.trim() || null;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.salesTicket.updateMany({
+        where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
+        data: {
+          corrections,
+          returnNote,
+          dueBackBy,
+          // In-app notice only: there is no email service for these.
+          notifyPush: true,
+          notifyEmail: false,
+          returnedAt,
+          returnedById: user.id,
+          returnedByName,
+          status: SalesTicketStatus.RETURNED,
+          approvalStatus: 'CORRECTION_REQUESTED',
+          workflowStep: 'CORRECTION_NEEDED',
+        },
+      });
+      if (!count) throw new ConflictException(TICKET_CHANGED);
+      const why = returnNote ?? corrections.map((c) => `${c.field}: ${c.issue}`).join('; ');
+      await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: why ? `${row.code}: ${why}` : `${row.code} came back.`, actionLabel: 'Correct' }, returnedAt);
+      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
     });
 
     return { data: await this.detailOf(updated) };

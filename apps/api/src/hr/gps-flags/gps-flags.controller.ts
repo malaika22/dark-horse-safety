@@ -2,6 +2,10 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { GpsFlagDecisionDto } from './dto/gps-flags.dto';
 import { GpsFlagsService } from './gps-flags.service';
 
@@ -27,7 +31,11 @@ export class GpsFlagsController {
 
   @Post(':id/decision')
   @ApiOperation({ summary: 'Accept, reject, or request more info' })
-  decide(@Param('id') id: string, @Body() dto: GpsFlagDecisionDto) {
-    return this.service.decide(id, dto);
+  decide(
+    @Param('id') id: string,
+    @Body() dto: GpsFlagDecisionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.decide(id, dto, user.id);
   }
 }

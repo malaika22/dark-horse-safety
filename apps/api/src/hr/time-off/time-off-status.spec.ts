@@ -24,7 +24,11 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 const service = (found: ReturnType<typeof row>) => {
   const updateMany = jest.fn((_: unknown) => Promise.resolve({ count: 1 }));
-  const prisma = { timeOffRequest: { findUnique: () => Promise.resolve(found), updateMany } };
+  const prisma = {
+    timeOffRequest: { findUnique: () => Promise.resolve(found), updateMany },
+    employee: { findMany: () => Promise.resolve([]) },
+    $transaction: (work: (tx: unknown) => unknown) => work(prisma),
+  };
   return { off: new TimeOffService(prisma as never), updateMany };
 };
 

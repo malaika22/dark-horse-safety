@@ -114,7 +114,7 @@ describe('other routes that change time', () => {
   it('a time edit request cannot change a client row', async () => {
     const prisma = fake();
     const service = new TimeEditRequestsService(prisma as never);
-    await expect(service.approve('r1')).rejects.toMatchObject(refused);
+    await expect(service.approve('r1', 'u1')).rejects.toMatchObject(refused);
     expect(prisma.timeEntry.updateMany).not.toHaveBeenCalled();
     expect(prisma.timeEditRequest.update).not.toHaveBeenCalled();
   });

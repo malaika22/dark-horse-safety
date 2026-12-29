@@ -7,8 +7,10 @@ import {
   HrGpsFlagDecision,
   HrGpsFlagType,
   HrGpsRejectReason,
+  Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { settle, tell } from '../../mobile/notices';
 import { APP_ENTRY } from '../time-entries/client-rows';
 import { GpsFlagDecisionDto } from './dto/gps-flags.dto';
 
@@ -55,6 +57,12 @@ export function pastFenceLabel(distanceMi: number, geofenceFt: number) {
 function ageDays(d: Date) {
   return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86_400_000));
 }
+
+const REJECT_REASON: Record<HrGpsRejectReason, string | null> = {
+  INSUFFICIENT_EXPLANATION: 'the explanation was not enough.',
+  POLICY_VIOLATION: 'it goes against company policy.',
+  OTHER: null,
+};
 
 @Injectable()
 export class GpsFlagsService {
@@ -190,7 +198,7 @@ export class GpsFlagsService {
     return { data: this.mapDetail(row) };
   }
 
-  async decide(id: string, dto: GpsFlagDecisionDto) {
+  async decide(id: string, dto: GpsFlagDecisionDto, userId: string) {
     const existing = await this.prisma.hrGpsFlag.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('GPS flag not found');
     if (
@@ -207,37 +215,66 @@ export class GpsFlagsService {
       throw new BadRequestException('Enter a message to the technician');
     }
 
+    const notes = dto.notes?.trim() || null;
     // A decision ends the review, so the clock-in entry no longer blocks payroll; asking for more info keeps it flagged.
-    const clearEntry =
-      existing.timeEntryId && dto.decision !== HrGpsFlagDecision.MORE_INFO
-        ? [
-            this.prisma.timeEntry.updateMany({
-              where: { id: existing.timeEntryId, ...APP_ENTRY },
-              data: {
-                gpsFlagged: false,
-                gpsLabel: dto.decision === HrGpsFlagDecision.ACCEPTED ? 'ACCEPTED' : 'REJECTED',
-              },
-            }),
-          ]
-        : [];
-    const [updated] = await this.prisma.$transaction([
-      this.prisma.hrGpsFlag.update({
-        where: { id },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.hrGpsFlag.updateMany({
+        // Only as it was read: two people deciding at once never both decide.
+        where: { id, updatedAt: existing.updatedAt },
         data: {
           decision: dto.decision,
           rejectReason: dto.rejectReason ?? null,
           notifyVia: dto.notifyVia ?? null,
-          decisionNotes: dto.notes?.trim() || null,
+          decisionNotes: notes,
           resolvedAt:
             dto.decision === HrGpsFlagDecision.MORE_INFO ? null : new Date(),
         },
+      });
+      if (!count) throw new BadRequestException('This flag just changed. Open it again.');
+      if (existing.timeEntryId && dto.decision !== HrGpsFlagDecision.MORE_INFO) {
+        await tx.timeEntry.updateMany({
+          where: { id: existing.timeEntryId, ...APP_ENTRY },
+          data: {
+            gpsFlagged: false,
+            gpsLabel: dto.decision === HrGpsFlagDecision.ACCEPTED ? 'ACCEPTED' : 'REJECTED',
+          },
+        });
+      }
+      await this.tellTechnician(tx, userId, existing, dto.decision, notes, dto.rejectReason);
+      return tx.hrGpsFlag.findUniqueOrThrow({
+        where: { id },
         include: {
           employee: { select: { firstName: true, lastName: true } },
         },
-      }),
-      ...clearEntry,
-    ]);
+      });
+    });
 
     return { data: this.mapDetail(updated) };
+  }
+
+  private async tellTechnician(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    flag: { id: string; employeeId: string; workOrder: string | null },
+    decision: HrGpsFlagDecision,
+    notes: string | null,
+    rejectReason?: HrGpsRejectReason,
+  ) {
+    const thread = `gps:${flag.id}`;
+    const clockIn = flag.workOrder ? `Your clock-in on ${flag.workOrder}` : 'Your clock-in';
+    const reference = { type: 'GPS_FLAG', id: flag.id };
+    if (decision === HrGpsFlagDecision.MORE_INFO) {
+      await tell(tx, userId, [{ to: flag.employeeId, thread, at: new Date(), type: 'GPS_FLAG_NEEDS_EXPLANATION', title: 'GPS flag needs an explanation', body: `${clockIn}: ${notes}`, actionLabel: 'Explain', reference }]);
+      return;
+    }
+    if (decision === HrGpsFlagDecision.PENDING) return;
+    await settle(tx, [flag.employeeId], [thread]);
+    const accepted = decision === HrGpsFlagDecision.ACCEPTED;
+    const why = notes ?? (rejectReason ? REJECT_REASON[rejectReason] : null);
+    await tell(tx, userId, [
+      accepted
+        ? { to: flag.employeeId, thread: `${thread}:ACCEPTED`, type: 'GPS_FLAG_ACCEPTED', title: 'GPS flag cleared', body: `${clockIn} was accepted.`, reference }
+        : { to: flag.employeeId, thread: `${thread}:REJECTED`, type: 'GPS_FLAG_REJECTED', title: 'GPS explanation not accepted', body: `${clockIn} was not accepted${why ? `: ${why}` : '.'}`, reference },
+    ]);
   }
 }
