@@ -24,6 +24,7 @@ import {
   type DispatchOptions,
 } from "@/lib/operations-api";
 import { trucksText } from "@/lib/job-trucks";
+import { checksSentence, groupChecks } from "@/lib/dispatch-checks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
@@ -34,7 +35,7 @@ import {
   EligibilityCheckModal,
   HardGateOverrideModal,
   PostScheduleModal,
-  ReassignAfterDeclineModal,
+  ReassignModal,
   dispatchStatusTone,
   isDispatchEditable,
   isDispatchRemovable,
@@ -726,20 +727,20 @@ export function DispatchCalendarPage() {
         onOpenWorkOrder={(id) => router.push(`/operations/work-orders/${id}`)}
         onReassign={(card) => {
           setCardOpen(false);
-          if (card.status === "DECLINED" || card.status === "NO_RESPONSE") {
-            setReassignId(card.id);
-            setReassignOpen(true);
-          } else if (card.workOrderId) {
-            setEligibilityWoId(card.workOrderId);
-            setEligibilityOpen(true);
-          }
+          setReassignId(card.id);
+          setReassignOpen(true);
+        }}
+        onChecks={(card) => {
+          setCardOpen(false);
+          setEligibilityWoId(card.workOrderId ?? null);
+          setEligibilityOpen(true);
         }}
         onReschedule={(card) => {
           setCardOpen(false);
           setRescheduleCard(card);
         }}
-        onTruck={async (card, truck) => {
-          const { data } = await operationsApi.setDispatchTruck(card.id, truck);
+        onTruck={async (card, truck, overrideReason) => {
+          const { data } = await operationsApi.setDispatchTruck(card.id, truck, overrideReason);
           toastSuccess(truck ? "Truck saved" : "Truck taken off");
           setSelectedCard((shown) => (shown?.id === card.id ? { ...shown, truck: data.truck, trucks: data.trucks } : shown));
           refresh();
@@ -769,24 +770,21 @@ export function DispatchCalendarPage() {
           setEligibilityOpen(false);
           router.push(`/operations/work-orders/${data.workOrderId}`);
         }}
-        onDispatchAnyway={(data) => {
+        onDispatchAnyway={(person) => {
           setEligibilityOpen(false);
-          const blocked = data.technicians.find((t) => !t.eligible && t.assignmentId);
-          if (blocked?.assignmentId) {
-            setOverrideCtx({
-              assignmentId: blocked.assignmentId,
-              techName: blocked.name,
-              requirement: blocked.detail,
-            });
-            setOverrideOpen(true);
-          }
+          setOverrideCtx({
+            assignmentId: person.assignmentId,
+            techName: person.name,
+            requirement: checksSentence(groupChecks(person.checks).blocks) || "This was saved with a conflict. Nothing stops it today.",
+          });
+          setOverrideOpen(true);
         }}
       />
 
       <HardGateOverrideModal
         open={overrideOpen}
         techName={overrideCtx?.techName || "Technician"}
-        requirement={overrideCtx?.requirement || "required training"}
+        requirement={overrideCtx?.requirement ?? ""}
         onClose={() => setOverrideOpen(false)}
         onConfirm={async (reason) => {
           if (!overrideCtx) return;
@@ -796,7 +794,7 @@ export function DispatchCalendarPage() {
         }}
       />
 
-      <ReassignAfterDeclineModal
+      <ReassignModal
         open={reassignOpen}
         assignmentId={reassignId}
         onClose={() => setReassignOpen(false)}

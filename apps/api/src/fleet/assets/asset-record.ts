@@ -91,10 +91,10 @@ const day = (value: string | null | undefined) => (value ?? '').slice(0, 10);
 const words = (value: string) => value.replace(/_/g, ' ').toLowerCase();
 const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const isOut = (condition: string | null | undefined) => (condition ?? '').trim().toUpperCase() === 'OUT OF SERVICE';
-const missingHref = (code: string) => `/fleet/unaccounted?q=${encodeURIComponent(code)}`;
-const inspectionHref = (id: string) => `/fleet/inspections/${id}`;
-const calibrationHref = (code: string) => `/fleet/calibration/${encodeURIComponent(code)}`;
-const repairHref = (id: string) => `/fleet/repair-requests/${id}`;
+export const missingHref = (code: string) => `/fleet/unaccounted?q=${encodeURIComponent(code)}`;
+export const inspectionHref = (id: string) => `/fleet/inspections/${id}`;
+export const calibrationHref = (code: string) => `/fleet/calibration/${encodeURIComponent(code)}`;
+export const repairHref = (id: string) => `/fleet/repair-requests/${id}`;
 
 /** The rule's status in words. The rule files a missing asset under "checked out"; this page says what it is. */
 export function assetStatus(facts: Pick<AssetFacts, 'row' | 'app'>) {

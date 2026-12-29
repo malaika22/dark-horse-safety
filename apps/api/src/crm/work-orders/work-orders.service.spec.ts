@@ -51,6 +51,7 @@ describe('WorkOrdersService read-only history', () => {
         {} as never,
         {} as never,
         new JobFlowService(prisma as never, {} as never),
+        {} as never,
       ),
     };
   };
@@ -122,6 +123,7 @@ describe('WorkOrdersService history', () => {
       {} as never,
       { record } as never,
       new JobFlowService(prisma as never, { record } as never),
+      {} as never,
     );
     const preview = (blocked: boolean) =>
       jest.spyOn(service, 'cancelPreview').mockResolvedValue({
@@ -291,7 +293,7 @@ describe('the job packet pay summary', () => {
     },
   );
   const packet = async (admin?: boolean) =>
-    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
+    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
 
   it('is there for an admin at once, unlogged, and missing for everyone else', async () => {
     expect((await packet(true)).payrollSummary).toMatchObject({ grossPay: 4321 });

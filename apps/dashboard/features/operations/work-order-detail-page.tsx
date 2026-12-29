@@ -17,6 +17,7 @@ import { crmApi, type CrmJobPacket, type CrmJobPacketExport, type CrmRecordEvent
 import { jobStatusBadge } from "@/lib/job-label";
 import { NOT_LISTED, truckHref } from "@/lib/job-trucks";
 import { formatYardDateTime } from "@/lib/yard-time";
+import { releaseJob } from "./release-job";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
@@ -137,7 +138,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     }
     reload();
   };
-  const release = () => move(() => crmApi.releaseWorkOrder(workOrderId, { expectedStatus: packet.status }), "Work order released");
+  const release = () => move(() => releaseJob({ id: workOrderId, status: packet.status }, askPrompt), "Work order released");
   const allowStart = async () => {
     const reason = (await askPrompt({ title: "Allow the start without the forms", label: "Reason, kept in the job's history", confirmLabel: "Allow the start" }))?.trim();
     if (reason) await move(() => crmApi.allowWorkOrderStart(workOrderId, reason), "The technician can start this job");
@@ -166,6 +167,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
     ...(canWrite && !onHold ? [assignAction] : []),
     ...(canAddPo ? [{ id: "po", label: packet.po.number ? "Change PO" : "Add PO", onSelect: addPo }] : []),
+    ...(canManage ? [{ id: "copy", label: "Create another like this", onSelect: () => router.push(`/operations/work-orders/new?from=${packet.id}`) }] : []),
     exportAction,
     { id: "refresh", label: "Refresh", onSelect: reload },
     ...(canWrite && !onHold ? [{ id: "hold", label: "Put on hold", onSelect: () => setModal("hold") }] : []),

@@ -91,6 +91,9 @@ describeWithDatabase('technicians are told', () => {
     await prisma.mobileNotification.deleteMany({ where: { userId: { in: [one.userId, two.userId, userId] } } });
   });
 
+  // Each test puts the same people on a new job today; another job that day would stop it (dispatch-checks.spec).
+  beforeEach(() => prisma.dispatchAssignment.deleteMany({ where: { workOrder: { customerId } } }));
+
   // Only what this file made. The customer takes its jobs, assignments, tickets and closeouts with it.
   afterAll(async () => {
     if (prisma && boss) {
@@ -275,7 +278,7 @@ describeWithDatabase('technicians are told', () => {
     it('accepting or declining closes "needs your response"', async () => {
       for (const answer of ['accept', 'decline']) {
         const job = await makeJob();
-        const seen = await told(() => post('/operations/dispatch/assign', { workOrderId: job.id, employeeId: one.id, scheduledDate: today, postToMobile: true }));
+        const seen = await told(() => post('/operations/dispatch/assign', { workOrderId: job.id, employeeId: one.id, scheduledDate: today, postToMobile: true, overrideReason: 'QA second job today' }));
         const posted = only(seen, 'NEW_JOB_ASSIGNED', `${job.code} needs your response.`);
         ok(await call(phone.one, 'post', `/mobile/v1/jobs/${posted.reference!.id}/${answer}`, answer === 'decline' ? { reason: 'NOT_AVAILABLE' } : undefined));
         expect(await isOpen(posted.id)).toBe(false);

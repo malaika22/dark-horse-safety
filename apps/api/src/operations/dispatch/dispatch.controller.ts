@@ -20,6 +20,7 @@ import {
   AssignDispatchJobDto,
   AssignmentTruckDto,
   CancelDispatchDto,
+  DispatchChecksQueryDto,
   DispatchAcceptanceQueryDto,
   DispatchRangeQueryDto,
   OverrideDispatchDto,
@@ -60,8 +61,14 @@ export class DispatchController {
     return this.service.options(woQ);
   }
 
+  @Get('checks')
+  @ApiOperation({ summary: 'The checks of one choice (job, technician, day, truck) before it is saved: Block, Warning, Not checked or OK' })
+  checks(@Query() query: DispatchChecksQueryDto) {
+    return this.service.previewChecks(query);
+  }
+
   @Get('eligibility/:workOrderId')
-  @ApiOperation({ summary: 'Eligibility gates for a work order' })
+  @ApiOperation({ summary: 'The checks of a work order and of each technician on it; none for a finished, held or client job' })
   eligibility(@Param('workOrderId') workOrderId: string) {
     return this.service.eligibility(workOrderId);
   }

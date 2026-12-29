@@ -73,6 +73,8 @@ export interface DashboardSelectProps
   loading?: boolean;
   /** Shown in the open list when there is nothing to choose. */
   emptyMessage?: string;
+  /** The caller looks up what is typed in the search box and gives the matches as options: nothing is filtered here. Called with "" when the list closes. */
+  onSearch?: (query: string) => void;
 }
 
 /**
@@ -91,6 +93,7 @@ export function DashboardSelect({
   disabled,
   loading = false,
   emptyMessage = "Nothing to choose from",
+  onSearch,
   ...rest
 }: DashboardSelectProps) {
   const listId = React.useId();
@@ -110,9 +113,14 @@ export function DashboardSelect({
   const show = (start: string) => {
     setTyped(start);
     setOpen(true);
+    if (start) onSearch?.(start);
+  };
+  const close = () => {
+    setOpen(false);
+    onSearch?.("");
   };
   const pick = (next: string) => {
-    setOpen(false);
+    close();
     if (current !== undefined && next === String(current)) return;
     setOwn(next);
     const target = { value: next, name: name ?? "" };
@@ -124,7 +132,7 @@ export function DashboardSelect({
       // Modal: the list scrolls inside a dialog, and a click elsewhere only closes it, like the native one.
       modal
       open={open}
-      onOpenChange={(next) => (next ? show("") : setOpen(false))}
+      onOpenChange={(next) => (next ? show("") : close())}
     >
       <PopoverTrigger asChild>
         <button
@@ -193,9 +201,11 @@ export function DashboardSelect({
           options={options}
           chosen={chosen}
           typed={typed}
-          message={waiting ? "Loading…" : options.some((o) => o.value || o.disabled) ? undefined : emptyMessage}
+          message={waiting ? "Loading…" : onSearch && loading ? "Searching…" : options.some((o) => o.value || o.disabled) ? undefined : emptyMessage}
+          onSearch={onSearch}
+          searching={Boolean(onSearch) && loading}
           onPick={pick}
-          onClose={() => setOpen(false)}
+          onClose={close}
         />
       </PopoverContent>
     </Popover>
@@ -211,6 +221,8 @@ export function OptionList({
   startAt,
   typed,
   message,
+  onSearch,
+  searching = false,
   onPick,
   onClose,
 }: {
@@ -223,12 +235,17 @@ export function OptionList({
   typed: string;
   /** Shown under the options: still loading, or nothing to choose. */
   message?: string;
+  /** See DashboardSelectProps. While `searching`, the options still answer what was typed before. */
+  onSearch?: (query: string) => void;
+  searching?: boolean;
   onPick: (value: string) => void;
   onClose: () => void;
 }) {
-  const searchable = options.length >= SEARCH_FROM;
+  const searchable = Boolean(onSearch) || options.length >= SEARCH_FROM;
+  // Searched by the caller: only the empty choice ("Select…") goes while something is typed.
+  const matches = (typedNow: string) => (!onSearch ? searchOptions(options, typedNow) : typedNow.trim() ? options.filter((o) => o.value) : options);
   const [query, setQuery] = React.useState(searchable ? typed : "");
-  const shown = searchOptions(options, query);
+  const shown = matches(query);
   const [active, setActive] = React.useState(() => {
     if (query) return firstUsable(shown);
     const start = Math.max(0, options.findIndex((o) => o === (chosen ?? startAt)));
@@ -288,7 +305,7 @@ export function OptionList({
     else if (key === "PageUp") go(stepOption(shown, at, -8));
     else if (key === "Tab") onClose();
     else if (key === "Enter" || (key === " " && !searchable && !jumping)) {
-      if (shown[at] && !shown[at].disabled) onPick(shown[at].value);
+      if (shown[at] && !shown[at].disabled && !searching) onPick(shown[at].value);
     } else if (searchable) return; // The search box has the rest: letters, Home, End.
     else if (key === "Home") go(firstUsable(shown));
     else if (key === "End") go(stepOption(shown, shown.length, -1));
@@ -328,7 +345,8 @@ export function OptionList({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            go(firstUsable(searchOptions(options, event.target.value)));
+            onSearch?.(event.target.value);
+            go(firstUsable(matches(event.target.value)));
           }}
           className="h-10 w-full shrink-0 border-b-[0.5px] border-[#27272A] bg-transparent px-4 font-sans text-[13px] text-[#E4E4E7] outline-none placeholder:uppercase placeholder:text-[#71717B] focus:border-[#3F3F46]"
         />
