@@ -456,6 +456,13 @@ export class SettingsController {
     return this.settings.dataIntegrations();
   }
 
+  @Get('data-steps')
+  @UseGuards(AdminGuard)
+  @ApiOperation({ summary: 'Start-up data steps (admins only)' })
+  dataSteps() {
+    return this.settings.dataSteps();
+  }
+
   @Get('forms/library')
   @ApiOperation({ summary: 'Form template library' })
   formLibrary(@Query('category') category?: string) {

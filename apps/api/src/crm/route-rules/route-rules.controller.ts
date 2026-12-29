@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import {
@@ -77,12 +78,14 @@ export class RouteRulesController {
   }
 
   @Post('bulk/delete')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive route rules' })
   bulkDelete(@Body() dto: BulkRouteRuleIdsDto) {
     return this.routeRules.bulkDelete(dto.ids);
   }
 
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create route rule' })
   create(@Body() dto: CreateRouteRuleDto) {
     return this.routeRules.create(dto);
@@ -101,18 +104,21 @@ export class RouteRulesController {
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update route rule' })
   update(@Param('id') id: string, @Body() dto: UpdateRouteRuleDto) {
     return this.routeRules.update(id, dto);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive route rule' })
   archive(@Param('id') id: string) {
     return this.routeRules.archive(id);
   }
 
   @Post(':id/copy-to-location')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Copy route rule to another location' })
   copyToLocation(@Param('id') id: string, @Body() dto: CopyRouteRuleDto) {
     return this.routeRules.copyToLocation(id, dto.locationId);

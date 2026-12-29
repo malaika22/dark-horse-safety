@@ -33,22 +33,6 @@ export const FORM_TEMPLATES = [
   { name: 'SALES TICKET', category: 'OPERATIONS', sortOrder: 12 },
 ];
 
-/**
- * The made-up archived GoCanvas forms earlier builds seeded (fixed versions, counts and dates).
- * Settings deletes rows that still match one of these exactly; real imports (version GOCANVAS) never match.
- */
-export const SAMPLE_ARCHIVED_CANVASES = [
-  { name: 'WORK ORDER (LEGACY)', version: 'GC V7', subs: 186 },
-  { name: 'WEEKLY TIMESHEET & REPORT', version: 'GC V4', subs: 312 },
-  { name: 'TIME OFF REQUEST', version: 'GC V2', subs: 88 },
-  { name: 'REPAIR / REPLACE REQUEST', version: 'GC V3', subs: 41 },
-  { name: 'TRUCK INSPECTION', version: 'GC V5', subs: 220 },
-  { name: 'TRUCK INVENTORY', version: 'GC V2', subs: 96 },
-  { name: 'TRAINING ROSTER', version: 'GC V3', subs: 64 },
-  { name: 'FIT TESTING FORM', version: 'GC V2', subs: 120 },
-  { name: 'SSE / TRAINING PACKET', version: 'GC V1', subs: 47 },
-];
-
 export const NOTIFICATION_PREFERENCES = [
   { code: 'NP-01', event: 'BILLING DISCREPANCY DETECTED', detail: '', inApp: false, email: false, sms: false, sortOrder: 1 },
   { code: 'NP-02', event: 'TIME EDIT REQUEST SUBMITTED', detail: '', inApp: false, email: false, sms: false, sortOrder: 2 },
@@ -61,8 +45,6 @@ export const NOTIFICATION_PREFERENCES = [
 
 /** NetSuite has no connection: every send/export is refused with 409 (ops-finance, CRM mappings). */
 export const NETSUITE_SUMMARY = 'NOT CONNECTED · NOTHING IS SENT TO NETSUITE YET';
-/** What earlier builds stored for INT-02 before the connection state was shown. */
-export const STALE_NETSUITE_SUMMARY = 'EXPORT ONLY · INVOICES AND SALES TICKETS OUT TO ACCOUNTING';
 
 export const DATA_INTEGRATIONS = [
   { code: 'INT-01', name: 'MOBILE DEVICE SYNC', summary: 'LIVE · THE ONLY INBOUND PIPELINE: TIME ENTRIES, FORMS, PHOTOS, SIGNATURES, GPS, CLOSEOUTS FROM FIELD DEVICES', badge: 'LIVE', actionLabel: 'OPEN', href: '/settings/mobile-sync', sortOrder: 1 },

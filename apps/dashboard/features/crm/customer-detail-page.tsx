@@ -30,6 +30,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import type { CustomerDetail, KpiCell } from "./crm-types";
+import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 
 const EMPTY_DETAIL: CustomerDetail = {
   id: "",
@@ -135,6 +136,7 @@ function PageMenu({
   onArchive: () => void;
   onDuplicate: () => void;
 }) {
+  const canManage = useCanManage();
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const anchorRef = React.useRef<HTMLButtonElement>(null);
@@ -258,7 +260,7 @@ function PageMenu({
             destructive: true,
             onSelect: onArchive,
           },
-        ]}
+        ].filter((item) => canManage || !["add-req", "add-form-rule", "add-route-rule", "archive"].includes(item.id))}
       />
     </>
   );
@@ -436,6 +438,8 @@ function RowMenu({
 ═══════════════════════════════════════════════════════════════════ */
 
 export function CustomerDetailPage({ customerId }: { customerId: string }) {
+  const canManage = useCanManage();
+  const canEditPrice = useCanEditPrice();
   // ?tab=equipment, so refresh and Back keep the open tab.
   const [tabParam, setTabParam] = useUrlSearch("tab");
   const detailTab: "overview" | "equipment" = tabParam === "equipment" ? "equipment" : "overview";
@@ -1019,7 +1023,8 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
   const pricingRows = (apiDetail?.pricingRules ?? []).map((rule) => ({
     id: rule.id,
     title: rule.serviceItem,
-    trailing: `${formatMoney(rule.rate)}${rule.unit ? ` / ${rule.unit}` : ""}`,
+    trailing: `${formatMoney(rule.rate)}${rule.unit ? ` / ${rule.unit}` : ""}${rule.approvalStatus === "PENDING" ? " · Pending approval" : ""}`,
+    canEdit: canEditPrice(rule),
   }));
   const formRows = (apiDetail?.formRules ?? []).map((form) => ({
     id: form.id,
@@ -1500,7 +1505,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                       })();
                     },
                   },
-                ]} />
+                ].filter((item) => canManage || item.id !== "delete")} />
               }
             />
           ))
@@ -1568,7 +1573,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                     destructive: true,
                     onSelect: () => void handleRemoveContact(contact.id, contact.name),
                   },
-                ]} />
+                ].filter((item) => canManage || item.id !== "remove")} />
               }
             />
           ))
@@ -1609,7 +1614,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                     destructive: true,
                     onSelect: () => void handleDeactivateLocation(loc.id),
                   },
-                ]} />
+                ].filter((item) => canManage || item.id !== "deactivate")} />
               }
             />
           ))
@@ -1649,7 +1654,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                       destructive: true,
                       onSelect: () => void handleDeletePricingRule(rule.id),
                     },
-                  ]} />
+                  ].filter((item) => canManage || item.id === "history" || (rule.canEdit && item.id === "edit"))} />
                 }
               />
             ))
@@ -1665,10 +1670,10 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             <CrmEmptyTabState
               description="No form rules for this customer."
               addLabel="Add Form Rule"
-              onAdd={() =>
+              onAdd={canManage ? () =>
                 router.push(
                   `/crm/form-rules/new?customerId=${encodeURIComponent(customerId || c.id)}`,
-                )
+                ) : undefined
               }
             />
           ) : (
@@ -1690,7 +1695,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                         label: "View Form Rules",
                         onSelect: () => router.push(`/crm/form-rules?customerId=${encodeURIComponent(customerId || c.id)}`),
                       },
-                    ]}
+                    ].filter((item) => canManage || item.id !== "edit")}
                   />
                 }
               />
@@ -1707,10 +1712,10 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             <CrmEmptyTabState
               description="No route / GPS rules for this customer."
               addLabel="Add Route Rule"
-              onAdd={() =>
+              onAdd={canManage ? () =>
                 router.push(
                   `/crm/route-rules/new?customerId=${encodeURIComponent(customerId || c.id)}`,
-                )
+                ) : undefined
               }
             />
           ) : (
@@ -1732,7 +1737,7 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                         label: "View Route Rules",
                         onSelect: () => router.push("/crm/route-rules"),
                       },
-                    ]}
+                    ].filter((item) => canManage || item.id !== "edit")}
                   />
                 }
               />
@@ -1862,10 +1867,10 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
             <CrmEmptyTabState
               description="No requirements for this customer."
               addLabel="Add Requirement"
-              onAdd={() =>
+              onAdd={canManage ? () =>
                 router.push(
                   `/crm/requirements/new?customerId=${encodeURIComponent(customerId || c.id)}`,
-                )
+                ) : undefined
               }
             />
           ) : (
@@ -1875,16 +1880,18 @@ export function CustomerDetailPage({ customerId }: { customerId: string }) {
                 title={req.title}
                 trailing={req.detail}
                 menu={
-                  <RowMenu
-                    items={[
-                      {
-                        id: "edit",
-                        label: "Edit Requirement",
-                        onSelect: () =>
-                          router.push(`/crm/requirements/${req.id}/edit`),
-                      },
-                    ]}
-                  />
+                  canManage ? (
+                    <RowMenu
+                      items={[
+                        {
+                          id: "edit",
+                          label: "Edit Requirement",
+                          onSelect: () =>
+                            router.push(`/crm/requirements/${req.id}/edit`),
+                        },
+                      ]}
+                    />
+                  ) : null
                 }
               />
             ))

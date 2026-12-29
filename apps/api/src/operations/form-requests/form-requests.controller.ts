@@ -22,7 +22,7 @@ import {
 } from './dto/form-request.dto';
 import { FormRequestsService } from './form-requests.service';
 
-/** Reading and raising requests: any signed-in user. Approve / deny / send back: admins and supervisors. */
+/** Reading requests: any signed-in user. Raising a correction, approve / deny / send back: admins and supervisors. */
 @ApiTags('operations-form-requests')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -46,6 +46,7 @@ export class FormRequestsController {
   }
 
   @Post('form-corrections')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Raise a correction on a submitted form' })
   async createCorrection(
     @Body() dto: CreateFormCorrectionDto,

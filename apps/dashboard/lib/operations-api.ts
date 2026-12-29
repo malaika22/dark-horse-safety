@@ -249,7 +249,14 @@ export type OpsDashboardActivityItem = {
   at: string;
 };
 
+/** The pay cycle a dashboard shows. latestId: the one it picks by itself (the current one, or the latest with data while that is empty). */
+export type DashboardPeriod = {
+  id: string; startDate: string; endDate: string; state: string; isCurrent: boolean; latestId: string;
+  current: { id: string; startDate: string; endDate: string };
+};
+
 export type OpsCockpit = {
+  period: DashboardPeriod | null;
   cycle: {
     label: string; cycleNumber: number; cycleCount: number; startDate: string; endDate: string;
     lockAt: string | null; status: string; lockIn: string; day: number; totalDays: number;

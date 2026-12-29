@@ -832,7 +832,7 @@ export class EmployeesService {
   }
 
   /**
-   * Hours per employee id for the current pay cycle (currentCycle(), as the HR cockpit and payroll screens): timesheet hours, or that cycle's pay
+   * Hours per employee id for the current pay cycle (currentCycle(), as the payroll screens): timesheet hours, or that cycle's pay
    * checks when it has no timesheets (the HR cockpit's rule). Employee.hoursThisCycle holds each person's own
    * latest check, whatever cycle that was, so it is not used here.
    */

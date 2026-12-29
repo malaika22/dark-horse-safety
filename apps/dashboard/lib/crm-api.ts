@@ -1589,6 +1589,7 @@ export type CrmPricingRule = {
   status: string;
   customerId: string;
   customer?: { id: string; name: string } | null;
+  ownerId?: string | null;
   owner?: CrmUserRef | null;
   createdAt: string;
 };

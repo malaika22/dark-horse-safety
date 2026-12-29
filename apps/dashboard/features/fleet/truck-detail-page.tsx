@@ -580,9 +580,11 @@ export function TruckDetailPage({ id }: { id: string }) {
           ) : null}
           {tab === "REPAIR REQUESTS" ? (
             <Panel title={`Repair requests · ${detail.card.name}`}>
-              <div className="mb-3 flex justify-end">
-                <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/repair-requests/new?truck=${encodeURIComponent(detail.card.name)}`)}>Create repair</DashboardToolbarButton>
-              </div>
+              {canManage ? (
+                <div className="mb-3 flex justify-end">
+                  <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/repair-requests/new?truck=${encodeURIComponent(detail.card.name)}`)}>Create repair</DashboardToolbarButton>
+                </div>
+              ) : null}
               {detail.register?.openRepair?.toUpperCase() === "YES" && !repairs.some((row) => row.status !== "CLOSED" && row.status !== "CANCELLED") ? (
                 <p className="mb-3 font-sans text-[12px] uppercase text-[#E8C547]">
                   The client&apos;s truck register marks a repair request open on this truck, but none is open here.
@@ -786,7 +788,7 @@ export function TruckDetailPage({ id }: { id: string }) {
                 Reassign technician
               </button>
             ) : null}
-            <Action onClick={() => router.push(`/fleet/repair-requests/new?truck=${encodeURIComponent(card.name)}`)}>Send to shop</Action>
+            {canManage ? <Action onClick={() => router.push(`/fleet/repair-requests/new?truck=${encodeURIComponent(card.name)}`)}>Send to shop</Action> : null}
             <Action onClick={() => window.print()}>Print manifest</Action>
             <Action onClick={exportChildren}>Export asset list</Action>
             <Action disabled>View on map</Action>
@@ -883,10 +885,14 @@ function AssetMenu({
     <DashboardRowActionMenu
       items={[
         { id: "open", label: "Open asset", onSelect: () => router.push(`/fleet/assets/${code}`) },
-        ...(canManage ? [{ id: "move", label: "Move", onSelect: onMove }] : []),
-        { id: "cal", label: "Add calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${code}`) },
-        { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${code}`) },
-        { id: "repair", label: "Create repair", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${code}&truck=${encodeURIComponent(truck)}`) },
+        ...(canManage
+          ? [
+              { id: "move", label: "Move", onSelect: onMove },
+              { id: "cal", label: "Add calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${code}`) },
+              { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${code}`) },
+              { id: "repair", label: "Create repair", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${code}&truck=${encodeURIComponent(truck)}`) },
+            ]
+          : []),
         // Out of service is set on the asset's calibration, so only assets with one can be marked here.
         ...(canManage && row.calibrationId ? [{ id: "oos", label: "Mark out of service", destructive: true, onSelect: onOutOfService }] : []),
         ...(canManage ? [{ id: "missing", label: "Mark missing", destructive: true, onSelect: onMissing }] : []),

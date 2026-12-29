@@ -36,6 +36,7 @@ import {
   useSession,
 } from "@/features/app-shell/session-context";
 import { CONTACT_DETAIL_TABS } from "./crm-constants";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type DetailTab = (typeof CONTACT_DETAIL_TABS)[number]["id"];
 
@@ -271,6 +272,7 @@ function SiteLocationMap({
 }
 
 export function LocationDetailPage({ locationId }: { locationId: string }) {
+  const canManage = useCanManage();
   const router = useRouter();
   const { user } = useSession();
   // The open tab sits in the URL (?tab=work-orders), so refresh and Back keep it.
@@ -1014,7 +1016,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                       value={routeRule?.expectedTravelTime ?? "—"}
                     />
                   </div>
-                  {routeRule?.id ? (
+                  {!canManage ? null : routeRule?.id ? (
                     <Link
                       href={`/crm/route-rules/${routeRule.id}/edit`}
                       className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
@@ -1034,21 +1036,23 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                       <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
                         {flagInsight.message}
                       </p>
-                      <DashboardToolbarButton
-                        variant="primary"
-                        className="mt-3"
-                        onClick={() => {
-                          if (flagInsight.routeRuleId) {
-                            router.push(
-                              `/crm/route-rules/${flagInsight.routeRuleId}/edit`,
-                            );
-                          } else {
-                            router.push("/crm/route-rules");
-                          }
-                        }}
-                      >
-                        Adjust Radius
-                      </DashboardToolbarButton>
+                      {canManage ? (
+                        <DashboardToolbarButton
+                          variant="primary"
+                          className="mt-3"
+                          onClick={() => {
+                            if (flagInsight.routeRuleId) {
+                              router.push(
+                                `/crm/route-rules/${flagInsight.routeRuleId}/edit`,
+                              );
+                            } else {
+                              router.push("/crm/route-rules");
+                            }
+                          }}
+                        >
+                          Adjust Radius
+                        </DashboardToolbarButton>
+                      ) : null}
                     </div>
                   ) : null}
                 </SectionCard>

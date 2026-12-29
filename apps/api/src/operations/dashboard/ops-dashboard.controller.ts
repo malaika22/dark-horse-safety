@@ -36,7 +36,7 @@ export class OpsDashboardController {
   @ApiQuery({
     name: 'cycleId',
     required: false,
-    description: 'Pay cycle to report on; default the current one',
+    description: 'Pay cycle to report on; default the current one, or the latest with data while it is empty',
   })
   cockpitData(@Query('cycleId') cycleId?: string) {
     return this.cockpit.cockpit(cycleId || undefined);

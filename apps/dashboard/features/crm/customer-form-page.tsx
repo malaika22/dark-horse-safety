@@ -18,6 +18,7 @@ import { parseMoney, toIsoDate } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -194,6 +195,7 @@ export function CustomerFormPage({
   mode: "create" | "edit";
   customerId?: string;
 }) {
+  const canManage = useCanManage();
   const router = useRouter();
   const isEdit = mode === "edit";
   const [submitting, setSubmitting] = React.useState(false);
@@ -1316,6 +1318,7 @@ export function CustomerFormPage({
                 }}
                 error={errors.netsuiteId}
                 placeholder="Numeric NetSuite ID"
+                disabled={!canManage}
               />
               <DashboardTextField
                 label="ISN ID"

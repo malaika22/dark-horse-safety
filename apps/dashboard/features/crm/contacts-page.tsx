@@ -43,6 +43,7 @@ import {
 import type { ContactRow } from "./crm-types";
 import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 /* ── filter state ── */
 type ContactFilters = {
@@ -383,6 +384,7 @@ function FilterToggleRow({
 
 /* ── page ── */
 export function ContactsPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
 
@@ -702,12 +704,12 @@ export function ContactsPage() {
                 });
               },
             },
-            { id: "remove",  label: "Remove", destructive: true, onSelect: () => void handleArchive(row.id) },
+            ...(canManage ? [{ id: "remove",  label: "Remove", destructive: true, onSelect: () => void handleArchive(row.id) }] : []),
           ]}
         />
       ),
     },
-  ], [router]);
+  ], [router, canManage]);
 
   const bulkOpen = selectedIds.length > 0;
 
@@ -735,32 +737,36 @@ export function ContactsPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton
-                className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                onClick={() => void handleBulkArchive()}
-              >
-                Remove
-              </DashboardToolbarButton>
-              <DashboardToolbarButton
-                onClick={() => {
-                  void (async () => {
-                    try {
-                      await Promise.all(
-                        selectedIds.map((id) =>
-                          crmApi.updateContact(id, { status: "ACTIVE" }),
-                        ),
-                      );
-                      toastSuccess("Status set to Active");
-                      setSelectedIds([]);
-                      reload();
-                    } catch (err) {
-                      toastApiError(err);
-                    }
-                  })();
-                }}
-              >
-                Set status
-              </DashboardToolbarButton>
+              {canManage ? (
+                <>
+                  <DashboardToolbarButton
+                    className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
+                    onClick={() => void handleBulkArchive()}
+                  >
+                    Remove
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton
+                    onClick={() => {
+                      void (async () => {
+                        try {
+                          await Promise.all(
+                            selectedIds.map((id) =>
+                              crmApi.updateContact(id, { status: "ACTIVE" }),
+                            ),
+                          );
+                          toastSuccess("Status set to Active");
+                          setSelectedIds([]);
+                          reload();
+                        } catch (err) {
+                          toastApiError(err);
+                        }
+                      })();
+                    }}
+                  >
+                    Set status
+                  </DashboardToolbarButton>
+                </>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[

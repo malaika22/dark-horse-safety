@@ -1,5 +1,6 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { isManagerRole, refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -164,7 +165,7 @@ export class PricingRulesService {
     };
   }
 
-  /** Active rule for the same customer + service (used by Add Pricing Rule conflict banner). */
+  /** Rule in use for the same customer + service; one still waiting for approval is not in use. */
   async findConflict(
     customerId: string,
     serviceItem: string,
@@ -177,6 +178,8 @@ export class PricingRulesService {
         serviceItem: { equals: serviceItem.trim(), mode: 'insensitive' },
         archivedAt: null,
         status: { not: CrmRecordStatus.ARCHIVED },
+        // Spelled out for empty: in SQL, "not PENDING" alone drops the rows with no approval status.
+        AND: { OR: [{ approvalStatus: null }, { approvalStatus: { not: 'PENDING' } }] },
         ...(excludeId ? { id: { not: excludeId } } : {}),
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
       },
@@ -299,7 +302,8 @@ export class PricingRulesService {
     const approvalStatus = isApprover
       ? (dto.approvalStatus ?? 'APPROVED')
       : 'PENDING';
-    if (dto.effectiveFrom) {
+    // A price waiting for approval ends the one in use only when it is approved.
+    if (isApprover && dto.effectiveFrom) {
       await this.supersedeConflict(
         dto.customerId,
         dto.serviceItem,
@@ -351,7 +355,15 @@ export class PricingRulesService {
         message: 'Approver role required',
       });
     }
-    await this.ensureExists(id);
+    const found = await this.ensureExists(id);
+    if (found.approvalStatus === 'PENDING' && !found.archivedAt && found.effectiveFrom) {
+      await this.supersedeConflict(
+        found.customerId,
+        found.serviceItem,
+        found.effectiveFrom.toISOString(),
+        id,
+      );
+    }
     const owner = await this.prisma.user.findUnique({
       where: { id: user.id },
       select: {
@@ -381,9 +393,17 @@ export class PricingRulesService {
     dto: UpdatePricingRuleDto,
     user?: { id: string; email: string; role: string },
   ) {
-    await this.ensureExists(id);
-    const rule = await this.prisma.pricingRule.update({
-      where: { id },
+    const found = await this.ensureExists(id);
+    const waiting = found.approvalStatus === 'PENDING';
+    refuseUnlessManager(
+      user,
+      !waiting || Boolean(found.archivedAt) || found.ownerId !== user?.id,
+    );
+    const update = this.prisma.pricingRule.update({
+      // For an operator the write itself checks again, so it can't land on a price approved meanwhile.
+      where: isManagerRole(user?.role)
+        ? { id }
+        : { id, approvalStatus: 'PENDING', ownerId: user?.id, archivedAt: null },
       data: {
         ...(dto.customerId !== undefined
           ? { customerId: dto.customerId }
@@ -429,14 +449,20 @@ export class PricingRulesService {
         ...(dto.appliesToWells !== undefined
           ? { appliesToWells: dto.appliesToWells as Prisma.InputJsonValue }
           : {}),
-        ...(dto.approvalStatus !== undefined
-          ? { approvalStatus: dto.approvalStatus }
-          : {}),
-        ...(dto.status !== undefined
+        // `approvalStatus` is left out: only approve() approves, and it records who did.
+        // Nor can the edit form's ACTIVE put a waiting price to use.
+        ...(dto.status !== undefined && !waiting
           ? { status: dto.status as CrmRecordStatus }
           : {}),
         ...(user?.id ? { ownerId: user.id } : {}),
       },
+    });
+    const rule = await update.catch((error: unknown) => {
+      if ((error as { code?: string }).code !== 'P2025') throw error;
+      throw new ConflictException({
+        code: 'CONFLICT',
+        message: 'This price was just changed or approved; reload it',
+      });
     });
     return { data: rule };
   }
@@ -733,5 +759,6 @@ export class PricingRulesService {
         message: 'Pricing rule not found',
       });
     }
+    return found;
   }
 }
