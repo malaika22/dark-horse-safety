@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { Employee, Prisma } from '@prisma/client';
 import { UploadsService } from '../common/services/uploads.service';
 import { ensureCycles } from '../hr/pay-cycle/cycle-calendar';
@@ -51,6 +52,18 @@ export function num(v: unknown): number {
   return Number(v);
 }
 
+export const employeeName = (e: { firstName: string; lastName: string; displayName: string | null }) =>
+  e.displayName ?? `${e.firstName} ${e.lastName}`;
+
+/** Where an employee note came from. PUT .../notes replaces only its own note, which has no kind. */
+export type NoteKind = 'CLOCK_IN' | 'CLOCK_OUT' | 'NOTE';
+
+/** A technician's note on a time entry. `createdAt` is what the office page reads, `at` what the app reads. */
+export function newNote(text: string, at: Date, kind?: NoteKind) {
+  const when = at.toISOString();
+  return { id: `n-${randomUUID()}`, text: text.trim(), at: when, createdAt: when, by: 'EMPLOYEE', ...(kind ? { kind } : {}) };
+}
+
 export type MobileActor = { userId: string; employee: Employee };
 
 @Injectable()
@@ -79,6 +92,11 @@ export class MobileContext {
       return saved.url;
     }
     return url ?? undefined;
+  }
+
+  /** Store an inline file and keep its storage path (see fileUrl when only the URL is needed). */
+  saveFile(folder: string, file: { fileName: string; contentBase64: string; mimeType?: string }) {
+    return this.uploads.saveBase64({ ...file, folder: `mobile/${folder}` });
   }
 
   /**

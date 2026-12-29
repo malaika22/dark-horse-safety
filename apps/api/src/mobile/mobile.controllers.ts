@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import * as D from './dto/mobile.dto';
 import { MobileClockService } from './mobile-clock.service';
+import { MobileGeoService } from './mobile-geo.service';
 import { MobileFormsService } from './mobile-forms.service';
 import { MobileJobsService } from './mobile-jobs.service';
 import { MobileNotificationsService } from './mobile-notifications.service';
@@ -33,11 +34,24 @@ const clock = {
   status: 'CLOCKED_IN',
   timeEntryId: 'uuid',
   clockIn: '07:05',
+  clockInAt: '2026-11-07T13:05:00.000Z',
+  timeZone: 'America/Chicago',
   workDate: '2026-11-07',
   workOrderCode: 'WO-100',
   customerName: 'Acme',
   category: 'REGULAR',
   pause: null,
+};
+
+const photo = { id: 'uuid', url: 'https://…/uploads/mobile/jobs/uuid-site.jpg', kind: 'photo', formName: 'Job Safety Analysis', columnName: 'Site photos', capturedAt: '2026-11-07T18:00:00.000Z', lat: 32.78, lng: -96.8 };
+
+const shiftWindow = {
+  startTime: '08:30',
+  endTime: '20:00',
+  startsAt: '2026-11-08T14:30:00.000Z',
+  endsAt: '2026-11-09T02:00:00.000Z',
+  timeZone: 'America/Chicago',
+  responseMinutes: 15,
 };
 
 const jobCard = {
@@ -52,6 +66,12 @@ const jobCard = {
   endTime: '16:00',
   status: 'POSTED',
   jobType: 'VISIT',
+  serviceType: 'FALL PROTECTION',
+  timeZone: 'America/Chicago',
+  contactName: 'Linda M.',
+  formsRequired: 5,
+  formsSubmitted: 3,
+  photos: [photo],
 };
 
 @ApiTags('mobile-profile')
@@ -135,16 +155,17 @@ export class MobileProfileController {
   @ApiQuery({ name: 'date', required: false, example: '2026-11-07' })
   @MobileOp('HM-1 Home dashboard', {
     date: '2026-11-07',
+    timeZone: 'America/Chicago',
     mode: 'WORKING',
     blockedReason: null,
-    clock: { status: 'CLOCKED_IN', timeEntryId: 'uuid', clockIn: '07:05', workOrderCode: 'WO-100' },
+    clock: { status: 'CLOCKED_IN', timeEntryId: 'uuid', clockIn: '07:05', clockInAt: '2026-11-07T13:05:00.000Z', workOrderCode: 'WO-100' },
     attentionCount: 1,
     unreadNotifications: 3,
     pendingEditsCount: 0,
     unsyncedCount: 0,
     nextJob: { assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-100', customer: 'Acme', location: 'Well 4', startTime: '08:00', endTime: '16:00', status: 'ACCEPTED' },
     schedule: [],
-    onCall: { zone: 'North', status: 'PUBLISHED', role: 'PRIMARY' },
+    onCall: { id: 'uuid', ...shiftWindow, zone: 'NORTH', status: 'CONFIRMED', role: 'PRIMARY' },
   })
   homeDash(@CurrentUser() u: AuthUser, @Query('date') date?: string) { return this.s.home(u.id, date); }
 
@@ -161,7 +182,7 @@ export class MobileProfileController {
   @ApiQuery({ name: 'from', required: false, example: '2026-11-01' })
   @ApiQuery({ name: 'to', required: false, example: '2026-11-30' })
   @MobileOp('OC-1 My on-call shifts', {
-    items: [{ id: 'uuid', date: '2026-11-08', zone: 'North', status: 'PUBLISHED', role: 'PRIMARY', notes: 'Call Grace first' }],
+    items: [{ id: 'uuid', date: '2026-11-08', ...shiftWindow, zone: 'NORTH', status: 'CONFIRMED', role: 'PRIMARY', notes: 'Call Grace first' }],
   })
   oc(@CurrentUser() u: AuthUser, @Query('from') f?: string, @Query('to') t?: string) { return this.s.onCall(u.id, f, t); }
 
@@ -169,8 +190,12 @@ export class MobileProfileController {
   @MobileOp('OC-2 On-call shift detail', {
     id: 'uuid',
     date: '2026-11-08',
-    zone: 'North',
-    status: 'PUBLISHED',
+    ...shiftWindow,
+    zone: 'NORTH',
+    status: 'CONFIRMED',
+    area: { lat: 31.99, lng: -102.07, radiusFeet: 5280, radiusMeters: 1609 },
+    workOrderCode: 'WO-100',
+    assignmentId: 'uuid',
     role: 'PRIMARY',
     instructions: 'Call Grace first',
     supervisor: { name: 'Grace Hopper', phone: '15550108888' },
@@ -178,8 +203,29 @@ export class MobileProfileController {
   ocOne(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.onCallShift(u.id, id); }
 
   @Post('on-call/shifts/:id/check-in')
-  @MobileOp('OC-3 On-call check-in', { checkedInAt: '2026-11-07T14:22:00.000Z', withinArea: null })
+  @MobileOp('OC-3 On-call check-in. withinArea is null when no position was sent or the zone has no area.', { checkedInAt: '2026-11-07T14:22:00.000Z', withinArea: true })
   ocIn(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.GeoDto) { return this.s.onCallCheckIn(u.id, id, d); }
+}
+
+@ApiTags('mobile-profile')
+@ApiBearerAuth('access-token')
+@UseGuards(JwtAuthGuard)
+@Controller('mobile/v1')
+export class MobileGeoController {
+  constructor(private readonly s: MobileGeoService) {}
+
+  @Get('places/autocomplete')
+  @ApiQuery({ name: 'q', required: true, example: '410 W Texas Ave' })
+  @MobileOp('GEO-1 Address suggestions. Fewer than 3 characters returns no items. 503 ADDRESS_LOOKUP_NOT_CONFIGURED until the server has a key.', {
+    items: [{ description: '410 W Texas Ave, Midland, TX 79701, USA', placeId: 'place-id', lat: 31.9973, lng: -102.0779 }],
+  })
+  places(@CurrentUser() u: AuthUser, @Query('q') q?: string) { return this.s.autocomplete(u.id, q); }
+
+  @Get('geocode/reverse')
+  @ApiQuery({ name: 'lat', required: true, example: '31.9973' })
+  @ApiQuery({ name: 'lng', required: true, example: '-102.0779' })
+  @MobileOp('GEO-2 Address of a map pin. address is null when nothing is there.', { address: '410 W Texas Ave, Midland, TX 79701, USA', lat: 31.9973, lng: -102.0779 })
+  reverse(@CurrentUser() u: AuthUser, @Query('lat') lat?: string, @Query('lng') lng?: string) { return this.s.reverse(u.id, lat, lng); }
 }
 
 @ApiTags('mobile-clock')
@@ -204,10 +250,13 @@ export class MobileClockController {
     status: 'CLOCKED_OUT',
     timeEntryId: 'uuid',
     clockOut: '17:00',
+    clockInAt: '2026-11-07T13:05:00.000Z',
+    clockOutAt: '2026-11-07T23:00:00.000Z',
+    timeZone: 'America/Chicago',
     summary: { workMinutes: 540, breakMinutes: 30, pauseMinutes: 45, totalMinutes: 585 },
     formsMissing: [],
   })
-  out(@CurrentUser() u: AuthUser, @Body() d: D.GeoDto) { return this.s.clockOut(u.id, d); }
+  out(@CurrentUser() u: AuthUser, @Body() d: D.ClockOutDto) { return this.s.clockOut(u.id, d); }
 
   @Post('clock/sync')
   @HttpCode(200)
@@ -307,15 +356,36 @@ export class MobileJobsController {
   dec(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.DeclineDto) { return this.s.decline(u.id, id, d); }
 
   @Post(':id/request-help')
-  @MobileOp('JB-7 Request help', { id: 'uuid', sentAt: '2026-11-07T14:22:00.000Z' })
-  help(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.NoteDto) { return this.s.requestHelp(u.id, id, d); }
+  @MobileOp('JB-7 Request help or report an issue', { id: 'uuid', issueType: 'SAFETY_ISSUE', sentAt: '2026-11-07T14:22:00.000Z' })
+  help(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.RequestHelpDto) { return this.s.requestHelp(u.id, id, d); }
+
+  @Post(':id/photos')
+  @MobileOp('JB-8 Save a photo against the job. Returns it as it appears in photos[].', photo)
+  photo(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.JobPhotoDto) { return this.s.addPhoto(u.id, id, d); }
 
   @Get(':id/closeout')
   @MobileOp('CO-1 Closeout summary', {
     workOrderCode: 'WO-100',
     status: 'NOT_SUBMITTED',
-    hoursWorked: 8.5,
-    salesTicket: { id: 'uuid', code: 'ST-100', status: 'SUBMITTED', amount: 850 },
+    customer: 'Acme',
+    location: 'Well 4',
+    jobDate: '2026-11-07',
+    assignedTech: 'Ada Lovelace',
+    hoursWorked: 7.25,
+    totalMinutes: 512,
+    billableMinutes: 435,
+    nonBillableMinutes: 77,
+    truck: 'TRK-42',
+    mileage: null,
+    mileageUnit: 'MI',
+    extraCosts: null,
+    purchaseOrder: { code: 'PO-2026-0847', amount: 1240 },
+    purchaseOrders: [{ code: 'PO-2026-0847', amount: 1240 }],
+    salesTicket: { id: 'uuid', code: 'ST-100', status: 'SUBMITTED', amount: 850, verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z' },
+    formsRequired: 3,
+    formsSubmitted: 2,
+    photoCount: 5,
+    signatureCount: 2,
     formsMissing: ['JSA'],
     flaggedItems: [{ code: 'FORM_MISSING', message: 'JSA not submitted' }],
     canSubmit: false,
@@ -332,11 +402,11 @@ export class MobileJobsController {
   cos(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.closeoutStatus(u.id, id); }
 
   @Post(':id/sales-ticket')
-  @MobileOp('ST-1 Create sales ticket', { id: 'uuid', code: 'ST-M-100', status: 'SUBMITTED', amount: 760 })
+  @MobileOp('ST-1 Create sales ticket', { id: 'uuid', code: 'ST-M-100', status: 'SUBMITTED', amount: 760, verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z' })
   st(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.SalesTicketDto) { return this.s.createTicket(u.id, id, d); }
 
   @Put(':id/sales-ticket')
-  @MobileOp('ST-2 Correct sales ticket. Same body and response as create.', { id: 'uuid', code: 'ST-M-100', status: 'SUBMITTED', amount: 760 })
+  @MobileOp('ST-2 Correct sales ticket. Same body and response as create.', { id: 'uuid', code: 'ST-M-100', status: 'SUBMITTED', amount: 760, verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z' })
   st2(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.SalesTicketDto) { return this.s.correctTicket(u.id, id, d); }
 }
 
@@ -349,7 +419,9 @@ export class MobileFormsController {
 
   @Get('forms')
   @MobileOp('FM-1 Forms list', {
-    items: [{ formId: 'uuid', code: 'JSA', title: 'Job Safety Analysis', version: 3, required: true }],
+    activeJob: { workOrderId: 'uuid', workOrderCode: 'WO-100', title: 'Tubing inspection', location: 'Well 4' },
+    progress: { required: 3, submitted: 2, drafts: 2 },
+    items: [{ formId: 'uuid', code: 'JSA', title: 'Job Safety Analysis', description: 'Hazard assessment for the work order', version: 'V1.0', required: true }],
   })
   list(@CurrentUser() u: AuthUser, @Query() q: D.FormsQuery) { return this.s.list(u.id, q); }
 
@@ -407,7 +479,7 @@ export class MobileFormsController {
   submit(@CurrentUser() u: AuthUser, @Param('formId') id: string, @Body() d: D.FormSubmitDto) { return this.s.submit(u.id, id, d); }
 
   @Post('additional-form-requests')
-  @MobileOp('SC-1 Request additional form (scope change)', { id: 'uuid', code: 'AFR-M-100', status: 'PENDING' })
+  @MobileOp('SC-1 Request additional form (scope change). Send formId (id or code) or formType.', { id: 'uuid', code: 'AFR-M-100', formRequested: 'Job Safety Analysis', status: 'PENDING' })
   c(@CurrentUser() u: AuthUser, @Body() d: D.AdditionalFormDto) { return this.s.createAdditional(u.id, d); }
 
   @Get('additional-form-requests')
@@ -453,8 +525,9 @@ export class MobileTimeController {
   @MobileOp('TS-2 Timesheet', {
     from: '2026-11-02',
     to: '2026-11-08',
-    totals: { regularHours: 40, overtimeHours: 2, nonBillableHours: 1, sickHours: 0, totalHours: 43 },
-    items: [{ id: 'uuid', workDate: '2026-11-07', clockIn: '07:05', clockOut: '17:00', hours: 8.5, category: 'REGULAR', workOrderCode: 'WO-100', customerName: 'Acme', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null }],
+    totals: { regularHours: 40, overtimeHours: 2, nonBillableHours: 1, sickHours: 0, ptoHours: 8, totalHours: 43 },
+    timeZone: 'America/Chicago',
+    items: [{ id: 'uuid', workDate: '2026-11-07', clockIn: '07:05', clockOut: '17:00', clockInAt: '2026-11-07T13:05:00.000Z', clockOutAt: '2026-11-07T23:00:00.000Z', inProgress: false, hours: 8.5, category: 'REGULAR', workOrderCode: 'WO-100', customerName: 'Acme', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null }],
   })
   ts(@CurrentUser() u: AuthUser, @Query() q: D.TimesheetQuery) { return this.s.timesheet(u.id, q); }
 
@@ -477,6 +550,11 @@ export class MobileTimeController {
     workDate: '2026-11-07',
     clockIn: '07:05',
     clockOut: '17:00',
+    clockInAt: '2026-11-07T13:05:00.000Z',
+    clockOutAt: '2026-11-07T23:00:00.000Z',
+    timeZone: 'America/Chicago',
+    inProgress: false,
+    title: 'Tubing inspection',
     category: 'REGULAR',
     status: 'PENDING',
     locked: false,
@@ -485,17 +563,22 @@ export class MobileTimeController {
     jobLocation: 'Well 4',
     hours: 8.5,
     billableMinutes: 510,
+    billableBreakdown: [{ category: 'REGULAR', minutes: 450 }, { category: 'TRAVEL', minutes: 60 }],
     nonBillableMinutes: 0,
     nonBillableReason: null,
-    gpsRecord: { flagged: false, label: 'CLEAR', clockIn: { lat: 32.78, lng: -96.8, distanceMi: 0.2 }, clockOut: { lat: 32.78, lng: -96.8, distanceMi: 0.2 }, job: { lat: 32.79, lng: -96.81 }, travelHours: null },
-    pauses: [{ id: 'uuid', reason: 'BREAK', startedAt: '2026-11-07T16:00:00.000Z', endedAt: '2026-11-07T16:30:00.000Z' }],
-    activity: [{ at: '2026-11-07T12:05:00.000Z', what: 'Clocked in (mobile)' }],
+    gpsRecord: { flagged: false, label: 'CLEAR', clockIn: { lat: 32.78, lng: -96.8, distanceMi: 0.2 }, clockOut: { lat: 32.78, lng: -96.8, distanceMi: 0.2 }, job: { lat: 32.79, lng: -96.81 }, travelHours: 1, travelMinutes: 60, travelDistanceMi: 8.1, trackingActive: true },
+    pauses: [{ id: 'uuid', reason: 'BREAK', note: 'Lunch', startedAt: '2026-11-07T16:00:00.000Z', endedAt: '2026-11-07T16:30:00.000Z', minutes: 30 }],
+    activity: [{ at: '2026-11-07T12:05:00.000Z', what: 'Clocked in (mobile)', actor: 'Ada Lovelace' }],
     notes: [{ id: 'n-1', text: 'Waited on crane', at: '2026-11-07T18:00:00.000Z', by: 'EMPLOYEE' }],
   })
   en(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.entryDetail(u.id, id); }
 
+  @Post('timesheet/entries/:id/notes')
+  @MobileOp('TS-9 Add a note. Earlier notes are kept.', { id: 'n-uuid', text: 'Waited on crane', at: '2026-11-07T18:00:00.000Z', by: 'EMPLOYEE' })
+  addNote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.EntryNoteDto) { return this.s.addNote(u.id, id, d); }
+
   @Put('timesheet/entries/:id/notes')
-  @MobileOp('TS-7 Save entry note', { saved: true })
+  @MobileOp('TS-7 Replace the note this route saved. Use POST to add to the history.', { saved: true })
   nt(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.EntryNotesDto) { return this.s.saveNote(u.id, id, d); }
 
   @Post('time-edit-requests')
@@ -504,7 +587,7 @@ export class MobileTimeController {
 
   @Get('time-edit-requests')
   @MobileOp('TS-5 My edit requests', {
-    items: [{ id: 'uuid', timeEntryId: 'uuid', workDate: '2026-11-07', status: 'NEEDS_CLARIFICATION', originalClockIn: '07:05', originalClockOut: '17:00', requestedClockIn: '07:00', requestedClockOut: null, deltaLabel: '+0.1h', reason: 'Forgot to clock in: radio was dead', adminNote: 'What time did you arrive?', needsClarification: true, createdAt: '2026-11-07T19:00:00.000Z' }],
+    items: [{ id: 'uuid', timeEntryId: 'uuid', workDate: '2026-11-07', status: 'NEEDS_CLARIFICATION', originalClockIn: '07:05', originalClockOut: '17:00', requestedClockIn: '07:00', requestedClockOut: null, timeZone: 'America/Chicago', deltaLabel: '+0.1h', reason: 'Forgot to clock in: radio was dead', adminNote: 'What time did you arrive?', needsClarification: true, createdAt: '2026-11-07T19:00:00.000Z' }],
   })
   le(@CurrentUser() u: AuthUser) { return this.s.listEdits(u.id); }
 

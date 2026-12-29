@@ -155,6 +155,10 @@ export type BbsRecord = {
   technician: string;
   truck: string;
   observer: string;
+  /** On client cards: the full name, customer and site as the card has them. */
+  observerName?: string;
+  customer?: string;
+  site?: string;
   date: string;
   dateOn?: string;
   well: string;
@@ -180,8 +184,27 @@ export type BbsRecord = {
   };
   linked: Array<{ label: string; meta: string; badge: string }>;
   photos: Array<{ name: string; meta: string; url?: string }>;
+  signatures?: Array<{ name: string; meta: string; url?: string }>;
   gps: string;
   comment: string;
+};
+
+export type BbsCardLine = { id: string; dateOn: string; atRisk: boolean; observer: string; customer: string; site: string };
+
+type Named = { id: string; name: string };
+export type BbsJob = { id: string; code: string; jobType: string | null; customer: Named; location: Named | null };
+
+/** What one card is matched to, by exact name and day: a card names no job and carries no ids. */
+export type BbsLinks = {
+  observerId: string | null;
+  customer: Named | null;
+  customersWithName: number;
+  /** `own`: the site belongs to the card's customer; otherwise it only has the same name. */
+  site: (Named & { customer: Named; own: boolean }) | null;
+  /** `exact`: same customer, site and day. `near`: the same day and one of the two, only when nothing is exact. */
+  job: { exact: BbsJob[]; near: Array<BbsJob & { same: "customer" | "site" }> };
+  sameObserver: BbsCardLine[];
+  samePlace: BbsCardLine[];
 };
 
 function q(params?: Record<string, string | undefined>) {
@@ -290,7 +313,7 @@ export const safetyRecordsApi = {
     return api.get<ApiData<{ csv: string; filename: string }>>(`/safety/bbs/export${q(params)}`);
   },
   observation(id: string) {
-    return api.get<ApiData<BbsRecord>>(`/safety/bbs/${encodeURIComponent(id)}`);
+    return api.get<ApiData<BbsRecord & { links: BbsLinks }>>(`/safety/bbs/${encodeURIComponent(id)}`);
   },
   followUp(id: string, body: { type: BbsRecord["follow"]["type"]; assignedTo?: string; dueDate?: string }) {
     return api.post<ApiData<BbsRecord>>(`/safety/bbs/${encodeURIComponent(id)}/follow-up`, body);
