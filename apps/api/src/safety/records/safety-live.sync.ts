@@ -302,6 +302,7 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
       form: { code: { notIn: ['SF-HANDOFF-JSA', 'SF-HANDOFF-PTW'] } },
       OR: [
         { form: { title: { contains: 'JSA', mode: 'insensitive' } } },
+        { form: { title: { contains: 'JOB SAFETY', mode: 'insensitive' } } },
         { form: { title: { contains: 'PERMIT', mode: 'insensitive' } } },
         { form: { title: { contains: 'PTW', mode: 'insensitive' } } },
         { form: { code: { contains: 'JSA', mode: 'insensitive' } } },

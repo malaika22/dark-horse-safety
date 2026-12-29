@@ -11,6 +11,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { formDate, formStatus } from "./form-page";
+import { FormChanges, FormReviewBar, FormRounds } from "./form-review";
 import { formName, formText, plainForm } from "./form-text";
 
 // A job's forms, read on the job page: the list beside the open form.
@@ -188,11 +189,14 @@ export function JobFormsTab({
   packet,
   problems,
   onRequest,
+  onDecided,
 }: {
   packet: CrmJobPacket;
   problems: JobFormProblems;
   /** Only for roles and jobs that can still ask for one. */
   onRequest?: (name: string) => void;
+  /** A form was approved or returned: the job may stand differently now. */
+  onDecided: () => void;
 }) {
   const picked = useUrlValue("form");
   // In the order of the list, so "next" is the line below.
@@ -260,6 +264,7 @@ export function JobFormsTab({
             <FormPane
               key={keyOf(form)}
               form={form}
+              onDecided={onDecided}
               neighbors={forms.length > 1 ? <RecordNeighbors what="form" position={index + 1} total={forms.length} onPrevious={step(index - 1)} onNext={step(index + 1)} /> : null}
             />
           ) : forms.length ? (
@@ -274,7 +279,7 @@ export function JobFormsTab({
 }
 
 /** One form of the job. Its name, date and person come from the list, so the top is there at once and nothing moves when the answers arrive. */
-function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNode }) {
+function FormPane({ form, neighbors, onDecided }: { form: JobForm; neighbors: React.ReactNode; onDecided: () => void }) {
   const canManage = useCanManage();
   const [version, setVersion] = React.useState(0);
   const [result, setResult] = React.useState<{ version: number; filed?: FiledForm } | null>(null);
@@ -305,7 +310,7 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
             {/* On the number's line, so that the status that comes with the answers moves nothing. */}
             <p className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 break-words text-[13px] leading-5 text-[#A1A1AA]">
               {form.number}
-              {form.draft || form.returned ? <DashboardBadge>{form.draft ? "Draft" : "Returned"}</DashboardBadge> : status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
+              {status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : form.draft || form.returned ? <DashboardBadge>{form.draft ? "Draft" : "Returned"}</DashboardBadge> : null}
             </p>
             <h2 id={PANE} tabIndex={-1} className="scroll-mt-4 break-words text-[18px] font-[590] leading-6 text-[#E4E4E7] outline-offset-4">
               {formName(form.name)}
@@ -326,9 +331,9 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
               Print
             </RecordLink>
             <RecordPageLink form={filed} />
-            {filed.reviewHref && canManage ? (
-              <RecordLink href={filed.reviewHref} className="font-sans text-[14px] text-[#D4D4D8]">
-                Review this form
+            {filed.extendHref && canManage ? (
+              <RecordLink href={filed.extendHref} className="font-sans text-[14px] text-[#D4D4D8]">
+                Extend this permit
               </RecordLink>
             ) : null}
           </div>
@@ -337,7 +342,18 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
         )}
       </DashboardPanel>
       {filed ? (
-        <FormBody form={filed} />
+        <>
+          <FormReviewBar
+            form={filed}
+            onDecided={() => {
+              setVersion((v) => v + 1);
+              onDecided();
+            }}
+          />
+          <FormChanges form={filed} />
+          <FormBody form={filed} />
+          <FormRounds form={filed} />
+        </>
       ) : loading ? (
         <div role="status" className="min-h-[70dvh] space-y-4">
           <span className="sr-only">Loading the form</span>

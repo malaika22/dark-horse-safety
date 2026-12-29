@@ -23,17 +23,18 @@ export class FormReviewService {
     private readonly events: RecordEventsService,
   ) {}
 
-  approve(id: string, user: AuthUser, seen: ReviewState = 'WAITING') {
-    return this.decide(id, 'APPROVED', user, seen);
+  /** `round`: the round the reviewer has on the screen. Without it only the state is compared. */
+  approve(id: string, user: AuthUser, seen: ReviewState = 'WAITING', round?: number) {
+    return this.decide(id, 'APPROVED', user, seen, round);
   }
 
-  async returnToTechnician(id: string, user: AuthUser, reason?: string) {
+  async returnToTechnician(id: string, user: AuthUser, reason?: string, round?: number) {
     if (!reason?.trim()) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Write down a reason.' });
-    return this.decide(id, 'RETURNED', user, 'WAITING', reason.trim());
+    return this.decide(id, 'RETURNED', user, 'WAITING', round, reason.trim());
   }
 
   /** `id`: the form's id or its code, as the review page knows it. */
-  private async decide(id: string, decision: FormDecision, user: AuthUser, seen: ReviewState, reason: string | null = null) {
+  private async decide(id: string, decision: FormDecision, user: AuthUser, seen: ReviewState, round?: number, reason: string | null = null) {
     const found = await this.prisma.safetyFormSubmission.findFirst({
       where: { OR: [{ id }, { code: id }] },
       select: { id: true, status: true, workOrderId: true, form: { select: { code: true } } },
@@ -45,9 +46,10 @@ export class FormReviewService {
     return this.flow.run(async (tx) => {
       const form = await this.locked(tx, found);
       const review = reviewOf(form.reviews);
-      const late = tooLate(review, seen);
+      const late = tooLate(review, seen, round);
       if (late) throw new ConflictException({ code: 'ALREADY_ACTIONED', message: late });
-      if (decision === 'RETURNED') await this.assertReturnable(tx, form);
+      const blocked = decision === 'RETURNED' ? await whyNotReturnable(tx, form) : null;
+      if (blocked) throw new ConflictException(blocked);
 
       const by = await tx.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
       const at = new Date();
@@ -107,16 +109,6 @@ export class FormReviewService {
     });
   }
 
-  private async assertReturnable(tx: Tx, form: { workOrderId: string | null; submittedById: string | null }) {
-    const job = form.workOrderId ? await tx.workOrder.findUnique({ where: { id: form.workOrderId }, select: { code: true, status: true } }) : null;
-    // Nothing leaves COMPLETE (job-flow), so a finished job can't go back to waiting for a form.
-    if (job?.status === 'COMPLETE') throw new ConflictException({ code: 'JOB_COMPLETE', message: `${job.code} is already complete, so its forms can't be returned.` });
-    const technician = form.submittedById
-      ? await tx.employee.findFirst({ where: { id: form.submittedById, userId: { not: null }, mobileAppAccess: true, archivedAt: null }, select: { id: true } })
-      : null;
-    if (!technician) throw new ConflictException({ code: 'NO_TECHNICIAN', message: 'Whoever filed this form has no app access, so there is no one to send it back to.' });
-  }
-
   /** A line in the job's history, where people look for why it waits; in the form's own when it has no job. */
   private async note(tx: Tx, form: Ref & { form: { title: string } }, action: string, user: AuthUser, round: number, reason?: string | null) {
     await this.events.record(tx, {
@@ -124,6 +116,17 @@ export class FormReviewService {
       action, new: { form: form.form.title, round }, reason: reason ?? undefined, user,
     });
   }
+}
+
+/** Why a form can't go back to the technician at all, or null. The review bar says it instead of offering the button. */
+export async function whyNotReturnable(db: Tx, form: { workOrderId: string | null; submittedById: string | null }) {
+  const job = form.workOrderId ? await db.workOrder.findUnique({ where: { id: form.workOrderId }, select: { code: true, status: true } }) : null;
+  // Nothing leaves COMPLETE (job-flow), so a finished job can't go back to waiting for a form.
+  if (job?.status === 'COMPLETE') return { code: 'JOB_COMPLETE', message: `${job.code} is already complete, so its forms can't be returned.` };
+  const technician = form.submittedById
+    ? await db.employee.findFirst({ where: { id: form.submittedById, userId: { not: null }, mobileAppAccess: true, archivedAt: null }, select: { id: true } })
+    : null;
+  return technician ? null : { code: 'NO_TECHNICIAN', message: 'Whoever filed this form has no app access, so there is no one to send it back to.' };
 }
 
 export const notReturned = () => new ConflictException({ code: 'INVALID_STATE', message: 'The office is not waiting for a correction of this form.' });

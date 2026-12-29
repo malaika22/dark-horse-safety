@@ -36,17 +36,17 @@ export class FormsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'One filed form as it was filled in: its sections, questions in order, answers, pictures and signatures' })
-  one(@Param('id') id: string) {
-    return this.service.one(id);
+  @ApiOperation({ summary: 'One filed form as it was filled in: its sections, questions in order, answers, pictures and signatures. `round` gives an earlier round of a form filed in the app' })
+  one(@Param('id') id: string, @Query('round') round?: string) {
+    return this.service.one(id, round);
   }
 
   @UseGuards(ManagerGuard)
   @Post(':id/approve')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Approve a form filed in the app. 409 when someone else decided first, or for a client form' })
+  @ApiOperation({ summary: 'Approve a form filed in the app. 409 when someone else decided first, when it was sent again since, or for a client form' })
   approve(@Param('id') id: string, @Body() dto: ApproveFormDto, @CurrentUser() user: AuthUser) {
-    return this.reviews.approve(id, user, dto.expectedState);
+    return this.reviews.approve(id, user, dto.expectedState, dto.round);
   }
 
   @UseGuards(ManagerGuard)
@@ -54,6 +54,6 @@ export class FormsController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Return a form filed in the app to the technician, with a reason. It counts as not filed until it is sent again' })
   returnForm(@Param('id') id: string, @Body() dto: ReturnFormDto, @CurrentUser() user: AuthUser) {
-    return this.reviews.returnToTechnician(id, user, dto.reason);
+    return this.reviews.returnToTechnician(id, user, dto.reason, dto.round);
   }
 }

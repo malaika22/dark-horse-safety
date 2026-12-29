@@ -364,6 +364,9 @@ export const fleetApi = {
       { ids, reviewedBy },
     ),
 
+  /** Marks an inspection made in the app as reviewed. `version`: the one on the screen; refused when it was changed since. */
+  approveInspection: (id: string, version: number) => api.post<ApiData<FleetInspection>>(`/fleet/inspections/${id}/approve`, { version }),
+
   createCorrectiveAction: (
     id: string,
     body: {

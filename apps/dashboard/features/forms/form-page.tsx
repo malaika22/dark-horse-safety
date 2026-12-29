@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardToolbarButton, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
@@ -12,18 +11,20 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
+import { FormChanges, FormReviewBar, FormRounds, REVIEW_STATE } from "./form-review";
 import { plainForm } from "./form-text";
 
 const STATUS: Record<string, DashboardBadgeVariant> = { COMPLETED: "success", APPROVED: "success", "NOT COMPLETED": "error", REJECTED: "error" };
 
+/** A form filed in the app: what the office decided. The client's: their own word for it. */
 export const formStatus = (form: FiledForm) =>
-  form.status ? { label: sentenceCase(form.status.replace(/_/g, " ")), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
+  form.review ? REVIEW_STATE[form.review.state] : form.status ? { label: sentenceCase(form.status.replace(/_/g, " ")), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
 /** The day, and the hour when the form has it. */
 export const formDate = (form: FiledForm) =>
   !form.filedAt ? null : form.filedTime ? `${formatYardDate(form.filedAt)}, ${form.filedTime}` : formatYardDateTime(form.filedAt);
 
 /** The whole form on a page of its own, for printing and sharing: what it is and who filed it, then the form. */
-export function FormViewer({ form, actions }: { form: FiledForm; actions?: React.ReactNode }) {
+export function FormViewer({ form, actions, onDecided }: { form: FiledForm; actions?: React.ReactNode; onDecided: () => void }) {
   const { workOrder, customer } = form.links;
   return (
     <div className="@container/form space-y-4 bg-shell p-3 sm:p-5" data-print-root data-readable>
@@ -44,30 +45,35 @@ export function FormViewer({ form, actions }: { form: FiledForm; actions?: React
           { label: "Filed", value: formDate(form) },
         ]}
       />
+      <FormReviewBar form={form} onDecided={onDecided} />
+      <FormChanges form={form} />
       {form.summary.length ? (
         <RecordPanel title="At a glance">
           <FormSummary form={form} />
         </RecordPanel>
       ) : null}
       <FormBody form={form} />
+      <FormRounds form={form} />
     </div>
   );
 }
 
 export function FormPage({ id }: { id: string }) {
   const canManage = useCanManage();
+  const search = useSearchParams();
+  const round = search.get("round");
   const [version, setVersion] = React.useState(0);
-  const [result, setResult] = React.useState<{ version: number; form?: FiledForm; error?: string; missing?: boolean } | null>(null);
+  const [result, setResult] = React.useState<{ round: string | null; form?: FiledForm; error?: string; missing?: boolean } | null>(null);
   React.useEffect(() => {
     let live = true;
     formsApi
-      .get(id)
-      .then((res) => live && setResult({ version, form: plainForm(res.data) }))
+      .get(id, round)
+      .then((res) => live && setResult({ round, form: plainForm(res.data) }))
       .catch(
         (error: unknown) =>
           live &&
           setResult({
-            version,
+            round,
             error: error instanceof Error ? error.message : "Could not load this form",
             missing: error instanceof ApiError && error.status === 404,
           }),
@@ -75,11 +81,11 @@ export function FormPage({ id }: { id: string }) {
     return () => {
       live = false;
     };
-  }, [id, version]);
+  }, [id, round, version]);
   const form = result?.form;
   // "Print" on a job's form opens this page with ?print=1. Paper needs the pictures and signatures, so it waits for them.
   const router = useRouter();
-  const printAsked = useSearchParams().get("print") === "1";
+  const printAsked = search.get("print") === "1";
   const loaded = Boolean(form);
   React.useEffect(() => {
     if (!loaded || !printAsked) return;
@@ -99,22 +105,26 @@ export function FormPage({ id }: { id: string }) {
 
   return (
     <OpsDetailStateGate
-      loading={result?.version !== version}
+      loading={!result || result.round !== round}
       error={result?.error}
       errorTitle={result?.missing ? "This form does not exist" : undefined}
       backHref={result?.missing ? "/safety/permits" : undefined}
-      onRetry={() => setVersion((v) => v + 1)}
+      onRetry={() => {
+        setResult(null);
+        setVersion((v) => v + 1);
+      }}
     >
       {form ? (
         <FormViewer
           form={form}
+          onDecided={() => setVersion((v) => v + 1)}
           actions={
             <div className="flex flex-wrap items-center gap-2 print:hidden">
               <RecordPageLink form={form} />
-              {form.reviewHref && canManage ? (
-                <Link href={form.reviewHref} className="font-sans text-[14px] text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2">
-                  Review this form
-                </Link>
+              {form.extendHref && canManage ? (
+                <RecordLink href={form.extendHref} className="font-sans text-[14px] text-[#D4D4D8]">
+                  Extend this permit
+                </RecordLink>
               ) : null}
               <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>
             </div>
