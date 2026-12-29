@@ -7,7 +7,7 @@ import { ensureFleetTables } from '../ensure-fleet-tables';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
-import { equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug } from './trucks.snapshot';
+import { equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug, truckProblems, truckStatus } from './trucks.snapshot';
 import { linkedRecordPhotos, linkedRecordPhotosFor, type LinkedPhoto } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
 import { employeeIdsByName, linked } from '../common/record-links';
@@ -30,6 +30,25 @@ export function truckPhoto(photos: LinkedPhoto[]) {
   return null;
 }
 
+/**
+ * The form asks "Date of last oil change". A few forms give a day after the form itself: that one is passed on as typed,
+ * apart from the last change an inspection could know of. Newest form first.
+ */
+export function lastOilChange(forms: Array<Record<string, string | null | undefined>>) {
+  const read = forms.map((form) => ({ on: (form.submission_date ?? '').slice(0, 10), changed: (form.last_oil_change_date ?? '').trim().slice(0, 10) || (form.last_oil_change_raw ?? '').trim() }));
+  const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const later = (form: { on: string; changed: string }) => isDay(form.changed) && isDay(form.on) && form.changed > form.on;
+  const known = read.find((form) => form.changed && !later(form));
+  const [latest] = read;
+  return {
+    lastOilChange: known?.changed ?? null,
+    /** The inspection that says so, when it is not the latest one. */
+    lastOilChangeFrom: known && known !== latest ? known.on : null,
+    /** What the latest form says, when that day is after the form. */
+    lastOilChangeTyped: latest && later(latest) ? latest.changed : null,
+  };
+}
+
 @Injectable()
 export class TrucksService {
   constructor(
@@ -43,47 +62,36 @@ export class TrucksService {
 
   async overview() {
     await this.ensureLocations();
-    const snap = await loadFleetPlaces(this.prisma);
-    const trucks = snap.cards.filter((card) => card.kind === 'TRUCK');
-    const needsReview = trucks.filter((card) => card.status === 'NEED_REVIEW').length;
-    const ready = trucks.filter((card) => card.status === 'READY').length;
-    const expiredCalib = trucks.reduce((sum, card) => sum + card.calibExpired, 0);
-    // In the shop = an open repair request here, or one the client's truck register marks open.
-    const registerOpen = await this.prisma.$queryRaw<Array<{ truck: string }>>`
-      SELECT DISTINCT upper(payload->>'asset_number') AS truck FROM "HandoffRecord"
-      WHERE dataset = 'supp_register_truck_summary' AND upper(trim(payload->>'Open Repair Request?')) = 'YES'`;
-    const inShop = trucks.filter((card) => card.repairs > 0 || registerOpen.some((r) => r.truck === card.name.toUpperCase())).length;
+    const [snap, catalog] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog()]);
+    const trucks = snap.cards
+      .filter((card) => card.kind === 'TRUCK')
+      .map((card) => {
+        const equipment = equipmentOn(catalog, card.name);
+        return {
+          ...card,
+          truck: {
+            ...truckStatus(card, equipment),
+            ready: equipment.filter((row) => row.status === 'READY').length,
+            problems: truckProblems(equipment),
+            shortStock: snap.inventoryByName.get(card.name)?.short ?? 0,
+          },
+        };
+      });
+    const withStatus = (key: string) => trucks.filter((card) => card.truck.key === key).length;
+    const withProblem = (key: string) => trucks.reduce((sum, card) => sum + (card.truck.problems[key] ?? 0), 0);
+    const truckOf = new Map(trucks.map((card) => [card.id, card] as const));
     const photos = await linkedRecordPhotosFor(this.prisma, 'dhs_fleet_seed', trucks.map((card) => card.name.toUpperCase()));
     return {
       data: {
         cells: [
-          { title: 'Total Trucks', value: String(trucks.length), meta: 'IN FLEET' },
-          { title: 'Ready', value: String(ready), meta: 'NO OPEN ISSUES', filterKey: 'READY' },
-          {
-            title: 'Needs Review',
-            value: String(needsReview),
-            meta: 'LOWEST READINESS',
-            filterKey: 'NEEDS_REVIEW',
-          },
-          {
-            title: 'On the Road',
-            value: String(trucks.length - inShop),
-            meta: `${inShop} IN THE SHOP`,
-          },
-          {
-            title: 'Open Repairs',
-            value: String(snap.repairs.length),
-            meta: 'ACROSS FLEET',
-            filterKey: 'REPAIRS',
-          },
-          {
-            title: 'Expired Calib',
-            value: String(expiredCalib),
-            meta: 'ASSETS',
-            filterKey: 'CALIB',
-          },
+          { title: 'Trucks', value: String(trucks.length), meta: 'In the fleet' },
+          { title: 'Ready', value: String(withStatus('READY')), meta: 'Nothing to look at', filterKey: 'READY' },
+          { title: 'Needs review', value: String(withStatus('NEED_REVIEW')), meta: 'Something to look at', filterKey: 'NEED_REVIEW' },
+          { title: 'In the shop', value: String(withStatus('IN_SHOP')), meta: 'The truck itself is in repair', filterKey: 'IN_SHOP' },
+          { title: 'Calibration overdue', value: String(withProblem('CALIBRATION_EXPIRED')), meta: 'Pieces of equipment', filterKey: 'CALIBRATION_EXPIRED' },
+          { title: 'Not confirmed', value: String(withProblem('UNCONFIRMED')), meta: 'Pieces of equipment', filterKey: 'UNCONFIRMED' },
         ],
-        cards: snap.cards.map((card) => ({ ...card, photoUrl: card.kind === 'TRUCK' ? truckPhoto(photos.get(card.name.toUpperCase()) ?? []) : null })),
+        cards: snap.cards.map((card) => ({ ...card, truck: truckOf.get(card.id)?.truck ?? null, photoUrl: card.kind === 'TRUCK' ? truckPhoto(photos.get(card.name.toUpperCase()) ?? []) : null })),
         employees: snap.employees.map((employee) => ({
           id: employee.id,
           name:
@@ -98,7 +106,8 @@ export class TrucksService {
   async detail(id: string) {
     const base = await fleetDetail(this.prisma, id, await this.assets.catalog());
     const { name } = base.data.card;
-    const codes = base.data.children.map((row) => row.assetCode);
+    const nameOf = new Map(base.data.children.map((row) => [row.assetCode, row.name] as const));
+    const codes = [...nameOf.keys()];
     const [profile, register, photos, seen, equipmentRepairs, equipmentJobs] = await Promise.all([
       this.readProfile(name),
       this.registerSummary(name),
@@ -116,7 +125,7 @@ export class TrucksService {
         ...base.data,
         children: base.data.children.map((row) => ({ ...row, lastInspection: row.lastInspection && { ...row.lastInspection, by: linked(people, row.lastInspection.person) } })),
         register: register && { ...register, submittedByLink: linked(people, register.submittedBy), inspectedByLink: linked(people, register.inspectedBy) },
-        equipmentRepairs,
+        equipmentRepairs: equipmentRepairs.map((repair) => ({ ...repair, assetName: nameOf.get(repair.asset) ?? repair.assetName })),
         counts: { equipmentJobs },
         photoUrl: truckPhoto(photos),
         documents: profile.documents,
@@ -167,7 +176,7 @@ export class TrucksService {
    * and the latest company vehicle inspection.
    */
   private async registerSummary(truck: string) {
-    const [[row], [vehicle]] = await Promise.all([
+    const [[row], vehicles] = await Promise.all([
       this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
         SELECT payload AS p FROM "HandoffRecord"
         WHERE dataset = 'supp_register_truck_summary' AND upper(payload->>'asset_number') = upper(${truck})
@@ -175,8 +184,9 @@ export class TrucksService {
       this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
         SELECT payload AS p FROM "HandoffRecord"
         WHERE dataset = 'supp_vehicle_inspections' AND upper(payload->>'asset_number') = upper(${truck})
-        ORDER BY payload->>'submission_date' DESC LIMIT 1`,
+        ORDER BY payload->>'submission_date' DESC`,
     ]);
+    const vehicle = vehicles[0];
     if (!row && !vehicle) return null;
     // The forms' own records, for the links.
     const lastInventory = (row?.p['Last Inventory'] ?? '').toString().trim().slice(0, 10) || null;
@@ -199,7 +209,7 @@ export class TrucksService {
       vehicleInspectionId: forms.find((form) => form.submissionNumber === vehicle?.p.submission_number)?.id ?? null,
       inspectedBy: inspected('employee_name'),
       vehicleMileage: inspected('current_mileage'),
-      lastOilChange: inspected('last_oil_change_date') ?? inspected('last_oil_change_raw'),
+      ...lastOilChange(vehicles.map(({ p }) => p)),
       registrationCurrent: inspected('inspection_registration_current'),
       maintenanceDone: inspected('scheduled_maintenance_performed'),
       serviceRecalls: inspected('service_recalls'),
@@ -615,10 +625,11 @@ export class TrucksService {
    */
   private async placeName(id: string) {
     const snap = await loadFleetPlaces(this.prisma);
-    const card = snap.cards.find((row) => row.id === id);
+    const key = slug(id);
+    const card = snap.cards.find((row) => row.id === key);
     if (card) return card.name;
     const profiles = await this.profileNames();
-    const name = profiles.find((row) => slug(row) === id);
+    const name = profiles.find((row) => slug(row) === key);
     if (!name) throw new NotFoundException('Truck or location not found');
     return name;
   }

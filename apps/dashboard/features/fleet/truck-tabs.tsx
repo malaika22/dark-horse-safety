@@ -32,6 +32,18 @@ export const PROBLEMS: Array<{ key: string; tone: Tone; label: string; title: (n
   { key: "LOW_STOCK", tone: "warning", label: "Low stock", title: (n) => `${plural(n, "item")} low in stock`, means: "" },
 ];
 
+/** How many pieces of equipment have each problem, in words, worst first. */
+export const problemWords = (counts: Record<string, number>) =>
+  PROBLEMS.filter(({ key }) => counts[key]).map(({ key, tone, label, title }) => ({ key, tone, label, title: title(counts[key]!) }));
+export const shortStockWords = (n: number) => plural(n, "stock item out or low", "stock items out or low");
+
+/** The Trucks list and the truck page call a truck's status the same. */
+const TRUCK_STATUS: Record<string, string> = { IN_SHOP: "In the shop", MISSING: "Equipment missing", NEED_REVIEW: "Needs review", READY: "Ready" };
+export const truckStatusBadge = (status: { key: string; label: string; tone: string }) => ({ label: TRUCK_STATUS[status.key] ?? sentenceCase(status.label), variant: fleetBadgeTone(status.tone) });
+
+/** The name the asset page gives it. */
+export const equipmentName = (row: { name: string }) => sentenceCase(row.name);
+
 /** A form that failed an item and put it out of service is one problem, not two. */
 const problemsOf = (row: FleetTruckAsset) => row.exceptions.filter((key) => key !== "FAILED_INSPECTION" || !row.exceptions.includes("OUT_OF_SERVICE"));
 
@@ -53,7 +65,7 @@ export function attention(truck: FleetTruckDetail) {
     }));
   const stock = stockOn(truck).filter(short);
   const others: Array<{ key: string; tone: Tone; title: string; means: string; tab?: string }> = [];
-  if (stock.length) others.push({ key: "STOCK", tone: "warning", title: plural(stock.length, "stock item out or low", "stock items out or low"), means: stock.slice(0, 5).map((item) => sentenceCase(item.item)).join(", ") + (stock.length > 5 ? ` and ${stock.length - 5} more` : ""), tab: "stock" });
+  if (stock.length) others.push({ key: "STOCK", tone: "warning", title: shortStockWords(stock.length), means: stock.slice(0, 5).map((item) => sentenceCase(item.item)).join(", ") + (stock.length > 5 ? ` and ${stock.length - 5} more` : ""), tab: "stock" });
   if (yes(register?.missingEquipment) && !equipment.some((group) => group.key === "MISSING"))
     others.push({ key: "FORM_MISSING", tone: "warning", title: "The last inventory says equipment is missing", means: "The form does not say which. Ask the person who filled it in." });
   if (yes(register?.openRepair) && !truck.card.repairs)
@@ -85,7 +97,7 @@ export function AttentionPanel({ truck, openEquipment, openTab }: { truck: Fleet
                   <React.Fragment key={row.id}>
                     {index ? "; " : null}
                     <RecordLink href={group.key === "OPEN_REPAIR" && row.repairId ? `/fleet/repair-requests/${row.repairId}` : assetHref(row.assetCode)}>
-                      {row.assetCode} {sentenceCase(row.assetLabel)}
+                      {row.assetCode} {equipmentName(row)}
                     </RecordLink>
                     {lateBy(row, group.key) ? <span className="text-[#A1A1AA]">, {lateBy(row, group.key)}</span> : null}
                   </React.Fragment>
@@ -179,25 +191,20 @@ export function TruckOverviewTab({ truck, own, version, openTab, openEquipment }
         ) : null}
         {due.length ? (
           <RecordPanel title="Next service due" icon="cycle">
-            <RecordTable
-              label="Next service due"
-              rows={due}
+            <RecordRows
+              items={due}
               getKey={(row) => row.id}
-              columns={[
-                {
-                  id: "asset",
-                  header: "Equipment",
-                  cell: (row) => (
-                    <>
-                      <RecordLink href={assetHref(row.assetCode)}>{row.assetCode}</RecordLink>
-                      <span className="block text-[13px] text-[#A1A1AA]">{sentenceCase(row.assetLabel)}</span>
-                    </>
-                  ),
-                },
-                { id: "what", header: "What is due", cell: () => "Calibration" },
-                { id: "date", header: "Due date", className: "whitespace-nowrap", cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatYardDate(row.calibrationDueOn)}</span> },
-                { id: "late", header: "How late", cell: (row) => <span className={row.calibration === "EXPIRED" ? "text-[#FFB900]" : undefined}>{dueWords(row.calibrationDueOn!)}</span> },
-              ]}
+              render={(row) => (
+                <RelatedRow
+                  title={
+                    <RecordLink href={assetHref(row.assetCode)}>
+                      {row.assetCode} {equipmentName(row)}
+                    </RecordLink>
+                  }
+                  meta={[`Calibration due ${formatYardDate(row.calibrationDueOn)}`]}
+                  trailing={<span className={row.calibration === "EXPIRED" ? "text-[#FFB900]" : undefined}>{dueWords(row.calibrationDueOn!)}</span>}
+                />
+              )}
             />
           </RecordPanel>
         ) : null}
@@ -234,7 +241,7 @@ export function TruckOverviewTab({ truck, own, version, openTab, openEquipment }
                 { label: "Inspected", value: <RecordLink href={register.vehicleInspectionId && `/fleet/inspections/${register.vehicleInspectionId}`}>{typedDate(register.vehicleInspection)}</RecordLink> },
                 { label: "By", value: register.inspectedByLink && <PersonLink person={register.inspectedByLink} /> },
                 { label: "Mileage", value: Number(register.vehicleMileage) ? Number(register.vehicleMileage).toLocaleString("en-US") : register.vehicleMileage },
-                { label: "Last oil change", value: typedDate(register.lastOilChange) },
+                { label: "Last oil change", value: <OilChange register={register} /> },
                 { label: "Registration current", value: answer(register.registrationCurrent) },
                 { label: "Scheduled maintenance done", value: answer(register.maintenanceDone) },
                 { label: "Service recalls", value: answer(register.serviceRecalls) },
@@ -252,6 +259,21 @@ export function TruckOverviewTab({ truck, own, version, openTab, openEquipment }
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** A day after the inspection cannot be its last oil change: what the form says is shown as typed, with the last one known before it. */
+function OilChange({ register }: { register: NonNullable<FleetTruckDetail["register"]> }) {
+  const { lastOilChange: known, lastOilChangeFrom: from, lastOilChangeTyped: typed } = register;
+  if (!typed) return typedDate(known);
+  return (
+    <>
+      {known ? typedDate(known) : "Not known"}
+      <span className="block text-[13px] text-[#A1A1AA]">
+        {known && from ? `From the inspection of ${formatYardDate(from)}. ` : null}
+        The latest form says {formatYardDate(typed)}, which is after the inspection itself.
+      </span>
+    </>
   );
 }
 
@@ -312,7 +334,7 @@ export function EquipmentTab({
   const { children } = truck;
   const text = filter.eqSearch.trim().toLowerCase();
   const matches = (row: FleetTruckAsset, skip?: keyof EquipmentFilter) =>
-    (!text || `${row.assetCode} ${row.assetLabel} ${row.equipmentType} ${row.serial ?? ""}`.toLowerCase().includes(text)) &&
+    (!text || `${row.assetCode} ${row.name} ${row.equipmentType} ${row.serial ?? ""}`.toLowerCase().includes(text)) &&
     (skip === "eqType" || !filter.eqType || row.equipmentType === filter.eqType) &&
     (skip === "eqProblem" || !filter.eqProblem || (filter.eqProblem === "READY" ? row.status === "READY" : problemsOf(row).includes(filter.eqProblem)));
   const rank = (row: FleetTruckAsset) => {
@@ -360,8 +382,8 @@ export function EquipmentTab({
               header: "Equipment",
               cell: (row) => (
                 <>
-                  <RecordLink href={assetHref(row.assetCode)}>{sentenceCase(row.assetLabel)}</RecordLink>
-                  <span className="block text-[13px] text-[#A1A1AA]">{[row.assetCode, row.assetLabel === row.equipmentType ? null : sentenceCase(row.equipmentType)].filter(Boolean).join(" · ")}</span>
+                  <RecordLink href={assetHref(row.assetCode)}>{equipmentName(row)}</RecordLink>
+                  <span className="block text-[13px] text-[#A1A1AA]">{[row.assetCode, row.name.toUpperCase() === row.equipmentType ? null : sentenceCase(row.equipmentType)].filter(Boolean).join(" · ")}</span>
                 </>
               ),
             },

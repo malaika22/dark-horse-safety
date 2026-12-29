@@ -1558,6 +1558,8 @@ export type FleetAssetMoveResult = {
 
 /** A piece of equipment on a truck: its row in the Assets list, with its latest forms. */
 export type FleetTruckAsset = FleetAsset & {
+  /** What the asset page calls it. */
+  name: string;
   exceptions: string[];
   lastInspection: { id: string; form: string; result: string; date: string | null; by: FleetNamedLink | null } | null;
   registerStatus: string | null;
@@ -1599,6 +1601,10 @@ export type FleetTruckDetail = {
     inspectedByLink: FleetNamedLink | null;
     vehicleMileage: string | null;
     lastOilChange: string | null;
+    /** The day of the earlier inspection that says so. */
+    lastOilChangeFrom: string | null;
+    /** The latest form gives a day after the form itself. */
+    lastOilChangeTyped: string | null;
     registrationCurrent: string | null;
     maintenanceDone: string | null;
     serviceRecalls: string | null;
@@ -1674,6 +1680,8 @@ export type FleetPlaceCard = {
   lastAudit: string | null;
   status: string;
   statusLabel: string;
+  /** Trucks list: the status the truck page shows, and the problems of the equipment on it with how many pieces have each. */
+  truck?: { key: string; label: string; tone: string; ready: number; problems: Record<string, number>; shortStock: number } | null;
   /** Latest front picture from the client's truck inspections. */
   photoUrl?: string | null;
 };

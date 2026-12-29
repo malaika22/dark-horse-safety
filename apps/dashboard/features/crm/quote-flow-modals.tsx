@@ -24,7 +24,7 @@ import { formatAddress } from "@/lib/crm-ui";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 const textareaClass =
-  "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-normal text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
+  "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase readable:normal-case leading-normal text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
 
 function money(n: number) {
   return n.toLocaleString("en-US", {
@@ -104,7 +104,7 @@ function CloseTextBtn({ onClick, label = "Close" }: { onClick: () => void; label
     <button
       type="button"
       onClick={onClick}
-      className="font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
+      className="font-sans text-[13px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
     >
       {label}
     </button>
@@ -236,7 +236,7 @@ export function ResendQuoteModal({
             <span className="mt-0.5 text-[#E8C07A]" aria-hidden>
               ⚠
             </span>
-            <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
+            <p className="font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#E8C07A]">
               {warning}
             </p>
           </div>
@@ -323,7 +323,7 @@ export function QuoteVersionHistoryModal({
         </>
       }
     >
-      <p className="-mt-2 mb-4 font-sans text-[12px] uppercase text-[#71717B]">
+      <p className="-mt-2 mb-4 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
         Quote {quoteNumber} · {customer}
       </p>
       <ul className="space-y-2">
@@ -333,16 +333,16 @@ export function QuoteVersionHistoryModal({
             className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 py-3"
           >
             <div className="min-w-0">
-              <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+              <p className="font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                 {v.label}
               </p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                 {v.status === "DRAFT" ? "Draft" : "Sent"}{" "}
                 {fmtShort(v.sentAt ?? v.createdAt)} · {v.author}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+              <span className="font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                 {money(v.amount)}
               </span>
               <DashboardBadge
@@ -418,18 +418,18 @@ export function QuoteCompareVersionsModal({
       }
     >
       {single ? (
-        <p className="-mt-2 mb-4 font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="-mt-2 mb-4 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
           This quote has one version so far.
         </p>
       ) : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-[#18181B] px-2.5 py-1 font-sans text-[12px] font-normal uppercase text-[#C8C8C8]">
+        <span className="rounded-full bg-[#18181B] px-2.5 py-1 font-sans text-[12px] font-normal uppercase readable:normal-case text-[#C8C8C8]">
           {leftLabel}
         </span>
-        <span className="text-[#71717B]" aria-hidden>
+        <span className="text-[#71717B] readable:text-[#A1A1AA]" aria-hidden>
           →
         </span>
-        <span className="rounded-full bg-[#203B2C] px-2.5 py-1 font-sans text-[12px] font-normal uppercase text-[#ACEBCE]">
+        <span className="rounded-full bg-[#203B2C] px-2.5 py-1 font-sans text-[12px] font-normal uppercase readable:normal-case text-[#ACEBCE]">
           {rightLabel}
         </span>
       </div>
@@ -441,7 +441,7 @@ export function QuoteCompareVersionsModal({
                 (h) => (
                   <th
                     key={h}
-                    className="px-3 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B]"
+                    className="px-3 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] readable:text-[#A1A1AA]"
                   >
                     {h}
                   </th>
@@ -463,17 +463,17 @@ export function QuoteCompareVersionsModal({
               return (
                 <tr key={row.field} className="border-b-[0.5px] border-[#27272A] last:border-b-0">
                   <td
-                    className={`px-3 py-2.5 font-sans text-[12px] uppercase ${
-                      isTotal ? "font-normal text-[#E4E4E7]" : "text-[#71717B]"
+                    className={`px-3 py-2.5 font-sans text-[12px] uppercase readable:normal-case ${
+                      isTotal ? "font-normal text-[#E4E4E7]" : "text-[#71717B] readable:text-[#A1A1AA]"
                     }`}
                   >
                     {row.field}
                   </td>
-                  <td className="px-3 py-2.5 font-sans text-[12px] uppercase text-[#71717B]">
+                  <td className="px-3 py-2.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     {row.left ?? "—"}
                   </td>
                   <td
-                    className={`px-3 py-2.5 font-sans text-[12px] uppercase ${rightClass} ${
+                    className={`px-3 py-2.5 font-sans text-[12px] uppercase readable:normal-case ${rightClass} ${
                       isTotal ? "font-normal" : ""
                     }`}
                   >
@@ -574,12 +574,12 @@ export function ConvertQuoteToWorkOrderModal({
         </>
       }
     >
-      <p className="mb-4 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+      <p className="mb-4 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#71717B] readable:text-[#A1A1AA]">
         This creates a work order from the approved quote and carries over the
         customer, location, line items, and pricing. The quote is marked
         converted.
       </p>
-      <div className="mb-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 py-2.5 font-sans text-[12px] uppercase text-[#C8C8CA]">
+      <div className="mb-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 py-2.5 font-sans text-[12px] uppercase readable:normal-case text-[#C8C8CA]">
         {quoteNumber} → New Work Order · {customerName || "—"} ·{" "}
         {money(amount)}
       </div>
@@ -602,7 +602,7 @@ export function ConvertQuoteToWorkOrderModal({
             loading={sitesLoading}
             emptyMessage="No sites for this customer"
           />
-          <p className="mt-1.5 font-sans text-[12px] uppercase text-[#707074]">
+          <p className="mt-1.5 font-sans text-[12px] uppercase readable:normal-case text-[#707074] readable:text-[#A1A1AA]">
             This customer&apos;s locations only.
           </p>
         </div>
@@ -613,7 +613,7 @@ export function ConvertQuoteToWorkOrderModal({
           onChange={(e) => setServiceDate(e.target.value)}
         />
       </div>
-      <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed text-[#707074]">
+      <p className="mt-4 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#707074] readable:text-[#A1A1AA]">
         Carried over: customer · line items · pricing. Once converted, this
         quote becomes read-only.
       </p>
@@ -692,7 +692,7 @@ export function CannotConvertQuoteModal({
         </>
       }
     >
-      <p className="mb-4 font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
+      <p className="mb-4 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#E8C07A]">
         {eligibility?.blockerMessage ??
           "Resolve eligibility issues before converting, or override with a reason."}
       </p>
@@ -702,11 +702,11 @@ export function CannotConvertQuoteModal({
             key={c.key}
             className="flex items-start justify-between gap-3"
           >
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
               {c.label}
             </span>
             <span
-              className={`text-right font-sans text-[12px] font-normal uppercase ${
+              className={`text-right font-sans text-[12px] font-normal uppercase readable:normal-case ${
                 c.ok ? "text-[#E4E4E7]" : "text-[#E8C07A]"
               }`}
             >
@@ -728,7 +728,7 @@ export function CannotConvertQuoteModal({
           </DashboardField>
         </div>
       ) : null}
-      <p className="mt-4 font-sans text-[12px] uppercase leading-relaxed text-[#707074]">
+      <p className="mt-4 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#707074] readable:text-[#A1A1AA]">
         Override is shown only to permitted roles. A reason is required and is
         logged.
       </p>
@@ -767,7 +767,7 @@ export function ConversionFailedModal({
         </>
       }
     >
-      <p className="mb-4 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+      <p className="mb-4 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#71717B] readable:text-[#A1A1AA]">
         Something went wrong creating the work order. The quote is unchanged —
         nothing was lost.
       </p>
@@ -778,11 +778,11 @@ export function ConversionFailedModal({
           ["Customer", customerName || "—"],
         ].map(([label, valueText]) => (
           <div key={label} className="flex items-start justify-between gap-3">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
               {label}
             </span>
             <span
-              className={`max-w-[70%] text-right font-sans text-[12px] font-normal uppercase ${
+              className={`max-w-[70%] text-right font-sans text-[12px] font-normal uppercase readable:normal-case ${
                 label === "Reason" ? "text-[#E4E4E7]" : "text-[#C8C8CA]"
               }`}
             >
@@ -885,7 +885,7 @@ export function WorkOrderCreatedModal({
         </>
       }
     >
-      <p className="mb-3 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+      <p className="mb-3 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#71717B] readable:text-[#A1A1AA]">
         Carried over: customer · location · line items · pricing. Job type and
         service date were set during conversion.
       </p>
@@ -899,10 +899,10 @@ export function WorkOrderCreatedModal({
       </div>
       {required.length > 0 ? (
         <div className="mb-4 rounded-lg border-[0.5px] border-[#8B6914]/50 bg-[#1C160C] px-3.5 py-3">
-          <p className="mb-1.5 font-sans text-[12px] font-normal uppercase text-[#E8C07A]">
+          <p className="mb-1.5 font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E8C07A]">
             Still Required Before Dispatch
           </p>
-          <p className="font-sans text-[12px] uppercase text-[#C8C8CA]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#C8C8CA]">
             {required.join(" · ")}
           </p>
         </div>
@@ -933,10 +933,10 @@ export function WorkOrderCreatedModal({
           ] as [string, React.ReactNode][]
         ).map(([label, valueText]) => (
           <div key={label} className="flex items-start justify-between gap-3">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
               {label}
             </span>
-            <span className="max-w-[70%] text-right font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+            <span className="max-w-[70%] text-right font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
               {valueText}
             </span>
           </div>
@@ -1022,7 +1022,7 @@ export function QuoteSentSuccessModal({
             <span className="mt-0.5 text-[#E8C07A]" aria-hidden>
               ⚠
             </span>
-            <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
+            <p className="font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#E8C07A]">
               {supersedeWarning}
             </p>
           </div>
@@ -1034,10 +1034,10 @@ export function QuoteSentSuccessModal({
             ["Timestamp", fmtStamp(sentAt ?? new Date())],
           ].map(([label, valueText]) => (
             <div key={label} className="flex items-start justify-between gap-3">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                 {label}
               </span>
-              <span className="max-w-[65%] truncate text-right font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+              <span className="max-w-[65%] truncate text-right font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                 {valueText}
               </span>
             </div>
@@ -1086,11 +1086,11 @@ export function QuoteSendFailedModal({
       }
     >
       <div className="space-y-2">
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
           Error Reason
         </p>
         <div className="rounded-lg border-[0.5px] border-[#5C1F1F] bg-[#1A1010] px-3.5 py-3">
-          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#FF6B6B]">
+          <p className="font-sans text-[13px] uppercase readable:normal-case leading-relaxed text-[#FF6B6B]">
             {errorReason ||
               "Delivery failed — the recipient's mail server rejected the message. Check the address and try again."}
           </p>
@@ -1199,7 +1199,7 @@ export function MarkAsAcceptedModal({
           onChange={(e) => setDateAccepted(e.target.value)}
         />
         <div className="space-y-2">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
             How
           </p>
           <div className="flex flex-wrap gap-2">
@@ -1208,10 +1208,10 @@ export function MarkAsAcceptedModal({
                 key={opt.id}
                 type="button"
                 onClick={() => setHow(opt.id)}
-                className={`inline-flex h-8 items-center rounded-lg px-3 font-sans text-[12px] font-normal uppercase transition-colors ${
+                className={`inline-flex h-8 items-center rounded-lg px-3 font-sans text-[12px] font-normal uppercase readable:normal-case transition-colors ${
                   how === opt.id
                     ? "bg-[#E4E4E7] text-[#09090B]"
-                    : "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]"
+                    : "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
                 }`}
               >
                 {opt.label}
@@ -1226,20 +1226,20 @@ export function MarkAsAcceptedModal({
           placeholder="Optional — PO number or email subject"
         />
         <div className="space-y-2">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
             Attachment (Optional)
           </p>
           {fileName ? (
             <div className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5">
-              <span className="text-[#71717B]" aria-hidden>
+              <span className="text-[#71717B] readable:text-[#A1A1AA]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
+                <p className="truncate font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
                   {fileName}
                 </p>
                 {fileSize ? (
-                  <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="mt-0.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     {fileSize}
                   </p>
                 ) : null}
@@ -1251,7 +1251,7 @@ export function MarkAsAcceptedModal({
                   setFileName(null);
                   setFileSize(null);
                 }}
-                className="text-[#71717B] hover:text-[#E4E4E7]"
+                className="text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -1389,7 +1389,7 @@ export function QuotePreviewOverlay({
           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-[#E5484D] text-[12px] font-[590] leading-none text-white">
             PDF
           </span>
-          <p className="truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7] sm:text-[13px]">
+          <p className="truncate font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7] sm:text-[13px]">
             {previewTitle}
           </p>
         </div>
@@ -1422,7 +1422,7 @@ export function QuotePreviewOverlay({
             <div className="absolute top-full right-0 z-10 mt-1 min-w-[160px] overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] py-1 shadow-xl">
               <button
                 type="button"
-                className="block w-full px-3.5 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+                className="block w-full px-3.5 py-2 text-left font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] hover:bg-[#27272A]"
                 onClick={() => {
                   setMoreOpen(false);
                   onPrint?.();
@@ -1432,7 +1432,7 @@ export function QuotePreviewOverlay({
               </button>
               <button
                 type="button"
-                className="block w-full px-3.5 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+                className="block w-full px-3.5 py-2 text-left font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] hover:bg-[#27272A]"
                 onClick={() => {
                   setMoreOpen(false);
                   onDownload?.();
@@ -1442,7 +1442,7 @@ export function QuotePreviewOverlay({
               </button>
               <button
                 type="button"
-                className="block w-full px-3.5 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
+                className="block w-full px-3.5 py-2 text-left font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] hover:bg-[#27272A]"
                 onClick={() => {
                   setMoreOpen(false);
                   onClose();
@@ -1461,44 +1461,44 @@ export function QuotePreviewOverlay({
             <div className="min-w-0 max-w-[280px]">
               <div className="flex items-center gap-2.5">
                 <DarkHorseMark />
-                <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+                <p className="font-sans text-[13px] font-[590] uppercase readable:normal-case text-[#E4E4E7]">
                   Dark Horse Safety
                 </p>
               </div>
-              <p className="mt-3 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+              <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#71717B] readable:text-[#A1A1AA]">
                 {companyAddress}
               </p>
-              <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-0.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                 {companyPhone}
               </p>
             </div>
             <div className="text-right">
-              <p className="font-sans text-[22px] font-[590] uppercase leading-none tracking-[-0.03em] text-[#E4E4E7] sm:text-[26px]">
+              <p className="font-sans text-[22px] font-[590] uppercase readable:normal-case leading-none tracking-[-0.03em] text-[#E4E4E7] sm:text-[26px]">
                 Quote
               </p>
-              <p className="mt-2 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+              <p className="mt-2 font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                 {quoteNumber}
               </p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                 {fmtShort(createdAt)}
               </p>
             </div>
           </div>
 
           <div className="mt-7 border-t-[0.5px] border-[#27272A] pt-6">
-            <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
               Bill To
             </p>
-            <p className="mt-2 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+            <p className="mt-2 font-sans text-[13px] font-[590] uppercase readable:normal-case text-[#E4E4E7]">
               {customerName ?? "—"}
             </p>
             {contactName ? (
-              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+              <p className="mt-1.5 font-sans text-[12px] uppercase readable:normal-case text-[#C8C8C8]">
                 {[contactName, contactRole].filter(Boolean).join(" · ")}
               </p>
             ) : null}
             {billAddress !== "—" ? (
-              <p className="mt-1 whitespace-pre-line font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-1 whitespace-pre-line font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                 {billAddress}
               </p>
             ) : null}
@@ -1512,10 +1512,10 @@ export function QuotePreviewOverlay({
               ["Terms", termsLabel],
             ].filter(([, value]) => value).map(([label, value]) => (
               <div key={label} className="min-w-0">
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   {label}
                 </p>
-                <p className="mt-1.5 truncate font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+                <p className="mt-1.5 truncate font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                   {value}
                 </p>
               </div>
@@ -1525,16 +1525,16 @@ export function QuotePreviewOverlay({
           <table className="mt-6 w-full border-collapse text-left">
             <thead>
               <tr className="border-b-[0.5px] border-[#27272A]">
-                <th className="pb-2.5 pr-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <th className="pb-2.5 pr-3 font-sans text-[12px] font-normal uppercase text-[#71717B] readable:text-[#A1A1AA]">
                   Item
                 </th>
-                <th className="w-14 pb-2.5 px-2 text-center font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <th className="w-14 pb-2.5 px-2 text-center font-sans text-[12px] font-normal uppercase text-[#71717B] readable:text-[#A1A1AA]">
                   Qty
                 </th>
-                <th className="w-[100px] pb-2.5 pl-2 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <th className="w-[100px] pb-2.5 pl-2 text-right font-sans text-[12px] font-normal uppercase text-[#71717B] readable:text-[#A1A1AA]">
                   Rate
                 </th>
-                <th className="w-[110px] pb-2.5 pl-2 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <th className="w-[110px] pb-2.5 pl-2 text-right font-sans text-[12px] font-normal uppercase text-[#71717B] readable:text-[#A1A1AA]">
                   Amount
                 </th>
               </tr>
@@ -1544,7 +1544,7 @@ export function QuotePreviewOverlay({
                 <tr>
                   <td
                     colSpan={4}
-                    className="py-5 font-sans text-[13px] uppercase text-[#71717B]"
+                    className="py-5 font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]"
                   >
                     No line items
                   </td>
@@ -1555,17 +1555,17 @@ export function QuotePreviewOverlay({
                     key={line.id}
                     className="border-b-[0.5px] border-[#27272A]/60 last:border-b-0"
                   >
-                    <td className="py-3 pr-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+                    <td className="py-3 pr-3 font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                       {cleanItem(line.item) || line.item}
                       {line.note ? <span className="mt-1 block whitespace-pre-line text-[12px] normal-case text-[#A1A1AA]">{line.note}</span> : null}
                     </td>
-                    <td className="px-2 py-3 text-center font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                    <td className="px-2 py-3 text-center font-sans text-[13px] uppercase readable:normal-case tabular-nums text-[#E4E4E7]">
                       {line.quantityTyped === false ? null : Number(line.quantity).toLocaleString("en-US")}
                     </td>
-                    <td className="py-3 pl-2 text-right font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                    <td className="py-3 pl-2 text-right font-sans text-[13px] uppercase readable:normal-case tabular-nums text-[#E4E4E7]">
                       {line.priceTyped === false ? null : moneyFmt(line.rate)}
                     </td>
-                    <td className="py-3 pl-2 text-right font-sans text-[13px] font-normal uppercase tabular-nums text-[#E4E4E7]">
+                    <td className="py-3 pl-2 text-right font-sans text-[13px] font-normal uppercase readable:normal-case tabular-nums text-[#E4E4E7]">
                       {moneyFmt(line.amount)}
                     </td>
                   </tr>
@@ -1576,25 +1576,25 @@ export function QuotePreviewOverlay({
 
           <div className="mt-5 flex justify-end border-t-[0.5px] border-[#27272A] pt-4">
             <div className="w-full max-w-[280px] space-y-2">
-              <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
-                <span className="text-[#71717B]">Subtotal</span>
+              <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase readable:normal-case">
+                <span className="text-[#71717B] readable:text-[#A1A1AA]">Subtotal</span>
                 <span className="tabular-nums text-[#E4E4E7]">
                   {moneyFmt(subtotal)}
                 </span>
               </div>
               {otherCharges !== 0 ? (
-                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
-                  <span className="text-[#71717B]">Other charges / adjustment</span>
+                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase readable:normal-case">
+                  <span className="text-[#71717B] readable:text-[#A1A1AA]">Other charges / adjustment</span>
                   <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(otherCharges)}</span>
                 </div>
               ) : null}
               {tax ? (
-                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase">
-                  <span className="text-[#71717B]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
+                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase readable:normal-case">
+                  <span className="text-[#71717B] readable:text-[#A1A1AA]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
                   <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(tax)}</span>
                 </div>
               ) : null}
-              <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+              <div className="flex items-center justify-between gap-8 font-sans text-[13px] font-[590] uppercase readable:normal-case text-[#E4E4E7]">
                 <span>Total</span>
                 <span className="tabular-nums">{moneyFmt(total)}</span>
               </div>
@@ -1604,7 +1604,7 @@ export function QuotePreviewOverlay({
           <div className="mt-10 border-t-[0.5px] border-[#27272A] pt-5">
             {notes ? (
               <div className="mb-6">
-                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   Notes
                 </p>
                 <p className="mt-2.5 max-w-xl whitespace-pre-line break-words font-sans text-[12px] leading-relaxed text-[#C8C8C8]">
@@ -1614,15 +1614,15 @@ export function QuotePreviewOverlay({
             ) : null}
             {termsBody ? (
               <>
-                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   Terms
                 </p>
-                <p className="mt-2.5 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#C8C8C8]">
+                <p className="mt-2.5 max-w-xl font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#C8C8C8]">
                   {termsBody}
                 </p>
               </>
             ) : null}
-            <p className="mt-8 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+            <p className="mt-8 font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
               Thank you for the opportunity to serve {customerName ?? "you"}.
             </p>
           </div>

@@ -17,7 +17,7 @@ import { CustomerOwnedService } from '../customer-owned/customer-owned.service';
 import { InspectionsService } from '../inspections/inspections.service';
 import { RepairRequestsService } from '../repair-requests/repair-requests.service';
 import { TrucksService } from '../trucks/trucks.service';
-import { loadFleetPlaces, truckStatus, type FleetPlaceCard } from '../trucks/trucks.snapshot';
+import { equipmentOn, loadFleetPlaces, truckStatus, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { effectiveStatus, isUnconfirmed, locateDaysLeft } from '../unaccounted/unaccounted.service';
 
 function ageLabel(from: Date) {
@@ -138,7 +138,7 @@ export class FleetDashboardService {
     const assetsNeedReview = needsReviewInspCount + customerNeedsReview;
     // Same sources as the Trucks, Assets and Inventory pages, so the numbers agree.
     const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
-    const trucksReady = truckCards.filter((card) => card.status === 'READY').length;
+    const trucksReady = truckCards.filter((card) => truckStatus(card, equipmentOn(assetCatalog, card.name)).key === 'READY').length;
     const assetsReadyCount = assetCatalog.filter((row) => row.status === 'READY').length;
     // Counted the way the Assets screen's Needs Review cell counts.
     const assetsNeedReviewCount = assetCatalog.filter((row) => row.status === 'NEEDS_REVIEW').length;
@@ -455,15 +455,15 @@ export class FleetDashboardService {
         auditStale: !audited(t),
         value: t.value,
         status: status.label,
+        statusKey: status.key,
         statusTone: status.tone,
       };
     });
     const rank = (r: (typeof truckRows)[number]) =>
       r.statusTone === 'error' ? 0 : r.statusTone === 'warning' ? 1 : 2;
     truckRows.sort((a, b) => rank(a) - rank(b) || a.truck.localeCompare(b.truck));
-    // Same truck cards and READY rule as the Trucks page.
-    const roadReady = truckCards.filter((card) => card.status === 'READY').length;
-    const inShop = truckRows.filter((r) => r.status === 'IN SHOP').length;
+    const roadReady = truckRows.filter((r) => r.statusKey === 'READY').length;
+    const inShop = truckRows.filter((r) => r.statusKey === 'IN_SHOP').length;
     const auditedCount = [...trucks.values()].filter(audited).length;
 
     // Equipment by category (ready of total).

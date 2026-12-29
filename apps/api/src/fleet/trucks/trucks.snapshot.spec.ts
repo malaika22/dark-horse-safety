@@ -1,7 +1,7 @@
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { AssetsService, FleetAssetRow } from '../assets/assets.service';
-import { calibrationExpired, equipmentOn, inventoryShort, inventoryStatus, truckStatus } from './trucks.snapshot';
-import { TrucksService } from './trucks.service';
+import { calibrationExpired, equipmentOn, inventoryShort, inventoryStatus, truckProblems, truckStatus } from './trucks.snapshot';
+import { lastOilChange, TrucksService } from './trucks.service';
 
 const asset = (assetCode: string, parentTruck: string | null, exceptions: string[] = [], location: string | null = null) => ({ assetCode, parentTruck, location, exceptions }) as unknown as FleetAssetRow;
 
@@ -17,6 +17,28 @@ describe('truckStatus', () => {
     expect(truckStatus(review, [{ exceptions: ['UNCONFIRMED'] }, { exceptions: ['MISSING'] }])).toMatchObject({ label: '1 MISSING', tone: 'error' });
     expect(truckStatus(review, [{ exceptions: ['UNCONFIRMED'] }, { exceptions: ['UNCONFIRMED'] }])).toMatchObject({ label: '2 NOT CONFIRMED', tone: 'warning' });
     expect(truckStatus({ status: 'READY', inShop: false }, [])).toMatchObject({ label: 'READY', tone: 'success' });
+  });
+
+  it('is not ready while anything on it has a problem', () => {
+    expect(truckStatus({ status: 'READY', inShop: false }, [{ exceptions: [] }, { exceptions: ['OUT_OF_SERVICE'] }]).key).toBe('NEED_REVIEW');
+  });
+
+  it('counts each problem once: a failed form that put the item out of service is one', () => {
+    expect(truckProblems([{ exceptions: ['OUT_OF_SERVICE', 'FAILED_INSPECTION'] }, { exceptions: ['FAILED_INSPECTION', 'UNCONFIRMED'] }, { exceptions: [] }])).toEqual({ OUT_OF_SERVICE: 1, FAILED_INSPECTION: 1, UNCONFIRMED: 1 });
+  });
+});
+
+describe('last oil change', () => {
+  const form = (submission_date: string, last_oil_change_date: string) => ({ submission_date, last_oil_change_date });
+
+  it('is the day on the latest form, the day of the form included', () => {
+    expect(lastOilChange([form('2026-01-01', '2026-01-01'), form('2025-12-01', '2025-11-21')])).toEqual({ lastOilChange: '2026-01-01', lastOilChangeFrom: null, lastOilChangeTyped: null });
+  });
+
+  it('goes back to the form before when the latest gives a day after itself, and passes that day on', () => {
+    expect(lastOilChange([form('2026-01-01', '2026-11-21'), form('2025-12-01', '2025-11-21')])).toEqual({ lastOilChange: '2025-11-21', lastOilChangeFrom: '2025-12-01', lastOilChangeTyped: '2026-11-21' });
+    expect(lastOilChange([form('2026-01-01', '2026-11-21')])).toEqual({ lastOilChange: null, lastOilChangeFrom: null, lastOilChangeTyped: '2026-11-21' });
+    expect(lastOilChange([])).toEqual({ lastOilChange: null, lastOilChangeFrom: null, lastOilChangeTyped: null });
   });
 });
 

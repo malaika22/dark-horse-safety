@@ -146,15 +146,7 @@ export function RepairCreatePage() {
         });
       }
       let detail = `${createdCode} created for ${selected?.assetLabel ?? assetCode}.`;
-      if (moveAsset) {
-        const overview = await fleetApi.trucksOverview();
-        const truck = overview.data.cards.find(
-          (card) => card.name.toUpperCase() === parentTruck.trim().toUpperCase(),
-        );
-        detail = `${createdCode} created. ${selected?.assetLabel ?? assetCode} moved to ${location.trim()}.${
-          truck?.readiness != null ? ` ${truck.name} readiness updated to ${truck.readiness}%.` : ""
-        }`;
-      }
+      if (moveAsset) detail = `${createdCode} created. ${selected?.assetLabel ?? assetCode} moved to ${location.trim()}.`;
       if (andAnother) {
         toastSuccess(detail);
         resetForm();

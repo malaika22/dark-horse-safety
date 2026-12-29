@@ -19,7 +19,7 @@ import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors } fr
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { AssetPicture } from "./asset-detail-page";
 import { InspectionsTab, PersonLink, ReasonsPanel, mainProblem } from "./asset-tabs";
-import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
+import { downloadCsv } from "./fleet-ui";
 import {
   AttentionPanel,
   EquipmentTab,
@@ -31,8 +31,10 @@ import {
   TruckOverviewTab,
   TruckRepairsTab,
   attention,
+  equipmentName,
   latestMileage,
   stockOn,
+  truckStatusBadge,
 } from "./truck-tabs";
 
 /** Previous / Next opens another truck in the same place: a new key starts it clean, on its own address. */
@@ -83,7 +85,7 @@ function TruckPage({ id }: { id: string }) {
       .then((next) => {
         if (!live) return;
         // A yard has its own page.
-        if (next.truck.card.kind === "LOCATION") router.replace(`/fleet/trucks/locations/${id}`);
+        if (next.truck.card.kind === "LOCATION") router.replace(`/fleet/trucks/locations/${next.truck.card.id}`);
         else setData(next);
       })
       .catch((err: unknown) => {
@@ -198,7 +200,7 @@ function TruckPage({ id }: { id: string }) {
     downloadCsv(
       `${name.replace(/\s+/g, "-").toLowerCase()}-equipment.csv`,
       ["Asset", "Name", "Type", "Status", "Can go out", "Calibration due", "Last inspected"],
-      truck.children.map((row) => [row.assetCode, row.assetLabel, row.equipmentType, row.statusLabel, row.checkoutLabel, row.calibrationDueOn, row.lastInspection?.date]),
+      truck.children.map((row) => [row.assetCode, equipmentName(row), row.equipmentType, row.statusLabel, row.checkoutLabel, row.calibrationDueOn, row.lastInspection?.date]),
     );
 
   const openEquipment = (eqProblem: string, eqType = "") => {
@@ -391,8 +393,6 @@ function TruckPage({ id }: { id: string }) {
   );
 }
 
-const STATUS: Record<string, string> = { IN_SHOP: "In the shop", MISSING: "Equipment missing", NEED_REVIEW: "Needs review", READY: "Ready" };
-
 function TruckHeader({
   truck,
   own,
@@ -445,7 +445,7 @@ function TruckHeader({
           </RecordMedia>
         )
       }
-      status={{ label: STATUS[truck.status.key] ?? sentenceCase(truck.status.label), variant: fleetBadgeTone(truck.status.tone) }}
+      status={truckStatusBadge(truck.status)}
       statusNote={why.length ? <span>{sentenceCase(why.join(", "))}</span> : children.length ? null : <span>No equipment listed on it</span>}
       problem={own ? mainProblem(own) : null}
       neighbors={

@@ -92,8 +92,20 @@ export function inventoryStatus(qty: number, minimum: number | null) {
 }
 
 /**
- * A truck's status with the equipment on it, for the Fleet dashboard and the truck page. `card` is its status on the
- * Trucks page; the exceptions come from the one asset readiness rule (AssetsService.catalog).
+ * What is wrong with the equipment on a truck: each problem of the one asset readiness rule (AssetsService.catalog) and
+ * how many pieces have it. A form that failed an item and put it out of service is one problem, not two.
+ */
+export function truckProblems(items: Array<{ exceptions: string[] }>) {
+  const counts: Record<string, number> = {};
+  for (const { exceptions } of items) {
+    for (const key of exceptions) if (key !== 'FAILED_INSPECTION' || !exceptions.includes('OUT_OF_SERVICE')) counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * A truck's status with the equipment on it: the one rule of the Trucks list, the truck page and the Fleet dashboard.
+ * `card` adds what the truck's own records say (its repair, its inspection).
  */
 export function truckStatus(card: Pick<FleetPlaceCard, 'status' | 'inShop'>, items: Array<{ exceptions: string[] }>) {
   const count = (key: string) => items.filter((item) => item.exceptions.includes(key)).length;
@@ -101,7 +113,8 @@ export function truckStatus(card: Pick<FleetPlaceCard, 'status' | 'inShop'>, ite
   if (card.inShop) return { key: 'IN_SHOP', label: 'IN SHOP', tone: 'error' };
   if (count('MISSING')) return { key: 'MISSING', label: `${count('MISSING')} MISSING`, tone: 'error' };
   if (count('UNCONFIRMED')) return { key: 'NEED_REVIEW', label: `${count('UNCONFIRMED')} NOT CONFIRMED`, tone: 'warning' };
-  return { key: card.status, label: card.status.replace(/_/g, ' '), tone: card.status === 'READY' ? 'success' : 'warning' };
+  const ready = card.status === 'READY' && items.every((item) => !item.exceptions.length);
+  return ready ? { key: 'READY', label: 'READY', tone: 'success' } : { key: 'NEED_REVIEW', label: 'NEED REVIEW', tone: 'warning' };
 }
 
 type TruckRecord = {
@@ -341,7 +354,8 @@ export const equipmentOn = (catalog: FleetAssetRow[], place: string) => catalog.
 
 export async function fleetDetail(prisma: PrismaService, id: string, catalog: FleetAssetRow[]) {
   const snap = await loadFleetPlaces(prisma);
-  const card = snap.cards.find((row) => row.id === id);
+  // Typed or shared addresses come in capitals too ("DHS-1025").
+  const card = snap.cards.find((row) => row.id === slug(id));
   if (!card) throw new NotFoundException('Truck or location not found');
   const peers = snap.cards.filter((row) => row.kind === card.kind);
   const index = peers.findIndex((row) => row.id === card.id);

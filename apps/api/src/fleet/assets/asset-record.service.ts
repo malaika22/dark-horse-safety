@@ -414,7 +414,7 @@ export class AssetRecordService {
     return {
       data: {
         code: key,
-        name: stored.name || asciiSafe(model) || row.assetLabel,
+        name: row.name,
         category: row.equipmentType,
         serial: row.serial,
         model,
