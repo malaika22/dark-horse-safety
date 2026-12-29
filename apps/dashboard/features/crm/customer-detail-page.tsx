@@ -140,7 +140,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
     ...(canManage
       ? [
           go("requirement", "Add requirement", `/crm/requirements/new?customerId=${customerId}`),
-          go("form-rule", "Add required form", `/crm/form-rules/new?customerId=${customerId}`),
+          go("form-rule", "Add required form", `/crm/form-rules?rule=new&customerId=${customerId}`),
           go("route-rule", "Add route rule", `/crm/route-rules/new?customerId=${customerId}`),
         ]
       : []),

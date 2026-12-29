@@ -30,6 +30,7 @@ import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
 import { countCustomerForms } from '../../forms/forms.service';
+import { customerFormRules, rulesFor } from '../form-rules/form-rules.service';
 import { figuresFilter, figureTotals, isFigureSort, sortByFigure, type ListFigures } from './figures-filter';
 import { customerReceivable } from './receivables';
 import {
@@ -355,7 +356,7 @@ export class CustomersService {
       this.prisma.crmTask.count({ where: live }),
       this.prisma.crmTask.count({ where: { ...live, status: CrmRecordStatus.OPEN, dueAt: { lt: new Date() } } }),
       this.prisma.pricingRule.count({ where: live }),
-      this.prisma.formRule.count({ where: live }),
+      this.prisma.formRule.count({ where: rulesFor(id) }),
       this.prisma.routeRule.count({ where: live }),
       this.prisma.customerRequirement.count({ where: live }),
       this.prisma.contact.findMany({
@@ -478,7 +479,7 @@ export class CustomersService {
     const where = { customerId: id, archivedAt: null };
     const [pricingRules, formRules, routeRules, requirements] = await Promise.all([
       this.prisma.pricingRule.findMany({ where, orderBy: [{ serviceItem: 'asc' }, { id: 'asc' }] }),
-      this.prisma.formRule.findMany({ where, orderBy: [{ formTemplate: 'asc' }, { id: 'asc' }] }),
+      customerFormRules(this.prisma, id),
       this.prisma.routeRule.findMany({ where, orderBy: { code: 'asc' }, include: { location: { select: { id: true, name: true } } } }),
       this.prisma.customerRequirement.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
     ]);

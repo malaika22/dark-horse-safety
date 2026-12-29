@@ -207,7 +207,6 @@ export const crmApi = {
           scheduledBy?: string;
           effective: string;
         }[];
-        permissionGates: { id: string; customer: string; status: string }[];
       }>
     >("/crm/pricing-rules/side-panels"),
   pricingRuleConflict: (params: {
@@ -396,64 +395,22 @@ export const crmApi = {
   // ── Form rules ───────────────────────────────────────────────────────────
   listFormRules: (params?: CrmListParams) =>
     api.get<ApiList<CrmFormRule>>(`/crm/form-rules${q(params)}`),
-  formRulesKpi: () =>
-    api.get<ApiData<Record<string, number>>>("/crm/form-rules/kpi"),
-  formRulesInsights: () =>
-    api.get<
-      ApiData<{
-        coverageGaps: { id: string; name: string }[];
-        coverageGapTotal?: number;
-      }>
-    >("/crm/form-rules/insights"),
-  formRulePreview: (params: {
-    customerId?: string;
-    formTemplate?: string;
-    jobType?: string;
-    required?: boolean;
-    hardGate?: boolean;
-    rolloutMode?: string;
-    excludeId?: string;
-  }) =>
-    api.get<
-      ApiData<{
-        openWorkOrders: number;
-        startedWorkOrders: number;
-        customerName: string;
-        formTemplate: string;
-        showImpact: boolean;
-      }>
-    >(`/crm/form-rules/preview${q(params)}`),
+  /** The forms technicians can open, and the job types a rule can name. */
+  formRuleOptions: () => api.get<ApiData<CrmFormRuleOptions>>("/crm/form-rules/options"),
   getFormRule: (id: string) =>
     api.get<ApiData<CrmFormRule>>(`/crm/form-rules/${id}`),
-  createFormRule: (body: Record<string, unknown>) =>
+  createFormRule: (body: CrmFormRuleBody) =>
     api.post<ApiData<CrmFormRule>>("/crm/form-rules", body),
-  updateFormRule: (id: string, body: Record<string, unknown>) =>
+  updateFormRule: (id: string, body: Partial<CrmFormRuleBody>) =>
     api.patch<ApiData<CrmFormRule>>(`/crm/form-rules/${id}`, body),
+  /** Which forms a job would be asked for: a real one by its number, or a customer and job type. */
+  testFormRules: (params: { customerId?: string; jobType?: string; workOrder?: string }) =>
+    api.get<ApiData<CrmFormRuleTest>>(`/crm/form-rules/test${q(params)}`),
+  /** On: work is refused while a before-work form is missing. */
+  formStartCheck: () => api.get<ApiData<{ on: boolean }>>("/crm/form-rules/start-check"),
+  setFormStartCheck: (on: boolean) => api.patch<ApiData<{ on: boolean }>>("/crm/form-rules/start-check", { on }),
   archiveFormRule: (id: string) =>
     api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/archive`),
-  duplicateFormRule: (id: string) =>
-    api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/duplicate`),
-  copyFormRuleToCustomer: (id: string, customerId: string) =>
-    api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/copy-to-customer`, {
-      customerId,
-    }),
-  bulkDeleteFormRules: (ids: string[]) =>
-    api.post<ApiData<{ updated: number }>>("/crm/form-rules/bulk/delete", {
-      ids,
-    }),
-  exportFormRules: (params?: CrmListParams) =>
-    api.get<ApiData<{ csv?: string; pdf?: string; xlsx?: string; filename: string }>>(
-      `/crm/form-rules/export${q(params)}`,
-    ),
-  testFormRule: (id: string, jobType: string) =>
-    api.post<
-      ApiData<{
-        matches: boolean;
-        reason: string;
-        ruleJobType?: string | null;
-        formTemplate?: string;
-      }>
-    >(`/crm/form-rules/${id}/test`, { jobType }),
 
   // ── Route rules ──────────────────────────────────────────────────────────
   listRouteRules: (params?: CrmListParams) =>
@@ -1027,7 +984,7 @@ export const crmApi = {
   getWorkOrderPacket: (id: string) =>
     api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet`).then(
       whole<CrmJobPacket>({
-        po: {}, crew: [], timeEntries: [], forms: [], missingForms: [], charges: { documents: [] }, vendorPos: [], openItems: [], customer: {}, lifecycle: [], tags: [],
+        po: {}, crew: [], timeEntries: [], forms: [], formsNeeded: [], missingForms: [], charges: { documents: [] }, vendorPos: [], openItems: [], customer: {}, lifecycle: [], tags: [],
         jobInfo: {}, complianceForms: [], photos: {}, signatures: {}, gpsTrail: {}, timeSummary: { rows: [] }, salesTickets: [], technicians: [], billing: {},
         hoursByPayCycle: { cycles: [] }, audit: [],
       }),
@@ -1047,6 +1004,8 @@ export const crmApi = {
   /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
   releaseWorkOrder: (id: string, body: { note?: string; expectedStatus?: string } = {}) =>
     api.post<ApiData<{ ok: boolean; id: string; code: string; status: string }>>(`/crm/work-orders/${id}/release`, body),
+  /** Lets this one job start without its before-work forms. */
+  allowWorkOrderStart: (id: string, reason: string) => api.post<ApiData<{ ok: boolean }>>(`/crm/work-orders/${id}/allow-start`, { reason }),
   holdWorkOrder: (
     id: string,
     body: { reason: string; note?: string; expectedStatus?: string },
@@ -1693,31 +1652,33 @@ export type CrmRequirement = {
   createdAt: string;
 };
 
+/** A required-form rule. `customer` and `jobType` null: all of them. */
 export type CrmFormRule = {
   id: string;
   code: string;
-  jobType?: string | null;
-  formTemplate: string;
-  required?: boolean;
-  hardGate?: boolean;
-  blocksToggle?: boolean;
-  due?: string | null;
-  appliesFrom?: string | null;
-  appliesToEnd?: string | null;
-  trigger?: string | null;
-  appliesTo?: string | null;
-  scope?: string | null;
-  version?: string | null;
-  versionMode?: string | null;
-  overrideRoles?: string[] | null;
-  requireOverrideReason?: boolean;
-  rolloutMode?: string | null;
-  status: string;
-  customerId: string;
-  customer?: { id: string; name: string } | null;
-  owner?: CrmUserRef | null;
-  createdAt: string;
+  customer: { id: string; name: string } | null;
+  jobType: string | null;
+  /** `live`: technicians can open it. */
+  form: { id: string; title: string; live: boolean } | null;
+  formName: string | null;
+  stage: "BEFORE_WORK" | "BEFORE_CLOSEOUT";
+  on: boolean;
+  updatedAt: string;
 };
+export type CrmFormRuleBody = { customerId: string | null; jobType: string | null; formId: string; stage: CrmFormRule["stage"]; on: boolean };
+/** A form a job needs. `submissionId` opens the filing; null when there is none in the app. */
+export type CrmRequiredForm = {
+  formId: string | null;
+  name: string;
+  stage: CrmFormRule["stage"];
+  state: "NOT_FILED" | "FILED" | "RETURNED" | "APPROVED";
+  submissionId: string | null;
+};
+export type CrmFormRuleTest = {
+  job: { id: string; code: string; customer: string; jobType: string | null; /** The client's own job: no rule asks anything of it. */ imported: boolean } | null;
+  forms: Array<CrmRequiredForm & { rules: Array<{ id: string; customer: string | null; jobType: string | null }> }>;
+};
+export type CrmFormRuleOptions = { forms: Array<{ id: string; title: string }>; jobTypes: string[] };
 
 export type CrmRouteRule = {
   id: string;
@@ -2537,7 +2498,11 @@ export type CrmJobPacket = {
   }>;
   /** Every form filed on the job, newest first. */
   forms: FiledForm[];
-  /** Forms the closeout lists as missing, while nothing is filed. */
+  /** Every form the job needs, by a rule or chosen for this job, and where it stands. */
+  formsNeeded: CrmRequiredForm[];
+  /** The phone can't start the job until its before-work forms are in, or a manager allows it. */
+  startRefused: boolean;
+  /** Required forms nobody sent yet, then what else the closeout lists as missing while nothing is filed. */
   missingForms: string[];
   charges: { documents: BillDocument[]; billed: number | null; waiting: number | null; quoted: number | null };
   vendorPos: Array<{ code: string; vendor: string | null; total: number | null; billedBack: string | null }>;

@@ -263,6 +263,8 @@ describe('openItems', () => {
       ['po', false, null],
     ]);
     expect(items[1].label).toBe('Missing forms: QA PERMIT');
+    const both = openItems({ ...job, formsDone: false, missingForms: ['QA PERMIT'], returnedForms: ['QA JSA'] });
+    expect(both.map((i) => i.label)).toEqual(['Missing forms: QA PERMIT', 'Returned to the technician: QA JSA']);
   });
 });
 

@@ -25,6 +25,7 @@ describeWithDatabase('locking a pay cycle', () => {
   const tag = `QA-LOCK-${randomUUID()}`;
   let employeeId: string;
   let customerId: string;
+  let formId: string;
   let cycleId: string;
 
   const call = async (
@@ -112,6 +113,11 @@ describeWithDatabase('locking a pay cycle', () => {
     customerId = (
       await prisma.customer.create({ data: { code: tag, name: tag } })
     ).id;
+    formId = (
+      await prisma.safetyForm.create({
+        data: { code: tag, title: 'QA FORM', status: 'ACTIVE', definition: [] },
+      })
+    ).id;
   });
 
   beforeEach(async () => {
@@ -141,6 +147,7 @@ describeWithDatabase('locking a pay cycle', () => {
 
   afterAll(async () => {
     if (customerId) await prisma.customer.delete({ where: { id: customerId } });
+    if (formId) await prisma.safetyForm.delete({ where: { id: formId } });
     await app?.close();
   });
 
@@ -159,8 +166,7 @@ describeWithDatabase('locking a pay cycle', () => {
       data: {
         code: tag,
         customerId,
-        formTemplate: 'QA FORM',
-        appliesTo: 'ALL JOBS',
+        formId,
       },
     });
     const job = await prisma.workOrder.create({

@@ -128,6 +128,57 @@ const wrongFirst = (forms: JobForm[], problems: JobFormProblems) => {
   return [...wrong, ...forms.filter((form) => !wrong.includes(form))];
 };
 
+const STATES = { NOT_FILED: "Not filed", FILED: "Filed", RETURNED: "Returned", APPROVED: "Approved" } as const;
+
+/** What the job needs, when it is due and where it stands. The client's own jobs have no such list. */
+function RequiredForms({ packet, onRequest, onAllowStart }: { packet: CrmJobPacket; onRequest?: (name: string) => void; onAllowStart?: () => void }) {
+  const finished = ["COMPLETE", "ARCHIVED"].includes(packet.status);
+  if (!packet.formsNeeded.length) {
+    return (
+      <div className="px-3">
+        <EmptyLine>No form is required for this job.</EmptyLine>
+      </div>
+    );
+  }
+  return (
+    <section aria-label="Required forms" className="px-3">
+      <h3 className="font-sans text-[13px] leading-5 text-[#A1A1AA]">Required forms · {packet.formsNeeded.length}</h3>
+      <ul className="mt-2 space-y-2 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+        {packet.formsNeeded.map((form) => {
+          const due = form.state === "NOT_FILED" || form.state === "RETURNED";
+          return (
+            <li key={form.formId ?? form.name} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-words">
+                {form.submissionId ? (
+                  <FormLink formKey={form.submissionId} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                    {formText(form.name)}
+                  </FormLink>
+                ) : (
+                  formText(form.name)
+                )}
+                <span className="block text-[13px] text-[#A1A1AA]">
+                  {form.stage === "BEFORE_WORK" ? "Before work" : "Before closeout"} · <span className={due && !finished ? "text-[#FFB900]" : undefined}>{STATES[form.state]}</span>
+                </span>
+              </span>
+              {form.state === "NOT_FILED" && onRequest ? (
+                <DashboardToolbarButton aria-label={`Request ${formText(form.name)}`} onClick={() => onRequest(form.name)}>
+                  Request
+                </DashboardToolbarButton>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {packet.startRefused ? (
+        <div className="mt-3 space-y-2 font-sans text-[13px] leading-5 text-[#FFB900]">
+          <p>The technician can&apos;t start this job until the before-work forms are sent.</p>
+          {onAllowStart ? <DashboardToolbarButton onClick={onAllowStart}>Allow the start</DashboardToolbarButton> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 const FIRST = 5;
 
 function FormGroup({ title, forms, open, problems }: { title: string; forms: JobForm[]; open?: string; problems: JobFormProblems }) {
@@ -189,12 +240,15 @@ export function JobFormsTab({
   packet,
   problems,
   onRequest,
+  onAllowStart,
   onDecided,
 }: {
   packet: CrmJobPacket;
   problems: JobFormProblems;
   /** Only for roles and jobs that can still ask for one. */
   onRequest?: (name: string) => void;
+  /** Managers: let the work start without the forms. */
+  onAllowStart?: () => void;
   /** A form was approved or returned: the job may stand differently now. */
   onDecided: () => void;
 }) {
@@ -211,6 +265,8 @@ export function JobFormsTab({
       </DashboardPanel>
     );
   }
+  // The required ones are listed with their state; what is left is only on the closeout's own list.
+  const missing = packet.imported ? packet.missingForms : packet.missingForms.filter((name) => !packet.formsNeeded.some((form) => form.name === name));
   const step = (to: number) => (forms[to] ? () => openForm(keyOf(forms[to]!)) : null);
   return (
     <div className="@container/forms">
@@ -223,11 +279,12 @@ export function JobFormsTab({
           )}
         >
           <DashboardPanel className="space-y-5 px-1 py-4">
-            {packet.missingForms.length ? (
+            {packet.imported || (missing.length && !packet.formsNeeded.length) ? null : <RequiredForms packet={packet} onRequest={onRequest} onAllowStart={onAllowStart} />}
+            {missing.length ? (
               <section aria-label="Missing forms" className="px-3">
-                <h3 className="font-sans text-[13px] leading-5 text-[#FFB900]">Missing · {packet.missingForms.length}</h3>
+                <h3 className="font-sans text-[13px] leading-5 text-[#FFB900]">Missing · {missing.length}</h3>
                 <ul className="mt-2 space-y-2 font-sans text-[14px] leading-5 text-[#E4E4E7]">
-                  {packet.missingForms.map((name, i) => (
+                  {missing.map((name, i) => (
                     <li key={`${name}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0 break-words">{formText(name)}</span>
                       {onRequest ? (

@@ -1,1013 +1,536 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import {
-  DashboardSelect,
-  DashboardBadge,
-  DashboardBulkSelectBar,
   DashboardDataTable,
-  DashboardExportMenu,
+  DashboardDrawer,
   DashboardListToolbar,
-  DashboardModal,
   DashboardPagination,
-  DashboardPanel,
-  DashboardRowActionMenu,
-  DashboardSaveNewViewModal,
-  DashboardSaveViewsModal,
   DashboardSearchInput,
-  DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
-  DashboardTablePrimaryCell,
+  DashboardSelectField,
+  DashboardTextField,
+  DashboardToggle,
   DashboardToolbarButton,
-  DashboardToolbarIcons,
+  nameCase,
+  sentenceCase,
   type DashboardDataTableColumn,
-  type DashboardSortDirection,
-  Dialog,
-  DialogTitle,
-  SheetContent,
 } from "@dark-horse-safety/ui";
-import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
-import { mapFormRuleRow } from "@/lib/crm-mappers";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
-import { useCrmList } from "@/lib/use-crm-list";
-import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
-import { withoutPlaceholderCustomer } from "./use-customer-options";
-import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
+import { crmApi, type CrmFormRule, type CrmFormRuleBody, type CrmFormRuleOptions, type CrmFormRuleTest } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
-import { CrmListEmptyState } from "@/features/crm/crm-states";
-import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { CrmPickModal } from "./crm-action-modals";
-import { FORM_RULES_KPI_SHELL, FORM_RULES_SORT_OPTIONS } from "./crm-constants";
-import type { FormRuleRow } from "./crm-types";
-import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCrmList } from "@/lib/use-crm-list";
+import { pushUrl, useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { RecordSelect } from "@/features/records/record-list";
+import { RecordLink } from "@/features/records/record-parts";
+import { useIsAdmin } from "@/features/settings/settings-frame";
+import { CrmListLoadGate } from "./crm-list-skeleton";
+import { CrmEmptyListState, CrmListEmptyState } from "./crm-states";
+import { useCrmDialogs } from "./use-crm-dialogs";
+import { useCustomerOptions, withoutPlaceholderCustomer } from "./use-customer-options";
 
-type FormRuleFilters = {
-  customer: string;
-  form: string;
-  jobType: string;
-  hardGate: boolean;
-  payrollBlocking: boolean;
-  status: string;
-};
+const URL_DEFAULTS = { customerId: "", jobType: "", on: "", page: "1", pageSize: "25" };
+/** In the panel "all" is picked, never assumed: an empty choice stays empty. */
+const ALL = "ALL";
 
-const DEFAULT_FILTERS: FormRuleFilters = {
-  customer: "",
-  form: "",
-  jobType: "",
-  hardGate: false,
-  payrollBlocking: false,
-  status: "",
-};
+const STAGES = [
+  { value: "BEFORE_WORK", label: "Before work" },
+  { value: "BEFORE_CLOSEOUT", label: "Before closeout" },
+] as const;
 
-/** Filters and sort as they sit in the URL (?customerId=…&form=JSA&sort=status), so refresh and links keep them. */
-const URL_DEFAULTS = {
-  customerId: "", form: "", jobType: "", hardGate: "", payrollBlocking: "", status: "",
-  sort: "customer", dir: "asc", pageSize: "25",
-};
+export const ruleStage = (stage: CrmFormRule["stage"]) => (stage === "BEFORE_WORK" ? "Before work" : "Before closeout");
+export const ruleFormName = (rule: CrmFormRule) => sentenceCase(rule.formName ?? "") || "No form chosen";
 
-function FilterCheckMarkIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden
-      className={className}
-    >
-      <path
-        d="M5 12.5l4.5 4.5L19 7"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+const listFormRules = (params?: Parameters<typeof crmApi.listFormRules>[0]) => crmApi.listFormRules(params);
+const same = (rule: CrmFormRule) => rule;
 
-function FilterSelectRow({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 shrink truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
-        {label}
-      </p>
-      <div className="relative min-w-0 max-w-[200px] flex-1">
-        <DashboardSelect
-          aria-label={label}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-full rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-        >
-          <option value="">Any</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </DashboardSelect>
-      </div>
-    </div>
-  );
-}
-
-function FilterToggleRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
-        {label}
-      </p>
-      <button
-        type="button"
-        role="switch"
-        aria-label={label}
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-          checked ? "bg-[#E4E4E7]" : "bg-[#27272A]"
-        }`}
-      >
-        <span
-          className={`absolute h-3.5 w-3.5 rounded-full shadow transition-transform ${
-            checked
-              ? "translate-x-[18px] bg-[#18181B]"
-              : "translate-x-1 bg-[#E4E4E7]"
-          }`}
-        />
-      </button>
-    </div>
-  );
-}
-
-function FormRulesFiltersDrawer({
-  open,
-  onClose,
-  value,
-  onChange,
-  onApply,
-  onClearAll,
-  customerOptions,
-  formOptions,
-  jobTypeOptions,
-  statusOptions,
-}: {
-  open: boolean;
-  onClose: () => void;
-  value: FormRuleFilters;
-  onChange: (f: FormRuleFilters) => void;
-  onApply: () => void;
-  onClearAll: () => void;
-  customerOptions: { value: string; label: string }[];
-  formOptions: { value: string; label: string }[];
-  jobTypeOptions: { value: string; label: string }[];
-  statusOptions: { value: string; label: string }[];
-}) {
-  function patch(p: Partial<FormRuleFilters>) {
-    onChange({ ...value, ...p });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className="max-w-[360px]">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <DialogTitle className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
-            Filters
-          </DialogTitle>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-              <path
-                d="M6 6l12 12M18 6L6 18"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-hidden">
-          <FilterSelectRow
-            label="Customer"
-            value={value.customer}
-            options={customerOptions}
-            onChange={(v) => patch({ customer: v })}
-          />
-          <FilterSelectRow
-            label="Form"
-            value={value.form}
-            options={formOptions}
-            onChange={(v) => patch({ form: v })}
-          />
-          <FilterSelectRow
-            label="Job Type"
-            value={value.jobType}
-            options={jobTypeOptions}
-            onChange={(v) => patch({ jobType: v })}
-          />
-          <FilterSelectRow
-            label="Status"
-            value={value.status}
-            options={statusOptions}
-            onChange={(v) => patch({ status: v })}
-          />
-          <FilterToggleRow
-            label="Hard Gate"
-            checked={value.hardGate}
-            onChange={(v) => patch({ hardGate: v })}
-          />
-          <FilterToggleRow
-            label="Payroll Blocking"
-            checked={value.payrollBlocking}
-            onChange={(v) => patch({ payrollBlocking: v })}
-          />
-        </div>
-
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t-[0.5px] border-[#27272A] px-5 py-4">
-          <DashboardToolbarButton onClick={onClose}>Close</DashboardToolbarButton>
-          <div className="flex items-center gap-2">
-            <DashboardToolbarButton onClick={onClearAll}>
-              Clear All
-            </DashboardToolbarButton>
-            <DashboardToolbarButton
-              variant="primary"
-              onClick={() => {
-                onApply();
-                onClose();
-              }}
-            >
-              Apply
-            </DashboardToolbarButton>
-          </div>
-        </div>
-      </SheetContent>
-    </Dialog>
-  );
-}
-
+/** CRM → Required Forms: the one place that says which forms a job needs. */
 export function FormRulesPage() {
   const canManage = useCanManage();
-  const router = useRouter();
-  const { askConfirm, dialogs } = useCrmDialogs();
+  const ready = useUrlReady();
   const [query, setQuery] = useUrlSearch();
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
-  const sortField = url.sort;
-  const sortDirection = url.dir as DashboardSortDirection;
+  const open = useUrlValue("rule");
+  const q = useDebouncedValue(query);
+  const page = Math.max(1, Number(url.page) || 1);
   const pageSize = Number(url.pageSize) || 25;
-  const setSortField = (sort: string) => setUrl({ sort });
-  const setSortDirection = (dir: DashboardSortDirection) => setUrl({ dir });
-  const setPageSize = (n: number) => setUrl({ pageSize: String(n) });
-  const [page, setPage] = React.useState(1);
-  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
-  const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [draftFilters, setDraftFilters] =
-    React.useState<FormRuleFilters>(DEFAULT_FILTERS);
-  const appliedFilters = React.useMemo<FormRuleFilters>(
-    () => ({
-      customer: url.customerId,
-      form: url.form,
-      jobType: url.jobType,
-      hardGate: url.hardGate === "true",
-      payrollBlocking: url.payrollBlocking === "true",
-      status: url.status,
-    }),
-    [url.customerId, url.form, url.jobType, url.hardGate, url.payrollBlocking, url.status],
-  );
-  const setAppliedFilters = (f: FormRuleFilters) =>
-    setUrl({
-      customerId: f.customer,
-      form: f.form,
-      jobType: f.jobType,
-      hardGate: f.hardGate ? "true" : "",
-      payrollBlocking: f.payrollBlocking ? "true" : "",
-      status: f.status,
-    });
-  const filtersApplied = Object.values(appliedFilters).some(Boolean);
-  const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
-  const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
-  const [copyPickOpen, setCopyPickOpen] = React.useState(false);
-  const [copyRuleId, setCopyRuleId] = React.useState<string | null>(null);
-  const [copyExcludeCustomerId, setCopyExcludeCustomerId] = React.useState<
-    string | undefined
-  >();
-  const [testPickOpen, setTestPickOpen] = React.useState(false);
-  const [testRuleId, setTestRuleId] = React.useState<string | null>(null);
-  const [templateOpen, setTemplateOpen] = React.useState(false);
-  const [templateTitle, setTemplateTitle] = React.useState("Form Template");
-  const [templateForm, setTemplateForm] = React.useState("");
-  const [templateJobType, setTemplateJobType] = React.useState("");
-  const [coverageGaps, setCoverageGaps] = React.useState<
-    { id: string; name: string }[]
-  >([]);
-  const [coverageGapTotal, setCoverageGapTotal] = React.useState(0);
-  const {
-    savedViews,
-    activeViewId,
-    setActiveViewId,
-    createView,
-    deleteView,
-  } = useCrmSavedViews("FORM_RULES");
-
-  const { lookups, customers } = useCrmLookups({ includeLocations: false });
-  const formOptions = lookupOptions(lookups, "formTemplates");
-  const jobTypeOptions = lookupOptions(lookups, "jobTypes");
-  const statusOptions = lookupOptions(lookups, "formRuleStatuses");
-
-  const extraParams = React.useMemo(() => {
-    if (!filtersApplied) return undefined;
-    const params: Record<string, string | boolean | undefined> = {};
-    if (appliedFilters.customer) params.customerId = appliedFilters.customer;
-    if (appliedFilters.form) params.formTemplate = appliedFilters.form;
-    if (appliedFilters.jobType) params.jobType = appliedFilters.jobType;
-    if (appliedFilters.hardGate) params.hardGate = true;
-    if (appliedFilters.payrollBlocking) params.blocksToggle = true;
-    if (appliedFilters.status) params.status = appliedFilters.status;
-    return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, filtersApplied]);
-
-  const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
-    list: (p) => crmApi.listFormRules(p),
-    mapRow: mapFormRuleRow,
-    kpi: () => crmApi.formRulesKpi(),
-    q: query,
-    page,
-    pageSize,
-    sort: sortField,
-    direction: sortDirection,
-    extraParams,
-  });
-
-  const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(FORM_RULES_KPI_SHELL, kpiData),
-    [kpiData],
-  );
+  const [saving, setSaving] = React.useState<string | null>(null);
+  const [options, setOptions] = React.useState<CrmFormRuleOptions | null>(null);
+  const [testing, setTesting] = React.useState(false);
+  const { options: allCustomers } = useCustomerOptions();
+  const customers = React.useMemo(() => withoutPlaceholderCustomer(allCustomers), [allCustomers]);
 
   React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await crmApi.formRulesInsights();
-        if (cancelled) return;
-        setCoverageGaps(res.data.coverageGaps ?? []);
-        setCoverageGapTotal(res.data.coverageGapTotal ?? res.data.coverageGaps?.length ?? 0);
-      } catch (err) {
-        if (!cancelled) toastApiError(err);
-      }
-    })();
+    let alive = true;
+    crmApi
+      .formRuleOptions()
+      .then((res) => alive && setOptions(res.data))
+      .catch((err) => alive && toastApiError(err));
     return () => {
-      cancelled = true;
+      alive = false;
     };
   }, []);
 
-  const bulkOpen = selectedIds.length > 0;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
+  const { rows, total, loading, initialLoading, error, reload } = useCrmList({
+    list: listFormRules,
+    mapRow: same,
+    q,
+    page,
+    pageSize,
+    sort: "customer",
+    direction: "asc",
+    extraParams: { customerId: url.customerId || undefined, jobType: url.jobType || undefined, on: url.on || undefined },
+    enabled: ready,
+  });
 
-  React.useEffect(() => { setPage(1); }, [query, sortField, sortDirection, pageSize, appliedFilters]);
+  const filter = (patch: Partial<typeof URL_DEFAULTS>) => setUrl({ ...patch, page: "1" });
+  const filtered = Boolean(url.customerId || url.jobType || url.on);
+  const close = () => pushUrl({ rule: "" });
 
-  function currentViewPayload() {
-    return {
-      filters: appliedFilters,
-      sortField,
-      sortDirection,
-      query,
-      filtersApplied,
-    };
-  }
-
-  function applySavedViewPayload(payload: unknown) {
-    if (!payload || typeof payload !== "object") return;
-    const p = payload as {
-      filters?: FormRuleFilters;
-      sortField?: string;
-      sortDirection?: DashboardSortDirection;
-      query?: string;
-      filtersApplied?: boolean;
-    };
-    if (p.filters) {
-      const nextFilters = { ...DEFAULT_FILTERS, ...p.filters };
-      setAppliedFilters(p.filtersApplied === false ? DEFAULT_FILTERS : nextFilters);
-      setDraftFilters(nextFilters);
-    }
-    if (typeof p.sortField === "string") setSortField(p.sortField);
-    if (p.sortDirection === "asc" || p.sortDirection === "desc") {
-      setSortDirection(p.sortDirection);
-    }
-    if (typeof p.query === "string") setQuery(p.query);
-  }
-
-  async function runExport(opts?: {
-    format?: "csv" | "pdf" | "xlsx";
-    selectedOnly?: boolean;
-    /** Every rule: ignore the search and filters. */
-    all?: boolean;
-  }) {
+  async function turn(rule: CrmFormRule, on: boolean) {
+    setSaving(rule.id);
     try {
-      if (opts?.selectedOnly && selectedIds.length === 0) {
-        toastApiError(new Error("Select at least one form rule to export"));
-        return;
-      }
-      const format = opts?.format ?? "csv";
-      const res = await crmApi.exportFormRules({
-        q: opts?.all ? undefined : query || undefined,
-        sort: sortField,
-        direction: sortDirection,
-        format: format === "csv" ? undefined : format,
-        ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
-        ...(opts?.all ? {} : extraParams),
-      });
-      if (format === "pdf") {
-        if (!res.data.pdf) throw new Error("No PDF");
-        downloadPdf(res.data.pdf, res.data.filename);
-        toastSuccess("PDF downloaded");
-        return;
-      }
-      if (format === "xlsx") {
-        if (!res.data.xlsx) throw new Error("No Excel file");
-        downloadXlsx(res.data.xlsx, res.data.filename);
-        toastSuccess("Excel downloaded");
-        return;
-      }
-      if (!res.data.csv) throw new Error("No CSV");
-      downloadCsv(res.data.csv, res.data.filename);
-      toastSuccess("Export downloaded");
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  async function handleArchive(id: string) {
-    const ok = await askConfirm({
-      title: "Delete form rule",
-      description: "Delete this form rule? This cannot be undone.",
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await crmApi.archiveFormRule(id);
-      toastSuccess("Form rule deleted");
+      await crmApi.updateFormRule(rule.id, { on });
+      toastSuccess(on ? "Rule is on" : "Rule is off");
       reload();
     } catch (err) {
       toastApiError(err);
+    } finally {
+      setSaving(null);
     }
   }
 
-  async function handleBulkDelete() {
-    const ok = await askConfirm({
-      title: "Delete form rules",
-      description: `Delete ${selectedIds.length} form rule(s)? This cannot be undone.`,
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await crmApi.bulkDeleteFormRules(selectedIds);
-      toastSuccess("Form rules deleted");
-      setSelectedIds([]);
-      reload();
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  function openCopyPicker(id: string, currentCustomerId?: string) {
-    setCopyRuleId(id);
-    setCopyExcludeCustomerId(currentCustomerId);
-    setCopyPickOpen(true);
-  }
-
-  async function handleCopyConfirm(customerId: string) {
-    if (!copyRuleId) return;
-    try {
-      await crmApi.copyFormRuleToCustomer(copyRuleId, customerId);
-      const name =
-        customers.find((c) => c.value === customerId)?.label ?? "customer";
-      toastSuccess(`Copied to ${name}`);
-      reload();
-    } catch (err) {
-      toastApiError(err);
-      throw err;
-    }
-  }
-
-  function openTestPicker(id: string) {
-    setTestRuleId(id);
-    setTestPickOpen(true);
-  }
-
-  async function handleTestConfirm(jobType: string) {
-    if (!testRuleId) return;
-    try {
-      const res = await crmApi.testFormRule(testRuleId, jobType);
-      const { matches, reason } = res.data;
-      toastSuccess(
-        matches
-          ? `Match · ${reason}`
-          : `No match · ${reason}`,
-      );
-    } catch (err) {
-      toastApiError(err);
-      throw err;
-    }
-  }
-
-  async function handleViewTemplate(row: FormRuleRow) {
-    try {
-      let formTemplate = row.formTemplate;
-      let jobType = row.jobType;
-      if (!formTemplate || formTemplate === "—") {
-        const res = await crmApi.getFormRule(row.id);
-        formTemplate = res.data.formTemplate || "—";
-        jobType = res.data.jobType ?? res.data.appliesTo ?? jobType;
-      }
-      setTemplateTitle(formTemplate);
-      setTemplateForm(formTemplate);
-      setTemplateJobType(jobType || "—");
-      setTemplateOpen(true);
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  const copyOptions = React.useMemo(
-    () =>
-      customers
-        .filter((c) => c.value !== copyExcludeCustomerId)
-        .map((c) => ({ value: c.value, label: c.label })),
-    [customers, copyExcludeCustomerId],
-  );
-
-  const testJobTypeOptions = React.useMemo(
-    () => jobTypeOptions.map((o) => ({ value: o.value, label: o.label })),
-    [jobTypeOptions],
-  );
-
-  const columns: DashboardDataTableColumn<FormRuleRow>[] = React.useMemo(
-    () => [
-      {
-        id: "customer",
-        header: "Customer",
-        className: "min-w-[110px] max-w-[150px]",
-        cell: (row) => (
-          <DashboardTablePrimaryCell
-            title={row.customer}
-            subtitle={row.code}
-            underline
-          />
-        ),
-      },
-      {
-        id: "template",
-        header: "Form Template",
-        className: "min-w-[100px] max-w-[120px]",
-        cell: (row) => row.formTemplate,
-      },
-      {
-        id: "status",
-        header: "Status",
-        className: "min-w-[80px] max-w-[110px]",
-        cell: (row) => (
-          <DashboardBadge
-            variant={row.status.variant}
-            pill
-            className="max-w-full"
-          >
-            {row.status.label}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "trigger",
-        header: "Trigger",
-        className: "hidden min-w-[80px] max-w-[110px] md:table-cell",
-        cell: (row) => row.trigger,
-      },
-      {
-        id: "enforcement",
-        header: "Enforcement",
-        className: "hidden min-w-[80px] max-w-[110px] md:table-cell",
-        cell: (row) => (
-          <DashboardBadge
-            variant={row.enforcement.variant}
-            pill
-            className="max-w-full"
-          >
-            {row.enforcement.label}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "appliesTo",
-        header: "Applies To",
-        className: "hidden min-w-[80px] max-w-[110px] lg:table-cell",
-        cell: (row) => row.appliesTo,
-      },
-      {
-        id: "version",
-        header: "Version",
-        className: "hidden min-w-[60px] max-w-[80px] lg:table-cell",
-        cell: (row) => (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleViewTemplate(row);
+  const columns: DashboardDataTableColumn<CrmFormRule>[] = [
+    { id: "customer", header: "Applies to", className: "min-w-[140px]", cell: (rule) => (rule.customer ? nameCase(rule.customer.name) : "All customers") },
+    { id: "jobType", header: "Job type", className: "min-w-[120px]", cell: (rule) => (rule.jobType ? sentenceCase(rule.jobType) : "All job types") },
+    {
+      id: "form",
+      header: "Form",
+      className: "min-w-[160px]",
+      cell: (rule) => (
+        <div>
+          {ruleFormName(rule)}
+          {rule.form?.live ? null : <div className="text-[12px] text-[#FFBBCA]">Technicians can&apos;t open this form</div>}
+        </div>
+      ),
+    },
+    { id: "stage", header: "Needed", className: "min-w-[120px]", cell: (rule) => ruleStage(rule.stage) },
+    {
+      id: "on",
+      header: "On or off",
+      className: "w-[110px]",
+      cell: (rule) =>
+        canManage ? (
+          <DashboardToggle
+            label={rule.on ? "On" : "Off"}
+            checked={rule.on}
+            onCheckedChange={(on) => {
+              if (!saving) void turn(rule, on);
             }}
-            className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-70"
-          >
-            {row.version}
-          </button>
-        ),
-      },
-      {
-        id: "owner",
-        header: "Last Changed By",
-        className: "hidden min-w-[80px] max-w-[100px] xl:table-cell",
-        cell: (row) => row.owner,
-      },
-      {
-        id: "dueBy",
-        header: "Due By",
-        className: "hidden min-w-[80px] max-w-[100px] xl:table-cell",
-        cell: (row) => row.dueBy,
-      },
-      {
-        id: "blocksPayroll",
-        header: "Blocks Payroll",
-        className: "hidden min-w-[80px] max-w-[110px] xl:table-cell",
-        cell: (row) => (
-          <DashboardBadge
-            variant={row.blocksPayroll.variant}
-            pill
-            className="max-w-full"
-          >
-            {row.blocksPayroll.label}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        className: "w-12",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              {
-                id: "edit",
-                label: "Edit Rule",
-                onSelect: () =>
-                  router.push(`/crm/form-rules/${row.id}/edit`),
-              },
-              {
-                id: "view-tpl",
-                label: "View Form Template",
-                onSelect: () => void handleViewTemplate(row),
-              },
-              {
-                id: "test",
-                label: "Test Rule Against a Job Type",
-                onSelect: () => openTestPicker(row.id),
-              },
-              {
-                id: "copy",
-                label: "Copy Rule to Another Customer",
-                onSelect: () => openCopyPicker(row.id, row.customerId),
-              },
-              {
-                id: "delete",
-                label: "Delete Rule",
-                destructive: true,
-                onSelect: () => void handleArchive(row.id),
-              },
-            ].filter((item) => canManage || ["view-tpl", "test"].includes(item.id))}
+            className="w-auto border-0 bg-transparent p-0"
           />
+        ) : rule.on ? (
+          "On"
+        ) : (
+          "Off"
         ),
-      },
-    ],
-    [router, canManage],
-  );
+    },
+  ];
 
   return (
-    <CrmListLoadGate
-      loading={loading}
-      hasData={!initialLoading}
-      error={error}
-      onRetry={reload}
-      kpiCount={4}
-    >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+    <CrmListLoadGate loading={loading} hasData={!initialLoading} error={error} onRetry={reload} kpiCount={0}>
+      <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+        <div className="max-w-3xl space-y-1 font-sans text-[13px] text-[#A1A1AA]">
+          <p>A job a rule applies to does not complete by itself until the form is filed. The client&apos;s imported jobs are left as they are.</p>
+          <p>
+            <span className="text-[#E4E4E7]">Before work:</span> the form is due before the technician starts. <StartCheck />
+          </p>
+          <p>
+            <span className="text-[#E4E4E7]">Before closeout:</span> the form is due before the closeout is sent.
+          </p>
+        </div>
 
-      {bulkOpen ? (
-        <DashboardBulkSelectBar
-          selectedCount={selectedIds.length}
-          actions={
-            <>
-              {canManage ? (
-                <DashboardToolbarButton
-                  className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                  onClick={() => void handleBulkDelete()}
-                >
-                  Delete
-                </DashboardToolbarButton>
-              ) : null}
-              <DashboardExportMenu
-                triggerLabel="Export selected"
-                items={[
-                  { id: "selected-csv", label: "Export selected view • CSV", onSelect: () => void runExport({ selectedOnly: true }) },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
-                  {
-                    id: "xlsx",
-                    label: "Export as Excel",
-                    onSelect: () => void runExport({ format: "xlsx", selectedOnly: true }),
-                  },
-                  {
-                    id: "pdf",
-                    label: "Export as PDF",
-                    onSelect: () => void runExport({ format: "pdf", selectedOnly: true }),
-                  },
-                ]}
-              />
-            </>
-          }
-        />
-      ) : (
         <DashboardListToolbar
           search={
             <DashboardSearchInput
-              placeholder="Search Form Rules"
+              placeholder="Search customer, job type or form"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                if (page !== 1) setUrl({ page: "1" });
+              }}
             />
           }
           filters={
-            <DashboardToolbarButton
-              leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
-              rightIcon={
-                filtersApplied ? (
-                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
-                ) : undefined
-              }
-              onClick={() => {
-                setDraftFilters(appliedFilters);
-                setFiltersOpen(true);
-              }}
-            >
-              Filter
-            </DashboardToolbarButton>
-          }
-          actions={
             <>
-              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
-                Saved Views
-              </DashboardToolbarButton>
-              <DashboardSortMenu
-                options={FORM_RULES_SORT_OPTIONS}
-                field={sortField}
-                direction={sortDirection}
-                onFieldChange={setSortField}
-                onDirectionChange={setSortDirection}
-                showDirectionInTrigger={false}
+              <RecordSelect label="Customer" value={url.customerId} onChange={(customerId) => filter({ customerId })} options={[{ value: "", label: "Any customer" }, ...customers]} />
+              <RecordSelect
+                label="Job type"
+                value={url.jobType}
+                onChange={(jobType) => filter({ jobType })}
+                options={[{ value: "", label: "Any job type" }, ...(options?.jobTypes ?? []).map((type) => ({ value: type, label: sentenceCase(type) }))]}
               />
-              <DashboardExportMenu
-                items={[
-                  { id: "view-csv", label: "Export current view • CSV", onSelect: () => void runExport() },
-                  { id: "all-csv", label: "Export all • CSV", onSelect: () => void runExport({ all: true }) },
-                  {
-                    id: "xlsx",
-                    label: "Export as Excel",
-                    onSelect: () => void runExport({ format: "xlsx" }),
-                  },
-                  {
-                    id: "pdf",
-                    label: "Export as PDF",
-                    onSelect: () => void runExport({ format: "pdf" }),
-                  },
+              <RecordSelect
+                label="On or off"
+                value={url.on}
+                onChange={(on) => filter({ on })}
+                options={[
+                  { value: "", label: "On and off" },
+                  { value: "yes", label: "On" },
+                  { value: "no", label: "Off" },
                 ]}
               />
             </>
           }
+          actions={<DashboardToolbarButton onClick={() => setTesting(true)}>Test it</DashboardToolbarButton>}
         />
-      )}
 
-      <DashboardDataTable
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        onRowClick={canManage ? (row) => router.push(`/crm/form-rules/${row.id}/edit`) : undefined}
-        rowHref={canManage ? (row) => `/crm/form-rules/${row.id}/edit` : undefined}
-        emptyMessage={
-          <CrmListEmptyState
-            query={query}
-            filtersActive={Boolean(filtersApplied)}
-            emptyDescription={canManage ? "Create your first form rule to get started." : undefined}
-            createLabel={canManage ? "+ New Form Rule" : undefined}
-            createHref={canManage ? "/crm/form-rules/new" : undefined}
-            onClearFilters={() => {
-              setDraftFilters(DEFAULT_FILTERS);
-              setAppliedFilters(DEFAULT_FILTERS);
-            }}
-            onClearSearch={() => setQuery("")}
-          />
-        }
-        selectable
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-      />
-
-      <DashboardPagination
-        page={safePage}
-        pageSize={pageSize}
-        total={total}
-        onPageChange={setPage}
-        onPageSizeChange={setPageSize}
-      />
-
-      <div className="grid grid-cols-1 gap-4">
-        {/* Coverage */}
-        <DashboardPanel className="flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
-            <h2 className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
-              Coverage
-            </h2>
-            <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              {coverageGapTotal} Gap{coverageGapTotal === 1 ? "" : "s"}
-              {coverageGapTotal > coverageGaps.length ? ` · first ${coverageGaps.length} shown` : ""}
-            </span>
-          </div>
-          <p className="px-4 pb-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-            Customers with no form rules
-          </p>
-          <div className="flex-1 divide-y divide-[#27272A] border-t-[0.5px] border-[#27272A]">
-            {coverageGaps.length === 0 ? (
-              <p className="px-4 py-3.5 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                All customers covered
-              </p>
+        <DashboardDataTable
+          columns={columns}
+          rows={rows}
+          getRowId={(rule) => rule.id}
+          onRowClick={canManage ? (rule) => pushUrl({ rule: rule.id }) : undefined}
+          rowHref={canManage ? (rule) => `/crm/form-rules?rule=${rule.id}` : undefined}
+          emptyMessage={
+            q || filtered ? (
+              <CrmListEmptyState query={q} filtersActive={filtered} onClearFilters={() => filter({ customerId: "", jobType: "", on: "" })} onClearSearch={() => setQuery("")} />
             ) : (
-              coverageGaps.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => router.push(`/crm/accounts/${item.id}`)}
-                  className="block w-full px-4 py-3.5 text-left font-sans text-[13px] uppercase text-[#E4E4E7] underline-offset-2 hover:underline sm:px-5"
-                >
-                  {item.name}
-                </button>
-              ))
-            )}
-          </div>
-          {canManage ? (
-            <div className="mt-auto border-t-[0.5px] border-[#27272A] px-4 py-3.5 sm:px-5">
-              <button
-                type="button"
-                onClick={() => router.push("/crm/form-rules/new")}
-                className="inline-flex h-9 items-center justify-center rounded-lg bg-[#E4E4E7] px-4 font-sans text-[12px] font-normal uppercase text-[#09090B] transition-opacity hover:opacity-90"
-              >
-                + Add Form Rule
-              </button>
-            </div>
-          ) : null}
-        </DashboardPanel>
-      </div>
-
-      <FormRulesFiltersDrawer
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        value={draftFilters}
-        onChange={setDraftFilters}
-        onApply={() => setAppliedFilters(draftFilters)}
-        onClearAll={() => {
-          setDraftFilters(DEFAULT_FILTERS);
-          setAppliedFilters(DEFAULT_FILTERS);
-        }}
-        customerOptions={withoutPlaceholderCustomer(customers)}
-        formOptions={formOptions}
-        jobTypeOptions={jobTypeOptions}
-        statusOptions={statusOptions}
-      />
-
-      <DashboardSaveViewsModal
-        open={savedViewsOpen}
-        onClose={() => setSavedViewsOpen(false)}
-        views={savedViews}
-        activeViewId={activeViewId}
-        onSelectView={(viewId) => {
-          setActiveViewId(viewId);
-          const view = savedViews.find((v) => v.id === viewId);
-          if (view?.payload != null) applySavedViewPayload(view.payload);
-        }}
-        onSaveNewView={() => setSaveNewViewOpen(true)}
-        onViewAction={(viewId, action) => {
-          if (action === "delete") void deleteView(viewId);
-          if (action === "duplicate") {
-            const source = savedViews.find((v) => v.id === viewId);
-            if (source) {
-              void createView(
-                `${source.label} copy`,
-                (source.payload as Record<string, unknown> | undefined) ??
-                  currentViewPayload(),
-              );
-            }
+              <CrmEmptyListState
+                title="No rules yet"
+                description="No form is required on any job."
+                createLabel="Add a rule"
+                onCreate={canManage ? () => pushUrl({ rule: "new" }) : undefined}
+                className="border-0 bg-transparent px-2 py-4"
+              />
+            )
           }
-        }}
-      />
+        />
 
-      <DashboardSaveNewViewModal
-        open={saveNewViewOpen}
-        onClose={() => setSaveNewViewOpen(false)}
-        onConfirm={({ name }) => {
-          void createView(name, currentViewPayload());
-        }}
-      />
+        <DashboardPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={(next) => setUrl({ page: String(next) })}
+          onPageSizeChange={(size) => filter({ pageSize: String(size) })}
+        />
 
-      <CrmPickModal
-        open={copyPickOpen}
-        title="Copy Rule to Customer"
-        label="Customer"
-        options={copyOptions}
-        confirmLabel="Copy"
-        onClose={() => {
-          setCopyPickOpen(false);
-          setCopyRuleId(null);
-        }}
-        onConfirm={handleCopyConfirm}
-      />
-
-      <CrmPickModal
-        open={testPickOpen}
-        title="Test Rule Against Job Type"
-        label="Job Type"
-        options={testJobTypeOptions}
-        confirmLabel="Run test"
-        onClose={() => {
-          setTestPickOpen(false);
-          setTestRuleId(null);
-        }}
-        onConfirm={handleTestConfirm}
-      />
-
-      <DashboardModal
-        open={templateOpen}
-        onClose={() => setTemplateOpen(false)}
-        title="Form Template"
-        widthClassName="max-w-lg"
-        footer={
-          <DashboardToolbarButton onClick={() => setTemplateOpen(false)}>
-            Close
-          </DashboardToolbarButton>
-        }
-      >
-        <div className="space-y-3">
-          <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">Template</p>
-            <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {templateForm || templateTitle || "—"}
-            </p>
-          </div>
-          <div>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">Job Type</p>
-            <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">
-              {templateJobType || "—"}
-            </p>
-          </div>
-        </div>
-      </DashboardModal>
-      {dialogs}
-    </div>
+        {testing ? <TestPanel customers={customers} jobTypes={options?.jobTypes ?? []} onClose={() => setTesting(false)} /> : null}
+        {open && canManage ? (
+          <RulePanel
+            key={open}
+            id={open === "new" ? null : open}
+            customerId={url.customerId}
+            customers={customers}
+            options={options}
+            onClose={close}
+            onSaved={() => {
+              close();
+              reload();
+            }}
+          />
+        ) : null}
+      </div>
     </CrmListLoadGate>
   );
 }
+
+/** What a missing before-work form does on the phone; an admin decides. */
+function StartCheck() {
+  const isAdmin = useIsAdmin();
+  const { askConfirm, dialogs } = useCrmDialogs();
+  const [on, setOn] = React.useState<boolean | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    crmApi
+      .formStartCheck()
+      .then((res) => alive && setOn(res.data.on))
+      .catch((err) => alive && toastApiError(err));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function change() {
+    const next = !on;
+    const sure =
+      !next ||
+      (await askConfirm({
+        title: "Refuse to start without these forms?",
+        description: "Technicians can't start a job, or clock in on it, until its before-work forms are sent. A clock-in made without signal is still kept.",
+        confirmLabel: "Refuse to start",
+      }));
+    if (!sure) return;
+    setBusy(true);
+    try {
+      setOn((await crmApi.setFormStartCheck(next)).data.on);
+      toastSuccess(next ? "Work can't start without these forms" : "A missing form only warns");
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (on === null) return null;
+  return (
+    <>
+      {on ? "Without it the technician can't start the job or clock in on it." : "The phone warns, and the job can still start without it."}
+      {isAdmin ? (
+        <>
+          {" "}
+          <button type="button" disabled={busy} onClick={() => void change()} className="text-[#E4E4E7] underline underline-offset-2">
+            {on ? "Only warn" : "Refuse to start instead"}
+          </button>
+        </>
+      ) : null}
+      {dialogs}
+    </>
+  );
+}
+
+/** "Test it": the API answers with the same rules the phone gets. */
+function TestPanel({ customers, jobTypes, onClose }: { customers: Array<{ value: string; label: string }>; jobTypes: string[]; onClose: () => void }) {
+  const canManage = useCanManage();
+  const [customerId, setCustomerId] = React.useState("");
+  const [jobType, setJobType] = React.useState("");
+  const [workOrder, setWorkOrder] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<CrmFormRuleTest | null>(null);
+  const byNumber = Boolean(workOrder.trim());
+
+  async function test(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult((await crmApi.testFormRules(byNumber ? { workOrder: workOrder.trim() } : { customerId: customerId || undefined, jobType: jobType || undefined })).data);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const change = (set: (value: string) => void) => (event: { target: { value: string } }) => {
+    set(event.target.value);
+    setResult(null);
+  };
+
+  return (
+    <DashboardDrawer open onClose={onClose} title="Test the rules">
+      <form onSubmit={(event) => void test(event)} className="space-y-4">
+        <DashboardSelectField
+          label="Customer"
+          value={customerId}
+          disabled={byNumber}
+          options={[{ value: "", label: "Any other customer" }, ...customers]}
+          onChange={change(setCustomerId)}
+        />
+        <DashboardSelectField
+          label="Job type"
+          value={jobType}
+          disabled={byNumber}
+          options={[{ value: "", label: "Any other job type" }, ...jobTypes.map((type) => ({ value: type, label: sentenceCase(type) }))]}
+          onChange={change(setJobType)}
+        />
+        <DashboardTextField label="Or a work order number" value={workOrder} onChange={change(setWorkOrder)} />
+        <DashboardToolbarButton type="submit" variant="primary" disabled={busy}>
+          {busy ? "Checking…" : "Show the forms"}
+        </DashboardToolbarButton>
+      </form>
+      {result ? (
+        <div role="status" className="mt-5 space-y-3 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+          {result.job ? (
+            <p className="text-[13px] text-[#A1A1AA]">
+              <RecordLink href={`/operations/work-orders/${result.job.id}?tab=forms`}>{result.job.code}</RecordLink> · {nameCase(result.job.customer)}
+              {result.job.jobType ? ` · ${sentenceCase(result.job.jobType)}` : null}
+            </p>
+          ) : null}
+          {result.forms.length ? (
+            <ul className="space-y-3">
+              {result.forms.map((form) => (
+                <li key={form.formId ?? form.name}>
+                  {sentenceCase(form.name)}
+                  <span className="block text-[13px] text-[#A1A1AA]">{ruleStage(form.stage)}</span>
+                  {form.rules.map((rule) => (
+                    <span key={rule.id} className="block text-[13px] text-[#A1A1AA]">
+                      Rule:{" "}
+                      <RecordLink href={canManage ? `/crm/form-rules?rule=${rule.id}` : null} onClick={onClose}>
+                        {rule.customer ? nameCase(rule.customer) : "All customers"}, {rule.jobType ? sentenceCase(rule.jobType) : "all job types"}
+                      </RecordLink>
+                    </span>
+                  ))}
+                  {form.rules.length ? null : <span className="block text-[13px] text-[#A1A1AA]">Added to this job only</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{result.job?.imported ? "This is one of the client's imported jobs. No rule asks for a form on it." : "No form is required."}</p>
+          )}
+        </div>
+      ) : null}
+    </DashboardDrawer>
+  );
+}
+
+type Draft = { customer: string; jobType: string; formId: string; stage: string; on: boolean };
+
+function RulePanel({
+  id,
+  customerId,
+  customers,
+  options,
+  onClose,
+  onSaved,
+}: {
+  /** Null: a new rule. */
+  id: string | null;
+  /** The customer the list is filtered on (?customerId=), chosen for a new rule. */
+  customerId: string;
+  customers: Array<{ value: string; label: string }>;
+  options: CrmFormRuleOptions | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { askConfirm, dialogs } = useCrmDialogs();
+  const [rule, setRule] = React.useState<CrmFormRule | null>(null);
+  const [draft, setDraft] = React.useState<Draft | null>(id ? null : { customer: customerId, jobType: "", formId: "", stage: "", on: true });
+  const [missing, setMissing] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    crmApi
+      .getFormRule(id)
+      .then(({ data }) => {
+        if (!alive) return;
+        setRule(data);
+        setDraft({ customer: data.customer?.id ?? ALL, jobType: data.jobType ?? ALL, formId: data.form?.id ?? "", stage: data.stage, on: data.on });
+      })
+      .catch(() => alive && setMissing(true));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  const set = (patch: Partial<Draft>) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+  const complete = draft && draft.customer && draft.jobType && draft.formId && draft.stage;
+
+  // What the rule already names stays in the list, also when it is archived or no longer published.
+  const customerOptions = withOption(customers, rule?.customer && { value: rule.customer.id, label: rule.customer.name });
+  const typeOptions = withOption(
+    (options?.jobTypes ?? []).map((type) => ({ value: type, label: sentenceCase(type) })),
+    rule?.jobType && { value: rule.jobType, label: sentenceCase(rule.jobType) },
+  );
+  const formOptions = withOption(
+    (options?.forms ?? []).map((form) => ({ value: form.id, label: sentenceCase(form.title) })),
+    rule?.form && { value: rule.form.id, label: `${sentenceCase(rule.form.title)}${rule.form.live ? "" : " (not published)"}` },
+  );
+
+  async function run(action: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    try {
+      await action();
+      toastSuccess(done);
+      onSaved();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save() {
+    if (!draft || !complete) return;
+    const body: CrmFormRuleBody = {
+      customerId: draft.customer === ALL ? null : draft.customer,
+      jobType: draft.jobType === ALL ? null : draft.jobType,
+      formId: draft.formId,
+      stage: draft.stage as CrmFormRule["stage"],
+      on: draft.on,
+    };
+    void run(() => (id ? crmApi.updateFormRule(id, body) : crmApi.createFormRule(body)), id ? "Rule saved" : "Rule added");
+  }
+
+  async function remove() {
+    if (!id) return;
+    const sure = await askConfirm({
+      title: "Delete this rule?",
+      description: "Jobs stop needing this form. To stop it for a while, turn the rule off instead.",
+      confirmLabel: "Delete rule",
+      destructive: true,
+    });
+    if (sure) await run(() => crmApi.archiveFormRule(id), "Rule deleted");
+  }
+
+  return (
+    <>
+      <DashboardDrawer
+        open
+        onClose={onClose}
+        title={id ? "Required form" : "Add a rule"}
+        footer={
+          draft ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {id ? (
+                <DashboardToolbarButton disabled={busy} onClick={() => void remove()}>
+                  Delete rule
+                </DashboardToolbarButton>
+              ) : (
+                <span />
+              )}
+              <DashboardToolbarButton variant="primary" disabled={busy || !complete} onClick={save}>
+                {busy ? "Saving…" : "Save"}
+              </DashboardToolbarButton>
+            </div>
+          ) : null
+        }
+      >
+        {missing ? (
+          <p className="font-sans text-[13px] text-[#A1A1AA]">This rule does not exist any more.</p>
+        ) : !draft ? (
+          <p className="font-sans text-[13px] text-[#A1A1AA]">Loading…</p>
+        ) : (
+          <div className="space-y-4">
+            <DashboardSelectField
+              label="Customer"
+              placeholder="Choose…"
+              value={draft.customer}
+              options={[{ value: ALL, label: "All customers" }, ...customerOptions]}
+              onChange={(event) => set({ customer: event.target.value })}
+            />
+            <DashboardSelectField
+              label="Job type"
+              placeholder="Choose…"
+              value={draft.jobType}
+              options={[{ value: ALL, label: "All job types" }, ...typeOptions]}
+              onChange={(event) => set({ jobType: event.target.value })}
+            />
+            <DashboardSelectField
+              label="Form"
+              placeholder="Choose…"
+              loading={!options}
+              emptyMessage="No form is published yet"
+              hint={options && !options.forms.length ? "Publish a form in Safety → Form templates first. Archived forms can't be required." : null}
+              value={draft.formId}
+              options={formOptions}
+              onChange={(event) => set({ formId: event.target.value })}
+            />
+            <DashboardSelectField
+              label="Needed"
+              placeholder="Choose…"
+              value={draft.stage}
+              options={[...STAGES]}
+              onChange={(event) => set({ stage: event.target.value })}
+            />
+            <DashboardToggle label={draft.on ? "On" : "Off"} checked={draft.on} onCheckedChange={(on) => set({ on })} />
+          </div>
+        )}
+      </DashboardDrawer>
+      {dialogs}
+    </>
+  );
+}
+
+type Option = { value: string; label: string };
+const withOption = (options: Option[], own: Option | "" | null | undefined) => (own && !options.some((option) => option.value === own.value) ? [own, ...options] : options);

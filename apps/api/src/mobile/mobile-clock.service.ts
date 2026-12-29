@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { Prisma, TimeEntry, TimeEntryCategory } from '@prisma/client';
 import { NOT_CLIENT, isClientRecord } from '../common/client-record';
-import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
+import { JobFlowService, jobOnHold, technicianUser } from '../crm/work-orders/job-flow.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, hhmm, isoDate, newNote, num } from './mobile-context.service';
@@ -103,10 +103,10 @@ export class MobileClockService {
       // so its clock-in is always kept; the job stays on hold (START is not allowed from there).
       if (wo?.status === 'ON_HOLD' && !offline) {
         const hold = await this.flow.lastHold(this.prisma, wo.id);
-        if (!hold || hold.at <= at) {
-          throw new ConflictException({ code: 'JOB_ON_HOLD', message: `${wo.code} is on hold${hold?.reason ? `: ${hold.reason}` : ''}. The office has to release it before work can start.` });
-        }
+        if (!hold || hold.at <= at) throw jobOnHold(wo.code, hold?.reason);
       }
+      // Never asked of an offline clock-in, for the same reason.
+      const formsMissingBeforeWork = wo && !offline ? await this.link.checkBeforeWork(wo) : [];
       const loc = wo?.location ?? null;
       const hasGps = dto.lat != null && dto.lng != null;
       const jobHasCoords = loc?.latitude != null && loc?.longitude != null;
@@ -190,7 +190,7 @@ export class MobileClockService {
         gpsFlag = { raised: true, id: flag.id, type: fromHome ? 'CLOCK_IN_FROM_HOME' : flagType, explanationRequired: true };
       }
       await this.link.recordHeartbeat(e);
-      return { data: { ...(await this.view(entry)), gpsFlag } };
+      return { data: { ...(await this.view(entry)), gpsFlag, formsMissingBeforeWork } };
     });
   }
 
@@ -237,7 +237,7 @@ export class MobileClockService {
       const wo = entry.workOrderCode
         ? await this.prisma.workOrder.findUnique({ where: { code: entry.workOrderCode } })
         : null;
-      const formsMissing = wo ? await this.link.missingFormNames(wo.id, wo.customerId) : [];
+      const formsMissing = wo ? await this.link.missingFormNames(wo.id) : [];
       await this.link.recordHeartbeat(e);
       return {
         data: {

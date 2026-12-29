@@ -129,14 +129,12 @@ export async function seedMobileDevFixture(prisma: PrismaClient, passwordHash: s
     });
   }
 
-  // Today's job has no submitted JSA, so closeout reports formsMissing ["JSA"] and no sales ticket.
+  // Today's job has no submitted JSA, so closeout reports formsMissing ["Job Safety Analysis"] and no sales ticket.
   const today = await prisma.workOrder.findUnique({ where: { code: 'WO-46005950' } });
-  if (today) {
-    await prisma.formRule.upsert({
-      where: { code: 'FR-M-1042' },
-      update: { formTemplate: 'JSA', required: true, status: 'ACTIVE', customerId: today.customerId },
-      create: { code: 'FR-M-1042', formTemplate: 'JSA', required: true, status: 'ACTIVE', customerId: today.customerId, due: 'Before Closeout', version: 'V1' },
-    });
+  const jsa = forms['SF-MOBILE-JSA'];
+  if (today && jsa) {
+    const rule = { formId: jsa.id, stage: 'BEFORE_CLOSEOUT', status: 'ACTIVE', customerId: today.customerId } as const;
+    await prisma.formRule.upsert({ where: { code: 'FR-M-1042' }, update: rule, create: { code: 'FR-M-1042', ...rule } });
   }
 
   // One COMPLETED job: yesterday's job has an accepted closeout.

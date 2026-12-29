@@ -9,10 +9,8 @@ export type FormTemplateProfile = {
   payrollBlocking: 'YES' | 'NO';
   autoUpdates: string;
   flow: string;
-  /** Tokens matched against required-form rules and mobile form titles. */
+  /** Tokens matched against mobile form titles. */
   tokens: string[];
-  /** JSA's rules tab shows the full required-form catalog. */
-  showAllRules?: boolean;
 };
 
 export const FORM_TEMPLATE_PROFILES: FormTemplateProfile[] = [
@@ -184,7 +182,6 @@ export const FORM_TEMPLATE_PROFILES: FormTemplateProfile[] = [
     autoUpdates: 'WORK ORDERS · COMPLIANCE',
     flow: 'WORK ORDERS · COMPLIANCE',
     tokens: ['JSA'],
-    showAllRules: true,
   },
 ];
 
@@ -214,9 +211,4 @@ const NAMES = new Map(FORM_TEMPLATE_PROFILES.flatMap((row) => [[row.id, row], [r
 export function formTemplateById(id: string) {
   const key = decodeURIComponent(id).trim().toUpperCase().replace(/-/g, ' ');
   return FORM_TEMPLATE_PROFILES.find((row) => row.id === id.trim().toLowerCase()) ?? NAMES.get(key) ?? NAMES.get(id.trim().toUpperCase()) ?? null;
-}
-
-export function ruleMatchesTemplate(forms: string, tokens: string[]) {
-  const hay = forms.toUpperCase();
-  return tokens.some((token) => hay.includes(token));
 }

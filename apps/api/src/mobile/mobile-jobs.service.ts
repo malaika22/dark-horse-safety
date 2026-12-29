@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { assertNotClientRecord } from '../common/client-record';
-import { JobFlowService, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
+import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
@@ -41,7 +41,7 @@ export class MobileJobsService {
   /** Card extras that need other tables: form counts and the person to ask for. */
   private async cardExtras(rows: Row[]) {
     const [forms, contacts] = await Promise.all([
-      this.link.formProgress(rows.map((a) => ({ id: a.workOrderId, customerId: a.workOrder.customerId }))),
+      this.link.formProgress(rows.map((a) => a.workOrderId)),
       this.prisma.contact.findMany({
         where: { primaryCustomerId: { in: [...new Set(rows.map((a) => a.workOrder.customerId))] }, isPrimary: true, archivedAt: null },
         select: { primaryCustomerId: true, fullName: true },
@@ -190,6 +190,27 @@ export class MobileJobsService {
     });
   }
 
+  /**
+   * JB-9. Starts the job, as the first clock-in on it does; no time is recorded. On a job that is in progress it changes
+   * nothing, so it needs no saved answer to be sent twice: the list of missing forms is always today's.
+   */
+  async start(userId: string, id: string) {
+    const { a } = await this.own(userId, id);
+    const job = a.workOrder;
+    assertNotClientRecord('JOB', job);
+    if (['CANCELLED', 'DECLINED', 'REASSIGNED'].includes(a.status)) {
+      throw new ConflictException({ code: 'INVALID_STATE', message: `You are not on ${job.code} any more.` });
+    }
+    if (job.status === 'ON_HOLD') throw jobOnHold(job.code, (await this.flow.lastHold(this.prisma, job.id))?.reason);
+    const formsMissingBeforeWork = await this.link.checkBeforeWork(job);
+    await this.flow.run(async (tx) => {
+      await this.flow.lock(tx, job.id);
+      const { status } = await tx.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } });
+      if (status !== 'IN_PROGRESS') await this.flow.move(tx, job.id, 'START', { by: 'TECHNICIAN', user: technicianUser(userId) });
+    });
+    return { data: { assignmentId: id, workOrderId: job.id, workOrderCode: job.code, jobStatus: 'IN_PROGRESS', formsMissingBeforeWork } };
+  }
+
   /** JB-7 */
   async requestHelp(userId: string, id: string, dto: RequestHelpDto) {
     const { employee, a } = await this.own(userId, id);
@@ -281,7 +302,7 @@ export class MobileJobsService {
       this.labor(employee.id, a.workOrder.code),
       this.ticketFor(a.workOrderId, employee.id),
       this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId } }),
-      this.link.formProgress([{ id: a.workOrderId, customerId: a.workOrder.customerId }]),
+      this.link.formProgress([a.workOrderId]),
       handoffCoverageForWorkOrder(this.prisma, a.workOrder.code),
       this.vendorPos(a.workOrderId),
       this.formSignatures(a.workOrderId),

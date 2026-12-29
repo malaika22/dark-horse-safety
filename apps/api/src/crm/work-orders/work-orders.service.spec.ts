@@ -97,6 +97,8 @@ describe('WorkOrdersService history', () => {
       },
       workOrder: {
         findUnique: jest.fn().mockResolvedValue(existing),
+        // No required forms to look up here; those are tried in test/required-forms.spec.ts.
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(({ data }: { data: object }) =>
           Promise.resolve({ ...existing, ...data }),
         ),
@@ -109,7 +111,6 @@ describe('WorkOrdersService history', () => {
       },
       workOrderAsset: { count: jest.fn().mockResolvedValue(0) },
       safetyFormSubmission: { count: jest.fn().mockResolvedValue(0) },
-      workOrderRequiredForm: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const prisma = {
       ...tx,

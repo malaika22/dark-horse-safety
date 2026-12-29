@@ -668,24 +668,10 @@ export class PricingRulesService {
       effective: isoDay(r.effectiveFrom),
     }));
 
-    const gateRules = await this.prisma.formRule.findMany({
-      where: { archivedAt: null, hardGate: true },
-      include: { customer: { select: { name: true } } },
-      orderBy: { updatedAt: 'desc' },
-      take: 12,
-    });
-
-    const permissionGates = gateRules.map((g) => ({
-      id: g.id,
-      customer: `${g.customer.name} · ${g.formTemplate}`,
-      status: g.blocksToggle ? 'BLOCKS PAYROLL' : 'HARD GATE',
-    }));
-
     return {
       data: {
         rateChanges,
         scheduleChanges,
-        permissionGates,
       },
     };
   }
