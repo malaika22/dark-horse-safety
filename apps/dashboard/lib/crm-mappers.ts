@@ -619,9 +619,11 @@ function quoteStatusBadge(
   const s = status.toUpperCase();
   if (s === "CONVERTED") return { label: "Converted", variant: "gold" };
   if (s === "WON") return { label: "Won", variant: "success" };
-  if (s === "EXPIRED") return { label: "Expired", variant: "error" };
-  if (s === "SENT") return { label: "Sent", variant: "billing" };
-  if (s === "DRAFT") return { label: "Draft", variant: "operations" };
+  // Red is for problems: a sent quote is not one.
+  if (s === "EXPIRED") return { label: "Expired", variant: "warning" };
+  if (s === "SENT") return { label: "Sent", variant: "info" };
+  if (s === "DRAFT") return { label: "Draft", variant: "neutral" };
+  if (s === "LOST") return { label: "Lost", variant: "neutral" };
   if (
     s === "OPEN" ||
     s === "APPROVED" ||
@@ -656,26 +658,22 @@ export function mapQuoteRow(q: CrmQuote): QuoteRow {
     id: q.id,
     customerId: q.customer?.id ?? null,
     quoteNumber: q.quoteNumber,
-    version: q.revision ? `V${q.revision}` : "V1",
+    version: (q.revision ?? 1) > 1 ? `Version ${q.revision}` : null,
+    subject: q.subject ?? null,
+    jobs: q.workOrders ?? [],
     createdAt: q.createdAt,
     createdDate: quoteDate(q.createdAt),
     customer: q.customer?.name ?? "—",
-    contact: shortPersonName(q.contact?.fullName ?? q.sourceContact?.name),
+    contact: q.contact?.fullName ?? q.sourceContact?.name ?? null,
+    contactDetail: q.sourceContact?.phone ?? q.contact?.email ?? q.sourceContact?.email ?? null,
     amount: money(q.amount),
     amountValue: Number.isFinite(amountNum) ? amountNum : 0,
     created: quoteDate(q.createdAt),
     createdDetail: relativeFrom(q.createdAt),
-    expires: quoteDate(expiresAt),
-    expiresDetail: expired
-      ? `Expired ${relativeFrom(expiresAt)}`
-      : relativeFrom(expiresAt),
-    expiresExpired: expired,
+    validUntil: expiresAt ? `${expired ? "Ended" : "Valid until"} ${quoteDate(expiresAt)}` : null,
+    expired,
     owner: shortPersonName(q.owner ? userName(q.owner) : q.ownerName),
     status: quoteStatusBadge(q.status, q.approvalStatus),
-    approval,
-    approvedOn:
-      approval === "Approved"
-        ? quoteDate(q.updatedAt ?? q.sentAt ?? q.createdAt)
-        : "—",
+    approval: approval === "—" ? null : `Approval: ${approval}`,
   };
 }

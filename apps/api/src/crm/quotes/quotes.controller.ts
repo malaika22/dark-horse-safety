@@ -53,8 +53,8 @@ export class QuotesController {
 
   @Post()
   @ApiOperation({ summary: 'Create quote' })
-  create(@Body() dto: CreateQuoteDto) {
-    return this.quotes.create(dto);
+  create(@Body() dto: CreateQuoteDto, @CurrentUser() user: AuthUser) {
+    return this.quotes.create(dto, user);
   }
 
   @Post('bulk/archive')
@@ -75,6 +75,12 @@ export class QuotesController {
   @ApiOperation({ summary: 'Quote detail' })
   get(@Param('id') id: string) {
     return this.quotes.getById(id);
+  }
+
+  @Get(':id/overview')
+  @ApiOperation({ summary: 'Quote page: the quote with its jobs, possible jobs, contact matches and other quotes' })
+  overview(@Param('id') id: string) {
+    return this.quotes.overview(id);
   }
 
   @Patch(':id')

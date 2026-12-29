@@ -740,12 +740,13 @@ export function QuotesPage() {
       const q = res.data;
       const recipient =
         q.contact?.email?.trim() ||
+        q.sourceContact?.email ||
         "";
-      const rev = q.revision ?? (Number(row.version.replace(/\D/g, "")) || 1);
+      const rev = q.revision ?? 1;
       const versions = await crmApi.listQuoteVersions(row.id).catch(() => null);
       const prev = versions?.data.versions.find((v) => v.revision === rev - 1);
       const firstName =
-        q.contact?.fullName?.trim().split(/\s+/)[0] ?? "there";
+        (q.contact?.fullName ?? q.sourceContact?.name)?.trim().split(/\s+/)[0] ?? "there";
       setSendQuoteId(row.id);
       setSendMeta({
         recipient: recipient.toUpperCase(),
@@ -757,7 +758,7 @@ export function QuotesPage() {
           : q.sentAt
             ? `Re-sending V${rev}. This quote was previously sent.`
             : null,
-        message: `Hi ${firstName} — attaching the revised quote (V${rev}). Let me know if you have questions.`,
+        message: `Hi ${firstName},\n\nHere is ${rev > 1 ? `the revised quote ${q.quoteNumber} (version ${rev})` : `quote ${q.quoteNumber}`}. Let me know if you have any questions.`,
       });
       setSendOpen(true);
     } catch (err) {
@@ -840,16 +841,11 @@ export function QuotesPage() {
         cell: (row) => (
           <DashboardTablePrimaryCell
             title={row.quoteNumber}
+            subtitle={row.version ?? undefined}
             className="max-w-none"
             underline
           />
         ),
-      },
-      {
-        id: "version",
-        header: "Version",
-        className: "min-w-[70px] hidden sm:table-cell",
-        cell: (row) => row.version,
       },
       {
         id: "customer",
@@ -860,11 +856,20 @@ export function QuotesPage() {
         ),
       },
       {
+        id: "subject",
+        header: "Quote for",
+        className: "min-w-[160px] max-w-[260px] hidden md:table-cell",
+        cell: (row) => <span className="line-clamp-2" title={row.subject ?? undefined}>{row.subject}</span>,
+      },
+      {
         id: "contact",
         header: "Contact",
-        className: "min-w-[90px] max-w-[130px] hidden md:table-cell",
+        className: "min-w-[110px] max-w-[190px] hidden lg:table-cell",
         cell: (row) => (
-          <span className="block truncate">{row.contact}</span>
+          <div>
+            <span className="block truncate">{row.contact ?? <span className="text-[#A1A1AA]">Not named</span>}</span>
+            {row.contactDetail ? <span className="mt-0.5 block truncate text-[12px] normal-case text-[#A1A1AA]">{row.contactDetail}</span> : null}
+          </div>
         ),
       },
       {
@@ -881,7 +886,7 @@ export function QuotesPage() {
           <div>
             <div>{row.created}</div>
             {row.createdDetail ? (
-              <div className="mt-0.5 text-[12px] uppercase text-[#71717B]">
+              <div className="mt-0.5 text-[12px] uppercase text-[#A1A1AA]">
                 {row.createdDetail}
               </div>
             ) : null}
@@ -889,27 +894,8 @@ export function QuotesPage() {
         ),
       },
       {
-        id: "expires",
-        header: "Expires",
-        className: "min-w-[90px] max-w-[120px] hidden lg:table-cell",
-        cell: (row) => (
-          <div className={row.expiresExpired ? "text-[#FF6B6B]" : undefined}>
-            <div>{row.expires}</div>
-            {row.expiresDetail ? (
-              <div
-                className={`mt-0.5 text-[12px] uppercase ${
-                  row.expiresExpired ? "text-[#FF6B6B]" : "text-[#71717B]"
-                }`}
-              >
-                {row.expiresDetail}
-              </div>
-            ) : null}
-          </div>
-        ),
-      },
-      {
         id: "owner",
-        header: "Owner",
+        header: "Rep",
         className: "min-w-[90px] max-w-[120px] hidden lg:table-cell",
         cell: (row) => (
           <span>{row.owner}</span>
@@ -918,37 +904,21 @@ export function QuotesPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[100px]",
+        // Valid until, approval and jobs are empty on most quotes, so they show here only when there are any.
+        className: "min-w-[120px]",
         cell: (row) => (
-          <DashboardBadge variant={row.status.variant} pill className="max-w-full">
-            {row.status.label}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "approval",
-        header: "Approval",
-        className: "min-w-[90px] hidden xl:table-cell",
-        cell: (row) => (
-          <span
-            className={
-              row.approval === "—"
-                ? "text-[#71717B]"
-                : "uppercase text-[#E4E4E7]"
-            }
-          >
-            {row.approval}
-          </span>
-        ),
-      },
-      {
-        id: "approvedOn",
-        header: "Approved On",
-        className: "min-w-[100px] hidden xl:table-cell",
-        cell: (row) => (
-          <span className={row.approvedOn === "—" ? "text-[#71717B]" : undefined}>
-            {row.approvedOn}
-          </span>
+          <div>
+            <DashboardBadge variant={row.status.variant} pill className="max-w-full">
+              {row.status.label}
+            </DashboardBadge>
+            {[row.validUntil, row.approval, row.jobs.length ? `Became ${row.jobs[0].code ?? "a job"}${row.jobs.length > 1 ? ` and ${row.jobs.length - 1} more` : ""}` : null].map((line, i) =>
+              line ? (
+                <div key={line} className={`mt-1 text-[12px] ${i === 0 && row.expired ? "text-[#FFB900]" : "text-[#A1A1AA]"}`}>
+                  {line}
+                </div>
+              ) : null,
+            )}
+          </div>
         ),
       },
       {
