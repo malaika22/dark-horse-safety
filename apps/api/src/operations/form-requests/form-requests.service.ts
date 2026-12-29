@@ -10,6 +10,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { normalizeDefinition } from '../../mobile/mobile-form-schema';
+import { employeeNamed, settle, tell } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from '../../safety/records/safety-input';
 import {
@@ -301,6 +302,7 @@ export class FormRequestsService {
   async createCorrection(
     dto: { submissionId: string; issue: string; instructions: string },
     actor: string,
+    userId: string,
   ) {
     const issue = dto.issue.trim();
     const instructions = dto.instructions.trim();
@@ -336,24 +338,69 @@ export class FormRequestsService {
           },
         })
       : null;
-    const row = await this.prisma.formCorrectionRequest.create({
-      data: {
-        code: `FCR-${Date.now().toString(36).toUpperCase()}`,
-        formLabel: sub.formName ?? sub.form.title,
-        formTitle: sub.submissionNumber ?? sub.code,
-        workOrderId: wo?.id ?? null,
-        customerName: sub.customerName ?? wo?.customer.name ?? '—',
-        locationLabel: sub.locationLabel ?? wo?.location?.name ?? null,
-        reasonShort: issue.slice(0, 120),
-        requestedBy: actor,
-        issueFlagged: issue,
-        correctionInstruction: instructions,
-        rule: 'Office correction request',
-        submittedBy: tech,
-        submissionId: sub.id,
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const made = await tx.formCorrectionRequest.create({
+        data: {
+          code: `FCR-${Date.now().toString(36).toUpperCase()}`,
+          formLabel: sub.formName ?? sub.form.title,
+          formTitle: sub.submissionNumber ?? sub.code,
+          workOrderId: wo?.id ?? null,
+          customerName: sub.customerName ?? wo?.customer.name ?? '—',
+          locationLabel: sub.locationLabel ?? wo?.location?.name ?? null,
+          reasonShort: issue.slice(0, 120),
+          requestedBy: actor,
+          issueFlagged: issue,
+          correctionInstruction: instructions,
+          rule: 'Office correction request',
+          submittedBy: tech,
+          submissionId: sub.id,
+        },
+      });
+      await this.tellCorrection(tx, made, 'REQUESTED', issue, userId);
+      return made;
     });
     return { data: { id: row.id, code: row.code } };
+  }
+
+  /** Whoever filled in the form is told: by the form's employee, else by the name on the request. */
+  private async tellCorrection(
+    tx: Prisma.TransactionClient,
+    row: {
+      id: string;
+      formLabel: string;
+      submissionId: string | null;
+      submittedBy: string;
+    },
+    status: 'REQUESTED' | 'REJECTED',
+    text: string,
+    userId: string,
+  ) {
+    const form = row.submissionId
+      ? await tx.safetyFormSubmission.findUnique({
+          where: { id: row.submissionId },
+          select: { submittedById: true },
+        })
+      : null;
+    await tell(tx, userId, [
+      {
+        to: form?.submittedById ?? (await employeeNamed(tx, row.submittedBy)),
+        at: new Date(),
+        body: `${row.formLabel}: ${text}`,
+        reference: { type: 'FORM_CORRECTION', id: row.id },
+        ...(status === 'REJECTED'
+          ? {
+              thread: `fcr:${row.id}:REJECTED`,
+              type: 'FORM_CORRECTION_REJECTED',
+              title: 'Form correction not accepted',
+            }
+          : {
+              thread: `fcr:${row.id}`,
+              type: 'FORM_CORRECTION_REQUESTED',
+              title: 'Form correction requested',
+              actionLabel: 'Correct',
+            }),
+      },
+    ]);
   }
 
   async getCorrection(id: string) {
@@ -475,6 +522,7 @@ export class FormRequestsService {
     id: string,
     status: 'APPROVED' | 'REJECTED' | 'NEEDS_INFO',
     actor: string,
+    userId: string,
     opts: { reason?: string; issue?: string; instructions?: string } = {},
   ) {
     const row = await this.prisma.formCorrectionRequest.findFirst({
@@ -496,37 +544,49 @@ export class FormRequestsService {
       );
 
     // Conditional update: a request that is already decided (or changed meanwhile) is never overwritten.
-    const { count } = await this.prisma.formCorrectionRequest.updateMany({
-      where: {
-        id: row.id,
-        status: { in: CORRECTION_FROM[status] },
-        updatedAt: row.updatedAt,
-      },
-      data: {
-        status,
-        reviewedBy: actor,
-        resubmission: withCorrectionEvent(row, {
-          type: status,
-          by: actor,
-          when: new Date().toISOString(),
-          note:
-            status === 'REJECTED'
-              ? reason!
-              : [issue, instructions].filter(Boolean).join(' - ') || null,
-        }),
-        ...(status === 'REJECTED' ? { rejectReason: reason } : {}),
-        ...(issue
-          ? { issueFlagged: issue, reasonShort: issue.slice(0, 120) }
-          : {}),
-        ...(instructions ? { correctionInstruction: instructions } : {}),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.formCorrectionRequest.updateMany({
+        where: {
+          id: row.id,
+          status: { in: CORRECTION_FROM[status] },
+          updatedAt: row.updatedAt,
+        },
+        data: {
+          status,
+          reviewedBy: actor,
+          resubmission: withCorrectionEvent(row, {
+            type: status,
+            by: actor,
+            when: new Date().toISOString(),
+            note:
+              status === 'REJECTED'
+                ? reason!
+                : [issue, instructions].filter(Boolean).join(' - ') || null,
+          }),
+          ...(status === 'REJECTED' ? { rejectReason: reason } : {}),
+          ...(issue
+            ? { issueFlagged: issue, reasonShort: issue.slice(0, 120) }
+            : {}),
+          ...(instructions ? { correctionInstruction: instructions } : {}),
+        },
+      });
+      if (!count)
+        throw new ConflictException(
+          CORRECTION_FROM[status].includes(row.status)
+            ? 'This correction just changed. Reload it and try again.'
+            : `This correction is ${this.statusLabel(row.status)}, so it can't be ${status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'sent back'}.`,
+        );
+      if (status === 'REJECTED')
+        await this.tellCorrection(tx, row, 'REJECTED', reason!, userId);
+      if (status === 'NEEDS_INFO')
+        await this.tellCorrection(
+          tx,
+          row,
+          'REQUESTED',
+          [issue, instructions].filter(Boolean).join(' - '),
+          userId,
+        );
     });
-    if (!count)
-      throw new ConflictException(
-        CORRECTION_FROM[status].includes(row.status)
-          ? 'This correction just changed. Reload it and try again.'
-          : `This correction is ${this.statusLabel(row.status)}, so it can't be ${status === 'APPROVED' ? 'approved' : status === 'REJECTED' ? 'rejected' : 'sent back'}.`,
-      );
 
     const resub = resubmissionOf(row.resubmission);
     const tech = resub?.resubmittedBy || row.submittedBy;
@@ -561,16 +621,17 @@ export class FormRequestsService {
     };
   }
 
-  approveCorrection(id: string, actor: string) {
-    return this.mutateCorrection(id, 'APPROVED', actor);
+  approveCorrection(id: string, actor: string, userId: string) {
+    return this.mutateCorrection(id, 'APPROVED', actor, userId);
   }
 
   denyCorrection(
     id: string,
     actor: string,
+    userId: string,
     dto?: { reason?: string; note?: string },
   ) {
-    return this.mutateCorrection(id, 'REJECTED', actor, {
+    return this.mutateCorrection(id, 'REJECTED', actor, userId, {
       reason: dto?.reason ?? dto?.note,
     });
   }
@@ -578,6 +639,7 @@ export class FormRequestsService {
   moreInfoCorrection(
     id: string,
     actor: string,
+    userId: string,
     dto?: {
       issue?: string;
       instructions?: string;
@@ -585,7 +647,7 @@ export class FormRequestsService {
       note?: string;
     },
   ) {
-    return this.mutateCorrection(id, 'NEEDS_INFO', actor, {
+    return this.mutateCorrection(id, 'NEEDS_INFO', actor, userId, {
       issue: dto?.issue,
       instructions: dto?.instructions ?? dto?.message ?? dto?.note,
     });
@@ -715,6 +777,7 @@ export class FormRequestsService {
     id: string,
     status: 'FORM_ADDED' | 'DENIED' | 'NEEDS_INFO',
     actor: string,
+    userId: string,
     note?: string,
   ) {
     const row = await this.prisma.additionalFormRequest.findFirst({
@@ -751,21 +814,23 @@ export class FormRequestsService {
     const history = [...historyOf(row.history), entry];
 
     // Conditional update: a decided request is never approved or denied again.
-    const { count } = await this.prisma.additionalFormRequest.updateMany({
-      where: { id: row.id, status: { in: ADDITIONAL_FROM[status] } },
-      data: {
-        status,
-        reviewer: actor,
-        history,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.additionalFormRequest.updateMany({
+        where: { id: row.id, status: { in: ADDITIONAL_FROM[status] } },
+        data: {
+          status,
+          reviewer: actor,
+          history,
+        },
+      });
+      if (!count)
+        throw new ConflictException(
+          `This request is ${this.statusLabel(row.status)}, so it can't be ${status === 'FORM_ADDED' ? 'approved' : status === 'DENIED' ? 'denied' : 'sent back'}.`,
+        );
+      await this.tellAdditional(tx, row, status, text, userId);
     });
-    if (!count)
-      throw new ConflictException(
-        `This request is ${this.statusLabel(row.status)}, so it can't be ${status === 'FORM_ADDED' ? 'approved' : status === 'DENIED' ? 'denied' : 'sent back'}.`,
-      );
 
     const detail = await this.getAdditional(row.id);
-    // The tech's app builds its notification from this status (mobile-notifications sync).
     const toastTitle =
       status === 'FORM_ADDED'
         ? `${row.formRequested} ADDED TO ${woCode}`
@@ -796,27 +861,82 @@ export class FormRequestsService {
     };
   }
 
-  approveAdditional(id: string, actor: string, dto?: { note?: string }) {
-    return this.mutateAdditional(id, 'FORM_ADDED', actor, dto?.note);
+  /** The request keeps only the technician's name, so that is how they are found. */
+  private async tellAdditional(
+    tx: Prisma.TransactionClient,
+    row: { id: string; formRequested: string; technicianName: string },
+    status: 'FORM_ADDED' | 'DENIED' | 'NEEDS_INFO',
+    text: string | undefined,
+    userId: string,
+  ) {
+    const to = await employeeNamed(tx, row.technicianName);
+    const asked = `afr:${row.id}:NEEDS_INFO`;
+    const why = text ? `: ${text}` : '.';
+    const say = {
+      FORM_ADDED: {
+        type: 'ADDITIONAL_FORM_APPROVED',
+        title: 'Additional form approved',
+        body: `${row.formRequested} was added to your job${why}`,
+      },
+      DENIED: {
+        type: 'ADDITIONAL_FORM_DENIED',
+        title: 'Additional form denied',
+        body: `${row.formRequested} was not added${why}`,
+      },
+      NEEDS_INFO: {
+        type: 'ADDITIONAL_FORM_NEEDS_INFO',
+        title: 'More info needed',
+        body: `${row.formRequested}${why}`,
+        actionLabel: 'Reply',
+        at: new Date(),
+      },
+    }[status];
+    if (status !== 'NEEDS_INFO') await settle(tx, [to], [asked]);
+    await tell(tx, userId, [
+      {
+        to,
+        thread: `afr:${row.id}:${status}`,
+        ...say,
+        reference: { type: 'ADDITIONAL_FORM_REQUEST', id: row.id },
+      },
+    ]);
+  }
+
+  approveAdditional(
+    id: string,
+    actor: string,
+    userId: string,
+    dto?: { note?: string },
+  ) {
+    return this.mutateAdditional(id, 'FORM_ADDED', actor, userId, dto?.note);
   }
 
   denyAdditional(
     id: string,
     actor: string,
+    userId: string,
     dto?: { reason?: string; note?: string },
   ) {
-    return this.mutateAdditional(id, 'DENIED', actor, dto?.reason ?? dto?.note);
+    return this.mutateAdditional(
+      id,
+      'DENIED',
+      actor,
+      userId,
+      dto?.reason ?? dto?.note,
+    );
   }
 
   moreInfoAdditional(
     id: string,
     actor: string,
+    userId: string,
     dto?: { message?: string; note?: string },
   ) {
     return this.mutateAdditional(
       id,
       'NEEDS_INFO',
       actor,
+      userId,
       dto?.message ?? dto?.note,
     );
   }

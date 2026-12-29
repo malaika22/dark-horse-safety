@@ -51,6 +51,7 @@ export class FormRequestsController {
     return this.service.createCorrection(
       dto,
       await this.service.actorName(user.id),
+      user.id,
     );
   }
 
@@ -69,6 +70,7 @@ export class FormRequestsController {
     return this.service.approveCorrection(
       id,
       await this.service.actorName(user.id),
+      user.id,
     );
   }
 
@@ -82,6 +84,7 @@ export class FormRequestsController {
     return this.service.denyCorrection(
       id,
       await this.service.actorName(user.id),
+      user.id,
       dto,
     );
   }
@@ -96,6 +99,7 @@ export class FormRequestsController {
     return this.service.moreInfoCorrection(
       id,
       await this.service.actorName(user.id),
+      user.id,
       dto,
     );
   }
@@ -122,6 +126,7 @@ export class FormRequestsController {
     return this.service.approveAdditional(
       id,
       await this.service.actorName(user.id),
+      user.id,
       dto,
     );
   }
@@ -136,6 +141,7 @@ export class FormRequestsController {
     return this.service.denyAdditional(
       id,
       await this.service.actorName(user.id),
+      user.id,
       dto,
     );
   }
@@ -150,6 +156,7 @@ export class FormRequestsController {
     return this.service.moreInfoAdditional(
       id,
       await this.service.actorName(user.id),
+      user.id,
       dto,
     );
   }

@@ -119,16 +119,21 @@ describe('DispatchService override history', () => {
       status,
       conflictLabel: 'OVERLAP',
       scheduledDate: new Date('2026-09-14T00:00:00.000Z'),
+      employeeId: 'e1',
       employee: { id: 'e1', firstName: 'Qa', lastName: 'Tech' },
       workOrder: { id: 'w1', code: 'QA-1', status: 'OPEN', recordKind: null, customer: { name: 'QA' } },
     };
+    let saved: object = row;
     const tx = {
       dispatchAssignment: {
         findUnique: jest.fn().mockResolvedValue(row),
-        update: jest.fn(({ data }: { data: object }) =>
-          Promise.resolve({ ...row, ...data }),
-        ),
+        updateMany: jest.fn(({ data }: { data: object }) => {
+          saved = { ...row, ...data };
+          return Promise.resolve({ count: 1 });
+        }),
+        findUniqueOrThrow: jest.fn(() => Promise.resolve(saved)),
       },
+      employee: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     const prisma = {
@@ -178,7 +183,7 @@ describe('DispatchService override history', () => {
     ).rejects.toThrow('Reason is required');
     for (const { record, tx } of [declined, noReason]) {
       expect(record).not.toHaveBeenCalled();
-      expect(tx.dispatchAssignment.update).not.toHaveBeenCalled();
+      expect(tx.dispatchAssignment.updateMany).not.toHaveBeenCalled();
     }
   });
 });
