@@ -56,7 +56,6 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const [error, setError] = React.useState<{ message: string; missing: boolean } | null>(null);
   /** Null when it could not be loaded; the rest of the page still shows. */
   const [history, setHistory] = React.useState<History | null>(null);
-  const [reveal, setReveal] = React.useState(false);
   const [version, setVersion] = React.useState(0);
   const [modal, setModal] = React.useState<"export" | "hold" | "cancel" | null>(null);
   const [preview, setPreview] = React.useState<CrmJobPacketExport | null>(null);
@@ -73,7 +72,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   React.useEffect(() => {
     let live = true;
     crmApi
-      .getWorkOrderPacket(workOrderId, reveal)
+      .getWorkOrderPacket(workOrderId)
       .then((res) => live && setPacket(res.data))
       .catch((err: unknown) => {
         if (!live) return;
@@ -86,7 +85,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     return () => {
       live = false;
     };
-  }, [workOrderId, reveal, version]);
+  }, [workOrderId, version]);
 
   React.useEffect(() => {
     let live = true;
@@ -130,10 +129,6 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       toastApiError(err);
     }
   };
-  const toggleReveal = () => {
-    setReveal(!packet.revealed);
-    reload();
-  };
 
   const assignAction: DashboardMenuItem = { id: "assign", label: "Assign technicians", onSelect: () => router.push("/operations/dispatch") };
   const approveAction: DashboardMenuItem = { id: "approve", label: "Approve", onSelect: () => void approve() };
@@ -145,7 +140,6 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     ...(canWrite && packet.canApprove ? [approveAction] : []),
     ...(canWrite ? [assignAction] : []),
     exportAction,
-    ...(packet.canReveal ? [{ id: "reveal", label: packet.revealed ? "Hide phone and pay" : "Reveal phone and pay", onSelect: toggleReveal }] : []),
     { id: "refresh", label: "Refresh", onSelect: reload },
     ...(canWrite && !onHold ? [{ id: "hold", label: "Put on hold", onSelect: () => setModal("hold") }] : []),
     ...(canWrite ? [{ id: "cancel", label: "Cancel work order", destructive: true, onSelect: () => setModal("cancel") }] : []),
@@ -255,8 +249,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             {
               id: "billing",
               label: "Billing",
-              show: Boolean(packet.charges.documents.length || packet.charges.billed != null || packet.quote || packet.vendorPos.length || (packet.payrollSummary && packet.canReveal)),
-              render: () => <BillingTab packet={packet} onReveal={toggleReveal} />,
+              show: Boolean(packet.charges.documents.length || packet.charges.billed != null || packet.quote || packet.vendorPos.length || packet.payrollSummary),
+              render: () => <BillingTab packet={packet} />,
             },
             {
               id: "photos",

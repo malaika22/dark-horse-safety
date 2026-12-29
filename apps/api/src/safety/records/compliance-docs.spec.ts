@@ -1,4 +1,3 @@
-import { maskContact } from '../../common/utils/mask-phones';
 import { expiryDate, formExpiry } from './safety-live.sync';
 import {
   applyLiveSafetyRecords,
@@ -44,16 +43,6 @@ describe('expiryDate', () => {
       ]),
     ).toEqual({ on: '2026-03-31', label: '03/2026 · EXPIRATION DATE' });
     expect(formExpiry([{ label: 'EXPIRATION DATE', value: 'N/A' }])).toBeNull();
-  });
-});
-
-describe('maskContact', () => {
-  it('keeps the last 4 of each phone number and leaves short numbers alone', () => {
-    expect(maskContact('J. DOE 432-555-0100')).toBe('J. DOE •••• 0100');
-    expect(maskContact('A (903) 555-0199 / B 9185550123')).toBe(
-      'A •••• 0199 / B •••• 0123',
-    );
-    expect(maskContact('RIG 234')).toBe('RIG 234');
   });
 });
 
@@ -132,9 +121,8 @@ describe('compliance documents', () => {
     expect(service.documents({}).items[0].detail).toBeUndefined();
   });
 
-  it('masks contact phones unless revealed, and refuses changes to client forms', () => {
-    expect(service.document('A').detail.preview[0].value).toBe('SAM •••• 0100');
-    expect(service.document('A', true).detail.preview[0].value).toBe(
+  it('shows contact phones, and refuses changes to client forms', () => {
+    expect(service.document('A').detail.preview[0].value).toBe(
       'SAM 432-555-0100',
     );
     expect(() =>

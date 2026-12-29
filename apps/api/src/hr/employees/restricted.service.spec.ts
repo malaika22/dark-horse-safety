@@ -7,7 +7,6 @@ import {
   decryptRow,
   EDITS_DATASET,
   keyIdOf,
-  present,
   profileEdits,
   RestrictedService,
 } from './restricted.service';
@@ -91,30 +90,10 @@ describe('restricted fields', () => {
     expect(() => decryptRow(key, { ...row, dataset: 'other' })).toThrow();
   });
 
-  it('masks to the last 4 or hides, and reveals only when asked', () => {
-    expect(present('Phone', '432-555-0199', 'last4', false).value).toBe(
-      '•••• 0199',
-    );
-    expect(present('Address', '1 Main St', 'hidden', false).value).toBe(
-      '••••••',
-    );
-    expect(present('Address', '1 Main St', 'hidden', true).value).toBe(
-      '1 Main St',
-    );
-    expect(present('SSN', '1234', 'stored-last4', true).value).toBe(
-      '•••• 1234',
-    );
-    expect(present('Phone', '', 'last4', false)).toMatchObject({
-      label: 'Phone',
-      value: '—',
-      masked: false,
-    });
-  });
-
-  it('refuses to reveal or edit for anyone but an admin', async () => {
+  it('refuses to show or edit for anyone but an admin', async () => {
     const { prisma } = fakePrisma('SUPERVISOR', []);
     const service = new RestrictedService(prisma as never);
-    await expect(service.forEmployee('e1', actor, true)).rejects.toBeInstanceOf(
+    await expect(service.forEmployee('e1', actor)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
     await expect(
@@ -124,21 +103,31 @@ describe('restricted fields', () => {
     expect(prisma.restrictedRecord.upsert).not.toHaveBeenCalled();
   });
 
-  it('masks by default for an admin, reveals on request, and logs the reveal', async () => {
+  it('gives an admin the full values straight away, without an audit entry', async () => {
     const row = encrypt(key, 'employee_pii.directory', 'f|1', {
       personal_phone: '432-555-0199',
       birth_date: '1990-01-02',
     });
     const { prisma, audits } = fakePrisma('ADMIN', [row]);
     const service = new RestrictedService(prisma as never);
-    const masked = (await service.forEmployee('e1', actor, false)).data.fields;
-    expect(masked.find((f) => f.label === 'Birth Date')?.value).toBe('••••••');
+    const { fields } = (await service.forEmployee('e1', actor)).data;
+    const value = (label: string) =>
+      fields.find((f) => f.label === label)?.value;
+    expect(value('Birth Date')).toBe('1990-01-02');
+    expect(value('Personal Phone')).toBe('432-555-0199');
+    // Nothing on file is empty: no dash and no dots.
+    expect(value('SSN (last 4)')).toBe('');
     expect(audits).toHaveLength(0);
-    const shown = (await service.forEmployee('e1', actor, true)).data.fields;
-    expect(shown.find((f) => f.label === 'Birth Date')?.value).toBe(
-      '1990-01-02',
-    );
-    expect(audits.map((a) => a.action)).toEqual(['RESTRICTED FIELDS REVEALED']);
+  });
+
+  it('says why the values are not available when the server has no key', async () => {
+    const { prisma } = fakePrisma('ADMIN', [
+      encrypt(key, 'employee_pii.directory', 'f|1', { birth_date: '1990-01-02' }),
+    ]);
+    delete process.env.RESTRICTED_DATA_KEY;
+    const { data } = await new RestrictedService(prisma as never).forEmployee('e1', actor);
+    expect(data).toMatchObject({ available: false, fields: [] });
+    expect(data.reason).toMatch(/^Not available/);
   });
 
   it('saves admin edits over the delivered value, encrypted, and an empty value goes back to it', async () => {
@@ -161,7 +150,7 @@ describe('restricted fields', () => {
       '1991-03-04',
     );
     expect(edited.fields.find((f) => f.key === 'ssn_last4')?.value).toBe(
-      '•••• 9876',
+      '9876',
     );
     expect([...(edited.edited ?? [])].sort()).toEqual([
       'birth_date',
@@ -182,32 +171,33 @@ describe('restricted fields', () => {
       '1990-01-02',
     );
     expect(back.fields.find((f) => f.key === 'ssn_last4')?.value).toBe(
-      '•••• 9876',
+      '9876',
     );
   });
 
-  it('gives the profile pages masked values only, for app-typed and delivered data', async () => {
+  it('never copies a client value into the edits row', async () => {
     const rows = [
-      encrypt(key, 'employee_pii.directory', 'f|1', { personal_phone: '432-555-0199' }),
-      encrypt(key, EDITS_DATASET, 'PAY-0001', {
-        address: '1 Main St',
-        emergency_contact_phone: '432-555-0123',
-        card_last4: '4321',
-        pay_rate: '31.50',
+      encrypt(key, 'employee_pii.directory', 'f|1', {
+        birth_date: '1990-01-02',
+        personal_phone: '432-555-0199',
       }),
     ];
-    const { prisma, audits } = fakePrisma('SUPERVISOR', rows);
-    const profile = await new RestrictedService(prisma as never).maskedProfile('e1');
-    expect(profile).toEqual({
-      phone: '•••• 0199',
-      homeAddress: '••••••',
-      dateOfBirth: null,
-      emergencyContactPhone: '•••• 0123',
-      cardLast4: '•••• 4321',
-      payRate: '••••••',
+    const { prisma } = fakePrisma('ADMIN', rows);
+    const service = new RestrictedService(prisma as never);
+    const { data } = await service.update('e1', actor, {
+      personal_phone: '432-555-0199',
+      address: '1 Main St',
     });
-    expect(JSON.stringify(profile)).not.toContain('Main');
-    expect(audits).toHaveLength(0);
+    expect(data.edited).toEqual(['address']);
+    const stored = rows.find((row) => row.dataset === EDITS_DATASET)!;
+    expect(decryptRow(key, stored)).toEqual({ address: '1 Main St' });
+  });
+
+  it('leaves out what the edit page did not send', () => {
+    expect(profileEdits({ firstName: 'x' } as never)).toEqual({});
+    expect(profileEdits({ homeAddress: '1 Main St' })).toEqual({
+      address: '1 Main St',
+    });
   });
 
   it('maps profile inputs to edit keys, with null clearing an edit', () => {

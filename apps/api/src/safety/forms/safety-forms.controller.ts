@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { ManagerGuard, isAdmin } from '../../auth/guards/admin.guard';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import {
   CurrentUser,
   type AuthUser,
@@ -53,22 +53,13 @@ export class SafetyFormsController {
 
   @Get(':id/preview')
   @ApiOperation({
-    summary:
-      'Print preview of one submission with its own answers; phones masked, ?reveal=1 shows them to admins only (logged)',
+    summary: 'Print preview of one submission with its own answers',
   })
-  async preview(
+  preview(
     @Param('id') id: string,
-    @CurrentUser() user: AuthUser,
     @Query('submissionId') submissionId?: string,
-    @Query('reveal') reveal?: string,
   ) {
-    const admin = await isAdmin(this.prisma, user.id);
-    return this.service.preview(
-      id,
-      submissionId,
-      admin && (reveal === '1' || reveal === 'true') ? user : null,
-      admin,
-    );
+    return this.service.preview(id, submissionId);
   }
 
   @Get(':id')

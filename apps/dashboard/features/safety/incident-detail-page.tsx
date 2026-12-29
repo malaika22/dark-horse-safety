@@ -25,7 +25,6 @@ export function IncidentDetailPage() {
   const canManage = role === "ADMIN" || role === "SUPERVISOR";
   const [row, setRow] = React.useState<IncidentRecord | null>(null);
   const [notFound, setNotFound] = React.useState(false);
-  const [reveal, setReveal] = React.useState(false);
   const [tab, setTab] = React.useState<(typeof TABS)[number]>("OVERVIEW");
   const [witness, setWitness] = React.useState({ name: "", statement: "" });
   const [action, setAction] = React.useState({ text: "", owner: "" });
@@ -36,15 +35,15 @@ export function IncidentDetailPage() {
 
   const load = React.useCallback(() => {
     if (!id) return;
-    safetyRecordsApi.incident(id, reveal).then((res) => { setRow(res.data); setNotFound(false); }).catch((error) => {
+    safetyRecordsApi.incident(id).then((res) => { setRow(res.data); setNotFound(false); }).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setNotFound(true);
       else toastApiError(error);
     });
-  }, [id, reveal]);
+  }, [id]);
 
   React.useEffect(() => { load(); }, [load]);
 
-  // Writes answer with the masked record; reload so a revealed view and the notes stay as they were.
+  // Writes answer without the notes and, for non-admins, the injury details: reload to show the page as it was.
   const write = (call: Promise<unknown>, done?: () => void) => call.then(() => { done?.(); load(); }).catch((error) => toastApiError(error));
   const rootHref = `/safety/incidents/${encodeURIComponent(id)}/root-cause`;
   const lock = row?.readOnly ?? undefined;
@@ -54,7 +53,6 @@ export function IncidentDetailPage() {
   useSetHeaderActions(
     row ? (
       <div className="flex flex-wrap items-center gap-2">
-        {role === "ADMIN" ? <DashboardToolbarButton onClick={() => setReveal((value) => !value)}>{reveal ? "Hide restricted" : "Reveal restricted"}</DashboardToolbarButton> : null}
         {canManage ? (
           <>
             <DashboardToolbarButton ref={moreRef} onClick={() => setMore((value) => !value)}>More</DashboardToolbarButton>
@@ -70,7 +68,7 @@ export function IncidentDetailPage() {
         <DashboardToolbarButton disabled={!row.nextId} onClick={() => { if (row.nextId) router.push("/safety/incidents/" + encodeURIComponent(row.nextId)); }}>Next</DashboardToolbarButton>
       </div>
     ) : null,
-    [row, more, reveal, canManage, role],
+    [row, more, canManage],
   );
 
   if (notFound) {
@@ -109,7 +107,6 @@ export function IncidentDetailPage() {
           <span className="text-[12px] uppercase text-[#71717B]">{row.open ? `DAY ${row.daysOpen} · ` : ""}INVESTIGATION DUE {row.due ? formatYardDate(row.due) : "NOT SET"}</span>
         </div>
         {lock ? <p className="mt-2 text-[12px] uppercase text-[#71717B]">{lock}</p> : null}
-        {row.masked ? <p className="mt-1 text-[12px] uppercase text-[#71717B]">Injury details and narratives are restricted{role === "ADMIN" ? " · Reveal restricted shows them" : " · only admins can see them"}</p> : null}
       </div>
       <div className="inline-flex flex-wrap gap-1 rounded-lg bg-[#18181B] p-1">
         {TABS.map((item) => (

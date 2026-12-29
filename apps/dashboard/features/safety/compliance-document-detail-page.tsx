@@ -33,7 +33,6 @@ export function ComplianceDocumentDetailPage() {
   const canManage = ["ADMIN", "SUPERVISOR"].includes(role);
   const [doc, setDoc] = React.useState<ComplianceDoc | null>(null);
   const [notFound, setNotFound] = React.useState(false);
-  const [reveal, setReveal] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [resolveOpen, setResolveOpen] = React.useState(false);
   const [waiveOpen, setWaiveOpen] = React.useState(false);
@@ -67,13 +66,13 @@ export function ComplianceDocumentDetailPage() {
   React.useEffect(() => {
     if (!id) return;
     safetyRecordsApi
-      .document(id, reveal)
+      .document(id)
       .then((res) => setDoc(res.data))
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
         else toastApiError(error);
       });
-  }, [id, reveal]);
+  }, [id]);
 
   function release() {
     if (!doc) return;
@@ -151,9 +150,6 @@ export function ComplianceDocumentDetailPage() {
         <DashboardPanel className="min-w-0 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] uppercase tracking-wide text-[#71717B]">
             <span className="min-w-0 break-words">{detail.fileName.replace(/_/g, " ")}</span>
-            {role === "ADMIN" && (doc.contactMasked || reveal) ? (
-              <DashboardToolbarButton onClick={() => setReveal((value) => !value)}>{reveal ? "Hide contact phone" : "Reveal contact phone"}</DashboardToolbarButton>
-            ) : null}
           </div>
           <div className="min-w-0 space-y-3 rounded-lg bg-[#141414] p-4 sm:p-6">
             <h2 className="text-center text-lg uppercase text-white">{doc.documentType.replace(/_/g, " ")}</h2>

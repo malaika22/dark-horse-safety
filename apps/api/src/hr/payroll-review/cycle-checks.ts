@@ -44,11 +44,11 @@ export async function payAmounts(
 }
 
 /**
- * One pay amount of a handoff row, for a reveal: its sealed copy, else the plain value still on the row (until
+ * One pay amount of a handoff row: its sealed copy, else the plain value still on the row (until
  * scripts/seal-pay.cjs has moved it). Undefined when neither can be read (sealed and this server has no key, or no
  * amount on file): show that as not available, never as 0. Callers must be admins.
  */
-export async function revealedAmount(
+export async function sealedAmount(
   prisma: PrismaService,
   dataset: string,
   recordKey: string,
@@ -60,8 +60,8 @@ export async function revealedAmount(
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-/** Pay amounts are masked by default; this is what a masked amount shows. */
-export const MASKED = '••••••';
+/** What an amount shows that is not on file, or is sealed and cannot be read by this server. Never 0. */
+export const NOT_AVAILABLE = 'Not available';
 
 /** "R. SMITH" for the signed-in user. */
 export async function actorName(prisma: PrismaService, actor: AuthUser) {
@@ -72,44 +72,19 @@ export async function actorName(prisma: PrismaService, actor: AuthUser) {
   return actorLabel(user?.firstName, user?.lastName, actor.email);
 }
 
-/** Logs that an admin revealed or exported pay amounts (what and where, never the values). */
-export function auditPay(
+/** Logs that an admin exported pay amounts (what and where, never the values). Reading them is not logged. */
+export async function auditPay(
   prisma: PrismaService,
   actor: AuthUser,
   action: string,
   target: string,
-) {
-  return auditReveal(prisma, actor, action, target, 'PAY AMOUNTS');
-}
-
-/** Logs that an admin revealed the phone numbers typed on a form (which form, never the numbers). */
-export function auditPhones(
-  prisma: PrismaService,
-  actor: AuthUser,
-  form: string,
-) {
-  return auditReveal(
-    prisma,
-    actor,
-    'FORM PHONES REVEALED',
-    form,
-    'PHONE NUMBERS',
-  );
-}
-
-async function auditReveal(
-  prisma: PrismaService,
-  actor: AuthUser,
-  action: string,
-  target: string,
-  detail: string,
 ) {
   await prisma.accessAuditEvent.create({
     data: {
       actor: await actorName(prisma, actor),
       action,
       target,
-      detail,
+      detail: 'PAY AMOUNTS',
       occurredAt: new Date(),
       timeLabel: 'NOW',
       ip: '—',

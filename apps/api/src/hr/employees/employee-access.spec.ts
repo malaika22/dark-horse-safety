@@ -701,7 +701,7 @@ describe('app access from the employee page', () => {
       );
     });
 
-    it('is shown with a masked address, and never tied by its name or email', async () => {
+    it('is shown with its address, and never tied by its name or email', async () => {
       Object.assign(person(), { email: EMAIL });
       expect(await show()).toMatchObject({
         status: 'NONE',
@@ -709,7 +709,7 @@ describe('app access from the employee page', () => {
           {
             id: 'waiting',
             typedName: 'New Person',
-            signInName: 'n***@example.com',
+            signInName: EMAIL,
             signedUpAt: expect.any(String) as string,
           },
         ],
@@ -868,6 +868,6 @@ describe('app access from the employee page', () => {
     await access('', { signInName: '555 010 7777', role: 'TECHNICIAN' });
     expect(db.rows.recordEvent[0].new).toMatchObject({ phone: 'changed' });
     expect(JSON.stringify(db.rows.recordEvent)).not.toContain('5550107777');
-    expect((await show()).signInName).toBe('•••• 7777');
+    expect((await show()).signInName).toBe('5550107777');
   });
 });

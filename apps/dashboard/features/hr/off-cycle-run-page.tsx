@@ -49,7 +49,6 @@ export function OffCycleRunPage() {
   const [busy, setBusy] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [debouncedQ, setDebouncedQ] = React.useState("");
-  const [reveal, setReveal] = React.useState(false);
 
   useSetHeaderBreadcrumb("Employees & HR / Payroll Export / Off-cycle Run");
 
@@ -61,8 +60,8 @@ export function OffCycleRunPage() {
   const load = React.useCallback(async () => {
     try {
       const [k, list] = await Promise.all([
-        hrApi.offCycleKpi(reveal),
-        hrApi.listOffCycle({ q: debouncedQ || undefined, page, pageSize: 25, reveal: reveal ? 1 : undefined }),
+        hrApi.offCycleKpi(),
+        hrApi.listOffCycle({ q: debouncedQ || undefined, page, pageSize: 25 }),
       ]);
       setKpi(k.data);
       setRows(list.data.items);
@@ -73,7 +72,7 @@ export function OffCycleRunPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedQ, page, reveal]);
+  }, [debouncedQ, page]);
 
   React.useEffect(() => {
     void load();
@@ -91,6 +90,18 @@ export function OffCycleRunPage() {
       setBusy(false);
     }
   }, [load]);
+
+  const exportEntries = async () => {
+    setBusy(true);
+    try {
+      const res = await hrApi.offCycleCsv({ q: debouncedQ || undefined });
+      downloadCsv(res.data.csv, res.data.filename);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useSetHeaderActions(
     adminOnly ? null : (
@@ -156,14 +167,10 @@ export function OffCycleRunPage() {
           placeholder="Search employee, pay cycle..."
           className="max-w-xs"
         />
-        <DashboardToolbarButton className="ml-auto" onClick={() => setReveal((r) => !r)}>
-          {reveal ? "Hide Pay" : "Show Pay"}
-        </DashboardToolbarButton>
         <DashboardToolbarButton
-          disabled={!rows.length}
-          onClick={() =>
-            downloadCsv([["Employee", "Code", "Original cycle", "Reason", "Original", "Updated", "Delta", "Impact", "Status"], ...rows.map((r) => [r.name, r.code, r.originalCycle, r.reason, r.original, r.updated, r.delta, r.dollarImpact, r.status])].map((line) => line.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n"), "off-cycle-run.csv")
-          }
+          className="ml-auto"
+          disabled={busy || !rows.length}
+          onClick={() => void exportEntries()}
         >
           Export entries
         </DashboardToolbarButton>

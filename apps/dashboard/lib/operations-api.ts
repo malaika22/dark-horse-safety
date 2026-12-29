@@ -1,5 +1,6 @@
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { BillDocument } from "@/lib/crm-api";
 
 type ApiData<T> = { data: T };
 type ApiList<T> = {
@@ -607,10 +608,9 @@ export const operationsApi = {
       }>
     >(`/operations/form-corrections`),
 
-  /** `reveal` (admins only, logged): the full phone numbers in the answers instead of the last 4. */
-  getFormCorrection: (id: string, reveal = false) =>
+  getFormCorrection: (id: string) =>
     api.get<ApiData<FormCorrectionDetail>>(
-      `/operations/form-corrections/${id}${reveal ? "?reveal=1" : ""}`,
+      `/operations/form-corrections/${id}`,
     ),
 
   listFormCorrectionSources: (params: { q?: string; id?: string }) =>
@@ -720,10 +720,9 @@ export const operationsApi = {
       }
     >(`/operations/sales-tickets${q(params)}`),
 
-  /** `reveal` (admins only): the full company phone and billing address instead of the last 4. */
-  getSalesTicket: (id: string, reveal = false) =>
+  getSalesTicket: (id: string) =>
     api.get<ApiData<SalesTicketDetail>>(
-      `/operations/sales-tickets/${id}${reveal ? "?reveal=1" : ""}`,
+      `/operations/sales-tickets/${id}`,
     ),
 
   saveSalesTicket: (
@@ -1225,8 +1224,6 @@ export type FormCorrectionDetail = {
   } | null;
   /** The latest corrected version next to the original. Read-only for the office. */
   answers: FormCorrectionAnswer[];
-  /** An admin is looking and the answers hold phone numbers. */
-  canReveal?: boolean;
   /** Every request, resubmission and review decision, oldest first. */
   history: Array<{
     type: string;
@@ -1518,93 +1515,57 @@ export type SalesTicket = {
 
 export type SalesTicketDetail = SalesTicket & {
   detail: {
-    listTech?: { name?: string; extra?: number; status?: string };
-    listWoCode?: string;
-    company?: {
-      name?: string;
-      accountOwner?: string;
-      status?: string;
-      phone?: string;
-      email?: string;
-      billingAddress?: string;
-      /** Phone and billing address show their last 4 only (admins can reveal them). */
-      masked?: boolean;
-      industry?: string;
-      primaryContact?: string;
-      customerSince?: string;
+    /** The ticket(s) with their lines: a client job can hold several tickets. */
+    documents: BillDocument[];
+    /** What it comes to: billed, else waiting for approval. */
+    total: number;
+    /** The client's own ticket numbers, else the form's number. */
+    clientNumbers: string[];
+    jobDate: string | null;
+    /** False for the client's ticket-only records: there is no job behind them. */
+    hasJobPage: boolean;
+    /** `id` is null for a name on the client's record that matches no employee. */
+    crew: Array<{ id: string | null; name: string }>;
+    approvedBy: string | null;
+    poNumber: string | null;
+    company: {
+      name: string | null;
+      phone: string | null;
+      email: string | null;
+      billingAddress: string | null;
+      paymentTerms: string | null;
+      industry: string | null;
+      accountOwner: string | null;
+      customerSince: string | null;
     };
-    summary?: {
-      ticketId?: string;
-      customer?: string;
-      location?: string;
-      date?: string;
-      paymentTerms?: string;
-      subtotal?: number;
-      approvedBy?: string;
+    site: {
+      id: string | null;
+      name: string | null;
+      area: string | null;
+      rigNumber: string | null;
+      contact: string | null;
+      contactPhone: string | null;
+      /** "form": where the form was filled in; "site": the site's own position. */
+      gps: { lat: number; lng: number; from: "form" | "site" } | null;
     };
-    /** The ticket's technician and the others dispatched to its work order. */
-    technicians?: string[];
-    lineItems?: Array<{
-      item: string;
-      qty: number;
-      qtyDelta?: number;
-      rate?: number;
-      rateLabel?: string;
-      amount: number;
-      woLink?: string;
-      /** The client's sales ticket number the line was billed on. */
-      salesTicket?: string;
-    }>;
-    totals?: { subtotal: number; taxPct: number; tax: number; total: number };
-    variance?: {
-      deltaLabel?: string;
-      workedHours?: number;
-      billedHours?: number;
-      varianceHours?: number;
-      unbilledValue?: number;
-      unbilledLabel?: string;
-    };
-    techTime?: Array<{
-      id?: string;
+    techTime: Array<{
+      id: string;
       /** Work day, "YYYY-MM-DD". */
-      date?: string;
+      date: string;
+      employeeId: string;
       name: string;
-      clockIn: string;
-      clockOut: string;
+      clockIn: string | null;
+      clockOut: string | null;
       hours: number;
       status: string;
     }>;
-    routeCheck?: Array<{
-      label: string;
-      value: string;
-      tone: string;
-      action?: boolean;
-    }>;
-    vendorPos?: {
-      items: Array<{ code: string; status: string; tone: string }>;
-      alert?: string;
-    };
-    locationCard?: {
-      address?: string;
-      location?: string;
-      rigNumber?: string;
-      lat?: number;
-      lng?: number;
-      serviceDate?: string;
-      woNumber?: string;
-      source?: string;
-      poNumber?: string;
-      mapAttached?: boolean;
-      locationSignAttached?: boolean;
-    };
-    netsuiteCorrection?: {
-      status?: string;
-      valueLabel?: string;
-      reason?: string;
-      reference?: string;
-    };
+    vendorPos: { items: Array<{ code: string; status: string }>; alert?: string };
+    photos: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
+    // Saved in the app.
+    /** The technician's own notes. */
+    notes?: string | null;
+    netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
-    photos?: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
     stepper?: string[];
   };
 };

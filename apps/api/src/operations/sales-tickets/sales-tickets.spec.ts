@@ -1,6 +1,7 @@
 import { SalesTicketStatus } from '@prisma/client';
 import {
   readOnlyReason,
+  SalesTicketsService,
   ticketVendorPos,
   valueAtRate,
 } from './sales-tickets.service';
@@ -103,5 +104,112 @@ describe('readOnlyReason', () => {
         netsuiteStatus: 'NOT_SENT',
       }),
     ).toBeNull();
+  });
+});
+
+describe('the sales ticket page', () => {
+  // Everything here is made up.
+  const line = (sales_ticket: string, item: string, quantity: number) => ({
+    sales_ticket,
+    item,
+    quantity,
+    unit_price: 2,
+    line_total: quantity * 2,
+  });
+  const ticket = {
+    id: 't1',
+    code: 'ST-1',
+    submissionNumber: 'S-1',
+    customerId: 'c1',
+    workOrderId: 'w1',
+    status: 'APPROVED',
+    netsuiteStatus: 'PRE_PLATFORM',
+    serviceItem: 'TEST',
+    submittedRate: 0,
+    submittedHours: 0,
+    submittedValue: 24,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    customer: { id: 'c1', name: 'TEST CO' },
+    workOrder: { id: 'w1', code: '99000001' },
+    employee: null,
+    detailPacket: null,
+  };
+  const payload = {
+    contact_name: 'Test Contact',
+    contact_phone: '432-555-0111',
+    tech_name: 'TEST TECH',
+    sales_ticket_numbers: ['A', 'B'],
+    sales_line_items: [
+      line('A', '300-0002 MILEAGE (ROUND TRIP) - FIELD', 10),
+      line('B', 'Rig Inspection', 2),
+    ],
+  };
+  const known: Record<string, unknown> = {
+    'salesTicket.findFirst': ticket,
+    'customer.findUnique': {
+      name: 'TEST CO',
+      phone: '432-555-0122',
+      billingAddress: '1 Main St',
+      createdAt: new Date(0),
+    },
+    'timeEntry.aggregate': { _min: {}, _max: {} },
+  };
+  const writes: string[] = [];
+  const prisma = new Proxy(
+    {},
+    {
+      get: (_, model: string) =>
+        model === '$queryRaw'
+          ? (sql: TemplateStringsArray) =>
+              Promise.resolve(
+                Array.isArray(sql) && sql.join('').includes("'work_order'")
+                  ? [{ payload }]
+                  : [],
+              )
+          : new Proxy(
+              {},
+              {
+                get: (__, method: string) => () => {
+                  if (/create|update|delete|upsert/.test(method))
+                    writes.push(`${model}.${method}`);
+                  return Promise.resolve(
+                    known[`${model}.${method}`] ??
+                      (/^find(First|Unique)/.test(method) ? null : []),
+                  );
+                },
+              },
+            ),
+    },
+  );
+
+  it('gives every phone and address in full, and writes nothing', async () => {
+    const { data } = await new SalesTicketsService(prisma as never).getOne('t1');
+    expect(data.detail.company).toMatchObject({
+      phone: '432-555-0122',
+      billingAddress: '1 Main St',
+    });
+    expect(data.detail.site).toMatchObject({
+      contact: 'Test Contact',
+      contactPhone: '432-555-0111',
+    });
+    expect(JSON.stringify(data)).not.toMatch(/•|masked/);
+    expect(writes).toEqual([]);
+  });
+
+  it('groups the lines by ticket, with the unit the item names', async () => {
+    const { data } = await new SalesTicketsService(prisma as never).getOne('t1');
+    expect(
+      data.detail.documents.map((d) => [d.number, d.total, d.lines[0].unit]),
+    ).toEqual([
+      ['A', 20, 'MILE'],
+      ['B', 4, null],
+    ]);
+    expect(data.detail).toMatchObject({
+      total: 24,
+      clientNumbers: ['A', 'B'],
+      crew: [{ id: null, name: 'TEST TECH' }],
+      hasJobPage: true,
+    });
   });
 });

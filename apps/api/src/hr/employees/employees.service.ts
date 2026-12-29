@@ -795,9 +795,10 @@ export class EmployeesService {
 
   /**
    * Pay checks from the client's payroll export (handoff `payroll_check`), newest first, matched by payroll name.
-   * Gross is a pay amount: null unless `reveal` (admins only; it is read from the encrypted copy).
+   * Gross is a pay amount, read from the encrypted copy: null when it is not on file or cannot be read. Callers must
+   * be admins.
    */
-  async payChecks(id: string, reveal = false) {
+  async payChecks(id: string) {
     const employee = await this.prisma.employee.findUnique({
       where: { id },
       select: { code: true, displayName: true },
@@ -812,7 +813,7 @@ export class EmployeesService {
       },
       select: { id: true, recordKey: true, payload: true },
     });
-    const pay = reveal ? await payAmounts(this.prisma, 'payroll_check', rows.map((r) => r.recordKey)) : null;
+    const pay = await payAmounts(this.prisma, 'payroll_check', rows.map((r) => r.recordKey));
     const hours = (v: unknown) => Number(v) || 0;
     const data = rows
       .map(({ id: rowId, recordKey, payload }) => {
@@ -824,7 +825,7 @@ export class EmployeesService {
           regularHours: hours(p.regular_hours) + hours(p.unclassified_hours),
           overtimeHours: hours(p.overtime_hours),
           ptoHours: hours(p.pto_hours),
-          gross: reveal && gross != null ? hours(gross) : null,
+          gross: gross != null ? hours(gross) : null,
         };
       })
       .sort((a, b) => b.checkDate.localeCompare(a.checkDate));

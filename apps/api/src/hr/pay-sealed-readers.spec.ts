@@ -10,7 +10,7 @@ import { PayCycleService } from './pay-cycle/pay-cycle.service';
 import {
   cycleChecks,
   PAY_DATASET,
-  revealedAmount,
+  sealedAmount,
 } from './payroll-review/cycle-checks';
 
 /**
@@ -84,7 +84,7 @@ describe('pay readers in the plain, sealed and half-way states', () => {
   });
 
   describe.each(STATES)('%s', (state) => {
-    it('work order gross pay on reveal', async () => {
+    it('work order gross pay', async () => {
       const plain = state === 'plain' ? 1234.5 : undefined;
       const rows =
         state === 'plain'
@@ -92,13 +92,13 @@ describe('pay readers in the plain, sealed and half-way states', () => {
           : [sealed(PAY_DATASET, 'work_order|S1', { gross_pay: 1234.5 })];
       const prisma = { restrictedRecord: restricted(rows) } as never;
       expect(
-        await revealedAmount(prisma, 'work_order', 'S1', 'gross_pay', plain),
+        await sealedAmount(prisma, 'work_order', 'S1', 'gross_pay', plain),
       ).toBe(1234.5);
 
       delete process.env.RESTRICTED_DATA_KEY;
       // Without the key only a plain copy can be read; a sealed amount is not available, and never 0.
       expect(
-        await revealedAmount(prisma, 'work_order', 'S1', 'gross_pay', plain),
+        await sealedAmount(prisma, 'work_order', 'S1', 'gross_pay', plain),
       ).toBe(plain);
     });
 
@@ -119,17 +119,15 @@ describe('pay readers in the plain, sealed and half-way states', () => {
         null as never,
         null as never,
       );
-      const gross = async (reveal: boolean) =>
-        (await service.payChecks('e1', reveal)).data
+      const gross = async () =>
+        (await service.payChecks('e1')).data
           .map((check) => check.gross)
           .sort();
-      expect(await gross(true)).toEqual([300, 450.5]);
+      expect(await gross()).toEqual([300, 450.5]);
       expect(restrictedRecord.findMany).toHaveBeenCalledTimes(1);
-      // Masked unless revealed, in every state.
-      expect(await gross(false)).toEqual([null, null]);
 
       delete process.env.RESTRICTED_DATA_KEY;
-      const noKey = (await service.payChecks('e1', true)).data;
+      const noKey = (await service.payChecks('e1')).data;
       for (const [i, check] of CHECKS.entries()) {
         const row = noKey.find((r) => r.id === `h${i}`);
         expect(row?.gross).toBe(isSealed(state, i) ? null : check.gross);

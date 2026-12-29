@@ -19,36 +19,29 @@ export class PayrollExportController {
 
   @Get('kpi')
   @ApiOperation({ summary: 'ADP payroll export KPIs' })
-  kpi(
-    @CurrentUser() user: AuthUser,
-    @Query('cycleId') cycleId?: string,
-    @Query('reveal') reveal?: string,
-  ) {
-    return this.service.adpExportKpi(
-      cycleId,
-      reveal === '1' || reveal === 'true',
-      user,
-    );
+  kpi(@Query('cycleId') cycleId?: string) {
+    return this.service.adpExportKpi(cycleId);
   }
 
   @Get('confirm')
   @ApiOperation({ summary: 'Confirm payroll export preview' })
-  confirm(
+  confirm(@Query('cycleId') cycleId?: string) {
+    return this.service.adpConfirmPreview(cycleId);
+  }
+
+  @Get('table')
+  @ApiOperation({ summary: 'The export rows as a CSV (logged)' })
+  tableCsv(
+    @Query() query: PayrollReviewQueryDto,
     @CurrentUser() user: AuthUser,
-    @Query('cycleId') cycleId?: string,
-    @Query('reveal') reveal?: string,
   ) {
-    return this.service.adpConfirmPreview(
-      cycleId,
-      reveal === '1' || reveal === 'true',
-      user,
-    );
+    return this.service.adpTableCsv(query, user);
   }
 
   @Get()
   @ApiOperation({ summary: 'List ADP payroll export rows' })
-  list(@Query() query: PayrollReviewQueryDto, @CurrentUser() user: AuthUser) {
-    return this.service.adpExportList(query, user);
+  list(@Query() query: PayrollReviewQueryDto) {
+    return this.service.adpExportList(query);
   }
 
   @Post('export')

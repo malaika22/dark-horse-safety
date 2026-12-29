@@ -882,7 +882,7 @@ export type FleetInspection = {
   formName?: string | null;
   submissionNumber?: string | null;
   workOrderId?: string | null;
-  /** Set when the stored serial looks like a phone number; `serial` is then masked. */
+  /** Set when the stored serial looks like a phone number. */
   serialFlag?: string | null;
   inspectedAt?: string | null;
 };
