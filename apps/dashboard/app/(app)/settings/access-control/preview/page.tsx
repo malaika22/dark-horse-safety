@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { AccessPreviewPage } from "@/features/settings/access-preview-page";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return (
-    <Suspense>
-      <AccessPreviewPage />
-    </Suspense>
-  );
+  redirect("/settings/access-control/users");
 }

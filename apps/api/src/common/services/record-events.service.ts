@@ -15,6 +15,8 @@ const READERS = {
   WORK_ORDER: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** The employee's login; the record id is the employee's. */
   EMPLOYEE_ACCESS: ['ADMIN'],
+  /** A login with no employee; the record id is the user's. */
+  LOGIN: ['ADMIN'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 

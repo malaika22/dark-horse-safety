@@ -913,8 +913,8 @@ export const hrApi = {
   ) => api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login/approve`, body),
   resetEmployeeAccess: (id: string) =>
     api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login/reset`, {}),
-  disableEmployeeAccess: (id: string) =>
-    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/disable`, {}),
+  disableEmployeeAccess: (id: string, reason: string) =>
+    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/disable`, { reason }),
   enableEmployeeAccess: (id: string, body: { phoneApp?: boolean }) =>
     api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/enable`, body),
   changeEmployeeRole: (id: string, role: HrLoginRole) =>

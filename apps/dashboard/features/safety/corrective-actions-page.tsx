@@ -55,8 +55,8 @@ export function useStaffUsers() {
   React.useEffect(() => {
     let cancelled = false;
     settingsApi
-      .accessUsers({ status: "ACTIVE", sort: "NAME", pageSize: "100" })
-      .then((res) => { if (!cancelled) setUsers(res.data.items.map((user) => ({ id: user.id, name: user.name }))); })
+      .staffNames()
+      .then((res) => { if (!cancelled) setUsers(res.data.items); })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);

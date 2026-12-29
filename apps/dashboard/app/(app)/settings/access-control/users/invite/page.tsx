@@ -1,5 +1,5 @@
-import { AccessUserFormPage } from "@/features/settings/access-user-form-page";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <AccessUserFormPage />;
+  redirect("/settings/access-control/users");
 }
