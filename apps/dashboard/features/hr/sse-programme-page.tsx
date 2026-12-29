@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  DashboardSelect,
   DashboardModal,
   DashboardPanelTitle,
   DashboardSearchInput,
@@ -460,7 +461,7 @@ export function SseProgrammePage() {
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Mentor
             </span>
-            <select
+            <DashboardSelect
               value={mentorId}
               onChange={(e) => setMentorId(e.target.value)}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -471,13 +472,13 @@ export function SseProgrammePage() {
                   {e.name}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Mentee
             </span>
-            <select
+            <DashboardSelect
               value={menteeId}
               onChange={(e) => setMenteeId(e.target.value)}
               className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
@@ -488,7 +489,7 @@ export function SseProgrammePage() {
                   {e.name}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
         </div>
       </DashboardModal>

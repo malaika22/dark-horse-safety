@@ -19,6 +19,7 @@ import { SafetyRecordsController } from '../safety/records/safety-records.contro
 import { SafetyRecordsService } from '../safety/records/safety-records.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
+import { EmployeeRecordService } from './employees/employee-record.service';
 import { EmployeesController } from './employees/employees.controller';
 import { EmployeesService } from './employees/employees.service';
 import { RestrictedService } from './employees/restricted.service';
@@ -180,6 +181,7 @@ const record = {
   topic: 'SSE',
   score: '87/130',
   status: 'COMPLETE',
+  completedAt: day('2026-01-05'),
 };
 const flag = {
   id: 'g1',
@@ -306,9 +308,13 @@ describe('private details', () => {
         RestrictedService,
         {
           provide: EmployeesService,
-          useFactory: (restricted: RestrictedService) =>
-            new EmployeesService(prisma, {} as never, {} as never, restricted),
-          inject: [RestrictedService],
+          useFactory: (restricted: RestrictedService, records: EmployeeRecordService) =>
+            new EmployeesService(prisma, {} as never, {} as never, restricted, records),
+          inject: [RestrictedService, EmployeeRecordService],
+        },
+        {
+          provide: EmployeeRecordService,
+          useValue: new EmployeeRecordService(prisma, {} as never),
         },
         { provide: SafetyRecordsService, useValue: {} },
         { provide: ReportsHubService, useValue: {} },
@@ -433,15 +439,13 @@ describe('private details', () => {
   });
 
   it('the employee page follows the same rule', async () => {
-    const operator = await get('/hr/employees/e1', 'OPERATOR').expect(200);
-    const { data } = operator.body as { data: Record<string, unknown> };
-    expect(data.leave).toBeUndefined();
-    expect(data.timeOff).toEqual([
-      expect.not.objectContaining({ type: 'SICK' }),
-    ]);
-    const boss = await get('/hr/employees/e1', 'SUPERVISOR').expect(200);
+    const operator = await get('/hr/employees/e1/time-off', 'OPERATOR').expect(200);
+    expect(operator.text).toContain('2026-02-03');
+    expect(operator.text).not.toMatch(LEAVE);
+    expect((operator.body as { data: object }).data).not.toHaveProperty('paid');
+    const boss = await get('/hr/employees/e1/time-off', 'SUPERVISOR').expect(200);
     expect(boss.body).toMatchObject({
-      data: { leave: { sick: {} }, timeOff: [{ type: 'SICK' }] },
+      data: { items: [{ type: 'SICK', days: 2 }], paid: null },
     });
   });
 
@@ -449,7 +453,8 @@ describe('private details', () => {
     '/hr/training/sse',
     '/hr/training/records?sort=score',
     '/hr/training/records/export',
-    '/hr/employees/e1/sse',
+    '/hr/employees/e1/forms',
+    '/hr/employees/e1/training',
   ])('%s: ratings and comments for managers only', async (path) => {
     const operator = await get(path, 'OPERATOR').expect(200);
     expect(operator.text).toMatch(/PERSON|2026-01-05/);

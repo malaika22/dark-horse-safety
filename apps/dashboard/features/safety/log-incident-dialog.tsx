@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardModal, DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardModal, DashboardSelectField, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { hrApi } from "@/lib/hr-api";
 import { safetyRecordsApi, type IncidentReport } from "@/lib/safety-records-api";
@@ -165,12 +165,12 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           <p className="text-[12px] uppercase text-[#71717B]">Employee(s) involved *</p>
           <div className="flex flex-wrap items-center gap-2">
             {form.employees?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, employees: (form.employees ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
-            <select aria-label="Add employee(s) involved" value="" onChange={(event) => event.target.value && setForm({ ...form, employees: [...new Set([...(form.employees ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</select>
+            <DashboardSelect aria-label="Add employee(s) involved" value="" onChange={(event) => event.target.value && setForm({ ...form, employees: [...new Set([...(form.employees ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
           </div>
           <p className="text-[12px] uppercase text-[#71717B]">Witnesses</p>
           <div className="flex flex-wrap items-center gap-2">
             {form.witnesses?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, witnesses: (form.witnesses ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
-            <select aria-label="Add witnesses" value="" onChange={(event) => event.target.value && setForm({ ...form, witnesses: [...new Set([...(form.witnesses ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</select>
+            <DashboardSelect aria-label="Add witnesses" value="" onChange={(event) => event.target.value && setForm({ ...form, witnesses: [...new Set([...(form.witnesses ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <DashboardSelectField label="Customer" value={customerId} onChange={(event) => { const id = event.target.value; setCustomerId(id); setLocations([]); setForm({ ...form, customer: customers.find((row) => row.id === id)?.name ?? "", location: "" }); }} options={customers.map((row) => ({ value: row.id, label: row.name }))} />
@@ -241,7 +241,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           {form.actions.map((action, index) => (
             <div key={index} className="grid gap-2 md:grid-cols-[1fr_140px_110px]">
               <input value={action.text} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, text: event.target.value } : row) })} className={field} />
-              <select value={action.owner} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, owner: event.target.value } : row) })} className={field}><option value="">Select…</option>{people.map((name) => <option key={name}>{name}</option>)}</select>
+              <DashboardSelect aria-label="Owner" value={action.owner} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, owner: event.target.value } : row) })} className={field}><option value="">Select…</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
               <input type="date" min={yardTodayYmd()} aria-label="Due date" value={action.due} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, due: event.target.value } : row) })} className={field} />
             </div>
           ))}

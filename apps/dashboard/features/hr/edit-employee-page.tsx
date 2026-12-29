@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardToolbarButton,
   cn,
@@ -78,7 +79,7 @@ function TextInput({
 
 /**
  * A restricted field (personal phone, address, birth date, pay, card): never prefilled. Admins see the masked value
- * on file and type a new one to replace it; everyone else sees the masked value only, and nothing is sent.
+ * on file and type a new one to replace it; for everyone else the field is left out.
  */
 function RestrictedInput({
   label,
@@ -91,6 +92,7 @@ function RestrictedInput({
   className,
 }: {
   label: string;
+  /** The masked value on file; the API gives it to admins only. */
   masked: string | null | undefined;
   value: string;
   onChange: (v: string) => void;
@@ -99,20 +101,10 @@ function RestrictedInput({
   placeholder?: string;
   className?: string;
 }) {
-  const onFile = masked || "—";
-  if (!canEdit)
-    return (
-      <TextInput
-        label={`${label} (Admin only)`}
-        value={onFile}
-        onChange={() => undefined}
-        disabled
-        className={className}
-      />
-    );
+  if (!canEdit) return null;
   return (
     <TextInput
-      label={type === "date" ? `${label} · on file ${onFile}` : label}
+      label={type === "date" && masked ? `${label} · on file ${masked}` : label}
       type={type}
       value={value}
       onChange={onChange}
@@ -140,10 +132,10 @@ function SelectInput({
   return (
     <label className={cn("block min-w-0", className)}>
       <FieldLabel>{label}</FieldLabel>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
       >
         {placeholder ? <option value="">{placeholder}</option> : null}
         {value && !options.some((o) => o.value === value) ? (
@@ -154,7 +146,7 @@ function SelectInput({
             {o.label}
           </option>
         ))}
-      </select>
+      </DashboardSelect>
     </label>
   );
 }
@@ -225,14 +217,15 @@ function TagMultiSelect({
             </span>
           </button>
         ))}
-        <select
+        <DashboardSelect
+          aria-label={`Add to ${label}`}
           value=""
           onChange={(e) => {
             const next = e.target.value;
             if (!next || values.includes(next)) return;
             onChange([...values, next]);
           }}
-          className="h-7 min-w-[120px] flex-1 appearance-none border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
+          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
         >
           <option value="">Add…</option>
           {options
@@ -242,7 +235,7 @@ function TagMultiSelect({
                 {o}
               </option>
             ))}
-        </select>
+        </DashboardSelect>
       </div>
     </div>
   );
@@ -294,8 +287,6 @@ type FormState = {
   status: string;
   statusChangeReason: string;
   statusEffectiveDate: string;
-  newSupervisorId: string;
-  supervisorEffectiveDate: string;
   newPayRate: string;
   payRateEffectiveDate: string;
   certificationHeld: string;
@@ -343,8 +334,6 @@ function fromDetail(d: HrEmployeeDetail): FormState {
     status: d.status ?? "ACTIVE",
     statusChangeReason: "",
     statusEffectiveDate: "",
-    newSupervisorId: d.supervisor?.id ?? "",
-    supervisorEffectiveDate: "",
     newPayRate: "",
     payRateEffectiveDate: "",
     certificationHeld: d.certificationHeld ?? "",
@@ -382,7 +371,7 @@ export function toPayload(form: FormState) {
     jobTitle: form.jobTitle.trim() || null,
     roleTitle: form.roleTitle.trim(),
     crew: form.crew || null,
-    supervisorId: form.newSupervisorId || form.supervisorId || null,
+    supervisorId: form.supervisorId || null,
     hireDate: form.hireDate || null,
     employmentType: form.employmentType,
     payType: form.payType,
@@ -395,7 +384,6 @@ export function toPayload(form: FormState) {
     onLeave: status === "OFFLINE" || form.statusChangeReason === "MEDICAL LEAVE",
     statusChangeReason: form.statusChangeReason || null,
     statusEffectiveDate: form.statusEffectiveDate || null,
-    supervisorEffectiveDate: form.supervisorEffectiveDate || null,
     certificationHeld: form.certificationHeld || null,
     certIssueDate: form.certIssueDate || null,
     certExpiryDate: form.certExpiryDate || null,
@@ -446,6 +434,8 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
   const canManage = isAdmin || user?.role?.toUpperCase() === "SUPERVISOR";
   const [options, setOptions] =
     React.useState<HrEmployeeFilterOptions | null>(null);
+  // Masked values on file by field key, for admins only. Without them the inputs still work, just with no hint.
+  const [onFile, setOnFile] = React.useState<Record<string, string>>({});
   const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [offboardOpen, setOffboardOpen] = React.useState(false);
@@ -477,6 +467,20 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    let live = true;
+    hrApi
+      .employeeRestricted(employeeId)
+      .then(({ data }) => {
+        if (live) setOnFile(Object.fromEntries(data.fields.filter((f) => f.key && f.value !== "—").map((f) => [f.key!, f.value])));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [employeeId, isAdmin]);
 
   useSetHeaderBreadcrumb(
     detail?.name ? `Employees / Edit Profile` : "Employees / Edit Profile",
@@ -601,7 +605,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 />
                 <RestrictedInput
                   label="Mobile"
-                  masked={detail.phone}
+                  masked={onFile.personal_phone}
                   canEdit={isAdmin}
                   value={form.phone}
                   onChange={(v) => set("phone", v)}
@@ -610,7 +614,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
               <div className="mt-4">
                 <RestrictedInput
                   label="Home Address"
-                  masked={detail.homeAddress}
+                  masked={onFile.address}
                   canEdit={isAdmin}
                   value={form.homeAddress}
                   onChange={(v) => set("homeAddress", v)}
@@ -625,7 +629,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 />
                 <RestrictedInput
                   label="Emergency Contact Phone"
-                  masked={detail.emergencyContactPhone}
+                  masked={onFile.emergency_contact_phone}
                   canEdit={isAdmin}
                   value={form.emergencyContactPhone}
                   onChange={(v) => set("emergencyContactPhone", v)}
@@ -634,7 +638,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 <RestrictedInput
                   label="Date of Birth"
                   type="date"
-                  masked={detail.dateOfBirth}
+                  masked={onFile.birth_date}
                   canEdit={isAdmin}
                   value={form.dateOfBirth}
                   onChange={(v) => set("dateOfBirth", v)}
@@ -702,7 +706,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 />
                 <RestrictedInput
                   label="Pay Rate"
-                  masked={detail.payRate}
+                  masked={onFile.pay_rate}
                   canEdit={isAdmin}
                   value={form.payRate}
                   onChange={(v) => set("payRate", v)}
@@ -772,66 +776,56 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   onChange={(v) => set("statusEffectiveDate", v)}
                 />
               </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <SelectInput
-                  label="New Supervisor"
-                  value={form.newSupervisorId}
-                  onChange={(v) => set("newSupervisorId", v)}
-                  placeholder="Select supervisor"
-                  options={supervisors}
-                />
-                <TextInput
-                  label="Effective Date"
-                  type="date"
-                  value={form.supervisorEffectiveDate}
-                  onChange={(v) => set("supervisorEffectiveDate", v)}
-                />
-              </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <RestrictedInput
-                  label="New Rate"
-                  masked={null}
-                  canEdit={isAdmin}
-                  value={form.newPayRate}
-                  onChange={(v) => set("newPayRate", v)}
-                  placeholder="$00.00 / HR"
-                />
-                <TextInput
-                  label="Effective Date"
-                  type="date"
-                  value={form.payRateEffectiveDate}
-                  onChange={(v) => set("payRateEffectiveDate", v)}
-                />
-              </div>
-              <div className="mt-5">
-                <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
-                  Pay Rate Change History
-                </p>
-                <div className="space-y-2">
-                  {(detail.payHistory ?? []).length === 0 ? (
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                      No pay history yet.
-                    </p>
-                  ) : (
-                    (detail.payHistory ?? []).map((row) => (
-                      <div
-                        key={row.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#18181B] px-3 py-2"
-                      >
-                        <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                          {row.date}
-                        </span>
-                        <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                          {row.label}
-                        </span>
-                        <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                          By {row.by ?? "—"}
-                        </span>
-                      </div>
-                    ))
-                  )}
+              {/* Pay is for admins only. */}
+              {isAdmin ? (
+                <>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <RestrictedInput
+                    label="New Rate"
+                    masked={null}
+                    canEdit={isAdmin}
+                    value={form.newPayRate}
+                    onChange={(v) => set("newPayRate", v)}
+                    placeholder="$00.00 / HR"
+                  />
+                  <TextInput
+                    label="Effective Date"
+                    type="date"
+                    value={form.payRateEffectiveDate}
+                    onChange={(v) => set("payRateEffectiveDate", v)}
+                  />
                 </div>
-              </div>
+                <div className="mt-5">
+                  <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+                    Pay Rate Change History
+                  </p>
+                  <div className="space-y-2">
+                    {(detail.payHistory ?? []).length === 0 ? (
+                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                        No pay history yet.
+                      </p>
+                    ) : (
+                      (detail.payHistory ?? []).map((row) => (
+                        <div
+                          key={row.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#18181B] px-3 py-2"
+                        >
+                          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                            {row.date}
+                          </span>
+                          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+                            {row.label}
+                          </span>
+                          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                            By {row.by ?? "—"}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+                </>
+              ) : null}
             </Section>
 
             <Section title="Certifications">
@@ -922,7 +916,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   />
                   <RestrictedInput
                     label="Card Last 4"
-                    masked={detail.cardLast4}
+                    masked={onFile.card_last4}
                     canEdit={isAdmin}
                     value={form.cardLast4}
                     onChange={(v) => set("cardLast4", v)}

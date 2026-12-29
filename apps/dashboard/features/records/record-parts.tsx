@@ -82,6 +82,8 @@ export function RecordHeader({
   clientRecord,
   facts,
   actions,
+  media,
+  statusNote,
 }: {
   title: string;
   /** For records whose title is a name. */
@@ -91,14 +93,20 @@ export function RecordHeader({
   clientRecord?: boolean | string;
   facts: Fact[];
   actions?: React.ReactNode;
+  /** A photo or an icon, before the name. */
+  media?: React.ReactNode;
+  /** Short text right after the status ("+1 more"). */
+  statusNote?: React.ReactNode;
 }) {
   return (
     <DashboardPanel className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {media}
           <h1 className="min-w-0 break-words font-sans text-[22px] font-[590] uppercase leading-7 text-[#E4E4E7]">{title}</h1>
           {code ? <span className="break-all font-sans text-[12px] uppercase text-[#71717B]">{code}</span> : null}
           {status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
+          {statusNote}
           {clientRecord ? (
             <DashboardBadge variant="neutral" title={typeof clientRecord === "string" ? clientRecord : "From the client's records: read-only"}>
               Client record

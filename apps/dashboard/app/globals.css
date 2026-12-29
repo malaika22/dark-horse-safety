@@ -151,6 +151,7 @@ label:has(> :is(input, textarea):focus) {
   [data-app-header],
   [data-app-page-toolbar],
   [data-print-hide],
+  [data-print-root] [role="tablist"],
   .Toastify__toast-container {
     display: none !important;
   }

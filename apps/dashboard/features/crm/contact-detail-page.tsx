@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardMenuPopover,
   DashboardToolbarButton,
@@ -320,17 +321,17 @@ function FilterSelect({
       <span className="font-sans text-[12px] uppercase text-[#71717B]">
         {label}:
       </span>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-transparent font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-[#18181B]">
+          <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
-      </select>
+      </DashboardSelect>
     </label>
   );
 }

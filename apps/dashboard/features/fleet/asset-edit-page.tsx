@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import {
   fleetApi,
@@ -204,7 +204,7 @@ export function AssetEditPage({ code }: { code: string }) {
           <Field label="Asset id"><input className={control} value={detail.asset.assetCode} readOnly /></Field>
           <Field label="Asset name"><input className={control} value={draft.name} onChange={(event) => set("name", event.target.value)} /></Field>
           <Field label="Category">
-            <select className={control} value={draft.category} onChange={(event) => {
+            <DashboardSelect className={control} value={draft.category} onChange={(event) => {
               const category = event.target.value;
               const upper = category.toUpperCase();
               setDraft((current) => {
@@ -240,10 +240,10 @@ export function AssetEditPage({ code }: { code: string }) {
               {ASSET_CATEGORIES.map((item) => (
                 <option key={item} value={item.toUpperCase() === draft.category.toUpperCase() ? draft.category : item}>{item}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Type">
-            <select
+            <DashboardSelect
               className={control}
               value={draft.kind || "ASSET"}
               onChange={(event) => set("kind", event.target.value as FleetAssetKind)}
@@ -252,7 +252,7 @@ export function AssetEditPage({ code }: { code: string }) {
               <option value="RENTAL">Rental</option>
               <option value="CONSUMABLE">Consumable</option>
               <option value="EXTINGUISHER">Extinguisher</option>
-            </select>
+            </DashboardSelect>
           </Field>
           {layout !== "CONSUMABLE" ? (
             <Field label="Serial #"><input className={control} value={draft.serial} onChange={(event) => set("serial", event.target.value)} /></Field>
@@ -265,25 +265,25 @@ export function AssetEditPage({ code }: { code: string }) {
       <Panel title="Location & assignment">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Home *">
-            <select className={control} value={draft.home} onChange={(event) => set("home", event.target.value)}>
+            <DashboardSelect className={control} value={draft.home} onChange={(event) => set("home", event.target.value)}>
               {!detail.places.some((place) => place.name === draft.home) && draft.home ? <option>{draft.home}</option> : null}
               {detail.places.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-            </select>
+            </DashboardSelect>
           </Field>
           {layout !== "CONSUMABLE" ? (
             <Field label="Assigned technician">
-              <select className={control} value={draft.technician} onChange={(event) => set("technician", event.target.value)}>
+              <DashboardSelect className={control} value={draft.technician} onChange={(event) => set("technician", event.target.value)}>
                 <option value="">Unassigned</option>
                 {!detail.employees.some((employee) => employee.name === draft.technician) && draft.technician ? <option>{draft.technician}</option> : null}
                 {detail.employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
-              </select>
+              </DashboardSelect>
             </Field>
           ) : null}
           <Field label="Status">
-            <select className={control} value={draft.status} onChange={(event) => set("status", event.target.value)}>
+            <DashboardSelect className={control} value={draft.status} onChange={(event) => set("status", event.target.value)}>
               {!(layout === "CONSUMABLE" ? STOCK_STATUSES : STATUSES).includes(draft.status) && draft.status ? <option>{draft.status}</option> : null}
               {(layout === "CONSUMABLE" ? STOCK_STATUSES : STATUSES).map((item) => <option key={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </Field>
         </div>
       </Panel>
@@ -292,9 +292,9 @@ export function AssetEditPage({ code }: { code: string }) {
         <Panel title={layout === "SCBA" ? "Condition & OSHA test clocks" : "Condition & calibration"}>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Condition">
-              <select className={control} value={draft.condition} onChange={(event) => set("condition", event.target.value)}>
+              <DashboardSelect className={control} value={draft.condition} onChange={(event) => set("condition", event.target.value)}>
                 {[...new Set([draft.condition, "GOOD", "FAIR", "POOR", "OUT OF SERVICE"])].map((item) => <option key={item} value={item}>{item || "—"}</option>)}
-              </select>
+              </DashboardSelect>
             </Field>
             {layout === "SCBA" ? (
               <>
@@ -304,10 +304,10 @@ export function AssetEditPage({ code }: { code: string }) {
             ) : (
               <>
                 <Field label="Calibration required">
-                  <select className={control} value={draft.calibrationRequired || "YES"} onChange={(event) => set("calibrationRequired", event.target.value)}>
+                  <DashboardSelect className={control} value={draft.calibrationRequired || "YES"} onChange={(event) => set("calibrationRequired", event.target.value)}>
                     <option>YES</option>
                     <option>NO</option>
-                  </select>
+                  </DashboardSelect>
                 </Field>
                 <Field label="Calibration date"><input className={control} type="date" value={draft.calibrationDate} onChange={(event) => set("calibrationDate", event.target.value)} /></Field>
                 <Field label="Calibration interval *"><input className={control} value={draft.calibrationInterval} placeholder="90 DAYS" onChange={(event) => set("calibrationInterval", event.target.value)} /></Field>
@@ -372,9 +372,9 @@ export function AssetEditPage({ code }: { code: string }) {
         <Panel title="Condition & inspection clocks">
           <div className="mb-3 grid gap-3 md:grid-cols-3">
             <Field label="Condition">
-              <select className={control} value={draft.condition} onChange={(event) => set("condition", event.target.value)}>
+              <DashboardSelect className={control} value={draft.condition} onChange={(event) => set("condition", event.target.value)}>
                 {[...new Set([draft.condition, "GOOD", "FAIR", "POOR", "OUT OF SERVICE"])].map((item) => <option key={item} value={item}>{item || "—"}</option>)}
-              </select>
+              </DashboardSelect>
             </Field>
             <Field label="Size & class *"><input className={control} value={draft.sizeClass} onChange={(event) => set("sizeClass", event.target.value)} /></Field>
             <Field label="Agent"><input className={control} value={draft.agent} onChange={(event) => set("agent", event.target.value)} /></Field>
@@ -398,10 +398,10 @@ export function AssetEditPage({ code }: { code: string }) {
                     <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
                     <td><input className={control} type="date" value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
                     <td>
-                      <select className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
+                      <DashboardSelect aria-label="Result" className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
                         <option value="">—</option>
                         {["PASS", "FAIL", "NOT DONE"].map((item) => <option key={item}>{item}</option>)}
-                      </select>
+                      </DashboardSelect>
                     </td>
                   </tr>
                 ))}
@@ -469,9 +469,9 @@ export function AssetEditPage({ code }: { code: string }) {
           </tbody>
         </table>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <select className={`${control} w-40`} value={docType} onChange={(event) => setDocType(event.target.value)}>
+          <DashboardSelect aria-label="Document type" className={`${control} w-40`} value={docType} onChange={(event) => setDocType(event.target.value)}>
             {["CERTIFICATE", "MANUAL", "WARRANTY", "AGREEMENT", "OTHER"].map((item) => <option key={item}>{item}</option>)}
-          </select>
+          </DashboardSelect>
           <label className="cursor-pointer font-sans text-[12px] uppercase text-[#8EB4FF]">
             + Add document
             <input type="file" className="hidden" onChange={(event) => void onDocument(event.target.files?.[0])} />
@@ -513,10 +513,10 @@ function ClockTable({
               <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
               <td><input className={control} type="date" value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
               <td>
-                <select className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
+                <DashboardSelect aria-label="Result" className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
                   <option value="">—</option>
                   {["PASS", "FAIL", "NOT DONE"].map((item) => <option key={item}>{item}</option>)}
-                </select>
+                </DashboardSelect>
               </td>
             </tr>
           ))}

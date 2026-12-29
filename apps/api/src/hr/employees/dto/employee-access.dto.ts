@@ -3,9 +3,11 @@ import { UserRole } from '@prisma/client';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import { IsLoginIdentifier } from '../../../common/validators/is-login-identifier.decorator';
@@ -23,6 +25,39 @@ export class CreateLoginDto extends ChangeLoginRoleDto {
   })
   @IsLoginIdentifier()
   signInName!: string;
+}
+
+const OFFICE_ROLES = [
+  UserRole.ADMIN,
+  UserRole.SUPERVISOR,
+  UserRole.OPERATOR,
+] as const;
+
+/** A login for someone who is not an employee. */
+export class CreateOfficeLoginDto {
+  @ApiProperty()
+  @Matches(/\S/, { message: 'First name is required' })
+  @MaxLength(80)
+  firstName!: string;
+
+  @ApiProperty()
+  @Matches(/\S/, { message: 'Last name is required' })
+  @MaxLength(80)
+  lastName!: string;
+
+  @ApiProperty({
+    example: 'name@example.com',
+    description: 'Email address or mobile number the person signs in with',
+  })
+  @IsLoginIdentifier()
+  signInName!: string;
+
+  @ApiProperty({ enum: OFFICE_ROLES })
+  @IsIn(OFFICE_ROLES, {
+    message:
+      "Choose Admin, Supervisor or Operator. A technician's login is made on the employee's page.",
+  })
+  role!: (typeof OFFICE_ROLES)[number];
 }
 
 export class ApproveSignUpDto extends ChangeLoginRoleDto {
@@ -46,4 +81,12 @@ export class EnableLoginDto {
   @IsOptional()
   @IsBoolean()
   phoneApp?: boolean;
+}
+
+export class TurnOffLoginDto {
+  @ApiPropertyOptional({ description: 'Why, for the history' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
 }

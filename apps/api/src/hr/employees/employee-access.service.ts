@@ -14,6 +14,7 @@ import { forgetUser } from '../../auth/session-user';
 import {
   endAccess,
   newTemporaryPassword,
+  REFUSED_SIGN_UP,
   revokeInvites,
   startTemporaryPassword,
   TEMPORARY_PASSWORD,
@@ -28,6 +29,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type {
   ApproveSignUpDto,
   CreateLoginDto,
+  CreateOfficeLoginDto,
   EnableLoginDto,
 } from './dto/employee-access.dto';
 
@@ -46,21 +48,40 @@ const PERSON = {
 } satisfies Prisma.EmployeeSelect;
 type Person = Prisma.EmployeeGetPayload<{ select: typeof PERSON }>;
 
+/** The login of this employee, or one picked in Settings → Users, which may have no employee. */
+export type LoginTarget = { employeeId: string } | { userId: string };
+
+type SaveLogin = (
+  data: Prisma.UserUncheckedCreateInput & Prisma.UserUncheckedUpdateInput,
+) => Promise<User>;
+
 /** With and without the country code it is the same phone. */
 const digits = (phone?: string | null) => phone?.replace(/^1(?=\d{10}$)/, '');
 
-const maskPhone = (phone: string | null) => phone && `•••• ${phone.slice(-4)}`;
+export const maskPhone = (phone: string | null) =>
+  phone && `•••• ${phone.slice(-4)}`;
 
 /** A sign-up someone made themself: it has a password and no employee. An invited person has no password yet. */
-const WAITING = {
+export const WAITING = {
   status: AccountStatus.INVITED,
   passwordHash: { not: null },
   employeeProfile: { is: null },
 } satisfies Prisma.UserWhereInput;
+const isWaiting = (person: Person | null, user: User) =>
+  !person && user.status === AccountStatus.INVITED && !!user.passwordHash;
+
+/** Why this record cannot have a login, or null. */
+export function loginRefusal(person: Pick<Person, 'archivedAt' | 'code'>) {
+  if (person.archivedAt)
+    return 'This record is archived, so it cannot have a login.';
+  if (person.code.startsWith('EXT-'))
+    return "This is another company's trainee, not an employee, so it cannot have a login.";
+  return null;
+}
 
 /**
- * The office gives, changes and ends the login of one employee. A login is tied by the admin's choice only, never by
- * comparing names or emails. Each change and its one history event are saved together.
+ * Every change the office makes to a login, for the employee page and for Settings → Users. A login is tied by the
+ * admin's choice only, never by comparing names or emails. Each change and its one history event are saved together.
  */
 @Injectable()
 export class EmployeeAccessService {
@@ -83,7 +104,7 @@ export class EmployeeAccessService {
       return {
         data: {
           status: 'NONE' as const,
-          refusal: this.refusal(person),
+          refusal: loginRefusal(person),
           suggestion,
           signUps,
         },
@@ -91,7 +112,7 @@ export class EmployeeAccessService {
     }
     const temporary =
       user.status === AccountStatus.PENDING_PASSWORD
-        ? await this.unchangedPassword(this.prisma, user.id)
+        ? await this.openMarker(this.prisma, user.id, TEMPORARY_PASSWORD)
         : null;
     return {
       data: {
@@ -103,14 +124,36 @@ export class EmployeeAccessService {
         phoneApp: person.mobileAppAccess,
         temporaryPasswordUntil: temporary?.expiresAt ?? null,
         self: user.id === actor.id,
-        refusal: this.refusal(person),
+        refusal: loginRefusal(person),
       },
     };
   }
 
   async create(id: string, dto: CreateLoginDto, actor: AuthUser) {
-    const { email = null, phone = null } = parseLoginIdentifier(dto.signInName);
-    return this.giveLogin(id, dto.role, actor, 'CREATE_LOGIN', async (tx) => {
+    return this.giveLogin(
+      id,
+      dto.role,
+      actor,
+      'CREATE_LOGIN',
+      this.newLogin(dto.signInName),
+    );
+  }
+
+  /** For office people who are not on the employee list. */
+  async createOffice(dto: CreateOfficeLoginDto, actor: AuthUser) {
+    return this.giveLogin(
+      null,
+      dto.role,
+      actor,
+      'CREATE_LOGIN',
+      this.newLogin(dto.signInName),
+      { firstName: dto.firstName.trim(), lastName: dto.lastName.trim() },
+    );
+  }
+
+  private newLogin(signInName: string) {
+    const { email = null, phone = null } = parseLoginIdentifier(signInName);
+    return async (tx: Tx): Promise<SaveLogin> => {
       const taken = await tx.user.findFirst({
         where: {
           OR: [
@@ -126,7 +169,7 @@ export class EmployeeAccessService {
       });
       if (taken) throw this.taken();
       return (data) => tx.user.create({ data: { ...data, email, phone } });
-    });
+    };
   }
 
   /**
@@ -167,14 +210,15 @@ export class EmployeeAccessService {
     );
   }
 
-  async reset(id: string, actor: AuthUser) {
+  async reset(target: LoginTarget, actor: AuthUser) {
     const password = newTemporaryPassword();
     const passwordHash = await bcrypt.hash(password, 12);
     const { user, expiresAt } = await this.change(
-      id,
+      target,
       actor,
       async (tx, person, user) => {
         this.assertMayHaveLogin(person);
+        this.assertNotWaiting(person, user);
         this.assertNotSelf(
           user,
           actor,
@@ -205,119 +249,215 @@ export class EmployeeAccessService {
     return this.oneTimeAnswer(user, password, expiresAt);
   }
 
-  async disable(id: string, actor: AuthUser) {
-    await this.change(id, actor, async (tx, person, user) => {
+  async disable(
+    target: LoginTarget,
+    reason: string | undefined,
+    actor: AuthUser,
+  ) {
+    await this.change(target, actor, async (tx, person, user) => {
       this.assertNotSelf(user, actor, 'You cannot turn off your own login');
+      this.assertNotWaiting(person, user);
       if (user.status === AccountStatus.DISABLED)
         throw new ConflictException('This login is already turned off');
-      await tx.user.update({
-        where: { id: user.id },
-        data: { status: AccountStatus.DISABLED },
+      await this.turnOff(tx, person, user, actor, 'DISABLE', reason);
+    });
+  }
+
+  /** Nothing is deleted. Turned on again, it is a waiting sign-up as before. */
+  async refuseSignUp(
+    userId: string,
+    reason: string | undefined,
+    actor: AuthUser,
+  ) {
+    await this.change({ userId }, actor, async (tx, person, user) => {
+      if (!isWaiting(person, user))
+        throw new NotFoundException('This sign-up is no longer waiting');
+      await this.turnOff(tx, person, user, actor, 'REFUSE_SIGN_UP', reason);
+      await tx.mobileOtpCode.create({
+        data: {
+          identifier: user.id,
+          purpose: REFUSED_SIGN_UP,
+          codeHash: '',
+          expiresAt: new Date(),
+        },
       });
-      await this.assertAdminLeft(tx, user);
+    });
+  }
+
+  private async turnOff(
+    tx: Tx,
+    person: Person | null,
+    user: User,
+    actor: AuthUser,
+    action: string,
+    reason?: string,
+  ) {
+    await tx.user.update({
+      where: { id: user.id },
+      data: { status: AccountStatus.DISABLED },
+    });
+    await this.assertAdminLeft(tx, user);
+    if (person)
       await tx.employee.update({
         where: { id: person.id },
         data: { mobileAppAccess: false },
       });
-      await endAccess(tx, user);
-      await this.endPhones(tx, user.id);
-      await this.record(tx, person, actor, 'DISABLE', user, {
+    await endAccess(tx, user);
+    await this.endPhones(tx, user.id);
+    await this.record(
+      tx,
+      person,
+      actor,
+      action,
+      user,
+      {
         status: AccountStatus.DISABLED,
-        mobileAppAccess: false,
-      });
-    });
-    return this.show(id, actor);
+        ...(person && { mobileAppAccess: false }),
+      },
+      reason,
+    );
   }
 
-  async enable(id: string, dto: EnableLoginDto, actor: AuthUser) {
-    await this.change(id, actor, async (tx, person, user) => {
+  async enable(target: LoginTarget, dto: EnableLoginDto, actor: AuthUser) {
+    await this.change(target, actor, async (tx, person, user) => {
       this.assertMayHaveLogin(person);
       if (user.status !== AccountStatus.DISABLED)
         throw new ConflictException('This login is already turned on');
-      if (!user.passwordHash && !user.googleId)
-        throw new ConflictException('This login never had a password');
+      const refused = await this.openMarker(tx, user.id, REFUSED_SIGN_UP);
+      if (refused)
+        await tx.mobileOtpCode.update({
+          where: { id: refused.id },
+          data: { consumedAt: new Date() },
+        });
+      let status: AccountStatus = AccountStatus.ACTIVE;
+      // Nobody approved it, or nobody ever had a password for it: turning it on lets nobody in yet.
+      if (refused || (!user.passwordHash && !user.googleId))
+        status = AccountStatus.INVITED;
       // Turned off before the temporary password was changed: it still has to be changed.
-      const status = (await this.unchangedPassword(tx, user.id))
-        ? AccountStatus.PENDING_PASSWORD
-        : AccountStatus.ACTIVE;
+      else if (await this.openMarker(tx, user.id, TEMPORARY_PASSWORD))
+        status = AccountStatus.PENDING_PASSWORD;
       await tx.user.update({
         where: { id: user.id },
         data: { status, failedLoginAttempts: 0, lockedUntil: null },
       });
-      if (dto.phoneApp)
+      const phoneApp = !!person && !!dto.phoneApp;
+      if (phoneApp)
         await tx.employee.update({
           where: { id: person.id },
           data: { mobileAppAccess: true },
         });
       await this.record(tx, person, actor, 'ENABLE', user, {
         status,
-        ...(dto.phoneApp && { mobileAppAccess: true }),
+        ...(phoneApp && { mobileAppAccess: true }),
       });
       this.auth.forgetFailures(user);
     });
-    return this.show(id, actor);
   }
 
-  async changeRole(id: string, role: UserRole, actor: AuthUser) {
-    await this.change(id, actor, async (tx, person, user) => {
+  async changeRole(target: LoginTarget, role: UserRole, actor: AuthUser) {
+    await this.change(target, actor, async (tx, person, user) => {
       this.assertMayHaveLogin(person);
+      this.assertNotWaiting(person, user);
       this.assertNotSelf(user, actor, 'You cannot change your own role');
       if (user.role === role)
         throw new ConflictException('This login already has that role');
+      if (!person && role === UserRole.TECHNICIAN)
+        throw new BadRequestException(
+          'A technician needs an employee record. Tie this login to the employee first.',
+        );
       await tx.user.update({ where: { id: user.id }, data: { role } });
       await this.assertAdminLeft(tx, user);
       await revokeInvites(tx, user.email);
       await this.record(tx, person, actor, 'CHANGE_ROLE', user, { role });
     });
-    return this.show(id, actor);
   }
 
-  /** Creates or takes over the user, ties it to the employee and starts the temporary password. */
+  /** The admin says whose login this is. It then opens that person's own data on the phone. */
+  async tieTo(userId: string, employeeId: string, actor: AuthUser) {
+    await this.change({ userId }, actor, async (tx, tied, user) => {
+      if (tied)
+        throw new ConflictException(
+          'This login already belongs to an employee. Untie it first.',
+        );
+      this.assertNotWaiting(null, user);
+      if (await this.openMarker(tx, user.id, REFUSED_SIGN_UP))
+        throw new ConflictException(
+          'This sign-up was refused. Turn it on again, then approve it.',
+        );
+      const person = await this.person(tx, employeeId);
+      this.assertMayHaveLogin(person);
+      const mobileAppAccess = await this.tie(tx, person, user);
+      await this.record(tx, person, actor, 'TIE_LOGIN', user, {
+        mobileAppAccess,
+      });
+    });
+  }
+
+  /** The phone reads the employee on every request, so it stops showing this person's data at once. */
+  async untie(userId: string, actor: AuthUser) {
+    await this.change({ userId }, actor, async (tx, person, user) => {
+      if (!person)
+        throw new ConflictException('This login belongs to no employee');
+      await tx.employee.update({
+        where: { id: person.id },
+        data: { userId: null, mobileAppAccess: false },
+      });
+      await this.endPhones(tx, user.id);
+      await this.record(tx, person, actor, 'UNTIE_LOGIN', user, {
+        mobileAppAccess: false,
+      });
+    });
+  }
+
+  /** The new state of the phone app switch: a working technician login is for the phone. */
+  private async tie(tx: Tx, person: Person, user: User) {
+    const mobileAppAccess =
+      (user.role === UserRole.TECHNICIAN &&
+        user.status !== AccountStatus.DISABLED) ||
+      person.mobileAppAccess;
+    const tied = await tx.employee.updateMany({
+      where: { id: person.id, userId: null, archivedAt: null },
+      data: { userId: user.id, mobileAppAccess },
+    });
+    if (tied.count !== 1) throw this.hasLogin();
+    return mobileAppAccess;
+  }
+
+  /** Creates or takes over the user, ties it to the employee, if any, and starts the temporary password. */
   private async giveLogin(
-    id: string,
+    id: string | null,
     role: UserRole,
     actor: AuthUser,
     action: 'CREATE_LOGIN' | 'APPROVE_SIGN_UP',
-    prepare: (
-      tx: Tx,
-    ) => Promise<
-      (
-        data: Prisma.UserUncheckedCreateInput & Prisma.UserUncheckedUpdateInput,
-      ) => Promise<User>
-    >,
+    prepare: (tx: Tx) => Promise<SaveLogin>,
+    name?: { firstName: string; lastName: string },
   ) {
     await this.assertActiveAdmin(actor);
     const password = newTemporaryPassword();
     const passwordHash = await bcrypt.hash(password, 12);
     const { user, expiresAt } = await this.prisma
       .$transaction(async (tx) => {
-        const person = await this.person(tx, id);
+        const person = id === null ? null : await this.person(tx, id);
         this.assertMayHaveLogin(person);
-        if (person.userId) throw this.hasLogin();
+        if (person?.userId) throw this.hasLogin();
         const save = await prepare(tx);
         const user = await save({
           passwordHash,
           role,
           status: AccountStatus.PENDING_PASSWORD,
-          firstName: person.firstName || null,
-          lastName: person.lastName || null,
+          firstName: (name ?? person)?.firstName || null,
+          lastName: (name ?? person)?.lastName || null,
           failedLoginAttempts: 0,
           lockedUntil: null,
         });
-        const phoneApp =
-          role === UserRole.TECHNICIAN ? true : person.mobileAppAccess;
-        const tied = await tx.employee.updateMany({
-          where: { id, userId: null, archivedAt: null },
-          data: { userId: user.id, mobileAppAccess: phoneApp },
-        });
-        if (tied.count !== 1) throw this.hasLogin();
+        const phoneApp = person && (await this.tie(tx, person, user));
         const expiresAt = await startTemporaryPassword(tx, user, passwordHash);
         await this.events.record(tx, {
-          type: 'EMPLOYEE_ACCESS',
-          id,
+          ...this.historyOf(person, user),
           action,
-          old: { mobileAppAccess: person.mobileAppAccess },
+          old: { mobileAppAccess: person?.mobileAppAccess },
           new: {
+            loginId: user.id,
             email: user.email,
             phone: user.phone,
             role,
@@ -344,23 +484,35 @@ export class EmployeeAccessService {
 
   /** Runs one change of an existing login, with that login and all admins locked, so two changes cannot cross. */
   private async change<T>(
-    id: string,
+    target: LoginTarget,
     actor: AuthUser,
-    work: (tx: Tx, person: Person, user: User) => Promise<T>,
+    work: (tx: Tx, person: Person | null, user: User) => Promise<T>,
   ): Promise<T> {
     await this.assertActiveAdmin(actor);
-    let userId: string | undefined;
+    let changed: string | undefined;
     const result = await this.prisma.$transaction(async (tx) => {
-      const person = await this.person(tx, id);
-      if (!person.userId)
-        throw new NotFoundException('This employee has no login');
-      userId = person.userId;
+      const employeeId = 'employeeId' in target ? target.employeeId : null;
+      const userId =
+        'employeeId' in target
+          ? (await this.person(tx, target.employeeId)).userId
+          : target.userId;
+      const noLogin = () =>
+        new NotFoundException(
+          employeeId ? 'This employee has no login' : 'Login not found',
+        );
+      if (!userId) throw noLogin();
       await tx.$queryRaw`SELECT id FROM "User" WHERE role = 'ADMIN' OR id = ${userId} ORDER BY id FOR UPDATE`;
+      // Read after the lock: another admin may have changed or untied it while this one waited.
       const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new NotFoundException('This employee has no login');
+      const person = await tx.employee.findUnique({
+        where: { userId },
+        select: PERSON,
+      });
+      if (!user || (employeeId && person?.id !== employeeId)) throw noLogin();
+      changed = userId;
       return work(tx, person, user);
     });
-    if (userId) forgetUser(this.prisma, userId);
+    if (changed) forgetUser(this.prisma, changed);
     return result;
   }
 
@@ -373,18 +525,17 @@ export class EmployeeAccessService {
     return person;
   }
 
-  /** Why this record cannot have a login, or null. */
-  private refusal(person: Person) {
-    if (person.archivedAt)
-      return 'This record is archived, so it cannot have a login.';
-    if (person.code.startsWith('EXT-'))
-      return "This is another company's trainee, not an employee, so it cannot have a login.";
-    return null;
+  private assertMayHaveLogin(person: Person | null) {
+    const refusal = person && loginRefusal(person);
+    if (refusal) throw new BadRequestException(refusal);
   }
 
-  private assertMayHaveLogin(person: Person) {
-    const refusal = this.refusal(person);
-    if (refusal) throw new BadRequestException(refusal);
+  /** Nobody checked who made it, so it gets in only through `approve`. */
+  private assertNotWaiting(person: Person | null, user: User) {
+    if (isWaiting(person, user))
+      throw new ConflictException(
+        'This sign-up is waiting. Approve it for an employee, or refuse it.',
+      );
   }
 
   /** As for creating accounts elsewhere: not while the admin's own login is locked after wrong passwords. */
@@ -412,14 +563,14 @@ export class EmployeeAccessService {
       );
   }
 
-  /** The row that says the temporary password was never changed, expired or not. */
-  private unchangedPassword(db: Tx, userId: string) {
+  /** The row that says the temporary password was never changed (expired or not), or that the sign-up was refused. */
+  private openMarker(
+    db: Tx,
+    userId: string,
+    purpose: typeof TEMPORARY_PASSWORD | typeof REFUSED_SIGN_UP,
+  ) {
     return db.mobileOtpCode.findFirst({
-      where: {
-        identifier: userId,
-        purpose: TEMPORARY_PASSWORD,
-        consumedAt: null,
-      },
+      where: { identifier: userId, purpose, consumedAt: null },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -446,25 +597,33 @@ export class EmployeeAccessService {
     });
   }
 
+  /** Kept with the employee; with the login itself when there is none. `loginId` in the event finds both. */
+  private historyOf(person: Person | null, user: User) {
+    return person
+      ? { type: 'EMPLOYEE_ACCESS' as const, id: person.id }
+      : { type: 'LOGIN' as const, id: user.id };
+  }
+
   private record(
     tx: Tx,
-    person: Person,
+    person: Person | null,
     actor: AuthUser,
     action: string,
     before: User,
     after: { status?: string; role?: string; mobileAppAccess?: boolean },
+    reason?: string,
   ) {
     const old = {
       status: before.status,
       role: before.role,
-      mobileAppAccess: person.mobileAppAccess,
+      mobileAppAccess: person?.mobileAppAccess,
     };
     return this.events.record(tx, {
-      type: 'EMPLOYEE_ACCESS',
-      id: person.id,
+      ...this.historyOf(person, before),
       action,
       old,
-      new: { ...old, ...after },
+      new: { ...old, ...after, loginId: before.id },
+      reason,
       user: actor,
     });
   }

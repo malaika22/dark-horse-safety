@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardDataTable,
   DashboardExportMenu,
@@ -531,23 +532,23 @@ export function InventoryPage() {
         <div className="space-y-3">
           <label className="block space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
-            <select className={field} value={status} onChange={(e) => setParams({ status: e.target.value })}>
+            <DashboardSelect className={field} value={status} onChange={(e) => setParams({ status: e.target.value })}>
               <option value="">ANY</option>
               {STATUSES.map((value) => (
                 <option key={value}>{value}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Location</span>
-            <select className={field} value={place} onChange={(e) => setParams({ place: e.target.value })}>
+            <DashboardSelect className={field} value={place} onChange={(e) => setParams({ place: e.target.value })}>
               <option value="">ANY</option>
               {[...new Set(lines.map((line) => line.place))]
                 .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
                 .map((name) => (
                   <option key={name}>{name}</option>
                 ))}
-            </select>
+            </DashboardSelect>
           </label>
         </div>
       </DashboardModal>
@@ -565,14 +566,14 @@ export function InventoryPage() {
       >
         <div className="grid gap-3">
           <Labeled label="Location *">
-            <select className={field} value={draft.placeId} onChange={(e) => setDraft({ ...draft, placeId: e.target.value })}>
+            <DashboardSelect className={field} value={draft.placeId} onChange={(e) => setDraft({ ...draft, placeId: e.target.value })}>
               <option value="">Select location</option>
               {places.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </Labeled>
           <Labeled label="Item *">
             <input className={field} value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} />

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardDataTable,
   DashboardExportMenu,
@@ -432,14 +433,14 @@ export function UnaccountedPage() {
                 value={personQ}
                 onChange={(e) => setPersonQ(e.target.value)}
               />
-              <select className={`${fieldClass} mt-2`} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <DashboardSelect aria-label="Technician" className={`${fieldClass} mt-2`} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
                 <option value="">Select technician</option>
                 {people.map((person) => (
                   <option key={person.id} value={person.id}>
                     {person.name} · {person.code}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
             <fieldset>
               <legend className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Deduction method</legend>

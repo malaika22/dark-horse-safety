@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, type PanelIconName } from "@dark-horse-safety/ui";
+import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
 import type { ApiData, ApiList } from "@/lib/crm-api";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { EmptyLine, RecordPanel, RecordRows } from "./record-parts";
@@ -79,7 +79,7 @@ export function RecordSearch({ label, value, onSearch }: { label: string; value:
 
 export function RecordSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (next: string) => void; options: Array<{ value: string; label: string }> }) {
   return (
-    <select
+    <DashboardSelect
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -90,7 +90,7 @@ export function RecordSelect({ label, value, onChange, options }: { label: strin
           {option.label}
         </option>
       ))}
-    </select>
+    </DashboardSelect>
   );
 }
 

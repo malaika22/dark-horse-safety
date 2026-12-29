@@ -11,6 +11,7 @@ import {
   ChangeLoginRoleDto,
   CreateLoginDto,
   EnableLoginDto,
+  TurnOffLoginDto,
 } from './dto/employee-access.dto';
 import { EmployeeAccessService } from './employee-access.service';
 
@@ -59,32 +60,39 @@ export class EmployeeAccessController {
   @Post('reset')
   @ApiOperation({ summary: 'New temporary password; ends every session' })
   reset(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.access.reset(id, user);
+    return this.access.reset({ employeeId: id }, user);
   }
 
   @Post('disable')
   @ApiOperation({ summary: 'Turn the login off; ends every session' })
-  disable(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.access.disable(id, user);
+  async disable(
+    @Param('id') id: string,
+    @Body() dto: TurnOffLoginDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.access.disable({ employeeId: id }, dto.reason, user);
+    return this.access.show(id, user);
   }
 
   @Post('enable')
   @ApiOperation({ summary: 'Turn the login on again' })
-  enable(
+  async enable(
     @Param('id') id: string,
     @Body() dto: EnableLoginDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.access.enable(id, dto, user);
+    await this.access.enable({ employeeId: id }, dto, user);
+    return this.access.show(id, user);
   }
 
   @Post('role')
   @ApiOperation({ summary: 'Change the role; counts on the next request' })
-  changeRole(
+  async changeRole(
     @Param('id') id: string,
     @Body() dto: ChangeLoginRoleDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.access.changeRole(id, dto.role, user);
+    await this.access.changeRole({ employeeId: id }, dto.role, user);
+    return this.access.show(id, user);
   }
 }

@@ -6,7 +6,6 @@ import { maskAnswer } from '../common/utils/mask-phones';
 import { auditPhones } from '../hr/payroll-review/cycle-checks';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
-import { ACCESS_ROLE_DEFS } from './access.defaults';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
 import {
   DATA_INTEGRATIONS,
@@ -34,10 +33,6 @@ import {
   TIME_CATEGORIES,
 } from './settings.defaults';
 import {
-  AccessRoleDto,
-  AccessTeamDto,
-  AccessUserDto,
-  AddTeamMemberDto,
   FormDraftDto,
   NotificationChannelsDto,
   OnCallRulesDto,
@@ -115,25 +110,6 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.syncErrorCase.count()) === 0) {
       await this.prisma.syncErrorCase.createMany({ data: SYNC_ERROR_CASES });
     }
-    await this.syncAccessUsers();
-    if ((await this.prisma.accessRole.count()) === 0) {
-      const updatedAt = new Date();
-      await this.prisma.accessRole.createMany({ data: ACCESS_ROLE_DEFS.map((role) => ({ ...role, updatedAt })) });
-    }
-    const blankTeams = await this.prisma.accessTeam.findMany({ where: { profile: '' } });
-    for (const team of blankTeams) {
-      const profile = JSON.stringify({
-        subtitle: `${team.kind === 'FIELD' ? 'FIELD CREW' : 'HQ TEAM'} · ${team.region} · ${team.access} ACCESS`,
-        ownerRole: 'SUPERVISOR',
-        accessNote: team.access === 'CUSTOM' ? 'CUSTOM ACCESS' : 'STANDARD · ROLE DEFAULTS',
-        members: [{ name: team.lead, role: 'LEAD', note: '', status: 'ACTIVE' }],
-        moduleAccess: team.modules,
-        dashboards: team.dashboards,
-        mobile: team.kind === 'FIELD' ? 'ENABLED FOR ALL MEMBERS' : '',
-        custom: [],
-      });
-      await this.prisma.accessTeam.update({ where: { id: team.id }, data: { profile } });
-    }
     if ((await this.prisma.onCallRules.count()) === 0) {
       await this.prisma.onCallRules.create({ data: ON_CALL_RULES });
     }
@@ -161,40 +137,6 @@ export class SettingsService implements OnModuleInit {
     const today = new Date(new Date().toISOString().slice(0, 10));
     const current = await this.prisma.payCycle.findFirst({ where: { startDate: { lte: today }, endDate: { gte: today } }, orderBy: { startDate: 'desc' } });
     return current ?? this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } });
-  }
-
-  /** One access row per real login account. Rows already there keep what was edited in the app. */
-  private async syncAccessUsers() {
-    const [users, rows] = await Promise.all([
-      this.prisma.user.findMany({ select: { id: true, email: true, phone: true, firstName: true, lastName: true, role: true, status: true } }),
-      this.prisma.accessUser.findMany({ select: { email: true } }),
-    ]);
-    const known = new Set(rows.map((row) => row.email.toLowerCase()));
-    const missing = users.filter((user) => user.email && !known.has(user.email.toLowerCase()));
-    if (!missing.length) return;
-    await this.prisma.accessUser.createMany({
-      skipDuplicates: true,
-      data: missing.map((user, index) => ({
-        code: `AU-${user.id.slice(0, 8).toUpperCase()}`,
-        name: [user.firstName, user.lastName].filter(Boolean).join(' ').toUpperCase() || user.email!.toUpperCase(),
-        email: user.email!,
-        phone: user.phone ?? '—',
-        role: user.role,
-        team: '—',
-        region: '—',
-        lastLoginLabel: '—',
-        lastLoginDetail: '—',
-        mobileLabel: user.role === 'TECHNICIAN' ? 'ENABLED' : '—',
-        mobileDetail: '—',
-        mobileEnabled: user.role === 'TECHNICIAN',
-        mfa: 'OFF',
-        adminAccess: user.role === 'ADMIN',
-        inviteStatus: user.status === 'INVITED' ? 'PENDING' : 'ACCEPTED',
-        status: user.status === 'INVITED' ? 'INVITED' : user.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED',
-        modules: '',
-        sortOrder: 100 + index,
-      })),
-    });
   }
 
   private async latestAppVersion() {
@@ -853,345 +795,19 @@ export class SettingsService implements OnModuleInit {
     };
   }
 
-  async accessUsers(q?: string, role?: string, team?: string, status?: string, mfa?: string, mobile?: string, page = 1, sort = 'RECENT', pageSize = 8) {
-    await this.ensure();
-    const size = Math.min(100, Math.max(1, pageSize || 8));
-    const where: Prisma.AccessUserWhereInput = {};
-    if (q?.trim()) {
-      const contains = q.trim();
-      where.OR = [
-        { name: { contains, mode: 'insensitive' } },
-        { email: { contains, mode: 'insensitive' } },
-        { role: { contains, mode: 'insensitive' } },
-      ];
-    }
-    if (role && role !== 'ALL') where.role = role;
-    if (team && team !== 'ALL') where.team = team;
-    if (status && status !== 'ALL') where.status = status;
-    if (mfa && mfa !== 'ALL') where.mfa = mfa;
-    if (mobile === 'ENABLED') where.mobileEnabled = true;
-    if (mobile === 'DISABLED') where.mobileEnabled = false;
-    const rows = await this.prisma.accessUser.findMany({ where });
-    rows.sort((a, b) => {
-      if (sort === 'NAME') return a.name.localeCompare(b.name);
-      if (sort === 'ROLE') return a.role.localeCompare(b.role);
-      if (sort === 'LAST_LOGIN') return a.loginAge - b.loginAge;
-      if (sort === 'STATUS') return a.status.localeCompare(b.status);
-      return a.sortOrder - b.sortOrder;
+  /** Who can sign in now, by name only, for the pickers on the safety screens. The full list of logins is for admins. */
+  async staffNames() {
+    const users = await this.prisma.user.findMany({
+      where: { status: { in: ['ACTIVE', 'LOCKED'] } },
+      select: { id: true, firstName: true, lastName: true, email: true },
     });
-    const all = await this.prisma.accessUser.findMany();
-    const current = Math.max(1, page);
-    const start = (current - 1) * size;
-    const teams = await this.prisma.accessTeam.findMany({ orderBy: { name: 'asc' } });
-    return {
-      data: {
-        items: rows.slice(start, start + size),
-        summary: {
-          total: all.length,
-          active: all.filter((row) => row.status === 'ACTIVE').length,
-          online: all.filter((row) => row.online && row.status === 'ACTIVE').length,
-          invited: all.filter((row) => row.status === 'INVITED').length,
-          suspended: all.filter((row) => row.status === 'SUSPENDED').length,
-          admins: all.filter((row) => row.adminAccess).length,
-          invitedName: all.find((row) => row.status === 'INVITED')?.name ?? '',
-          suspendedName: all.find((row) => row.status === 'SUSPENDED')?.name ?? '',
-          adminName: all.find((row) => row.adminAccess)?.name ?? '',
-        },
-        teams: teams.map((row) => row.name),
-        roles: [...new Set(all.map((row) => row.role))].sort(),
-        page: current,
-        pageSize: size,
-        total: rows.length,
-      },
-    };
-  }
-
-  async accessUser(id: string) {
-    await this.ensure();
-    const row = await this.prisma.accessUser.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException('User not found');
-    return { data: { ...row, modules: row.modules.split(',').filter(Boolean) } };
-  }
-
-  async createAccessUser(dto: AccessUserDto, user: AuthUser) {
-    const actor = await this.actorName(user);
-    await this.ensure();
-    const email = dto.email.trim().toLowerCase();
-    const existing = await this.prisma.accessUser.findUnique({ where: { email } });
-    if (existing) throw new BadRequestException({ code: 'EMAIL_IN_USE', message: 'A user with this email already exists' });
-    const count = await this.prisma.accessUser.count();
-    const row = await this.prisma.accessUser.create({
-      data: {
-        code: `AU-${Date.now().toString(36).toUpperCase()}`,
-        name: dto.name.trim().toUpperCase(),
-        email,
-        phone: dto.phone,
-        role: dto.role,
-        team: dto.team,
-        region: dto.region,
-        lastLoginLabel: '—',
-        lastLoginDetail: 'INVITE NOT EMAILED',
-        loginAge: 1,
-        mobileLabel: dto.mobileEnabled ? 'ENABLED' : '—',
-        mobileDetail: dto.mobileEnabled ? 'INVITE PENDING' : 'NOT SET UP',
-        mobileEnabled: dto.mobileEnabled,
-        mfa: 'PENDING',
-        adminAccess: dto.role === 'ADMIN' || dto.adminAccess,
-        inviteStatus: 'PENDING',
-        status: 'INVITED',
-        online: false,
-        modules: dto.modules.join(','),
-        sortOrder: count + 1,
-      },
-    });
-    await this.prisma.accessTeam.updateMany({ where: { name: dto.team }, data: { members: { increment: 1 } } });
-    await this.writeAudit({
-      actor,
-      action: 'USER INVITED',
-      target: row.name,
-      detail: `${row.role} · NOT EMAILED (NO INVITE EMAIL SET UP)`,
-      type: 'USER',
-      result: 'SUCCESS',
-      severity: 'INFO',
-    });
-    return { data: row };
-  }
-
-  async updateAccessUser(id: string, dto: AccessUserDto) {
-    await this.ensure();
-    const existing = await this.prisma.accessUser.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('User not found');
-    if (existing.team !== dto.team) {
-      await this.prisma.accessTeam.updateMany({ where: { name: existing.team }, data: { members: { decrement: 1 } } });
-      await this.prisma.accessTeam.updateMany({ where: { name: dto.team }, data: { members: { increment: 1 } } });
-    }
-    const row = await this.prisma.accessUser.update({
-      where: { id },
-      data: {
-        name: dto.name.trim().toUpperCase(),
-        email: dto.email.trim().toLowerCase(),
-        phone: dto.phone,
-        role: dto.role,
-        team: dto.team,
-        region: dto.region,
-        mobileEnabled: dto.mobileEnabled,
-        mobileLabel: dto.mobileEnabled ? 'ENABLED' : 'DISABLED',
-        adminAccess: dto.role === 'ADMIN' || dto.adminAccess,
-        modules: dto.modules.join(','),
-      },
-    });
-    return { data: row };
-  }
-
-  async deactivateAccessUser(id: string, reason: string | undefined, user: AuthUser) {
-    const actor = await this.actorName(user);
-    await this.ensure();
-    const row = await this.prisma.accessUser.update({
-      where: { id },
-      data: { status: 'SUSPENDED', online: false, mobileLabel: 'DISABLED', mobileDetail: 'SIGNED OUT', lastLoginDetail: 'SUSPENDED' },
-    });
-    await this.writeAudit({
-      actor,
-      action: 'USER DEACTIVATED',
-      target: row.name,
-      detail: `SUSPENDED · REASON: ${reason?.trim() || 'NOT PROVIDED'}`,
-      type: 'USER',
-      result: 'SUCCESS',
-      severity: 'WARN',
-    });
-    return { data: row };
-  }
-
-  async reactivateAccessUser(id: string, reason: string | undefined, user: AuthUser) {
-    const actor = await this.actorName(user);
-    await this.ensure();
-    if (!reason?.trim()) {
-      throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'A reactivation reason is required' });
-    }
-    const row = await this.prisma.accessUser.update({
-      where: { id },
-      data: { status: 'ACTIVE', inviteStatus: 'ACCEPTED', mobileLabel: 'ENABLED', mobileDetail: 'WEB', online: true },
-    });
-    await this.writeAudit({
-      actor,
-      action: 'USER REACTIVATED',
-      target: row.name,
-      detail: `ACTIVE · REASON: ${reason.trim()}`,
-      type: 'USER',
-      result: 'SUCCESS',
-      severity: 'INFO',
-    });
-    return { data: row };
-  }
-
-  async deleteAccessUser(id: string) {
-    await this.ensure();
-    const existing = await this.prisma.accessUser.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('User not found');
-    if (existing.status === 'ACTIVE') {
-      throw new BadRequestException({ code: 'USER_ACTIVE', message: 'Deactivate the user before deleting' });
-    }
-    await this.prisma.accessUser.delete({ where: { id } });
-    await this.prisma.accessTeam.updateMany({ where: { name: existing.team, members: { gt: 0 } }, data: { members: { decrement: 1 } } });
-    return { data: { id } };
-  }
-
-  async resetAccessPassword(id: string, user: AuthUser) {
-    const actor = await this.actorName(user);
-    await this.ensure();
-    const existing = await this.prisma.accessUser.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('User not found');
-    await this.writeAudit({
-      actor,
-      action: 'PASSWORD RESET REQUESTED',
-      target: existing.name,
-      detail: 'NO LINK CREATED OR EMAILED (NO RESET EMAIL SET UP)',
-      type: 'AUTH',
-      result: 'SUCCESS',
-      severity: 'INFO',
-    });
-    return { data: { message: `Reset logged · nothing was emailed to ${existing.email}`, email: existing.email } };
-  }
-
-  async resendAccessInvite(id: string) {
-    await this.ensure();
-    const row = await this.prisma.accessUser.update({
-      where: { id },
-      data: { status: 'INVITED', inviteStatus: 'PENDING', lastLoginDetail: 'INVITE NOT EMAILED' },
-    });
-    return { data: { message: `Invite set to pending · nothing was emailed to ${row.email}`, email: row.email } };
-  }
-
-  async cancelAccessInvite(id: string) {
-    return this.deleteAccessUser(id);
-  }
-
-  async accessTeams(q?: string, region?: string, access?: string, owner?: string, kind?: string, sort = 'RECENT') {
-    await this.ensure();
-    const where: Prisma.AccessTeamWhereInput = {};
-    if (q?.trim()) {
-      const contains = q.trim();
-      where.OR = [
-        { name: { contains, mode: 'insensitive' } },
-        { lead: { contains, mode: 'insensitive' } },
-        { region: { contains, mode: 'insensitive' } },
-      ];
-    }
-    if (region && region !== 'ALL') where.region = region;
-    if (access && access !== 'ALL') where.access = access;
-    if (owner && owner !== 'ALL') where.owner = owner;
-    if (kind === 'FIELD') {
-      where.kind = 'FIELD';
-      where.name = { startsWith: 'CREW' };
-    }
-    if (kind === 'HQ') where.kind = 'HQ';
-    if (kind === 'CUSTOM') where.access = 'CUSTOM';
-    const rows = await this.prisma.accessTeam.findMany({ where });
-    rows.sort((a, b) => {
-      if (sort === 'NAME') return a.name.localeCompare(b.name);
-      if (sort === 'MEMBERS') return b.members - a.members;
-      if (sort === 'REGION') return a.region.localeCompare(b.region);
-      if (sort === 'OWNER') return a.owner.localeCompare(b.owner);
-      return a.sortOrder - b.sortOrder;
-    });
-    const all = await this.prisma.accessTeam.findMany();
-    const users = await this.prisma.accessUser.count();
-    return {
-      data: {
-        items: rows,
-        summary: {
-          teams: all.length,
-          members: users,
-          regions: new Set(all.map((row) => row.region)).size,
-          regionNames: [...new Set(all.map((row) => row.region))].join(' · '),
-          custom: all.filter((row) => row.access === 'CUSTOM').length,
-          customNames: all.filter((row) => row.access === 'CUSTOM').map((row) => row.name).join(' · '),
-          unassigned: 0,
-          field: all.filter((row) => row.kind === 'FIELD' && row.name.startsWith('CREW')).length,
-          hq: all.filter((row) => row.kind === 'HQ').length,
-        },
-        owners: (await this.prisma.accessUser.findMany({ where: { status: 'ACTIVE' }, select: { name: true }, orderBy: { name: 'asc' } })).map((row) => row.name),
-        regions: [...new Set(all.map((row) => row.region))].sort(),
-      },
-    };
-  }
-
-  async createAccessTeam(dto: AccessTeamDto) {
-    await this.ensure();
-    const count = await this.prisma.accessTeam.count();
-    const row = await this.prisma.accessTeam.create({
-      data: {
-        code: `TM-${String(count + 1).padStart(2, '0')}`,
-        name: dto.name.trim().toUpperCase(),
-        lead: dto.lead.trim().toUpperCase(),
-        members: 0,
-        region: dto.region,
-        modules: dto.modules,
-        dashboards: dto.dashboards,
-        owner: dto.owner,
-        access: dto.access,
-        kind: dto.kind,
-        status: 'ACTIVE',
-        sortOrder: count + 1,
-        profile: JSON.stringify({
-          subtitle: `${dto.kind === 'FIELD' ? 'FIELD CREW' : 'HQ TEAM'} · ${dto.region} · ${dto.access} ACCESS`,
-          ownerRole: 'SUPERVISOR',
-          accessNote: dto.access,
-          members: [{ name: dto.lead.trim().toUpperCase(), role: 'LEAD', note: '', status: 'ACTIVE' }],
-          moduleAccess: dto.modules,
-          dashboards: dto.dashboards,
-          mobile: dto.kind === 'FIELD' ? 'ENABLED FOR ALL MEMBERS' : '',
-          custom: [],
-        }),
-      },
-    });
-    return { data: row };
-  }
-
-  async accessRoles() {
-    await this.ensure();
-    const roles = await this.prisma.accessRole.findMany({ orderBy: { sortOrder: 'asc' } });
-    const users = await this.prisma.accessUser.groupBy({ by: ['role'], _count: { _all: true } });
-    const counts = new Map(users.map((row) => [row.role, row._count._all]));
-    return { data: { items: roles.map((role) => ({ ...role, users: counts.get(role.code) ?? counts.get(role.name) ?? 0 })) } };
-  }
-
-  async saveAccessRole(code: string, dto: AccessRoleDto, user: AuthUser) {
-    const actor = await this.actorName(user);
-    await this.ensure();
-    const existing = await this.prisma.accessRole.findUnique({ where: { code } });
-    if (!existing) throw new NotFoundException('Role not found');
-    const row = await this.prisma.accessRole.update({ where: { code }, data: dto });
-    await this.writeAudit({
-      actor,
-      action: 'PERMISSION EDIT',
-      target: row.name,
-      detail: row.modules,
-      type: 'PERMISSION',
-      result: 'SUCCESS',
-      severity: 'INFO',
-    });
-    return this.accessRoles();
-  }
-
-  async createAccessRole(dto: AccessRoleDto, user: AuthUser) {
-    const actor = await this.actorName(user);
-    await this.ensure();
-    const count = await this.prisma.accessRole.count();
-    const code = dto.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || `ROLE-${count + 1}`;
-    const row = await this.prisma.accessRole.create({
-      data: { ...dto, name: dto.name.trim().toUpperCase(), code, kind: 'CUSTOM', sortOrder: count + 1 },
-    });
-    await this.writeAudit({
-      actor,
-      action: 'ROLE CREATED',
-      target: row.name,
-      detail: row.modules,
-      type: 'PERMISSION',
-      result: 'SUCCESS',
-      severity: 'INFO',
-    });
-    return this.accessRoles();
+    const items = users
+      .map(({ id, firstName, lastName, email }) => ({
+        id,
+        name: [firstName, lastName].filter(Boolean).join(' ').toUpperCase() || actorLabel(null, null, email),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { data: { items } };
   }
 
   async accessAudit(q?: string, type?: string, result?: string, severity?: string, actor?: string, range?: string, chip?: string, page = 1, pageSize = 8, sort = 'RECENT') {
@@ -1273,39 +889,6 @@ export class SettingsService implements OnModuleInit {
         ip: row.ip,
       },
     };
-  }
-
-  async updateAccessTeam(id: string, dto: AccessTeamDto) {
-    await this.ensure();
-    const existing = await this.prisma.accessTeam.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Team not found');
-    const row = await this.prisma.accessTeam.update({
-      where: { id },
-      data: {
-        name: dto.name.trim().toUpperCase(),
-        lead: dto.lead.trim().toUpperCase(),
-        region: dto.region,
-        modules: dto.modules,
-        dashboards: dto.dashboards,
-        owner: dto.owner,
-        access: dto.access,
-        kind: dto.kind,
-      },
-    });
-    return { data: row };
-  }
-
-  async addTeamMember(id: string, dto: AddTeamMemberDto) {
-    await this.ensure();
-    const team = await this.prisma.accessTeam.findUnique({ where: { id } });
-    if (!team) throw new NotFoundException('Team not found');
-    const profile = JSON.parse(team.profile || '{}') as { members?: { name: string; role: string; note: string; status: string }[] };
-    const members = [...(profile.members ?? []), { name: dto.name.trim().toUpperCase(), role: dto.role.trim().toUpperCase(), note: dto.note?.trim().toUpperCase() ?? '', status: 'ACTIVE' }];
-    const row = await this.prisma.accessTeam.update({
-      where: { id },
-      data: { profile: JSON.stringify({ ...profile, members }), members: members.length },
-    });
-    return { data: row };
   }
 
   async onCallRules() {

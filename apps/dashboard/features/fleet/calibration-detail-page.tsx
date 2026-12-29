@@ -145,7 +145,7 @@ export function CalibrationDetailPage({ code }: { code: string }) {
         items={[
           ...(canManage ? [{ id: "add", label: "Add new calibration", onSelect: () => router.push(`/fleet/calibration/new?asset=${encodeURIComponent(row.assetCode)}`) }] : []),
           { id: "cert", label: "Download certificate", onSelect: downloadCertificate },
-          { id: "asset", label: `View asset · ${row.assetCode}`, onSelect: () => router.push(`/fleet/assets/${row.assetCode}`) },
+          { id: "asset", label: `View asset · ${row.assetCode}`, onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`) },
           ...(canManage
             ? [
                 { id: "freq", label: "Adjust frequency", onSelect: () => setFreqOpen(true) },

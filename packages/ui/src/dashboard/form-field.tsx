@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "../lib/cn";
-import { ChevronDownIcon } from "./icons";
+import { DashboardSelect, type DashboardSelectProps } from "./select";
 
 export interface DashboardFieldProps {
   label: string;
@@ -152,7 +152,7 @@ export interface DashboardSelectOption {
 }
 
 export interface DashboardSelectFieldProps
-  extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "children"> {
+  extends Omit<DashboardSelectProps, "children"> {
   label: string;
   options: DashboardSelectOption[];
   containerClassName?: string;
@@ -182,37 +182,28 @@ export function DashboardSelectField({
   const hasOptions = options.length > 0;
   return (
     <DashboardField label={label} htmlFor={fieldId} className={containerClassName}>
-      <div className="relative">
-        <select
-          id={fieldId}
-          aria-invalid={Boolean(error)}
-          className={cn(
-            controlClass,
-            "appearance-none pr-9",
-            error && errorControlClass,
-            className,
-          )}
-          {...props}
-        >
-          {loading && !hasOptions ? (
-            <option value="">Loading…</option>
-          ) : !hasOptions ? (
-            <option value="" disabled>
-              {emptyMessage}
-            </option>
-          ) : (
-            <>
-              <option value="">{placeholder}</option>
-              {options.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </>
-          )}
-        </select>
-        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-white" />
-      </div>
+      <DashboardSelect
+        id={fieldId}
+        aria-invalid={Boolean(error)}
+        loading={loading}
+        className={cn(controlClass, error && errorControlClass, className)}
+        {...props}
+      >
+        {loading && !hasOptions ? null : !hasOptions ? (
+          <option value="" disabled>
+            {emptyMessage}
+          </option>
+        ) : (
+          <>
+            <option value="">{placeholder}</option>
+            {options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </>
+        )}
+      </DashboardSelect>
       {error ? <FieldError error={error} /> : <FieldHint hint={hint} />}
     </DashboardField>
   );

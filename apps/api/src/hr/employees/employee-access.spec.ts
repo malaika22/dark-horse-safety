@@ -5,7 +5,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { Prisma, type UserRole } from '@prisma/client';
+import type { UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { tmpdir } from 'os';
 import request from 'supertest';
@@ -31,106 +31,15 @@ import { MobileTimeController } from '../../mobile/mobile.controllers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmployeeAccessController } from './employee-access.controller';
 import { EmployeeAccessService } from './employee-access.service';
-
-type Row = Record<string, unknown>;
-type Args = { where?: Row; data?: Row; orderBy?: Row | Row[]; take?: number };
+import { emptyRows, loginsDb, type Row } from '../../../test/logins-db';
 
 const JWT_SECRET = 'unit-test-only-value-'.repeat(2);
 const OWN = 'Unit-Test-Own-1!';
 const EMAIL = 'new.person@example.com';
 const DAY = 86_400_000;
 
-const TABLES = [
-  'user',
-  'employee',
-  'mobileOtpCode',
-  'mobileDevice',
-  'fieldDevice',
-  'passwordResetToken',
-  'invite',
-  'recordEvent',
-  'handoffRecord',
-] as const;
-type Table = (typeof TABLES)[number];
-let rows: Record<Table, Row[]>;
-
-/** The few Prisma filters these services use. */
-function matches(row: Row, where: Row = {}): boolean {
-  return Object.entries(where).every(([key, want]) => {
-    if (key === 'OR') return (want as Row[]).some((w) => matches(row, w));
-    if (key === 'employeeProfile')
-      return !rows.employee.some((e) => e.userId === row.id);
-    const has = row[key] ?? null;
-    if (want === undefined) return true;
-    if (want === null || typeof want !== 'object') return has === want;
-    const test = want as Row;
-    if ('in' in test) return (test.in as unknown[]).includes(has);
-    if ('not' in test) return has !== test.not;
-    if ('gt' in test) return (has as Date) > (test.gt as Date);
-    return (
-      (has as string | null)?.toLowerCase() ===
-      (test.equals as string).toLowerCase()
-    );
-  });
-}
-
-let made = 0;
-function table(name: Table) {
-  const all = ({ where, orderBy, take }: Args = {}) => {
-    const found = rows[name].filter((row) => matches(row, where));
-    if (orderBy) found.reverse();
-    return found.slice(0, take ?? found.length).map((row) => ({ ...row }));
-  };
-  const change = ({ where, data }: Args) => {
-    const found = rows[name].filter((row) => matches(row, where));
-    for (const row of found) Object.assign(row, data);
-    return found;
-  };
-  return {
-    findUnique: (args: Args) => Promise.resolve(all(args)[0] ?? null),
-    findFirst: (args: Args) => Promise.resolve(all(args)[0] ?? null),
-    findMany: (args: Args) => Promise.resolve(all(args)),
-    count: (args: Args) => Promise.resolve(all(args).length),
-    updateMany: (args: Args) => Promise.resolve({ count: change(args).length }),
-    update: (args: Args) => {
-      const [row] = change(args);
-      return row
-        ? Promise.resolve({ ...row })
-        : Promise.reject(
-            new Prisma.PrismaClientKnownRequestError('gone', {
-              code: 'P2025',
-              clientVersion: 'x',
-            }),
-          );
-    },
-    create: ({ data }: Args) => {
-      const row = { id: `new${++made}`, createdAt: new Date(), ...data };
-      rows[name].push(row);
-      return Promise.resolve({ ...row });
-    },
-  };
-}
-
-const prisma = {
-  ...(Object.fromEntries(TABLES.map((name) => [name, table(name)])) as Record<
-    Table,
-    ReturnType<typeof table>
-  >),
-  $queryRaw: () => Promise.resolve([]),
-  /** Puts everything back when the work fails, as the database does. */
-  $transaction: async (work: unknown): Promise<unknown> => {
-    if (typeof work !== 'function') return Promise.all(work as unknown[]);
-    const before = Object.fromEntries(
-      TABLES.map((name) => [name, rows[name].map((row) => ({ ...row }))]),
-    ) as typeof rows;
-    try {
-      return await (work as (tx: unknown) => Promise<unknown>)(prisma);
-    } catch (error) {
-      rows = before;
-      throw error;
-    }
-  },
-};
+const db = loginsDb();
+const { prisma } = db;
 
 @Controller('office')
 @UseGuards(JwtAuthGuard)
@@ -244,21 +153,22 @@ describe('app access from the employee page', () => {
   });
 
   beforeEach(() => {
-    rows = Object.fromEntries(TABLES.map((n) => [n, []])) as never;
-    rows.user = [
+    db.rows = emptyRows();
+    db.rows.user = [
       user('boss', 'ADMIN'),
       user('second', 'ADMIN'),
       user('super', 'SUPERVISOR'),
       user('operator', 'OPERATOR'),
       user('tech', 'TECHNICIAN'),
     ];
-    rows.employee = [
+    db.rows.employee = [
       employee('e1'),
       employee('boss-e', { userId: 'boss' }),
       employee('second-e', { userId: 'second' }),
       employee('tech-e', { userId: 'tech', mobileAppAccess: true }),
     ];
-    for (const { id } of rows.user) forgetUser(prisma as never, id as string);
+    for (const { id } of db.rows.user)
+      forgetUser(prisma as never, id as string);
     logged.length = 0;
     jest.clearAllMocks();
     const log = (...args: unknown[]) => void logged.push(args.join(' '));
@@ -273,8 +183,8 @@ describe('app access from the employee page', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  const row = (id: string) => rows.user.find((u) => u.id === id)!;
-  const person = (id = 'e1') => rows.employee.find((e) => e.id === id)!;
+  const row = (id: string) => db.rows.user.find((u) => u.id === id)!;
+  const person = (id = 'e1') => db.rows.employee.find((e) => e.id === id)!;
   const tokenOf = (id: string) =>
     tokens.signAccessToken(row(id) as never).accessToken;
   /** A token from before anything the test does: a token only knows whole seconds. */
@@ -321,7 +231,7 @@ describe('app access from the employee page', () => {
     expect((await setPassword(ticket)).status).toBe(201);
     return person().userId as string;
   };
-  const events = () => rows.recordEvent.map((e) => e.action);
+  const events = () => db.rows.recordEvent.map((e) => e.action);
 
   const ROUTES = [
     ['get', ''],
@@ -334,12 +244,12 @@ describe('app access from the employee page', () => {
   ] as const;
 
   it.each(ROUTES)('%s login%s is for admins only', async (method, action) => {
-    const before = JSON.stringify(rows);
+    const before = JSON.stringify(db.rows);
     const path = `/hr/employees/e1/login${action}`;
     for (const id of ['super', 'operator', 'tech'])
       expect((await call(method, path, {}, tokenOf(id))).status).toBe(403);
     expect((await call(method, path, {})).status).toBe(401);
-    expect(JSON.stringify(rows)).toBe(before);
+    expect(JSON.stringify(db.rows)).toBe(before);
   });
 
   it('its history is for admins only', async () => {
@@ -360,7 +270,7 @@ describe('app access from the employee page', () => {
     Object.assign(row('boss'), { status: 'LOCKED' });
     const res = await access('', { signInName: EMAIL, role: 'OPERATOR' });
     expect(res.status).toBe(403);
-    expect(rows.user).toHaveLength(5);
+    expect(db.rows.user).toHaveLength(5);
   });
 
   describe('the temporary password', () => {
@@ -389,10 +299,10 @@ describe('app access from the employee page', () => {
           identifier: EMAIL,
           purpose,
         });
-        rows.mobileOtpCode = rows.mobileOtpCode.filter(
+        db.rows.mobileOtpCode = db.rows.mobileOtpCode.filter(
           (r) => r.identifier !== EMAIL,
         );
-        rows.mobileOtpCode.push({
+        db.rows.mobileOtpCode.push({
           id: 'code',
           identifier: EMAIL,
           purpose,
@@ -425,7 +335,7 @@ describe('app access from the employee page', () => {
           (Date.parse(first.temporaryPasswordUntil) - Date.now()) / DAY,
         ),
       ).toBe(7);
-      const limit = rows.mobileOtpCode.find(
+      const limit = db.rows.mobileOtpCode.find(
         (r) => r.purpose === 'TEMP_PASSWORD',
       )!;
       limit.expiresAt = new Date(Date.now() - 1);
@@ -486,7 +396,7 @@ describe('app access from the employee page', () => {
       ['is not over', () => 9 * 60_000],
     ])('after its 10 minutes: %s', async (what, passed) => {
       const [ticket] = await ticketFor((await create()).temporaryPassword);
-      const saved = rows.mobileOtpCode.find(
+      const saved = db.rows.mobileOtpCode.find(
         (r) => r.purpose === 'FIRST_PASSWORD',
       )!;
       saved.expiresAt = new Date(
@@ -499,7 +409,7 @@ describe('app access from the employee page', () => {
     it('is stored only as a hash and opens nothing else', async () => {
       const { temporaryPassword } = await create();
       const [ticket] = await ticketFor(temporaryPassword);
-      expect(JSON.stringify(rows)).not.toContain(ticket);
+      expect(JSON.stringify(db.rows)).not.toContain(ticket);
       const passwords = { password: OWN, confirmPassword: OWN };
       for (const [path, body] of [
         ['/auth/reset-password', { token: ticket, ...passwords }],
@@ -526,8 +436,8 @@ describe('app access from the employee page', () => {
 
     it('other tokens are not tickets', async () => {
       await create();
-      const reset = { ...rows.mobileOtpCode[0], id: 'x', consumedAt: null };
-      rows.mobileOtpCode.push({
+      const reset = { ...db.rows.mobileOtpCode[0], id: 'x', consumedAt: null };
+      db.rows.mobileOtpCode.push({
         ...reset,
         purpose: 'RESET_TOKEN',
         codeHash: hashToken('a'.repeat(64)),
@@ -558,14 +468,14 @@ describe('app access from the employee page', () => {
     it('ends open sessions and phones at once; on again needs a new sign-in', async () => {
       const id = await working();
       const phone = { userId: id, deviceId: 'd1', pushToken: 'p' };
-      rows.mobileDevice = [
+      db.rows.mobileDevice = [
         { ...phone, pushEnabled: true },
         { userId: 'tech', deviceId: 'd2', pushToken: 'p', pushEnabled: true },
       ];
-      rows.fieldDevice = [{ deviceId: 'd1', sessionLabel: 'SIGNED IN' }];
+      db.rows.fieldDevice = [{ deviceId: 'd1', sessionLabel: 'SIGNED IN' }];
       const token = oldTokenOf(id);
       // The old token is from before the login was given; count it as given after.
-      rows.mobileOtpCode = rows.mobileOtpCode.filter(
+      db.rows.mobileOtpCode = db.rows.mobileOtpCode.filter(
         (r) => r.purpose !== 'SESSIONS_ENDED',
       );
       forgetUser(prisma as never, id);
@@ -584,11 +494,13 @@ describe('app access from the employee page', () => {
       });
       expect(await seen()).toEqual([401, 401]);
       expect((await signIn(OWN)).status).toBe(403);
-      expect(rows.mobileDevice).toMatchObject([
+      expect(db.rows.mobileDevice).toMatchObject([
         { pushToken: null, pushEnabled: false },
         { pushToken: 'p', pushEnabled: true },
       ]);
-      expect(rows.fieldDevice).toMatchObject([{ sessionLabel: 'SIGNED OUT' }]);
+      expect(db.rows.fieldDevice).toMatchObject([
+        { sessionLabel: 'SIGNED OUT' },
+      ]);
 
       const on = await access('/enable', { phoneApp: true });
       expect(on.data).toMatchObject({ status: 'ACTIVE', phoneApp: true });
@@ -630,7 +542,7 @@ describe('app access from the employee page', () => {
 
   it('a reset ends old sessions for good, and old links and invites', async () => {
     const id = await working();
-    rows.mobileOtpCode = rows.mobileOtpCode.filter(
+    db.rows.mobileOtpCode = db.rows.mobileOtpCode.filter(
       (r) => r.purpose !== 'SESSIONS_ENDED',
     );
     forgetUser(prisma as never, id);
@@ -638,14 +550,14 @@ describe('app access from the employee page', () => {
     const open = async () =>
       (await call('get', '/auth/me', undefined, token)).status;
     expect(await open()).toBe(200);
-    rows.passwordResetToken = [{ id: 'l1', userId: id, usedAt: null }];
-    rows.invite = [{ id: 'i1', email: EMAIL, status: 'PENDING' }];
+    db.rows.passwordResetToken = [{ id: 'l1', userId: id, usedAt: null }];
+    db.rows.invite = [{ id: 'i1', email: EMAIL, status: 'PENDING' }];
 
     const { temporaryPassword } = (await access('/reset'))
       .data as unknown as Login;
     expect(await open()).toBe(401);
-    expect(rows.passwordResetToken[0].usedAt).toBeInstanceOf(Date);
-    expect(rows.invite[0].status).toBe('REVOKED');
+    expect(db.rows.passwordResetToken[0].usedAt).toBeInstanceOf(Date);
+    expect(db.rows.invite[0].status).toBe('REVOKED');
     const [ticket] = await ticketFor(temporaryPassword);
     await setPassword(ticket, 'Unit-Test-Other-1!');
     expect(await open()).toBe(401);
@@ -665,7 +577,7 @@ describe('app access from the employee page', () => {
       .get(AuthService)
       .upsertGoogleUser({ googleId: 'g1', email: EMAIL });
     expect(seen()).toBeInstanceOf(Date);
-    rows.mobileOtpCode.push({
+    db.rows.mobileOtpCode.push({
       id: 'code',
       identifier: EMAIL,
       purpose: 'LOGIN',
@@ -737,14 +649,14 @@ describe('app access from the employee page', () => {
 
   describe('is refused', () => {
     const refused = async (id: string, signInName = EMAIL) => {
-      const before = JSON.stringify(rows);
+      const before = JSON.stringify(db.rows);
       const res = await access('', { signInName, role: 'TECHNICIAN' }, id);
-      expect(JSON.stringify(rows)).toBe(before);
+      expect(JSON.stringify(db.rows)).toBe(before);
       return res.status;
     };
 
     it('to a person who has one, an archived one, an EXT- person and nobody', async () => {
-      rows.employee.push(
+      db.rows.employee.push(
         employee('ext', { code: 'EXT-SOMEONE' }),
         employee('old', { archivedAt: new Date() }),
       );
@@ -766,7 +678,7 @@ describe('app access from the employee page', () => {
   it('turns the phone app on for a technician only', async () => {
     await create('OPERATOR');
     expect(person().mobileAppAccess).toBe(false);
-    rows.employee.push(employee('e2'));
+    db.rows.employee.push(employee('e2'));
     await access(
       '',
       { signInName: 'two@example.com', role: 'TECHNICIAN' },
@@ -778,7 +690,7 @@ describe('app access from the employee page', () => {
   describe('a waiting sign-up', () => {
     const typed = { firstName: 'New', lastName: 'Person' };
     beforeEach(() => {
-      rows.user.push(
+      db.rows.user.push(
         user('waiting', 'TECHNICIAN', {
           ...typed,
           email: EMAIL,
@@ -848,7 +760,7 @@ describe('app access from the employee page', () => {
   });
 
   it('suggests the email of the client list for that payroll person only', async () => {
-    rows.handoffRecord = ['A', 'B', 'C'].map((name) => ({
+    db.rows.handoffRecord = ['A', 'B', 'C'].map((name) => ({
       dataset: 'supp_login_users',
       payload: {
         person_key: `PERSON, ${name}`,
@@ -931,7 +843,7 @@ describe('app access from the employee page', () => {
     await access('/enable');
     await access('/role', { role: 'SUPERVISOR' });
     expect(events()).toHaveLength(5);
-    expect(rows.recordEvent).toMatchObject(
+    expect(db.rows.recordEvent).toMatchObject(
       Array(5).fill({
         recordType: 'EMPLOYEE_ACCESS',
         recordId: 'e1',
@@ -939,23 +851,23 @@ describe('app access from the employee page', () => {
       }),
     );
 
-    const hashes = rows.user.map((u) => u.passwordHash as string);
+    const hashes = db.rows.user.map((u) => u.passwordHash as string);
     expect(secrets).toHaveLength(4);
     for (const secret of secrets) {
       expect(answers.join()).not.toContain(secret);
       expect(logged.join()).not.toContain(secret);
-      expect(JSON.stringify(rows)).not.toContain(secret);
+      expect(JSON.stringify(db.rows)).not.toContain(secret);
     }
     for (const hash of hashes) {
       expect(answers.join()).not.toContain(hash);
-      expect(JSON.stringify(rows.recordEvent)).not.toContain(hash);
+      expect(JSON.stringify(db.rows.recordEvent)).not.toContain(hash);
     }
   });
 
   it('a phone number in the history is only "changed"', async () => {
     await access('', { signInName: '555 010 7777', role: 'TECHNICIAN' });
-    expect(rows.recordEvent[0].new).toMatchObject({ phone: 'changed' });
-    expect(JSON.stringify(rows.recordEvent)).not.toContain('5550107777');
+    expect(db.rows.recordEvent[0].new).toMatchObject({ phone: 'changed' });
+    expect(JSON.stringify(db.rows.recordEvent)).not.toContain('5550107777');
     expect((await show()).signInName).toBe('•••• 7777');
   });
 });

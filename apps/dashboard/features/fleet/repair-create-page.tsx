@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardModal, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi, type FleetAsset, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -194,25 +194,25 @@ export function RepairCreatePage() {
       <Section title="Asset & truck">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Asset">
-            <select className={fieldClass} value={assetCode} onChange={(e) => setAssetCode(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={assetCode} onChange={(e) => setAssetCode(e.target.value)}>
               <option value="">Select an asset</option>
               {assets.map((item) => (
                 <option key={item.assetCode} value={item.assetCode}>{item.assetLabel} · {item.assetCode}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Serial #"><input className={fieldClass} value={serial} onChange={(e) => setSerial(e.target.value)} /></Field>
           <Field label="Parent truck">
-            <select className={fieldClass} value={parentTruck} onChange={(e) => setParentTruck(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={parentTruck} onChange={(e) => setParentTruck(e.target.value)}>
               <option value="">No home truck</option>
               {places.filter((place) => place.kind === "TRUCK").map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Current location">
-            <select className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)}>
               <option value="">Select a location</option>
               {places.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Reported by">
             <input className={fieldClass} list="repair-create-people" value={returnedBy} onChange={(e) => setReturnedBy(e.target.value)} />
@@ -225,10 +225,10 @@ export function RepairCreatePage() {
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Issue type"><input className={fieldClass} value={issueType} onChange={(e) => setIssueType(e.target.value)} /></Field>
           <Field label="Priority">
-            <select className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>
+            <DashboardSelect className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>
               <option value="">Not set</option>
               {["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Category"><input className={fieldClass} value={category} onChange={(e) => setCategory(e.target.value)} /></Field>
         </div>
@@ -298,7 +298,7 @@ export function RepairCreatePage() {
               View {outcome?.code}
             </DashboardToolbarButton>
             {outcome?.kind === "partial" ? (
-              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${outcome.assetCode}`)}>
+              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(outcome.assetCode)}`)}>
                 Move asset
               </DashboardToolbarButton>
             ) : (

@@ -17,6 +17,7 @@
     "./cn": "./src/lib/cn.ts"
   },
   "scripts": {
+    "test": "jest",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardDataTable,
   DashboardMenuPopover,
   DashboardModal,
@@ -813,17 +814,17 @@ export function PayrollExportPage() {
           <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
             Status
           </span>
-          <select
+          <DashboardSelect
             value={draftStatus}
             onChange={(e) => setDraftStatus(e.target.value)}
-            className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="ANY">Any</option>
             <option value="READY">Ready</option>
             <option value="EXPORTED">Exported</option>
             <option value="HOLD">Hold</option>
             <option value="ERROR">Error</option>
-          </select>
+          </DashboardSelect>
         </label>
       </DashboardModal>
 

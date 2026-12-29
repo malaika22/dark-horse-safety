@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -188,12 +188,12 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Type</span>
-            <select className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
+            <DashboardSelect className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
               <option value="">Select a type</option>
               {withStored(TYPES, form.type).map((type) => (
                 <option key={type}>{type}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Owning customer</span>
@@ -227,14 +227,14 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
-            <select
+            <DashboardSelect
               className={field}
               value={form.operationalStatus}
               onChange={(e) => set("operationalStatus", e.target.value)}
             >
               <option value="ACTIVE">ACTIVE</option>
               <option value="OUT OF SERVICE">OUT OF SERVICE</option>
-            </select>
+            </DashboardSelect>
           </label>
         </div>
       </section>
@@ -244,12 +244,12 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
         <div className="grid gap-3 md:grid-cols-3">
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Inspection frequency</span>
-            <select className={field} value={form.frequency} onChange={(e) => set("frequency", e.target.value)}>
+            <DashboardSelect className={field} value={form.frequency} onChange={(e) => set("frequency", e.target.value)}>
               <option value="">Not set</option>
               {withStored(FREQUENCIES, form.frequency).map((item) => (
                 <option key={item}>{item}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Inspection form to use</span>
@@ -270,12 +270,12 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Last result</span>
-            <select className={field} value={form.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
+            <DashboardSelect className={field} value={form.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
               <option value="">Not recorded</option>
               {withStored(RESULTS, form.lastResult).map((item) => (
                 <option key={item}>{item}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Ownership</span>
