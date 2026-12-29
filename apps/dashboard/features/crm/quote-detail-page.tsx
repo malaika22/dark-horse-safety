@@ -395,7 +395,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           clientRecord={isClient ? "The client's own quote: its items and prices stay as they wrote them" : false}
           facts={[
             { label: "Quote for", value: quote.subject ? plainSubject(quote.subject) : null },
-            { label: "Total", value: <span className="text-[22px] font-[590] leading-7 tabular-nums">{money(total)}</span> },
+            { label: "Total", value: <span className="whitespace-nowrap text-[18px] font-[590] leading-6 tabular-nums">{money(total)}</span> },
             {
               label: dates[1],
               value: (
