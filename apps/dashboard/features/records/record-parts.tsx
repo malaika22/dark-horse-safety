@@ -4,10 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import {
   DashboardBadge,
+  DashboardMenuPopover,
   DashboardPanel,
   DashboardPanelTitle,
+  DashboardToolbarButton,
   cn,
   type DashboardBadgeVariant,
+  type DashboardMenuItem,
   type PanelIconName,
 } from "@dark-horse-safety/ui";
 
@@ -74,15 +77,18 @@ export function RecordPanel({
 /** Name, status in words, "Client record" mark, the key facts and the actions of one record. */
 export function RecordHeader({
   title,
+  code,
   status,
   clientRecord,
   facts,
   actions,
 }: {
   title: string;
+  /** For records whose title is a name. */
+  code?: string;
   status?: { label: string; variant: DashboardBadgeVariant };
-  /** Imported from the client: read-only. */
-  clientRecord?: boolean;
+  /** Imported from the client: read-only, unless the hint given here says otherwise. */
+  clientRecord?: boolean | string;
   facts: Fact[];
   actions?: React.ReactNode;
 }) {
@@ -91,9 +97,10 @@ export function RecordHeader({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="min-w-0 break-words font-sans text-[22px] font-[590] uppercase leading-7 text-[#E4E4E7]">{title}</h1>
+          {code ? <span className="break-all font-sans text-[12px] uppercase text-[#71717B]">{code}</span> : null}
           {status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
           {clientRecord ? (
-            <DashboardBadge variant="neutral" title="From the client's records: read-only">
+            <DashboardBadge variant="neutral" title={typeof clientRecord === "string" ? clientRecord : "From the client's records: read-only"}>
               Client record
             </DashboardBadge>
           ) : null}
@@ -102,6 +109,32 @@ export function RecordHeader({
       </div>
       <Facts items={facts} className="mt-4 sm:grid-cols-3 xl:grid-cols-5" />
     </DashboardPanel>
+  );
+}
+
+/** The actions that are not the main one. */
+export function RecordMenu({ items }: { items: DashboardMenuItem[] }) {
+  const [open, setOpen] = React.useState(false);
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <DashboardToolbarButton ref={anchor} showChevron aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        More
+      </DashboardToolbarButton>
+      <DashboardMenuPopover open={open} onClose={() => setOpen(false)} anchorRef={anchor} items={items} className="min-w-[200px]" />
+    </>
+  );
+}
+
+export function RecordRows<T>({ items, getKey, render }: { items: T[]; getKey: (item: T, index: number) => string; render: (item: T) => React.ReactNode }) {
+  return (
+    <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+      {items.map((item, index) => (
+        <li key={getKey(item, index)} className="py-2.5 first:pt-0 last:pb-0">
+          {render(item)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -129,13 +162,7 @@ export function RelatedList<T>({
   return (
     <RecordPanel title={items.length ? `${title} · ${items.length}` : title} icon={icon}>
       {items.length ? (
-        <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
-          {(all ? items : items.slice(0, first)).map((item, index) => (
-            <li key={getKey(item, index)} className="py-2.5 first:pt-0 last:pb-0">
-              {render(item)}
-            </li>
-          ))}
-        </ul>
+        <RecordRows items={all ? items : items.slice(0, first)} getKey={getKey} render={render} />
       ) : (
         <EmptyLine>{empty}</EmptyLine>
       )}

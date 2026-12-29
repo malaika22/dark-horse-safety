@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  DashboardMenuPopover,
   DashboardPanel,
   DashboardToolbarButton,
   useConfirm,
@@ -18,7 +17,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { HistoryTimeline } from "@/features/records/history-timeline";
-import { EmptyLine, RecordHeader, RecordLink } from "@/features/records/record-parts";
+import { EmptyLine, RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import {
   BillingTab,
@@ -204,7 +203,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {main.label}
                 </DashboardToolbarButton>
               ) : null}
-              <MoreMenu items={menu} />
+              <RecordMenu items={menu} />
             </>
           }
         />
@@ -303,18 +302,5 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
         onSent={reload}
       />
     </OpsDetailStateGate>
-  );
-}
-
-function MoreMenu({ items }: { items: DashboardMenuItem[] }) {
-  const [open, setOpen] = React.useState(false);
-  const anchor = React.useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <DashboardToolbarButton ref={anchor} showChevron aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        More
-      </DashboardToolbarButton>
-      <DashboardMenuPopover open={open} onClose={() => setOpen(false)} anchorRef={anchor} items={items} className="min-w-[200px]" />
-    </>
   );
 }

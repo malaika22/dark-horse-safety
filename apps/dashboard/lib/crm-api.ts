@@ -38,6 +38,12 @@ export const crmApi = {
   customersKpi: () => api.get<ApiData<Record<string, number>>>("/crm/customers/kpi"),
   getCustomer: (id: string) =>
     api.get<ApiData<CrmCustomerDetail>>(`/crm/customers/${id}`),
+  getCustomerOverview: (id: string) =>
+    api.get<ApiData<CrmCustomerOverview>>(`/crm/customers/${id}/overview`),
+  listCustomerTickets: (id: string, params?: CrmListParams) =>
+    api.get<ApiList<CrmCustomerTicket>>(`/crm/customers/${id}/tickets${q(params)}`),
+  getCustomerRules: (id: string) =>
+    api.get<ApiData<CrmCustomerRules>>(`/crm/customers/${id}/rules`),
   createCustomer: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmCustomer>>("/crm/customers", body),
   updateCustomer: (id: string, body: Record<string, unknown>) =>
@@ -1399,42 +1405,81 @@ export type CrmCustomerDetail = CrmCustomer & {
   autoFlagNoShow?: string | null;
   requiresPo?: boolean;
   defaultRequiredForms?: string | null;
-  /** Open work orders that are in progress (the rest of openJobs are scheduled / pending). */
-  openJobsInProgress?: number;
   contacts?: CrmContact[];
-  locations?: CrmLocation[];
-  pricingRules?: CrmPricingRule[];
-  requirements?: CrmRequirement[];
-  formRules?: CrmFormRule[];
-  routeRules?: CrmRouteRule[];
   documents?: CrmCustomerDocument[];
-  quotes?: CrmQuote[];
-  salesTickets?: Array<{
-    id: string;
-    code: string;
-    jobDateLabel: string | null;
-    createdAt: string;
-    amount: string | number | null;
-    submittedValue: string | number;
-    status: string;
-  }>;
-  activities?: CrmSalesActivity[];
-  /** Real totals; the lists above are capped (contacts/locations 50, rules 20-100). */
-  _count?: {
-    contacts?: number;
-    locations?: number;
-    pricingRules?: number;
-    requirements?: number;
-    formRules?: number;
-    routeRules?: number;
-    salesTickets?: number;
-    quotes?: number;
-    activities?: number;
+};
+
+/** What the client's NetSuite customer list says the customer owes. Below zero is a credit; the list has no date. */
+export type CrmReceivable = {
+  balance: number;
+  overdue: number;
+  daysOverdue: number;
+  terms: string | null;
+  creditLimit: number | null;
+  creditHold: boolean;
+  unbilledOrders: number;
+  firstSale: string | null;
+};
+
+export type CrmBilledYear = {
+  year: number;
+  jobs: number;
+  /** On sales tickets; `other` is on cash sales, field tickets and PO requests. */
+  invoiced: number;
+  other: number;
+  billed: number;
+  /** On app tickets not approved yet. */
+  waiting: number;
+};
+
+/** The customer page's header and Overview; the other tabs load their own lists. */
+export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
+  /** From the client's files, not made in the app. */
+  imported: boolean;
+  counts: {
+    jobs: number;
+    openJobs: number;
+    quotes: number;
+    tickets: number;
+    contacts: number;
+    locations: number;
+    equipment: number;
+    activities: number;
+    tasks: number;
+    pricingRules: number;
+    formRules: number;
+    routeRules: number;
+    requirements: number;
   };
-  activeLocations?: number;
-  requirementsToReview?: number;
-  /** Previous / next customer by name, for the pager. */
-  neighbors?: { prevId: string | null; nextId: string | null };
+  firstJobAt: string | null;
+  lastJob: { id: string; code: string; serviceDate: string } | null;
+  jobsOnHold: Array<{ id: string; code: string }>;
+  overdueTasks: number;
+  callContacts: CrmContact[];
+  /** Last worked at first. */
+  sites: Array<{ id: string; name: string; county: string | null; state: string | null; lastJobAt: string | null }>;
+  billed: CrmBilledYear[];
+  /** `heldBy`: another customer with the same NetSuite id carries the balance, so it is counted once. */
+  receivable: { heldBy: { id: string; name: string } | null; figures: CrmReceivable | null } | null;
+  /** Previous / next customer by name. */
+  neighbors: { prevId: string | null; nextId: string | null };
+};
+
+/** One billed job: its tickets and other documents, each with its lines. */
+export type CrmCustomerTicket = {
+  id: string;
+  jobDate: string;
+  /** Null for a client ticket with no work order behind it. */
+  job: { id: string; code: string } | null;
+  site: { id: string; name: string } | null;
+  documents: BillDocument[];
+};
+
+export type CrmCustomerRules = {
+  pricingRules: CrmPricingRule[];
+  formRules: CrmFormRule[];
+  routeRules: CrmRouteRule[];
+  requirements: CrmRequirement[];
 };
 
 export type CrmContact = {
@@ -2037,6 +2082,13 @@ export type CrmQuote = {
 };
 
 export type CrmWorkOrder = {
+  /** List rows only: what the job was billed (null: not billed) and how many forms were filed on it. */
+  billed?: number | null;
+  formsFiled?: number;
+  /** List rows only. No id: the client's own name text, matched to no employee. */
+  technicians?: Array<{ id: string | null; name: string }>;
+  jobType?: string | null;
+  jobDateLabel?: string | null;
   /** Timesheet hours booked to this work order (list rows only). */
   hoursWorked?: number | null;
   /** Earliest timesheet clock-in / latest clock-out ("HH:MM", list rows only). */

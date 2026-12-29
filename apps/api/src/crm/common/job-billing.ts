@@ -1,0 +1,79 @@
+import { Prisma } from '@prisma/client';
+
+type Db = {
+  $queryRaw<T>(query: Prisma.Sql): Promise<T>;
+};
+
+/**
+ * What each sales ticket row came to, the same figures as jobCharges on the work order page (work-order-detail.ts):
+ * the client's invoiced total plus the job's other documents (cash sale, field ticket, PO request), or an app ticket's
+ * adjusted or submitted value once approved. Test jobs are left out; ticket-only rows stay, that money is real.
+ */
+const ticketAmounts = (where: Prisma.Sql) => Prisma.sql`
+  SELECT t.id, t."workOrderId", extract(year FROM COALESCE(w."serviceDate", t."createdAt"))::int AS year,
+    CASE WHEN client THEN COALESCE(t."invoicedTotal", t.amount - other)
+         WHEN t.status IN ('APPROVED', 'ADJUSTED') THEN COALESCE(t."adjustedValue", t."submittedValue") END AS invoiced,
+    CASE WHEN client THEN other ELSE 0 END AS other,
+    CASE WHEN NOT client AND t.status NOT IN ('APPROVED', 'ADJUSTED', 'CANCELLED')
+         THEN COALESCE(t."adjustedValue", t."submittedValue") END AS waiting
+  FROM "SalesTicket" t
+  LEFT JOIN "WorkOrder" w ON w.id = t."workOrderId"
+  LEFT JOIN "HandoffRecord" h ON t."formName" IS DISTINCT FROM 'SALES TICKET'
+    AND h.dataset = 'work_order' AND h."recordKey" = w."submissionNumber"
+  CROSS JOIN LATERAL (SELECT t."submissionNumber" IS NOT NULL AND w."submissionNumber" IS NOT NULL AS client,
+    COALESCE((h.payload->>'other_revenue_amount')::numeric, 0) AS other) x
+  WHERE t."archivedAt" IS NULL AND COALESCE(w."isTest", false) = false AND ${where}`;
+
+export type BilledYear = {
+  year: number;
+  jobs: number;
+  /** On sales tickets. */
+  invoiced: number;
+  /** On cash sales, field tickets and PO requests. */
+  other: number;
+  billed: number;
+  /** On app tickets the office has not approved yet. */
+  waiting: number;
+};
+
+/** A customer's billed totals by job year, newest first. */
+export async function billedByYear(
+  db: Db,
+  customerId: string,
+): Promise<BilledYear[]> {
+  return db.$queryRaw<BilledYear[]>(Prisma.sql`
+    SELECT year, count(DISTINCT COALESCE("workOrderId", id))::int AS jobs,
+      COALESCE(sum(invoiced), 0)::float8 AS invoiced, COALESCE(sum(other), 0)::float8 AS other,
+      (COALESCE(sum(invoiced), 0) + COALESCE(sum(other), 0))::float8 AS billed, COALESCE(sum(waiting), 0)::float8 AS waiting
+    FROM (${ticketAmounts(Prisma.sql`t."customerId" = ${customerId}`)}) a
+    GROUP BY year ORDER BY year DESC`);
+}
+
+/** Billed total per work order id; a job that was not billed is not in the map. */
+export async function billedByJob(db: Db, workOrderIds: string[]) {
+  if (!workOrderIds.length) return new Map<string, number>();
+  const rows = await db.$queryRaw<
+    Array<{ id: string; billed: number | null }>
+  >(Prisma.sql`
+    SELECT "workOrderId" AS id, sum(COALESCE(invoiced, 0) + other)::float8 AS billed
+    FROM (${ticketAmounts(Prisma.sql`t."workOrderId" = ANY(${workOrderIds})`)}) a
+    WHERE invoiced IS NOT NULL OR other <> 0 GROUP BY 1`);
+  return new Map(
+    rows.flatMap((r) => (r.billed == null ? [] : [[r.id, r.billed] as const])),
+  );
+}
+
+/** The client's own invoiced total per sales ticket number (supplement R3). */
+export async function invoicedTotals(db: Db, ticketNumbers: string[]) {
+  if (!ticketNumbers.length) return new Map<string, number>();
+  const rows = await db.$queryRaw<
+    Array<{ ticket: string; total: number | null }>
+  >(Prisma.sql`
+    SELECT payload->>'sales_ticket' AS ticket, (payload->>'invoiced_total_derived')::float8 AS total FROM "HandoffRecord"
+    WHERE dataset = 'supp_sales_ticket_derived' AND payload->>'sales_ticket' = ANY(${ticketNumbers})`);
+  return new Map(
+    rows.flatMap((r) =>
+      r.total == null ? [] : [[r.ticket, r.total] as const],
+    ),
+  );
+}

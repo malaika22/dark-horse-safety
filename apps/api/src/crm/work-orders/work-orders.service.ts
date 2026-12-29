@@ -25,6 +25,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
+import { billedByJob, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
 import { pickTicketPo } from '../../operations/common/ticket-hours';
@@ -525,7 +526,7 @@ export class WorkOrdersService {
             take: 8,
             include: {
               employee: {
-                select: { firstName: true, lastName: true, crew: true },
+                select: { id: true, firstName: true, lastName: true, crew: true },
               },
             },
           },
@@ -559,8 +560,9 @@ export class WorkOrdersService {
     ]);
 
     const submissions = items.map((row) => row.submissionNumber).filter((v): v is string => !!v);
-    const [filed, worked, clientRows] = await Promise.all([
+    const [filed, billed, worked, clientRows] = await Promise.all([
       this.filedCounts(items),
+      billedByJob(this.prisma, items.map((row) => row.id)),
       // Imported jobs have no scheduled start/end; their hours are on the timesheets.
       this.prisma.timeEntry.groupBy({
         by: ['workOrderCode'],
@@ -608,6 +610,9 @@ export class WorkOrdersService {
           clientLocation: client?.location ?? null,
           clientTech: client?.tech ?? null,
         }),
+        // The same total as the job's Billing tab; null when it was not billed.
+        billed: billed.get(row.id) ?? null,
+        formsFiled: filed.get(row.code) ?? 0,
         hoursWorked: w ? Number(w._sum.hours ?? 0) : null,
         firstClockIn: w?._min.clockIn ?? null,
         lastClockOut: w?._max.clockOut ?? null,
@@ -1482,6 +1487,7 @@ export class WorkOrdersService {
       scheduledDate: Date;
       status: DispatchAssignmentStatus;
       employee: {
+        id: string;
         firstName: string;
         lastName: string;
         crew: string | null;
@@ -1629,6 +1635,12 @@ export class WorkOrdersService {
       jobDateLabel,
       jobDateMeta: daySpan ? `${daySpan} DAYS` : null,
       assignedTech: extra > 0 ? `${lead} +${extra}` : lead,
+      // Everyone on the job; no id for the client's own name text that matched no employee.
+      technicians: techUnconfirmed
+        ? [{ id: null, name: lead }]
+        : [...new Map(row.dispatchAssignments.flatMap((d) => (d.employee ? [[d.employee.id, shortEmployeeName(d.employee)] as const] : [])))].map(
+            ([id, name]) => ({ id, name }),
+          ),
       techUnconfirmed,
       techStatus,
       closeoutAge,
@@ -2304,17 +2316,11 @@ export class WorkOrdersService {
     const handoff = handoffRows[0];
     const [gps] = gpsRows;
     const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
-    const [contactId, invoicedRows] = await Promise.all([
+    const [contactId, invoiced] = await Promise.all([
       this.contactIdOf(wo.customer.id, handoff?.name),
       // The client's own invoiced figure per ticket (R3).
-      ticketNumbers.length
-        ? this.prisma.$queryRaw<Array<{ ticket: string; total: number | null }>>`
-            SELECT payload->>'sales_ticket' ticket, (payload->>'invoiced_total_derived')::float8 total FROM "HandoffRecord"
-            WHERE dataset = 'supp_sales_ticket_derived' AND payload->>'sales_ticket' = ANY(${ticketNumbers})`
-        : ([] as Array<{ ticket: string; total: number | null }>),
+      invoicedTotals(this.prisma, ticketNumbers),
     ]);
-    const invoiced = new Map<string, number>();
-    for (const r of invoicedRows) if (r.total != null) invoiced.set(r.ticket, r.total);
     const charges = jobCharges({
       client: handoff
         ? {
