@@ -2,6 +2,7 @@ import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
 import type { BillDocument } from "@/lib/crm-api";
+import type { JobTruck } from "@/lib/job-trucks";
 
 type ApiData<T> = { data: T };
 type ApiList<T> = {
@@ -57,6 +58,10 @@ export type DispatchCard = {
   employeeId?: string | null;
   employeeName: string;
   crew?: string | null;
+  /** The truck given to this technician for this job. */
+  truck?: string | null;
+  /** What to show: that truck, or the ones a client or older job names. */
+  trucks?: JobTruck[];
   overrideReason?: string | null;
   overriddenAt?: string | null;
   isPto?: boolean;
@@ -141,6 +146,8 @@ export type DispatchReassignData = {
   jobTypeLabel?: string;
   summaryLine?: string;
   scheduleLine?: string;
+  /** The truck the assignment has now. */
+  truck?: string | null;
   originally: string;
   currentBanner?: string;
   declineReason: string;
@@ -343,8 +350,13 @@ export const operationsApi = {
     endTime?: string;
     notes?: string;
     postToMobile?: boolean;
+    truck?: string;
   }) =>
     api.post<ApiData<DispatchCard>>(`/operations/dispatch/assign`, body),
+
+  /** Null takes the truck off. */
+  setDispatchTruck: (id: string, truck: string | null) =>
+    api.patch<ApiData<DispatchCard>>(`/operations/dispatch/${id}/truck`, { truck }),
 
   postDispatchPreview: (date?: string) =>
     api.get<ApiData<DispatchDeliveryPreview>>(
@@ -389,6 +401,8 @@ export const operationsApi = {
       employeeId: string;
       notifyTechnician?: boolean;
       note?: string;
+      /** Left out: the truck the assignment has. Null: no truck. */
+      truck?: string | null;
     },
   ) =>
     api.post<ApiData<DispatchReassignResult>>(

@@ -87,6 +87,7 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
                     d.start ? [d.start, d.end].filter(Boolean).join(" – ") : null,
                     // Imported jobs were never dispatched from the app: the stored answer is the import's.
                     packet.imported ? null : words(d.status),
+                    d.truck ? `truck ${d.truck}` : null,
                   ]
                     .filter(Boolean)
                     .join(", "),

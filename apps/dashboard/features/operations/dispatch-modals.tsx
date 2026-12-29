@@ -22,6 +22,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { trucksText } from "@/lib/job-trucks";
+import { TruckSelect, useTruckChoices } from "./truck-select";
 
 const fieldClass =
   "h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
@@ -122,6 +124,7 @@ export function DispatchWorkOrderCardModal({
   onOpenWorkOrder,
   onReassign,
   onReschedule,
+  onTruck,
   onCancel,
 }: {
   open: boolean;
@@ -134,11 +137,15 @@ export function DispatchWorkOrderCardModal({
   onOpenWorkOrder?: (workOrderId: string) => void;
   onReassign?: (card: DispatchCard) => void;
   onReschedule?: (card: DispatchCard) => void;
+  /** Null takes the truck off. */
+  onTruck?: (card: DispatchCard, truck: string | null) => Promise<void>;
   onCancel?: (card: DispatchCard, reason: string) => Promise<void>;
 }) {
   const [confirmCancel, setConfirmCancel] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [truck, setTruck] = React.useState("");
+  const truckChoices = useTruckChoices(open && canEdit);
   // Reset the confirm step for each card shown (state adjusted during render, not in an effect).
   const shownFor = open ? card?.id : undefined;
   const [stateFor, setStateFor] = React.useState(shownFor);
@@ -146,6 +153,7 @@ export function DispatchWorkOrderCardModal({
     setStateFor(shownFor);
     setConfirmCancel(false);
     setReason("");
+    setTruck(card?.truck ?? "");
   }
 
   if (!card) return null;
@@ -160,6 +168,19 @@ export function DispatchWorkOrderCardModal({
   const location = [card.locationName, card.locationMeta]
     .filter(Boolean)
     .join(" · ");
+
+  async function saveTruck(next: string | null) {
+    if (!card || !onTruck) return;
+    setBusy(true);
+    try {
+      await onTruck(card, next);
+      setTruck(next ?? "");
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function cancelAssignment() {
     if (!card || !onCancel) return;
@@ -241,6 +262,28 @@ export function DispatchWorkOrderCardModal({
             {card.status === "ACCEPTED" ? <span className="text-[#22C55E]">✓</span> : null}
           </span>
         </div>
+        {canEdit && onTruck ? (
+          <div className="space-y-2">
+            <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />
+            {!card.truck && card.trucks?.length ? (
+              <p className="font-sans text-[12px] text-[#A1A1AA]">The job itself names {trucksText(card.trucks)}.</p>
+            ) : null}
+            {truck !== (card.truck ?? "") ? (
+              <SecondaryBtn disabled={busy} onClick={() => void saveTruck(truck || null)}>
+                Save Truck
+              </SecondaryBtn>
+            ) : null}
+          </div>
+        ) : card.trucks?.length ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">Truck {trucksText(card.trucks)}</p>
+            {canRemove && onTruck && card.truck ? (
+              <GhostBtn disabled={busy} onClick={() => void saveTruck(null)}>
+                Take Truck Off
+              </GhostBtn>
+            ) : null}
+          </div>
+        ) : null}
         {card.conflictLabel ? (
           <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
             {card.conflictLabel}
@@ -630,10 +673,13 @@ export function AssignJobModal({
   const woQ = useDebouncedValue(woSearch.trim());
   const [workOrders, setWorkOrders] = React.useState<DispatchOptions["workOrders"] | null>(null);
   const [notes, setNotes] = React.useState("");
+  const [truck, setTruck] = React.useState("");
+  const truckChoices = useTruckChoices(open);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
+    setTruck("");
     setEmployeeId(defaults?.employeeId ?? "");
     setScheduledDate(defaults?.scheduledDate ?? "");
     setJobType("VISIT");
@@ -668,6 +714,7 @@ export function AssignJobModal({
         scheduledDate,
         jobType,
         notes: notes.trim() || undefined,
+        truck: truck || undefined,
       });
       toastSuccess("Job assigned");
       onAssigned();
@@ -717,6 +764,7 @@ export function AssignJobModal({
             ))}
           </DashboardSelect>
         </label>
+        <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Date
@@ -818,6 +866,8 @@ export function ReassignAfterDeclineModal({
   const [selected, setSelected] = React.useState("");
   const [notifyNew, setNotifyNew] = React.useState(true);
   const [note, setNote] = React.useState("");
+  const [truck, setTruck] = React.useState("");
+  const truckChoices = useTruckChoices(open);
   const [overrideTechId, setOverrideTechId] = React.useState("");
   const [justification, setJustification] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -835,6 +885,7 @@ export function ReassignAfterDeclineModal({
     try {
       const res = await operationsApi.reassignCandidates(assignmentId);
       setData(res.data);
+      setTruck(res.data.truck ?? "");
       const first = res.data.candidates.find((c) => c.eligible);
       setSelected(first?.employeeId ?? "");
       setOverrideTechId(res.data.candidates.find((c) => !c.eligible)?.employeeId ?? "");
@@ -878,6 +929,7 @@ export function ReassignAfterDeclineModal({
         employeeId: selected,
         notifyTechnician: notifyNew,
         note: note.trim() || undefined,
+        truck: truck || null,
       });
       setResult({
         message: res.data.message,
@@ -1335,6 +1387,8 @@ export function ReassignAfterDeclineModal({
               ))}
             </ul>
           </div>
+
+          <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />
 
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2">

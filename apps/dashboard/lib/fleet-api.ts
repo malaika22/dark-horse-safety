@@ -610,6 +610,8 @@ export const fleetApi = {
       truckName,
     }),
 
+  truckChoices: () => api.get<ApiData<{ items: FleetTruckChoice[] }>>("/fleet/trucks/choices"),
+
   truckDetail: (id: string) =>
     api
       .get<ApiData<FleetTruckDetail>>(`/fleet/trucks/${id}`)
@@ -1597,6 +1599,16 @@ export type FleetTruckAsset = FleetAsset & {
 
 export type FleetTruckMove = { id: string; asset: string; from: string; to: string; person: FleetNamedLink | null; when: string; why: string; source: "app" | "client" };
 
+/** A current truck a job can be given, with what needs attention on it. */
+export type FleetTruckChoice = {
+  name: string;
+  model: string | null;
+  driver: string | null;
+  status: { key: string; label: string; tone: string };
+  problems: Record<string, number>;
+  shortStock: number;
+};
+
 export type FleetTruckDetail = {
   card: FleetPlaceCard;
   status: { key: string; label: string; tone: string };
@@ -1616,7 +1628,8 @@ export type FleetTruckDetail = {
   recalls: string | null;
   inService: string | null;
   equipmentRepairs: FleetEquipmentRepair[];
-  counts: { equipmentJobs: number };
+  /** `jobs`: the truck itself was on them; `equipmentJobs`: only equipment kept on it was. */
+  counts: { jobs: number; equipmentJobs: number };
   documents: Array<{ id: string; name: string; url: string; at: string }>;
   inventory: FleetInventoryItem[];
   audit: Array<{ id: string; field: string; from: string; to: string; who: string; when: string }>;

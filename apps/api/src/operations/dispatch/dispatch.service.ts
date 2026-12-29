@@ -25,11 +25,14 @@ import { NOT_STAFF } from '../../hr/employees/staff';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
 import { NOT_CLIENT } from '../../common/client-record';
 import { dispatchRefusal } from '../../crm/work-orders/job-flow';
+import { cardTrucks, noteTruck, type JobTruck } from '../../crm/work-orders/job-trucks';
+import { chosenTrucks, truckKey } from '../../fleet/trucks/trucks.snapshot';
 import { assignmentChanged, jobPosted } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { filedForm } from '../common/filed-forms';
 import {
   AssignDispatchJobDto,
+  AssignmentTruckDto,
   CancelDispatchDto,
   DispatchAcceptanceQueryDto,
   DispatchRangeQueryDto,
@@ -293,7 +296,16 @@ export class DispatchService {
     private readonly events: RecordEventsService,
   ) {}
 
-  private mapCard(row: AssignmentRow) {
+  /** Cards to show, each with the trucks the job page and the work order list show for that job. */
+  private async cards(rows: AssignmentRow[]) {
+    const trucksOf = await cardTrucks(this.prisma, rows);
+    return rows.map((row) => this.mapCard(row, trucksOf(row)));
+  }
+
+  private mapCard(
+    row: AssignmentRow,
+    trucks: JobTruck[] = row.truckName ? [{ name: row.truckName, old: false }] : [],
+  ) {
     const emp = row.employee;
     const wo = row.workOrder;
     const loc = wo.location;
@@ -325,6 +337,10 @@ export class DispatchService {
       employeeId: emp?.id ?? null,
       employeeName: emp ? shortName(emp.firstName, emp.lastName) : 'Unassigned',
       crew: emp?.crew ?? null,
+      /** The truck given to this technician for this job. */
+      truck: row.truckName,
+      /** What to show: that truck, or the ones the job itself names (client and older jobs). */
+      trucks,
       overrideReason: row.overrideReason,
       overriddenAt: row.overriddenAt?.toISOString() ?? null,
     };
@@ -369,6 +385,7 @@ export class DispatchService {
         status: row.status,
         employeeId: row.employeeId,
         scheduledDate: row.scheduledDate,
+        truckName: row.truckName,
       },
       data,
     });
@@ -523,7 +540,10 @@ export class DispatchService {
       imported: wo.recordKind != null,
       certBlocked,
       formsFiled,
-      assetsLinked: wo._count.assets,
+      // A truck given to a technician is equipment on the job too.
+      assetsLinked:
+        wo._count.assets +
+        new Set(wo.dispatchAssignments.flatMap((a) => a.truckName ?? [])).size,
       formsCompletedAt: wo.formsCompletedAt,
       equipmentAssignedAt: wo.equipmentAssignedAt,
       eligibilityVerifiedAt: wo.eligibilityVerifiedAt,
@@ -682,7 +702,7 @@ export class DispatchService {
       }),
     ]);
 
-    const cards = assignments.map((a) => this.mapCard(a));
+    const cards = await this.cards(assignments);
     const employees: Array<{
       id: string;
       firstName: string;
@@ -741,6 +761,8 @@ export class DispatchService {
                 employeeId: emp.id,
                 employeeName: name,
                 crew: emp.crew,
+                truck: null,
+                trucks: [],
                 overrideReason: null,
                 overriddenAt: null,
                 isPto: true,
@@ -807,11 +829,12 @@ export class DispatchService {
         include: CARD_INCLUDE,
       }),
     ]);
+    const cards = await this.cards(rows);
 
     return {
       data: paginate(
-        rows.map((r) => {
-          const card = this.mapCard(r);
+        rows.map((r, index) => {
+          const card = cards[index];
           return {
             ...card,
             techLabel: card.employeeName,
@@ -845,7 +868,7 @@ export class DispatchService {
   }
 
   async getAssignment(id: string) {
-    return { data: this.mapCard(await this.findRow(id)) };
+    return { data: (await this.cards([await this.findRow(id)]))[0] };
   }
 
   async eligibility(workOrderId: string) {
@@ -854,10 +877,51 @@ export class DispatchService {
 
   async assign(dto: AssignDispatchJobDto, user: AuthUser) {
     const plan = await this.checkAssign(dto);
+    const truck = await this.pickTruck(dto.truck);
     const created = await this.prisma.$transaction((tx) =>
-      this.saveAssign(tx, dto, plan, user),
+      this.saveAssign(tx, dto, plan, user, { from: null, to: truck }),
     );
     return { data: this.mapCard(created) };
+  }
+
+  /** The truck asked for: left out keeps the one it `has`, which stays allowed after it has left the fleet list. */
+  private async pickTruck(
+    asked: string | null | undefined,
+    has: string | null = null,
+  ) {
+    if (asked === undefined || truckKey(asked) === has) return has;
+    return (await chosenTrucks(this.prisma, [asked]))[0];
+  }
+
+  /** Sets, changes or takes off the truck of one assignment. Taking it off stays possible while the job is held. */
+  async setTruck(id: string, dto: AssignmentTruckDto, user: AuthUser) {
+    const row = await this.findRow(id);
+    this.assertActive(row, Boolean(truckKey(dto.truck)));
+    const truckName = await this.pickTruck(dto.truck, row.truckName);
+    if (truckName === row.truckName) return { data: this.mapCard(row) };
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await this.change(tx, row, user, { truckName });
+      await this.noteTruck(tx, user, saved, row.truckName);
+      return saved;
+    });
+    return { data: this.mapCard(updated) };
+  }
+
+  private noteTruck(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    row: AssignmentRow,
+    from: string | null,
+  ) {
+    return noteTruck(this.events, tx, user, {
+      workOrderId: row.workOrderId,
+      assignmentId: row.id,
+      technician: row.employee
+        ? shortName(row.employee.firstName, row.employee.lastName)
+        : null,
+      from,
+      to: row.truckName,
+    });
   }
 
   /** `replacing`: the assignment this one takes the place of, which no longer counts as being on the job. */
@@ -900,6 +964,7 @@ export class DispatchService {
     dto: AssignDispatchJobDto,
     { date, wo, tech }: Awaited<ReturnType<DispatchService['checkAssign']>>,
     user: AuthUser,
+    truck: { from: string | null; to: string | null },
   ) {
     let status: DispatchAssignmentStatus = DispatchAssignmentStatus.TO_DISPATCH;
     let conflictKind: DispatchConflictKind = DispatchConflictKind.NONE;
@@ -932,11 +997,13 @@ export class DispatchService {
         conflictKind,
         conflictLabel,
         notes: dto.notes?.trim() || null,
+        truckName: truck.to,
         postedAt:
           status === DispatchAssignmentStatus.POSTED ? new Date() : null,
       },
       include: CARD_INCLUDE,
     });
+    await this.noteTruck(tx, user, created, truck.from);
 
     if (!wo.crewAssignedAt) {
       await tx.workOrder.update({
@@ -1159,6 +1226,7 @@ export class DispatchService {
         jobTypeLabel: jobType,
         summaryLine: `${row.workOrder.code} · ${customer} · ${location}`,
         scheduleLine: `${dateLabel} · ${jobType}`,
+        truck: row.truckName,
         originally,
         currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${row.status.replace(/_/g, ' ')}`,
         declineReason: (
@@ -1208,12 +1276,16 @@ export class DispatchService {
       postToMobile: posted,
     };
     const plan = await this.checkAssign(next, id);
+    const truck = await this.pickTruck(dto.truck, row.truckName);
     // One leaves and the other comes, both or neither.
     await this.prisma.$transaction(async (tx) => {
       await this.change(tx, row, user, {
         status: DispatchAssignmentStatus.REASSIGNED,
       });
-      await this.saveAssign(tx, next, plan, user);
+      await this.saveAssign(tx, next, plan, user, {
+        from: row.truckName,
+        to: truck,
+      });
     });
 
     return {

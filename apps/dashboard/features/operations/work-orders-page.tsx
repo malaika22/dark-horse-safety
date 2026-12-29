@@ -15,6 +15,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmOpsWorkOrderRow, type CrmWorkOrderChoice, type CrmWorkOrderFilters } from "@/lib/crm-api";
 import { jobStatusBadge } from "@/lib/job-label";
+import { NOT_LISTED, truckHref, trucksText } from "@/lib/job-trucks";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
@@ -173,6 +174,22 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
     },
   },
   {
+    id: "truck",
+    header: "Truck",
+    className: "w-[110px]",
+    cell: (row) =>
+      row.trucks?.length ? (
+        row.trucks.map((truck) => (
+          <span key={truck.name} className="block">
+            <RecordLink href={truckHref(truck)} className={plainLink}>{truck.name}</RecordLink>
+            {truck.old ? <span className={cn("block", quiet)}>{NOT_LISTED}</span> : null}
+          </span>
+        ))
+      ) : (
+        <span className={quiet}>None named</span>
+      ),
+  },
+  {
     id: "forms",
     header: "Safety forms",
     className: "w-[75px]",
@@ -273,10 +290,10 @@ function JobList() {
               onSelect: () =>
                 downloadCsv(
                   "work-orders.csv",
-                  ["Job", "Status", "Customer", "Site", "Job type", "Date", "Crew", "Safety forms", "Billed", "Sales ticket"],
+                  ["Job", "Status", "Customer", "Site", "Job type", "Date", "Crew", "Truck", "Safety forms", "Billed", "Sales ticket"],
                   items.map((row) => [
                     row.code, statusWord(stateOf(row)), nameCase(row.customerName), row.locationName === "—" ? "" : nameCase(row.locationName), row.jobType === "—" ? "" : typeWords(row.jobType),
-                    row.jobDateLabel === "—" ? "" : dateWords(row), (row.technicians ?? []).map((person) => personCase(person.name)).join("; "), formsWord(row).text, billedWord(row).text, row.salesTicketNumber ?? row.salesTicketCode,
+                    row.jobDateLabel === "—" ? "" : dateWords(row), (row.technicians ?? []).map((person) => personCase(person.name)).join("; "), trucksText(row.trucks), formsWord(row).text, billedWord(row).text, row.salesTicketNumber ?? row.salesTicketCode,
                   ]),
                 ),
             },
@@ -358,7 +375,7 @@ function JobList() {
           <div aria-busy={jobs.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", jobs.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Work orders"
-              className="sm:min-w-[960px]"
+              className="sm:min-w-[1070px]"
               columns={COLUMNS}
               rows={items}
               getKey={(row) => row.id}

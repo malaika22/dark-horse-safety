@@ -15,6 +15,7 @@ import {
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, type CrmJobPacket, type CrmJobPacketExport, type CrmRecordEvent } from "@/lib/crm-api";
 import { jobStatusBadge } from "@/lib/job-label";
+import { NOT_LISTED, truckHref } from "@/lib/job-trucks";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
@@ -226,6 +227,18 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {packet.crew.length > people.length ? ` +${packet.crew.length - people.length}` : null}
                 </>
               ) : null,
+            },
+            {
+              label: (packet.trucks?.length ?? 0) > 1 ? "Trucks" : "Truck",
+              value: packet.trucks?.length
+                ? packet.trucks.map((truck, index) => (
+                    <React.Fragment key={truck.name}>
+                      {index ? ", " : null}
+                      <RecordLink href={truckHref(truck)}>{truck.name}</RecordLink>
+                      {truck.old ? <span className="text-[#A1A1AA]"> ({NOT_LISTED.toLowerCase()})</span> : null}
+                    </React.Fragment>
+                  ))
+                : null,
             },
           ]}
           actions={

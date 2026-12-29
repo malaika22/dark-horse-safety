@@ -47,7 +47,7 @@ const EQUIPMENT_URL = { eqSearch: "", eqType: "", eqProblem: "" };
 
 type StockAction = { kind: "add" | "count" | "min" | "po" | "move" | "docs"; itemId?: string };
 
-/** The truck, and its own record in the asset list (its forms, jobs and repairs). A truck no form names has none. */
+/** The truck, and its own record in the asset list (its forms and repairs). A truck no form names has none. */
 async function loadTruck(id: string) {
   const [truck, own] = await Promise.all([
     fleetApi.truckDetail(id),
@@ -211,7 +211,7 @@ function TruckPage({ id }: { id: string }) {
 
   const stock = stockOn(truck);
   const inspections = own?.counts.inspections ?? 0;
-  const jobs = (own?.counts.jobs ?? 0) + truck.counts.equipmentJobs;
+  const jobs = truck.counts.jobs + truck.counts.equipmentJobs;
   const repairs = (own ? own.counts.repairs + own.counts.maintenance + own.counts.purchases : 0) + truck.equipmentRepairs.length;
   const newRepair = `/fleet/repair-requests/new?asset=${nameParam}&truck=${nameParam}`;
   const tabProps = { truck, own, version };

@@ -187,6 +187,12 @@ export class TrucksController {
     return this.service.overview(noFormIn);
   }
 
+  @Get('choices')
+  @ApiOperation({ summary: 'The current trucks a job can be given, each with what needs attention on it' })
+  choices() {
+    return this.service.choices();
+  }
+
   @Get('locations')
   listLocations() {
     return this.service.listLocations();

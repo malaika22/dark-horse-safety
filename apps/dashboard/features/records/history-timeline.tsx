@@ -49,7 +49,15 @@ const FINISHED_BY: Record<string, string> = {
   RELEASED: "when it was released from hold",
 };
 
+/** "Truck changed from DHS-1012 to DHS-1025 · J. Smith": which one, and whose. */
+function truckLabel({ old, new: next }: CrmRecordEvent) {
+  const [from, to] = [old?.truck, next?.truck];
+  const what = to && from ? `Truck changed from ${String(from)} to ${String(to)}` : to ? `Truck ${String(to)} picked` : `Truck ${String(from)} taken off`;
+  return typeof next?.technician === "string" ? `${what} · ${personCase(next.technician)}` : what;
+}
+
 function eventLabel(event: CrmRecordEvent) {
+  if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   const what = ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
   if (event.action === "STATUS" && typeof event.new?.status === "string") {
     return `Status changed to ${event.new.status.replace(/_/g, " ").toLowerCase()}`;

@@ -3,6 +3,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { workOrdersWithFiledForms } from '../../operations/common/filed-forms';
 import { billedByJob } from '../common/job-billing';
 import { shownStatuses } from './job-shown';
+import { jobTrucks, type JobTruck } from './job-trucks';
 
 /**
  * Where a job stands with billing: an amount is on it, an app ticket waits for the office, or it is finished with
@@ -53,7 +54,7 @@ export type JobFacts = {
   site: { id: string; name: string } | null;
   types: string[];
   crew: Array<{ id: string; name: string }>;
-  trucks: string[];
+  trucks: JobTruck[];
 };
 
 export type JobFilters = Partial<
@@ -74,7 +75,7 @@ const TESTS: Record<keyof JobFilters, (job: JobFacts, value: string) => boolean>
   locationId: (job, value) => job.site?.id === value,
   jobType: (job, value) => job.types.includes(value),
   tech: (job, value) => (value === NOBODY ? !job.crew.length : job.crew.some((person) => person.id === value)),
-  truck: (job, value) => job.trucks.includes(value),
+  truck: (job, value) => job.trucks.some((truck) => truck.name === value),
 };
 const DIMENSIONS = Object.keys(TESTS) as Array<keyof JobFilters>;
 /** The figures on top of the list: pressing one changes only these. */
@@ -116,7 +117,7 @@ export function countJobs(jobs: JobFacts[], filters: JobFilters) {
       for (const person of job.crew) add('tech', person.id, person.name);
       if (!job.crew.length) add('tech', NOBODY);
     }
-    if (counts('truck')) for (const truck of job.trucks) add('truck', truck);
+    if (counts('truck')) for (const { name, old } of job.trucks) add('truck', name, old ? `${name} (not on the vehicle list)` : name);
   }
   const sorted = (key: keyof JobFilters) => [...choices[key].values()].sort((a, b) => a.label.localeCompare(b.label));
   return {
@@ -152,19 +153,6 @@ export async function paperwork(prisma: PrismaService, jobs: JobRow[]) {
   );
 }
 
-const VEHICLES = Prisma.sql`('TRUCK', 'TRUCKS & TRAILERS')`;
-
-/** The trucks named on work orders. */
-async function trucksOnJobs(prisma: PrismaService) {
-  const rows = await prisma.$queryRaw<Array<{ id: string; truck: string }>>(Prisma.sql`
-    SELECT a."workOrderId" AS id, a."assetCode" AS truck FROM "WorkOrderAsset" a
-    WHERE a."assetCode" IN (SELECT upper(trim(payload->>'asset_number')) FROM "HandoffRecord" WHERE dataset = 'fleet_asset' AND upper(payload->>'asset_type') IN ${VEHICLES})
-    ORDER BY 2`);
-  const trucks = new Map<string, string[]>();
-  for (const row of rows) trucks.set(row.id, [...(trucks.get(row.id) ?? []), row.truck]);
-  return trucks;
-}
-
 /** The jobs of `where` with everything the filters look at. */
 export async function jobFacts(prisma: PrismaService, where: Prisma.WorkOrderWhereInput, severalDays: Set<string>): Promise<JobFacts[]> {
   const [jobs, trucks] = await Promise.all([
@@ -177,7 +165,7 @@ export async function jobFacts(prisma: PrismaService, where: Prisma.WorkOrderWhe
         dispatchAssignments: { where: { status: { not: 'CANCELLED' } }, select: { employee: { select: { id: true, firstName: true, lastName: true } } } },
       },
     }),
-    trucksOnJobs(prisma),
+    jobTrucks(prisma),
   ]);
   const papers = await paperwork(prisma, jobs);
   return jobs.map((job) => {

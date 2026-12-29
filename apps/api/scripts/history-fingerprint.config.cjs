@@ -46,6 +46,8 @@ const tables = {
   },
   DispatchAssignment: {
     history: `EXISTS (SELECT 1 FROM "WorkOrder" p WHERE p.id = t."workOrderId" AND p."recordKind" IS NOT NULL)`,
+    // Set in the app only, and refused on a client job (P4-S7).
+    ignored: 'truckName',
     columns: `id workOrderId employeeId scheduledDate startTime endTime jobType status conflictKind conflictLabel
       declineReason notes postedAt acceptedAt declinedAt responseMinutes overrideReason overrideByName
       overriddenAt notifyTechnician createdAt`,

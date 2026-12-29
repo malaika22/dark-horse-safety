@@ -317,16 +317,17 @@ describe('check-out', () => {
 describe('AssetRecordService', () => {
   it('pages the jobs in the database, newest first, and searches code, customer and site', async () => {
     const findMany = jest.fn().mockResolvedValue([
-      { workOrder: { id: 'wo-1', code: '900', status: 'COMPLETE', serviceDate: new Date('2026-06-01T00:00:00Z'), customer: { id: 'c1', name: 'TEST CO' }, location: null } },
+      { id: 'wo-1', code: '900', status: 'COMPLETE', serviceDate: new Date('2026-06-01T00:00:00Z'), customer: { id: 'c1', name: 'TEST CO' }, location: null },
     ]);
     const count = jest.fn().mockResolvedValue(61);
-    const service = new AssetRecordService({ workOrderAsset: { findMany, count }, $queryRaw: () => Promise.resolve([]) } as unknown as PrismaService, {} as AssetsService);
+    const service = new AssetRecordService({ workOrder: { findMany, count }, dispatchAssignment: { count: () => Promise.resolve(0) }, employee: { findMany: () => Promise.resolve([]) }, $queryRaw: () => Promise.resolve([]) } as unknown as PrismaService, {} as AssetsService);
     const { data } = await service.jobs(' tst-1 ', { page: 3, pageSize: 25, q: 'test' });
     expect(data).toMatchObject({ total: 61, page: 3, pageSize: 25, items: [{ id: 'wo-1', date: '2026-06-01T00:00:00.000Z', customer: { name: 'TEST CO' } }] });
-    const [args] = findMany.mock.calls[0] as [{ skip: number; take: number; where: { assetCode: string; workOrder: { archivedAt: null; OR: unknown[] } }; orderBy: unknown[] }];
-    expect(args).toMatchObject({ skip: 50, take: 25, where: { assetCode: 'TST-1', workOrder: { archivedAt: null } } });
-    expect(args.orderBy[0]).toEqual({ workOrder: { serviceDate: { sort: 'desc', nulls: 'last' } } });
-    expect(args.where.workOrder.OR).toHaveLength(3);
+    const [args] = findMany.mock.calls[0] as [{ skip: number; take: number; where: { AND: [unknown, { OR: unknown[] }] }; orderBy: unknown[] }];
+    expect(args).toMatchObject({ skip: 50, take: 25 });
+    expect(args.orderBy[0]).toEqual({ serviceDate: { sort: 'desc', nulls: 'last' } });
+    expect(args.where.AND[0]).toEqual({ archivedAt: null, assets: { some: { assetCode: 'TST-1' } } });
+    expect(args.where.AND[1].OR).toHaveLength(3);
     expect(count).toHaveBeenCalledWith({ where: args.where });
   });
 
