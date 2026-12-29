@@ -1,4 +1,4 @@
-import { DEMO_FLAG_WHERE, formatAge, GpsFlagsService, pastFenceLabel } from './gps-flags.service';
+import { formatAge, pastFenceLabel } from './gps-flags.service';
 import { ageLabel, hideDollarDelta } from '../time-edit-requests/time-edit-requests.service';
 
 describe('GPS flag labels', () => {
@@ -27,15 +27,5 @@ describe('time edit requests', () => {
       data: { items: [{ id: 'r', dollarDelta: null, dollarDeltaLabel: null }], total: 1 },
     });
     expect(hideDollarDelta({ data: { id: 'r', dollarDelta: 1 } })).toEqual({ data: { id: 'r', dollarDelta: null } });
-  });
-});
-
-describe('GPS flag sample cleanup', () => {
-  it('deletes only the old sample rows: no clock-in entry and one of their exact explanations', async () => {
-    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
-    await new GpsFlagsService({ hrGpsFlag: { deleteMany } } as never).onModuleInit();
-    expect(deleteMany).toHaveBeenCalledWith({ where: DEMO_FLAG_WHERE });
-    expect(DEMO_FLAG_WHERE).toMatchObject({ timeEntryId: null, geofenceFt: 500 });
-    expect((DEMO_FLAG_WHERE.explanation as { in: string[] }).in).toContain('Traffic delay on Hwy 191; arrived 22 min late.');
   });
 });

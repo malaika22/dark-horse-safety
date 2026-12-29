@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
-import { ManagerGuard } from '../auth/guards/admin.guard';
+import { AdminGuard, ManagerGuard } from '../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import {
   CompanyProfileDto,
@@ -415,6 +415,13 @@ export class SettingsController {
   @ApiOperation({ summary: 'Data integrations' })
   dataIntegrations() {
     return this.settings.dataIntegrations();
+  }
+
+  @Get('data-steps')
+  @UseGuards(AdminGuard)
+  @ApiOperation({ summary: 'Start-up data steps (admins only)' })
+  dataSteps() {
+    return this.settings.dataSteps();
   }
 
   @Get('forms/library')

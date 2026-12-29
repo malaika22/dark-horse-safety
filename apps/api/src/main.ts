@@ -1,4 +1,3 @@
-import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { NestFactory } from '@nestjs/core';
@@ -8,48 +7,34 @@ import { AppModule } from './app.module';
 import { applyAppSetup } from './common/app-setup';
 import { UploadsService } from './common/services/uploads.service';
 
-function runHandoffScript(fileName: string) {
-  return new Promise<void>((resolve) => {
-    if (process.env.LOAD_HANDOFF === 'false') {
-      resolve();
-      return;
-    }
-    const script = [
-      join(__dirname, '..', 'scripts', fileName),
-      join(__dirname, '..', '..', 'scripts', fileName),
-    ].find((file) => existsSync(file));
-    if (!script) {
-      console.warn(`${fileName} was not found`);
-      resolve();
-      return;
-    }
-    // The free Render instance has 512 MB; a smaller heap makes the loader collect garbage sooner.
-    const child = spawn(process.execPath, ['--max-old-space-size=256', script], {
-      cwd: join(script, '..', '..'),
-      stdio: 'inherit',
-      env: process.env,
-    });
-    child.on('exit', (code) => {
-      console.log(`${fileName} exited ${code}`);
-      resolve();
-    });
-    child.on('error', (error) => {
-      console.error(`${fileName} failed to start`, error);
-      resolve();
-    });
-  });
+/**
+ * The data steps (scripts/run-data-steps.cjs): one read of the markers, then a child process only for a step that is
+ * not done. A failure in there is logged and the server starts anyway.
+ */
+async function runDataSteps() {
+  if (process.env.LOAD_HANDOFF === 'false') return;
+  const fileName = 'run-data-steps.cjs';
+  const script = [
+    join(__dirname, '..', 'scripts', fileName),
+    join(__dirname, '..', '..', 'scripts', fileName),
+  ].find((file) => existsSync(file));
+  if (!script) {
+    console.warn(`${fileName} was not found`);
+    return;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const runner = require(script) as { runDataSteps(): Promise<unknown> };
+    await runner.runDataSteps();
+  } catch (error) {
+    console.error('Data steps could not run', error);
+  }
 }
 
 async function bootstrap() {
-  // Before the app starts: the safety screens read their photo ties once, at startup.
-  await runHandoffScript('load-handoff-media-ties.cjs');
-  // The loaders run before the API too: running beside it went over the instance's 512 MB and Render restarted it.
-  await runHandoffScript('load-handoff.cjs');
-  await runHandoffScript('load-handoff-links.cjs');
-  // The client's supplement (v8.7) goes in as raw records, after the handoff it extends.
-  await runHandoffScript('load-supplement.cjs');
-  // Then the v8.7 rows fill their app tables (expenses, sales activity, POs, emergency numbers...).
-  await runHandoffScript('load-handoff-v8.cjs');
+  // Before the app starts: the safety screens read their photo ties once, at startup, and a loader running beside
+  // the API went over the instance's 512 MB.
+  await runDataSteps();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   applyAppSetup(app);

@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
 import { Prisma, SalesTicketStatus, type SalesTicket } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -192,32 +191,9 @@ export function ticketVendorPos(rows: TicketPoRow[]) {
   });
 }
 
-/** Codes of the sample tickets earlier builds saved on every boot; archived once at startup. */
-const DEMO_TICKET_CODES = [
-  'ST-54321',
-  'ST-88119',
-  'ST-44102',
-  'ST-33901',
-  'ST-22018',
-  'ST-11880',
-  'ST-09771',
-  'ST-06554',
-];
-
 @Injectable()
-export class SalesTicketsService implements OnModuleInit {
+export class SalesTicketsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  async onModuleInit() {
-    try {
-      await this.prisma.salesTicket.updateMany({
-        where: { code: { in: DEMO_TICKET_CODES }, archivedAt: null },
-        data: { archivedAt: new Date() },
-      });
-    } catch {
-      // migration may not be applied yet
-    }
-  }
 
   private include = {
     customer: { select: { id: true, name: true } },

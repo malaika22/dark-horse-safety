@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -51,28 +50,9 @@ function asciiSafe(s: string) {
     .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
 }
 
-/** Reasons the removed "Simulate delivery failure (demo)" checkbox wrote; no real send ever failed. */
-const DEMO_FAILURE_REASONS = [
-  'SEND MARKED AS FAILED.',
-  'MAILBOX FULL. THE INVOICE WAS NOT RECEIVED.',
-];
-
 @Injectable()
-export class InvoicesService implements OnModuleInit {
+export class InvoicesService {
   constructor(private readonly prisma: PrismaService) {}
-
-  /** Earlier builds could save a fake FAILED send on a real ticket; drop only those entries once at startup. */
-  async onModuleInit() {
-    try {
-      await this.prisma.$executeRaw`
-        UPDATE "SalesTicket" SET "detailPacket" = "detailPacket" - 'invoiceSend'
-        WHERE "detailPacket"->'invoiceSend'->>'status' = 'FAILED'
-          AND "detailPacket"->'invoiceSend'->>'reason' IN (${Prisma.join(DEMO_FAILURE_REASONS)})
-      `;
-    } catch {
-      // table may not be migrated yet during boot
-    }
-  }
 
   private async findTicket(idOrCode: string) {
     const row = await this.prisma.salesTicket.findFirst({

@@ -2,13 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
 import {
   HrGpsFlagDecision,
   HrGpsFlagType,
   HrGpsRejectReason,
-  Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GpsFlagDecisionDto } from './dto/gps-flags.dto';
@@ -57,37 +55,9 @@ function ageDays(d: Date) {
   return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86_400_000));
 }
 
-/** Exact explanations the removed sample seeder wrote; no real (mobile) flag can match the full filter below. */
-const DEMO_EXPLANATIONS = [
-  'Parked at lease road entrance; gate locked on arrival.',
-  'Job pin outdated after pad move overnight.',
-  'No GPS fix inside metal building; manual clock-in.',
-  'Traffic delay on Hwy 191; arrived 22 min late.',
-  'Clocked in at wrong well pad (adjacent lease).',
-  'Staging area outside 500 ft geofence while waiting HSE.',
-];
-
-/** The sample flags earlier builds seeded: real flags always come from a clock-in (timeEntryId set). */
-export const DEMO_FLAG_WHERE: Prisma.HrGpsFlagWhereInput = {
-  timeEntryId: null,
-  geofenceFt: 500,
-  explanation: { in: DEMO_EXPLANATIONS },
-  eventType: { in: ['CLOCK-IN', 'CLOCK-OUT'] },
-  OR: [{ photoMeta: null }, { photoMeta: 'ATTACHED . MOBILE' }],
-};
-
 @Injectable()
-export class GpsFlagsService implements OnModuleInit {
+export class GpsFlagsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  async onModuleInit() {
-    try {
-      // Remove the sample flags once; idempotent.
-      await this.prisma.hrGpsFlag.deleteMany({ where: DEMO_FLAG_WHERE });
-    } catch {
-      // DB may not be ready
-    }
-  }
 
   private mapListRow(row: {
     id: string;
