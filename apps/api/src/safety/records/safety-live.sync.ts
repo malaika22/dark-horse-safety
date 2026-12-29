@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { r2ObjectUrl, recordPhotosMap, type LinkedPhoto } from '../../common/r2-media';
-import { applyLiveSafetyOps, safetyPermits } from './safety-ops.service';
+import { reviewOf } from '../../forms/form-review';
+import { applyLiveSafetyOps, withForms } from './safety-ops.service';
 import { applyLiveSafetyRecords, safetyDocuments, safetyIncidents, safetyObservations } from './safety-records.service';
 import { addDays, dayLabel, eventDay, oshaRate, today } from './safety-input';
 import type { OshaFacts } from './safety-library.data';
@@ -101,7 +102,7 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
         this.payloads('bbs', 1000),
         this.payloads('audit', 200),
         this.compliance(sitePhotos),
-        this.mobilePermits(),
+        appPermits(this.prisma),
         this.safetyMeetings(),
       ]);
       const incidentRows = incidents.map((row) => mapIncident(row, safetyPhotos));
@@ -290,53 +291,66 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
     }
     return permits;
   }
+}
 
-  private async mobilePermits(): Promise<PermitRecord[]> {
-    const rows = await this.prisma.safetyFormSubmission.findMany({
-      where: {
-        status: { in: ['SUBMITTED', 'LOCKED'] },
-        // The handoff's own JSA / PTW copies (load-handoff-links) are already listed from the work orders.
-        form: { code: { notIn: ['SF-HANDOFF-JSA', 'SF-HANDOFF-PTW'] } },
-        OR: [
-          { form: { title: { contains: 'JSA', mode: 'insensitive' } } },
-          { form: { title: { contains: 'PERMIT', mode: 'insensitive' } } },
-          { form: { title: { contains: 'PTW', mode: 'insensitive' } } },
-          { form: { code: { contains: 'JSA', mode: 'insensitive' } } },
-          { form: { code: { contains: 'PTW', mode: 'insensitive' } } },
-        ],
-      },
-      include: { form: { select: { title: true, code: true } } },
-      orderBy: { submittedAt: 'desc' },
-      take: 8000,
+/** The JSAs and permits filed in the app, each with the office's decisions on it (forms/form-review). */
+export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]> {
+  const rows = await prisma.safetyFormSubmission.findMany({
+    where: {
+      status: { in: ['SUBMITTED', 'LOCKED'] },
+      // The handoff's own JSA / PTW copies (load-handoff-links) are already listed from the work orders.
+      form: { code: { notIn: ['SF-HANDOFF-JSA', 'SF-HANDOFF-PTW'] } },
+      OR: [
+        { form: { title: { contains: 'JSA', mode: 'insensitive' } } },
+        { form: { title: { contains: 'PERMIT', mode: 'insensitive' } } },
+        { form: { title: { contains: 'PTW', mode: 'insensitive' } } },
+        { form: { code: { contains: 'JSA', mode: 'insensitive' } } },
+        { form: { code: { contains: 'PTW', mode: 'insensitive' } } },
+      ],
+    },
+    include: { form: { select: { title: true, code: true } }, reviews: { omit: { values: true, meta: true }, orderBy: { decidedAt: 'desc' } } },
+    orderBy: { submittedAt: 'desc' },
+    take: 8000,
+  });
+  return rows.map((row) => {
+    const title = `${row.form.title} ${row.form.code}`.toUpperCase();
+    const type: 'JSA' | 'PTW' = title.includes('PERMIT') || title.includes('PTW') ? 'PTW' : 'JSA';
+    const at = row.submittedAt ?? row.createdAt;
+    const when = yardYmd(at);
+    const { state, round, standing } = reviewOf(row.reviews);
+    const waits = !standing && row.status !== 'LOCKED';
+    return permit({
+      id: row.code || row.id,
+      type,
+      wo: row.workOrderCode || '—',
+      customer: row.customerName || '—',
+      location: row.locationLabel || '—',
+      job: row.form.title,
+      submittedBy: shortName(row.submittedByName),
+      // Without a decision: SUBMITTED waits for review; LOCKED is locked on the mobile side, not an approval.
+      status: standing ? state : waits ? 'PENDING' : 'LOCKED',
+      version: `V${round}`,
+      reviewer: standing?.decidedByName ?? '—',
+      reviewerMeta: standing ? yardStamp(standing.decidedAt.toISOString()) : waits ? 'IN QUEUE' : '',
+      date: permitDay(when),
+      dateOn: when,
+      submittedWhen: yardStamp(at.toISOString()),
+      source: 'mobile',
+      submissionId: row.id,
+      fields: [
+        { label: type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: row.form.title },
+        { label: 'LOCATION / WELL', value: row.locationLabel || '—' },
+      ],
+      history: [
+        ...row.reviews.map((review) => ({
+          title: `${review.decision === 'APPROVED' ? 'APPROVED' : 'RETURNED FOR CORRECTION'} · V${review.round}`,
+          meta: [review.decidedByName, yardStamp(review.decidedAt.toISOString()), review.reason].filter(Boolean).join(' · '),
+          badge: review.decision,
+        })),
+        { title: `SUBMITTED FROM MOBILE · ${row.code}`, meta: `${shortName(row.submittedByName)} · ${yardStamp(at.toISOString())}`, badge: row.status },
+      ],
     });
-    return rows.map((row) => {
-      const title = `${row.form.title} ${row.form.code}`.toUpperCase();
-      const type: 'JSA' | 'PTW' = title.includes('PERMIT') || title.includes('PTW') ? 'PTW' : 'JSA';
-      const at = row.submittedAt ?? row.createdAt;
-      const when = yardYmd(at);
-      return permit({
-        id: row.code || row.id,
-        type,
-        wo: row.workOrderCode || '—',
-        customer: row.customerName || '—',
-        location: row.locationLabel || '—',
-        job: row.form.title,
-        submittedBy: shortName(row.submittedByName),
-        // The app's own state: SUBMITTED waits for review here; LOCKED is locked on the mobile side, not an approval.
-        status: row.status === 'LOCKED' ? 'LOCKED' : 'PENDING',
-        reviewerMeta: row.status === 'LOCKED' ? '' : 'IN QUEUE',
-        date: permitDay(when),
-        dateOn: when,
-        submittedWhen: yardStamp(at.toISOString()),
-        source: 'mobile',
-        fields: [
-          { label: type === 'PTW' ? 'PERMIT TYPE AND WORK' : 'JOB DESCRIPTION', value: row.form.title },
-          { label: 'LOCATION / WELL', value: row.locationLabel || '—' },
-        ],
-        history: [{ title: `SUBMITTED FROM MOBILE · ${row.code}`, meta: `${shortName(row.submittedByName)} · ${yardStamp(at.toISOString())}`, badge: row.status }],
-      });
-    });
-  }
+  });
 }
 
 function permit(row: Partial<PermitRecord> & Pick<PermitRecord, 'id' | 'type' | 'wo' | 'customer' | 'submittedBy' | 'status'>): PermitRecord {
@@ -555,7 +569,7 @@ export async function dashboardCounts(prisma: PrismaService, now = new Date()): 
 
 /** The safety dashboard as of this request: the live records (edits included) and this cycle's counts. */
 export async function liveDashboard(prisma: PrismaService, now = new Date()) {
-  return dashboardFigures(safetyIncidents(), safetyObservations(), safetyDocuments(), safetyPermits(), await dashboardCounts(prisma, now), now);
+  return dashboardFigures(safetyIncidents(), safetyObservations(), safetyDocuments(), withForms(await appPermits(prisma)), await dashboardCounts(prisma, now), now);
 }
 
 /** Per request: the 300A year's hours and average headcount from the time entries, and the company details from Settings. */

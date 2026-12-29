@@ -7,6 +7,7 @@ import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardBadge, DashboardModal, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, DashboardDateInput } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
+import { formsApi } from "@/lib/forms-api";
 import { safetyRecordsApi, type PermitDetail } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
@@ -54,10 +55,11 @@ export function PermitDetailPage() {
   }, [params.id]);
 
   React.useEffect(() => { load(); }, [load]);
-  // ?reject=1 / ?extend=1 / ?override=1 from the list open a dialog, once the record allows it.
+  // ?reject=1 / ?return=1 / ?extend=1 / ?override=1 from the list open a dialog, once the record allows it.
   React.useEffect(() => {
     if (!row || !canManage) return;
-    if (search.get("reject") === "1" && row.canReview) setRejectOpen(true);
+    if (search.get("reject") === "1" && row.canReview && !row.submissionId) setRejectOpen(true);
+    if (search.get("return") === "1" && row.canReview) setReturnOpen(true);
     if (search.get("extend") === "1" && row.canExtend) setExtendOpen(true);
     if (search.get("override") === "1" && row.canOverride) setOverrideOpen(true);
   }, [search, row, canManage]);
@@ -73,7 +75,15 @@ export function PermitDetailPage() {
     setReason("");
     close(set)();
   };
-  const approve = () => safetyRecordsApi.approvePermit(params.id).then((res) => setRow(res.data)).catch((err) => toastApiError(err));
+  // A form from the app is reviewed with the form itself, so the technician and the job hear of it. After a 409
+  // the page is read again too: someone else decided, or the technician sent it again.
+  const form = row?.submissionId;
+  const returned = Boolean(form) && row?.status === "RETURNED";
+  const reviewForm = (decision: Promise<unknown>) => decision.catch((err) => {
+    if (!(err instanceof ApiError && err.status === 409)) throw err;
+    toastApiError(err);
+  }).then(() => safetyRecordsApi.permit(params.id));
+  const approve = () => (form ? reviewForm(formsApi.approve(form, returned ? "RETURNED" : undefined)) : safetyRecordsApi.approvePermit(params.id)).then((res) => setRow(res.data)).catch((err) => toastApiError(err));
   const reject = () => {
     if (!reason.trim()) return;
     safetyRecordsApi.rejectPermit(params.id, reason).then((res) => done(res.data, setRejectOpen)).catch((err) => toastApiError(err));
@@ -91,7 +101,7 @@ export function PermitDetailPage() {
   };
   const sendBack = () => {
     if (!reason.trim()) return;
-    safetyRecordsApi.returnPermit(params.id, reason).then((res) => done(res.data, setReturnOpen)).catch((err) => toastApiError(err));
+    (form ? reviewForm(formsApi.returnForm(form, reason)) : safetyRecordsApi.returnPermit(params.id, reason)).then((res) => done(res.data, setReturnOpen)).catch((err) => toastApiError(err));
   };
   const hasWo = Boolean(row?.wo && row.wo !== "—");
 
@@ -100,11 +110,11 @@ export function PermitDetailPage() {
       <div className="relative flex flex-wrap justify-end gap-2">
         {row.canOverride || hasWo ? <DashboardToolbarButton onClick={() => setMore((open) => !open)}>More</DashboardToolbarButton> : null}
         {row.canExtend ? <DashboardToolbarButton onClick={() => { setReason(""); setExpiry(""); setExtendOpen(true); }}>Extend permit</DashboardToolbarButton> : null}
-        {row.canReview || row.readOnly ? (
+        {row.canReview || row.readOnly || returned ? (
           <>
             <DashboardToolbarButton disabled={!row.canReview} title={row.readOnly || undefined} onClick={() => { setReason(""); setReturnOpen(true); }}>Return for correction</DashboardToolbarButton>
-            <DashboardToolbarButton disabled={!row.canReview} title={row.readOnly || undefined} onClick={() => { setReason(""); setRejectOpen(true); }}>Reject</DashboardToolbarButton>
-            <DashboardToolbarButton variant="primary" disabled={!row.canReview} title={row.readOnly || undefined} onClick={approve}>Approve</DashboardToolbarButton>
+            {form ? null : <DashboardToolbarButton disabled={!row.canReview} title={row.readOnly || undefined} onClick={() => { setReason(""); setRejectOpen(true); }}>Reject</DashboardToolbarButton>}
+            <DashboardToolbarButton variant="primary" disabled={!row.canReview && !returned} title={row.readOnly || undefined} onClick={approve}>Approve</DashboardToolbarButton>
           </>
         ) : null}
         {more ? (
@@ -277,7 +287,7 @@ export function PermitDetailPage() {
       </DashboardModal>
 
       <DashboardModal open={returnOpen} onClose={close(setReturnOpen)} title={`Return ${row.id}`} footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={close(setReturnOpen)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!reason.trim()} onClick={sendBack}>Return for correction</DashboardToolbarButton></div>}>
-        <p className="text-[12px] uppercase text-[#71717B]">Marks the form returned for correction here, with your name and the time. Nothing is sent to the technician.</p>
+        <p className="text-[12px] uppercase text-[#71717B]">{form ? "The technician gets your reason on the phone, corrects the form and sends it again. Until then it counts as not filed." : "Marks the form returned for correction here, with your name and the time. Nothing is sent to the technician."}</p>
         <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · what needs to be corrected" className={`${field} mt-3`} />
       </DashboardModal>
     </div>

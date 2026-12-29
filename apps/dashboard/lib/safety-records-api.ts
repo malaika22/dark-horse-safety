@@ -548,6 +548,8 @@ export type PermitRecord = {
   technician: string;
   truck: string;
   photos?: Array<{ url: string; kind: string; columnName: string; name?: string }>;
+  /** A form filed in the app: approved and returned with formsApi. */
+  submissionId?: string;
 };
 
 export type PermitDetail = PermitRecord & {

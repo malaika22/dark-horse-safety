@@ -35,7 +35,7 @@ import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere
 import { JobFlowService } from './job-flow.service';
 import { formNames, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
-import { filedFormCounts, recordFormCounts } from '../../operations/common/filed-forms';
+import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
@@ -805,6 +805,14 @@ export class WorkOrdersService {
     return formsDone(filed.get(wo.id) ?? 0, closeout?.forms);
   }
 
+  private async refuseReturnedForms(db: Prisma.TransactionClient, wo: { id: string; code: string }) {
+    if (!(await db.safetyFormSubmission.count({ where: { workOrderId: wo.id, ...returnedForm } }))) return;
+    throw new ConflictException({
+      code: 'FORMS_RETURNED',
+      message: `A form of ${wo.code} was returned to the technician. It has to be sent again, or approved, first.`,
+    });
+  }
+
   async update(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
     const existing = await this.ensureExists(id);
     assertWritable(existing, 'changed');
@@ -821,6 +829,7 @@ export class WorkOrdersService {
     // Approving (completing) checks the job really has its forms, crew and equipment; it never just stamps them.
     const completing = dto.status === 'COMPLETE';
     if ((completing || dto.formsCompleted === true) && !existing.formsCompletedAt && !(await this.formsFiled(existing))) {
+      await this.refuseReturnedForms(this.prisma, existing);
       throw new ConflictException({
         code: 'FORMS_NOT_FILED',
         message: `No forms are filed for ${existing.code} yet, so it can't be approved.`,
@@ -879,6 +888,11 @@ export class WorkOrdersService {
         : {}),
     };
     const workOrder = await this.prisma.$transaction(async (tx) => {
+      if (completing || dto.formsCompleted === true) {
+        // Under the job's lock, so a form can't be returned while the job is approved.
+        await this.flow.lock(tx, id);
+        await this.refuseReturnedForms(tx, existing);
+      }
       if (techIds.length || dto.truck?.trim()) await this.addCrewAndTruck(tx, existing, techIds, dto.truck);
       if (moreForms.length) await tx.workOrderRequiredForm.createMany({ data: moreForms.map((formName) => ({ workOrderId: id, formName })), skipDuplicates: true });
       if (move) {
@@ -2246,10 +2260,11 @@ export class WorkOrdersService {
       .filter((f) => ['JSA', 'PERMIT', 'OTHER', 'AIR', 'SITE'].includes(f.kind))
       .map((f) => ({
         name: `${FORM_KIND_LABEL[f.kind] ?? f.name} · ${f.date ? fmtShortDate(new Date(f.date)) : '—'}`,
-        status: f.draft ? 'DRAFT' : 'SUBMITTED',
+        status: f.draft ? 'DRAFT' : f.returned ? 'RETURNED' : 'SUBMITTED',
         href: f.href,
       }));
-    const formsFiled = !ownMissing.length && (Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms));
+    const returnedForms = filedForms.filter((f) => f.returned).map((f) => f.name);
+    const formsFiled = !ownMissing.length && !returnedForms.length && (Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms));
     const forms = filed.length
       ? filed
       : Array.isArray(closeout?.forms)
@@ -2444,7 +2459,7 @@ export class WorkOrdersService {
     }> = [
       {
         id: 'created',
-        // Imported jobs: when the work order form was filled in, not when it was imported.
+        // Imported jobs: when the office wrote the work order, not when it was imported.
         // wo_date is the yard's wall-clock time ("2024-09-25T13:57:06").
         at: handoff?.woDate && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(handoff.woDate)
           ? new Date(
@@ -2452,7 +2467,7 @@ export class WorkOrdersService {
                 (Number(handoff.woDate.slice(11, 13)) * 3600 + Number(handoff.woDate.slice(14, 16)) * 60 + (Number(handoff.woDate.slice(17, 19)) || 0)) * 1000,
             ).toISOString()
           : wo.createdAt.toISOString(),
-        label: handoff?.woDate ? `Work order ${wo.code} form submitted` : `Work order ${wo.code} created`,
+        label: `Work order ${wo.code} created`,
       },
     ];
     if (wo.crewAssignedAt) {
@@ -2531,6 +2546,7 @@ export class WorkOrdersService {
           crew: wo.dispatchAssignments.length,
           formsDone: formsFiled,
           missingForms: missingForms.map((f) => f.name ?? 'Form'),
+          returnedForms,
           closeout,
           tickets: wo.salesTickets,
           poMissing: po.missing,
@@ -2731,7 +2747,7 @@ export class WorkOrdersService {
       this.prisma.safetyFormSubmission.findMany({
         where: { workOrderId },
         orderBy: { submittedAt: 'asc' },
-        select: { id: true, code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } } },
+        select: { id: true, code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } }, reviews: { where: { decision: 'RETURNED', endedAt: null }, select: { id: true } } },
       }),
       // A submittal is opened by its number, "-2", "-3" ... for the later rows of one paper form (safety-live.sync mapSubmittal).
       this.prisma.$queryRaw<Array<{ dataset: string; at: string | null; ref: string | null; type: string | null; by: string | null }>>`
@@ -2782,6 +2798,7 @@ export class WorkOrdersService {
         date: s.submittedAt?.toISOString() ?? null,
         by: by(s.submittedByName),
         draft: s.status === 'DRAFT',
+        returned: s.reviews.length > 0,
         href: permitId ? `/forms/${s.id}` : null,
       };
     });

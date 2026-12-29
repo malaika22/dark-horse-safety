@@ -107,6 +107,7 @@ describe('WorkOrdersService history', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
       workOrderAsset: { count: jest.fn().mockResolvedValue(0) },
+      safetyFormSubmission: { count: jest.fn().mockResolvedValue(0) },
       workOrderRequiredForm: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const prisma = {

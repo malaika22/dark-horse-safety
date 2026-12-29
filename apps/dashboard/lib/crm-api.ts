@@ -2477,6 +2477,8 @@ export type FiledForm = {
   date: string | null;
   by: string | null;
   draft: boolean;
+  /** Sent back by the office and not sent again yet: it does not count as filed. */
+  returned?: boolean;
   /** Null when the app has no page for this form. */
   href: string | null;
   /** Asset inspections: one page per asset on the form. */

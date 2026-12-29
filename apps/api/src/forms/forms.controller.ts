@@ -1,6 +1,10 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
+import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
+import { ApproveFormDto, ReturnFormDto } from './dto/form-review.dto';
+import { FormReviewService } from './form-review.service';
 import { FormsService } from './forms.service';
 
 @ApiTags('forms')
@@ -8,7 +12,10 @@ import { FormsService } from './forms.service';
 @UseGuards(JwtAuthGuard)
 @Controller('forms')
 export class FormsController {
-  constructor(private readonly service: FormsService) {}
+  constructor(
+    private readonly service: FormsService,
+    private readonly reviews: FormReviewService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: "A customer's JSAs and permits, newest first, paged" })
@@ -32,5 +39,21 @@ export class FormsController {
   @ApiOperation({ summary: 'One filed form as it was filled in: its sections, questions in order, answers, pictures and signatures' })
   one(@Param('id') id: string) {
     return this.service.one(id);
+  }
+
+  @UseGuards(ManagerGuard)
+  @Post(':id/approve')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Approve a form filed in the app. 409 when someone else decided first, or for a client form' })
+  approve(@Param('id') id: string, @Body() dto: ApproveFormDto, @CurrentUser() user: AuthUser) {
+    return this.reviews.approve(id, user, dto.expectedState);
+  }
+
+  @UseGuards(ManagerGuard)
+  @Post(':id/return')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Return a form filed in the app to the technician, with a reason. It counts as not filed until it is sent again' })
+  returnForm(@Param('id') id: string, @Body() dto: ReturnFormDto, @CurrentUser() user: AuthUser) {
+    return this.reviews.returnToTechnician(id, user, dto.reason);
   }
 }

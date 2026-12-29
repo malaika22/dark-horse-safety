@@ -1,7 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
+import { WOULD_EMPTY, wouldEmpty } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { refusePaid } from '../hr/pay-cycle/cycle-calendar';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
@@ -1220,12 +1221,14 @@ export class SettingsService implements OnModuleInit {
 
   async saveFormDraft(dto: FormDraftDto) {
     await this.ensure();
+    const name = dto.title.trim().toUpperCase() || 'UNTITLED FORM';
+    const published = await this.prisma.safetyForm.findUnique({ where: { code: builderCode(name) }, select: { definition: true } });
+    if (published && wouldEmpty(published.definition, dto.sections)) throw new ConflictException(WOULD_EMPTY);
     const row = await this.prisma.formDraft.upsert({
       where: { id: 'current' },
       update: { title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
       create: { id: 'current', title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
     });
-    const name = dto.title.trim().toUpperCase() || 'UNTITLED FORM';
     const existing = await this.prisma.formTemplate.findFirst({ where: { name } });
     if (!existing) {
       const count = await this.prisma.formTemplate.count();
@@ -1237,8 +1240,7 @@ export class SettingsService implements OnModuleInit {
 
   /** The generated canvas becomes a mobile form the technician can open. */
   private async publishBuilderForm(title: string, sections: FormDraftDto['sections']) {
-    const slug = title.replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'FORM';
-    const code = `SF-${slug}`;
+    const code = builderCode(title);
     const definition = sections.map((section) => {
       const screen = readBuilderConfig(section.config);
       return {
@@ -1293,6 +1295,8 @@ export class SettingsService implements OnModuleInit {
 /** Highest app version any registered device reports (V3.10.0 beats V3.9.2). */
 const cycleDay = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+
+const builderCode = (title: string) => `SF-${title.replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'FORM'}`;
 
 /** Settings read-outs for one pay cycle ("—" when there is none). */
 export function payCycleReadout(cycle: { code: string; startDate: Date; endDate: Date } | null) {

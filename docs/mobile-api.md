@@ -1156,11 +1156,22 @@ Every tab also returns the job the screen is about and its counts:
   "status": "SUBMITTED",
   "workOrderCode": "WO-100",
   "submittedAt": "2026-11-07T18:00:00.000Z",
-  "updatedAt": "2026-11-07T18:00:00.000Z"
+  "updatedAt": "2026-11-07T18:00:00.000Z",
+  "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z" }
 }
 ```
 
 `submittedAt` is `null` on a draft.
+
+`review` is what the office decided. It is `null` on a draft and on the client’s older forms (`source: "HANDOFF"`).
+
+| `review.state` | Meaning |
+|---|---|
+| `WAITING` | Nobody decided yet, or it was sent again. `reason` and `decidedAt` are `null` |
+| `RETURNED` | It came back. `reason` says what to correct. Send it again (below) |
+| `APPROVED` | Nothing to do |
+
+`round` is 1 for the form as first sent and goes up by one each time it is sent again. `status` stays `SUBMITTED` all the time, so a returned form stays in the `SUBMITTED` tab: do not fill in a new copy, correct this one. Until it is sent again it counts as not filed for the job, so the closeout’s form list and `progress` can go back.
 
 ### `GET /forms/:formId/template`
 
@@ -1271,12 +1282,53 @@ A form sent for a work order can be the last thing the job was waiting for. The 
         "formName": "Job Safety Analysis",
         "columnName": "Site photo"
       }
-    ]
+    ],
+    "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z" },
+    "keptFiles": ["sitePhoto"]
   }
 }
 ```
 
+`review` is the same object as in the list. `keptFiles` holds the keys of the file answers that are on record but come back as `null` in `values`.
+
 `meta.hasSignature` is true when a signature file was stored. The response does not include `signatureUrl` or any `/uploads` path. A file-field value stored as `/uploads`, or as a URL outside the photo bucket, comes back as `null`. A bucket photo URL is returned as stored. `photos` lists that job’s bucket photos whose form name matches this form.
+
+### `POST /forms/submissions/:id/resubmit` — send a returned form again
+
+`:id` is `submissionId`, also `reference.id` of a `FORM_RETURNED` notification. Idempotent. Only the person who filed it, and only while `review.state` is `RETURNED`; otherwise `409 INVALID_STATE`.
+
+Open the form with `GET /forms/submissions/:id`: it has the earlier answers, the definition to show them with, and the reason. Then send **all** answers, not only the changed ones:
+
+```json
+{
+  "values": { "site": "Wolfcamp 12-4H", "hazard": "H2S" },
+  "signature": { "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<base64>" },
+  "capturedAt": "2026-11-07T21:00:00.000Z",
+  "lat": 32.78,
+  "lng": -96.8,
+  "clientRequestId": "uuid"
+}
+```
+
+- Files: a file answer that is `null` or left out keeps the earlier file (the ones in `keptFiles`). A new FileInput object replaces it. `""` removes it.
+- `signature` is optional. Without one the earlier signature stays.
+- The answers are checked against the form as it was when it was first filled in, with the same `400 VALIDATION_ERROR` as a first submission.
+
+```json
+{
+  "data": {
+    "submissionId": "uuid",
+    "code": "SFS-M-…",
+    "status": "SUBMITTED",
+    "formVersion": "V1.0",
+    "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null }
+  }
+}
+```
+
+The `FORM_RETURNED` notification is resolved. As with a first submission, the job can complete in the same call. The office can return the form again; that is a new notification.
+
+This is separate from the correction requests below, which keep working as they are.
 
 ### `GET /forms/corrections`
 
@@ -1766,6 +1818,8 @@ A notification is saved at the moment the office decides something, together wit
 | `TIME_OFF_DENIED` | Informational. `body` contains the reason |
 | `FORM_CORRECTION_REQUESTED` | Resubmit the form. Sent again when the office sends a resubmitted form back |
 | `FORM_CORRECTION_REJECTED` | Informational. The resubmitted form was not accepted; `body` has the reason |
+| `FORM_RETURNED` | The office returned a form; `body` has the reason. Open it and send it again (section 6). `reference.id` is the `submissionId` |
+| `FORM_APPROVED` | Informational |
 | `ADDITIONAL_FORM_NEEDS_INFO` | Reply on the scope-change request |
 | `ADDITIONAL_FORM_APPROVED` | The form is available on the job |
 | `ADDITIONAL_FORM_DENIED` | Informational |
@@ -1777,7 +1831,7 @@ A notification is saved at the moment the office decides something, together wit
 | `CLOSEOUT_HELD` | Informational. The office has not decided yet; nothing to send |
 | `OFFLINE_SYNC_FAILED` | Something the server recorded as a failed sync |
 
-`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes.
+`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes. `FORM` carries `formId`, `workOrderId` and `assignmentId`; the last two are `null` for a form without a job.
 
 ### `GET /notifications?tab=ALL&page=1&pageSize=25`
 

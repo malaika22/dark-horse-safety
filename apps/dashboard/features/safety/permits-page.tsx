@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardPagination, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { formsApi } from "@/lib/forms-api";
 import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
@@ -71,7 +72,8 @@ export function PermitsPage() {
     setMenu(false);
     safetyRecordsApi.createPermit(kind).then((res) => router.push(`/safety/permits/${encodeURIComponent(res.data.id)}`)).catch((error) => toastApiError(error));
   };
-  const approve = (id: string) => safetyRecordsApi.approvePermit(id).then(() => load()).catch((error) => toastApiError(error));
+  // A form from the app is reviewed with the form itself, so the technician and the job hear of it.
+  const approve = (row: PermitRecord) => (row.submissionId ? formsApi.approve(row.submissionId) : safetyRecordsApi.approvePermit(row.id)).then(() => load()).catch((error) => toastApiError(error));
 
   useSetHeaderActions(
     canManage ? (
@@ -105,16 +107,18 @@ export function PermitsPage() {
     { id: "hazards", header: "Hazards", cell: (row) => row.hazards ? <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3A1C1C] text-xs text-[#F3C7C7]">{row.hazards}</span> : <span className="text-[#71717B]">—</span> },
     { id: "status", header: "Status", cell: (row) => canManage && PENDING.includes(row.status) ? (
       <span className="flex gap-2">
-        <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row.id); }}>Approve</button>
-        <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push(open(row) + "?reject=1"); }}>Reject</button>
+        <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row); }}>Approve</button>
+        <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push(open(row) + (row.submissionId ? "?return=1" : "?reject=1")); }}>{row.submissionId ? "Return" : "Reject"}</button>
       </span>
     ) : <DashboardBadge pill variant={permitStatusVariant(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(open(row)) },
         ...(canManage && PENDING.includes(row.status) ? [
-          { id: "approve", label: "Approve", onSelect: () => void approve(row.id) },
-          { id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") },
+          { id: "approve", label: "Approve", onSelect: () => void approve(row) },
+          row.submissionId
+            ? { id: "return", label: "Return", onSelect: () => router.push(open(row) + "?return=1") }
+            : { id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") },
         ] : []),
         ...(row.wo && row.wo !== "—" ? [{ id: "wo", label: "View work order", onSelect: () => router.push(`/operations/work-orders?q=${encodeURIComponent(row.wo)}`) }] : []),
       ]} />

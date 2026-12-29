@@ -4,6 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, SafetyFormStatus, type SafetyForm } from '@prisma/client';
+import {
+  storedSections,
+  WOULD_EMPTY,
+  wouldEmpty,
+} from '../../mobile/mobile-form-schema';
 import { PrismaService } from '../../prisma/prisma.service';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
@@ -108,10 +113,7 @@ const CLIENT_READ_ONLY =
   "GoCanvas form from the client's history: read-only. Its questions were not captured; each submission shows its own answers.";
 
 function asDefinition(v: unknown): SafetyFormDefinition {
-  if (v && typeof v === 'object' && Array.isArray((v as any).sections)) {
-    return v as SafetyFormDefinition;
-  }
-  return { sections: [] };
+  return { sections: storedSections(v) as SafetyFormSection[] };
 }
 
 /** "SEP 24, 2026": the yard day; date-only values (UTC midnight) keep their UTC day. */
@@ -398,12 +400,11 @@ export class SafetyFormsService {
     const form = await this.findForm(id);
     if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
 
-    const current = asDefinition(form.definition);
-    const nextDefinition: SafetyFormDefinition = dto.sections
-      ? { sections: dto.sections }
-      : dto.definition
-        ? asDefinition(dto.definition)
-        : current;
+    const sections =
+      dto.sections ??
+      (dto.definition ? storedSections(dto.definition) : undefined);
+    if (sections && wouldEmpty(form.definition, sections))
+      throw new ConflictException(WOULD_EMPTY);
 
     const updated = await this.prisma.safetyForm.update({
       where: { id: form.id },
@@ -411,7 +412,9 @@ export class SafetyFormsService {
         ...(dto.title != null ? { title: dto.title.trim() } : {}),
         ...(dto.version != null ? { version: dto.version } : {}),
         ...(dto.status != null ? { status: dto.status } : {}),
-        definition: nextDefinition as unknown as Prisma.InputJsonValue,
+        ...(sections
+          ? { definition: sections as unknown as Prisma.InputJsonValue }
+          : {}),
         updatedByName: actor,
       },
     });
