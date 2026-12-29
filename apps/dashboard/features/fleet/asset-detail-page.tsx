@@ -173,8 +173,9 @@ function AssetHeader({
 
   return (
     <RecordHeader
-      title={asset.name}
-      code={[asset.category, asset.serial ? `S/N ${asset.serial}` : null, asset.code].filter(Boolean).join(" · ")}
+      // Trucks have no name of their own in the register, only their category.
+      title={asset.name === asset.category ? asset.code : asset.name}
+      code={[asset.category, asset.serial ? `S/N ${asset.serial}` : null, asset.name === asset.category ? null : asset.code].filter(Boolean).join(" · ")}
       media={
         asset.photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- the photo added on the Edit form, not optimised by next/image
