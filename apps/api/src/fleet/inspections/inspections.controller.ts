@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -16,6 +17,7 @@ import {
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
 import {
+  ApproveInspectionDto,
   BulkReviewDto,
   CreateCorrectiveActionDto,
   CreateInspectionRecordDto,
@@ -83,6 +85,25 @@ export class InspectionsController {
   @ApiOperation({ summary: 'Inspection detail' })
   get(@Param('id') id: string) {
     return this.service.getById(id);
+  }
+
+  @Post(':id/approve')
+  @HttpCode(200)
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Mark an inspection made in the app as reviewed. 409 when it was reviewed or changed since, or for a client form',
+  })
+  async approve(
+    @Param('id') id: string,
+    @Body() dto: ApproveInspectionDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.approve(
+      id,
+      dto.version,
+      await this.service.actorName(user),
+    );
   }
 
   @Post(':id/corrective-action')

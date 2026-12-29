@@ -64,7 +64,7 @@ export function Picture({ photo, label, signature = false }: { photo: FormPhoto;
 }
 
 /** An answer as the technician gave it: words, a list when several were picked, pictures. */
-function Answer({ answer, kind, label }: { answer: FormAnswer; kind: QuestionKind; label: string }) {
+export function Answer({ answer, kind, label }: { answer: FormAnswer; kind: QuestionKind; label: string }) {
   const lines = kind === "choice" && answer.text ? answer.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : [];
   return (
     <>
@@ -88,7 +88,7 @@ function Answer({ answer, kind, label }: { answer: FormAnswer; kind: QuestionKin
   );
 }
 
-const isBlank = (answer: FormAnswer) => !answer.text && !answer.photos.length;
+export const isBlank = (answer: FormAnswer) => !answer.text && !answer.photos.length;
 
 /** Questions on the left, answers beside them; one under the other where the form is narrow. The No answers of a hazard list are one line that opens. */
 export function QuestionList({ items, section }: { items: FormItem[]; section: number }) {

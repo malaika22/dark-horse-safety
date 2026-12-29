@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SafetyFormSubmission } from '@prisma/client';
+import { isClientRecord } from '../common/client-record';
 import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedPhoto } from '../common/r2-media';
 import { normalizeDefinition, type MobileDefinition } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
@@ -8,7 +9,9 @@ import { formLayout, type FormLayout } from './form-layouts';
 import {
   airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, submittalBody, type ClientRecord, type RecordKind,
 } from './form-records';
-import { answersFromPermit, answersFromRows, appFormBody, formBody, type FormAnswers, type FormBody } from './form-view';
+import { reviewOf, roundsOf } from './form-review';
+import { whyNotReturnable } from './form-review.service';
+import { answersFromPermit, answersFromRows, appFormBody, formBody, formChanges, type AppRound, type FormAnswers, type FormBody, type FormChange } from './form-view';
 
 const JSA = 'SF-HANDOFF-JSA';
 const PERMITS = 'SF-HANDOFF-PTW';
@@ -21,12 +24,15 @@ const CLIENT_FORMS: Record<string, [layout: string, name: string]> = {
   ON_SITE_RESCUE_PLAN: ['ON-SITE RESCUE PLAN', 'On-Site Rescue Plan'],
   LOTO_PERMIT: ['LOTO PERMIT', 'Lock-Out Permit'],
 };
-const REVIEWED = /JSA|JOB SAFETY|PERMIT|PTW/i;
 
 type Row = { source_row?: number; fields?: Record<string, unknown> };
 /** The client's rows behind JSAs and permits to work, by dataset. */
 type DetailRow = { dataset: string; payload: Row & Record<string, unknown> };
 type Submission = SafetyFormSubmission & { form: { code: string; title: string; definition: Prisma.JsonValue } };
+const decided = {
+  id: true, round: true, decision: true, reason: true, decidedAt: true, decidedByName: true, endedAt: true,
+} satisfies Prisma.FormReviewSelect;
+type Decided = Prisma.FormReviewGetPayload<{ select: typeof decided }>;
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 /** Pictures belong to an answer by the client's value number, the name of the stored file. */
@@ -139,14 +145,16 @@ export class FormsService {
     return { data: rows.map(line) };
   }
 
-  async one(id: string) {
+  /** `askedRound`: an earlier round of a form filed in the app, with the answers it had then. */
+  async one(id: string, askedRound?: string) {
     const record = parseRecordId(id);
     if (record) return this.record(record.kind, record.ref);
     const row = await this.prisma.safetyFormSubmission.findUnique({
       where: { id },
-      include: { form: { select: { code: true, title: true, definition: true } } },
+      include: { form: { select: { code: true, title: true, definition: true } }, reviews: { select: decided } },
     });
     if (!row) throw new NotFoundException('Form not found');
+    const review = isClientRecord('FORM', { formCode: row.form.code }) || row.status === 'DRAFT' ? null : await this.review(row, row.reviews, askedRound);
     const [job, employee] = await Promise.all([
       row.workOrderId
         ? this.prisma.workOrder.findUnique({ where: { id: row.workOrderId }, select: { id: true, code: true, customer: { select: { id: true, name: true } } } })
@@ -155,7 +163,8 @@ export class FormsService {
     ]);
     const client = isClient(row.form.code);
     const values = (row.values ?? {}) as Record<string, unknown>;
-    const body = client ? await this.clientForm(row, values) : this.appForm(row, values);
+    const body = client ? await this.clientForm(row, values) : this.appForm(row, review?.answers ?? this.appRound(row, row));
+    const title = `${row.form.title} ${row.form.code}`;
     return {
       data: {
         id: row.id,
@@ -172,13 +181,45 @@ export class FormsService {
           workOrder: job ? { id: job.id, code: job.code } : row.workOrderCode ? { id: null, code: row.workOrderCode } : null,
           customer: job?.customer ?? (row.customerName ? { id: null, name: row.customerName } : null),
         },
-        // Forms from the app are approved or sent back on the review page.
-        reviewHref:
-          !client && row.status !== 'DRAFT' && REVIEWED.test(`${row.form.title} ${row.form.code}`)
-            ? `/safety/permits/${encodeURIComponent(row.code)}`
-            : null,
+        /** Where the office stands on a form filed in the app; null on the client's forms and drafts. */
+        review: review?.review ?? null,
+        /** The round these answers are from, and what differs from the round before it (null on the first). */
+        round: review?.round ?? null,
+        changes: review?.changes ?? null,
+        // An approved permit is extended on its own page.
+        extendHref: review?.review.state === 'APPROVED' && /PERMIT|PTW/i.test(title) ? `/safety/permits/${encodeURIComponent(row.code)}?extend=1` : null,
         pageHref: null as string | null,
         ...checked(body, isPermit(formName(row.form, row.formName))),
+      },
+    };
+  }
+
+  private async review(row: Submission, decisions: Decided[], asked?: string) {
+    const { state, round: current, standing } = reviewOf(decisions);
+    const round = asked ? Number(asked) : current;
+    if (!Number.isInteger(round) || round < 1 || round > current) throw new NotFoundException('This form has no such round');
+    // A round's answers are kept with the decision on it; the newest ones are the form's own.
+    const kept = (n: number) => decisions.find((decision) => decision.round === n)?.id;
+    const stored = await this.prisma.formReview.findMany({
+      where: { id: { in: [round < current ? kept(round) : undefined, kept(round - 1)].filter((id) => id !== undefined) } },
+      select: { round: true, values: true, meta: true },
+    });
+    const of = (n: number) => stored.find((one) => one.round === n);
+    const answers = this.appRound(row, (round < current && of(round)) || row);
+    const before = of(round - 1);
+    return {
+      round,
+      answers,
+      changes: before ? formChanges(this.appRound(row, before), answers) : (null as FormChange[] | null),
+      review: {
+        state,
+        round: current,
+        reason: standing?.reason ?? null,
+        decidedBy: standing?.decidedByName ?? null,
+        decidedAt: standing?.decidedAt ?? null,
+        /** Why it can't be returned, in words; null when it can. */
+        returnBlocked: state === 'WAITING' ? ((await whyNotReturnable(this.prisma, row))?.message ?? null) : null,
+        rounds: roundsOf(decisions, row.submittedAt),
       },
     };
   }
@@ -205,7 +246,7 @@ export class FormsService {
     };
     for (const row of rows) {
       const values = (row.values ?? {}) as Record<string, unknown>;
-      add(row.id, isClient(row.form.code) ? await this.clientForm(row, values, details, new Map()) : this.appForm(row, values));
+      add(row.id, isClient(row.form.code) ? await this.clientForm(row, values, details, new Map()) : this.appForm(row, this.appRound(row, row)));
     }
     const groups = new Map<string, ClientRecord[]>();
     for (const { dataset, key, payload } of records) {
@@ -249,7 +290,10 @@ export class FormsService {
           workOrder: job ? { id: job.id, code: job.code } : wo ? { id: null, code: wo } : null,
           customer: job?.customer ?? (form.customer ? { id: null, name: form.customer } : null),
         },
-        reviewHref: null as string | null,
+        review: null,
+        round: null,
+        changes: null,
+        extendHref: null as string | null,
         number: form.number, name: form.name, filedAt: form.filedAt, location: form.location, pageHref: form.pageHref,
         ...checked(body, false),
       },
@@ -386,15 +430,22 @@ export class FormsService {
     return answers;
   }
 
-  private appForm(row: Submission, values: Record<string, unknown>): FormBody {
-    const meta = (row.meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string };
-    // As the form was when it was filled in; later versions may ask other things.
-    const definition = Array.isArray(meta.definition?.sections) ? meta.definition : normalizeDefinition(row.form.definition);
+  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound {
+    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string };
+    return {
+      // As the form was when it was filled in; later versions may ask other things.
+      definition: Array.isArray(kept.definition?.sections) ? kept.definition : normalizeDefinition(row.form.definition),
+      values: (values ?? {}) as Record<string, unknown>,
+      signatureUrl: kept.signatureUrl,
+    };
+  }
+
+  private appForm(row: Submission, { definition, values, signatureUrl }: AppRound): FormBody {
     const body = appFormBody(definition, values, row.submittedByName);
-    if (meta.signatureUrl) {
+    if (signatureUrl) {
       body.sections.push({
         title: 'Signature',
-        items: [{ question: 'Signature', kind: 'signature', text: null, photos: [{ url: meta.signatureUrl }], signer: row.submittedByName }],
+        items: [{ question: 'Signature', kind: 'signature', text: null, photos: [{ url: signatureUrl }], signer: row.submittedByName }],
         blank: [],
         notHeld: [],
       });

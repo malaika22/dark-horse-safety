@@ -1,4 +1,6 @@
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
@@ -10,6 +12,13 @@ import { signInAs } from './test-users';
 
 type Review = { state: string; round: number; reason: string | null; decidedAt: string | null };
 type Answer = { status: number; body: { error?: { code?: string; message?: string }; data?: Record<string, unknown> } };
+type Shown = {
+  review: { state: string; round: number; returnBlocked: string | null; rounds: Array<{ round: number; sentAt: string; decisions: Array<{ decision: string; reason: string | null }> }> } | null;
+  round: number | null;
+  changes: Array<{ question: string; before: { text: string }; after: { text: string } }> | null;
+  extendHref: string | null;
+  sections: Array<{ items: Array<{ question: string; text: string | null }> }>;
+};
 type Packet = { status: string; canApprove: boolean; openItems: Array<{ key: string; label: string }>; forms: Array<{ id: string; returned?: boolean }> };
 
 /** A form filed on the phone, approved or returned by the office, through the office's and the phone's own routes. Every person is invented. */
@@ -41,7 +50,8 @@ describeWithDatabase('approve or return a filed form', () => {
     if (words) expect(answer.body.error?.message).toMatch(words);
   };
   const approve = (id: string, body: object = {}, token = boss) => call(token, 'post', `/forms/${id}/approve`, body);
-  const giveBack = (id: string, reason?: string, token = boss) => call(token, 'post', `/forms/${id}/return`, { reason });
+  const giveBack = (id: string, reason?: string, token = boss, round?: number) => call(token, 'post', `/forms/${id}/return`, { reason, round });
+  const read = async (id: string, round?: number) => ok(await call(boss, 'get', `/forms/${id}${round ? `?round=${round}` : ''}`)) as unknown as Shown;
   const again = (id: string, values: object, more: object = {}, token = phone.one) => call(token, 'post', `/mobile/v1/forms/submissions/${id}/resubmit`, { values, ...more });
 
   /** A job that waits for its forms only: accepted closeout, approved ticket. */
@@ -89,6 +99,8 @@ describeWithDatabase('approve or return a filed form', () => {
       await prisma.safetyFormSubmission.deleteMany({ where: forms });
       await prisma.safetyForm.deleteMany({ where: { id: { in: [formId, clientFormId] } } });
       await prisma.salesTicket.deleteMany({ where: { customerId } });
+      await prisma.fleetInspection.deleteMany({ where: { code: { startsWith: tag } } });
+      await prisma.safetyRecord.deleteMany({ where: { recordKey: { startsWith: tag } } });
       await prisma.customer.delete({ where: { id: customerId } });
     }
     await app?.close();
@@ -239,6 +251,119 @@ describeWithDatabase('approve or return a filed form', () => {
     const done = await page();
     expect(done).toMatchObject({ status: 'APPROVED', version: 'V2', canReview: false });
     expect((done.history as Array<{ badge: string }>).map((line) => line.badge)).toEqual(['APPROVED', 'RETURNED', 'SUBMITTED']);
+  });
+
+  it('a decision names the round on the screen: refused when the form was sent again meanwhile', async () => {
+    const id = await file();
+    expect((await read(id)).review).toMatchObject({ state: 'WAITING', round: 1 });
+    // One manager has round 1 open; another returns it and the technician sends round 2.
+    ok(await giveBack(id, 'QA NAME IT', boss, 1));
+    ok(await again(id, { note: 'QA SECOND' }));
+    refused(await approve(id, { round: 1 }), 409, 'ALREADY_ACTIONED', /sent this form again while you had it open/);
+    refused(await giveBack(id, 'QA', boss, 1), 409, 'ALREADY_ACTIONED', /sent this form again/);
+    expect(await prisma.formReview.count({ where: { submissionId: id } })).toBe(1);
+    ok(await giveBack(id, 'QA MORE', boss, 2));
+    refused(await approve(id, { round: 1, expectedState: 'RETURNED' }), 409, 'ALREADY_ACTIONED', /sent this form again/);
+    for (const round of [0, 1.5, 'QA']) expect((await approve(id, { round })).status).toBe(400);
+    ok(await approve(id, { round: 2, expectedState: 'RETURNED' }));
+    // A caller that does not know rounds still works.
+    ok(await approve(await file()));
+  });
+
+  it('every round can be read with its own answers, and what changed since the one before', async () => {
+    const id = await file();
+    expect(await read(id)).toMatchObject({ round: 1, changes: null, review: { returnBlocked: null, rounds: [{ round: 1, decisions: [] }] } });
+    ok(await giveBack(id, 'QA NAME IT', boss, 1));
+    ok(await again(id, { note: 'QA SECOND' }));
+    const now = await read(id);
+    expect(now).toMatchObject({
+      round: 2,
+      review: { state: 'WAITING', round: 2, rounds: [{ round: 2, decisions: [] }, { round: 1, decisions: [{ decision: 'RETURNED', reason: 'QA NAME IT' }] }] },
+      changes: [{ question: 'QA note', before: { text: 'QA FIRST' }, after: { text: 'QA SECOND' } }],
+    });
+    const note = (form: Shown) => form.sections[0].items.find((item) => item.question === 'QA note')?.text;
+    const first = await read(id, 1);
+    expect([note(first), first.round, first.changes, note(now)]).toEqual(['QA FIRST', 1, null, 'QA SECOND']);
+    expect(first.review?.round).toBe(2);
+    for (const round of [3, -1]) expect((await call(boss, 'get', `/forms/${id}?round=${round}`)).status).toBe(404);
+    ok(await approve(id, { round: 2 }));
+    expect(note(await read(id, 1))).toBe('QA FIRST');
+    // Operators read the state too; a form of the client has none.
+    expect(ok(await call(await signInAs(app, 'OPERATOR'), 'get', `/forms/${id}`)).review).toMatchObject({ state: 'APPROVED' });
+    const client = await prisma.safetyFormSubmission.create({ data: { code: `${tag}-S-${(made += 1)}`, formId: clientFormId, status: 'SUBMITTED', submittedAt: new Date(), values: {} } });
+    expect(await read(client.id)).toMatchObject({ review: null, round: null, changes: null, extendHref: null });
+  });
+
+  it('says why a form of a finished job can not be returned', async () => {
+    const job = await makeJob();
+    const id = await file(job.id);
+    await prisma.workOrder.update({ where: { id: job.id }, data: { status: 'COMPLETE' } });
+    expect((await read(id)).review?.returnBlocked).toMatch(/already complete/);
+  });
+
+  it('the waiting filter counts every JSA and permit from the app until it is decided, whatever the form is called', async () => {
+    const list = async () => ok(await call(boss, 'get', `/safety/permits?chip=pending&pageSize=100`)) as unknown as { summary: { pending: number }; total: number; items: Array<{ submissionId?: string; version: string }> };
+    const named = await prisma.safetyForm.create({ data: { code: `${tag}-NAMED`, title: 'JOB SAFETY ANALYSIS', status: 'ACTIVE', definition: [] } });
+    try {
+      const before = await list();
+      const id = await file();
+      const other = await prisma.safetyFormSubmission.create({ data: { code: `${tag}-S-${(made += 1)}`, formId: named.id, status: 'SUBMITTED', submittedById: one.id, submittedAt: new Date(), values: {} } });
+      const waiting = await list();
+      expect([waiting.summary.pending, waiting.total]).toEqual([before.summary.pending + 2, before.total + 2]);
+      for (const form of [id, other.id]) expect(waiting.items.find((item) => item.submissionId === form)).toMatchObject({ version: 'V1' });
+      ok(await approve(other.id, { round: 1 }));
+      ok(await giveBack(id, 'QA', boss, 1));
+      expect((await list()).summary.pending).toBe(before.summary.pending);
+      ok(await again(id, { note: 'QA SECOND' }));
+      expect((await list()).items.find((item) => item.submissionId === id)).toMatchObject({ version: 'V2' });
+    } finally {
+      const ids = (await prisma.safetyFormSubmission.findMany({ where: { formId: named.id }, select: { id: true } })).map((row) => row.id);
+      await prisma.recordEvent.deleteMany({ where: { recordId: { in: ids } } });
+      await prisma.safetyForm.delete({ where: { id: named.id } });
+    }
+  });
+
+  it('an approval made with the old button counts; what was not surely one does not', async () => {
+    const line = (badge: string, meta: string) => ({ title: badge, badge, meta });
+    const old = async (payload: object) => {
+      const id = await file();
+      const { code } = await prisma.safetyFormSubmission.update({ where: { id }, data: { code: `${tag}-S-${(made += 1)}` } });
+      await prisma.safetyRecord.create({ data: { kind: 'permit', recordKey: code, payload: { id: code, reviewer: 'Q. BOSS', status: 'APPROVED', history: [line('APPROVED', 'Q. BOSS · DEC 20, 9:41 AM')], ...payload } } });
+      return id;
+    };
+    const approved = await old({});
+    const others = [
+      await old({ status: 'REJECTED', history: [line('REJECTED', 'Q. BOSS · DEC 20, 9:41 AM')] }),
+      await old({ history: [line('APPROVED', 'R. PLACEHOLDER · JUST NOW')] }),
+      await old({ history: [line('LOCKED', 'QA')], reviewer: 'UNASSIGNED' }),
+    ];
+    const returned = await old({});
+    ok(await giveBack(returned, 'QA'));
+    const sql = readFileSync(join(__dirname, '../prisma/migrations/20270112010000_old_form_approvals/migration.sql'), 'utf8');
+    // Twice: the second time there is nothing left to do.
+    for (const _ of [1, 2]) await prisma.$executeRawUnsafe(sql);
+    expect((await read(approved)).review).toMatchObject({ state: 'APPROVED', round: 1, decidedBy: 'Q. BOSS', rounds: [{ decisions: [{ decision: 'APPROVED' }] }] });
+    expect(await prisma.formReview.findMany({ where: { submissionId: approved }, select: { values: true, decidedById: true } })).toEqual([{ values: { note: 'QA FIRST' }, decidedById: null }]);
+    for (const id of others) expect((await read(id)).review).toMatchObject({ state: 'WAITING' });
+    expect((await read(returned)).review).toMatchObject({ state: 'RETURNED', round: 1 });
+  });
+
+  it('an inspection made in the app is reviewed once, as it was read; the client’s and one not done never', async () => {
+    const make = (data: object = {}) =>
+      prisma.fleetInspection.create({ data: { code: `${tag}-INS-${(made += 1)}`, assetCode: 'QA-ASSET', assetLabel: 'QA HOSE', inspectorName: 'Q. TECH', inspectedAt: new Date(), result: 'FAILED', status: 'NEEDS_REVIEW', source: 'MOBILE_APP', ...data } });
+    const review = (id: string, version: unknown = 1, token = boss) => call(token, 'post', `/fleet/inspections/${id}/approve`, { version });
+    const { id } = await make();
+    for (const token of [await signInAs(app, 'OPERATOR'), phone.one]) expect((await review(id, 1, token)).status).toBe(403);
+    expect((await review(id, undefined)).status).toBe(200);
+    refused(await review(id), 409, 'ALREADY_ACTIONED', /already reviewed/);
+    // Changed since it was read: refused. An edit of a reviewed one asks for a new review.
+    ok(await call(boss, 'patch', `/fleet/inspections/${id}`, { reason: 'QA', details: 'QA' }));
+    refused(await review(id, 1), 409, 'ALREADY_ACTIONED', /changed while you had it open/);
+    const both = await Promise.all([review(id, 2), review(id, 2)]);
+    expect(both.map((answer) => answer.status).sort()).toEqual([200, 409]);
+    expect(await prisma.fleetInspection.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'REVIEWED', result: 'FAILED', version: 2 });
+    refused(await review((await make({ status: 'MISSING', result: 'NOT_DONE', inspectedAt: null })).id), 409, 'INVALID_STATE');
+    expect((await review(id, 'QA')).status).toBe(400);
   });
 
   it('a save that would empty a form is refused, and a new title leaves its questions alone', async () => {

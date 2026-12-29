@@ -91,7 +91,8 @@ export function withForms(forms: PermitRecord[], rows = permits) {
       const form = live.get(row.id);
       if (!form) return row;
       const { expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history } = full(row);
-      const own = history.filter((line) => !form.history.some((other) => other.title === line.title && other.meta === line.meta));
+      // An approval made here before the form kept its own is now with the form.
+      const own = history.filter((line) => !form.history.some((other) => other.title === line.title && (other.meta === line.meta || line.badge === 'APPROVED')));
       return { ...form, expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history: [...own, ...form.history] };
     }),
   ];
@@ -725,6 +726,7 @@ export class SafetyOpsService {
       queueTotal: queue.length,
       nextId: next?.id ?? null,
       nextTechnician: next?.technician ?? null,
+      nextFormId: next?.submissionId ?? null,
       readOnly,
       canReview: !readOnly && PERMIT_PENDING.includes(row.status),
       canExtend: !readOnly && row.type === 'PTW' && ['APPROVED', 'EXTEND'].includes(row.status),

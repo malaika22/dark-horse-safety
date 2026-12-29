@@ -208,12 +208,14 @@ describe('GET /forms/:id', () => {
     workOrderId: 'wo-1', workOrderCode: '900', customerName: 'EXAMPLE', locationLabel: 'Example site', submittedByName: 'Alex Example',
     submittedById: null as string | null, submittedAt: new Date('2024-05-01T00:00:00.000Z'), values: { status: 'COMPLETED' }, meta: null as unknown,
     form: { code: 'SF-HANDOFF-JSA', title: 'JSA', definition: [] },
+    reviews: [] as object[],
   };
   const service = (found: typeof row | null) =>
     new FormsService({
       safetyFormSubmission: { findUnique: () => Promise.resolve(found) },
       workOrder: { findUnique: () => Promise.resolve({ id: 'wo-1', code: '900', customer: { id: 'c-1', name: 'EXAMPLE' } }) },
-      employee: { findUnique: () => Promise.resolve({ id: 'emp-1' }) },
+      employee: { findUnique: () => Promise.resolve({ id: 'emp-1' }), findFirst: () => Promise.resolve({ id: 'emp-1' }) },
+      formReview: { findMany: () => Promise.resolve([]) },
       workOrderPhoto: { findMany: () => Promise.resolve([{ storageKey: 'media/x/11.jpg', kind: 'photo', formName: 'ANOTHER FORM', columnName: 'X', workOrder: { code: '900' } }]) },
       $queryRaw: () =>
         Promise.resolve([
@@ -227,7 +229,7 @@ describe('GET /forms/:id', () => {
   it('gives the form with its links and its own pictures, whatever form name they were stored under', async () => {
     const { data } = await service(row).one('form-1');
     expect(data).toMatchObject({
-      name: 'Job Safety Analysis', number: '2099 1-JSA', source: 'CLIENT_HISTORY', status: 'COMPLETED', reviewHref: null,
+      name: 'Job Safety Analysis', number: '2099 1-JSA', source: 'CLIENT_HISTORY', status: 'COMPLETED', review: null, changes: null, extendHref: null,
       // Not linked by id: the name only.
       filedBy: { name: 'Alex Example', employeeId: null },
       links: { workOrder: { id: 'wo-1', code: '900' }, customer: { id: 'c-1', name: 'EXAMPLE' } },
@@ -237,14 +239,23 @@ describe('GET /forms/:id', () => {
     expect(section(data, 'Crew sign-off')?.table?.rows).toHaveLength(2);
   });
 
-  it('links the person of an app form, and says where it is reviewed', async () => {
+  it('links the person of an app form, and says where its review stands', async () => {
     const { data } = await service({
       ...row, status: 'SUBMITTED', submittedById: 'emp-1', submissionNumber: null as unknown as string,
       form: { code: 'F-1', title: 'Hot Work Permit', definition: [] },
       meta: { signatureUrl: '/uploads/s.png' },
     }).one('form-1');
-    expect(data).toMatchObject({ source: 'MOBILE', reviewHref: '/safety/permits/SFS-1', filedBy: { employeeId: 'emp-1' } });
+    expect(data).toMatchObject({ source: 'MOBILE', review: { state: 'WAITING', round: 1, returnBlocked: null }, round: 1, changes: null, extendHref: null, filedBy: { employeeId: 'emp-1' } });
     expect(answer(data, 'Signature')).toMatchObject({ signer: 'Alex Example', photos: [{ url: '/uploads/s.png' }] });
+  });
+
+  it('an approved permit can be extended on its page; any other form can not', async () => {
+    const approved = { ...row, status: 'SUBMITTED', reviews: [{ round: 1, decision: 'APPROVED', reason: null, decidedAt: new Date(), decidedByName: 'Q. BOSS', endedAt: null }] };
+    const read = async (title: string) => (await service({ ...approved, form: { code: 'F-1', title, definition: [] } }).one('form-1')).data;
+    expect(await read('PERMIT TO WORK')).toMatchObject({ review: { state: 'APPROVED', decidedBy: 'Q. BOSS' }, extendHref: '/safety/permits/SFS-1?extend=1' });
+    expect((await read('JOB SAFETY ANALYSIS')).extendHref).toBeNull();
+    await expect(service(approved).one('form-1', '2')).resolves.toMatchObject({ data: { review: null } });
+    await expect(service({ ...approved, form: { code: 'F-1', title: 'QA', definition: [] } }).one('form-1', '2')).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('answers 404 for a form that does not exist', async () => {
