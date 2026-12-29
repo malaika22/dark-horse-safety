@@ -415,7 +415,7 @@ export function CloseoutReviewPage() {
               </div>
             ) : detailLoading && !detail ? (
               <div className="p-4">
-                <OpsLoadingListState rows={4} showLabel={false} />
+                <OpsLoadingListState rows={4} />
               </div>
             ) : detail ? (
               <CloseoutDetailPanel
