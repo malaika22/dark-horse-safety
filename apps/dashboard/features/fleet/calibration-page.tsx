@@ -322,7 +322,7 @@ export function CalibrationPage() {
               {
                 id: "asset",
                 label: "View Asset",
-                onSelect: () => router.push(`/fleet/assets/${row.assetCode}`),
+                onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`),
               },
               {
                 id: "cert",

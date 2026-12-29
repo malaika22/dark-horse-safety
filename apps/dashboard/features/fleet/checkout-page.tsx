@@ -345,7 +345,7 @@ export function CheckoutPage() {
                 key={report.assetCode}
                 report={report}
                 label={labels.get(report.assetCode)}
-                onView={() => router.push(`/fleet/assets/${report.assetCode}`)}
+                onView={() => router.push(`/fleet/assets/${encodeURIComponent(report.assetCode)}`)}
               />
             )),
           ]}
@@ -397,7 +397,7 @@ export function CheckoutPage() {
                   <button
                     type="button"
                     className="font-sans text-[12px] uppercase text-[#8EB4FF]"
-                    onClick={() => router.push(`/fleet/assets/${row.assetCode}`)}
+                    onClick={() => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)}
                   >
                     View
                   </button>
@@ -409,7 +409,7 @@ export function CheckoutPage() {
                 key={`${report.assetCode}-${report.submission}-${i}`}
                 report={report}
                 label={labels.get(report.assetCode)}
-                onView={() => router.push(`/fleet/assets/${report.assetCode}`)}
+                onView={() => router.push(`/fleet/assets/${encodeURIComponent(report.assetCode)}`)}
               />
             )),
           ]}

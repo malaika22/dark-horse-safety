@@ -298,7 +298,7 @@ export function RepairCreatePage() {
               View {outcome?.code}
             </DashboardToolbarButton>
             {outcome?.kind === "partial" ? (
-              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${outcome.assetCode}`)}>
+              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(outcome.assetCode)}`)}>
                 Move asset
               </DashboardToolbarButton>
             ) : (

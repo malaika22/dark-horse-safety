@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe } from './fleet.util';
 
-export type ClientMovement = { id: string; asset: string; from: string; to: string; who: string; when: string; why: string };
+export type ClientMovement = { id: string; asset: string; from: string; to: string; who: string; when: string; why: string; submission: string | null };
 
 /**
  * Moves seen in the client's records: an asset inspected on one truck and next on another moved in between.
@@ -32,6 +32,7 @@ export async function clientMovements(prisma: PrismaService, by: { truck: string
     to: row.truck,
     who: asciiSafe((row.who ?? '').toUpperCase()),
     when: row.day,
+    submission: row.submission,
     why: asciiSafe(`SEEN ON ${row.truck}${row.form ? ` (${[row.form, row.submission].filter(Boolean).join(' ')})` : ''}`.toUpperCase()),
   }));
 }
