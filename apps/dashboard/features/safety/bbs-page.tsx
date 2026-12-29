@@ -158,7 +158,7 @@ export function BbsPage() {
           }))}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <DashboardSearchInput value={query} onChange={(event) => { setQuery(event.target.value); update({ page: "1" }); }} aria-label="Search card number, observer, customer, site or type" placeholder="Search card number, observer, customer, site or type" className="min-w-0 flex-1 sm:min-w-[240px]" />
+          <DashboardSearchInput value={query} onChange={(event) => { setQuery(event.target.value); update({ page: "1" }); }} aria-label="Search card number, observer, customer, site or type" placeholder="Search card number, observer, customer, site or type" className="min-w-0 basis-full sm:min-w-[240px] sm:flex-1 sm:basis-0" />
           <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir as DashboardSortDirection} onFieldChange={(sort) => update({ sort, page: "1" })} onDirectionChange={(dir) => update({ dir, page: "1" })} showDirectionInTrigger={false} />
           <DashboardToolbarButton ref={viewRef} onClick={() => setViewsOpen((value) => !value)}>{activeView ? `View: ${activeView.label}` : "Saved views"}</DashboardToolbarButton>
           <DashboardMenuPopover open={viewsOpen} onClose={() => setViewsOpen(false)} anchorRef={viewRef} items={VIEWS.map((item) => ({ id: item.id || "all", label: item.id === url.view ? `✓ ${item.label}` : item.label, onSelect: () => update({ view: item.id, page: "1" }) }))} />

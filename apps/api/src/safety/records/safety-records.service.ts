@@ -157,6 +157,10 @@ function editableCard(row: BbsRecord) {
   return row;
 }
 
+/** Only cards made in the app take a follow-up; the client's cards are read-only history. */
+const needsFollowUp = (row: BbsRecord) => !row.readOnlyReason && !row.closed;
+const closedInApp = (row: BbsRecord) => !row.readOnlyReason && row.closed;
+
 /** BBS cards for a list query: chip and saved view and search all narrow it; sorted on the real date with an id tie-break. */
 export function bbsRows(query: Record<string, string | undefined>, rows: BbsRecord[] = observations) {
   const q = text(query.q);
@@ -173,10 +177,10 @@ export function bbsRows(query: Record<string, string | undefined>, rows: BbsReco
     .filter((row) => {
       if (query.chip === 'safe' && row.atRisk) return false;
       if (query.chip === 'at-risk' && !row.atRisk) return false;
-      if (query.chip === 'follow-up' && row.closed) return false;
+      if (query.chip === 'follow-up' && !needsFollowUp(row)) return false;
       if (query.chip === 'retrain' && !row.retrain) return false;
-      if (query.chip === 'closed' && !row.closed) return false;
-      if (query.view === 'follow-ups' && row.closed) return false;
+      if (query.chip === 'closed' && !closedInApp(row)) return false;
+      if (query.view === 'follow-ups' && !needsFollowUp(row)) return false;
       if (query.view === 'at-risk' && !(row.atRisk && (row.dateOn ?? '').startsWith(month))) return false;
       if (query.view === 'retrains' && !row.retrain) return false;
       if (!q) return true;
@@ -582,9 +586,9 @@ export class SafetyRecordsService {
           atRiskMeta: 'AT-RISK',
           retrains: observations.filter((row) => row.retrain).length,
           retrainsMeta: 'ASSIGNED IN THE APP',
-          closed: observations.filter((row) => row.closed).length,
+          closed: observations.filter(closedInApp).length,
           closedMeta: 'NO FOLLOW-UP NEEDED',
-          followUp: observations.filter((row) => !row.closed).length,
+          followUp: observations.filter(needsFollowUp).length,
         };
     const pageSize = Math.min(100, Math.max(1, Math.floor(Number(query.pageSize)) || 24));
     const page = Math.max(1, Math.floor(Number(query.page)) || 1);
