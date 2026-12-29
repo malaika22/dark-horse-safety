@@ -52,6 +52,7 @@ import {
   StatCard,
   TickBar,
   money,
+  payLabel,
 } from "./cockpit-ui";
 
 /** Main Dashboard (Figma 1765:60229). Aggregates the module cockpits. */
@@ -101,6 +102,7 @@ export function MainDashboardPage() {
   const [d, setD] = React.useState<All | null>(null);
   const [syncing, setSyncing] = React.useState(false);
   const [lastSync, setLastSync] = React.useState<string | null>(null);
+  const [payBusy, setPayBusy] = React.useState(false);
 
   const load = React.useCallback(async () => {
     const pick = async <T,>(p: Promise<unknown>): Promise<T | null> => {
@@ -124,6 +126,18 @@ export function MainDashboardPage() {
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  const togglePay = async () => {
+    setPayBusy(true);
+    try {
+      const res = await hrApi.dashboardCockpit(!d?.hr?.gross?.payRevealed);
+      setD((all) => all && { ...all, hr: res.data });
+    } catch (e) {
+      toastApiError(e);
+    } finally {
+      setPayBusy(false);
+    }
+  };
 
   // Figma header: "Last synced …" · bell (order-1, from the shell) · Run sync · Generate payroll
   useSetHeaderActions(
@@ -217,8 +231,17 @@ export function MainDashboardPage() {
           <StatCard
             title="Gross payroll"
             icon={Wallet01Icon}
-            value={hr?.gross ? money(hr.gross.total) : "—"}
-            meta={hr?.gross ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleDates ?? hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}` : hr ? "Admins only" : undefined}
+            value={hr?.gross ? payLabel(hr.gross.total) : "—"}
+            meta={
+              hr?.gross ? (
+                <>
+                  {`${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleDates ?? hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}`}{" "}
+                  <button type="button" disabled={payBusy} onClick={() => void togglePay()} className="uppercase text-[#E4E4E7] underline disabled:opacity-50">
+                    {hr.gross.payRevealed ? "Hide Pay" : "Reveal Pay"}
+                  </button>
+                </>
+              ) : hr ? "Admins only" : undefined
+            }
           />
           <StatCard
             title="Open pipeline"

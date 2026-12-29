@@ -35,8 +35,16 @@ export class PayrollReviewController {
   @ApiOperation({
     summary: 'Payroll review KPIs for current (or selected) cycle',
   })
-  kpi(@Query('cycleId') cycleId?: string, @Query('reveal') reveal?: string) {
-    return this.service.kpi(cycleId, reveal === '1' || reveal === 'true');
+  kpi(
+    @CurrentUser() user: AuthUser,
+    @Query('cycleId') cycleId?: string,
+    @Query('reveal') reveal?: string,
+  ) {
+    return this.service.kpi(
+      cycleId,
+      reveal === '1' || reveal === 'true',
+      user,
+    );
   }
 
   @Get('cycles')
@@ -63,12 +71,14 @@ export class PayrollReviewController {
   @Get('lock-preview')
   @ApiOperation({ summary: 'Lock pay cycle preview' })
   lockPreview(
+    @CurrentUser() user: AuthUser,
     @Query('cycleId') cycleId?: string,
     @Query('reveal') reveal?: string,
   ) {
     return this.service.lockPreview(
       cycleId,
       reveal === '1' || reveal === 'true',
+      user,
     );
   }
 
@@ -80,14 +90,23 @@ export class PayrollReviewController {
 
   @Get('off-cycle/kpi')
   @ApiOperation({ summary: 'Off-cycle adjustment run KPIs' })
-  offCycleKpi(@Query('reveal') reveal?: string) {
-    return this.service.offCycleKpi(reveal === '1' || reveal === 'true');
+  offCycleKpi(
+    @CurrentUser() user: AuthUser,
+    @Query('reveal') reveal?: string,
+  ) {
+    return this.service.offCycleKpi(
+      reveal === '1' || reveal === 'true',
+      user,
+    );
   }
 
   @Get('off-cycle')
   @ApiOperation({ summary: 'Off-cycle adjustment run list' })
-  offCycleList(@Query() query: PayrollReviewQueryDto) {
-    return this.service.offCycleList(query);
+  offCycleList(
+    @Query() query: PayrollReviewQueryDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.offCycleList(query, user);
   }
 
   @Get('resolve/:kind/:targetId')

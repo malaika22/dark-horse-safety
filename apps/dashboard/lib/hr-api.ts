@@ -371,7 +371,9 @@ export type HrTimeEditRequest = {
   payrollCycleLabel?: string | null;
   cycleClosedLabel?: string | null;
   dollarDelta?: number | null;
+  /** "••••••" until an admin reveals it (getTimeEditRequest with reveal). */
   dollarDeltaLabel?: string | null;
+  payRevealed?: boolean;
   auditWarning?: string | null;
   offCycleRunLabel?: string | null;
   overrideByName?: string | null;
@@ -759,12 +761,12 @@ export type HrCockpit = {
     docsPct: number | null; docsSubmitted: number; docsRequired: number; docsUnit: string;
     decisions: number; queues: number; blocking: number;
   };
-  /** Null for anyone but an admin (company pay data). */
+  /** Null for anyone but an admin (company pay data); the amounts are null until revealed. */
   gross: null | {
-    total: number; hours: number; techs: number;
+    payRevealed: boolean; total: number | null; hours: number; techs: number;
     /** Cycle shown; source PAY_CHECKS = the cycle had no timesheet rows, totals are its pay checks. */
     cycleCode: string | null; cycleDates?: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
-    regular: { hours: number; value: number }; overtime: { hours: number; value: number }; pto: { hours: number; value: number };
+    regular: { hours: number; value: number | null }; overtime: { hours: number; value: number | null }; pto: { hours: number; value: number | null };
   };
   timeEntry: { pct: number; approved: number; total: number; pending: number; gps: number; blocked: number };
   decisionsDetail: {
@@ -773,7 +775,7 @@ export type HrCockpit = {
     gpsFlags: { count: number; explained: number; awaiting: number };
     onboarding: { count: number };
   };
-  /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins. */
+  /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins, and until revealed. */
   bonus: { quarter: number; billingPct: number | null; docPct: number | null; deductionCount: number; deductionTotal: number | null; bbsCards?: number; bbsLatest?: string | null };
   certs: { expiring: Array<{ label: string; who: string; days: number }>; withExpiry: number; assignmentsDue: number; sseOpen: number; sseForms: number };
   crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
@@ -781,7 +783,8 @@ export type HrCockpit = {
 };
 
 export const hrApi = {
-  dashboardCockpit: () => api.get<ApiData<HrCockpit>>("/hr/dashboard/cockpit"),
+  dashboardCockpit: (reveal?: boolean) =>
+    api.get<ApiData<HrCockpit>>(`/hr/dashboard/cockpit${q({ reveal: reveal ? 1 : undefined })}`),
 
   employeesKpi: () =>
     api.get<ApiData<HrEmployeeKpi>>("/hr/employees/kpi"),
@@ -947,8 +950,10 @@ export const hrApi = {
     api.get<ApiList<HrTimeEditRequest>>(
       `/hr/time-edit-requests${q(params)}`,
     ),
-  getTimeEditRequest: (id: string) =>
-    api.get<ApiData<HrTimeEditRequest>>(`/hr/time-edit-requests/${id}`),
+  getTimeEditRequest: (id: string, reveal?: boolean) =>
+    api.get<ApiData<HrTimeEditRequest>>(
+      `/hr/time-edit-requests/${id}${q({ reveal: reveal ? 1 : undefined })}`,
+    ),
   approveTimeEditRequest: (id: string, adminNote?: string) =>
     api.post<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}/approve`,

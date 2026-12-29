@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -13,8 +13,8 @@ export class HrDashboardController {
 
   @Get('cockpit')
   @ApiOperation({ summary: 'HR dashboard cockpit sections' })
-  cockpitData(@CurrentUser() user: AuthUser) {
-    // Gross payroll and deduction amounts come back only for admins.
-    return this.cockpit.cockpit(user?.id);
+  cockpitData(@CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
+    // Gross payroll and deduction amounts come back only for admins, and only with ?reveal=1 (logged).
+    return this.cockpit.cockpit(user, reveal === '1' || reveal === 'true');
   }
 }
