@@ -54,6 +54,8 @@ export type FiledForm = {
   filedTime: string | null;
   filedBy: { name: string; employeeId: string | null } | null;
   location: string | null;
+  /** When it was filled in, if that was not when it was sent, and where the phone was; null on the client's forms. */
+  filledIn?: { at: string | null; place: { lat: number; lng: number; milesFromSite: number | null } | null } | null;
   links: {
     workOrder: { id: string | null; code: string } | null;
     customer: { id: string | null; name: string } | null;

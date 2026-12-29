@@ -688,6 +688,7 @@ export class SafetyFormsService {
       submissionNumber: string | null;
       workOrderCode: string | null;
       values: Prisma.JsonValue;
+      meta: Prisma.JsonValue;
     },
   ): Promise<SubmissionDetail> {
     const values = (submission.values ?? {}) as Record<string, unknown>;
@@ -742,6 +743,8 @@ export class SafetyFormsService {
         : permitDetail(values);
     } else {
       detail = appDetail(asDefinition(form.definition), values);
+      const { gps } = (submission.meta ?? {}) as { gps?: { lat: number; lng: number } | null };
+      if (gps) detail.gps = `${gps.lat}, ${gps.lng}`;
     }
     if (!detail.gps && number) {
       const [gps] = await this.prisma.$queryRaw<

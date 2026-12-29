@@ -83,7 +83,7 @@ function EntryPage({ entryId }: { entryId: string }) {
     if (ok) await run(() => hrApi.approveTimeEntry(entry.id), "Time entry approved");
   };
   const reject = async () => {
-    const reason = (await askPrompt({ title: "Reject this time", label: "Reason (required)", placeholder: "Why is it rejected?", confirmLabel: "Reject" }))?.trim();
+    const reason = (await askPrompt({ title: "Reject this time", label: "Reason (required, the technician reads it)", placeholder: "Why is it rejected?", confirmLabel: "Reject" }))?.trim();
     if (reason) await run(() => hrApi.rejectTimeEntry(entry.id, reason), "Time entry rejected");
   };
   const instead = insteadOfJob(entry);
@@ -220,7 +220,7 @@ function needsAttention(entry: Entry) {
         The phone was outside the job site. <RecordLink href="/hr/gps-flag-review">Open the GPS flags</RecordLink>
       </>
     ),
-    !isClientEntry(entry) && entry.correctionRequested && "Waiting for a correction from the technician.",
+    !isClientEntry(entry) && (entry.editRequest ? <TimeChange request={entry.editRequest} /> : entry.correctionRequested && "Waiting for a correction from the technician."),
   ].filter(Boolean);
   return lines.length
     ? {
@@ -232,6 +232,16 @@ function needsAttention(entry: Entry) {
         )),
       }
     : null;
+}
+
+/** The technician asked for other times: it is the office's turn, unless the office asked back. */
+function TimeChange({ request }: { request: NonNullable<Entry["editRequest"]> }) {
+  return (
+    <>
+      {request.status === "PENDING" ? "Time change waiting for your decision." : "Time change waiting for the technician's answer."}{" "}
+      <RecordLink href={`/hr/time-edit-requests?status=OPEN&id=${request.id}`}>Open the request</RecordLink>
+    </>
+  );
 }
 
 function Job({ entry }: { entry: Entry }) {

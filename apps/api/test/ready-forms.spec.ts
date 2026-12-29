@@ -13,6 +13,7 @@ type Shown = {
   name: string;
   summary: Array<{ label: string; value: string }>;
   problems: Array<{ text: string }>;
+  filledIn: unknown;
   sections: Array<{ title: string; items: Array<{ question: string; text: string | null }>; table?: { columns: Array<{ question: string }>; rows: unknown[] } }>;
 };
 type Packet = { status: string; missingForms: string[]; forms: Array<{ id: string; kind: string; name: string; href: string | null }> };
@@ -210,7 +211,9 @@ describeWithDatabase('ready-made safety forms', () => {
     const read = async (id: string) => ok(await office('get', `/forms/${id}`)) as unknown as Shown;
     const jsa = await read(filed.jsa);
     expect(jsa.sections.find((section) => section.title === 'Crew sign-off')!.table!.rows).toHaveLength(2);
-    expect(jsa.sections[0].items).toContainEqual(expect.objectContaining({ question: 'COORDINATES', text: '31.5, -101.5' }));
+    // Where the phone was is said once, above the answers.
+    expect(jsa.filledIn).toEqual({ at: null, place: { lat: 31.5, lng: -101.5, milesFromSite: null } });
+    expect(JSON.stringify(jsa.sections)).not.toContain('31.5');
     expect(jsa.problems.map((problem) => problem.text)).toEqual(['Training not valid: answered No', '1 name without a signature in Crew sign-off']);
     const permit = await read(filed.permit);
     expect(permit.summary).toEqual(expect.arrayContaining([{ label: 'Permit type', value: 'HOT WORK PERMIT' }, { label: 'Valid until', value: '19:00' }]));

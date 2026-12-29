@@ -1676,7 +1676,7 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
 }
 ```
 
-GPS points are `null` when they were not captured. Employee notes only, newest first. Admin notes are not in this list.
+GPS points are `null` when they were not captured. Notes are newest first; `by` is `EMPLOYEE`, or `OFFICE` for what the office asked or added. The office's private note is not in this list.
 
 `travelDistanceMi` is a straight line from the saved home pin to the job, or `null` without both points; it is not miles driven. `travelMinutes` is `null` until the office enters travel time. `trackingActive` is true when every clock event so far had a position. The app sends no trail between them. `activity` is oldest first; `actor` is `null` on office events from before names were kept.
 
@@ -1924,6 +1924,12 @@ A notification is saved at the moment the office decides something, together wit
 | `TIME_CORRECTION_NEEDS_INFO` | Reply on the edit request. `body` has the question |
 | `TIME_CORRECTION_APPROVED` | Informational |
 | `TIME_CORRECTION_REJECTED` | Informational. `body` may contain the admin note |
+| `TIME_ENTRY_APPROVED` | Informational. Several entries approved in one step give one notification: `reference` is then `null` and `body` has the number, the dates and the hours |
+| `TIME_ENTRY_REJECTED` | Informational. `body` has the reason |
+| `TIME_ENTRY_CHANGED` | Informational. The office changed the hours or the clock times; `body` has the old and the new ones and the reason, if one was given. Reload the entry |
+| `TIME_ENTRY_NEEDS_CORRECTION` | Open the entry and send `POST /time-edit-requests` or `POST /timesheet/entries/:id/notes`. Either one closes the notification. `body` has the reason |
+| `TIME_ENTRY_QUESTION` | The office asks about one entry; `body` has the question. Answer the same two ways |
+| `OFFICE_QUESTION` | Informational. A question or reminder from the office that is not about one entry; `reference` is `null` |
 | `TIME_OFF_APPROVED` | Informational. `reference.id` is the time-off request id |
 | `TIME_OFF_DENIED` | Informational. `body` contains the reason |
 | `FORM_CORRECTION_REQUESTED` | Resubmit the form. Sent again when the office sends a resubmitted form back |
@@ -1947,7 +1953,7 @@ A notification is saved at the moment the office decides something, together wit
 | `LOCATION_ACCESS_DENIED` | Informational. `body` has the reason |
 | `OFFLINE_SYNC_FAILED` | Something the server recorded as a failed sync |
 
-`reference` is `{ "type": "JOB" | "GPS_FLAG" | "EDIT_REQUEST" | "FORM" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF" | "MESSAGE" | "HOME_LOCATION_REQUEST" | "LOCATION_ACCESS_REQUEST", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes. `FORM` carries `formId`, `workOrderId` and `assignmentId`; the last two are `null` for a form without a job. `MESSAGE` carries `workOrderId` and `assignmentId`, both `null` for a message without a job.
+`reference` is `{ "type": "JOB" | "GPS_FLAG" | "TIME_ENTRY" | "EDIT_REQUEST" | "FORM" | "FORM_CORRECTION" | "ADDITIONAL_FORM_REQUEST" | "SALES_TICKET" | "CLOSEOUT" | "TIME_OFF" | "MESSAGE" | "HOME_LOCATION_REQUEST" | "LOCATION_ACCESS_REQUEST", "id": "uuid" }`, or `null` when there is nothing left to open (for example a job that no longer has your name on it). For `TIME_ENTRY`, `id` is the timesheet entry id: `GET /timesheet/entries/:id`. `SALES_TICKET` and `CLOSEOUT` also carry `workOrderId` and `assignmentId`; use `assignmentId` for the jobs routes. `FORM` carries `formId`, `workOrderId` and `assignmentId`; the last two are `null` for a form without a job. `MESSAGE` carries `workOrderId` and `assignmentId`, both `null` for a message without a job.
 
 ### `GET /notifications?tab=ALL&page=1&pageSize=25`
 

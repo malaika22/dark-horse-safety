@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   Prisma,
+  type TimeEntry,
   TimeEntryCategory,
   TimeEntrySource,
   TimeEntryStatus,
@@ -15,6 +16,7 @@ import {
   paginate,
   parsePage,
 } from '../../common/utils/pagination.util';
+import { askAboutHours, hoursApproved, hoursChanged, hoursRejected } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { APP_ENTRY, isClientRow, refuseClientRow } from './client-rows';
@@ -110,6 +112,7 @@ const JOB_MISSING: Prisma.TimeEntryWhereInput = {
     NO_JOB,
   ],
 };
+const REJECTED = 'Rejected by admin';
 const yes = (value?: string) => value === 'true' || value === '1';
 const utcDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const ymd = (day: Date) => day.toISOString().slice(0, 10);
@@ -465,14 +468,20 @@ export class TimeEntriesService {
       const now = new Date();
       const event = JSON.stringify([{ id: `h-${now.getTime()}`, at: now.toISOString(), label: 'Approved by admin', ...(actor ? { actor } : {}) }]);
       let count = 0;
+      const approved: TimeEntry[] = [];
       for (let i = 0; i < ids.length; i += 5000) {
-        const batch = ids.slice(i, i + 5000);
-        count += (await tx.timeEntry.updateMany({ where: { AND: [where, { id: { in: batch } }] }, data })).count;
+        // Read again under the lock: of two people approving at once, only the first tells the technicians.
+        await tx.$queryRaw`SELECT id FROM "TimeEntry" WHERE id = ANY(${ids.slice(i, i + 5000)}) ORDER BY id FOR UPDATE`;
+        const rows = await tx.timeEntry.findMany({ where: { AND: [where, { id: { in: ids.slice(i, i + 5000) } }] } });
+        approved.push(...rows);
+        const batch = rows.map((row) => row.id);
+        count += (await tx.timeEntry.updateMany({ where: { id: { in: batch } }, data })).count;
         await tx.$executeRaw`
           UPDATE "TimeEntry"
           SET "editHistory" = ${event}::jsonb || CASE WHEN jsonb_typeof("editHistory") = 'array' THEN "editHistory" ELSE '[]'::jsonb END
           WHERE id = ANY(${batch})`;
       }
+      await hoursApproved(tx, userId ?? null, approved);
       return { count };
     }, { timeout: 60_000 });
   }
@@ -492,13 +501,35 @@ export class TimeEntriesService {
     };
   }
 
-  private async loadRow(id: string) {
-    const row = await this.prisma.timeEntry.findFirst({
+  private async loadRow(id: string, db: Prisma.TransactionClient = this.prisma) {
+    const row = await db.timeEntry.findFirst({
       where: { id, archivedAt: null },
       include: employeeInclude,
     });
     if (!row) throw new NotFoundException('Time entry not found');
     return row;
+  }
+
+  /**
+   * One decision on an open entry, and what the technician is told about it: both are kept or neither. Two people
+   * deciding at once come one after the other, each on the entry as it then is.
+   */
+  private async decide(
+    id: string,
+    whenLocked: string,
+    data: (row: TimeEntryWithEmployee) => Prisma.TimeEntryUpdateInput,
+    told: (tx: Prisma.TransactionClient, row: TimeEntryWithEmployee, updated: TimeEntryWithEmployee) => Promise<void>,
+  ) {
+    await this.refuseClientRows([id]);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "TimeEntry" WHERE id = ${id} FOR UPDATE`;
+      const row = await this.loadRow(id, tx);
+      if (row.locked || row.status === TimeEntryStatus.LOCKED) throw new BadRequestException(whenLocked);
+      const saved = await tx.timeEntry.update({ where: { id }, data: data(row), include: employeeInclude });
+      await told(tx, row, saved);
+      return saved;
+    });
+    return { data: await this.mapOne(updated) };
   }
 
   /** First in every write: rows from the client's timesheets are read-only. */
@@ -829,7 +860,7 @@ export class TimeEntriesService {
   async getOne(id: string) {
     const row = await this.loadRow(id);
     const entry = await this.mapOne(row);
-    const [job, ticket, cycle, sheet, pauses, original] = await Promise.all([
+    const [job, ticket, cycle, sheet, pauses, original, editRequest] = await Promise.all([
       entry.workOrderId
         ? this.prisma.workOrder.findUnique({
             where: { id: entry.workOrderId },
@@ -882,6 +913,14 @@ export class TimeEntriesService {
             select: { id: true, workDate: true, hours: true },
           })
         : null,
+      this.prisma.timeEditRequest.findFirst({
+        where: {
+          timeEntryId: id,
+          status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, status: true },
+      }),
     ]);
     const [crew, period] = await Promise.all([
       job ? this.crewOf(row, job.code) : [],
@@ -923,6 +962,8 @@ export class TimeEntriesService {
           date: ymd(original.workDate),
           hours: dec(original.hours),
         },
+        /** The time change the technician asked for, while it is not decided. */
+        editRequest,
       },
     };
   }
@@ -1125,70 +1166,50 @@ export class TimeEntriesService {
   }
 
   async approve(id: string, userId?: string) {
-    await this.refuseClientRows([id]);
-    const row = await this.loadRow(id);
-    if (row.locked || row.status === TimeEntryStatus.LOCKED) {
-      throw new BadRequestException('Locked entries cannot be approved');
-    }
-    const updated = await this.prisma.timeEntry.update({
-      where: { id },
-      data: {
+    const actor = await this.actorName(userId);
+    return this.decide(
+      id,
+      'Locked entries cannot be approved',
+      (row) => ({
         status: TimeEntryStatus.APPROVED,
         correctionRequested: false,
-        editHistory: this.pushHistory(
-          row.editHistory,
-          'Approved by admin',
-          undefined,
-          await this.actorName(userId),
-        ),
-      },
-      include: employeeInclude,
-    });
-    return { data: await this.mapOne(updated) };
+        editHistory: this.pushHistory(row.editHistory, 'Approved by admin', undefined, actor),
+      }),
+      (tx, row) => hoursApproved(tx, userId ?? null, [row]),
+    );
   }
 
   async reject(id: string, dto: RejectTimeEntryDto, userId?: string) {
     await this.refuseClientRows([id]);
-    const row = await this.loadRow(id);
-    if (row.locked || row.status === TimeEntryStatus.LOCKED) {
-      throw new BadRequestException('Locked entries cannot be rejected');
-    }
     const reason = dto.reason?.trim();
     if (!reason)
       throw new BadRequestException('Give the reason for rejecting this entry');
-    const updated = await this.prisma.timeEntry.update({
-      where: { id },
-      data: {
+    const actor = await this.actorName(userId);
+    return this.decide(
+      id,
+      'Locked entries cannot be rejected',
+      (row) => ({
         status: TimeEntryStatus.REJECTED,
-        editHistory: this.pushHistory(
-          row.editHistory,
-          'Rejected by admin',
-          reason,
-          await this.actorName(userId),
-        ),
+        editHistory: this.pushHistory(row.editHistory, REJECTED, reason, actor),
+      }),
+      async (tx, row) => {
+        // The same button pressed twice says nothing new; another reason does.
+        const last = asHistory(row.editHistory).find((line) => line.label === REJECTED);
+        if (row.status !== TimeEntryStatus.REJECTED || last?.detail !== reason) await hoursRejected(tx, userId ?? null, row, reason);
       },
-      include: employeeInclude,
-    });
-    return { data: await this.mapOne(updated) };
+    );
   }
 
   async updateAdmin(id: string, dto: UpdateTimeEntryAdminDto, userId?: string) {
     await this.refuseClientRows([id]);
-    const row = await this.loadRow(id);
-    if (row.locked || row.status === TimeEntryStatus.LOCKED) {
-      throw new BadRequestException('Locked entries cannot be edited');
-    }
     const reason = dto.correctionReason?.trim();
     if (!reason)
       throw new BadRequestException('Give the reason for this change');
-    // The old value stays readable in the history.
-    const change =
-      dto.hours != null && dto.hours !== dec(row.hours)
-        ? `${dec(row.hours)} to ${dto.hours} hours: ${reason}`
-        : reason;
-    const updated = await this.prisma.timeEntry.update({
-      where: { id },
-      data: {
+    const actor = await this.actorName(userId);
+    return this.decide(
+      id,
+      'Locked entries cannot be edited',
+      (row) => ({
         hours: dto.hours ?? undefined,
         payrollHours: dto.payrollHours ?? undefined,
         billableHours: dto.billableHours ?? undefined,
@@ -1204,13 +1225,15 @@ export class TimeEntriesService {
         editHistory: this.pushHistory(
           row.editHistory,
           'Edited as admin',
-          change,
-          await this.actorName(userId),
+          // The old value stays readable in the history.
+          dto.hours != null && dto.hours !== dec(row.hours)
+            ? `${dec(row.hours)} to ${dto.hours} hours: ${reason}`
+            : reason,
+          actor,
         ),
-      },
-      include: employeeInclude,
-    });
-    return { data: await this.mapOne(updated) };
+      }),
+      (tx, row, updated) => hoursChanged(tx, userId ?? null, row, updated, reason),
+    );
   }
 
   async saveAdminNote(id: string, dto: SaveAdminNoteDto, userId?: string) {
@@ -1237,28 +1260,15 @@ export class TimeEntriesService {
     dto: RequestCorrectionDto,
     userId?: string,
   ) {
-    await this.refuseClientRows([id]);
-    const row = await this.loadRow(id);
-    if (row.locked || row.status === TimeEntryStatus.LOCKED) {
-      throw new BadRequestException('Locked entries cannot be corrected');
-    }
-
-    const notes = asNotes(row.notes);
     const reason =
       dto.reason?.trim() ||
       dto.nonBillableContext?.trim() ||
       dto.nonBillableReason?.trim();
-    if (reason) {
-      notes.unshift({
-        id: `n-${Date.now()}`,
-        text: `Correction requested: ${reason}`,
-        createdAt: new Date().toISOString(),
-      });
-    }
-
-    const updated = await this.prisma.timeEntry.update({
-      where: { id },
-      data: {
+    const actor = await this.actorName(userId);
+    return this.decide(
+      id,
+      'Locked entries cannot be corrected',
+      (row) => ({
         correctionRequested: true,
         nonBillableReason: dto.nonBillableReason ?? row.nonBillableReason,
         nonBillableHours: dto.nonBillableHours ?? row.nonBillableHours,
@@ -1267,23 +1277,28 @@ export class TimeEntriesService {
           row.status === TimeEntryStatus.APPROVED
             ? TimeEntryStatus.PENDING
             : row.status,
-        notes,
-        editHistory: this.pushHistory(
-          row.editHistory,
-          'Correction requested',
-          reason,
-          await this.actorName(userId),
-        ),
+        notes: [
+          ...(reason
+            ? [
+                {
+                  id: `n-${Date.now()}`,
+                  text: `Correction requested: ${reason}`,
+                  createdAt: new Date().toISOString(),
+                },
+              ]
+            : []),
+          ...asNotes(row.notes),
+        ],
+        editHistory: this.pushHistory(row.editHistory, 'Correction requested', reason, actor),
+      }),
+      async (tx, row) => {
+        await askAboutHours(tx, userId ?? null, row, 'CORRECTION', reason);
+        await tx.employee.update({
+          where: { id: row.employeeId },
+          data: { hasOpenTimeEdit: true },
+        });
       },
-      include: employeeInclude,
-    });
-
-    await this.prisma.employee.update({
-      where: { id: row.employeeId },
-      data: { hasOpenTimeEdit: true },
-    });
-
-    return { data: await this.mapOne(updated) };
+    );
   }
 
   async addNote(id: string, dto: AddTimeEntryNoteDto, userId?: string) {

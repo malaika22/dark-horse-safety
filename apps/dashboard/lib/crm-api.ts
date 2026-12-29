@@ -2566,6 +2566,11 @@ export type CrmJobPacket = {
       kind: string | null;
       formName: string | null;
       columnName: string | null;
+      /** Known only for a photo taken in the phone app. */
+      capturedAt?: string | null;
+      lat?: number | null;
+      lng?: number | null;
+      takenBy?: string | null;
     }>;
   };
   signatures: { technician: string; customer: string; captured: boolean };

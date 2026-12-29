@@ -7,7 +7,7 @@ import { EditRequestDto, EditRespondDto, EntryNoteDto, EntryNotesDto, TimeOffCre
 import { shiftInstants } from './shift-instants';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
-import { settle } from './notices';
+import { hoursAnswered, settle } from './notices';
 
 const EDIT_REASONS = [
   { code: 'FORGOT_CLOCK_IN', label: 'Forgot to clock in' },
@@ -157,6 +157,7 @@ export class MobileTimeService {
       const { t } = await this.entry(userId, id);
       const note = newNote(dto.text, new Date(), 'NOTE');
       await this.prisma.timeEntry.update({ where: { id }, data: { notes: [...((t.notes as Note[] | null) ?? []), note] } });
+      await hoursAnswered(this.prisma, t);
       return { data: { id: note.id, text: note.text, at: note.at, by: note.by } };
     });
   }
@@ -166,6 +167,7 @@ export class MobileTimeService {
     const { t } = await this.entry(userId, id);
     const notes = [...((t.notes as Note[] | null) ?? []).filter((n) => n.by !== 'EMPLOYEE' || n.kind), ...(dto.notes.trim() ? [newNote(dto.notes, new Date())] : [])];
     await this.prisma.timeEntry.update({ where: { id }, data: { notes: notes } });
+    if (dto.notes.trim()) await hoursAnswered(this.prisma, t);
     return { data: { saved: true } };
   }
 
@@ -202,6 +204,7 @@ export class MobileTimeService {
         },
       });
       await this.prisma.timeEntry.update({ where: { id: t.id }, data: { correctionRequested: true } });
+      await hoursAnswered(this.prisma, t);
       await this.syncOpenEditFlag(employee.id);
       return { data: { id: row.id, status: row.status } };
     });

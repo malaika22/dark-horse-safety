@@ -30,6 +30,7 @@ function service(row: Omit<typeof base, 'importKey'> & { importKey: string | nul
     },
     timeEntryPause: { findMany: gives([]) },
     payCycle: { findFirst: gives(null) },
+    timeEditRequest: { findFirst: gives(null) },
     employee: { findMany: gives([]) },
     user: { findUnique: gives({ firstName: 'Office', lastName: 'Person', email: 'o@example.test' }) },
     salesTicket: { findUnique: jest.fn(), findMany: gives([]) },
