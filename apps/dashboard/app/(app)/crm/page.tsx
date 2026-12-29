@@ -1,11 +1,11 @@
 ﻿import { Suspense } from "react";
-import { CrmRepDashboardPage } from "@/features/crm/crm-rep-dashboard-page";
+import { CrmDashboardPage } from "@/features/crm/crm-dashboard-page";
 
-// The page reads ?rep=&from=&to= with useSearchParams.
+// The page reads ?period=&from=&to=&rep= with useSearchParams.
 export default function Page() {
   return (
     <Suspense>
-      <CrmRepDashboardPage />
+      <CrmDashboardPage />
     </Suspense>
   );
 }

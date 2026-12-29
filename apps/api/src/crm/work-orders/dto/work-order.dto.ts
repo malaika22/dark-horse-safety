@@ -46,6 +46,22 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   exceptions?: string;
+
+  @ApiPropertyOptional({ description: 'Job date from this day on' })
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @ApiPropertyOptional({ description: 'Job date up to this day' })
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @ApiPropertyOptional({ description: "The customer's rep: a user id, or the name of a rep with no login" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  rep?: string;
 }
 
 export class HoldCancelWorkOrderDto {
