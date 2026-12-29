@@ -5,6 +5,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UploadsModule } from './common/uploads.module';
 import { CrmModule } from './crm/crm.module';
+import { FormsModule } from './forms/forms.module';
 import { HrModule } from './hr/hr.module';
 import { MobileModule } from './mobile/mobile.module';
 import { FleetModule } from './fleet/fleet.module';
@@ -30,6 +31,7 @@ import { DataSyncModule } from './sync/data-sync.module';
     OperationsModule,
     ReportsModule,
     SafetyModule,
+    FormsModule,
     SettingsModule,
     MobileModule,
     DataSyncModule,

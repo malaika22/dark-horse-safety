@@ -1,0 +1,263 @@
+import type { MobileDefinition } from '../mobile/mobile-form-schema';
+import type {
+  FormLayout,
+  LayoutQuestion,
+  LayoutSection,
+  QuestionKind,
+} from './form-layouts';
+
+/** A picture on the form. No url: the form names a picture the client's files don't hold. */
+export type FormPhoto = { url: string | null };
+export type FormAnswer = { text: string | null; photos: FormPhoto[] };
+export type FormItem = FormAnswer & {
+  question: string;
+  kind: QuestionKind;
+  /** Signatures: who signed, when the form says so. */
+  signer?: string | null;
+};
+export type FormSection = {
+  title: string;
+  /** Safety section that is normally filled in and has no answer at all. */
+  nothing?: true;
+  items: FormItem[];
+  table?: {
+    /** expected: a blank cell here is something to see, on a safety table. */
+    columns: Array<{ question: string; kind: QuestionKind; expected?: true }>;
+    rows: FormAnswer[][];
+  };
+  /** Questions left blank, folded behind one line. */
+  blank: string[];
+  /** Questions whose answers are not in the client's files we hold: not the same as left blank. */
+  notHeld: string[];
+};
+export type FormBody = {
+  sections: FormSection[];
+  /** Parts of the form this one had no use for (hot work, on a confined space permit). */
+  unused: string[];
+};
+/** A form's answers: question -> answer, and the rows of each repeating group. */
+export type FormAnswers = {
+  header: Record<string, string>;
+  rows: Record<string, Array<Record<string, string>>>;
+  other: Array<{ question: string; text: string }>;
+};
+
+const text = (value: unknown): string =>
+  typeof value === 'string'
+    ? value.trim()
+    : typeof value === 'number' || typeof value === 'boolean'
+      ? String(value)
+      : '';
+const PICTURE = /https?:\/\/\S*gocanvas\.com\/values\/(\d+)\S*/gi;
+
+/** The client's supplement rows: one per line of a repeating group, the plain answers repeated or on the first only. */
+export function answersFromRows(
+  layout: FormLayout,
+  rows: Array<{ source_row?: number; fields?: Record<string, unknown> }>,
+): FormAnswers {
+  const groupOf = new Map<string, string | null>();
+  for (const section of layout.sections)
+    for (const { q } of section.questions) groupOf.set(q, section.group);
+  const answers: FormAnswers = { header: {}, rows: {}, other: [] };
+  const other = new Map<string, Set<string>>();
+  const sorted = [...rows].sort(
+    (a, b) => (a.source_row ?? 0) - (b.source_row ?? 0),
+  );
+  for (const { fields = {} } of sorted) {
+    const lines: Record<string, Record<string, string>> = {};
+    for (const [q, raw] of Object.entries(fields)) {
+      const value = text(raw);
+      if (!value || q === 'Section Name') continue;
+      const group = groupOf.get(q);
+      if (group) (lines[group] ??= {})[q] = value;
+      else if (group === null) answers.header[q] ??= value;
+      if (group === undefined || (group === null && answers.header[q] !== value))
+        other.set(q, (other.get(q) ?? new Set()).add(value));
+    }
+    for (const [group, line] of Object.entries(lines))
+      (answers.rows[group] ??= []).push(line);
+  }
+  for (const [question, values] of other)
+    for (const value of values) answers.other.push({ question, text: value });
+  return answers;
+}
+
+// Facts of the filing, shown at the top of the page.
+const FILING = new Set([
+  'submission_number', 'date', 'technician', 'status', 'permit_type', 'source_form', 'wo_number', 'source_file',
+  'form_version', 'submission_time', 'submission_location',
+]);
+
+/** The older permits: the answers under short keys, a list per repeating group. */
+export function answersFromPermit(
+  layout: FormLayout,
+  values: Record<string, unknown>,
+): FormAnswers {
+  const answers: FormAnswers = { header: {}, rows: {}, other: [] };
+  const known = new Set(FILING);
+  const pick = (section: LayoutSection, from: Record<string, unknown>, used: Set<string>) => {
+    const line: Record<string, string> = {};
+    for (const { q, keys = [] } of section.questions)
+      for (const key of keys) {
+        used.add(key);
+        const value = text(from[key]);
+        if (value) line[q] = line[q] ? `${line[q]}\n${value}` : value;
+      }
+    return line;
+  };
+  const rest = (from: Record<string, unknown>, used: Set<string>, of = '') => {
+    for (const [key, value] of Object.entries(from))
+      if (!used.has(key) && text(value))
+        answers.other.push({ question: `${of}${key.replace(/_/g, ' ').toUpperCase()}`, text: text(value) });
+  };
+  for (const section of layout.sections) {
+    if (!section.group) {
+      Object.assign(answers.header, pick(section, values, known));
+      continue;
+    }
+    const list = section.key ? values[section.key] : null;
+    if (!section.key || !Array.isArray(list)) continue;
+    known.add(section.key);
+    for (const item of list as Array<Record<string, unknown>>) {
+      const used = new Set<string>();
+      const line = pick(section, item, used);
+      if (Object.keys(line).length) (answers.rows[section.group] ??= []).push(line);
+      rest(item, used, `${section.title.toUpperCase()}: `);
+    }
+  }
+  rest(values, known);
+  return answers;
+}
+
+/** The text of an answer, and its pictures by the client's value number. */
+function answerOf(value: string | undefined, pictures: Map<string, string>): FormAnswer {
+  if (!value) return { text: null, photos: [] };
+  const photos = [...value.matchAll(PICTURE)].map((match) => ({ url: pictures.get(match[1]) ?? null }));
+  return { text: (photos.length ? value.replace(PICTURE, '').trim() : value) || null, photos };
+}
+
+const has = (header: Record<string, string>, [question, answer]: [string, string]) =>
+  answer.split('|').some((one) => (header[question] ?? '').toUpperCase().includes(one));
+
+/** The form as it was filled in: its sections in order, each question with its answer. `day`: the day it was filed. */
+export function formBody(
+  layout: FormLayout,
+  answers: FormAnswers,
+  day: string | null,
+  pictures: Map<string, string>,
+  signerOf: (question: string) => string | null = () => null,
+): FormBody {
+  const { header } = answers;
+  const body: FormBody = { sections: [], unused: [] };
+  const asked = (q: LayoutQuestion) =>
+    !q.inHeader &&
+    (!day || ((!q.from || day >= q.from) && (!q.to || day <= q.to))) &&
+    (!q.askedWhen || has(header, q.askedWhen));
+
+  for (const layoutSection of layout.sections) {
+    const { title, group, safety, questions } = layoutSection;
+    const rows = group ? (answers.rows[group] ?? []) : [];
+    const filled = (q: LayoutQuestion) => (group ? rows.some((row) => row[q.q]) : Boolean(header[q.q]));
+    const section: FormSection = { title, items: [], blank: [], notHeld: [] };
+    const used = questions.some(filled);
+    const needed = layoutSection.when ? has(header, layoutSection.when) : Boolean(layoutSection.normal);
+    const columns: LayoutQuestion[] = [];
+    for (const q of questions) {
+      const answered = filled(q);
+      if (!answered && !asked(q)) continue;
+      if (!answered && q.notLoaded) {
+        if (q.normal || q.askedWhen) section.notHeld.push(q.label);
+        continue;
+      }
+      if (!answered && !(safety && used && q.normal)) section.blank.push(q.label);
+      else if (group) columns.push(q);
+      else
+        section.items.push({
+          question: q.label,
+          kind: q.kind,
+          ...answerOf(header[q.q], pictures),
+          ...(q.kind === 'signature' ? { signer: signerOf(q.q) } : {}),
+        });
+    }
+    if (columns.length)
+      section.table = {
+        // Pictures last, so the words of a row stay together.
+        columns: columns
+          .sort((a, b) => Number(isPicture(a.kind)) - Number(isPicture(b.kind)))
+          .map((q) => ({ question: q.label, kind: q.kind, ...(safety && q.normal ? { expected: true as const } : {}) })),
+        rows: rows.map((row) => columns.map((q) => answerOf(row[q.q], pictures))),
+      };
+    if (!used && section.blank.length) {
+      if (!needed) {
+        body.unused.push(title);
+        if (!section.notHeld.length) continue;
+        section.blank = [];
+      } else if (safety) section.nothing = true;
+    }
+    if (section.items.length || section.table || section.blank.length || section.notHeld.length)
+      body.sections.push(section);
+  }
+  // Nothing the client sent is dropped: an answer no layout knows still shows.
+  if (answers.other.length)
+    body.sections.push({
+      title: 'Other answers',
+      items: answers.other.map(({ question, text: value }) => ({ question, kind: 'text', ...answerOf(value, pictures) })),
+      blank: [],
+      notHeld: [],
+    });
+  return body;
+}
+
+const isPicture = (kind: QuestionKind) => kind === 'photo' || kind === 'signature';
+
+const APP_KINDS: Record<string, QuestionKind> = {
+  CHECKBOX: 'yesno', NUMBER: 'number', RATING: 'number', DATE: 'date', TIME: 'time', DROPDOWN: 'choice',
+  SINGLE_CHOICE: 'choice', MULTIPLE_CHOICES: 'choice', GPS: 'gps', PHOTO: 'photo', DRAWING: 'photo', SIGNATURE: 'signature',
+};
+
+/** A form filed in the phone app, read by the version of the form it was filled in on. */
+export function appFormBody(definition: MobileDefinition, values: Record<string, unknown>, signer: string | null): FormBody {
+  const known = new Set<string>();
+  const show = (value: unknown): string => {
+    if (Array.isArray(value)) return value.map(show).filter(Boolean).join('\n');
+    if (typeof value === 'boolean') return value ? 'YES' : 'NO';
+    if (value && typeof value === 'object')
+      return Object.entries(value).map(([key, item]) => [key, show(item)]).filter(([, item]) => item).map((pair) => pair.join(': ')).join('\n');
+    return text(value);
+  };
+  const sections = definition.sections.map((part) => {
+    const section: FormSection = { title: part.title || 'Details', items: [], blank: [], notHeld: [] };
+    for (const field of part.fields) {
+      known.add(field.key);
+      const value = values[field.key];
+      if (field.displayOnly) continue;
+      const answer = show(value);
+      if (!answer) {
+        if (field.visibleWhen && values[field.visibleWhen.field] !== field.visibleWhen.equals) continue;
+        if (!field.required) {
+          section.blank.push(field.label || field.key);
+          continue;
+        }
+      }
+      const kind = APP_KINDS[field.type] ?? 'text';
+      section.items.push({
+        question: field.label || field.key,
+        kind,
+        ...(field.collectsFile && answer
+          ? { text: null, photos: answer.split('\n').map((url) => ({ url })) }
+          : { text: answer || null, photos: [] }),
+        ...(kind === 'signature' ? { signer } : {}),
+      });
+    }
+    return section;
+  });
+  const other = Object.entries(values).filter(([key, value]) => !known.has(key) && show(value));
+  if (other.length)
+    sections.push({
+      title: 'Other answers',
+      items: other.map(([key, value]) => ({ question: key, kind: 'text', text: show(value), photos: [] })),
+      blank: [],
+      notHeld: [],
+    });
+  return { sections: sections.filter((s) => s.items.length || s.blank.length), unused: [] };
+}
