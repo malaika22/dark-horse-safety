@@ -49,6 +49,10 @@ export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; co
   return onFile && !missing.length && !returned;
 }
 
+/** What the phone says when work is to start on a held job. */
+export const jobOnHold = (code: string, reason?: string | null) =>
+  new ConflictException({ code: 'JOB_ON_HOLD', message: `${code} is on hold${reason ? `: ${reason}` : ''}. The office has to release it before work can start.` });
+
 /** A phone user as the history's author. */
 export const technicianUser = (userId: string): AuthUser => ({ id: userId, email: '', role: 'TECHNICIAN', status: 'ACTIVE' });
 

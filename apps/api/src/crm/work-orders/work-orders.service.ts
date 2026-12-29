@@ -34,7 +34,7 @@ import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from '.
 import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
 import { JobFlowService } from './job-flow.service';
 import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
-import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
+import { MobileSettingsLink, START_ALLOWED } from '../../mobile/mobile-settings-link.service';
 import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
@@ -52,6 +52,7 @@ import {
   CancelWorkOrderDto,
   CreateWorkOrderDto,
   ExportJobPacketDto,
+  AllowStartDto,
   HoldCancelWorkOrderDto,
   ReleaseWorkOrderDto,
   RequestDocumentDto,
@@ -759,10 +760,10 @@ export class WorkOrdersService {
     if (!contact) throw new BadRequestException({ code: 'CONTACT_OF_OTHER_CUSTOMER', message: "Pick one of this customer's contacts." });
   }
 
-  /** The job's own extra forms that are not filed yet, by the same rule the phone and job-flow use for missing forms. */
-  private async ownFormsMissing(workOrderId: string) {
+  /** The required forms nobody sent yet, by name, as the phone and job-flow count them. One that was returned is said apart. */
+  private async formsNotFiled(workOrderId: string) {
     const forms = await new MobileSettingsLink(this.prisma).requiredForms(workOrderId);
-    return forms.filter((form) => form.own && !form.filed).map((form) => form.name);
+    return forms.filter((form) => form.state === 'NOT_FILED').map((form) => form.name);
   }
 
   /** The extra forms picked for one job, tied to the live form of that id, title or code. A name no form has is kept as text. */
@@ -859,7 +860,7 @@ export class WorkOrdersService {
         message: `No forms are filed for ${existing.code} yet, so it can't be approved.`,
       });
     }
-    const stillMissing = completing || dto.formsCompleted === true ? await this.ownFormsMissing(id) : [];
+    const stillMissing = completing || dto.formsCompleted === true ? await this.formsNotFiled(id) : [];
     if (stillMissing.length) {
       throw new ConflictException({
         code: 'FORMS_NOT_FILED',
@@ -1706,6 +1707,19 @@ export class WorkOrdersService {
   }
 
   /** Back to the step the job was at when it was held. */
+  /** This one job may start without its before-work forms, while the setting refuses that (mobile-settings-link). */
+  async allowStart(id: string, dto: AllowStartDto, user: AuthUser) {
+    const reason = dto.reason?.trim();
+    if (!reason) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Write down a reason.' });
+    const job = await this.ensureExists(id);
+    assertWritable(job, 'allowed to start');
+    const missing = await new MobileSettingsLink(this.prisma).missingBeforeWork(id);
+    if (!missing.length) throw new ConflictException({ code: 'NOTHING_MISSING', message: `No form is missing before the work on ${job.code}, so it can start.` });
+    const forms = missing.map((form) => form.name).join(', ');
+    await this.flow.run((tx) => this.flow.note(tx, id, START_ALLOWED, user, { reason, new: { forms } }));
+    return { data: { ok: true as const, id, code: job.code, forms: missing } };
+  }
+
   async release(id: string, dto: ReleaseWorkOrderDto, user: AuthUser) {
     const moved = await this.flow.run(async (tx) => {
       const released = await this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus });
@@ -2236,9 +2250,8 @@ export class WorkOrdersService {
     const handoff = handoffRows[0];
     const [gps] = gpsRows;
     const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
-    const [ownMissing, invoiced] = await Promise.all([
-      // The job's own extra forms that are not filed yet.
-      wo.requiredForms.length ? this.ownFormsMissing(wo.id) : ([] as string[]),
+    const [formsNeeded, invoiced] = await Promise.all([
+      new MobileSettingsLink(this.prisma).requiredForms(wo.id),
       // The client's own invoiced figure per ticket (R3).
       invoicedTotals(this.prisma, ticketNumbers),
     ]);
@@ -2266,7 +2279,8 @@ export class WorkOrdersService {
         href: f.href,
       }));
     const returnedForms = filedForms.filter((f) => f.returned).map((f) => f.name);
-    const formsFiled = !ownMissing.length && !returnedForms.length && (Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms));
+    const notFiled = formsNeeded.filter((form) => form.state === 'NOT_FILED').map((form) => form.name);
+    const formsFiled = !notFiled.length && !returnedForms.length && (Boolean(wo.formsCompletedAt) || formsDone(filed.filter((f) => f.status !== 'DRAFT').length, closeout?.forms));
     const forms = filed.length
       ? filed
       : Array.isArray(closeout?.forms)
@@ -2277,9 +2291,12 @@ export class WorkOrdersService {
       : // No filed forms and no closeout: show none rather than a made-up checklist.
         [];
 
-    // The job's own extra forms, then the closeout's own list while nothing is filed (as complianceForms below).
-    const missingForms: Array<{ name?: string }> = ownMissing.map((name) => ({ name }));
-    if (!filed.length) missingForms.push(...forms.filter((f) => !String(f.status ?? '').toUpperCase().includes('SUBMIT')));
+    // The required forms, then what else the closeout's own list names while nothing is filed (as complianceForms below).
+    const missingForms: Array<{ name?: string }> = notFiled.map((name) => ({ name }));
+    if (!filed.length) {
+      const named = new Set(formsNeeded.map((form) => form.name.toUpperCase()));
+      missingForms.push(...forms.filter((f) => !String(f.status ?? '').toUpperCase().includes('SUBMIT') && !named.has((f.name ?? '').toUpperCase())));
+    }
 
     const closeoutPhotos = Array.isArray(closeout?.photos)
       ? (closeout.photos as Array<{ label?: string; url?: string }>)
@@ -2515,6 +2532,8 @@ export class WorkOrdersService {
         scope: wo.scope,
         /** The forms this one job needs besides the rules' forms. */
         requiredForms: wo.requiredForms.map((form) => form.formName),
+        /** Every form the job needs, by a rule or by itself, and where it stands. `submissionId` opens it. */
+        formsNeeded: formsNeeded.map(({ formId, name, stage, state, submissionId }) => ({ formId, name, stage, state, submissionId })),
         po: {
           number: po.number,
           required: po.required,

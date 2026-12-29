@@ -46,8 +46,8 @@ export const JOB_MOVES: Record<JobMove, Rule> = {
   },
   START: {
     from: BEFORE_WORK, to: 'IN_PROGRESS', by: ['TECHNICIAN', 'MANAGER'],
-    trigger: 'phone: first clock-in on the job; office: PATCH { status: IN_PROGRESS }',
-    condition: 'the technician is on the job (mobile-clock); later clock-ins change nothing', reasonRequired: false, history: 'START', refused: 'started',
+    trigger: 'phone: first clock-in on the job, or POST /mobile/v1/jobs/:id/start; office: PATCH { status: IN_PROGRESS }',
+    condition: 'the technician is on the job (mobile-clock, mobile-jobs); later ones change nothing. If the setting is on, the before-work forms are in (mobile-settings-link)', reasonRequired: false, history: 'START', refused: 'started',
   },
   CLOSEOUT_SENT: {
     from: UNFINISHED, to: 'IN_PROGRESS', by: ['TECHNICIAN'],

@@ -118,6 +118,13 @@ export class HoldCancelWorkOrderDto {
   expectedStatus?: string;
 }
 
+export class AllowStartDto {
+  @ApiProperty({ description: "Why the work may start without the forms, kept in the job's history" })
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}
+
 export class ReleaseWorkOrderDto {
   @ApiPropertyOptional({ description: 'Why it goes on, kept in the history' })
   @IsOptional()

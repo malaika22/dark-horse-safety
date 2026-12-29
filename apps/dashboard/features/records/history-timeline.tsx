@@ -18,6 +18,7 @@ const ACTIONS: Record<string, string> = {
   RELEASE: "Released from hold",
   ACCEPT: "Job accepted on the phone",
   START: "Work started",
+  START_ALLOWED: "Allowed to start without its forms",
   CLOSEOUT_SENT: "Closeout sent",
   CLOSEOUT_ADDED: "Closeout added to by another technician",
   CLOSEOUT_ACCEPTED: "Closeout accepted",
