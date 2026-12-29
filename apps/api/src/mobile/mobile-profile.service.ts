@@ -129,6 +129,7 @@ export class MobileProfileService {
 
   /** PR-4 */
   async changePassword(userId: string, dto: ChangePasswordDto) {
+    await this.ctx.actor(userId);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.passwordHash || !(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Current password is incorrect.' });
@@ -208,6 +209,7 @@ export class MobileProfileService {
 
   /** DV-2 */
   async removeDevice(userId: string, deviceId: string) {
+    await this.ctx.actor(userId);
     await this.prisma.mobileDevice.deleteMany({ where: { userId, deviceId } });
     await this.link.signOutDevice(deviceId);
     return { data: { removed: true } };

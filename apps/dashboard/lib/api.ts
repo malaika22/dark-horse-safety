@@ -1,6 +1,6 @@
 "use client";
 
-import { createApiClient, ApiClient } from "@dark-horse-safety/api-client";
+import { createApiClient, ApiClient, ApiError } from "@dark-horse-safety/api-client";
 import { trackApiPromise } from "@/lib/api-loading";
 
 const TOKEN_KEY = "dhs_access_token";
@@ -29,14 +29,38 @@ function wrapMethod<TArgs extends unknown[], TResult>(
   return (...args: TArgs) => trackApiPromise(fn(...args));
 }
 
+/** A 401 on a data call means the session ended (expired, or the account was disabled): go to the sign-in page. */
+function wrapDataMethod<TArgs extends unknown[], TResult>(
+  fn: (...args: TArgs) => Promise<TResult>,
+) {
+  return wrapMethod(async (...args: TArgs) => {
+    const token = getAccessToken();
+    try {
+      return await fn(...args);
+    } catch (err) {
+      // Same token still stored: only the first 401 redirects, and never after a new sign-in.
+      if (
+        err instanceof ApiError &&
+        err.status === 401 &&
+        token &&
+        token === getAccessToken()
+      ) {
+        clearAccessToken();
+        window.location.replace("/");
+      }
+      throw err;
+    }
+  });
+}
+
 /** API client with global loader tracking on every request. */
 export const api = {
-  request: wrapMethod(rawApi.request.bind(rawApi)),
-  get: wrapMethod(rawApi.get.bind(rawApi)),
-  post: wrapMethod(rawApi.post.bind(rawApi)),
-  put: wrapMethod(rawApi.put.bind(rawApi)),
-  patch: wrapMethod(rawApi.patch.bind(rawApi)),
-  delete: wrapMethod(rawApi.delete.bind(rawApi)),
+  request: wrapDataMethod(rawApi.request.bind(rawApi)),
+  get: wrapDataMethod(rawApi.get.bind(rawApi)),
+  post: wrapDataMethod(rawApi.post.bind(rawApi)),
+  put: wrapDataMethod(rawApi.put.bind(rawApi)),
+  patch: wrapDataMethod(rawApi.patch.bind(rawApi)),
+  delete: wrapDataMethod(rawApi.delete.bind(rawApi)),
   login: wrapMethod(rawApi.login.bind(rawApi)),
   loginWithGoogle: wrapMethod(rawApi.loginWithGoogle.bind(rawApi)),
   me: wrapMethod(rawApi.me.bind(rawApi)),

@@ -104,7 +104,8 @@ export class MobileFormsService {
    * sections[].fields[] with key, label, type, required, order, options, validation, visibleWhen.
    * `fieldTypes` lists every type the builder can produce.
    */
-  async template(formId: string) {
+  async template(userId: string, formId: string) {
+    await this.ctx.actor(userId);
     const f = await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: formId }, { code: formId }], status: 'ACTIVE' } }), 'Form');
     return { data: { formId: f.id, code: f.code, title: f.title, version: f.version, fieldTypes: MOBILE_FIELD_TYPES, definition: normalizeDefinition(f.definition) } };
   }
