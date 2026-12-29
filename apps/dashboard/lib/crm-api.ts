@@ -2673,6 +2673,8 @@ export type CrmWorkOrderPickerOption = {
   status?: string;
   amount?: number | null;
   role?: string | null;
+  /** Locations of one customer: the day of the last job there, "YYYY-MM-DD". */
+  lastJob?: string | null;
 };
 
 /** Customers, locations, quotes and technicians come from workOrderFormSearch, not this list. */
