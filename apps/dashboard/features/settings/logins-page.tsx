@@ -359,13 +359,13 @@ function Logins() {
           placeholder="Search name, employee, email or phone"
           containerClassName="max-w-sm"
         />
-        <select aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={selectClass}>
+        <select aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={`${selectClass} !w-auto`}>
           <option value="">Any role</option>
           {ROLES.map((role) => (
             <option key={role.value} value={role.value}>{role.label}</option>
           ))}
         </select>
-        <select aria-label="Status" value={url.state} onChange={(e) => filter({ state: e.target.value })} className={selectClass}>
+        <select aria-label="Status" value={url.state} onChange={(e) => filter({ state: e.target.value })} className={`${selectClass} !w-auto`}>
           <option value="">Any status</option>
           {STATES.map((state) => (
             <option key={state.value} value={state.value}>{state.label}</option>
