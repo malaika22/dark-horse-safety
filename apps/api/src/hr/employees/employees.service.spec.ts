@@ -20,6 +20,7 @@ function setup(code = 'PAY-0054', displayName = 'Mixed Case, Name') {
     {} as never,
     {} as never,
     restricted as unknown as RestrictedService,
+    {} as never,
   );
   jest.spyOn(service, 'getOne').mockResolvedValue({ data: {} } as never);
   return { prisma, restricted, service };
@@ -71,6 +72,17 @@ describe('EmployeesService.update (edit form save)', () => {
     const { prisma, service } = setup();
     await expect(service.update('e1', { email: 'x@example.com', cardLast4: '12' }, actor)).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.employee.update).not.toHaveBeenCalled();
+  });
+
+  it('saves one field for a person with almost nothing on file, and leaves every other field alone', async () => {
+    const { prisma, restricted, service } = setup('PAY-0099');
+    await service.update('e1', { roleTitle: 'Technician' }, actor);
+    expect(prisma.employee.update).toHaveBeenLastCalledWith({ where: { id: 'e1' }, data: { roleTitle: 'Technician' } });
+    expect(restricted.update).not.toHaveBeenCalled();
+    // Many of the client's people have no last name; a first name is the one thing needed.
+    await service.update('e1', { lastName: '' }, actor);
+    expect(prisma.employee.update).toHaveBeenLastCalledWith({ where: { id: 'e1' }, data: { lastName: '' } });
+    await expect(service.update('e1', { firstName: ' ' }, actor)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('refuses to make someone their own supervisor', async () => {

@@ -81,8 +81,8 @@ export function RecordHeader({
 }: {
   title: string;
   status?: { label: string; variant: DashboardBadgeVariant };
-  /** Imported from the client: read-only. */
-  clientRecord?: boolean;
+  /** Imported from the client. True: read-only; a text says what else is meant (people can still be edited). */
+  clientRecord?: boolean | string;
   facts: Fact[];
   actions?: React.ReactNode;
 }) {
@@ -93,7 +93,7 @@ export function RecordHeader({
           <h1 className="min-w-0 break-words font-sans text-[22px] font-[590] uppercase leading-7 text-[#E4E4E7]">{title}</h1>
           {status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
           {clientRecord ? (
-            <DashboardBadge variant="neutral" title="From the client's records: read-only">
+            <DashboardBadge variant="neutral" title={clientRecord === true ? "From the client's records: read-only" : clientRecord}>
               Client record
             </DashboardBadge>
           ) : null}
