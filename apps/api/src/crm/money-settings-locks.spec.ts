@@ -212,9 +212,6 @@ describe('who may use the money and Settings routes', () => {
     ['put', '/settings/calendar'],
     ['delete', '/settings/time-categories/t1'],
     ['post', '/settings/mobile-sync/d1/reset'],
-    ['post', '/settings/access/users'],
-    ['patch', '/settings/access/roles/ADMIN'],
-    ['post', '/settings/access/users/u1/reactivate'],
     ['patch', '/settings/notifications/n1'],
     ['post', '/settings/forms/builder'],
   ];

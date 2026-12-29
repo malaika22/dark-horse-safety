@@ -18,27 +18,28 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 
-type Login = Exclude<HrEmployeeAccess, { status: "NONE" }>;
-type OpenDialog = "give" | "approve" | "enable" | null;
+export type Login = Exclude<HrEmployeeAccess, { status: "NONE" }>;
 
-const ROLES: { value: HrLoginRole; label: string }[] = [
+export const ROLES: { value: HrLoginRole; label: string }[] = [
   { value: "TECHNICIAN", label: "Technician (phone app only)" },
   { value: "OPERATOR", label: "Operator" },
   { value: "SUPERVISOR", label: "Supervisor" },
   { value: "ADMIN", label: "Admin" },
 ];
-const roleLabel = (role: HrLoginRole) =>
+export const roleLabel = (role: HrLoginRole) =>
   ROLES.find((r) => r.value === role)?.label ?? role;
 
-const LABEL =
+export const LABEL =
   "mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]";
-const NOTE = "font-sans text-[13px] leading-relaxed text-[#A1A1AA]";
-const INPUT =
+export const NOTE = "font-sans text-[13px] leading-relaxed text-[#A1A1AA]";
+export const INPUT =
   "h-10 w-full rounded-lg border-[0.5px] border-[#3F3F46] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none focus:border-[#71717B]";
 
 const isPast = (iso: string | null) => !iso || Date.parse(iso) <= Date.now();
 
-function statusInWords(login: Login) {
+export function statusInWords(
+  login: Pick<Login, "status" | "temporaryPasswordUntil" | "lockedUntil">,
+) {
   switch (login.status) {
     case "PENDING_PASSWORD":
       return isPast(login.temporaryPasswordUntil)
@@ -51,13 +52,13 @@ function statusInWords(login: Login) {
     case "DISABLED":
       return "Turned off";
     case "INVITED":
-      return "Waiting. Reset the password to let them in.";
+      return "Invited, never used. Reset the password to let them in.";
     default:
       return "Active";
   }
 }
 
-function Item({ label, value }: { label: string; value: string }) {
+export function Item({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <span className={LABEL}>{label}</span>
@@ -66,12 +67,14 @@ function Item({ label, value }: { label: string; value: string }) {
   );
 }
 
-function RoleSelect({
+export function RoleSelect({
   value,
   onChange,
+  roles = ROLES,
 }: {
   value: HrLoginRole;
   onChange: (role: HrLoginRole) => void;
+  roles?: typeof ROLES;
 }) {
   return (
     <label className="block">
@@ -81,7 +84,7 @@ function RoleSelect({
         onChange={(e) => onChange(e.target.value as HrLoginRole)}
         className={INPUT}
       >
-        {ROLES.map((r) => (
+        {roles.map((r) => (
           <option key={r.value} value={r.value}>
             {r.label}
           </option>
@@ -91,7 +94,7 @@ function RoleSelect({
   );
 }
 
-function FormDialog({
+export function FormDialog({
   title,
   confirmLabel,
   onClose,
@@ -280,14 +283,18 @@ function ApproveDialog({
 
 function EnableDialog({
   login,
+  hasEmployee,
+  note = "They can sign in again with their password.",
   onClose,
   onConfirm,
 }: {
   login: Login;
+  hasEmployee: boolean;
+  note?: string;
   onClose: () => void;
   onConfirm: (phoneApp: boolean) => Promise<void>;
 }) {
-  const [phoneApp, setPhoneApp] = React.useState(login.role === "TECHNICIAN");
+  const [phoneApp, setPhoneApp] = React.useState(hasEmployee && login.role === "TECHNICIAN");
   return (
     <FormDialog
       title="Turn Login On"
@@ -295,8 +302,8 @@ function EnableDialog({
       onClose={onClose}
       onConfirm={() => onConfirm(phoneApp)}
     >
-      <p className={NOTE}>They can sign in again with their password.</p>
-      {login.phoneApp ? null : (
+      <p className={NOTE}>{note}</p>
+      {login.phoneApp || !hasEmployee ? null : (
         <label className="flex items-center gap-3 font-sans text-[13px] text-[#E4E4E7]">
           <input
             type="checkbox"
@@ -310,8 +317,43 @@ function EnableDialog({
   );
 }
 
+export function TurnOffDialog({
+  title = "Turn Login Off",
+  confirmLabel = "Turn Off",
+  note = "The person is signed out at once, on the web and on the phone.",
+  onClose,
+  onConfirm,
+}: {
+  title?: string;
+  confirmLabel?: string;
+  note?: string;
+  onClose: () => void;
+  onConfirm: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = React.useState("");
+  return (
+    <FormDialog
+      title={title}
+      confirmLabel={confirmLabel}
+      onClose={onClose}
+      onConfirm={() => onConfirm(reason)}
+    >
+      <p className={NOTE}>{note}</p>
+      <label className="block">
+        <span className={LABEL}>Why (kept in the history, optional)</span>
+        <input
+          value={reason}
+          maxLength={200}
+          onChange={(e) => setReason(e.target.value)}
+          className={INPUT}
+        />
+      </label>
+    </FormDialog>
+  );
+}
+
 /** Closes only with its button: the password cannot be shown again. */
-function OneTimePasswordDialog({
+export function OneTimePasswordDialog({
   secret,
   onClose,
 }: {
@@ -368,14 +410,147 @@ function OneTimePasswordDialog({
   );
 }
 
-/** The login of one employee: what it is, and the buttons that apply. Render for admins only. */
-export function EmployeeAccess({ employeeId }: { employeeId: string }) {
+export type LoginActions = {
+  reset: () => Promise<{ data: HrTemporaryPassword }>;
+  disable: (reason: string) => Promise<unknown>;
+  enable: (phoneApp: boolean) => Promise<unknown>;
+  changeRole: (role: HrLoginRole) => Promise<unknown>;
+};
+
+/** One login and the buttons that apply to it, on the employee page and in Settings → Users. */
+export function LoginPanel({
+  login,
+  hasEmployee,
+  enableNote,
+  actions,
+  reload,
+}: {
+  login: Login;
+  hasEmployee: boolean;
+  enableNote?: string;
+  actions: LoginActions;
+  reload: () => Promise<void>;
+}) {
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
-  const [access, setAccess] = React.useState<HrEmployeeAccess | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  const [dialog, setDialog] = React.useState<OpenDialog>(null);
+  const [dialog, setDialog] = React.useState<"enable" | "disable" | null>(null);
   const [secret, setSecret] = React.useState<HrTemporaryPassword | null>(null);
   const [busy, setBusy] = React.useState(false);
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+      void reload();
+    }
+  };
+
+  const reset = async () => {
+    const ok = await askConfirm({
+      title: "Reset Password",
+      description:
+        "The person is signed out everywhere and gets a new temporary password from you. No email is sent.",
+      confirmLabel: "Reset",
+    });
+    if (ok) await run(async () => setSecret((await actions.reset()).data));
+  };
+
+  const changeRole = async () => {
+    const role = await askPick({
+      title: "Change Role",
+      label: "New role, counts at once",
+      options: ROLES.filter(
+        (r) => r.value !== login.role && (hasEmployee || r.value !== "TECHNICIAN"),
+      ),
+      confirmLabel: "Change",
+    });
+    if (role)
+      await run(async () => {
+        await actions.changeRole(role as HrLoginRole);
+        toastSuccess("Role changed");
+      });
+  };
+
+  /** For the dialogs, which stay open when it fails. */
+  const finish = async (work: Promise<unknown>, message: string) => {
+    await work;
+    setDialog(null);
+    toastSuccess(message);
+    void reload();
+  };
+
+  return (
+    <div className="space-y-4">
+      <Item label="Status" value={statusInWords(login)} />
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Item label="Signs in with" value={login.signInName ?? "—"} />
+        <Item label="Role" value={roleLabel(login.role)} />
+        <Item
+          label="Last sign-in"
+          value={login.lastSignInAt ? formatYardDateTime(login.lastSignInAt) : "None recorded yet"}
+        />
+        {hasEmployee ? (
+          <Item label="Phone app" value={login.phoneApp ? "Allowed" : "Not allowed"} />
+        ) : null}
+      </div>
+      {login.self ? (
+        <p className={NOTE}>This is your own login. Another admin has to change it.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2" data-print-hide>
+          {login.refusal ? null : login.status === "DISABLED" ? (
+            <DashboardToolbarButton disabled={busy} onClick={() => setDialog("enable")}>
+              Turn On
+            </DashboardToolbarButton>
+          ) : (
+            <DashboardToolbarButton disabled={busy} onClick={() => void reset()}>
+              Reset Temporary Password
+            </DashboardToolbarButton>
+          )}
+          {login.refusal ? null : (
+            <DashboardToolbarButton disabled={busy} onClick={() => void changeRole()}>
+              Change Role
+            </DashboardToolbarButton>
+          )}
+          {login.status === "DISABLED" ? null : (
+            <DashboardToolbarButton disabled={busy} onClick={() => setDialog("disable")}>
+              Turn Off
+            </DashboardToolbarButton>
+          )}
+        </div>
+      )}
+
+      {dialog === "enable" ? (
+        <EnableDialog
+          login={login}
+          hasEmployee={hasEmployee}
+          note={enableNote}
+          onClose={() => setDialog(null)}
+          onConfirm={(phoneApp) => finish(actions.enable(phoneApp), "Login turned on")}
+        />
+      ) : null}
+      {dialog === "disable" ? (
+        <TurnOffDialog
+          onClose={() => setDialog(null)}
+          onConfirm={(reason) => finish(actions.disable(reason), "Login turned off")}
+        />
+      ) : null}
+      {secret ? (
+        <OneTimePasswordDialog secret={secret} onClose={() => setSecret(null)} />
+      ) : null}
+      {dialogs}
+    </div>
+  );
+}
+
+/** The login of one employee: what it is, and the buttons that apply. Render for admins only. */
+export function EmployeeAccess({ employeeId }: { employeeId: string }) {
+  const [access, setAccess] = React.useState<HrEmployeeAccess | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const [dialog, setDialog] = React.useState<"give" | "approve" | null>(null);
+  const [secret, setSecret] = React.useState<HrTemporaryPassword | null>(null);
 
   const load = React.useCallback(
     () =>
@@ -397,57 +572,6 @@ export function EmployeeAccess({ employeeId }: { employeeId: string }) {
     setDialog(null);
     setSecret(next);
     void load();
-  };
-
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await work();
-    } catch (err) {
-      toastApiError(err);
-      void load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const reset = async () => {
-    const ok = await askConfirm({
-      title: "Reset Password",
-      description:
-        "The person is signed out everywhere and gets a new temporary password from you. No email is sent.",
-      confirmLabel: "Reset",
-    });
-    if (ok)
-      await run(async () => showSecret((await hrApi.resetEmployeeAccess(employeeId)).data));
-  };
-
-  const disable = async () => {
-    const ok = await askConfirm({
-      title: "Turn Login Off",
-      description: "The person is signed out at once, on the web and on the phone.",
-      confirmLabel: "Turn Off",
-      destructive: true,
-    });
-    if (ok)
-      await run(async () => {
-        setAccess((await hrApi.disableEmployeeAccess(employeeId)).data);
-        toastSuccess("Login turned off");
-      });
-  };
-
-  const changeRole = async (current: HrLoginRole) => {
-    const role = await askPick({
-      title: "Change Role",
-      label: "New role, counts at once",
-      options: ROLES.filter((r) => r.value !== current),
-      confirmLabel: "Change",
-    });
-    if (role)
-      await run(async () => {
-        setAccess((await hrApi.changeEmployeeRole(employeeId, role as HrLoginRole)).data);
-        toastSuccess("Role changed");
-      });
   };
 
   if (!access)
@@ -479,50 +603,17 @@ export function EmployeeAccess({ employeeId }: { employeeId: string }) {
           )}
         </>
       ) : (
-        <>
-          <Item label="Status" value={statusInWords(access)} />
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Item label="Signs in with" value={access.signInName ?? "—"} />
-            <Item label="Role" value={roleLabel(access.role)} />
-            <Item
-              label="Last sign-in"
-              value={
-                access.lastSignInAt ? formatYardDateTime(access.lastSignInAt) : "None recorded yet"
-              }
-            />
-            <Item label="Phone app" value={access.phoneApp ? "Allowed" : "Not allowed"} />
-          </div>
-          {access.self ? (
-            <p className={NOTE}>
-              This is your own login. Another admin has to change it.
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-2" data-print-hide>
-              {access.refusal ? null : access.status === "DISABLED" ? (
-                <DashboardToolbarButton disabled={busy} onClick={() => setDialog("enable")}>
-                  Turn On
-                </DashboardToolbarButton>
-              ) : (
-                <DashboardToolbarButton disabled={busy} onClick={() => void reset()}>
-                  Reset Temporary Password
-                </DashboardToolbarButton>
-              )}
-              {access.refusal ? null : (
-                <DashboardToolbarButton
-                  disabled={busy}
-                  onClick={() => void changeRole(access.role)}
-                >
-                  Change Role
-                </DashboardToolbarButton>
-              )}
-              {access.status === "DISABLED" ? null : (
-                <DashboardToolbarButton disabled={busy} onClick={() => void disable()}>
-                  Turn Off
-                </DashboardToolbarButton>
-              )}
-            </div>
-          )}
-        </>
+        <LoginPanel
+          login={access}
+          hasEmployee
+          reload={load}
+          actions={{
+            reset: () => hrApi.resetEmployeeAccess(employeeId),
+            disable: (reason) => hrApi.disableEmployeeAccess(employeeId, reason),
+            enable: (phoneApp) => hrApi.enableEmployeeAccess(employeeId, { phoneApp }),
+            changeRole: (role) => hrApi.changeEmployeeRole(employeeId, role),
+          }}
+        />
       )}
 
       {dialog === "give" && access.status === "NONE" ? (
@@ -541,21 +632,9 @@ export function EmployeeAccess({ employeeId }: { employeeId: string }) {
           onDone={showSecret}
         />
       ) : null}
-      {dialog === "enable" && access.status !== "NONE" ? (
-        <EnableDialog
-          login={access}
-          onClose={() => setDialog(null)}
-          onConfirm={async (phoneApp) => {
-            setAccess((await hrApi.enableEmployeeAccess(employeeId, { phoneApp })).data);
-            setDialog(null);
-            toastSuccess("Login turned on");
-          }}
-        />
-      ) : null}
       {secret ? (
         <OneTimePasswordDialog secret={secret} onClose={() => setSecret(null)} />
       ) : null}
-      {dialogs}
     </div>
   );
 }

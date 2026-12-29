@@ -1,5 +1,5 @@
-import { AccessUsersPage } from "@/features/settings/access-users-page";
+import { LoginsPage } from "@/features/settings/logins-page";
 
 export default function Page() {
-  return <AccessUsersPage />;
+  return <LoginsPage />;
 }

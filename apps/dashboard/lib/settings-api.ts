@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { HrLoginRole, HrTemporaryPassword } from "@/lib/hr-api";
 
 export type CompanyProfile = {
   id: string;
@@ -189,27 +190,23 @@ export const settingsApi = {
   retryIncident: (code: string) => api.post<{ data: SyncIncident }>(`/settings/mobile-sync/errors/${code}/retry`, {}),
   discardIncident: (code: string, reason: string) =>
     api.post<{ data: SyncIncident }>(`/settings/mobile-sync/errors/${code}/discard`, { reason }),
-  accessUsers: (params: { q?: string; role?: string; team?: string; status?: string; mfa?: string; mobile?: string; page?: string; sort?: string; pageSize?: string }) =>
-    api.get<{ data: AccessUsersPage }>(`/settings/access/users${query(params)}`),
-  accessUser: (id: string) => api.get<{ data: AccessUserDetail }>(`/settings/access/users/${id}`),
-  createAccessUser: (body: AccessUserInput) => api.post<{ data: AccessUser }>(`/settings/access/users`, body),
-  updateAccessUser: (id: string, body: AccessUserInput) => api.patch<{ data: AccessUser }>(`/settings/access/users/${id}`, body),
-  deactivateAccessUser: (id: string, reason?: string) => api.post<{ data: AccessUser }>(`/settings/access/users/${id}/deactivate`, { reason }),
-  deleteAccessUser: (id: string) => api.delete<{ data: { id: string } }>(`/settings/access/users/${id}`),
-  resetAccessPassword: (id: string) => api.post<{ data: { message: string } }>(`/settings/access/users/${id}/reset-password`, {}),
-  resendAccessInvite: (id: string) => api.post<{ data: { message: string; email: string } }>(`/settings/access/users/${id}/resend-invite`, {}),
-  cancelAccessInvite: (id: string) => api.post<{ data: { id: string } }>(`/settings/access/users/${id}/cancel-invite`, {}),
-  accessTeams: (params: { q?: string; region?: string; access?: string; owner?: string; kind?: string; sort?: string }) =>
-    api.get<{ data: AccessTeamsPage }>(`/settings/access/teams${query(params)}`),
-  createAccessTeam: (body: AccessTeamInput) => api.post<{ data: AccessTeam }>(`/settings/access/teams`, body),
-  accessRoles: () => api.get<{ data: { items: AccessRole[] } }>("/settings/access/roles"),
-  saveAccessRole: (code: string, body: AccessRoleInput) => api.patch<{ data: { items: AccessRole[] } }>(`/settings/access/roles/${code}`, body),
-  createAccessRole: (body: AccessRoleInput) => api.post<{ data: { items: AccessRole[] } }>("/settings/access/roles", body),
+  /** Admins only, like every /settings/logins call. */
+  logins: (params: { q?: string; role?: string; state?: string; employee?: string; page?: string; pageSize?: string }) =>
+    api.get<{ data: LoginsPage }>(`/settings/logins${query(params)}`),
+  login: (id: string) => api.get<{ data: LoginDetail }>(`/settings/logins/${id}`),
+  createOfficeLogin: (body: { firstName: string; lastName: string; signInName: string; role: HrLoginRole }) =>
+    api.post<{ data: HrTemporaryPassword }>("/settings/logins", body),
+  resetLogin: (id: string) => api.post<{ data: HrTemporaryPassword }>(`/settings/logins/${id}/reset`, {}),
+  disableLogin: (id: string, reason: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/disable`, { reason }),
+  enableLogin: (id: string, phoneApp: boolean) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/enable`, { phoneApp }),
+  changeLoginRole: (id: string, role: HrLoginRole) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/role`, { role }),
+  refuseSignUp: (id: string, reason: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/refuse`, { reason }),
+  tieLogin: (id: string, employeeId: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/tie`, { employeeId }),
+  untieLogin: (id: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/untie`, {}),
+  /** Names of the people who can sign in, for pickers. */
+  staffNames: () => api.get<{ data: { items: { id: string; name: string }[] } }>("/settings/staff-names"),
   accessAudit: (params: { q?: string; type?: string; result?: string; severity?: string; actor?: string; range?: string; chip?: string; page?: string; pageSize?: string; sort?: string }) =>
     api.get<{ data: AccessAuditPage }>(`/settings/access/audit${query(params)}`),
-  updateAccessTeam: (id: string, body: AccessTeamInput) => api.patch<{ data: AccessTeam }>(`/settings/access/teams/${id}`, body),
-  addTeamMember: (id: string, body: { name: string; role: string; note?: string }) => api.post<{ data: AccessTeam }>(`/settings/access/teams/${id}/members`, body),
-  reactivateAccessUser: (id: string, reason: string) => api.post<{ data: AccessUser }>(`/settings/access/users/${id}/reactivate`, { reason }),
   onCallRules: () => api.get<{ data: OnCallRules }>("/settings/on-call-rules"),
   saveOnCallRules: (body: OnCallRules) => api.put<{ data: OnCallRules }>("/settings/on-call-rules", body),
   formLibrary: (category?: string) => api.get<{ data: FormLibraryPage }>(`/settings/forms/library${query({ category })}`),
@@ -372,125 +369,51 @@ export type SyncIncident = {
   cases: { code: string; title: string; guidance: string }[];
 };
 
-export type AccessUser = {
+export type LoginStatus = "ACTIVE" | "LOCKED" | "PENDING_PASSWORD" | "WAITING" | "INVITED" | "DISABLED";
+export type LoginMark = "WAITING" | "INVITED_LONG_AGO" | "NO_EMPLOYEE" | "NEVER_SIGNED_IN";
+
+/** One login that exists. */
+export type LoginRow = {
   id: string;
+  /** For a sign-up nobody approved: as typed by whoever signed up. It proves nothing. */
   name: string;
-  email: string;
-  phone: string;
-  role: string;
-  team: string;
-  region: string;
-  lastLoginLabel: string;
-  lastLoginDetail: string;
-  mobileLabel: string;
-  mobileDetail: string;
-  mobileEnabled: boolean;
-  mfa: string;
-  adminAccess: boolean;
-  inviteStatus: string;
-  status: string;
-  online: boolean;
-  modules: string;
+  /** Masked for a phone number, and for a sign-up nobody approved. */
+  signInName: string | null;
+  role: HrLoginRole;
+  status: LoginStatus;
+  refusedSignUp: boolean;
+  lockedUntil: string | null;
+  temporaryPasswordUntil: string | null;
+  employee: { id: string; code: string; name: string } | null;
+  lastSignInAt: string | null;
+  createdAt: string;
+  marks: LoginMark[];
+  /** The signed-in admin's own login. */
+  self: boolean;
 };
 
-export type AccessUserDetail = Omit<AccessUser, "modules"> & { modules: string[] };
-
-export type AccessUserInput = {
-  name: string;
-  email: string;
-  phone: string;
-  role: string;
-  team: string;
-  region: string;
-  mobileEnabled: boolean;
-  adminAccess: boolean;
-  modules: string[];
-};
-
-export type AccessUsersPage = {
-  items: AccessUser[];
-  summary: {
-    total: number;
-    active: number;
-    online: number;
-    invited: number;
-    suspended: number;
-    admins: number;
-    invitedName: string;
-    suspendedName: string;
-    adminName: string;
-  };
-  teams: string[];
-  roles: string[];
+export type LoginsPage = {
+  items: LoginRow[];
+  total: number;
   page: number;
   pageSize: number;
-  total: number;
+  /** Over all logins, whatever the filters. */
+  summary: { total: number; needAttention: number; marks: Record<LoginMark, number> };
 };
 
-export type AccessTeam = {
-  id: string;
-  code: string;
-  name: string;
-  lead: string;
-  members: number;
-  region: string;
-  modules: string;
-  dashboards: string;
-  owner: string;
-  access: string;
-  status: string;
-  kind: string;
-  profile: string;
-};
-
-export type AccessTeamInput = {
-  name: string;
-  lead: string;
-  region: string;
-  modules: string;
-  dashboards: string;
-  owner: string;
-  access: string;
-  kind: string;
-};
-
-export type AccessTeamsPage = {
-  items: AccessTeam[];
-  summary: {
-    teams: number;
-    members: number;
-    regions: number;
-    regionNames: string;
-    custom: number;
-    customNames: string;
-    unassigned: number;
-    field: number;
-    hq: number;
-  };
-  owners: string[];
-  regions: string[];
-};
-
-export type AccessRole = {
-  id: string;
-  code: string;
-  name: string;
-  description: string;
-  modules: string;
-  dashboards: string;
-  hidden: string;
-  accessLabel: string;
-  kind: string;
-  users: number;
-};
-
-export type AccessRoleInput = {
-  name: string;
-  description: string;
-  modules: string;
-  dashboards: string;
-  hidden: string;
-  accessLabel: string;
+export type LoginDetail = LoginRow & {
+  phoneApp: boolean;
+  /** Why its employee may not have a login. */
+  refusal: string | null;
+  history: {
+    id: string;
+    action: string;
+    reason: string | null;
+    userName: string;
+    createdAt: string;
+    oldRole: string | null;
+    newRole: string | null;
+  }[];
 };
 
 export type AccessAuditEvent = {

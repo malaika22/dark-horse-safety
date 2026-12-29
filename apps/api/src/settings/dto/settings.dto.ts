@@ -119,37 +119,6 @@ export class StepDoneDto {
   done!: boolean;
 }
 
-export class AccessUserDto {
-  @IsString() @MaxLength(80) name!: string;
-  @IsString() @MaxLength(160) email!: string;
-  @IsString() @MaxLength(40) phone!: string;
-  @IsString() @MaxLength(40) role!: string;
-  @IsString() @MaxLength(80) team!: string;
-  @IsString() @MaxLength(40) region!: string;
-  @IsBoolean() mobileEnabled!: boolean;
-  @IsBoolean() adminAccess!: boolean;
-  @IsArray() @IsString({ each: true }) modules!: string[];
-}
-
-export class DeactivateUserDto {
-  @IsOptional() @IsString() @MaxLength(200) reason?: string;
-}
-
-export class AccessRoleDto {
-  @IsString() @MaxLength(80) name!: string;
-  @IsString() @MaxLength(200) description!: string;
-  @IsString() @MaxLength(200) modules!: string;
-  @IsString() @MaxLength(120) dashboards!: string;
-  @IsString() @MaxLength(200) hidden!: string;
-  @IsString() @MaxLength(40) accessLabel!: string;
-}
-
-export class AddTeamMemberDto {
-  @IsString() @MaxLength(80) name!: string;
-  @IsString() @MaxLength(40) role!: string;
-  @IsOptional() @IsString() @MaxLength(120) note?: string;
-}
-
 export class OnCallRulesDto {
   @Type(() => Number) @IsInt() maxConsecutiveDays!: number;
   @Type(() => Number) @IsInt() minRestDays!: number;
@@ -188,17 +157,6 @@ export class NotificationChannelsDto {
 export class FormDraftDto {
   @IsString() @MaxLength(120) title!: string;
   @IsArray() @ValidateNested({ each: true }) @Type(() => FormSectionDto) sections!: FormSectionDto[];
-}
-
-export class AccessTeamDto {
-  @IsString() @MaxLength(80) name!: string;
-  @IsString() @MaxLength(80) lead!: string;
-  @IsString() @MaxLength(40) region!: string;
-  @IsString() @MaxLength(120) modules!: string;
-  @IsString() @MaxLength(80) dashboards!: string;
-  @IsString() @MaxLength(80) owner!: string;
-  @IsString() @MaxLength(20) access!: string;
-  @IsString() @MaxLength(20) kind!: string;
 }
 
 export const RECORD_STATUS_TYPES = ['Work Order', 'Sales Ticket', 'Compliance Doc', 'Time Entry'] as const;
