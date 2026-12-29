@@ -16,6 +16,7 @@ import {
   CreateWorkOrderDto,
   ExportJobPacketDto,
   HoldCancelWorkOrderDto,
+  ReleaseWorkOrderDto,
   RequestDocumentDto,
   RequestPurchaseOrderDto,
   UpdateWorkOrderDto,
@@ -45,16 +46,16 @@ export class WorkOrdersController {
     return this.workOrders.list(query);
   }
 
+  @Get('filters')
+  @ApiOperation({ summary: 'Figures and filter choices of the work order list, each with its number of jobs' })
+  filters(@Query() query: WorkOrderListQueryDto) {
+    return this.workOrders.filters(query);
+  }
+
   @Get('kpi')
   @ApiOperation({ summary: 'Work orders KPI strip' })
   kpi() {
     return this.workOrders.kpi();
-  }
-
-  @Get('ops-kpi')
-  @ApiOperation({ summary: 'Operations work-order list KPI strip' })
-  opsKpi() {
-    return this.workOrders.opsKpi();
   }
 
   @Get('form-options')
@@ -93,6 +94,12 @@ export class WorkOrdersController {
     return this.workOrders.jobPacket(id, await isAdmin(this.prisma, user.id));
   }
 
+  @Get(':id/overview')
+  @ApiOperation({ summary: 'What the forms say was done, how to reach contact and site, and the jobs around this one' })
+  overview(@Param('id') id: string) {
+    return this.workOrders.overview(id);
+  }
+
   @Get(':id/hours-by-pay-cycle')
   @ApiOperation({ summary: 'Hours by pay cycle for work order' })
   hoursByPayCycle(@Param('id') id: string) {
@@ -126,6 +133,17 @@ export class WorkOrdersController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.workOrders.hold(id, dto, user);
+  }
+
+  @Post(':id/release')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Release a held work order: it goes back to the step it was at' })
+  release(
+    @Param('id') id: string,
+    @Body() dto: ReleaseWorkOrderDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.workOrders.release(id, dto, user);
   }
 
   @Post(':id/cancel')

@@ -7,6 +7,7 @@ import {
   DashboardModal,
   DashboardToolbarButton,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   operationsApi,
@@ -564,7 +565,7 @@ export function ConfirmRescheduleModal({
         </div>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">New Date</span>
-          <input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DashboardDateInput className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
@@ -709,8 +710,7 @@ export function AssignJobModal({
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Date
           </span>
-          <input
-            type="date"
+          <DashboardDateInput
             className={fieldClass}
             value={scheduledDate}
             onChange={(e) => setScheduledDate(e.target.value)}
@@ -1474,7 +1474,7 @@ export function PostScheduleModal({
       </p>
       <label className="mt-4 flex flex-col gap-2">
         <span className="font-sans text-[12px] uppercase text-[#71717B]">Day</span>
-        <input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
+        <DashboardDateInput className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       <div className="mt-4 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3 text-center">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">

@@ -18,6 +18,7 @@ import { EquipmentTab, FormsTab, HistoryTab, OverviewTab, TicketsTab, TimeOffTab
 import { employeeListParams } from "@/features/hr/employees-page";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors, RecordPanel, type Fact, type RecordEmptyProps } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 
 /** The list the user came from (its filters and sort), for Previous / Next: up to 200 rows. */
@@ -236,6 +237,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
             </div>
           }
         />
+        <MissingParts of={person} onRetry={reload} />
         <RecordTabs
           label={`Employee ${person.code}`}
           value={tab}

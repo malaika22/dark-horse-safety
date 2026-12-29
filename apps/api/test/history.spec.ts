@@ -15,6 +15,8 @@ const EVENT_ROUTES: {
   body: object;
   action: string;
   reason: string | null;
+  /** The status the job must have first; it starts as OPEN. */
+  from?: 'ON_HOLD';
 }[] = [
   {
     method: 'post',
@@ -22,6 +24,14 @@ const EVENT_ROUTES: {
     body: { reason: 'QA HOLD' },
     action: 'HOLD',
     reason: 'QA HOLD',
+  },
+  {
+    method: 'post',
+    route: '/crm/work-orders/:workOrderId/release',
+    body: { note: 'QA RELEASE' },
+    action: 'RELEASE',
+    reason: 'QA RELEASE',
+    from: 'ON_HOLD',
   },
   {
     method: 'post',
@@ -108,7 +118,12 @@ describeWithDatabase('record history', () => {
 
   it.each(EVENT_ROUTES)(
     '$method $route leaves one $action event',
-    async ({ method, route, body, action, reason }) => {
+    async ({ method, route, body, action, reason, from }) => {
+      if (from)
+        await prisma.workOrder.update({
+          where: { id: job.workOrderId },
+          data: { status: from },
+        });
       const path = route.replace(/:(\w+)/, (_, key: keyof Job) => job[key]);
       const answer = await request(app.getHttpServer())
         [method](path)

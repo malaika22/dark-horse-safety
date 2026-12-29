@@ -7,6 +7,7 @@ import {
   DashboardSelect,
   DashboardToolbarButton,
   cn,
+  DashboardInput,
 } from "@dark-horse-safety/ui";
 import {
   hrApi,
@@ -134,7 +135,7 @@ function TextInput({
   return (
     <label className={cn("block min-w-0", className)}>
       <FieldLabel>{label}</FieldLabel>
-      <input
+      <DashboardInput
         type={type}
         value={value}
         disabled={disabled}
@@ -624,7 +625,6 @@ export function AddEmployeePage() {
               type="date"
               value={form.dateOfBirth}
               onChange={(v) => set("dateOfBirth", v)}
-              placeholder="YYYY-MM-DD"
               disabled={!isAdmin}
             />
           </div>

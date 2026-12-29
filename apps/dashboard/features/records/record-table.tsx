@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dark-horse-safety/ui";
+import { useRouter } from "next/navigation";
+import { cn, rowLinkProps } from "@dark-horse-safety/ui";
 
 export type RecordColumn<T> = {
   id: string;
@@ -20,6 +21,8 @@ export function RecordTable<T>({
   rows,
   getKey,
   menu,
+  rowHref,
+  className,
 }: {
   /** For screen readers: what the table lists. */
   label: string;
@@ -29,9 +32,13 @@ export function RecordTable<T>({
   getKey: (row: T, index: number) => string;
   /** The row's actions, last on the row. */
   menu?: (row: T) => React.ReactNode;
+  /** A click anywhere on the row opens this. */
+  rowHref?: (row: T) => string;
+  className?: string;
 }) {
+  const router = useRouter();
   return (
-    <table aria-label={label} className="w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block">
+    <table aria-label={label} className={cn("w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block", className)}>
       <thead className="max-sm:sr-only">
         <tr>
           {columns.map((column) => (
@@ -48,7 +55,11 @@ export function RecordTable<T>({
       </thead>
       <tbody className="max-sm:block">
         {rows.map((row, index) => (
-          <tr key={getKey(row, index)} className="border-b-[0.5px] border-[#27272A] last:border-b-0 max-sm:relative max-sm:block max-sm:py-3">
+          <tr
+            key={getKey(row, index)}
+            {...(rowHref ? rowLinkProps(() => router.push(rowHref(row)), rowHref(row)) : null)}
+            className={cn("border-b-[0.5px] border-[#27272A] last:border-b-0 max-sm:relative max-sm:block max-sm:py-3", rowHref && "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.03]")}
+          >
             {columns.map((column, at) => {
               const value = column.cell(row);
               const blank = value === null || value === undefined || value === "" || value === false;

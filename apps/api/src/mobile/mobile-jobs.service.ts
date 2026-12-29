@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { assertNotClientRecord } from '../common/client-record';
+import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap } from '../common/r2-media';
 import { fieldLine, linesTotal, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
@@ -14,7 +16,7 @@ type Row = Prisma.DispatchAssignmentGetPayload<{ include: typeof include }>;
 
 @Injectable()
 export class MobileJobsService {
-  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink) {}
+  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService) {}
 
   private card(a: Row) {
     return {
@@ -103,11 +105,16 @@ export class MobileJobsService {
     return this.ctx.idempotent(userId, clientRequestId, async () => {
       if (a.status !== 'POSTED') throw new ConflictException({ code: 'INVALID_STATE', message: `Job is ${a.status}, not awaiting a response.` });
       const now = new Date();
-      const updated = await this.prisma.dispatchAssignment.update({
-        where: { id },
-        data: { status: 'ACCEPTED', acceptedAt: now, responseMinutes: a.postedAt ? Math.max(0, Math.round((now.getTime() - a.postedAt.getTime()) / 60000)) : null },
+      // The job must still be open to work (not held, cancelled or finished), and only one answer counts.
+      await this.flow.run(async (tx) => {
+        await this.flow.move(tx, a.workOrderId, 'ACCEPT', { by: 'TECHNICIAN', user: technicianUser(userId) });
+        const { count } = await tx.dispatchAssignment.updateMany({
+          where: { id, status: 'POSTED' },
+          data: { status: 'ACCEPTED', acceptedAt: now, responseMinutes: a.postedAt ? Math.max(0, Math.round((now.getTime() - a.postedAt.getTime()) / 60000)) : null },
+        });
+        if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'This job is no longer awaiting a response.' });
       });
-      return { data: { assignmentId: id, status: updated.status, acceptedAt: updated.acceptedAt } };
+      return { data: { assignmentId: id, status: 'ACCEPTED', acceptedAt: now } };
     });
   }
 
@@ -181,6 +188,7 @@ export class MobileJobsService {
   /** CO-2 */
   async submitCloseout(userId: string, id: string, dto: CloseoutDto) {
     const { employee, a } = await this.own(userId, id);
+    assertNotClientRecord('JOB', a.workOrder);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const accepted = () => new ConflictException({ code: 'INVALID_STATE', message: 'This closeout is already accepted, so it can no longer be changed.' });
       const current = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, select: { id: true, status: true } });
@@ -204,14 +212,18 @@ export class MobileJobsService {
         salesTotal: ticket ? ticket.submittedValue : undefined,
         photos: signatureUrl ? [{ label: 'Signature', locked: true, url: signatureUrl }] : undefined,
       };
-      if (!current) {
-        const review = await this.prisma.closeoutReview.create({ data: { workOrderId: a.workOrderId, ...data } });
-        return { data: { id: review.id, status: 'SUBMITTED' } };
-      }
-      // The status check and the write are one query: the office may accept it meanwhile.
-      const { count } = await this.prisma.closeoutReview.updateMany({ where: { id: current.id, status: { not: 'ACCEPTED' } }, data });
-      if (!count) throw accepted();
-      return { data: { id: current.id, status: 'SUBMITTED' } };
+      // The closeout and the job's step are saved together. A held job keeps its closeout and stays held.
+      return this.flow.run(async (tx) => {
+        let closeoutId = current?.id;
+        if (!current) closeoutId = (await tx.closeoutReview.create({ data: { workOrderId: a.workOrderId, ...data } })).id;
+        else {
+          // The status check and the write are one query: the office may accept it meanwhile.
+          const { count } = await tx.closeoutReview.updateMany({ where: { id: current.id, status: { not: 'ACCEPTED' } }, data });
+          if (!count) throw accepted();
+        }
+        await this.flow.tryMove(tx, a.workOrderId, 'CLOSEOUT_SENT', { by: 'TECHNICIAN', user: technicianUser(userId), new: { resent: Boolean(current) } });
+        return { data: { id: closeoutId!, status: 'SUBMITTED' } };
+      });
     });
   }
 
@@ -226,6 +238,7 @@ export class MobileJobsService {
 
   private async writeTicket(userId: string, id: string, dto: SalesTicketDto, mode: 'create' | 'correct') {
     const { employee, a } = await this.own(userId, id);
+    assertNotClientRecord('JOB', a.workOrder);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const hours = dto.lineItems.reduce((s, l) => s + l.hours, 0);
       const lineItems = dto.lineItems.map(fieldLine);

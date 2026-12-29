@@ -11,6 +11,7 @@ import {
   DashboardToolbarButton,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmExpense } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
@@ -257,19 +258,15 @@ export function ExpensesListPage({ customerId }: { customerId: string }) {
             {panelTitle}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className="h-9 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-              aria-label="From date"
-            />
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className="h-9 rounded-md border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-              aria-label="To date"
+            <DashboardDateRange
+              label="Expense date"
+              from={from}
+              to={to}
+              onChange={(range) => {
+                setFrom(range.from);
+                setTo(range.to);
+              }}
+              className="rounded-md border-0 text-[12px]"
             />
             <DashboardToolbarButton onClick={() => setNewOpen(true)}>
               Add Expense

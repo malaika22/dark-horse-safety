@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardSelect, cn, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn, Dialog, DialogContent, DialogTitle, DashboardDateInput, DashboardTimeInput } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
 
@@ -356,8 +356,7 @@ export function NewActivityModal({
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Date
             </span>
-            <input
-              type="date"
+            <DashboardDateInput
               className={fieldClass}
               value={date}
               onChange={(e) => setDate(e.target.value)}
@@ -367,8 +366,7 @@ export function NewActivityModal({
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               Time
             </span>
-            <input
-              type="time"
+            <DashboardTimeInput
               className={fieldClass}
               value={time}
               onChange={(e) => setTime(e.target.value)}

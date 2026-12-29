@@ -16,6 +16,7 @@ import {
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   downloadCsv,
@@ -976,24 +977,13 @@ export function TimeEntriesPage() {
             </DashboardSelect>
           </FilterRow>
           <FilterRow label="Date Range">
-            <div className="flex gap-2">
-              <input
-                type="date"
-                value={draftFilters.dateFrom}
-                onChange={(e) =>
-                  setDraftFilters((p) => ({ ...p, dateFrom: e.target.value }))
-                }
-                className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-              />
-              <input
-                type="date"
-                value={draftFilters.dateTo}
-                onChange={(e) =>
-                  setDraftFilters((p) => ({ ...p, dateTo: e.target.value }))
-                }
-                className="h-9 w-full rounded-lg border-0 bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-              />
-            </div>
+            <DashboardDateRange
+              label="Date range"
+              from={draftFilters.dateFrom}
+              to={draftFilters.dateTo}
+              onChange={({ from, to }) => setDraftFilters((p) => ({ ...p, dateFrom: from, dateTo: to }))}
+              className="w-full border-0 text-[12px]"
+            />
           </FilterRow>
           <FilterRow label="Category">
             <DashboardSelect

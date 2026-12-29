@@ -27,6 +27,7 @@ import {
   SalesActivityListQueryDto,
   UpdateSalesActivityDto,
 } from './dto/sales-activity.dto';
+import { activityOverview } from './sales-activity-overview';
 
 /** What the rep typed on an imported call-log form. */
 type Typed = {
@@ -35,6 +36,8 @@ type Typed = {
   location: string | null;
   phone: string | null;
   email: string | null;
+  /** "TEXT", "LINKEDIN", "IN-PERSON": more exact than the activity's type. */
+  channel: string | null;
 };
 
 const SORT_MAP: Record<string, string> = {
@@ -218,9 +221,7 @@ export class SalesActivitiesService {
     const items = byCustomer
       ? byCustomer.map((id) => found.find((a) => a.id === id)!).filter(Boolean)
       : found;
-    const typed = await this.typedSource(
-      items.filter((a) => !a.contact || !a.customer || !a.location).map((a) => a.activityCode),
-    );
+    const typed = await this.typedSource(items.map((a) => a.activityCode));
     return {
       data: paginate(
         items.map((a) => ({ ...a, ...this.sourceFields(a, typed.get(a.activityCode)) })),
@@ -243,9 +244,10 @@ export class SalesActivitiesService {
         location: string | null;
         phone: string | null;
         email: string | null;
+        channel: string | null;
       }[]
     >`
-      SELECT payload->>'activityCode' AS code, payload->>'contact_name_raw' AS name,
+      SELECT payload->>'activityCode' AS code, payload->>'contact_name_raw' AS name, payload->>'call_type_raw' AS channel,
         payload->>'contact_phone_raw' AS phone, payload->>'contact_email_raw' AS email,
         COALESCE(NULLIF(payload->>'customer_raw', ''), payload->'fields'->>'COMPANY NAME') AS customer,
         COALESCE(NULLIF(payload->>'location_raw', ''), payload->'fields'->>'LOCATION') AS location
@@ -258,17 +260,20 @@ export class SalesActivitiesService {
         location: r.location?.trim() || null,
         phone: r.phone?.trim() || null,
         email: r.email?.trim() || null,
+        channel: r.channel?.trim() || null,
       });
     }
     return found;
   }
 
-  /** Typed names only where no linked record exists. */
+  /** Typed names only where no linked record exists. `t` is there for every activity from the client's call logs. */
   private sourceFields(
     a: { contact?: unknown; customer?: unknown; location?: unknown },
     t?: Typed,
   ) {
     return {
+      clientRecord: Boolean(t),
+      sourceChannel: t?.channel ?? null,
       sourceContact: a.contact ? null : t?.contact ?? null,
       sourcePhone: a.contact ? null : t?.phone ?? null,
       sourceEmail: a.contact ? null : t?.email ?? null,
@@ -533,7 +538,9 @@ export class SalesActivitiesService {
       where: { id },
       include: {
         customer: { select: { id: true, name: true, code: true } },
-        contact: { select: { id: true, fullName: true, code: true } },
+        contact: {
+          select: { id: true, fullName: true, code: true, roleTitle: true, email: true, mobile: true, officePhone: true },
+        },
         location: {
           select: { id: true, name: true, code: true, city: true, state: true },
         },
@@ -599,6 +606,12 @@ export class SalesActivitiesService {
     }));
     const typed = (await this.typedSource([activity.activityCode])).get(activity.activityCode);
     return { data: { ...activity, tasks, ...this.sourceFields(activity, typed) } };
+  }
+
+  /** The activity page: the activity, its customer, what else happened with the company and what came after. */
+  async overview(id: string) {
+    const { data: activity } = await this.getById(id);
+    return { data: { ...activity, ...(await activityOverview(this.prisma, activity)) } };
   }
 
   async create(dto: CreateSalesActivityDto) {

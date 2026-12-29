@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -257,13 +257,12 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Next due</span>
-            <input className={field} type="date" value={form.nextDue} onChange={(e) => set("nextDue", e.target.value)} />
+            <DashboardDateInput className={field} value={form.nextDue} onChange={(e) => set("nextDue", e.target.value)} />
           </label>
           <label className="space-y-1">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Last inspected</span>
-            <input
+            <DashboardDateInput
               className={field}
-              type="date"
               value={form.lastInspected}
               onChange={(e) => set("lastInspected", e.target.value)}
             />

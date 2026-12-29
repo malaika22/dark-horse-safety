@@ -285,8 +285,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/operations/work-orders",
-    breadcrumb: "Operations",
-    pageTitle: "Work Order",
+    breadcrumb: "Operations / Work Orders",
+    pageTitle: null,
   },
   {
     path: "/operations/dispatch",

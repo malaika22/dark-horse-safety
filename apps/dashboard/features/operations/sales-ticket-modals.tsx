@@ -5,6 +5,7 @@ import {
   DashboardSelect,
   DashboardModal,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import {
   operationsApi,
@@ -469,7 +470,7 @@ export function ReturnTicketForCorrectionModal({
             (Defaults +24 hrs)
           </span>
         </div>
-        <input
+        <DashboardDateInput
           type="datetime-local"
           className={cn(fieldClass, "mt-1")}
           value={dueBackBy}

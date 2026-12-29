@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
-import { DashboardTextField, DashboardToolbarButton, Popover, PopoverContent, PopoverTrigger, cn } from "@dark-horse-safety/ui";
+import { DashboardTextField, DashboardToolbarButton, Popover, PopoverContent, PopoverTrigger, cn, DashboardDateRange } from "@dark-horse-safety/ui";
 import { Icon } from "./cockpit-ui";
 
 /** Matches periodInfo() in the API (common/utils/period.util.ts), which works out every date. */
@@ -32,9 +32,9 @@ const at = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
 export const rangeText = (range: { from: string; to: string }) => DAYS.formatRange(at(range.from), at(range.to));
 export const dayText = (ymd: string) => DAYS.format(at(ymd));
 
-const choice = "rounded-md px-2 py-1.5 text-left font-sans uppercase transition-colors disabled:cursor-not-allowed";
+const choice = "rounded-md px-2 py-1.5 text-left font-sans uppercase readable:normal-case transition-colors disabled:cursor-not-allowed";
 const tone = (on: boolean) => (on ? "bg-white text-[#09090B]" : "text-[#E4E4E7] hover:bg-white/5 focus-visible:bg-white/5 disabled:text-[#52525B] disabled:hover:bg-transparent");
-const heading = "px-2 pb-1 pt-3 font-sans text-[12px] uppercase leading-4 text-[#71717B]";
+const heading = "px-2 pb-1 pt-3 font-sans text-[12px] uppercase leading-4 text-[#71717B] readable:text-[#A1A1AA]";
 
 /**
  * Pick the dates a page covers. Every choice shows its dates, quick choices never point at an empty stretch, and a
@@ -43,11 +43,14 @@ const heading = "px-2 pb-1 pt-3 font-sans text-[12px] uppercase leading-4 text-[
 export function PeriodPicker({
   period,
   onPick,
+  onAll,
   disabled,
   what = "jobs",
 }: {
   period: PeriodInfo;
   onPick: (pick: PeriodPick) => void;
+  /** For a list that may show every date (period "all"): adds that choice, and the button says what is picked. */
+  onAll?: () => void;
   disabled?: boolean;
   /** What the counts under the months are. */
   what?: string;
@@ -56,11 +59,25 @@ export function PeriodPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <DashboardToolbarButton showChevron disabled={disabled} aria-label={`Dates: ${period.label}, ${rangeText(period)}. Change`}>
-          Change dates
+        <DashboardToolbarButton showChevron {...(onAll ? { variant: "muted" as const, className: period.id === "all" ? "text-[#A1A1AA]" : "text-[#E4E4E7] hover:text-[#E4E4E7]" } : null)} disabled={disabled} aria-label={`Dates: ${period.label}, ${rangeText(period)}. Change`}>
+          {onAll ? (period.id === "custom" ? rangeText(period) : period.label) : "Change dates"}
         </DashboardToolbarButton>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Choose dates" className="w-[320px] max-w-[calc(100vw-16px)] p-2">
+        {onAll ? (
+          <button
+            type="button"
+            aria-pressed={period.id === "all"}
+            onClick={() => {
+              setOpen(false);
+              onAll();
+            }}
+            className={cn(choice, "flex w-full items-center justify-between gap-3 text-[13px] leading-5 text-[#E4E4E7] hover:bg-white/5 focus-visible:bg-white/5")}
+          >
+            All dates
+            {period.id === "all" ? <Icon icon={Tick02Icon} /> : null}
+          </button>
+        ) : null}
         <Choices
           period={period}
           what={what}
@@ -104,7 +121,7 @@ function Choices({ period, what, onPick }: { period: PeriodInfo; what: string; o
         <button key={q.id} type="button" aria-pressed={q.id === period.id} onClick={() => pick(q.id)} className={cn(choice, "flex w-full items-center justify-between gap-3 text-[#E4E4E7] hover:bg-white/5 focus-visible:bg-white/5")}>
           <span>
             <span className="block text-[13px] leading-5">{q.label}</span>
-            <span className="block text-[12px] leading-4 text-[#71717B]">{rangeText(q)}</span>
+            <span className="block text-[12px] leading-4 text-[#71717B] readable:text-[#A1A1AA]">{rangeText(q)}</span>
           </span>
           {q.id === period.id ? <Icon icon={Tick02Icon} /> : null}
         </button>
@@ -122,13 +139,13 @@ function Choices({ period, what, onPick }: { period: PeriodInfo; what: string; o
           </div>
           <button type="button" aria-pressed={period.id === year} onClick={() => pick(year)} className={cn(choice, "flex w-full justify-between text-[13px] leading-5", tone(period.id === year))}>
             <span>Jan – Dec {year}</span>
-            <span className={period.id === year ? undefined : "text-[#71717B]"}>{how(yearCount)}</span>
+            <span className={period.id === year ? undefined : "text-[#71717B] readable:text-[#A1A1AA]"}>{how(yearCount)}</span>
           </button>
           <div className="grid grid-cols-4 gap-1">
             {[...quarters, ...months].map((c) => (
               <button key={c.id} type="button" disabled={!c.n} aria-pressed={c.id === period.id} aria-label={`${c.name} ${year}, ${c.n ? `${how(c.n)} ${what}` : `no ${what}`}`} onClick={() => pick(c.id)} className={cn(choice, "whitespace-nowrap px-1.5 text-center", tone(c.id === period.id))}>
                 <span className="block text-[12px] leading-4">{c.name}</span>
-                <span className={cn("block text-[11px] leading-4", c.id !== period.id && "text-[#71717B]")}>{how(c.n)}</span>
+                <span className={cn("block text-[11px] leading-4", c.id !== period.id && "text-[#71717B] readable:text-[#A1A1AA]")}>{how(c.n)}</span>
               </button>
             ))}
           </div>
@@ -143,10 +160,16 @@ function Choices({ period, what, onPick }: { period: PeriodInfo; what: string; o
         }}
       >
         <p className={cn(heading, "px-0")}>Your own dates</p>
-        <div className="grid grid-cols-2 gap-2">
-          <DashboardTextField label="From" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
-          <DashboardTextField label="To" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
-        </div>
+        <DashboardDateRange
+          label="Your own dates"
+          from={from}
+          to={to}
+          onChange={(range) => {
+            setFrom(range.from);
+            setTo(range.to);
+          }}
+          className="w-full"
+        />
         <DashboardToolbarButton type="submit" variant="primary" disabled={!from || !to} className="mt-2 w-full">
           Show these dates
         </DashboardToolbarButton>

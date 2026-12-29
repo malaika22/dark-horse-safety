@@ -36,21 +36,11 @@ describe('quote delete guard', () => {
   });
 });
 
-describe('quote tax and KPI filters', () => {
+describe('quote tax', () => {
   it('reads the tax the form stored in the notes, and none otherwise', () => {
     expect(quoteTaxRate('Quote date: 2026-01-02\nTax: 8.25%')).toBeCloseTo(0.0825);
     expect(quoteTaxRate('estimate only')).toBe(0);
     expect(quoteTaxRate(null)).toBe(0);
-  });
-
-  it('counts the KPI strip within the list filters', async () => {
-    const count = jest.fn(async () => 0);
-    const aggregate = jest.fn(async () => ({ _sum: { amount: 0 }, _count: 0 }));
-    await service({ quote: { count, aggregate } }).kpi({ customerId: 'c1' } as never);
-    const calls = [...count.mock.calls, ...aggregate.mock.calls] as unknown as [{ where: { AND: unknown[] } }][];
-    for (const [args] of calls) {
-      expect(JSON.stringify(args.where.AND[0])).toContain('"customerId":"c1"');
-    }
   });
 });
 

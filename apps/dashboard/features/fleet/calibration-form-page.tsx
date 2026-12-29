@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import {
   fleetApi,
@@ -355,7 +355,7 @@ export function CalibrationFormPage() {
             <datalist id="cal-people">{people.map((person) => <option key={person.id} value={person.name} />)}</datalist>
           </Field>
           <Field label="Date & time">
-            <input type="datetime-local" className={fieldClass} value={when} onChange={(e) => setWhen(e.target.value)} />
+            <DashboardDateInput type="datetime-local" className={fieldClass} value={when} onChange={(e) => setWhen(e.target.value)} />
           </Field>
         </div>
         <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">
@@ -378,13 +378,13 @@ export function CalibrationFormPage() {
             <input className={fieldClass} value={lot} onChange={(e) => setLot(e.target.value)} />
           </Field>
           <Field label="Cal gas expiry">
-            <input type="date" className={fieldClass} value={lotExpiry} onChange={(e) => setLotExpiry(e.target.value)} />
+            <DashboardDateInput className={fieldClass} value={lotExpiry} onChange={(e) => setLotExpiry(e.target.value)} />
           </Field>
           <Field label="Result · computed">
             <input className={fieldClass} value={result === "FAILED" ? "FAIL" : result} readOnly />
           </Field>
           <Field label="Next due date">
-            <input type="date" className={fieldClass} value={nextDue} onChange={(e) => { setDueTouched(true); setNextDue(e.target.value); }} />
+            <DashboardDateInput className={fieldClass} value={nextDue} onChange={(e) => { setDueTouched(true); setNextDue(e.target.value); }} />
           </Field>
           {!bump ? (
             <Field label="Interval (days)">

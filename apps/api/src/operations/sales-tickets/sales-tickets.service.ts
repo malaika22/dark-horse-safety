@@ -18,6 +18,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { poTotal, type PoLine } from '../common/po-total';
+import { clientRecordReason } from '../../common/client-record';
 import { invoicedTotals } from '../../crm/common/job-billing';
 import { jobCharges } from '../../crm/work-orders/work-order-detail';
 import {
@@ -115,8 +116,8 @@ export function readOnlyReason(row: {
   status: SalesTicketStatus;
   netsuiteStatus: string | null;
 }) {
-  if (row.netsuiteStatus === 'PRE_PLATFORM')
-    return "Client history: this ticket came from the client's records, so it is read-only.";
+  const client = clientRecordReason('TICKET', row);
+  if (client) return client;
   if (row.status === SalesTicketStatus.APPROVED)
     return 'This ticket is already approved, so it is read-only.';
   if (row.status === SalesTicketStatus.CANCELLED)

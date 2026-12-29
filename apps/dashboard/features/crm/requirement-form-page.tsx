@@ -657,6 +657,7 @@ export function RequirementFormPage({
 
               <DashboardFormGrid className="gap-x-4 gap-y-5">
                 <DashboardTextField
+                  id="requirement-effective-from"
                   label="Effective From"
                   type="date"
                   value={effectiveFrom}
@@ -767,10 +768,7 @@ export function RequirementFormPage({
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       <DashboardToolbarButton
                         onClick={() => {
-                          const el = document.querySelector<HTMLInputElement>(
-                            'input[type="date"]',
-                          );
-                          el?.focus();
+                          document.getElementById("requirement-effective-from")?.focus();
                         }}
                       >
                         Set Effective Date

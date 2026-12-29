@@ -21,6 +21,7 @@ import {
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import {
   reportsApi,
@@ -151,22 +152,7 @@ function RateAdjustmentsFiltersDrawer({
           <span className="shrink-0 pt-2 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
             Date Range
           </span>
-          <div className="flex w-full max-w-[220px] flex-col gap-2">
-            <input
-              type="date"
-              className={fieldClass}
-              value={draft.from}
-              onChange={(e) => onChange({ ...draft, from: e.target.value })}
-              aria-label="From date"
-            />
-            <input
-              type="date"
-              className={fieldClass}
-              value={draft.to}
-              onChange={(e) => onChange({ ...draft, to: e.target.value })}
-              aria-label="To date"
-            />
-          </div>
+          <DashboardDateRange label="Date" from={draft.from} to={draft.to} onChange={(range) => onChange({ ...draft, ...range })} />
         </div>
 
         <label className="flex items-center justify-between gap-3">

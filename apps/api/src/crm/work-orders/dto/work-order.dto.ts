@@ -12,6 +12,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { JOB_STATUSES } from '../job-flow';
 
 export class WorkOrderListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -62,6 +63,40 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @IsString()
   @MaxLength(120)
   rep?: string;
+
+  @ApiPropertyOptional({ description: 'Job dates by name: 30d, 12m, 2026, 2026-Q3, 2026-07 (instead of from / to)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  period?: string;
+
+  @ApiPropertyOptional({ description: 'One job type, as the client writes it; RIG for rig work orders' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  jobType?: string;
+
+  @ApiPropertyOptional({ description: 'Employee id of someone on the job, or NONE for nobody' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  tech?: string;
+
+  @ApiPropertyOptional({ description: 'Truck number named on the work order' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  truck?: string;
+
+  @ApiPropertyOptional({ enum: ['BILLED', 'WAITING', 'NOT_BILLED'] })
+  @IsOptional()
+  @IsIn(['BILLED', 'WAITING', 'NOT_BILLED'])
+  billing?: 'BILLED' | 'WAITING' | 'NOT_BILLED';
+
+  @ApiPropertyOptional({ enum: ['FILED', 'NONE'] })
+  @IsOptional()
+  @IsIn(['FILED', 'NONE'])
+  forms?: 'FILED' | 'NONE';
 }
 
 export class HoldCancelWorkOrderDto {
@@ -75,6 +110,24 @@ export class HoldCancelWorkOrderDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
+}
+
+export class ReleaseWorkOrderDto {
+  @ApiPropertyOptional({ description: 'Why it goes on, kept in the history' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
 }
 
 export class CancelWorkOrderDto {
@@ -109,6 +162,11 @@ export class CancelWorkOrderDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
 }
 
 export class RequestPurchaseOrderDto {
@@ -280,6 +338,11 @@ export class UpdateWorkOrderDto {
   @IsOptional()
   @IsIn(['DRAFT', 'OPEN', 'IN_PROGRESS', 'COMPLETE'])
   status?: 'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETE';
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

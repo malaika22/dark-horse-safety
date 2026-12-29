@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { CrmRecordStatus } from '@prisma/client';
+import { JobFlowService } from './job-flow.service';
 import { jobRange, WorkOrdersService } from './work-orders.service';
 
 const user = {
@@ -33,16 +34,14 @@ describe('work order helpers', () => {
 
 describe('WorkOrdersService read-only history', () => {
   const make = (status: CrmRecordStatus) => {
+    const job = { id: 'w1', code: '46006747', status, notes: null, recordKind: null };
     const prisma = {
       workOrder: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'w1',
-          code: '46006747',
-          status,
-          notes: null,
-        }),
+        findUnique: jest.fn().mockResolvedValue(job),
         update: jest.fn(),
       },
+      $queryRaw: jest.fn().mockResolvedValue([job]),
+      $transaction: (work: (client: unknown) => unknown) => work(prisma),
     };
     return {
       prisma,
@@ -51,6 +50,7 @@ describe('WorkOrdersService read-only history', () => {
         {} as never,
         {} as never,
         {} as never,
+        new JobFlowService(prisma as never, {} as never),
       ),
     };
   };
@@ -84,11 +84,16 @@ describe('WorkOrdersService history', () => {
       code: 'QA-1',
       status: CrmRecordStatus.OPEN,
       notes: null,
+      recordKind: null,
       formsCompletedAt: day('2026-01-07'),
       crewAssignedAt: null,
       ...row,
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([existing]),
+      recordEvent: {
+        findFirst: jest.fn().mockResolvedValue({ old: { status: 'IN_PROGRESS' } }),
+      },
       workOrder: {
         findUnique: jest.fn().mockResolvedValue(existing),
         update: jest.fn(({ data }: { data: object }) =>
@@ -111,6 +116,7 @@ describe('WorkOrdersService history', () => {
       {} as never,
       {} as never,
       { record } as never,
+      new JobFlowService(prisma as never, { record } as never),
     );
     const preview = (blocked: boolean) =>
       jest.spyOn(service, 'cancelPreview').mockResolvedValue({
@@ -183,18 +189,24 @@ describe('WorkOrdersService history', () => {
     ]);
   });
 
-  it('taking a job off hold leaves one event; sending the same status again leaves none', async () => {
+  it('releasing a held job puts it back where it was, with one event; sending the same status again leaves none', async () => {
     const { tx, record, service } = make({ status: CrmRecordStatus.ON_HOLD });
-    await service.update('w1', { status: 'OPEN' }, user);
+    // A held job is released, not edited back to Open.
+    await expect(
+      service.update('w1', { status: 'OPEN' }, user),
+    ).rejects.toThrow('on hold');
+    expect(record).not.toHaveBeenCalled();
+    const answer = await service.release('w1', {}, user);
+    expect(answer.data.status).toBe('IN_PROGRESS');
     expect(record.mock.calls).toEqual([
       [
         tx,
         {
           type: 'WORK_ORDER',
           id: 'w1',
-          action: 'STATUS',
+          action: 'RELEASE',
           old: { status: 'ON_HOLD' },
-          new: { status: 'OPEN' },
+          new: { status: 'IN_PROGRESS' },
           user,
         },
       ],
@@ -273,7 +285,7 @@ describe('the job packet pay summary', () => {
     },
   );
   const packet = async (admin?: boolean) =>
-    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
+    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
 
   it('is there for an admin at once, unlogged, and missing for everyone else', async () => {
     expect((await packet(true)).payrollSummary).toMatchObject({ grossPay: 4321 });

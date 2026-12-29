@@ -15,6 +15,10 @@ function relative(iso: string) {
 
 const ACTIONS: Record<string, string> = {
   HOLD: "Put on hold",
+  RELEASE: "Released from hold",
+  ACCEPT: "Job accepted on the phone",
+  START: "Work started",
+  CLOSEOUT_SENT: "Closeout sent",
   CANCEL: "Cancelled",
   COMPLETE: "Approved",
   OVERRIDE: "Dispatch override",
