@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
 import type { BillDocument } from "@/lib/crm-api";
 import type { DispatchCheck } from "@/lib/dispatch-checks";
+import type { LastPositions } from "@/lib/last-positions";
 import type { JobTruck } from "@/lib/job-trucks";
 
 type ApiData<T> = { data: T };
@@ -348,6 +349,10 @@ export const operationsApi = {
     api.get<ApiList<DispatchCard>>(
       `/operations/dispatch/acceptance${q(params)}`,
     ),
+
+  /** Managers only. */
+  dispatchPositions: (params: { day: string; crew?: string; customerId?: string; q?: string }) =>
+    api.get<ApiData<LastPositions>>(`/operations/dispatch/positions${q(params)}`),
 
   /** `jobId`: a job that has to be in the list, whatever is searched. */
   dispatchOptions: (params?: { woQ?: string; jobId?: string }) =>
@@ -1578,6 +1583,9 @@ export type SalesTicketDetail = SalesTicket & {
     // Saved in the app.
     /** The technician's own notes. */
     notes?: string | null;
+    /** Who checked the ticket on the phone before sending it, and when. */
+    verifiedBy?: string | null;
+    verifiedAt?: string | null;
     netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
     stepper?: string[];

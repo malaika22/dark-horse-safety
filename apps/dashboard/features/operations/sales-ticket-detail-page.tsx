@@ -502,6 +502,12 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
             ]}
           />
           {detail.readOnlyReason ? <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">{detail.readOnlyReason}</p> : null}
+          {d.verifiedBy ? (
+            <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
+              Checked on the phone by {d.verifiedBy}
+              {d.verifiedAt ? `, ${formatYardDateTime(d.verifiedAt)}` : null}
+            </p>
+          ) : null}
           {locked ? null : (
             <Stepper
               steps={d.stepper ?? ["DRAFT", "SUBMITTED", "NEEDS_REVIEW", "APPROVED", "READY_FOR_NETSUITE", "SENT_TO_NETSUITE", "CORRECTION_NEEDED", "CLOSED"]}

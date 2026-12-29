@@ -9,7 +9,7 @@ import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { RecordHeader, RecordLink, RecordPanel } from "@/features/records/record-parts";
+import { MapLink, RecordHeader, RecordLink, RecordPanel, type Fact } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { FormChanges, FormReviewBar, FormRounds, REVIEW_STATE } from "./form-review";
 import { plainForm } from "./form-text";
@@ -22,6 +22,26 @@ export const formStatus = (form: FiledForm) =>
 /** The day, and the hour when the form has it. */
 export const formDate = (form: FiledForm) =>
   !form.filedAt ? null : form.filedTime ? `${formatYardDate(form.filedAt)}, ${form.filedTime}` : formatYardDateTime(form.filedAt);
+
+/** When and where a form from the phone was filled in, as far as the phone said. */
+export function filledInFacts({ filledIn }: FiledForm): Fact[] {
+  const { at, place } = filledIn ?? {};
+  const miles = place?.milesFromSite;
+  return [
+    { label: "Filled in", value: at ? formatYardDateTime(at) : null },
+    {
+      label: "Where it was filled in",
+      value: place ? (
+        <>
+          <MapLink {...place}>
+            {place.lat}, {place.lng}
+          </MapLink>
+          {miles == null ? null : <span className="block text-[13px] text-[#A1A1AA]">{miles < 0.1 ? "At the job's site" : `${miles.toLocaleString("en-US")} mi from the job's site`}</span>}
+        </>
+      ) : null,
+    },
+  ];
+}
 
 /** The whole form on a page of its own, for printing and sharing: what it is and who filed it, then the form. */
 export function FormViewer({ form, actions, onDecided }: { form: FiledForm; actions?: React.ReactNode; onDecided: () => void }) {
@@ -43,6 +63,7 @@ export function FormViewer({ form, actions, onDecided }: { form: FiledForm; acti
             value: form.filedBy ? <RecordLink href={form.filedBy.employeeId ? `/hr/employees/${form.filedBy.employeeId}` : null}>{form.filedBy.name}</RecordLink> : null,
           },
           { label: "Filed", value: formDate(form) },
+          ...filledInFacts(form),
         ]}
       />
       <FormReviewBar form={form} onDecided={onDecided} />

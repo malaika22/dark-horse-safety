@@ -4,9 +4,9 @@ import * as React from "react";
 import { DashboardPanel, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import type { CrmJobPacket } from "@/lib/crm-api";
 import { formText } from "@/features/forms/form-text";
-import { Facts, RecordEmpty, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
-import { formatYardDate } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 /** The API's "—" for "nothing on file" reads as empty here, so the fact is left out. */
 const known = (value?: string | null) => (value && value !== "—" ? value : null);
@@ -257,6 +257,24 @@ function PaySummary({ packet }: { packet: CrmJobPacket }) {
 
 const PHOTO_PAGE = 24;
 
+/** Who took a photo with the phone, when and where, as far as it is known; nothing under the client's own. */
+function PhotoOrigin({ photo }: { photo: NonNullable<CrmJobPacket["photos"]["items"]>[number] }) {
+  const { capturedAt, takenBy, lat, lng } = photo;
+  const lines = [
+    takenBy ? `By ${personCase(takenBy)}` : null,
+    capturedAt ? formatYardDateTime(capturedAt) : null,
+    lat != null && lng != null ? <MapLink lat={lat} lng={lng}>Open the map</MapLink> : null,
+  ].filter(Boolean);
+  if (!lines.length) return null;
+  return (
+    <div className="mt-1 break-words font-sans text-[13px] leading-[18px] text-[#A1A1AA]">
+      {lines.map((line, index) => (
+        <p key={index}>{line}</p>
+      ))}
+    </div>
+  );
+}
+
 /** The job's pictures under the form they came from, captioned with the question they answer, a page at a time. */
 export function PhotosTab({ packet }: { packet: CrmJobPacket }) {
   const [shown, setShown] = React.useState(PHOTO_PAGE);
@@ -286,6 +304,7 @@ export function PhotosTab({ packet }: { packet: CrmJobPacket }) {
                     />
                     {caption ? <span className="mt-1.5 line-clamp-2 break-words">{caption}</span> : null}
                   </a>
+                  <PhotoOrigin photo={photo} />
                 </li>
               );
             })}

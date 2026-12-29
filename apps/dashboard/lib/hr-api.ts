@@ -480,6 +480,8 @@ export type HrTimeEntryDetail = HrTimeEntry & {
   } | null;
   pauses: Array<{ id: string; reason: string | null; note: string | null; photoUrl: string | null; startedAt: string; endedAt: string | null }>;
   original: { id: string; date: string; hours: number } | null;
+  /** The time change the technician asked for, while it is not decided. */
+  editRequest?: { id: string; status: "PENDING" | "NEEDS_CLARIFICATION" } | null;
 };
 
 const TIME_ENTRY: Blank<HrTimeEntryDetail> = { technician: {}, crew: [], period: { entries: [] }, pauses: [] };

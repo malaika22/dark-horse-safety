@@ -85,6 +85,42 @@
 .dhs-dot:hover {
   transform: scale(1.3);
 }
+/* A person: a round pin with initials, standing on its point so that the job site under it stays visible. */
+.dhs-person {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #121212;
+  border-radius: 9999px;
+  color: #09090b;
+  font-size: 11px;
+  font-weight: 600;
+  transform-origin: 50% 36px;
+  transition: transform 120ms ease;
+  cursor: pointer;
+}
+.dhs-person::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  border: 5px solid transparent;
+  border-top: 8px solid #fdfdff;
+  border-bottom: 0;
+}
+/* A job site: a diamond. */
+.dhs-site {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #121212;
+  box-shadow: 0 0 0 1px rgba(253, 253, 255, 0.6);
+  rotate: 45deg;
+  transition: transform 120ms ease;
+  cursor: pointer;
+}
 .dhs-dot-selected {
   transform: scale(1.5);
   box-shadow: 0 0 0 2px #fdfdff, 0 0 0 6px rgba(253, 253, 255, 0.25);
@@ -128,4 +164,9 @@
 }
 .dhs-map .leaflet-tooltip.dhs-tooltip::before {
   display: none;
+}
+/* On the pages for easier reading (globals.css, readable). */
+body:has([data-readable]) .dhs-map .leaflet-tooltip.dhs-tooltip {
+  font-size: 12px;
+  text-transform: none;
 }

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SafetyFormSubmission } from '@prisma/client';
 import { isClientRecord } from '../common/client-record';
 import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedPhoto } from '../common/r2-media';
+import { MILES_PER_METER, haversineMeters } from '../mobile/mobile-context.service';
 import { normalizeDefinition, type MobileDefinition } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { formProblems, formSummary, markForm } from './form-checks';
@@ -41,6 +42,9 @@ const day = (value: unknown) => {
   const at = text(value) ? new Date(text(value)) : null;
   return at && !Number.isNaN(at.getTime()) ? at : null;
 };
+type Place = { lat: number; lng: number };
+const milesBetween = (place: Place, site?: { latitude: number | null; longitude: number | null } | null) =>
+  site?.latitude == null || site.longitude == null ? null : +(haversineMeters(place.lat, place.lng, site.latitude, site.longitude) * MILES_PER_METER).toFixed(1);
 /** The forms a permit's "valid from / until" is about; a JSA has the times of the job. A form made in the app may be renamed, its code stays. */
 const isPermit = ({ form, formName: name }: Pick<Submission, 'form' | 'formName'>) =>
   isClient(form.code) ? /PERMIT/i.test(formName(form, name)) : /PERMIT|PTW/i.test(`${form.title} ${form.code}`);
@@ -159,13 +163,15 @@ export class FormsService {
     const review = isClientRecord('FORM', { formCode: row.form.code }) || row.status === 'DRAFT' ? null : await this.review(row, row.reviews, askedRound);
     const [job, employee] = await Promise.all([
       row.workOrderId
-        ? this.prisma.workOrder.findUnique({ where: { id: row.workOrderId }, select: { id: true, code: true, customer: { select: { id: true, name: true } } } })
+        ? this.prisma.workOrder.findUnique({ where: { id: row.workOrderId }, select: { id: true, code: true, customer: { select: { id: true, name: true } }, location: { select: { latitude: true, longitude: true } } } })
         : null,
       row.submittedById ? this.prisma.employee.findUnique({ where: { id: row.submittedById }, select: { id: true } }) : null,
     ]);
     const client = isClient(row.form.code);
     const values = (row.values ?? {}) as Record<string, unknown>;
-    const body = client ? await this.clientForm(row, values) : this.appForm(row, review?.answers ?? this.appRound(row, row));
+    const app = client ? null : (review?.answers ?? this.appRound(row, row));
+    const body = app ? this.appForm(row, app) : await this.clientForm(row, values);
+    const sentAt = review?.review.rounds.find((one) => one.round === review.round)?.sentAt ?? row.submittedAt;
     return {
       data: {
         id: row.id,
@@ -178,6 +184,11 @@ export class FormsService {
         filedTime: text(values.submission_time) || null,
         filedBy: row.submittedByName ? { name: row.submittedByName, employeeId: employee?.id ?? null } : null,
         location: row.locationLabel,
+        /** When, if that was not the moment it was sent, and where the phone was; null on the client's forms. */
+        filledIn: app && {
+          at: app.filledAt && sentAt && Math.abs(sentAt.getTime() - app.filledAt.getTime()) >= 60_000 ? app.filledAt : null,
+          place: app.place && { ...app.place, milesFromSite: milesBetween(app.place, job?.location) },
+        },
         links: {
           workOrder: job ? { id: job.id, code: job.code } : row.workOrderCode ? { id: null, code: row.workOrderCode } : null,
           customer: job?.customer ?? (row.customerName ? { id: null, name: row.customerName } : null),
@@ -287,6 +298,7 @@ export class FormsService {
         filedTime: null as string | null,
         // Two people of one name: the form does not say which.
         filedBy: technician ? { name: technician, employeeId: people.length === 1 ? people[0].id : null } : null,
+        filledIn: null,
         links: {
           workOrder: job ? { id: job.id, code: job.code } : wo ? { id: null, code: wo } : null,
           customer: job?.customer ?? (form.customer ? { id: null, name: form.customer } : null),
@@ -431,22 +443,21 @@ export class FormsService {
     return answers;
   }
 
-  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound & { place: string | null } {
-    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string; gps?: { lat?: unknown; lng?: unknown } | null };
+  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound & { place: Place | null; filledAt: Date | null } {
+    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string; capturedAt?: unknown; gps?: { lat?: unknown; lng?: unknown } | null };
     const { lat, lng } = kept.gps ?? {};
     return {
       // As the form was when it was filled in; later versions may ask other things.
       definition: Array.isArray(kept.definition?.sections) ? kept.definition : normalizeDefinition(row.form.definition),
       values: (values ?? {}) as Record<string, unknown>,
       signatureUrl: kept.signatureUrl,
-      place: typeof lat === 'number' && typeof lng === 'number' ? `${lat}, ${lng}` : null,
+      place: typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null,
+      filledAt: day(kept.capturedAt),
     };
   }
 
-  private appForm(row: Submission, { definition, values, signatureUrl, place }: ReturnType<FormsService['appRound']>): FormBody {
+  private appForm(row: Submission, { definition, values, signatureUrl }: AppRound): FormBody {
     const body = appFormBody(definition, values, row.submittedByName);
-    // Where the phone was: the client's JSA asks for it as "COORDINATES".
-    if (place) (body.sections.find((section) => section.title === 'Job details') ?? body.sections[0])?.items.push({ question: 'COORDINATES', kind: 'gps', text: place, photos: [] });
     if (signatureUrl) {
       body.sections.push({
         title: 'Signature',

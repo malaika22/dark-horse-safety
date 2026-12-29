@@ -145,7 +145,7 @@ function fmtRangeLabel(from: Date, to: Date) {
 }
 
 /** Search and filters, ANDed onto a range where (search narrows the filters, never replaces them). */
-function filterWhere(query: {
+export function filterWhere(query: {
   q?: string;
   crew?: string;
   customerId?: string;

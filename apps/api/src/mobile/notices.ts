@@ -1,5 +1,8 @@
+import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { sessionMayContinue } from '../auth/session-user';
 import { isClientRecord } from '../common/client-record';
+import { isClientRow } from '../hr/time-entries/client-rows';
 
 type Tx = Prisma.TransactionClient;
 
@@ -19,7 +22,7 @@ export type NoticeText = {
   actionLabel?: string;
   reference?: Record<string, unknown>;
 };
-/** `to` is the employee; someone without a login has no list, so gets no notice. */
+/** `to` is the employee; someone without a login or without phone access has no list, so gets no notice. */
 export type Notice = NoticeText & { to: string | null | undefined };
 
 /**
@@ -29,7 +32,7 @@ export type Notice = NoticeText & { to: string | null | undefined };
 export async function tell(tx: Tx, by: string | null, notices: Notice[]) {
   const ids = [...new Set(notices.map((notice) => notice.to).filter((id): id is string => !!id))];
   if (!ids.length) return;
-  const people = await tx.employee.findMany({ where: { id: { in: ids }, userId: { not: null }, archivedAt: null }, select: { id: true, userId: true } });
+  const people = await tx.employee.findMany({ where: { id: { in: ids }, userId: { not: null }, mobileAppAccess: true, archivedAt: null }, select: { id: true, userId: true } });
   const userOf = new Map(people.map((person) => [person.id, person.userId!]));
   await saveNotices(
     tx,
@@ -122,6 +125,104 @@ export async function timeEditsDecided(tx: Tx, by: string, rows: Array<{ id: str
       body: `Your time edit for ${row.dateLabel} was ${word}${note ? `: ${note}` : '.'}`, reference: { type: 'EDIT_REQUEST', id: row.id },
     })),
   );
+}
+
+// ── Hours ──
+
+/** A time entry, as far as a notice about it needs one. Pay is not part of it, so no notice can name any. */
+type Hours = {
+  id: string; employeeId: string; workDate: Date; hours: Prisma.Decimal; clockIn: string | null; clockOut: string | null;
+  workOrderCode: string | null; source: string; importKey: string | null; status: string; correctionRequested: boolean;
+};
+
+/** Every notice about one time entry starts with this. */
+const hoursThread = (entryId: string) => `time:${entryId}:`;
+const hoursRef = (entryId: string) => ({ type: 'TIME_ENTRY', id: entryId });
+const hoursOf = (hours: number) => `${+hours.toFixed(2)} ${hours === 1 ? 'hour' : 'hours'}`;
+/** "your time on Mon, Sep 14 (8 hours)". No hours yet, without a clock-out: left out. */
+const timeOn = ({ workDate, hours }: Hours) => `your time on ${day(workDate)}${Number(hours) ? ` (${hoursOf(Number(hours))})` : ''}`;
+/** "17:00" as the phone shows it; any other text the office typed as it is. */
+const clock = (time: string) => {
+  const [, hour, minute] = /^(\d{2}):(\d{2})$/.exec(time) ?? [];
+  return hour ? `${Number(hour) % 12 || 12}:${minute} ${Number(hour) < 12 ? 'AM' : 'PM'}` : time;
+};
+
+/** Without the client's timesheet rows and time on a test job. */
+async function realHours(tx: Tx, entries: Hours[]) {
+  const own = entries.filter((entry) => !isClientRow(entry));
+  const codes = [...new Set(own.flatMap((entry) => entry.workOrderCode ?? []))];
+  const test = codes.length ? await tx.workOrder.findMany({ where: { code: { in: codes }, isTest: true }, select: { code: true } }) : [];
+  return own.filter((entry) => !test.some((job) => job.code === entry.workOrderCode));
+}
+
+/** Whatever was asked about this entry is answered. */
+export const hoursAnswered = (tx: Tx, entry: { id: string; employeeId: string }) => settle(tx, [entry.employeeId], [hoursThread(entry.id)]);
+
+/** `entries` as they were before. However many of one person's were approved in this step, they are told once. */
+export async function hoursApproved(tx: Tx, by: string | null, entries: Hours[]) {
+  const asked = entries.filter((entry) => entry.correctionRequested);
+  await settle(tx, asked.map((entry) => entry.employeeId), asked.map((entry) => hoursThread(entry.id)));
+  const people = new Map<string, Hours[]>();
+  for (const entry of await realHours(tx, entries.filter((one) => one.status !== 'APPROVED'))) people.set(entry.employeeId, [...(people.get(entry.employeeId) ?? []), entry]);
+  const at = new Date();
+  await tell(
+    tx,
+    by,
+    [...people].map(([to, theirs]) => {
+      const [first, ...more] = theirs.sort((a, b) => a.workDate.getTime() - b.workDate.getTime());
+      const news = { to, thread: `${hoursThread(first.id)}APPROVED`, at, type: 'TIME_ENTRY_APPROVED', title: 'Time approved' };
+      if (!more.length) return { ...news, body: `The office approved ${timeOn(first)}.`, reference: hoursRef(first.id) };
+      const [from, until] = [day(first.workDate), day(more.at(-1)!.workDate)];
+      const total = theirs.reduce((sum, entry) => sum + Number(entry.hours), 0);
+      return { ...news, body: `The office approved ${theirs.length} of your time entries ${from === until ? `on ${from}` : `from ${from} to ${until}`}, ${hoursOf(total)} in all.` };
+    }),
+  );
+}
+
+export async function hoursRejected(tx: Tx, by: string | null, entry: Hours, reason: string) {
+  await hoursAnswered(tx, entry);
+  await tellHours(tx, by, entry, 'REJECTED', { type: 'TIME_ENTRY_REJECTED', title: 'Time rejected', body: `The office rejected ${timeOn(entry)}: ${reason}` });
+}
+
+/** The office changed the hours or the clock times. Anything else on the entry is the office's own. */
+export async function hoursChanged(tx: Tx, by: string | null, before: Hours, after: Hours, reason?: string) {
+  const change = (what: string, old: string | null, now: string | null) => (now && old !== now ? [old ? `${what} from ${old} to ${now}` : `${what} set to ${now}`] : []);
+  const times = (entry: Hours) => [entry.clockIn, entry.clockOut].map((time) => (time ? clock(time) : null));
+  const [[oldIn, oldOut], [newIn, newOut]] = [times(before), times(after)];
+  const changes = [...change('hours', String(+before.hours), String(+after.hours)), ...change('clock-in', oldIn, newIn), ...change('clock-out', oldOut, newOut)];
+  if (!changes.length) return;
+  await tellHours(tx, by, after, 'CHANGED', {
+    type: 'TIME_ENTRY_CHANGED', title: 'Time changed',
+    body: `The office changed your time on ${day(after.workDate)}: ${changes.join(', ')}.${reason ? ` Reason: ${reason}` : ''}`,
+  });
+}
+
+/** "Ask for a correction", or a question about the entry. It stays open until the technician answers or the office decides. False: time on a test job, nobody is asked. */
+export async function askAboutHours(tx: Tx, by: string | null, entry: Hours, ask: 'CORRECTION' | 'QUESTION', text?: string) {
+  await mustHavePhone(tx, entry.employeeId);
+  return tellHours(
+    tx, by, entry, 'ASKED',
+    ask === 'CORRECTION'
+      ? { type: 'TIME_ENTRY_NEEDS_CORRECTION', title: 'Time needs a correction', body: `Please correct ${timeOn(entry)}${text ? `: ${text}` : '.'}`, actionLabel: 'Correct' }
+      : { type: 'TIME_ENTRY_QUESTION', title: 'Question about your time', body: `About ${timeOn(entry)}: ${text}`, actionLabel: 'Answer' },
+  );
+}
+
+async function tellHours(tx: Tx, by: string | null, entry: Hours, step: string, notice: Pick<NoticeText, 'type' | 'title' | 'body' | 'actionLabel'>) {
+  const [real] = await realHours(tx, [entry]);
+  if (real) await tell(tx, by, [{ to: entry.employeeId, thread: `${hoursThread(entry.id)}${step}`, at: new Date(), ...notice, reference: hoursRef(entry.id) }]);
+  return !!real;
+}
+
+/** The office waits for an answer: refused, with the reason, when this person can't open the app to read the question. */
+export async function mustHavePhone(tx: Tx, employeeId: string) {
+  const person = await tx.employee.findUniqueOrThrow({
+    where: { id: employeeId },
+    select: { firstName: true, lastName: true, displayName: true, mobileAppAccess: true, archivedAt: true, user: { select: { status: true } } },
+  });
+  if (person.user && sessionMayContinue(person.user.status) && person.mobileAppAccess && !person.archivedAt) return;
+  const name = person.displayName ?? `${person.firstName} ${person.lastName}`;
+  throw new ConflictException({ code: 'NO_APP_ACCESS', message: `Not sent: ${name} has no access to the phone app. Ask by phone or in person.` });
 }
 
 // ── Jobs ──
