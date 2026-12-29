@@ -176,7 +176,7 @@ describeWithDatabase('app access from the employee page', () => {
       signUps: { id: string; typedName: string; signInName: string }[];
     };
     const found = signUps.find(({ typedName }) => typedName === 'Typed Name');
-    expect(found?.signInName).toBe('s***@qa.invalid');
+    expect(found?.signInName).toBe(signUpEmail);
     const approved = await access('/approve', {
       signUpId: found!.id,
       signInName: signUpEmail,
