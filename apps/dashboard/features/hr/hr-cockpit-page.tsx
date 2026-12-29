@@ -15,6 +15,9 @@ import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 
 const hoursLabel = (h: number) => `${h.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
+const day = (ymd: string | null) => (ymd ? formatYardDate(`${ymd}T00:00:00.000Z`) : "No date");
+/** Crew rows shown before "Show all". */
+const CREW_ROWS = 6;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Employees & HR → Dashboard (Figma "Employees & HR · Dashboard", 98025:85252). */
@@ -44,18 +47,75 @@ function IconRow({ title, sub, badge, tone }: { title: string; sub: string; badg
   );
 }
 
+const CERT_TONE: Record<string, string> = { EXPIRED: RED, EXPIRING: AMBER };
+
+/** One person of the cycle's crew. The docs figure opens the jobs that have no forms filed. */
+function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  const docs = `${c.jobsFiled} of ${plural(c.jobs, "job", "jobs")}`;
+  return (
+    <>
+      <tr className="border-b-[0.5px] border-[#27272A] last:border-0">
+        <td className="px-4 py-2.5">
+          <Link href={`/hr/employees/${c.id}`} className="text-[#E4E4E7] hover:underline">{c.name}</Link>
+        </td>
+        <td className="px-4 py-2.5 text-[#71717B]">{c.hours == null ? "No time entry" : hoursLabel(c.hours)}</td>
+        <td className="px-4 py-2.5">
+          {c.jobs === 0 ? (
+            <span className="text-[#71717B]">No jobs</span>
+          ) : c.jobsMissing.length ? (
+            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="uppercase underline underline-offset-2" style={{ color: RED }}>
+              {docs}
+            </button>
+          ) : (
+            <span style={{ color: GREEN }}>{docs}</span>
+          )}
+        </td>
+        <td className="px-4 py-2.5 text-[#71717B]">{c.bbs}</td>
+        {certs ? <td className="px-4 py-2.5" style={{ color: CERT_TONE[c.certs ?? ""] ?? "#71717B" }}>{c.certs}</td> : null}
+        <td className="px-4 py-2.5">
+          {c.bonus ? <Pill tone={c.bonus === "ON TRACK" ? "green" : c.bonus === "AT RISK" ? "red" : "amber"}>{c.bonus}</Pill> : <span className="text-[#71717B]">—</span>}
+        </td>
+      </tr>
+      {open ? (
+        <tr className="border-b-[0.5px] border-[#27272A]">
+          <td colSpan={certs ? 6 : 5} className="bg-[#09090B] px-4 py-3">
+            <p className="mb-1 text-[#71717B]">No forms filed</p>
+            <ul className="space-y-1">
+              {c.jobsMissing.map((job) => (
+                <li key={job.id} className="text-[#71717B]">
+                  <Link href={`/operations/work-orders/${job.id}`} className="text-[#E4E4E7] hover:underline">{job.code}</Link>
+                  {` · ${day(job.date)}${job.customer ? ` · ${job.customer}` : ""}`}
+                </li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
 export function HrCockpitPage() {
   const router = useRouter();
   const [{ cycleId }, setUrl] = useUrlParams(CYCLE_URL_DEFAULTS);
   const [d, setD] = React.useState<HrCockpit | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
+  const [allCrew, setAllCrew] = React.useState(false);
 
   // When this page's data was read, in yard time.
   const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
   // Company gross payroll is admin-only: the API leaves it out for everyone else.
   const payAccess = Boolean(d?.gross);
   const payrollHref = cycleWords(d?.period).link("/hr/payroll-review");
+  // Time Entries filters by day, so its links carry the days of the cycle shown here.
+  const entriesHref = (status?: string) =>
+    `/hr/time-entries?${new URLSearchParams({
+      ...(d?.period ? { from: d.period.startDate.slice(0, 10), to: d.period.endDate.slice(0, 10) } : {}),
+      ...(status ? { status } : {}),
+    })}`;
+  const blockingHref = d?.kpis.blockingStatus ? entriesHref(d.kpis.blockingStatus) : "";
 
   useSetHeaderActions(
     <>
@@ -72,13 +132,16 @@ export function HrCockpitPage() {
           <span className="sm:hidden">Payroll</span>
         </DashboardToolbarButton>
       ) : null}
-      <DashboardToolbarButton variant="primary" className="!px-2.5 sm:!px-3" onClick={() => router.push("/hr/time-entries?status=PENDING")}>
-        <span className="hidden sm:inline">Clear exceptions</span>
-        <span className="sm:hidden">Exceptions</span>
-      </DashboardToolbarButton>
+      {/* Only when something holds up the cycle: otherwise it opened an empty list. */}
+      {blockingHref ? (
+        <DashboardToolbarButton variant="primary" className="!px-2.5 sm:!px-3" onClick={() => router.push(blockingHref)}>
+          <span className="hidden sm:inline">Clear exceptions</span>
+          <span className="sm:hidden">Exceptions</span>
+        </DashboardToolbarButton>
+      ) : null}
       </div>
     </>,
-    [router, synced, payAccess, payrollHref],
+    [router, synced, payAccess, payrollHref, blockingHref],
   );
 
   React.useEffect(() => {
@@ -119,6 +182,16 @@ export function HrCockpitPage() {
   const k = d.kpis;
   const { isCurrent, open, now, inCycle, dates, link } = cycleWords(d.period);
   const dd = d.decisionsDetail;
+  // What waits, biggest queue first: the tile and the section link open that one.
+  const waiting = [
+    { count: dd.timeEdits.count, words: plural(dd.timeEdits.count, "time edit", "time edits"), href: "/hr/time-edit-requests", action: "Open time edits" },
+    { count: dd.timeOff.count, words: plural(dd.timeOff.count, "time-off request", "time-off requests"), href: "/hr/time-off?status=PENDING", action: "Open time off" },
+    { count: dd.gpsFlags.count, words: plural(dd.gpsFlags.count, "GPS flag", "GPS flags"), href: "/hr/gps-flag-review", action: "Open GPS flags" },
+  ]
+    .filter((q) => q.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const crewCerts = d.crew.some((c) => c.certs !== null);
+  const crewColumns = ["Tech", "Hours", "Forms filed", "BBS", ...(crewCerts ? [`Certs${now}`] : []), "Bonus track · forms"];
   const noEntries = d.cycle.latestEntryDay
     ? `No time entries ${dates ? `in ${dates}` : inCycle} · timesheets end ${formatYardDate(d.cycle.latestEntryDay)}`
     : `No time entries ${inCycle}`;
@@ -136,9 +209,9 @@ export function HrCockpitPage() {
           action="Open payroll review"
         />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title={`Technicians${now}`} icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
-          <StatCard title="Compliance docs" icon={FileValidationIcon} value={k.docsPct == null ? "—" : `${k.docsPct}%`} tone={k.docsPct == null ? undefined : GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} ${k.docsUnit}`} />
-          <StatCard title={`Awaiting your decision${now}`} icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${plural(k.queues, "queue", "queues")}`} />
+          <StatCard title={`Current staff${now}`} icon={UserGroupIcon} value={k.staff} href="/hr/employees" meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
+          <StatCard title="Compliance docs" icon={FileValidationIcon} value={k.docsPct == null ? "—" : `${k.docsPct}%`} tone={k.docsPct == null ? undefined : k.docsPct === 100 ? GREEN : AMBER} meta={k.docsRequired ? `${k.docsSubmitted} of ${plural(k.docsRequired, "job", "jobs")} with forms filed` : `No jobs ${inCycle}`} />
+          <StatCard title={`Awaiting your decision${now}`} icon={LockIcon} value={k.decisions} tone={k.decisions ? AMBER : undefined} href={waiting[0]?.href} meta={waiting.length ? waiting.map((q) => q.words).join(" · ") : "Nothing is waiting for you"} />
           <StatCard
             title={open ? "Payroll locks in" : "Cycle status"}
             icon={Clock01Icon}
@@ -183,42 +256,40 @@ export function HrCockpitPage() {
           ) : null}
 
           <section>
-            <SectionHead title={`Awaiting your decision${now}`} href="/hr/time-edit-requests" action="Open inbox" />
+            <SectionHead title={`Awaiting your decision${now}`} href={waiting[0]?.href} action={waiting[0]?.action} />
             <div className="grid gap-5 sm:grid-cols-2">
-              <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={AMBER} meta={`${dd.timeEdits.clarify} need clarification`} href="/hr/time-edit-requests" />
-              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${plural(dd.timeOff.needsCoverage, "needs", "need")} coverage`} href="/hr/time-off?status=PENDING" />
-              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={`${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech`} href="/hr/gps-flag-review" />
-              <StatCard title="Onboarding" icon={UserAdd01Icon} value={dd.onboarding.count} meta="Hired in the last 30 days" href="/hr/employees" />
+              <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={dd.timeEdits.count ? AMBER : undefined} meta={dd.timeEdits.count ? `To approve or reject · ${dd.timeEdits.clarify} waiting for an answer` : "Nothing to decide"} href="/hr/time-edit-requests" />
+              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={dd.timeOff.count ? AMBER : undefined} meta={`${dd.timeOff.count ? "To approve or deny" : "Nothing to decide"}${dd.timeOff.needsCoverage ? ` · ${plural(dd.timeOff.needsCoverage, "needs", "need")} cover` : ""}`} href={dd.timeOff.count ? "/hr/time-off?status=PENDING" : dd.timeOff.needsCoverage ? "/hr/time-off?coverage=NEEDED" : "/hr/time-off"} />
+              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={dd.gpsFlags.count ? `To review · ${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech` : "Nothing to decide"} href="/hr/gps-flag-review" />
+              <StatCard title="New hires" icon={UserAdd01Icon} value={dd.newHires.count} meta="Last 30 days · nothing to decide" href="/hr/employees" />
             </div>
           </section>
 
           <section>
-            <SectionHead title={`Crew compliance · cycle ${String(d.cycle.number).padStart(2, "0")}`} href="/hr/employees" action={`View all ${k.technicians} techs`} />
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+                {`Crew compliance · cycle ${String(d.cycle.number).padStart(2, "0")}${d.crew.length ? ` · ${plural(d.crew.length, "person", "people")}` : ""}`}
+              </h2>
+              {d.crew.length > CREW_ROWS ? (
+                <button type="button" onClick={() => setAllCrew((v) => !v)} className="shrink-0 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] hover:text-white">
+                  {allCrew ? `Show first ${CREW_ROWS}` : `Show all ${d.crew.length}`}
+                </button>
+              ) : null}
+            </div>
             <DashboardPanel className="overflow-x-auto">
               <table className="w-full min-w-[560px] border-collapse text-left font-sans text-[12px] uppercase">
                 <thead>
                   <tr className="border-b-[0.5px] border-[#27272A] text-[#E4E4E7]">
-                    {["Tech", "Hours", "Docs", "BBS", `Certs${now}`, "Bonus track"].map((h) => (
+                    {crewColumns.map((h) => (
                       <th key={h} className="px-4 py-3 font-normal">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {d.crew.length === 0 ? (
-                    <tr><td colSpan={6} className="px-4 py-4 text-[#71717B]">{noEntries}</td></tr>
+                    <tr><td colSpan={crewColumns.length} className="px-4 py-4 text-[#71717B]">{noEntries}</td></tr>
                   ) : (
-                    d.crew.map((c) => (
-                      <tr key={c.name} className="border-b-[0.5px] border-[#27272A] last:border-0">
-                        <td className="px-4 py-2.5 text-[#71717B]">{c.name}</td>
-                        <td className="px-4 py-2.5 text-[#71717B]">{hoursLabel(c.hours)}</td>
-                        <td className="px-4 py-2.5" style={{ color: c.docsOk ? GREEN : RED }}>{c.docs}</td>
-                        <td className="px-4 py-2.5 text-[#71717B]">{c.bbs}</td>
-                        <td className="px-4 py-2.5" style={{ color: c.certs === "EXPIRING" ? AMBER : "#3F3F46" }}>{c.certs}</td>
-                        <td className="px-4 py-2.5">
-                          <Pill tone={c.bonus === "ON TRACK" ? "green" : c.bonus === "AT RISK" ? "red" : "amber"}>{c.bonus}</Pill>
-                        </td>
-                      </tr>
-                    ))
+                    (allCrew ? d.crew : d.crew.slice(0, CREW_ROWS)).map((c) => <CrewRow key={c.id} c={c} certs={crewCerts} />)
                   )}
                 </tbody>
               </table>
@@ -255,7 +326,7 @@ export function HrCockpitPage() {
 
         <div className="min-w-0 space-y-5">
           <section>
-            <SectionHead title="Time entry approval" href="/hr/time-entries" action="Review entries" />
+            <SectionHead title="Time entry approval" href={entriesHref()} action="Review entries" />
             <DashboardPanel className="space-y-3 p-4">
               {d.timeEntry.total === 0 ? (
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">{noEntries}</p>

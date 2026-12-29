@@ -19,6 +19,14 @@ import {
   TimeOffCalendarQueryDto,
   TimeOffQueryDto,
 } from './dto/time-off.dto';
+import {
+  NO_APPROVAL_RECORDED,
+  WAITING_FOR_DECISION,
+  coverNeededWhere,
+  isImported,
+  shownStatus,
+  statusWhere,
+} from './time-off-status';
 
 const SORT_MAP: Record<string, string> = {
   startDate: 'startDate',
@@ -34,16 +42,14 @@ const SORT_MAP: Record<string, string> = {
 const COVERED: Prisma.TimeOffRequestWhereInput = {
   OR: [{ coveragePersonId: { not: null } }, { coveragePersonName: { not: null } }],
 };
-const NEEDED: Prisma.TimeOffRequestWhereInput = { coveragePersonId: null, coveragePersonName: null };
 const DAY_MS = 86_400_000;
 /** UTC midnight of the yard's today: @db.Date columns compare against it. */
 function yardToday() {
   return new Date(`${yardTodayYmd()}T00:00:00.000Z`);
 }
-// Past time off needs no cover any more, so only requests not yet over count as NEEDED.
 function coverageWhere(coverage?: string): Prisma.TimeOffRequestWhereInput | undefined {
   if (coverage === 'COVERED') return COVERED;
-  if (coverage === 'NEEDED') return { ...NEEDED, endDate: { gte: yardToday() } };
+  if (coverage === 'NEEDED') return coverNeededWhere(yardToday());
   return undefined;
 }
 
@@ -253,7 +259,8 @@ export class TimeOffService {
         crew: row.employee.crew,
       },
       type: row.type,
-      status: row.status,
+      // An old form with no approval on it reads NO_APPROVAL_RECORDED, not PENDING: nobody is asked to decide it.
+      status: shownStatus(row),
       startDate: isoDay(row.startDate),
       endDate: isoDay(row.endDate),
       startLabel: row.startLabel,
@@ -261,11 +268,11 @@ export class TimeOffService {
       dayCount: requestDays(row.startDate, row.endDate, row.dayCount),
       hoursRequested: dec(row.hoursRequested),
       balanceAfter: row.balanceAfter != null ? dec(row.balanceAfter) : null,
-      // No cover recorded on a request that is over: nothing is needed any more (null shows as "—").
+      // No cover recorded on a request that is over or denied: nothing is needed (null shows as "—").
       coverage:
         row.coveragePersonId || row.coveragePersonName
           ? 'COVERED'
-          : row.endDate >= today
+          : row.endDate >= today && row.status !== TimeOffStatus.DENIED
             ? 'NEEDED'
             : null,
       durationMode: row.durationMode,
@@ -284,7 +291,7 @@ export class TimeOffService {
       requestedAt: /^\d{4}-\d{2}-\d{2}$/.test(row.requestedLabel) ? `${row.requestedLabel}T00:00:00.000Z` : row.requestedAt.toISOString(),
       requestedLabel: row.requestedLabel,
       reason: row.reason,
-      imported: Boolean(row.adminNote?.startsWith('HANDOFF')),
+      imported: isImported(row),
       submissionNumber: row.submissionNumber,
       returnDate: row.returnDate ? isoDay(row.returnDate) : null,
       partDayDetail: row.partDayDetail,
@@ -319,9 +326,7 @@ export class TimeOffService {
 
     const [pending, approved, denied, upcoming, coverageNeeded] =
       await Promise.all([
-        this.prisma.timeOffRequest.count({
-          where: { ...base, status: TimeOffStatus.PENDING },
-        }),
+        this.prisma.timeOffRequest.count({ where: WAITING_FOR_DECISION }),
         this.prisma.timeOffRequest.count({
           where: { ...base, status: TimeOffStatus.APPROVED },
         }),
@@ -336,11 +341,7 @@ export class TimeOffService {
           },
         }),
         this.prisma.timeOffRequest.count({
-          where: {
-            ...base,
-            ...coverageWhere('NEEDED'),
-            status: { in: [TimeOffStatus.PENDING, TimeOffStatus.APPROVED] },
-          },
+          where: { ...base, ...coverNeededWhere(today) },
         }),
       ]);
 
@@ -365,9 +366,8 @@ export class TimeOffService {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const and: Prisma.TimeOffRequestWhereInput[] = [{ archivedAt: null }];
 
-    if (query.status && query.status !== 'ANY') {
-      and.push({ status: query.status as TimeOffStatus });
-    }
+    const status = statusWhere(query.status);
+    if (status) and.push(status);
     if (manager && query.type && query.type !== 'ANY') {
       and.push({ type: query.type as TimeOffType });
     }
@@ -440,11 +440,7 @@ export class TimeOffService {
     ];
 
     // Denied requests show only when asked for.
-    if (query.status && query.status !== 'ANY') {
-      and.push({ status: query.status as TimeOffStatus });
-    } else {
-      and.push({ status: { in: [TimeOffStatus.APPROVED, TimeOffStatus.PENDING] } });
-    }
+    and.push(statusWhere(query.status) ?? { status: { in: [TimeOffStatus.APPROVED, TimeOffStatus.PENDING] } });
     if (manager && query.type && query.type !== 'ANY') {
       and.push({ type: query.type as TimeOffType });
     }
@@ -814,11 +810,13 @@ export class TimeOffService {
     return { data: this.mapRow(created) };
   }
 
-  /** adminNote keeps the loader's import marker; the decision goes in its own columns. Only a PENDING row changes. */
+  /** adminNote keeps the loader's import marker; the decision goes in its own columns. Only a waiting request changes. */
   private async decide(id: string, status: TimeOffStatus, note: string | null, userId: string) {
-    await this.load(id);
+    if (isImported(await this.load(id))) {
+      throw new BadRequestException("This request comes from the client's old forms. It can't be approved or denied here.");
+    }
     const { count } = await this.prisma.timeOffRequest.updateMany({
-      where: { id, status: TimeOffStatus.PENDING },
+      where: { id, ...WAITING_FOR_DECISION },
       data: { status, decisionNote: note, decidedById: userId, decidedAt: new Date() },
     });
     if (!count) {
@@ -872,7 +870,7 @@ export class TimeOffService {
         ...(manager ? [r.balanceAfter ?? ''] : []),
         r.coverage ?? '',
         r.requestedAt.slice(0, 10),
-        r.status,
+        r.status === NO_APPROVAL_RECORDED ? 'NO APPROVAL RECORDED' : r.status,
       ]
         .map((v) => `"${String(v).replaceAll('"', '""')}"`)
         .join(','),

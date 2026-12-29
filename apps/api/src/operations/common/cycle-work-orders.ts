@@ -34,16 +34,25 @@ export async function opsPayCycle(
   return { cycle, start, end, endExclusive, inCycle };
 }
 
-/** Work orders of the cycle: all of them, those with no sales ticket, and those with no filed form (the WO Forms tab rule). */
+/** Ids of the cycle's work orders with no filed form (the WO Forms tab rule): the one rule behind every docs figure. */
+export async function workOrdersMissingForms(
+  prisma: PrismaService,
+  inCycle: Awaited<ReturnType<typeof opsPayCycle>>['inCycle'],
+) {
+  const open = await prisma.workOrder.findMany({ where: { ...inCycle, formsCompletedAt: null }, select: { id: true, code: true } });
+  const filed = await workOrdersWithFiledForms(prisma, open);
+  return new Set(open.filter((w) => !filed.has(w.id)).map((w) => w.id));
+}
+
+/** Work orders of the cycle: all of them, those with no sales ticket, and those with no filed form. */
 export async function cycleWorkOrderGaps(
   prisma: PrismaService,
   inCycle: Awaited<ReturnType<typeof opsPayCycle>>['inCycle'],
 ) {
-  const [total, noTicket, formsOpen] = await Promise.all([
+  const [total, noTicket, missing] = await Promise.all([
     prisma.workOrder.count({ where: inCycle }),
     prisma.workOrder.count({ where: { ...inCycle, salesTickets: { none: {} } } }),
-    prisma.workOrder.findMany({ where: { ...inCycle, formsCompletedAt: null }, select: { id: true, code: true } }),
+    workOrdersMissingForms(prisma, inCycle),
   ]);
-  const filed = await workOrdersWithFiledForms(prisma, formsOpen);
-  return { total, noTicket, docsMissing: formsOpen.filter((w) => !filed.has(w.id)).length };
+  return { total, noTicket, docsMissing: missing.size };
 }

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TimeOffService } from '../hr/time-off/time-off.service';
+import { isImported } from '../hr/time-off/time-off-status';
 import { EditRequestDto, EditRespondDto, EntryNotesDto, TimeOffCreateDto, TimeOffPreviewDto, TimesheetQuery } from './dto/mobile.dto';
 import { MobileContext, dateOnly, isoDate, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -253,7 +254,7 @@ export class MobileTimeService {
     const r = await this.ctx.mustFind(this.prisma.timeOffRequest.findFirst({ where: { id, employeeId: employee.id, archivedAt: null } }), 'Request');
     if (r.status !== 'PENDING') throw new ConflictException({ code: 'INVALID_STATE', message: 'Only pending requests can be cancelled.' });
     // Forms from the client's files are kept (an unsigned form is PENDING but is not the technician's to withdraw).
-    if (r.adminNote?.startsWith('HANDOFF')) throw new ConflictException({ code: 'INVALID_STATE', message: 'Imported requests cannot be cancelled.' });
+    if (isImported(r)) throw new ConflictException({ code: 'INVALID_STATE', message: 'Imported requests cannot be cancelled.' });
     await this.prisma.timeOffRequest.update({ where: { id }, data: { archivedAt: new Date() } });
     return { data: { id, cancelled: true } };
   }

@@ -1198,7 +1198,7 @@ export function PayrollReviewPage() {
       onClose={() => setLockOpen(false)}
       onViewException={(id) => {
         setLockOpen(false);
-        if (id === "time-off") router.push("/hr/time-off");
+        if (id === "time-off") router.push("/hr/time-off?status=PENDING");
         else if (id === "gps") {
           setFilters({ ...filters, hasExceptions: "YES" });
         } else {
