@@ -164,6 +164,17 @@ describeWithDatabase('required forms', () => {
     expect(await missing()).toEqual([]);
   });
 
+  it('never stops a quote from becoming a job, and names the forms the job will need', async () => {
+    const quote = await prisma.quote.create({ data: { quoteNumber: `${tag}-Q`, customerId } });
+    const check = async () => {
+      const { checks } = ok(await office('get', `/crm/quotes/${quote.id}/convert-eligibility`)) as unknown as { checks: Array<{ key: string; ok: boolean; detail: string }> };
+      return checks.find((item) => item.key === 'formRules');
+    };
+    expect(await check()).toMatchObject({ ok: true, detail: 'No form is required for this job' });
+    await addRule();
+    expect(await check()).toMatchObject({ ok: true, detail: tag });
+  });
+
   it('ties an extra form picked on the create form to its record, and keeps a name no form has as words', async () => {
     const made = ok(await office('post', '/crm/work-orders', { customerId, status: 'OPEN', requiredForms: [formId, tag, 'QA PAPER ONLY'] })) as { id: string };
     jobIds.push(made.id);

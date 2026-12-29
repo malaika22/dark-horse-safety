@@ -1493,29 +1493,17 @@ export class WorkOrdersService {
       }
     }
 
-    // The rules that are on for this customer: its own, and those for all customers.
+    // What the rules will ask of this job. None is fine: no rule, nothing required.
     const formRules = await this.prisma.formRule.findMany({
       where: {
         OR: [{ customerId: quote.customerId }, { customerId: null }],
         status: CrmRecordStatus.ACTIVE,
         archivedAt: null,
       },
-      select: { customerId: true, jobType: true },
+      select: { customerId: true, jobType: true, form: { select: { title: true } } },
     });
-    let formOk = formRules.length > 0;
-    let formDetail = formOk
-      ? 'Configured for this customer'
-      : 'No required-form rules configured';
-
-    if (formOk && jobType?.trim()) {
-      const job = { customerId: quote.customerId, jobType, category: null };
-      if (!formRules.some((rule) => ruleAsks(rule, job))) {
-        formOk = false;
-        formDetail = `No required-form rules for job type ${jobType}`;
-      } else {
-        formDetail = `Configured for ${jobType}`;
-      }
-    }
+    const job = { customerId: quote.customerId, jobType: jobType?.trim() || null, category: null };
+    const formsAsked = [...new Set(formRules.flatMap((rule) => (rule.form && ruleAsks(rule, job) ? [rule.form.title] : [])))].sort();
 
     return [
       {
@@ -1543,8 +1531,8 @@ export class WorkOrdersService {
       {
         key: 'formRules',
         label: 'Required-Form Rules',
-        ok: formOk,
-        detail: formDetail,
+        ok: true,
+        detail: formsAsked.length ? formsAsked.join(', ') : 'No form is required for this job',
       },
     ];
   }
