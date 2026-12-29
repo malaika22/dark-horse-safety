@@ -29,6 +29,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordSelect } from "@/features/records/record-list";
 import { Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { downloadCsv, fleetBadgeTone, monthName } from "./fleet-ui";
+import { dayText } from "@/features/dashboard/period-picker";
 import { PROBLEMS, TRUCK_STATUS_RANK, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
 
 // Tab, filters (comma list) and sort live in the URL, so refresh and Back from a truck keep the view.
@@ -160,8 +161,8 @@ export function TrucksPage() {
                 onSelect: () =>
                   downloadCsv(
                     "trucks.csv",
-                    ["Name", "Model", "Driver", "Status", "To look at", "Equipment", "Equipment ready", "Last inspected"],
-                    visible.map((card) => [card.name, modelOf(card), card.driver, statusOf(card).label, reasonsOf(card).join(", "), card.assets, card.truck?.ready, card.lastAudit]),
+                    ["Name", "Model", "Driver", "Status", "To look at", "Equipment", "Equipment ready", "Last truck form"],
+                    visible.map((card) => [card.name, modelOf(card), card.driver, statusOf(card).label, reasonsOf(card).join(", "), card.assets, card.truck?.ready, card.truck?.lastForm?.day]),
                   ),
               },
             ]}
@@ -318,7 +319,7 @@ function PlaceCard({ card }: { card: FleetPlaceCard }) {
         items={[
           truck ? { label: "Driver", value: card.driver ? personCase(card.driver) : "Nobody assigned" } : { label: "In charge", value: card.driver && personCase(card.driver) },
           { label: "Equipment", value: card.assets ? `${card.assets} ${card.assets === 1 ? "item" : "items"}${card.truck ? `, ${card.truck.ready} ready` : ""}` : "None listed" },
-          { label: "Last inspected", value: card.lastAudit ? personCase(card.lastAudit) : truck ? "No form yet" : null },
+          { label: "Last truck form", value: card.truck?.lastForm ? dayText(card.truck.lastForm.day) : truck ? "No form yet" : null },
         ]}
       />
     </li>
