@@ -1578,6 +1578,9 @@ export type SalesTicketDetail = SalesTicket & {
     // Saved in the app.
     /** The technician's own notes. */
     notes?: string | null;
+    /** Who checked the ticket on the phone before sending it, and when. */
+    verifiedBy?: string | null;
+    verifiedAt?: string | null;
     netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
     stepper?: string[];

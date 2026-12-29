@@ -14,7 +14,7 @@ import {
 import { parsePage, paginate } from '../../common/utils/pagination.util';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { timeEditsDecided } from '../../mobile/notices';
+import { askAboutHours, hoursAnswered, hoursChanged, mustHavePhone, tell, timeEditsDecided } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
 import { WAITING_FOR_DECISION } from '../time-off/time-off-status';
@@ -1176,7 +1176,7 @@ export class PayrollReviewService {
     throw new BadRequestException(`Unknown resolve kind: ${kind}`);
   }
 
-  async resolveClockOut(entryId: string, clockOut?: string) {
+  async resolveClockOut(entryId: string, clockOut: string | undefined, userId: string) {
     const entry = await this.prisma.timeEntry.findUnique({
       where: { id: entryId },
     });
@@ -1186,12 +1186,17 @@ export class PayrollReviewService {
     if (!value) {
       throw new BadRequestException('Clock-out time is required');
     }
-    const updated = await this.prisma.timeEntry.update({
-      where: { id: entryId },
-      data: {
-        clockOut: value.toUpperCase(),
-        status: TimeEntryStatus.PENDING,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.timeEntry.update({
+        where: { id: entryId },
+        data: {
+          clockOut: value.toUpperCase(),
+          status: TimeEntryStatus.PENDING,
+        },
+      });
+      await hoursAnswered(tx, entry);
+      await hoursChanged(tx, userId, entry, saved);
+      return saved;
     });
     return {
       data: {
@@ -1202,42 +1207,44 @@ export class PayrollReviewService {
     };
   }
 
-  async askEmployee(targetId: string, message?: string) {
-    const note =
+  /** `targetId`: a time entry, or an employee for a question that is not about one entry. */
+  async askEmployee(targetId: string, message: string | undefined, userId: string) {
+    const question =
       message?.trim() ||
       'Please complete your missing clock-out for payroll review.';
+    const note = { id: `note-${Date.now()}`, createdAt: new Date().toISOString() };
     const entry = await this.prisma.timeEntry.findUnique({
       where: { id: targetId },
     });
-    if (entry) {
-      refuseClientRow(entry);
-      await this.prisma.timeEntry.update({
+    if (entry) refuseClientRow(entry);
+    const sent = await this.prisma.$transaction(async (tx) => {
+      if (entry) {
+        const asked = await askAboutHours(tx, userId, entry, 'QUESTION', question);
+        await tx.timeEntry.update({
+          where: { id: targetId },
+          data: {
+            notes: [{ ...note, text: `Asked: ${question}` }, ...(Array.isArray(entry.notes) ? entry.notes : [])],
+            correctionRequested: true,
+          },
+        });
+        return asked;
+      }
+      const person = await tx.employee.findUnique({
+        where: { id: targetId },
+        select: { notes: true },
+      });
+      if (!person) throw new NotFoundException('Target not found');
+      await mustHavePhone(tx, targetId);
+      await tell(tx, userId, [{ to: targetId, thread: `ask:${targetId}`, at: new Date(), type: 'OFFICE_QUESTION', title: 'Question from the office', body: question }]);
+      await tx.employee.update({
         where: { id: targetId },
         data: {
-          adminNote: note,
-          correctionRequested: true,
+          notes: [{ ...note, text: question, source: 'payroll-ask' }, ...(Array.isArray(person.notes) ? person.notes : [])],
         },
       });
-      return { data: { message: 'Employee notified via time-entry note' } };
-    }
-    const emp = await this.prisma.employee.findUnique({
-      where: { id: targetId },
+      return true;
     });
-    if (!emp) throw new NotFoundException('Target not found');
-    const notes = Array.isArray(emp.notes)
-      ? ([...(emp.notes as object[])] as Record<string, unknown>[])
-      : [];
-    notes.unshift({
-      id: `note-${Date.now()}`,
-      text: note,
-      createdAt: new Date().toISOString(),
-      source: 'payroll-ask',
-    });
-    await this.prisma.employee.update({
-      where: { id: targetId },
-      data: { notes: notes as Prisma.InputJsonValue },
-    });
-    return { data: { message: 'Note added to employee record' } };
+    return { data: { message: sent ? 'Question sent. It shows when the phone app is opened.' : 'Saved on the entry. No notice is sent for time on a test job.' } };
   }
 
   async resolveDocs(employeeId: string) {

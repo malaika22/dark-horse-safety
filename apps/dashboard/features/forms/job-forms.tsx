@@ -10,7 +10,7 @@ import { formatYardDate } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
-import { formDate, formStatus } from "./form-page";
+import { filledInFacts, formDate, formStatus } from "./form-page";
 import { FormChanges, FormReviewBar, FormRounds } from "./form-review";
 import { formName, formText, plainForm } from "./form-text";
 
@@ -358,6 +358,7 @@ function FormPane({ form, neighbors, onDecided }: { form: JobForm; neighbors: Re
   const who = [
     { label: "Filed by", value: filed?.filedBy ? <RecordLink href={filed.filedBy.employeeId ? `/hr/employees/${filed.filedBy.employeeId}` : null}>{filed.filedBy.name}</RecordLink> : form.by && personCase(form.by) },
     { label: "Filed", value: (filed && formDate(filed)) ?? (form.date ? formatYardDate(form.date) : null) },
+    ...(filed ? filledInFacts(filed) : []),
   ];
   return (
     <article aria-labelledby={PANE} aria-busy={loading} className="space-y-4">

@@ -35,6 +35,15 @@ export function RecordLink({ href, children, className, onClick }: { href?: stri
   );
 }
 
+/** A point on the map, in a new tab. */
+export function MapLink({ lat, lng, children }: { lat: number; lng: number; children: React.ReactNode }) {
+  return (
+    <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+      {children}
+    </a>
+  );
+}
+
 /** The one honest line for something this record doesn't have ("Not billed", "No forms filed"). */
 export function EmptyLine({ children }: { children: React.ReactNode }) {
   return <p className="font-sans text-[12px] uppercase readable:text-[13px] readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">{children}</p>;

@@ -2024,6 +2024,15 @@ export class WorkOrdersService {
     };
   }
 
+  /** Who took the job's photos with the phone app, by photo. */
+  private async photographers(workOrderId: string) {
+    const taken = await this.prisma.workOrderPhoto.findMany({ where: { workOrderId, takenById: { not: null } }, select: { id: true, takenById: true } });
+    const ids = [...new Set(taken.map((photo) => photo.takenById!))];
+    const people = ids.length ? await this.prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, displayName: true } }) : [];
+    const names = new Map(people.map((person) => [person.id, person.displayName ?? `${person.firstName} ${person.lastName}`]));
+    return new Map(taken.map((photo) => [photo.id, names.get(photo.takenById!) ?? null]));
+  }
+
   /**
    * Vendor POs of a job. One PO is several item rows (same key as the Purchase Orders screen); its money comes from
    * poTotal, which counts a total repeated on every row once.
@@ -2411,8 +2420,11 @@ export class WorkOrdersService {
         return [{ url, kind: null, formName: photo.label ?? null, columnName: null }];
       }),
     ];
+    const takenBy = await this.photographers(wo.id);
     // Signatures are the signers' sign-offs, not pictures of the job.
-    const photos = allPhotos.filter((photo) => notSignature(photo) && !/signature/i.test(photo.formName ?? ''));
+    const photos = allPhotos
+      .filter((photo) => notSignature(photo) && !/signature/i.test(photo.formName ?? ''))
+      .map((photo) => ({ ...photo, takenBy: ('id' in photo && photo.id && takenBy.get(photo.id)) || null }));
     const timeRows = Array.isArray(closeout?.timeRows)
       ? (closeout.timeRows as Array<{
           technician?: string;

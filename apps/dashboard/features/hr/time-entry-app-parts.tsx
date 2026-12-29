@@ -32,7 +32,7 @@ export function EditHours({ entry, busy, run, onClose }: Props & { onClose: () =
     <RecordPanel title="Edit hours" icon="cycle">
       <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
         <DashboardTextField label="Hours" inputMode="decimal" value={typed} onChange={(event) => setTyped(event.target.value)} error={valid ? undefined : "0 to 24"} />
-        <DashboardTextField label="Reason (required)" value={reason} onChange={(event) => setReason(event.target.value)} hint="Kept in the history with the old hours" />
+        <DashboardTextField label="Reason (required)" value={reason} onChange={(event) => setReason(event.target.value)} hint="The technician reads this. Kept in the history with the old hours" />
       </div>
       <div className="mt-3 flex justify-end gap-2">
         <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
@@ -179,7 +179,7 @@ export function AskForCorrection({ entry, busy, run }: Props) {
           onClick={() =>
             void run(
               () => hrApi.requestTimeEntryCorrection(entry.id, { reason: asked, nonBillableReason: reason || undefined, nonBillableHours: part ? Number(part) : undefined, nonBillableContext: context.trim() || undefined }),
-              "Correction requested",
+              "Asked for a correction. It shows when the phone app is opened.",
             )
           }
         >
