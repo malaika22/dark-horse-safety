@@ -61,15 +61,14 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
 
 const ACCESS_LINKS = [
   { id: "users", href: "/settings/access-control/users", label: "Users" },
-  { id: "roles", href: "/settings/access-control/roles", label: "Roles" },
   { id: "audit", href: "/settings/access-control/audit", label: "Audit log" },
-  { id: "teams", href: "/settings/access-control/teams", label: "Team access" },
 ] as const;
 
 export function AccessSectionLinks({ current }: { current: (typeof ACCESS_LINKS)[number]["id"] }) {
+  const isAdmin = useIsAdmin();
   return (
     <div className="flex flex-wrap gap-3">
-      {ACCESS_LINKS.map((link) => (
+      {ACCESS_LINKS.filter((link) => isAdmin || link.id !== "users").map((link) => (
         <Link
           key={link.id}
           href={link.href}

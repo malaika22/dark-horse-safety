@@ -6,11 +6,6 @@ import { CurrentUser, type AuthUser } from '../common/decorators/current-user.de
 import {
   CompanyProfileDto,
   GlobalDefaultsDto,
-  AccessRoleDto,
-  AccessTeamDto,
-  AccessUserDto,
-  AddTeamMemberDto,
-  DeactivateUserDto,
   FormDraftDto,
   NotificationChannelsDto,
   OnCallRulesDto,
@@ -297,130 +292,10 @@ export class SettingsController {
     return this.settings.contactTechnician(id);
   }
 
-  @Get('access/users')
-  @ApiOperation({ summary: 'Access control user directory' })
-  accessUsers(
-    @Query('q') q?: string,
-    @Query('role') role?: string,
-    @Query('team') team?: string,
-    @Query('status') status?: string,
-    @Query('mfa') mfa?: string,
-    @Query('mobile') mobile?: string,
-    @Query('page') page?: string,
-    @Query('sort') sort?: string,
-    @Query('pageSize') pageSize?: string,
-  ) {
-    return this.settings.accessUsers(q, role, team, status, mfa, mobile, Number(page) || 1, sort, Number(pageSize) || 8);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/users')
-  @ApiOperation({ summary: 'Invite a user' })
-  createAccessUser(@Body() dto: AccessUserDto, @CurrentUser() user: AuthUser) {
-    return this.settings.createAccessUser(dto, user);
-  }
-
-  @Get('access/users/:id')
-  @ApiOperation({ summary: 'Access control user' })
-  accessUser(@Param('id') id: string) {
-    return this.settings.accessUser(id);
-  }
-
-  @UseGuards(AdminGuard)
-  @Patch('access/users/:id')
-  @ApiOperation({ summary: 'Update an access control user' })
-  updateAccessUser(@Param('id') id: string, @Body() dto: AccessUserDto) {
-    return this.settings.updateAccessUser(id, dto);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/users/:id/deactivate')
-  deactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto, @CurrentUser() user: AuthUser) {
-    return this.settings.deactivateAccessUser(id, dto.reason, user);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/users/:id/reactivate')
-  reactivateAccessUser(@Param('id') id: string, @Body() dto: DeactivateUserDto, @CurrentUser() user: AuthUser) {
-    return this.settings.reactivateAccessUser(id, dto.reason, user);
-  }
-
-  @UseGuards(AdminGuard)
-  @Delete('access/users/:id')
-  deleteAccessUser(@Param('id') id: string) {
-    return this.settings.deleteAccessUser(id);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/users/:id/reset-password')
-  resetAccessPassword(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.settings.resetAccessPassword(id, user);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/users/:id/resend-invite')
-  resendAccessInvite(@Param('id') id: string) {
-    return this.settings.resendAccessInvite(id);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/users/:id/cancel-invite')
-  cancelAccessInvite(@Param('id') id: string) {
-    return this.settings.cancelAccessInvite(id);
-  }
-
-  @Get('access/teams')
-  @ApiOperation({ summary: 'Team access directory' })
-  accessTeams(
-    @Query('q') q?: string,
-    @Query('region') region?: string,
-    @Query('access') access?: string,
-    @Query('owner') owner?: string,
-    @Query('kind') kind?: string,
-    @Query('sort') sort?: string,
-  ) {
-    return this.settings.accessTeams(q, region, access, owner, kind, sort);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/teams')
-  @ApiOperation({ summary: 'Add a team' })
-  createAccessTeam(@Body() dto: AccessTeamDto) {
-    return this.settings.createAccessTeam(dto);
-  }
-
-  @Get('access/roles')
-  @ApiOperation({ summary: 'Access control roles' })
-  accessRoles() {
-    return this.settings.accessRoles();
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/roles')
-  @ApiOperation({ summary: 'Create a custom role' })
-  createAccessRole(@Body() dto: AccessRoleDto, @CurrentUser() user: AuthUser) {
-    return this.settings.createAccessRole(dto, user);
-  }
-
-  @UseGuards(AdminGuard)
-  @Patch('access/roles/:code')
-  @ApiOperation({ summary: 'Update a role' })
-  saveAccessRole(@Param('code') code: string, @Body() dto: AccessRoleDto, @CurrentUser() user: AuthUser) {
-    return this.settings.saveAccessRole(code, dto, user);
-  }
-
-  @UseGuards(AdminGuard)
-  @Patch('access/teams/:id')
-  @ApiOperation({ summary: 'Update a team' })
-  updateAccessTeam(@Param('id') id: string, @Body() dto: AccessTeamDto) {
-    return this.settings.updateAccessTeam(id, dto);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('access/teams/:id/members')
-  @ApiOperation({ summary: 'Add a team member' })
-  addTeamMember(@Param('id') id: string, @Body() dto: AddTeamMemberDto) {
-    return this.settings.addTeamMember(id, dto);
+  @Get('staff-names')
+  @ApiOperation({ summary: 'Names of the people who can sign in, for pickers' })
+  staffNames() {
+    return this.settings.staffNames();
   }
 
   @Get('on-call-rules')

@@ -21,17 +21,16 @@ import { AMBER, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashbo
 import {
   settingsApi,
   type AccessAuditPage,
-  type AccessRole,
-  type AccessUsersPage,
   type DataIntegration,
   type FormLibraryPage,
+  type LoginsPage,
   type PayrollRules,
   type TimeCategory,
 } from "@/lib/settings-api";
 
 type Overview = {
-  users?: AccessUsersPage["summary"];
-  roles?: AccessRole[];
+  /** Admins only. */
+  logins?: LoginsPage["summary"];
   audit?: AccessAuditPage;
   integrations?: DataIntegration[];
   forms?: FormLibraryPage["summary"];
@@ -72,8 +71,7 @@ export function SettingsIndexPage() {
     let cancelled = false;
     const next: Overview = {};
     void Promise.allSettled([
-      settingsApi.accessUsers({ page: "1", pageSize: "1" }).then((res) => { next.users = res.data.summary; }),
-      settingsApi.accessRoles().then((res) => { next.roles = res.data.items; }),
+      isAdmin ? settingsApi.logins({ pageSize: "1" }).then((res) => { next.logins = res.data.summary; }) : undefined,
       settingsApi.accessAudit({ page: "1", pageSize: "3" }).then((res) => { next.audit = res.data; }),
       settingsApi.dataIntegrations().then((res) => { next.integrations = res.data.items; }),
       settingsApi.formLibrary().then((res) => { next.forms = res.data.summary; }),
@@ -85,7 +83,7 @@ export function SettingsIndexPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   useSetHeaderActions(
     <>
@@ -94,7 +92,7 @@ export function SettingsIndexPage() {
       </span>
       {isAdmin ? (
         <div className="order-2 flex gap-2">
-          <DashboardToolbarButton onClick={() => router.push("/settings/access-control/users/invite")}>Invite user</DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => router.push("/settings/access-control/users")}>Users</DashboardToolbarButton>
           <DashboardToolbarButton variant="primary" onClick={() => router.push("/settings/company-profile")}>Finish setup</DashboardToolbarButton>
         </div>
       ) : null}
@@ -102,7 +100,7 @@ export function SettingsIndexPage() {
     [router, syncedAt, isAdmin],
   );
 
-  const { users, roles, audit, integrations, forms, payroll, categories } = data;
+  const { logins, audit, integrations, forms, payroll, categories } = data;
   const failedLogins = audit?.summary.failed ?? 0;
   const liveIntegrations = integrations?.filter((i) => badgeTone(i.badge) === "green").length ?? 0;
 
@@ -113,7 +111,7 @@ export function SettingsIndexPage() {
         <SectionHead title="Configuration health" href="/settings/company-profile" action={isAdmin ? "Finish setup" : "View"} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.activeTemplates ?? "—"} tone={(forms?.missingRequired ?? 0) > 0 ? AMBER : undefined} meta={forms?.missingRequired == null ? "Missing required + review: not tracked" : `${forms.missingRequired} missing required · ${forms.pendingReview ?? "—"} pending review`} />
-          <StatCard icon={UserGroupIcon} title="Users" value={users?.total ?? "—"} meta={`${roles?.length ?? 0} roles · ${users?.invited ?? 0} invited`} />
+          <StatCard icon={UserGroupIcon} title="Logins" value={logins?.total ?? "—"} tone={logins?.needAttention ? AMBER : undefined} meta={isAdmin ? `${logins?.needAttention ?? "—"} to look at` : "Admins only"} />
           <StatCard icon={LockIcon} title="Failed logins" value={failedLogins} tone={failedLogins > 0 ? RED : undefined} meta="Last 7 days" />
           <StatCard icon={Link04Icon} title="Integrations" value={integrations?.length ?? "—"} meta={`${liveIntegrations} live`} />
         </div>
@@ -157,13 +155,16 @@ export function SettingsIndexPage() {
 
         <div className="space-y-5">
           <section>
-            <SectionHead title="Access & roles" href="/settings/access-control/users" action="Users & roles" />
+            <SectionHead title="Logins" href={isAdmin ? "/settings/access-control/users" : "/settings/access-control/audit"} action={isAdmin ? "Users" : "Audit log"} />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-2">
-              <Row icon={UserIcon} label="Users" value={users?.total ?? "—"} />
-              <Row icon={UserGroupIcon} label="Roles" value={roles?.length ?? "—"} />
-              <Row icon={Clock01Icon} label="Invited · not accepted" value={users?.invited ?? 0} tone={(users?.invited ?? 0) > 0 ? "#FFB900" : undefined} />
+              {isAdmin ? (
+                <>
+                  <Row icon={UserIcon} label="All logins" value={logins?.total ?? "—"} />
+                  <Row icon={Clock01Icon} label="Sign-ups waiting" value={logins?.marks.WAITING ?? "—"} tone={logins?.marks.WAITING ? "#FFB900" : undefined} />
+                  <Row icon={UserGroupIcon} label="With no employee" value={logins?.marks.NO_EMPLOYEE ?? "—"} tone={logins?.marks.NO_EMPLOYEE ? "#FFB900" : undefined} />
+                </>
+              ) : null}
               <Row icon={LockIcon} label="Failed logins · 7 days" value={failedLogins} tone={failedLogins > 0 ? "#FF6467" : undefined} />
-              <Row icon={UserIcon} label="Suspended" value={users?.suspended ?? 0} />
             </DashboardPanel>
           </section>
           <section>

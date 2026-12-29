@@ -1,5 +1,5 @@
-import { AccessRolesPage } from "@/features/settings/access-roles-page";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <AccessRolesPage />;
+  redirect("/settings/access-control/users");
 }

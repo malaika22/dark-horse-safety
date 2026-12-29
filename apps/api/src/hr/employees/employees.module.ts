@@ -12,6 +12,6 @@ import { RestrictedService } from './restricted.service';
   imports: [AuthModule, AssetsModule, RecordEventsModule],
   controllers: [EmployeesController, EmployeeAccessController],
   providers: [EmployeesService, RestrictedService, EmployeeAccessService],
-  exports: [EmployeesService],
+  exports: [EmployeesService, EmployeeAccessService],
 })
 export class EmployeesModule {}
