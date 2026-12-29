@@ -10,8 +10,11 @@ import {
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks } from '../payroll-review/cycle-checks';
-import { cycleWorkOrderGaps } from '../../operations/common/cycle-work-orders';
-import { NOT_STAFF } from '../employees/staff';
+import { workOrdersMissingForms } from '../../operations/common/cycle-work-orders';
+import { NOT_ON_JOB } from '../employees/employee-record.service';
+import { NOT_STAFF, currentStaffWhere } from '../employees/staff';
+import { WAITING_FOR_DECISION, coverNeededWhere } from '../time-off/time-off-status';
+import { certState, crewDocs, docsTrack } from './crew-compliance';
 import { isAdmin } from '../../auth/guards/admin.guard';
 import { payRates } from '../employees/restricted.service';
 import { cycleStatus, cycleStatusLabel, dashboardCycle } from '../pay-cycle/cycle-calendar';
@@ -55,40 +58,33 @@ export class HrCockpitService {
     const endEx = new Date(end.getTime() + DAY);
     const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY) + 1);
     const day = Math.min(totalDays, Math.max(1, Math.floor((today.getTime() - start.getTime()) / DAY) + 1));
-    const inCycle = { workDate: { gte: start, lt: endEx }, duplicateOfId: null };
+    const inCycle = { workDate: { gte: start, lt: endEx }, duplicateOfId: null, archivedAt: null };
+    const cycleJobs = { archivedAt: null, serviceDate: { gte: start, lt: endEx } };
     const in60 = new Date(today.getTime() + 60 * DAY);
     const monthAgo = new Date(today.getTime() - 30 * DAY);
     const qStart = new Date(Date.UTC(today.getUTCFullYear(), Math.floor(today.getUTCMonth() / 3) * 3, 1));
     const quarter = Math.floor(today.getUTCMonth() / 3) + 1;
 
     const [
-      technicians, needReview, leaving,
-      entries, pendingEdits, editsClarify, timeOffPending, timeOffCoverage, gpsPending, gpsExplained, onboarding,
+      staff, needReview, leaving,
+      entries, pendingEdits, editsClarify, timeOffPending, timeOffCoverage, gpsPending, gpsExplained, newHires,
       ptoApproved, certs, certsWithExpiry, assignmentsDue, sseOpen, sseForms, deductions, ticketAgg,
-      employees, oncall,
+      jobs, missingForms, crewJobs, oncall,
     ] = await Promise.all([
-      this.prisma.employee.count({ where: { status: { not: EmployeeStatus.OFFLINE }, NOT: NOT_STAFF } }),
+      // Current staff, as the Employees page's Active tile counts them.
+      currentStaffWhere(this.prisma).then((where) => this.prisma.employee.count({ where })),
       this.prisma.employee.count({ where: { status: EmployeeStatus.NEED_REVIEW, NOT: NOT_STAFF } }),
       this.prisma.employee.count({ where: { terminatedAt: { gte: today }, NOT: NOT_STAFF } }),
       this.prisma.timeEntry.groupBy({
         by: ['employeeId', 'category', 'status', 'gpsFlagged', 'billable'],
         where: inCycle,
-        _sum: { hours: true, docsSubmitted: true, docsRequired: true },
+        _sum: { hours: true },
         _count: { _all: true },
       }),
       this.prisma.timeEditRequest.count({ where: { status: { in: [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION] } } }),
       this.prisma.timeEditRequest.count({ where: { status: TimeEditRequestStatus.NEEDS_CLARIFICATION } }),
-      this.prisma.timeOffRequest.count({ where: { archivedAt: null, status: TimeOffStatus.PENDING } }),
-      // The Time Off page's "Coverage needed" rule: no cover person, pending or approved, not over yet.
-      this.prisma.timeOffRequest.count({
-        where: {
-          archivedAt: null,
-          coveragePersonId: null,
-          coveragePersonName: null,
-          status: { in: [TimeOffStatus.PENDING, TimeOffStatus.APPROVED] },
-          endDate: { gte: today },
-        },
-      }),
+      this.prisma.timeOffRequest.count({ where: WAITING_FOR_DECISION }),
+      this.prisma.timeOffRequest.count({ where: { archivedAt: null, ...coverNeededWhere(today) } }),
       this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
       this.prisma.hrGpsFlag.count({ where: { explanation: { not: null }, decision: HrGpsFlagDecision.PENDING } }),
       this.prisma.employee.count({ where: { hireDate: { gte: monthAgo }, NOT: NOT_STAFF } }),
@@ -112,10 +108,12 @@ export class HrCockpitService {
         _sum: { submittedHours: true },
         where: { status: { in: ['APPROVED', 'ADJUSTED'] }, workOrder: { serviceDate: { gte: start, lt: endEx } } },
       }),
-      this.prisma.employee.findMany({
-        where: { status: { not: EmployeeStatus.OFFLINE }, NOT: NOT_STAFF },
-        select: { id: true, firstName: true, lastName: true },
-        take: 200,
+      this.prisma.workOrder.count({ where: cycleJobs }),
+      workOrdersMissingForms(this.prisma, cycleJobs),
+      this.prisma.dispatchAssignment.findMany({
+        where: { employeeId: { not: null }, status: { notIn: NOT_ON_JOB }, workOrder: cycleJobs },
+        orderBy: { workOrder: { serviceDate: 'asc' } },
+        select: { employeeId: true, workOrder: { select: { id: true, code: true, serviceDate: true, customer: { select: { name: true } } } } },
       }),
       this.prisma.onCallAssignment.findMany({
         where: { date: { gte: today } },
@@ -126,7 +124,9 @@ export class HrCockpitService {
     ]);
 
     const entryGroups = entries;
-    const employeeIds = [...new Set(entryGroups.map((row) => row.employeeId))];
+    const docsOf = crewDocs(crewJobs, missingForms);
+    // The cycle's crew: everyone with hours or a job in it.
+    const employeeIds = [...new Set([...entryGroups.map((row) => row.employeeId), ...docsOf.keys()])];
     const people = employeeIds.length
       ? await this.prisma.employee.findMany({
           where: { id: { in: employeeIds } },
@@ -178,17 +178,9 @@ export class HrCockpitService {
     const gps = countGroups(entryGroups.filter((e) => e.gpsFlagged));
     const blocked = countGroups(entryGroups.filter((e) => e.status === TimeEntryStatus.MISSING_CO || e.status === TimeEntryStatus.REJECTED));
 
-    // ---- docs
-    let docsSub = entryGroups.reduce((a, e) => a + num(e._sum.docsSubmitted), 0);
-    let docsReq = entryGroups.reduce((a, e) => a + num(e._sum.docsRequired), 0);
-    // No document counts on the cycle's timesheets (imported ones have none): its work orders with their forms filed, the rule the
-    // operations and safety dashboards use for "missing required docs", so the three agree.
-    const docsFromJobs = docsReq === 0;
-    if (docsFromJobs) {
-      const gaps = await cycleWorkOrderGaps(this.prisma, { archivedAt: null, serviceDate: { gte: start, lt: endEx } });
-      docsReq = gaps.total;
-      docsSub = gaps.total - gaps.docsMissing;
-    }
+    // ---- docs: the cycle's jobs with their forms filed, the rule the operations and safety dashboards use too.
+    const docsReq = jobs;
+    const docsSub = jobs - missingForms.size;
     // BBS cards this quarter (imported cards carry a date and names, not employee ids).
     const [bbsQuarter] = await this.prisma.$queryRaw<Array<{ n: number; latest: string | null }>>`
       SELECT COUNT(*) FILTER (WHERE payload->>'date' >= ${qStart.toISOString().slice(0, 10)})::int AS n, MAX(payload->>'date') AS latest
@@ -200,42 +192,48 @@ export class HrCockpitService {
       : await this.prisma.timeEntry.aggregate({ _max: { workDate: true } });
     const billedH = num(ticketAgg._sum.submittedHours);
 
-    // ---- crew compliance (top by hours)
-    const byEmp = new Map<string, { h: number; sub: number; req: number }>();
-    for (const e of entryGroups) {
-      const x = byEmp.get(e.employeeId) ?? { h: 0, sub: 0, req: 0 };
-      x.h += num(e._sum.hours); x.sub += num(e._sum.docsSubmitted); x.req += num(e._sum.docsRequired);
-      byEmp.set(e.employeeId, x);
-    }
-    const nameOf = new Map(employees.map((e) => [e.id, short(e.firstName, e.lastName)]));
-    for (const person of people) nameOf.set(person.id, short(person.firstName, person.lastName));
-    const expiring = await this.prisma.trainingCertificate.groupBy({
-      by: ['employeeId'],
-      where: { expiryAt: { lte: in60 } },
-    });
-    const certRisk = new Set(expiring.map((c) => c.employeeId));
+    // ---- crew compliance (most hours first)
+    const hoursOf = new Map<string, number>();
+    for (const e of entryGroups) hoursOf.set(e.employeeId, (hoursOf.get(e.employeeId) ?? 0) + num(e._sum.hours));
+    const nameOf = new Map(people.map((person) => [person.id, short(person.firstName, person.lastName)]));
+    const expiries = certsWithExpiry
+      ? await this.prisma.trainingCertificate.groupBy({
+          by: ['employeeId', 'label'],
+          where: { employeeId: { in: employeeIds }, expiryAt: { not: null } },
+          _max: { expiryAt: true },
+        })
+      : [];
     // BBS cards this cycle, by observer name (the imported cards carry names, not employee ids).
-    const fullOf = new Map([...employees, ...people].map((e) => [e.id, `${e.firstName.trim()} ${e.lastName.trim()}`.toUpperCase()]));
+    const fullOf = new Map(people.map((e) => [e.id, `${e.firstName.trim()} ${e.lastName.trim()}`.toUpperCase()]));
     const bbsRows = await this.prisma.$queryRaw<Array<{ name: string; n: number }>>`
       SELECT upper(trim(payload->>'observer')) AS name, count(*)::int AS n FROM "HandoffRecord"
       WHERE dataset = 'bbs' AND payload->>'date' >= ${start.toISOString().slice(0, 10)} AND payload->>'date' <= ${end.toISOString().slice(0, 10)}
       GROUP BY 1
     `.catch((): Array<{ name: string; n: number }> => []);
     const bbsBy = new Map(bbsRows.map((row) => [row.name, row.n]));
-    const crew = [...byEmp.entries()]
-      .sort((a, b) => b[1].h - a[1].h)
-      .slice(0, 6)
-      .map(([id, v]) => {
-        const docsOk = v.req === 0 || v.sub >= v.req;
-        const status = docsOk && !certRisk.has(id) ? 'ON TRACK' : v.req > 0 && v.sub / v.req < 0.5 ? 'AT RISK' : 'PARTIAL';
+    const crew = employeeIds
+      .sort((a, b) => (hoursOf.get(b) ?? 0) - (hoursOf.get(a) ?? 0))
+      .map((id) => {
+        const docs = docsOf.get(id);
         return {
+          id,
           name: nameOf.get(id) ?? '—',
-          hours: v.h,
-          docs: `${v.sub} OF ${v.req}`,
-          docsOk,
+          /** null: on a job in the cycle but no time entry. */
+          hours: hoursOf.get(id) ?? null,
+          jobs: docs?.total ?? 0,
+          jobsFiled: docs?.filed ?? 0,
+          jobsMissing: (docs?.open ?? []).map((w) => ({
+            id: w.id,
+            code: w.code,
+            date: w.serviceDate?.toISOString().slice(0, 10) ?? null,
+            customer: w.customer?.name ?? null,
+          })),
           bbs: bbsBy.get(fullOf.get(id) ?? '') ?? 0,
-          certs: certRisk.has(id) ? 'EXPIRING' : 'ALL CURRENT',
-          bonus: status,
+          /** null: no certificate of anyone has an expiry date, so there is nothing to say. */
+          certs: certsWithExpiry
+            ? certState(expiries.flatMap((c) => (c.employeeId === id && c._max.expiryAt ? [c._max.expiryAt] : [])), today, in60)
+            : null,
+          bonus: docsTrack(docs),
         };
       });
 
@@ -253,8 +251,12 @@ export class HrCockpitService {
     let weekendsLeft = 0;
     for (let d = new Date(today); d <= yearEnd; d = new Date(d.getTime() + DAY)) if (d.getUTCDay() === 6) weekendsLeft += 1;
 
-    const decisions = pendingEdits + timeOffPending + gpsPending + onboarding;
-    const queues = [pendingEdits, timeOffPending, gpsPending, onboarding].filter((n) => n > 0).length;
+    // New hires are news, not a decision.
+    const decisions = pendingEdits + timeOffPending + gpsPending;
+    /** The Time Entries filter that shows what still blocks the cycle. */
+    const blockingStatus = pending
+      ? TimeEntryStatus.PENDING
+      : ([TimeEntryStatus.MISSING_CO, TimeEntryStatus.REJECTED].find((s) => entryGroups.some((e) => e.status === s)) ?? null);
 
     return {
       data: {
@@ -270,11 +272,10 @@ export class HrCockpitService {
           latestEntryDay: lastEntry?._max.workDate?.toISOString().slice(0, 10) ?? null,
         },
         kpis: {
-          technicians, blockedAtGate: needReview, leaving,
+          staff, blockedAtGate: needReview, leaving,
           // Nothing required: no percentage (not a green 0%).
           docsPct: docsReq > 0 ? pct(docsSub, docsReq) : null, docsSubmitted: docsSub, docsRequired: docsReq,
-          docsUnit: docsFromJobs ? 'work orders with forms filed' : 'time entry docs submitted',
-          decisions, queues, blocking: pending + blocked,
+          decisions, blocking: pending + blocked, blockingStatus,
         },
         gross: admin
           ? {
@@ -291,7 +292,7 @@ export class HrCockpitService {
           timeEdits: { count: pendingEdits, clarify: editsClarify },
           timeOff: { count: timeOffPending, needsCoverage: timeOffCoverage },
           gpsFlags: { count: gpsPending, explained: gpsExplained, awaiting: Math.max(0, gpsPending - gpsExplained) },
-          onboarding: { count: onboarding },
+          newHires: { count: newHires },
         },
         bonus: {
           // No worked hours: there is nothing to divide by, so no billing percentage (not 0%).
