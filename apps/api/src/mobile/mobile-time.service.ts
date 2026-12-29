@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TimeOffService } from '../hr/time-off/time-off.service';
 import { isImported } from '../hr/time-off/time-off-status';
-import { EditRequestDto, EditRespondDto, EntryNotesDto, TimeOffCreateDto, TimeOffPreviewDto, TimesheetQuery } from './dto/mobile.dto';
-import { MobileContext, dateOnly, isoDate, num } from './mobile-context.service';
+import { YARD_TZ } from '../common/utils/yard-time.util';
+import { EditRequestDto, EditRespondDto, EntryNoteDto, EntryNotesDto, TimeOffCreateDto, TimeOffPreviewDto, TimesheetQuery } from './dto/mobile.dto';
+import { shiftInstants } from './shift-instants';
+import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 
 const EDIT_REASONS = [
@@ -17,7 +18,11 @@ const EDIT_REASONS = [
 ];
 const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const mins = (hm?: string | null) => (hm ? Number(hm.split(':')[0]) * 60 + Number(hm.split(':')[1]) : 0);
-type Note = { id: string; text: string; at: string; by?: string };
+type Note = { id: string; text: string; at?: string; createdAt?: string; by?: string; kind?: string };
+/** The app writes `what`; an office edit rewrites the list with `label`. */
+type HistoryItem = { at?: string; what?: string; label?: string; actor?: string };
+const noteTime = (n: Note) => n.at ?? n.createdAt ?? null;
+const newestFirst = (a: { at: string | null }, b: { at: string | null }) => (b.at ?? '').localeCompare(a.at ?? '');
 
 @Injectable()
 export class MobileTimeService {
@@ -49,13 +54,14 @@ export class MobileTimeService {
   async timesheet(userId: string, q: TimesheetQuery) {
     const { employee: e } = await this.ctx.actor(userId);
     const { from, to } = this.range(q);
-    const [rows, sick, edits, config] = await Promise.all([
+    const [rows, leave, edits, config] = await Promise.all([
       this.prisma.timeEntry.findMany({ where: { employeeId: e.id, archivedAt: null, OR: [{ jobSiteLabel: null }, { jobSiteLabel: { not: 'HANDOFF' } }], workDate: { gte: from, lte: to } }, orderBy: [{ workDate: 'desc' }, { clockIn: 'desc' }] }),
-      this.prisma.timeOffRequest.findMany({ where: { employeeId: e.id, type: 'SICK', status: 'APPROVED', archivedAt: null, startDate: { lte: to }, endDate: { gte: from } } }),
+      this.prisma.timeOffRequest.findMany({ where: { employeeId: e.id, type: { in: ['SICK', 'PTO'] }, status: 'APPROVED', archivedAt: null, startDate: { lte: to }, endDate: { gte: from } } }),
       this.prisma.timeEditRequest.findMany({ where: { employeeId: e.id, status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } }, select: { timeEntryId: true, status: true } }),
       this.link.snapshot(),
     ]);
     const pending = new Map(edits.map((x) => [x.timeEntryId, x.status]));
+    const leaveHours = (type: string) => +leave.filter((r) => r.type === type).reduce((s, r) => s + num(r.hoursRequested), 0).toFixed(1);
     const sum = (f: (r: (typeof rows)[number]) => boolean) => +rows.filter(f).reduce((s, r) => s + num(r.hours), 0).toFixed(1);
     return {
       data: {
@@ -64,13 +70,15 @@ export class MobileTimeService {
           regularHours: sum((r) => r.category === 'REGULAR' || r.category === 'ON_JOB_TRAINING'),
           overtimeHours: sum((r) => r.category === 'OVERTIME'),
           nonBillableHours: sum((r) => r.category === 'NON_BILLABLE'),
-          sickHours: +sick.reduce((s, r) => s + num(r.hoursRequested), 0).toFixed(1),
+          sickHours: leaveHours('SICK'),
+          ptoHours: leaveHours('PTO'),
           totalHours: sum(() => true),
         },
         timeCategories: config.timeCategories,
         payroll: config.payroll,
+        timeZone: YARD_TZ,
         items: rows.map((r) => ({
-          id: r.id, workDate: isoDate(r.workDate), clockIn: r.clockIn, clockOut: r.clockOut, hours: num(r.hours), category: r.category,
+          id: r.id, workDate: isoDate(r.workDate), clockIn: r.clockIn, clockOut: r.clockOut, ...shiftInstants(r), inProgress: !!r.clockIn && !r.clockOut, hours: num(r.hours), category: r.category,
           workOrderCode: r.workOrderCode, customerName: r.customerName, status: r.status, locked: r.locked, gpsFlagged: r.gpsFlagged,
           editRequestStatus: pending.get(r.id) ?? null,
         })),
@@ -86,15 +94,33 @@ export class MobileTimeService {
 
   /** TS-3 */
   async entryDetail(userId: string, id: string) {
-    const { t } = await this.entry(userId, id);
-    const pauses = await this.prisma.timeEntryPause.findMany({ where: { timeEntryId: id }, orderBy: { startedAt: 'asc' } });
+    const { employee, t } = await this.entry(userId, id);
+    const [pauses, wo, profile] = await Promise.all([
+      this.prisma.timeEntryPause.findMany({ where: { timeEntryId: id }, orderBy: { startedAt: 'asc' } }),
+      t.workOrderCode ? this.prisma.workOrder.findUnique({ where: { code: t.workOrderCode }, select: { title: true } }) : null,
+      this.prisma.mobileProfile.findUnique({ where: { userId } }),
+    ]);
     const billable = num(t.billableHours ?? (t.billable ? t.hours : 0));
     const nonBillable = num(t.nonBillableHours ?? (t.billable ? 0 : t.hours));
+    const billableMinutes = Math.round(billable * 60);
+    const travelMinutes = t.travelHours != null ? Math.round(num(t.travelHours) * 60) : null;
+    const billableTravel = Math.min(travelMinutes ?? 0, billableMinutes);
+    const clockedOut = !!t.clockOut;
+    // Straight line from the saved home pin, the same measure as distanceFromHomeMeters on a job.
+    const travelDistanceMi = profile?.homeLat != null && profile.homeLng != null && t.jobLat != null && t.jobLng != null
+      ? +(haversineMeters(profile.homeLat, profile.homeLng, t.jobLat, t.jobLng) * MILES_PER_METER).toFixed(1) : null;
     return {
       data: {
-        id: t.id, workDate: isoDate(t.workDate), clockIn: t.clockIn, clockOut: t.clockOut, category: t.category, status: t.status, locked: t.locked,
+        id: t.id, workDate: isoDate(t.workDate), clockIn: t.clockIn, clockOut: t.clockOut, ...shiftInstants(t), timeZone: YARD_TZ,
+        inProgress: !!t.clockIn && !clockedOut,
+        category: t.category, status: t.status, locked: t.locked,
+        title: wo?.title ?? null,
         workOrderCode: t.workOrderCode, customerName: t.customerName, jobLocation: t.jobLocation,
-        hours: num(t.hours), billableMinutes: Math.round(billable * 60), nonBillableMinutes: Math.round(nonBillable * 60),
+        hours: num(t.hours), billableMinutes, nonBillableMinutes: Math.round(nonBillable * 60),
+        billableBreakdown: [
+          { category: t.category as string, minutes: billableMinutes - billableTravel },
+          { category: 'TRAVEL', minutes: billableTravel },
+        ].filter((row) => row.minutes > 0),
         nonBillableReason: t.nonBillableReason,
         gpsRecord: {
           flagged: t.gpsFlagged, label: t.gpsLabel,
@@ -102,18 +128,42 @@ export class MobileTimeService {
           clockOut: t.clockOutLat != null ? { lat: t.clockOutLat, lng: t.clockOutLng, distanceMi: t.clockOutDistanceMi } : null,
           job: t.jobLat != null ? { lat: t.jobLat, lng: t.jobLng } : null,
           travelHours: t.travelHours != null ? num(t.travelHours) : null,
+          travelMinutes,
+          travelDistanceMi,
+          // The app sends a position at each clock event, not a trail: active means every one so far had a position.
+          trackingActive: t.clockInLat != null && (!clockedOut || t.clockOutLat != null),
         },
-        pauses: pauses.map((p) => ({ id: p.id, reason: p.reason, startedAt: p.startedAt, endedAt: p.endedAt })),
-        activity: (t.editHistory as unknown[]) ?? [],
-        notes: ((t.notes as Note[] | null) ?? []).filter((n) => n.by === 'EMPLOYEE' || n.by === undefined),
+        pauses: pauses.map((p) => ({ id: p.id, reason: p.reason, note: p.note, startedAt: p.startedAt, endedAt: p.endedAt, minutes: p.endedAt ? Math.round((p.endedAt.getTime() - p.startedAt.getTime()) / 60000) : null })),
+        activity: ((t.editHistory as HistoryItem[] | null) ?? [])
+          .map((h) => {
+            const what = h.what ?? h.label ?? '';
+            // Clock events saved before the name was kept are the technician's own.
+            return { at: h.at ?? null, what, actor: h.actor ?? (what.endsWith('(mobile)') ? employeeName(employee) : null) };
+          })
+          .sort((a, b) => newestFirst(b, a)),
+        notes: ((t.notes as Note[] | null) ?? [])
+          .filter((n) => n.by === 'EMPLOYEE' || n.by === undefined)
+          .map((n) => ({ id: n.id, text: n.text, at: noteTime(n), by: n.by ?? 'OFFICE' }))
+          .sort(newestFirst),
       },
     };
   }
 
-  /** TS-7 */
+  /** TS-9. Adds a note and keeps the earlier ones. */
+  async addNote(userId: string, id: string, dto: EntryNoteDto) {
+    await this.entry(userId, id);
+    return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      const { t } = await this.entry(userId, id);
+      const note = newNote(dto.text, new Date(), 'NOTE');
+      await this.prisma.timeEntry.update({ where: { id }, data: { notes: [...((t.notes as Note[] | null) ?? []), note] } });
+      return { data: { id: note.id, text: note.text, at: note.at, by: note.by } };
+    });
+  }
+
+  /** TS-7. Replaces only the note this route wrote; clock notes and added notes stay. */
   async saveNote(userId: string, id: string, dto: EntryNotesDto) {
     const { t } = await this.entry(userId, id);
-    const notes = [...((t.notes as Note[] | null) ?? []).filter((n) => n.by !== 'EMPLOYEE'), ...(dto.notes.trim() ? [{ id: `n-${Date.now()}`, text: dto.notes.trim(), at: new Date().toISOString(), by: 'EMPLOYEE' }] : [])];
+    const notes = [...((t.notes as Note[] | null) ?? []).filter((n) => n.by !== 'EMPLOYEE' || n.kind), ...(dto.notes.trim() ? [newNote(dto.notes, new Date())] : [])];
     await this.prisma.timeEntry.update({ where: { id }, data: { notes: notes } });
     return { data: { saved: true } };
   }
@@ -160,7 +210,7 @@ export class MobileTimeService {
   async listEdits(userId: string) {
     const { employee } = await this.ctx.actor(userId);
     const rows = await this.prisma.timeEditRequest.findMany({ where: { employeeId: employee.id }, orderBy: { createdAt: 'desc' }, take: 100 });
-    return { data: { items: rows.map((r) => ({ id: r.id, timeEntryId: r.timeEntryId, workDate: isoDate(r.workDate), status: r.status, originalClockIn: r.originalClockIn, originalClockOut: r.originalClockOut, requestedClockIn: r.requestedClockIn, requestedClockOut: r.requestedClockOut, deltaLabel: r.deltaLabel, reason: r.technicianReason, adminNote: r.adminNote, needsClarification: r.status === 'NEEDS_CLARIFICATION', createdAt: r.createdAt })) } };
+    return { data: { items: rows.map((r) => ({ id: r.id, timeEntryId: r.timeEntryId, workDate: isoDate(r.workDate), status: r.status, originalClockIn: r.originalClockIn, originalClockOut: r.originalClockOut, requestedClockIn: r.requestedClockIn, requestedClockOut: r.requestedClockOut, timeZone: YARD_TZ, deltaLabel: r.deltaLabel, reason: r.technicianReason, adminNote: r.adminNote, needsClarification: r.status === 'NEEDS_CLARIFICATION', createdAt: r.createdAt })) } };
   }
 
   /** TS-6 */

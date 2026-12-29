@@ -58,6 +58,8 @@ Every success body is:
 | 423 | `ENTRY_LOCKED` | Pay period is closed. Time cannot be edited |
 | 429 | `RATE_LIMITED` | OTP cooldown (90s) or 5 bad codes. Request a new code |
 | 500 | `INTERNAL_ERROR` | Retry later |
+| 502 | `ADDRESS_LOOKUP_FAILED` | The map provider did not answer. Let the user retry or type the address |
+| 503 | `ADDRESS_LOOKUP_NOT_CONFIGURED` | The server has no map key yet. Let the user type the address |
 
 ### Idempotency
 
@@ -72,10 +74,12 @@ Writes that accept `clientRequestId` (string, max 100) store the **successful** 
 | Shape | Example | Use |
 |---|---|---|
 | Calendar date | `"2026-11-07"` | `workDate`, `startDate`, `endDate`, home `date` |
-| Clock time | `"07:05"` | `clockIn` / `clockOut`. 24-hour `HH:mm`. This is **server local time**, not UTC |
-| Instant | `"2026-11-07T14:22:00.000Z"` | `createdAt`, `expiresAt`, `capturedAt`, pause start/end |
+| Clock time | `"07:05"` | `clockIn` / `clockOut`. 24-hour `HH:mm` in **Texas time**, `America/Chicago`, whatever the phone or server is set to. Not UTC |
+| Instant | `"2026-11-07T14:22:00.000Z"` | `createdAt`, `expiresAt`, `capturedAt`, `clockInAt` / `clockOutAt`, on-call `startsAt` / `endsAt`, pause start/end |
 
 Send `capturedAt` as ISO-8601 when replaying an action that happened offline. If you omit it, the server uses “now”.
+
+Use the instants for math and for showing a time in the phone’s own zone. A `clockIn` / `clockOut` is only for showing the yard’s clock; every body that has one also has `timeZone: "America/Chicago"` and the matching instants. When the office corrects a time, both change. `workDate` is the Texas calendar day of the clock-in.
 
 ### Files
 
@@ -377,6 +381,22 @@ Call this after login and whenever the push token or permission changes.
 
 Always `removed: true`, including when the device was not registered.
 
+### `GET /places/autocomplete?q=410 W Texas`
+
+Address suggestions for the home address screen. Fewer than 3 characters returns no items. Wait for a pause in typing (about 300 ms) before each call.
+
+```json
+{ "data": { "items": [{ "description": "410 W Texas Ave, Midland, TX 79701, USA", "placeId": "…", "lat": 31.9973, "lng": -102.0779 }] } }
+```
+
+### `GET /geocode/reverse?lat=31.9973&lng=-102.0779`
+
+```json
+{ "data": { "address": "410 W Texas Ave, Midland, TX 79701, USA", "lat": 31.9973, "lng": -102.0779 } }
+```
+
+`address` is `null` when nothing is at that point. Both routes answer `503 ADDRESS_LOOKUP_NOT_CONFIGURED` until the server has a map key, and `502 ADDRESS_LOOKUP_FAILED` when the provider does not answer.
+
 ### `GET /home?date=2026-11-07`
 
 `date` is optional. Omit it for today. Invalid date → `400`.
@@ -385,12 +405,14 @@ Always `removed: true`, including when the device was not registered.
 {
   "data": {
     "date": "2026-11-07",
+    "timeZone": "America/Chicago",
     "mode": "WORKING",
     "blockedReason": null,
     "clock": {
       "status": "CLOCKED_IN",
       "timeEntryId": "uuid-or-null",
       "clockIn": "07:05",
+      "clockInAt": "2026-11-07T13:05:00.000Z",
       "workOrderCode": "WO-100"
     },
     "attentionCount": 1,
@@ -408,7 +430,11 @@ Always `removed: true`, including when the device was not registered.
       "status": "ACCEPTED"
     },
     "schedule": [],
-    "onCall": { "zone": "North", "status": "PUBLISHED", "role": "PRIMARY" }
+    "onCall": {
+      "id": "uuid", "zone": "NORTH", "status": "CONFIRMED", "role": "PRIMARY",
+      "startTime": "08:30", "endTime": "20:00", "startsAt": "2026-11-07T14:30:00.000Z", "endsAt": "2026-11-08T02:00:00.000Z",
+      "timeZone": "America/Chicago", "responseMinutes": 15
+    }
   }
 }
 ```
@@ -417,7 +443,7 @@ Always `removed: true`, including when the device was not registered.
 
 `clock.status`: `CLOCKED_IN` | `PAUSED` | `CLOCKED_OUT`. When clocked out, `clockIn` and `workOrderCode` are null.
 
-`nextJob` is the first item of `schedule`, or `null`. Schedule status is `ASSIGNED` (server status `POSTED`, waiting for accept/decline) or `ACCEPTED`. `onCall` is `null` when the employee is not on the day’s roster.
+`nextJob` is the first item of `schedule`, or `null` when the technician has no posted or accepted job **on that day**. A job on a later day is not shown here; use `GET /jobs`. Schedule status is `ASSIGNED` (server status `POSTED`, waiting for accept/decline) or `ACCEPTED`. `onCall` is `null` when the employee is not on the day’s roster.
 
 `unsyncedCount` is always `0`. The device owns the offline queue. Use `GET /sync/status` for failures the server already knows about.
 
@@ -429,7 +455,11 @@ Both query params optional. Default window is today through 30 days ahead. Only 
 {
   "data": {
     "items": [
-      { "id": "uuid", "date": "2026-11-08", "zone": "North", "status": "PUBLISHED", "role": "PRIMARY", "notes": "Call Grace first" }
+      {
+        "id": "uuid", "date": "2026-11-08", "zone": "NORTH", "status": "CONFIRMED", "role": "PRIMARY", "notes": "Call Grace first",
+        "startTime": "08:30", "endTime": "20:00", "startsAt": "2026-11-08T14:30:00.000Z", "endsAt": "2026-11-09T02:00:00.000Z",
+        "timeZone": "America/Chicago", "responseMinutes": 15
+      }
     ]
   }
 }
@@ -444,14 +474,25 @@ Both query params optional. Default window is today through 30 days ahead. Only 
   "data": {
     "id": "uuid",
     "date": "2026-11-08",
-    "zone": "North",
-    "status": "PUBLISHED",
+    "startTime": "08:30",
+    "endTime": "20:00",
+    "startsAt": "2026-11-08T14:30:00.000Z",
+    "endsAt": "2026-11-09T02:00:00.000Z",
+    "timeZone": "America/Chicago",
+    "responseMinutes": 15,
+    "zone": "NORTH",
+    "status": "CONFIRMED",
+    "area": { "lat": 31.99, "lng": -102.07, "radiusFeet": 5280, "radiusMeters": 1609 },
+    "workOrderCode": "WO-100",
+    "assignmentId": "uuid",
     "role": "PRIMARY",
     "instructions": "Call Grace first",
     "supervisor": { "name": "Grace Hopper", "phone": "15550108888" }
   }
 }
 ```
+
+`zone`: `NORTH` | `SOUTH` | `CENTRAL` | `null`. The window, `responseMinutes` and `area` come from the office (Settings → On-call rules, or the shift itself) and are `null` until the office sets them. A shift that ends at or before its start time ends the next day. `workOrderCode` and `assignmentId` are `null` unless the office linked a job; `assignmentId` opens `GET /jobs/:id`, which only answers for the technician who has that job.
 
 ### `POST /on-call/shifts/:id/check-in`
 
@@ -462,10 +503,10 @@ Idempotent. Records a check-in message. It does not clock the employee in.
 ```
 
 ```json
-{ "data": { "checkedInAt": "2026-11-07T14:22:00.000Z", "withinArea": null } }
+{ "data": { "checkedInAt": "2026-11-07T14:22:00.000Z", "withinArea": true } }
 ```
 
-`withinArea` is always `null` today. Do not block the UI on it.
+`withinArea` is `true` or `false` against the shift’s `area`. It is `null` when no position was sent or the zone has no area yet. The check-in is saved either way.
 
 ---
 
@@ -481,6 +522,8 @@ Bearer required.
     "status": "PAUSED",
     "timeEntryId": "uuid",
     "clockIn": "07:05",
+    "clockInAt": "2026-11-07T13:05:00.000Z",
+    "timeZone": "America/Chicago",
     "workDate": "2026-11-07",
     "workOrderCode": "WO-100",
     "customerName": "Acme",
@@ -527,7 +570,7 @@ Idempotent. `409 ALREADY_CLOCKED_IN` if a shift is already open.
   "lat": 32.78,
   "lng": -96.8,
   "accuracyM": 8,
-  "capturedAt": "2026-11-07T12:05:00.000Z",
+  "capturedAt": "2026-11-07T13:05:00.000Z",
   "clientRequestId": "uuid"
 }
 ```
@@ -540,6 +583,8 @@ All of those fields are optional except: `nonBillableReason` is required when `c
     "status": "CLOCKED_IN",
     "timeEntryId": "uuid",
     "clockIn": "07:05",
+    "clockInAt": "2026-11-07T13:05:00.000Z",
+    "timeZone": "America/Chicago",
     "workDate": "2026-11-07",
     "workOrderCode": "WO-100",
     "customerName": "Acme",
@@ -571,10 +616,11 @@ Idempotent. Closes any open pause first. `409 NOT_CLOCKED_IN` if nothing is open
 
 ```json
 {
+  "note": "optional, max 500",
   "lat": 32.78,
   "lng": -96.8,
   "accuracyM": 8,
-  "capturedAt": "2026-11-07T22:00:00.000Z",
+  "capturedAt": "2026-11-07T23:00:00.000Z",
   "clientRequestId": "uuid"
 }
 ```
@@ -585,18 +631,21 @@ Idempotent. Closes any open pause first. `409 NOT_CLOCKED_IN` if nothing is open
     "status": "CLOCKED_OUT",
     "timeEntryId": "uuid",
     "clockOut": "17:00",
+    "clockInAt": "2026-11-07T13:05:00.000Z",
+    "clockOutAt": "2026-11-07T23:00:00.000Z",
+    "timeZone": "America/Chicago",
     "summary": {
-      "workMinutes": 540,
+      "workMinutes": 550,
       "breakMinutes": 30,
       "pauseMinutes": 45,
-      "totalMinutes": 585
+      "totalMinutes": 595
     },
     "formsMissing": []
   }
 }
 ```
 
-`workMinutes` is total minus all pause minutes. `breakMinutes` counts only pauses whose reason is `BREAK`. `pauseMinutes` counts every pause. `formsMissing` is always an empty array on this route. Use the closeout summary for real missing forms.
+`workMinutes` is total minus all pause minutes. `breakMinutes` counts only pauses whose reason is `BREAK`. `pauseMinutes` counts every pause. `formsMissing` lists the job’s required forms that are still open. The minutes are counted from the real instants, so a shift over midnight or longer than 24 hours is right. The clock-in and clock-out notes show in the time entry’s `notes`. A `capturedAt` more than 5 minutes before the clock-in is `400 VALIDATION_ERROR`.
 
 ### `POST /clock/pause`
 
@@ -752,7 +801,9 @@ Any location object is `null` when that point was not captured. Timeline `event`
 
 Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`), not the work order id.
 
-### `GET /jobs?tab=ASSIGNED&page=1&pageSize=25`
+### `GET /jobs?tab=ASSIGNED&q=&page=1&pageSize=25`
+
+`q` (optional, max 100) searches the work order code, title, customer and location inside the tab.
 
 `tab`:
 
@@ -779,8 +830,17 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
         "endTime": "16:00",
         "status": "POSTED",
         "jobType": "VISIT",
+        "serviceType": "FALL PROTECTION",
+        "timeZone": "America/Chicago",
+        "contactName": "Linda M.",
+        "formsRequired": 5,
+        "formsSubmitted": 3,
         "photos": [
           {
+            "id": "uuid",
+            "capturedAt": "2026-11-07T18:00:00.000Z",
+            "lat": 32.78,
+            "lng": -96.8,
             "url": "https://pub-d677afd744524026bd18943715cd39ed.r2.dev/media/9335812228.jpg",
             "kind": "photo",
             "formName": "Job Safety Analysis",
@@ -796,7 +856,7 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
 }
 ```
 
-`jobType`: `VISIT` | `CALL` | `TASK`. `location` may be `null`.
+`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `contactName` is the site contact, else the customer’s main contact. `location`, `serviceType` and `contactName` may be `null`.
 
 ### `GET /jobs/:id`
 
@@ -816,6 +876,11 @@ Card fields above, plus:
     "endTime": "16:00",
     "status": "POSTED",
     "jobType": "VISIT",
+    "serviceType": "FALL PROTECTION",
+    "timeZone": "America/Chicago",
+    "contactName": "Linda M.",
+    "formsRequired": 5,
+    "formsSubmitted": 3,
     "outcome": null,
     "notes": "Gate code 1234",
     "site": {
@@ -852,7 +917,7 @@ Card fields above, plus:
 
 `h2sRequired` is true when the work-order title, the work-order notes, or the assignment notes contain “h2s”. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
 
-`photos` is the same list on the job list, job detail, and closeout. Each `url` is a standard file in the `dhs-gocanvas-media` bucket. Restricted files are not included. A job with no indexed photos returns `photos: []`. A form submission returns only the photos whose form name matches that form.
+`photos` is the same list on the job list, job detail, and closeout. Each `url` is a standard file in the `dhs-gocanvas-media` bucket, or a photo added with `POST /jobs/:id/photos`. A `url` that starts with `/` is on the API’s own host. `id`, `capturedAt`, `lat` and `lng` are missing or `null` on photos imported from GoCanvas. Restricted files are not included. A job with no indexed photos returns `photos: []`. A form submission returns only the photos whose form name matches that form.
 
 `geofenceRadiusFeet` comes from the location. When that value is missing or not a positive number, the API uses 500 feet. `geofenceRadiusMeters` is that radius converted to meters. `distanceFromHomeMeters` is null until `GET /me` has a `homeLocation` with coordinates.
 
@@ -890,12 +955,36 @@ Idempotent. Only when status is `POSTED`.
 
 Idempotent. Sends a message to the supervisor about this job.
 
+`issueType` is required: `SAFETY_ISSUE` | `EQUIPMENT_ISSUE` | `CUSTOMER_ISSUE` | `SCHEDULE_ISSUE` | `FORM_DOCUMENT_ISSUE` | `OTHER`.
+
 ```json
-{ "note": "optional, max 500", "clientRequestId": "uuid" }
+{ "issueType": "SAFETY_ISSUE", "note": "optional, max 500", "clientRequestId": "uuid" }
 ```
 
 ```json
-{ "data": { "id": "uuid", "sentAt": "2026-11-07T14:22:00.000Z" } }
+{ "data": { "id": "uuid", "issueType": "SAFETY_ISSUE", "sentAt": "2026-11-07T14:22:00.000Z" } }
+```
+
+### `POST /jobs/:id/photos`
+
+Idempotent. Saves one photo against the job. The job must be `ACCEPTED`, otherwise `409 INVALID_STATE`. JPEG, PNG, WebP, HEIC or GIF, about 5 MB at most.
+
+```json
+{
+  "photo": { "fileName": "site.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
+  "formName": "optional, max 200",
+  "columnName": "optional, max 200",
+  "lat": 32.78,
+  "lng": -96.8,
+  "capturedAt": "2026-11-07T18:00:00.000Z",
+  "clientRequestId": "uuid"
+}
+```
+
+Only `photo` is required. Send `lat` and `lng` together. The answer is the photo as it then appears in `photos[]`:
+
+```json
+{ "data": { "id": "uuid", "url": "https://…/uploads/mobile/jobs/uuid-site.jpg", "kind": "photo", "formName": null, "columnName": null, "capturedAt": "2026-11-07T18:00:00.000Z", "lat": 32.78, "lng": -96.8 } }
 ```
 
 ### `GET /jobs/:id/closeout`
@@ -905,8 +994,25 @@ Idempotent. Sends a message to the supervisor about this job.
   "data": {
     "workOrderCode": "WO-100",
     "status": "NOT_SUBMITTED",
-    "hoursWorked": 8.5,
-    "salesTicket": { "id": "uuid", "code": "ST-100", "status": "SUBMITTED", "amount": 850 },
+    "customer": "Acme",
+    "location": "Well 4",
+    "jobDate": "2026-11-07",
+    "assignedTech": "Ada Lovelace",
+    "hoursWorked": 7.25,
+    "totalMinutes": 512,
+    "billableMinutes": 435,
+    "nonBillableMinutes": 77,
+    "truck": "TRK-42",
+    "mileage": null,
+    "mileageUnit": "MI",
+    "extraCosts": null,
+    "purchaseOrder": { "code": "PO-2026-0847", "amount": 1240 },
+    "purchaseOrders": [{ "code": "PO-2026-0847", "amount": 1240 }],
+    "salesTicket": { "id": "uuid", "code": "ST-100", "status": "SUBMITTED", "amount": 850, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" },
+    "formsRequired": 3,
+    "formsSubmitted": 2,
+    "photoCount": 5,
+    "signatureCount": 2,
     "formsMissing": ["JSA"],
     "flaggedItems": [
       { "code": "FORM_MISSING", "message": "JSA not submitted" },
@@ -924,6 +1030,8 @@ Idempotent. Sends a message to the supervisor about this job.
   }
 }
 ```
+
+`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are always `null` today: no screen or import records them for a job yet. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck. `signatureCount` counts the signatures on submitted forms and imported signature files.
 
 `salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
 
@@ -974,10 +1082,10 @@ Idempotent. `409 ALREADY_EXISTS` if a ticket already exists. Correct it with PUT
 1–50 lines. `hours` and `rate` are numbers ≥ 0. `item` is required.
 
 ```json
-{ "data": { "id": "uuid", "code": "ST-M-…", "status": "SUBMITTED", "amount": 760 } }
+{ "data": { "id": "uuid", "code": "ST-M-…", "status": "SUBMITTED", "amount": 760, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" } }
 ```
 
-`amount` is the sum of `hours * rate`.
+`amount` is the sum of `hours * rate`. `verifiedBy` / `verifiedAt` are who sent the ticket and when; a correction sets them again.
 
 ### `PUT /jobs/:id/sales-ticket`
 
@@ -989,7 +1097,23 @@ Same body. `409` with code `NOT_FOUND` and message “No sales ticket to correct
 
 Bearer required.
 
-### `GET /forms?tab=REQUIRED&workOrderId=`
+### `GET /forms?tab=REQUIRED&workOrderId=&q=`
+
+`q` (optional, max 100) searches the form title and code inside the tab.
+
+Every tab also returns the job the screen is about and its counts:
+
+```json
+{
+  "data": {
+    "activeJob": { "workOrderId": "uuid", "workOrderCode": "WO-100", "title": "Tubing inspection", "location": "Well 4" },
+    "progress": { "required": 3, "submitted": 2, "drafts": 2 },
+    "items": []
+  }
+}
+```
+
+`activeJob` is the job in `workOrderId`, else the one clocked in to, else today’s accepted job. Both are `null` when there is none.
 
 `workOrderId` is optional. Without it, nothing is marked required (the required set comes from that work order’s customer rules).
 
@@ -1003,8 +1127,10 @@ Bearer required.
 `REQUIRED` / `OPTIONAL` item:
 
 ```json
-{ "formId": "uuid", "code": "JSA", "title": "Job Safety Analysis", "version": 3, "required": true }
+{ "formId": "uuid", "code": "JSA", "title": "Job Safety Analysis", "description": "Hazard assessment for the work order", "version": "V1.0", "required": true }
 ```
+
+`description` may be `null`.
 
 `DRAFT` / `SUBMITTED` item:
 
@@ -1012,6 +1138,8 @@ Bearer required.
 {
   "submissionId": "uuid",
   "code": "SFS-M-…",
+  "title": "Job Safety Analysis",
+  "formCode": "JSA",
   "formId": "uuid",
   "status": "SUBMITTED",
   "workOrderCode": "WO-100",
@@ -1183,7 +1311,8 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
 ```json
 {
   "workOrderId": "required uuid",
-  "formType": "required, max 150",
+  "formId": "the form’s id or code from GET /forms",
+  "formType": "free text, max 150, for a form that is not in the list",
   "reason": "required, max 300",
   "scopeChangeDescription": "required, max 500",
   "urgency": "HIGH",
@@ -1192,10 +1321,10 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
 }
 ```
 
-`urgency`: `LOW` | `MEDIUM` | `HIGH` | `HIGH_WORK_STOPPED`. `HIGH_WORK_STOPPED` is stored as `HIGH` and the timeline is marked work-stopped. Read it back as `HIGH`.
+`urgency`: `LOW` | `MEDIUM` | `HIGH` | `HIGH_WORK_STOPPED`. Send `formId` or `formType`. When both are sent, `formId` wins; an unknown one is `404`. `formRequested` is the name the office sees. `HIGH_WORK_STOPPED` is stored as `HIGH` and the timeline is marked work-stopped. Read it back as `HIGH`.
 
 ```json
-{ "data": { "id": "uuid", "code": "AFR-M-…", "status": "PENDING" } }
+{ "data": { "id": "uuid", "code": "AFR-M-…", "formRequested": "Job Safety Analysis", "status": "PENDING" } }
 ```
 
 ### `GET /additional-form-requests`
@@ -1295,14 +1424,19 @@ Query, all optional:
       "overtimeHours": 2,
       "nonBillableHours": 1,
       "sickHours": 0,
+      "ptoHours": 8,
       "totalHours": 43
     },
+    "timeZone": "America/Chicago",
     "items": [
       {
         "id": "uuid",
         "workDate": "2026-11-07",
         "clockIn": "07:05",
         "clockOut": "17:00",
+        "clockInAt": "2026-11-07T13:05:00.000Z",
+        "clockOutAt": "2026-11-07T23:00:00.000Z",
+        "inProgress": false,
         "hours": 8.5,
         "category": "REGULAR",
         "workOrderCode": "WO-100",
@@ -1317,7 +1451,7 @@ Query, all optional:
 }
 ```
 
-`regularHours` includes `REGULAR` and `ON_JOB_TRAINING`. `sickHours` is approved sick time that overlaps the range, not a timesheet row. `editRequestStatus` is `PENDING` or `NEEDS_CLARIFICATION` when an edit is open, otherwise `null`. `clockOut` is `null` while the shift is open.
+`regularHours` includes `REGULAR` and `ON_JOB_TRAINING`. `sickHours` and `ptoHours` are approved time off that overlaps the range, not timesheet rows, and are not in `totalHours`. `inProgress` is true while the shift is open: show “IN PROGRESS” for it. `editRequestStatus` is `PENDING` or `NEEDS_CLARIFICATION` when an edit is open, otherwise `null`. `clockOut` is `null` while the shift is open.
 
 Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_CO`, `LOCKED`.
 
@@ -1330,6 +1464,11 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
     "workDate": "2026-11-07",
     "clockIn": "07:05",
     "clockOut": "17:00",
+    "clockInAt": "2026-11-07T13:05:00.000Z",
+    "clockOutAt": "2026-11-07T23:00:00.000Z",
+    "timeZone": "America/Chicago",
+    "inProgress": false,
+    "title": "Tubing inspection",
     "category": "REGULAR",
     "status": "PENDING",
     "locked": false,
@@ -1338,6 +1477,7 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
     "jobLocation": "Well 4",
     "hours": 8.5,
     "billableMinutes": 510,
+    "billableBreakdown": [{ "category": "REGULAR", "minutes": 450 }, { "category": "TRAVEL", "minutes": 60 }],
     "nonBillableMinutes": 0,
     "nonBillableReason": null,
     "gpsRecord": {
@@ -1346,22 +1486,41 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
       "clockIn": { "lat": 32.78, "lng": -96.8, "distanceMi": 0.2 },
       "clockOut": { "lat": 32.78, "lng": -96.8, "distanceMi": 0.2 },
       "job": { "lat": 32.79, "lng": -96.81 },
-      "travelHours": null
+      "travelHours": 1,
+      "travelMinutes": 60,
+      "travelDistanceMi": 8.1,
+      "trackingActive": true
     },
     "pauses": [
-      { "id": "uuid", "reason": "BREAK", "startedAt": "2026-11-07T16:00:00.000Z", "endedAt": "2026-11-07T16:30:00.000Z" }
+      { "id": "uuid", "reason": "BREAK", "note": "Lunch", "startedAt": "2026-11-07T16:00:00.000Z", "endedAt": "2026-11-07T16:30:00.000Z", "minutes": 30 }
     ],
-    "activity": [{ "at": "2026-11-07T12:05:00.000Z", "what": "Clocked in (mobile)" }],
+    "activity": [{ "at": "2026-11-07T13:05:00.000Z", "what": "Clocked in (mobile)", "actor": "Ada Lovelace" }],
     "notes": [{ "id": "n-1", "text": "Waited on crane", "at": "2026-11-07T18:00:00.000Z", "by": "EMPLOYEE" }]
   }
 }
 ```
 
-GPS points are `null` when they were not captured. Employee notes only. Admin notes are not in this list.
+GPS points are `null` when they were not captured. Employee notes only, newest first. Admin notes are not in this list.
+
+`travelDistanceMi` is a straight line from the saved home pin to the job, or `null` without both points; it is not miles driven. `travelMinutes` is `null` until the office enters travel time. `trackingActive` is true when every clock event so far had a position. The app sends no trail between them. `activity` is oldest first; `actor` is `null` on office events from before names were kept.
+
+### `POST /timesheet/entries/:id/notes`
+
+Idempotent. Adds a note and keeps the earlier ones. Use this for the notes history.
+
+```json
+{ "text": "Waited on crane", "clientRequestId": "uuid" }
+```
+
+```json
+{ "data": { "id": "n-…", "text": "Waited on crane", "at": "2026-11-07T18:00:00.000Z", "by": "EMPLOYEE" } }
+```
+
+Required, max 500 characters.
 
 ### `PUT /timesheet/entries/:id/notes`
 
-Replaces the employee note. Send `""` to clear it.
+Replaces the one note this route saved. Send `""` to clear it. Clock-in, clock-out and added notes stay.
 
 ```json
 { "notes": "Waited on crane" }

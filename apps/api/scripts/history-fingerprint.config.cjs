@@ -217,6 +217,7 @@ const tables = {
   },
   TimeEntry: {
     history: `"importKey" IS NOT NULL`,
+    ignored: 'clockInAt clockOutAt', // set by the mobile clock only
     columns: `id employeeId workDate cycleLabel workOrderShort workOrderCode category clockIn clockOut source hours
       workHours travelHours billable gpsFlagged gpsLabel status locked correctionRequested notes gpsTrail
       archivedAt createdAt systemSuggestedHours correctionApplied correctionReason jobLocation jobType
@@ -264,7 +265,8 @@ const tables = {
     columns: `id workOrderId assetCode createdAt`,
   },
   WorkOrderPhoto: {
-    history: `EXISTS (SELECT 1 FROM "WorkOrder" p WHERE p.id = t."workOrderId" AND p."recordKind" IS NOT NULL)`,
+    history: `EXISTS (SELECT 1 FROM "WorkOrder" p WHERE p.id = t."workOrderId" AND p."recordKind" IS NOT NULL) AND t."storageKey" NOT LIKE 'uploads/%'`, // uploads/ = taken in the mobile app
+    ignored: 'capturedAt lat lng takenById',
     columns: `id workOrderId storageKey mediaId kind formName columnName createdAt`,
   },
 };

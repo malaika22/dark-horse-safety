@@ -47,6 +47,8 @@ type HistoryRow = {
   at: string;
   label: string;
   detail?: string;
+  /** Who did it; missing on entries from before names were kept. */
+  actor?: string;
 };
 /** The mobile app writes `{ at, what }`; the portal writes `{ id, at, label, detail }`. */
 type StoredHistoryRow = Partial<HistoryRow> & { what?: string };
@@ -70,6 +72,7 @@ function asHistory(value: unknown): HistoryRow[] {
     at: h.at ?? '',
     label: h.label ?? h.what ?? '',
     ...(h.detail ? { detail: h.detail } : {}),
+    ...(h.actor ? { actor: h.actor } : {}),
   }));
 }
 
@@ -305,6 +308,7 @@ export class TimeEntriesService {
     existing: unknown,
     label: string,
     detail?: string,
+    actor?: string,
   ): HistoryRow[] {
     const history = asHistory(existing);
     history.unshift({
@@ -312,8 +316,39 @@ export class TimeEntriesService {
       at: new Date().toISOString(),
       label,
       detail,
+      ...(actor ? { actor } : {}),
     });
     return history;
+  }
+
+  private async actorName(userId?: string) {
+    if (!userId) return undefined;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
+    return name || user?.email?.split('@')[0] || undefined;
+  }
+
+  /** Approve every matching entry and record who did it, newest first like pushHistory. */
+  private async approveMany(where: Prisma.TimeEntryWhereInput, data: Prisma.TimeEntryUpdateManyMutationInput, userId?: string) {
+    const actor = await this.actorName(userId);
+    return this.prisma.$transaction(async (tx) => {
+      const ids = (await tx.timeEntry.findMany({ where, select: { id: true } })).map((r) => r.id);
+      const now = new Date();
+      const event = JSON.stringify([{ id: `h-${now.getTime()}`, at: now.toISOString(), label: 'Approved by admin', ...(actor ? { actor } : {}) }]);
+      let count = 0;
+      for (let i = 0; i < ids.length; i += 5000) {
+        const batch = ids.slice(i, i + 5000);
+        count += (await tx.timeEntry.updateMany({ where: { AND: [where, { id: { in: batch } }] }, data })).count;
+        await tx.$executeRaw`
+          UPDATE "TimeEntry"
+          SET "editHistory" = ${event}::jsonb || CASE WHEN jsonb_typeof("editHistory") = 'array' THEN "editHistory" ELSE '[]'::jsonb END
+          WHERE id = ANY(${batch})`;
+      }
+      return { count };
+    }, { timeout: 60_000 });
   }
 
   /** One entry with its sales ticket's code: salesTicketId is a plain id, not a relation. */
@@ -517,27 +552,28 @@ export class TimeEntriesService {
     return { data: await this.mapOne(await this.loadRow(id)) };
   }
 
-  async bulkApprove(dto: BulkApproveTimeEntriesDto) {
+  async bulkApprove(dto: BulkApproveTimeEntriesDto, userId?: string) {
     if (!dto.ids?.length) {
       throw new BadRequestException('Select at least one entry');
     }
-    const result = await this.prisma.timeEntry.updateMany({
-      where: {
+    const result = await this.approveMany(
+      {
         id: { in: dto.ids },
         archivedAt: null,
         locked: false,
         status: { not: TimeEntryStatus.LOCKED },
       },
-      data: { status: TimeEntryStatus.APPROVED, correctionRequested: false },
-    });
+      { status: TimeEntryStatus.APPROVED, correctionRequested: false },
+      userId,
+    );
     return {
       data: { updated: result.count, message: `Approved ${result.count} entries` },
     };
   }
 
-  async approveAllClean() {
-    const result = await this.prisma.timeEntry.updateMany({
-      where: {
+  async approveAllClean(userId?: string) {
+    const result = await this.approveMany(
+      {
         archivedAt: null,
         locked: false,
         gpsFlagged: false,
@@ -546,8 +582,9 @@ export class TimeEntriesService {
         clockOut: { not: null },
         NOT: { clockOut: '' },
       },
-      data: { status: TimeEntryStatus.APPROVED },
-    });
+      { status: TimeEntryStatus.APPROVED },
+      userId,
+    );
     return {
       data: {
         updated: result.count,
@@ -556,7 +593,7 @@ export class TimeEntriesService {
     };
   }
 
-  async approve(id: string) {
+  async approve(id: string, userId?: string) {
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be approved');
@@ -566,14 +603,14 @@ export class TimeEntriesService {
       data: {
         status: TimeEntryStatus.APPROVED,
         correctionRequested: false,
-        editHistory: this.pushHistory(row.editHistory, 'Approved by admin'),
+        editHistory: this.pushHistory(row.editHistory, 'Approved by admin', undefined, await this.actorName(userId)),
       },
       include: employeeInclude,
     });
     return { data: await this.mapOne(updated) };
   }
 
-  async reject(id: string, dto: RejectTimeEntryDto) {
+  async reject(id: string, dto: RejectTimeEntryDto, userId?: string) {
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be rejected');
@@ -587,6 +624,7 @@ export class TimeEntriesService {
           row.editHistory,
           'Rejected by admin',
           reason,
+          await this.actorName(userId),
         ),
       },
       include: employeeInclude,
@@ -594,7 +632,7 @@ export class TimeEntriesService {
     return { data: await this.mapOne(updated) };
   }
 
-  async updateAdmin(id: string, dto: UpdateTimeEntryAdminDto) {
+  async updateAdmin(id: string, dto: UpdateTimeEntryAdminDto, userId?: string) {
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be edited');
@@ -618,6 +656,7 @@ export class TimeEntriesService {
           row.editHistory,
           'Edited as admin',
           dto.correctionReason ?? undefined,
+          await this.actorName(userId),
         ),
       },
       include: employeeInclude,
@@ -625,20 +664,20 @@ export class TimeEntriesService {
     return { data: await this.mapOne(updated) };
   }
 
-  async saveAdminNote(id: string, dto: SaveAdminNoteDto) {
+  async saveAdminNote(id: string, dto: SaveAdminNoteDto, userId?: string) {
     const row = await this.loadRow(id);
     const updated = await this.prisma.timeEntry.update({
       where: { id },
       data: {
         adminNote: dto.adminNote.trim(),
-        editHistory: this.pushHistory(row.editHistory, 'Admin note saved'),
+        editHistory: this.pushHistory(row.editHistory, 'Admin note saved', undefined, await this.actorName(userId)),
       },
       include: employeeInclude,
     });
     return { data: await this.mapOne(updated) };
   }
 
-  async requestCorrection(id: string, dto: RequestCorrectionDto) {
+  async requestCorrection(id: string, dto: RequestCorrectionDto, userId?: string) {
     const row = await this.loadRow(id);
     if (row.locked || row.status === TimeEntryStatus.LOCKED) {
       throw new BadRequestException('Locked entries cannot be corrected');
@@ -673,6 +712,7 @@ export class TimeEntriesService {
           row.editHistory,
           'Correction requested',
           reason,
+          await this.actorName(userId),
         ),
       },
       include: employeeInclude,
@@ -686,7 +726,7 @@ export class TimeEntriesService {
     return { data: await this.mapOne(updated) };
   }
 
-  async addNote(id: string, dto: AddTimeEntryNoteDto) {
+  async addNote(id: string, dto: AddTimeEntryNoteDto, userId?: string) {
     const text = dto.text?.trim();
     if (!text) throw new BadRequestException('Note text is required');
 
@@ -702,7 +742,7 @@ export class TimeEntriesService {
       where: { id },
       data: {
         notes,
-        editHistory: this.pushHistory(row.editHistory, 'Note added', text),
+        editHistory: this.pushHistory(row.editHistory, 'Note added', text, await this.actorName(userId)),
       },
       include: employeeInclude,
     });

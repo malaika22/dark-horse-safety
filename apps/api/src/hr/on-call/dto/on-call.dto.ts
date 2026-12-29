@@ -7,6 +7,8 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -53,6 +55,26 @@ export class UpdateOnCallAssignmentDto {
   @IsString()
   @MaxLength(2000)
   notes?: string | null;
+
+  /** "HH:mm" Texas time; null goes back to the on-call rules' default. */
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'startTime must be HH:mm' })
+  startTime?: string | null;
+
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'endTime must be HH:mm' })
+  endTime?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  responseMinutes?: number | null;
+
+  /** The dispatch assignment (job) this shift covers. */
+  @IsOptional()
+  @IsString()
+  dispatchAssignmentId?: string | null;
 }
 
 export class CreateOnCallSwapDto {

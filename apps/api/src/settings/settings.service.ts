@@ -896,7 +896,11 @@ export class SettingsService implements OnModuleInit {
 
   async saveOnCallRules(dto: OnCallRulesDto) {
     await this.ensure();
-    const row = await this.prisma.onCallRules.update({ where: { id: 'default' }, data: dto });
+    const { zoneAreas, ...rules } = dto;
+    const row = await this.prisma.onCallRules.update({
+      where: { id: 'default' },
+      data: { ...rules, zoneAreas: zoneAreas ? (JSON.parse(JSON.stringify(zoneAreas)) as Prisma.InputJsonValue) : undefined },
+    });
     return { data: row };
   }
 
