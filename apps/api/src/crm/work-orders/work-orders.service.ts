@@ -26,6 +26,7 @@ import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { billedByJob, invoicedTotals } from '../common/job-billing';
+import { isJobLabel, jobLabels } from '../common/job-label';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
@@ -36,7 +37,8 @@ import { yardDayRangeWhere, yardDayStart, yardTodayYmd } from '../../common/util
 import { auditPay, revealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
-import { assetForms, calibrationForms, jobCharges, openItems, type FiledForm } from './work-order-detail';
+import { recordFormId, type RecordKind } from '../../forms/form-records';
+import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
 import {
   AttachPurchaseOrderDto,
   CancelWorkOrderDto,
@@ -263,9 +265,12 @@ export class WorkOrdersService {
   }
 
   private async where(query: WorkOrderListQueryDto): Promise<Prisma.WorkOrderWhereInput> {
-    const statuses = (query.status ?? '')
-      .split(',')
-      .map((value) => parseCrmRecordStatus(value.trim()))
+    const wanted = (query.status ?? '').split(',').map((value) => value.trim());
+    // Not stored statuses: client jobs that are COMPLETE in name only (common/job-label).
+    const labels = wanted.filter(isJobLabel);
+    const statuses = wanted
+      .filter((value) => !isJobLabel(value))
+      .map((value) => parseCrmRecordStatus(value))
       .filter((value): value is CrmRecordStatus => Boolean(value));
     // Cancelling archives the row, so the Cancelled filter has to look past archivedAt.
     const and: Prisma.WorkOrderWhereInput[] = [
@@ -280,8 +285,17 @@ export class WorkOrdersService {
     if (query.rep) and.push({ customer: accountOwnerWhere(query.rep) });
     if (query.from || query.to)
       and.push(yardDayRangeWhere('serviceDate', query.from?.slice(0, 10) || '1900-01-01', query.to?.slice(0, 10) || '2999-12-31'));
-    if (statuses.length === 1) and.push({ status: statuses[0] });
-    if (statuses.length > 1) and.push({ status: { in: statuses } });
+    if (labels.length || statuses.includes(CrmRecordStatus.COMPLETE)) {
+      const labelled = await jobLabels(this.prisma);
+      const chosen = [...labelled].filter(([, label]) => labels.includes(label)).map(([jobId]) => jobId);
+      and.push({
+        OR: [
+          { status: { in: statuses.filter((status) => status !== CrmRecordStatus.COMPLETE) } },
+          ...(statuses.includes(CrmRecordStatus.COMPLETE) ? [{ status: CrmRecordStatus.COMPLETE, id: { notIn: [...labelled.keys()] } }] : []),
+          { id: { in: chosen } },
+        ],
+      });
+    } else if (statuses.length) and.push({ status: { in: statuses } });
     const dates = (query.dates ?? '').split(',').map((value) => value.trim()).filter(Boolean);
     if (dates.length) {
       // Yard (Texas) days, whatever the server's zone.
@@ -347,6 +361,8 @@ export class WorkOrdersService {
     const base = { archivedAt: null, AND: [REAL_WORK_ORDER] };
     const weekAgo = new Date(Date.now() - 7 * 86_400_000);
     const today = yardTodayYmd();
+    // Client jobs without any paperwork are not counted as completed.
+    const labelled = [...(await jobLabels(this.prisma)).keys()];
     const [open, inProgress, pending, completed7d, startingToday] =
       await Promise.all([
         this.prisma.workOrder.count({
@@ -375,6 +391,7 @@ export class WorkOrdersService {
           where: {
             ...base,
             status: CrmRecordStatus.COMPLETE,
+            id: { notIn: labelled },
             updatedAt: { gte: weekAgo },
           },
         }),
@@ -564,8 +581,9 @@ export class WorkOrdersService {
     ]);
 
     const submissions = items.map((row) => row.submissionNumber).filter((v): v is string => !!v);
-    const [filed, billed, worked, clientRows] = await Promise.all([
+    const [filed, labels, billed, worked, clientRows] = await Promise.all([
       this.filedCounts(items),
+      jobLabels(this.prisma, items.map((row) => row.id)),
       billedByJob(this.prisma, items.map((row) => row.id)),
       // Imported jobs have no scheduled start/end; their hours are on the timesheets.
       this.prisma.timeEntry.groupBy({
@@ -614,6 +632,7 @@ export class WorkOrdersService {
           clientLocation: client?.location ?? null,
           clientTech: client?.tech ?? null,
         }),
+        jobLabel: labels.get(row.id) ?? null,
         // The same total as the job's Billing tab; null when it was not billed.
         billed: billed.get(row.id) ?? null,
         formsFiled: filed.get(row.code) ?? 0,
@@ -662,9 +681,11 @@ export class WorkOrdersService {
       });
     }
     const stillRequired = this.computeStillRequired(workOrder);
+    const labels = await jobLabels(this.prisma, [id]);
     return {
       data: {
         ...workOrder,
+        jobLabel: labels.get(id) ?? null,
         stillRequiredBeforeDispatch: stillRequired,
         locationLabel: workOrder.location
           ? locationLabelOf(workOrder.location)
@@ -2271,7 +2292,7 @@ export class WorkOrdersService {
     }
 
     const closeout = wo.closeoutReviews[0] ?? null;
-    const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos] = await Promise.all([
+    const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos, labels] = await Promise.all([
       this.filedDocuments(wo.id, wo.code),
       linkedWorkOrderPhotos(this.prisma, wo.code),
       this.timeEntries(wo.code),
@@ -2316,6 +2337,7 @@ export class WorkOrdersService {
         : [],
       this.hoursByPayCycle(id),
       this.vendorPos(wo.id),
+      jobLabels(this.prisma, [id]),
     ]);
     const handoff = handoffRows[0];
     const [gps] = gpsRows;
@@ -2613,7 +2635,7 @@ export class WorkOrdersService {
           billable: e.billable,
         })),
         // Newest first; calibration reports sit on the client's own row.
-        forms: [...filedForms, ...calibrationForms(handoff?.services)].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
+        forms: uniqueForms([...calibrationForms(handoff?.services), ...filedForms]).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
         charges,
         vendorPos,
         canApprove: formsFiled,
@@ -2629,6 +2651,7 @@ export class WorkOrdersService {
         missingForms: missingForms.map((f) => f.name ?? 'Form'),
         title: wo.title,
         status: wo.status,
+        jobLabel: labels.get(id) ?? null,
         category: wo.category,
         serviceDate: wo.serviceDate?.toISOString() ?? null,
         scheduledStart: scheduleStart,
@@ -2859,7 +2882,13 @@ export class WorkOrdersService {
                  row_number() OVER (PARTITION BY payload->>'form_name' ILIKE 'PAPER%', trim(payload->>'submission_number')
                    ORDER BY payload->>'submission_date' DESC, payload->>'form_name', (payload->>'source_row')::int) AS n
           FROM "HandoffRecord" WHERE dataset = 'supp_document_submittals'
-        ) s WHERE wo = ${code}`,
+        ) s WHERE wo = ${code}
+        UNION ALL
+        -- Equipment forms (rentals, assets not in our list) and calibration reports: a row per item, one form per number.
+        SELECT dataset, min(payload->>'submission_date'), payload->>'submission_number', min(payload->>'form_name'), min(payload->>'employee_name')
+        FROM "HandoffRecord"
+        WHERE dataset IN ('supp_fleet_inspection_details', 'supp_calibration_gas_readings') AND payload->>'wo_number' = ${code}
+        GROUP BY dataset, payload->>'submission_number'`,
       this.prisma.fleetInspection.findMany({
         where: { workOrderId, archivedAt: null },
         orderBy: { assetCode: 'asc' },
@@ -2881,6 +2910,7 @@ export class WorkOrdersService {
             : meta.kind === 'PERMIT'
               ? `Permit · ${(meta.permitType ?? 'Work permit').replace(/_/g, ' ')}`
               : s.form.title,
+        id: s.status === 'DRAFT' ? null : s.id,
         number: permitId ?? s.code,
         date: s.submittedAt?.toISOString() ?? null,
         by: by(s.submittedByName),
@@ -2888,22 +2918,28 @@ export class WorkOrdersService {
         href: permitId ? `/forms/${s.id}` : null,
       };
     });
-    const kinds: Record<string, { kind: FiledForm['kind']; page: string }> = {
-      air_report: { kind: 'AIR', page: '/safety/compliance-documents' },
-      equipment_inspection: { kind: 'SITE', page: '/safety/compliance-documents' },
-      submittal: { kind: 'SUBMITTAL', page: '/safety/compliance-documents' },
-      audit: { kind: 'AUDIT', page: '/safety/audits' },
+    const kinds: Record<string, { kind: FiledForm['kind']; record: RecordKind; page: string }> = {
+      air_report: { kind: 'AIR', record: 'air', page: '/safety/compliance-documents' },
+      equipment_inspection: { kind: 'SITE', record: 'site', page: '/safety/compliance-documents' },
+      submittal: { kind: 'SUBMITTAL', record: 'submittal', page: '/safety/compliance-documents' },
+      audit: { kind: 'AUDIT', record: 'audit', page: '/safety/audits' },
+      supp_fleet_inspection_details: { kind: 'ASSET', record: 'asset', page: '' },
+      supp_calibration_gas_readings: { kind: 'CALIBRATION', record: 'calibration', page: '' },
     };
+    // Numbers already listed: by asset below, or as the site inspection a calibration was part of.
+    const listed = new Set([...inspections.map((i) => i.submissionNumber), ...siteRecords.filter((r) => kinds[r.dataset].page).map((r) => r.ref)]);
     for (const r of siteRecords) {
-      const { kind, page } = kinds[r.dataset];
+      const { kind, record, page } = kinds[r.dataset];
+      if (!page && listed.has(r.ref)) continue;
       forms.push({
         kind,
-        name: r.type?.replace(/_/g, ' ') ?? FORM_KIND_LABEL[kind] ?? 'Document',
+        id: r.ref ? recordFormId(record, r.ref) : null,
+        name: r.type?.replace(/_/g, ' ') ?? FORM_KIND_LABEL[kind] ?? (kind === 'CALIBRATION' ? 'Calibration report' : 'Document'),
         number: r.ref,
         date: r.at && !Number.isNaN(Date.parse(r.at)) ? r.at : null,
         by: by(r.by),
         draft: false,
-        href: r.ref ? `${page}/${encodeURIComponent(r.ref)}` : null,
+        href: r.ref && page ? `${page}/${encodeURIComponent(r.ref)}` : null,
       });
     }
     return [...forms, ...assetForms(inspections.map((i) => ({ ...i, inspectorName: clientTechName(i.inspectorName) })))];

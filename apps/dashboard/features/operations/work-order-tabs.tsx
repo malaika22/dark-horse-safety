@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
-import type { CrmJobPacket, FiledForm } from "@/lib/crm-api";
+import { DashboardPanel, DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
+import type { CrmJobPacket } from "@/lib/crm-api";
+import { JobFormsSummary, type JobFormProblems } from "@/features/forms/job-forms";
 import { Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { formatYardDate } from "@/lib/yard-time";
@@ -47,7 +48,7 @@ function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
   );
 }
 
-export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab: (id: string) => void }) {
+export function OverviewTab({ packet, formProblems, openTab }: { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void }) {
   const { jobInfo, charges } = packet;
   const contact = known(jobInfo.contact);
   // The create form keeps some answers as text; lines starting with "[" are the app's own markers (hold, cancel, PO).
@@ -123,6 +124,7 @@ export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab
       </div>
       ) : null}
     </div>
+    <JobFormsSummary packet={packet} problems={formProblems} />
     <RecordMissing
       openTab={openTab}
       items={[
@@ -256,71 +258,6 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
   );
 }
 
-const FORM_GROUPS: Array<{ kind: FiledForm["kind"]; title: string }> = [
-  { kind: "JSA", title: "Job safety analyses" },
-  { kind: "PERMIT", title: "Permits" },
-  { kind: "AIR", title: "Air quality and sampling" },
-  { kind: "SITE", title: "Site equipment inspections" },
-  { kind: "ASSET", title: "Asset inspections" },
-  { kind: "CALIBRATION", title: "Monitor and calibration reports" },
-  { kind: "SUBMITTAL", title: "Documentation submittals" },
-  { kind: "AUDIT", title: "Audits" },
-  { kind: "OTHER", title: "Other forms" },
-];
-
-export function FormsTab({ packet, onRequest }: { packet: CrmJobPacket; /** Only for roles and jobs that can still ask for one. */ onRequest?: (name: string) => void }) {
-  return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <RelatedList
-        title="Missing"
-        icon="clipboard"
-        items={packet.missingForms}
-        getKey={(name, index) => `${name}-${index}`}
-        render={(name) => (
-          <RelatedRow title={name} trailing={onRequest ? <DashboardToolbarButton onClick={() => onRequest(name)}>Request</DashboardToolbarButton> : null} />
-        )}
-      />
-      {FORM_GROUPS.map(({ kind, title }) => (
-        <RelatedList
-          key={kind}
-          title={title}
-          icon="document"
-          items={packet.forms.filter((form) => form.kind === kind)}
-          getKey={(form, index) => `${form.number}-${index}`}
-          render={(form) => (
-            <>
-              <RelatedRow
-                title={<RecordLink href={form.href}>{form.name}</RecordLink>}
-                meta={[
-                  form.date ? formatYardDate(form.date) : null,
-                  form.by,
-                  form.number,
-                  form.devices ? `${form.devices} ${form.devices === 1 ? "device" : "devices"}` : null,
-                  form.assets?.length === 1 ? form.assets[0]!.code : null,
-                ]}
-                trailing={form.draft ? <DashboardBadge>Draft</DashboardBadge> : null}
-              />
-              {form.assets && form.assets.length > 1 ? (
-                <details className="mt-1 text-[12px]">
-                  <summary className="cursor-pointer text-[#A1A1AA] hover:text-[#E4E4E7]">{form.assets.length} assets inspected</summary>
-                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                    {form.assets.map((asset) => (
-                      <li key={asset.href}>
-                        <RecordLink href={asset.href}>{asset.code}</RecordLink>
-                        {asset.result === "PASS" ? null : <span className="text-[#FFB900]"> {words(asset.result)}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-            </>
-          )}
-        />
-      ))}
-    </div>
-  );
-}
-
 export function BillingTab({ packet, onReveal }: { packet: CrmJobPacket; onReveal: () => void }) {
   const { documents, billed, waiting } = packet.charges;
   const nothing = !billingRows(packet) && billed == null && waiting == null;
@@ -389,7 +326,7 @@ function PaySummary({ packet, onReveal }: { packet: CrmJobPacket; onReveal: () =
   return (
     <DashboardPanel className="p-4">
       <details>
-        <summary className="cursor-pointer font-sans text-[13px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]">Pay summary · admins only</summary>
+        <summary className="cursor-pointer font-sans text-[13px] text-[#A1A1AA] hover:text-[#E4E4E7]">Pay summary · admins only</summary>
         <Facts
           className="mt-4"
           items={[

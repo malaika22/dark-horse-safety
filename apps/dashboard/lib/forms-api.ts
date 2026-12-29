@@ -5,8 +5,15 @@ import type { ApiData, ApiList } from "@/lib/crm-api";
 export type QuestionKind = "text" | "choice" | "yesno" | "number" | "date" | "time" | "gps" | "photo" | "signature";
 /** No url: the form names a picture the client's files don't hold. */
 export type FormPhoto = { url: string | null };
-export type FormAnswer = { text: string | null; photos: FormPhoto[] };
-export type FormItem = FormAnswer & { question: string; kind: QuestionKind; signer?: string | null };
+export type FormAnswer = {
+  text: string | null;
+  photos: FormPhoto[];
+  /** One of the form's problems is here. */
+  problem?: true;
+  /** The page of what the answer names (an asset's inspection). */
+  href?: string;
+};
+export type FormItem = FormAnswer & { question: string; kind: QuestionKind; signer?: string | null; /** A No on a hazard list: shown in one line with the others. */ folded?: true };
 export type FormSection = {
   title: string;
   /** A safety section that is normally filled in, with no answer at all. */
@@ -17,6 +24,10 @@ export type FormSection = {
   /** Answers that did not come with the client's files: not the same as left blank. */
   notHeld: string[];
 };
+
+/** Where on the form: the section, and the question or the cell of its table (counted from 0). */
+export type FormPlace = { section: number; item?: number; row?: number; column?: number; label: string };
+export type FormProblem = { kind: "GAS" | "SIGNATURE" | "ITEM" | "EMPTY"; text: string; places: FormPlace[] };
 
 export type FiledForm = {
   id: string;
@@ -34,6 +45,11 @@ export type FiledForm = {
   };
   /** Forms from the phone app are approved or sent back there. */
   reviewHref: string | null;
+  /** The page this record had before it could be opened here: an audit, a compliance document, an inspection. */
+  pageHref: string | null;
+  /** The few facts to read first; only the ones this form has. */
+  summary: Array<{ label: string; value: string }>;
+  problems: FormProblem[];
   sections: FormSection[];
   unused: string[];
 };
@@ -53,6 +69,8 @@ export type FormLine = {
 
 export const formsApi = {
   get: (id: string) => api.get<ApiData<FiledForm>>(`/forms/${encodeURIComponent(id)}`),
+  /** What is wrong on a job's forms, by form id; forms without a problem are left out. */
+  problems: (workOrderId: string) => api.get<ApiData<Record<string, string[]>>>(`/forms/problems${ApiClient.query({ workOrderId })}`),
   /** By number, code or id; or the newest one filed of a form. */
   find: (by: { number: string } | { form: string }) => api.get<ApiData<FormLine[]>>(`/forms/find${ApiClient.query(by)}`),
   list: (params: { customerId?: string; q?: string; page?: number; pageSize?: number }) =>

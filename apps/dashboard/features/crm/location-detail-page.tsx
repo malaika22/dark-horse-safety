@@ -24,6 +24,7 @@ import {
   CrmEmptyTabState,
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
+import { jobLabelBadge } from "@/lib/job-label";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate, formatYardDateTime, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { useUrlSearch } from "@/lib/use-url-search";
@@ -1142,7 +1143,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                       >
                         {[
                           w.code,
-                          w.status,
+                          jobLabelBadge(w)?.label ?? w.status,
                           formatShortDate(w.serviceDate ?? w.createdAt),
                         ]
                           .filter(Boolean)

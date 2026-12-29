@@ -9,21 +9,26 @@ import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { RecordHeader, RecordLink } from "@/features/records/record-parts";
-import { FormSections } from "./form-parts";
+import { RecordHeader, RecordLink, RecordPanel } from "@/features/records/record-parts";
+import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 
 const STATUS: Record<string, DashboardBadgeVariant> = { COMPLETED: "success", APPROVED: "success", "NOT COMPLETED": "error", REJECTED: "error" };
 
-/** The whole form as a page of paper: what it is and who filed it, then its sections. */
+export const formStatus = (form: FiledForm) =>
+  form.status ? { label: form.status.replace(/_/g, " "), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
+/** The day, and the hour when the form has it. */
+export const formDate = (form: FiledForm) =>
+  !form.filedAt ? null : form.filedTime ? `${formatYardDate(form.filedAt)}, ${form.filedTime}` : formatYardDateTime(form.filedAt);
+
+/** The whole form on a page of its own, for printing and sharing: what it is and who filed it, then the form. */
 export function FormViewer({ form, actions }: { form: FiledForm; actions?: React.ReactNode }) {
   const { workOrder, customer } = form.links;
-  const date = form.filedTime ? `${formatYardDate(form.filedAt)}, ${form.filedTime}` : formatYardDateTime(form.filedAt);
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5" data-print-root>
+    <div className="@container/form space-y-4 bg-shell p-3 sm:p-5" data-print-root data-readable>
       <RecordHeader
         title={form.name}
         code={form.number}
-        status={form.status ? { label: form.status.replace(/_/g, " "), variant: STATUS[form.status] ?? "neutral" } : undefined}
+        status={formStatus(form)}
         clientRecord={form.source === "CLIENT_HISTORY"}
         actions={actions}
         facts={[
@@ -34,10 +39,15 @@ export function FormViewer({ form, actions }: { form: FiledForm; actions?: React
             label: "Filed by",
             value: form.filedBy ? <RecordLink href={form.filedBy.employeeId ? `/hr/employees/${form.filedBy.employeeId}` : null}>{form.filedBy.name}</RecordLink> : null,
           },
-          { label: "Filed", value: form.filedAt ? date : null },
+          { label: "Filed", value: formDate(form) },
         ]}
       />
-      <FormSections sections={form.sections} unused={form.unused} />
+      {form.summary.length ? (
+        <RecordPanel title="At a glance">
+          <FormSummary form={form} />
+        </RecordPanel>
+      ) : null}
+      <FormBody form={form} />
     </div>
   );
 }
@@ -81,8 +91,9 @@ export function FormPage({ id }: { id: string }) {
           form={form}
           actions={
             <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <RecordPageLink form={form} />
               {form.reviewHref && canManage ? (
-                <Link href={form.reviewHref} className="font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2">
+                <Link href={form.reviewHref} className="font-sans text-[14px] text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2">
                   Review this form
                 </Link>
               ) : null}

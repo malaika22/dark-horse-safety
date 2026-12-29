@@ -26,6 +26,8 @@ export function useUrlSearch(key = "q") {
   );
   const [typed, setTyped] = React.useState<string | null>(null);
   const value = typed ?? fromUrl;
+  // Back and Forward win over what was typed or picked since.
+  React.useEffect(() => subscribe(() => setTyped(null)), []);
 
   React.useEffect(() => {
     if (typed === null) return;
@@ -64,6 +66,28 @@ export function useUrlParams<T extends Record<string, string>>(defaults: T) {
 
   const update = (patch: Partial<T>) => setLocal((prev) => ({ ...(prev ?? fromUrl), ...patch }));
   return [value, update] as const;
+}
+
+/** One setting of the address, read only; `pushUrl` changes it. */
+export function useUrlValue(key: string) {
+  return React.useSyncExternalStore(
+    subscribe,
+    () => new URLSearchParams(window.location.search).get(key) ?? "",
+    () => "",
+  );
+}
+
+/** Changes the address as a step of its own, so Back undoes it (the hooks above replace the address instead). "" removes a setting. */
+export function pushUrl(patch: Record<string, string>) {
+  const url = new URL(window.location.href);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  if (url.href === window.location.href) return;
+  window.history.pushState(null, "", url);
+  // The browser is silent about pushState; Next ignores a popstate without a state.
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 /**

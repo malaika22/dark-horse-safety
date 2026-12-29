@@ -242,7 +242,18 @@ function CustomerPage({ customerId }: { customerId: string }) {
               },
               render: () => <JobsTab customer={customer} />,
             },
-            { id: "forms", label: "Forms", render: () => <FormsTab customer={customer} /> },
+            {
+              id: "forms",
+              label: "Forms",
+              count: counts.forms,
+              empty: !counts.forms && {
+                icon: "clipboard",
+                title: "No safety forms for this customer",
+                why: counts.jobs ? "None of this customer's jobs has a JSA or a permit on file." : "This customer has no jobs yet.",
+                later: archived ? null : "JSAs and permits filed on this customer's jobs show here.",
+              },
+              render: () => <FormsTab customer={customer} />,
+            },
             {
               id: "quotes",
               label: "Quotes",
