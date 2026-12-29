@@ -57,12 +57,13 @@ export class FormRulesService {
 
   async list(query: FormRuleListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const [jobType] = jobTypeNames(query.jobType ?? null);
+    // A job can have several types at once; the rules of each of them count.
+    const jobTypes = jobTypeNames(query.jobType ?? null);
     const q = query.q?.trim();
     const where: Prisma.FormRuleWhereInput = {
       AND: [
         query.customerId ? rulesFor(query.customerId) : { archivedAt: null },
-        jobType ? { OR: [{ jobType }, { jobType: null }] } : {},
+        jobTypes.length ? { OR: [{ jobType: { in: jobTypes } }, { jobType: null }] } : {},
         query.formId ? { formId: query.formId } : {},
         query.stage ? { stage: query.stage } : {},
         query.on ? { status: query.on === 'yes' ? CrmRecordStatus.ACTIVE : { not: CrmRecordStatus.ACTIVE } } : {},
