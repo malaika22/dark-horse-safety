@@ -4,6 +4,7 @@ import * as React from "react";
 import { DashboardBadge, cn, nameCase, personCase, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import {
   fleetApi,
+  type FleetAssetCalibration,
   type FleetAssetCheck,
   type FleetAssetEvent,
   type FleetAssetOverview,
@@ -24,7 +25,7 @@ export const dated = (value: string | null) => (value ? formatYardDate(value) : 
 /** Days written inside a text ("due 2026-08-01") read like every other date on the page. */
 export const withDates = (value: string) => value.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatYardDate(day));
 
-const STATE: Record<FleetCheckState, { label: string; variant: DashboardBadgeVariant }> = {
+export const STATE: Record<FleetCheckState, { label: string; variant: DashboardBadgeVariant }> = {
   pass: { label: "Pass", variant: "success" },
   warn: { label: "Warning", variant: "warning" },
   fail: { label: "Fail", variant: "error" },
@@ -407,7 +408,29 @@ const CALIBRATION_RESULT: Record<string, { label: string; state: FleetCheckState
   PASS_WITH_ADJUSTMENT: { label: "Passed with adjustment", state: "pass" },
   FAILED: { label: "Failed", state: "fail" },
 };
-const calibrationResult = (result: string) => CALIBRATION_RESULT[result] ?? { label: "No result recorded", state: "none" as const };
+export const calibrationResult = (result: string) => CALIBRATION_RESULT[result] ?? { label: "No result recorded", state: "none" as const };
+
+/** One calibration on file. `open`: its own page is the one being read, so it has no link. */
+export function CalibrationRow({ line, open }: { line: FleetAssetCalibration; open?: boolean }) {
+  const result = calibrationResult(line.result);
+  return (
+    <RelatedRow
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <RecordLink href={line.code && !open ? `/fleet/calibration/${encodeURIComponent(line.code)}` : null}>{dated(line.date)}</RecordLink>
+          <DashboardBadge variant={STATE[result.state].variant}>{result.label}</DashboardBadge>
+          {open ? <span className="text-[13px] text-[#A1A1AA]">This one</span> : null}
+        </span>
+      }
+      meta={[
+        line.person ? <PersonLink person={line.person} /> : null,
+        line.customer ? <CustomerLink customer={line.customer} /> : null,
+        line.job ? <>Job <RecordLink href={line.job.href}>{line.job.code}</RecordLink></> : null,
+        line.form ? [sentenceCase(line.form), line.number].filter(Boolean).join(" ") : null,
+      ]}
+    />
+  );
+}
 
 export function CalibrationTab({ asset, version }: TabProps) {
   const [url, setUrl] = useUrlParams(CALIBRATION_URL);
@@ -442,25 +465,7 @@ export function CalibrationTab({ asset, version }: TabProps) {
           <RecordRows
             items={data.items}
             getKey={(line) => line.id}
-            render={(line) => {
-              const result = calibrationResult(line.result);
-              return (
-                <RelatedRow
-                  title={
-                    <span className="flex flex-wrap items-center gap-2">
-                      <RecordLink href={line.code ? `/fleet/calibration/${encodeURIComponent(line.code)}` : null}>{dated(line.date)}</RecordLink>
-                      <DashboardBadge variant={STATE[result.state].variant}>{result.label}</DashboardBadge>
-                    </span>
-                  }
-                  meta={[
-                    line.person ? <PersonLink person={line.person} /> : null,
-                    line.customer ? <CustomerLink customer={line.customer} /> : null,
-                    line.job ? <>Job <RecordLink href={line.job.href}>{line.job.code}</RecordLink></> : null,
-                    line.form ? [sentenceCase(line.form), line.number].filter(Boolean).join(" ") : null,
-                  ]}
-                />
-              );
-            }}
+            render={(line) => <CalibrationRow line={line} />}
           />
           <RecordPager page={page} total={data.total} onPage={(next) => setUrl({ calibrationPage: String(next) })} />
         </div>

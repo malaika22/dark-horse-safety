@@ -50,14 +50,26 @@ export function daysUntil(d: Date | null | undefined, now = new Date()) {
   return Math.round((day(yardYmd(d)) - day(yardTodayYmd(now))) / DAY_MS);
 }
 
-export function buildDueLabel(dueAt: Date | null | undefined, prefix = 'DUE') {
-  if (!dueAt) return null;
-  const days = daysUntil(dueAt);
-  const dateStr = fmtShortDate(dueAt);
-  if (days == null) return null;
-  if (days < 0) return `OVERDUE - ${Math.abs(days)}D`;
-  if (days === 0) return `DUE TODAY - ${dateStr}`;
-  return `${prefix} ${dateStr} - ${days}D`;
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** How far apart two yard days are: "12 days", "7 months", "4 years 5 months". The dashboard's dueWords counts the same way. */
+function spanWords(from: string, to: string) {
+  const [y1, m1, d1] = from.split('-').map(Number);
+  const [y2, m2, d2] = to.split('-').map(Number);
+  const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+  if (!months) return count(Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS), 'day');
+  return [Math.floor(months / 12) && count(Math.floor(months / 12), 'year'), months % 12 && count(months % 12, 'month')].filter(Boolean).join(' ');
+}
+
+/** "Was due Jul 31, 2022, 4 years 5 months ago", "Due today", "Due Jan 5, 2027, in 7 days". `what` for another kind of date: "ETA". */
+export function buildDueLabel(dueAt: Date | null | undefined, what = 'Due', now = new Date()) {
+  const days = daysUntil(dueAt, now);
+  if (!dueAt || days == null) return null;
+  if (days === 0) return `${what} today`;
+  const [due, today] = [yardYmd(dueAt), yardTodayYmd(now)];
+  const date = new Date(`${due}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  if (days > 0) return `${what} ${date}, in ${spanWords(today, due)}`;
+  return `${what === 'Due' ? 'Was due' : `${what} was`} ${date}, ${spanWords(due, today)} ago`;
 }
 
 export function labelOf(value: string) {

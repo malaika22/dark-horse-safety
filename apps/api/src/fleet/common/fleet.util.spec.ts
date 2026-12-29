@@ -16,10 +16,15 @@ describe('daysUntil (yard days)', () => {
     expect(daysUntil(null, evening)).toBeNull();
   });
 
-  it('labels due today and overdue by yard day', () => {
-    const now = new Date();
-    const todayUtc = new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })}T00:00:00.000Z`);
-    expect(buildDueLabel(todayUtc)).toMatch(/^DUE TODAY - /);
-    expect(buildDueLabel(new Date(todayUtc.getTime() - 3 * 86_400_000))).toBe('OVERDUE - 3D');
+  it('says due dates in words, by yard day', () => {
+    const due = (ymd: string, what?: 'ETA') =>
+      buildDueLabel(new Date(`${ymd}T00:00:00.000Z`), what, evening);
+    expect(due('2026-12-27')).toBe('Due today');
+    expect(due('2027-01-03')).toBe('Due Jan 3, 2027, in 7 days');
+    expect(due('2026-12-24')).toBe('Was due Dec 24, 2026, 3 days ago');
+    expect(due('2022-07-29')).toMatch(/^Was due Jul 29, 2022, 4 years/);
+    expect(due('2026-12-27', 'ETA')).toBe('ETA today');
+    expect(due('2027-01-03', 'ETA')).toBe('ETA Jan 3, 2027, in 7 days');
+    expect(buildDueLabel(null)).toBeNull();
   });
 });

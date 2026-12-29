@@ -40,7 +40,7 @@ const JUMP_TARGET = "scroll-mt-28 outline-offset-4 @4xl/form:scroll-mt-36";
 const LONG = 110;
 
 /** One picture or signature: click to enlarge. One we don't have is named, never an empty box. */
-function Picture({ photo, label, signature }: { photo: FormPhoto; label: string; signature: boolean }) {
+export function Picture({ photo, label, signature = false }: { photo: FormPhoto; label: string; signature?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [broken, setBroken] = React.useState(false);
   const what = signature ? "Signature" : "Picture";

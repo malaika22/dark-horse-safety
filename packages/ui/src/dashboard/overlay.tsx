@@ -199,7 +199,7 @@ export function DashboardModal({
         <div className="mb-5 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             {titleLeading}
-            <DialogTitle className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
+            <DialogTitle className="font-sans text-[16px] font-[590] uppercase readable:normal-case leading-none text-[#E4E4E7] md:text-[18px]">
               {title}
             </DialogTitle>
           </div>
@@ -236,7 +236,7 @@ export function DashboardDrawer({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className={cn(widthClassName, className)}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] px-5 py-4">
-          <DialogTitle className="font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7]">
+          <DialogTitle className="font-sans text-[16px] font-[590] uppercase readable:normal-case leading-none text-[#E4E4E7]">
             {title}
           </DialogTitle>
           <DashboardCloseButton />

@@ -2,6 +2,8 @@ import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NOT_CLIENT } from '../../common/client-record';
+import { setAssetHome } from '../common/asset-now';
 import { asciiSafe, shortName } from '../common/fleet.util';
 import { ensureFleetTables } from '../ensure-fleet-tables';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -553,17 +555,19 @@ export class TrucksService {
     const destination = asciiSafe(to.trim().toUpperCase());
     const code = asciiSafe(assetCode.trim().toUpperCase());
     if (!destination || !code) throw new BadRequestException('Asset and destination are required');
+    // The asset itself says where it is; a client's record keeps the truck written on it.
     await Promise.all([
+      setAssetHome(this.prisma, code, destination),
       this.prisma.fleetCalibration.updateMany({
-        where: { assetCode: code, archivedAt: null, parentTruck: { equals: from, mode: 'insensitive' } },
+        where: { ...NOT_CLIENT.CALIBRATION, assetCode: code, archivedAt: null, parentTruck: { equals: from, mode: 'insensitive' } },
         data: { parentTruck: destination },
       }),
       this.prisma.fleetInspection.updateMany({
-        where: { assetCode: code, archivedAt: null, parentTruck: { equals: from, mode: 'insensitive' } },
+        where: { ...NOT_CLIENT.INSPECTION, assetCode: code, archivedAt: null, parentTruck: { equals: from, mode: 'insensitive' } },
         data: { parentTruck: destination },
       }),
       this.prisma.fleetRepairRequest.updateMany({
-        where: { assetCode: code, archivedAt: null, parentTruck: { equals: from, mode: 'insensitive' } },
+        where: { ...NOT_CLIENT.REPAIR, assetCode: code, archivedAt: null, parentTruck: { equals: from, mode: 'insensitive' } },
         data: { parentTruck: destination },
       }),
     ]);
