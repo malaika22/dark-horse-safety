@@ -30,6 +30,7 @@ import { assignmentChanged, jobPosted } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { blocksOf, onTimeOff, personName, sentences, type Check } from './checks';
 import { blockedBy, DispatchChecks, JOB_FACTS, type Asked } from './checks.service';
+import { clockTime } from './job-hours';
 import {
   AssignDispatchJobDto,
   AssignmentTruckDto,
@@ -353,9 +354,9 @@ export class DispatchService {
 
   /** The checks for a choice made in a dialog, before anything is saved. */
   previewChecks(query: DispatchChecksQueryDto) {
-    const { date, poRequired, ...asked } = query;
-    const day = parseDay(date);
-    return this.checks.preview({ ...asked, poRequired: poRequired && poRequired === 'true', day: day && dayKey(day) });
+    const { date, endDate, poRequired, ...asked } = query;
+    const [day, last] = [parseDay(date), parseDay(endDate)];
+    return this.checks.preview({ ...asked, endDate: last && dayKey(last), poRequired: poRequired && poRequired === 'true', day: day && dayKey(day) });
   }
 
   /** The checks of a whole job: its own once, and each technician's. None for a job that takes nobody (finished, held, the client's). */
@@ -709,9 +710,10 @@ export class DispatchService {
   async assign(dto: AssignDispatchJobDto, user: AuthUser) {
     const truck = await this.pickTruck(dto.truck);
     const plan = await this.checkAssign(dto, truck);
-    const created = await this.prisma.$transaction((tx) =>
-      this.saveAssign(tx, dto, plan, user, { from: null, to: truck }),
-    );
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.checks.lockPeople(tx, [plan.asked], [plan.blocks]);
+      return this.saveAssign(tx, dto, plan, user, { from: null, to: truck });
+    });
     return { data: this.mapCard(created) };
   }
 
@@ -797,10 +799,12 @@ export class DispatchService {
       );
 
     const tech = await this.findTech(dto.employeeId);
-    const startTime = dto.startTime?.trim() || wo.scheduledStart || null;
-    const endTime = dto.endTime?.trim() || wo.scheduledEnd || null;
-    const [blocks] = await this.checks.allow([{ job: wo, employeeId: tech.id, day: dayKey(date), startTime, endTime, truck }], dto.overrideReason);
-    return { date, wo, tech, startTime, endTime, blocks };
+    // The job's own start and end are a date and a time; an assignment keeps the time.
+    const startTime = dto.startTime?.trim() || clockTime(wo.scheduledStart);
+    const endTime = dto.endTime?.trim() || clockTime(wo.scheduledEnd);
+    const asked = { job: wo, employeeId: tech.id, day: dayKey(date), startTime, endTime, truck, assignmentId: replacing };
+    const [blocks] = await this.checks.allow([asked], dto.overrideReason);
+    return { date, wo, tech, startTime, endTime, asked, blocks };
   }
 
   private async saveAssign(
@@ -1027,6 +1031,7 @@ export class DispatchService {
     const actor = await actorName(this.prisma, user);
     const override = await this.overrideData(blocks, dto.overrideReason, user);
     const updated = await this.prisma.$transaction(async (tx) => {
+      await this.checks.lockPeople(tx, [asked], [blocks]);
       const saved = await this.change(tx, row, user, {
         employeeId: nextEmpId,
         scheduledDate: nextDate,
@@ -1074,7 +1079,8 @@ export class DispatchService {
         name: shortName(tech.firstName, tech.lastName),
         truck: tech.assignedTruck || null,
         eligible: !blocks.length,
-        detail: sentences(blocks) || 'No time off and no other job that day.',
+        // What stops them, else their other jobs around that day.
+        detail: sentences(blocks.length ? blocks : checks.filter((check) => check.key === 'OTHER_JOB')),
         checks,
       };
     });
@@ -1139,6 +1145,7 @@ export class DispatchService {
     const checked = plan.blocks.length ? 'OVERRIDE RECORDED' : 'CHECKS PASSED';
     // One leaves and the other comes, both or neither.
     await this.prisma.$transaction(async (tx) => {
+      await this.checks.lockPeople(tx, [plan.asked], [plan.blocks]);
       await this.change(tx, row, user, {
         status: DispatchAssignmentStatus.REASSIGNED,
       });
@@ -1243,8 +1250,10 @@ export class DispatchService {
 
     const overrideByName = await actorName(this.prisma, user);
     // What stops it now goes into the history with the reason, so posting and releasing don't ask again.
-    const blocks = blocksOf((await this.checks.check([await this.askedOf(row)]))[0]);
+    const asked = await this.askedOf(row);
+    const [blocks] = await this.checks.allow([asked], reason);
     const updated = await this.prisma.$transaction(async (tx) => {
+      await this.checks.lockPeople(tx, [asked], [blocks]);
       const saved = await this.change(tx, row, user, {
         conflictKind: DispatchConflictKind.NONE,
         conflictLabel: null,

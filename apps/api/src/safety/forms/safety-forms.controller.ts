@@ -4,12 +4,13 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { AdminGuard, ManagerGuard } from '../../auth/guards/admin.guard';
 import {
   CurrentUser,
   type AuthUser,
@@ -66,6 +67,25 @@ export class SafetyFormsController {
   @ApiOperation({ summary: 'Get safety form definition (builder)' })
   one(@Param('id') id: string) {
     return this.service.getOne(id);
+  }
+
+  @UseGuards(AdminGuard)
+  @Post(':id/publish')
+  @ApiOperation({
+    summary: 'Put a draft or an archived form on the phones (admins only)',
+  })
+  publish(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.publish(id, user);
+  }
+
+  @UseGuards(AdminGuard)
+  @Post(':id/archive')
+  @ApiOperation({
+    summary:
+      'Take a form off the phones (admins only); 409 while a rule or an open job needs it',
+  })
+  archive(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.archive(id, user);
   }
 
   @UseGuards(ManagerGuard)

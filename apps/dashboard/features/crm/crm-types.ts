@@ -178,6 +178,8 @@ export type SalesActivityRow = {
   kind: string;
   /** What it was for, when that says more than the kind. */
   purpose: string | null;
+  /** What the app wrote it for; null for what a rep did. */
+  byApp: string | null;
   notes: string | null;
   /** From the client's call logs: it stays as the rep wrote it. */
   clientRecord: boolean;

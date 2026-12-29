@@ -1,5 +1,6 @@
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { ApiList, CrmRecordEvent } from "@/lib/crm-api";
 
 type ApiData<T> = { data: T };
 
@@ -38,6 +39,8 @@ export type SafetyFormField = {
   placeholder?: string;
   required?: boolean;
   options?: string[];
+  /** Asked only while another question on the form has this answer. */
+  visibleWhen?: { field: string; equals: unknown } | null;
 };
 
 export type SafetyFormSection = {
@@ -74,6 +77,9 @@ export type SafetyFormDetail = SafetyFormHead & {
   definition: { sections: SafetyFormSection[] };
   fieldLibrary: SafetyFieldLibraryCategory[];
   createdAt: string;
+  submissionCount: number;
+  /** What would wait for a form nobody can file any more. Null while the form is not on the phones. */
+  neededBy: { rules: string[]; jobs: Array<{ id: string; code: string }> } | null;
 };
 
 export type SafetyFormSubmissionRow = {
@@ -135,7 +141,6 @@ export type SafetyFormPreview = {
 export type UpdateSafetyFormInput = {
   title?: string;
   version?: string;
-  status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
   sections?: SafetyFormSection[];
 };
 
@@ -157,6 +162,18 @@ export const safetyApi = {
   updateForm(id: string, body: UpdateSafetyFormInput) {
     return api.patch<ApiData<SafetyFormDetail>>(`/safety/forms/${id}`, body);
   },
+
+  /** Puts a draft on the technicians' phones, or an archived form back on them (admins only). */
+  publishForm(id: string) {
+    return api.post<ApiData<SafetyFormDetail>>(`/safety/forms/${id}/publish`);
+  },
+
+  /** Takes it off the phones; refused while a rule or an open job needs it (admins only). */
+  archiveForm(id: string) {
+    return api.post<ApiData<SafetyFormDetail>>(`/safety/forms/${id}/archive`);
+  },
+
+  formHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/SAFETY_FORM/${id}?pageSize=100`),
 
   previewForm(id: string, submissionId?: string) {
     return api.get<ApiData<SafetyFormPreview>>(

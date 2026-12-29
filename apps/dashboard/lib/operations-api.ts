@@ -118,6 +118,8 @@ export type DispatchChecksAsked = {
   poNumber?: string;
   employeeId?: string;
   date?: string;
+  /** The last day, for a job still being written that runs over several. */
+  endDate?: string;
   startTime?: string;
   endTime?: string;
   truck?: string;

@@ -409,6 +409,8 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
               ? crmApi
                   .listSalesActivities({
                     repId,
+                    // With the reminders the app sent this rep.
+                    automatic: "all",
                     pageSize: 30,
                     sort: "followUpAt",
                     direction: "asc",

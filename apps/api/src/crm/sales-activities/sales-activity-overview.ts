@@ -42,6 +42,9 @@ export type ActivityLine = {
   rep: string | null;
   repName: string | null;
   channel: string | null;
+  nextAction: string | null;
+  /** The score is on the newer log's scale of 1 to 5. */
+  of5: boolean;
 };
 
 /**
@@ -65,21 +68,25 @@ export function sameDay(self: ActivityLine, company: ActivityLine[], lines: Acti
   return lines.filter((line) => line.rep === self.rep && !known.has(line.id) && yardYmd(line.activityAt) === day);
 }
 
-/** shortcut: reads all activities (1.7k today) because typed names are compared in code; store the key if this grows. */
-async function activityLines(prisma: PrismaService) {
+/**
+ * What reps did, newest first, without the app's own notes; `also` is the activity whose page is open, whatever it is.
+ * shortcut: reads all activities (1.7k today) because typed names are compared in code; store the key if this grows.
+ */
+export async function activityLines(prisma: PrismaService, also: string | null = null) {
   const rows = await prisma.$queryRaw<ActivityLine[]>`
     SELECT a.id, a.type::text AS type, a.subject, a.outcome, a.notes, a."activityAt", a."customerId",
       COALESCE(c.name, NULLIF(trim(h.payload->>'customer_raw'), ''), NULLIF(trim(h.payload->'fields'->>'COMPANY NAME'), '')) AS company,
       COALESCE(p."fullName", h.payload->>'contact_name_raw') AS contact,
       COALESCE(a."repId", upper(trim(a."repName"))) AS rep,
       COALESCE(NULLIF(trim(concat_ws(' ', u."firstName", u."lastName")), ''), a."repName") AS "repName",
-      h.payload->>'call_type_raw' AS channel
+      h.payload->>'call_type_raw' AS channel, a."nextAction",
+      COALESCE(trim(h.payload->'fields'->>'POTENTIAL OPPORTUNITY'), '') <> '' AS of5
     FROM "SalesActivity" a
     LEFT JOIN "Customer" c ON c.id = a."customerId"
     LEFT JOIN "Contact" p ON p.id = a."contactId"
     LEFT JOIN "User" u ON u.id = a."repId"
     LEFT JOIN "HandoffRecord" h ON h.dataset = 'supp_sales_activity' AND h.payload->>'activityCode' = a."activityCode"
-    WHERE a."archivedAt" IS NULL
+    WHERE (a."archivedAt" IS NULL AND NOT a."automatic") OR a.id = ${also}
     ORDER BY a."activityAt" DESC, a.id`;
   return rows.map((row) => ({ ...row, contact: splitQuoteContact(row.contact).name }));
 }
@@ -87,22 +94,42 @@ async function activityLines(prisma: PrismaService) {
 /** Jobs shown on the page; the rest are in the job list. */
 const JOBS = 10;
 
+const JOB = { id: true, code: true, status: true, serviceDate: true, jobType: true, location: { select: { id: true, name: true } } } satisfies Prisma.WorkOrderSelect;
+const QUOTE = {
+  id: true, quoteNumber: true, amount: true, status: true, createdAt: true,
+  lineItems: { orderBy: { sortOrder: 'asc' }, select: { item: true } },
+} satisfies Prisma.QuoteSelect;
+
+/** What the linked quote became comes first, whatever its day; then the rest in their own order, each once. */
+export const linkedFirst = <T extends { id: string }>(linked: T[], rest: T[]) => [...linked, ...rest.filter(({ id }) => !linked.some((own) => own.id === id))];
+
+/** The quote written on the activity, and the jobs made from it: a real link, so its day does not matter. */
+async function linkedQuoteOf(prisma: PrismaService, quoteId: string | null) {
+  const quote = quoteId
+    ? await prisma.quote.findUnique({
+        where: { id: quoteId },
+        select: { ...QUOTE, workOrders: { where: { AND: [{ archivedAt: null }, REAL_WORK_ORDER] }, orderBy: [{ serviceDate: 'asc' }, { id: 'asc' }], select: JOB } },
+      })
+    : null;
+  if (!quote) return { quotes: [], jobs: [] };
+  const { workOrders, ...rest } = quote;
+  return { quotes: [rest], jobs: workOrders };
+}
+
 /** The customer's figures, and its quotes and jobs from the day of the activity on. Dates only: nothing says one led to the other. */
-async function accountOf(prisma: PrismaService, customer: { id: string; name: string; netsuiteId: string | null }, day: string) {
+/** `linked`: ids of the linked quote and its jobs. Those came of this activity whatever their dates say, so they are not "before". */
+async function accountOf(prisma: PrismaService, customer: { id: string; name: string; netsuiteId: string | null }, day: string, linked: Set<string>) {
   const customerId = customer.id;
   const [jobs, quotes, billed, receivable] = await Promise.all([
     prisma.workOrder.findMany({
       where: { AND: [{ customerId, archivedAt: null, serviceDate: { not: null } }, REAL_WORK_ORDER] },
       orderBy: [{ serviceDate: 'asc' }, { id: 'asc' }],
-      select: { id: true, code: true, status: true, serviceDate: true, jobType: true, location: { select: { id: true, name: true } } },
+      select: JOB,
     }),
     prisma.quote.findMany({
       where: { customerId, archivedAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true, quoteNumber: true, amount: true, status: true, createdAt: true,
-        lineItems: { orderBy: { sortOrder: 'asc' }, select: { item: true } },
-      },
+      select: QUOTE,
     }),
     billedByYear(prisma, customerId),
     customerReceivable(prisma, customer),
@@ -110,51 +137,56 @@ async function accountOf(prisma: PrismaService, customer: { id: string; name: st
   const today = yardTodayYmd();
   const dated = jobs.map((job) => ({ job, day: yardYmd(job.serviceDate!) }));
   const from = dated.filter((j) => j.day >= day);
-  const shown = from.slice(0, JOBS).map((j) => j.job);
-  const amounts = await billedByJob(prisma, shown.map((job) => job.id));
   const jobRef = (found?: (typeof dated)[number]) =>
     found ? { id: found.job.id, code: found.job.code, serviceDate: found.job.serviceDate } : null;
-  return {
+  const account = {
     id: customerId,
     name: customer.name,
     jobs: jobs.length,
     lastJob: jobRef(dated.findLast((j) => j.day <= today)),
-    lastJobBefore: jobRef(dated.findLast((j) => j.day < day)),
+    lastJobBefore: jobRef(dated.findLast((j) => j.day < day && !linked.has(j.job.id))),
     billed: billed.length ? billed.reduce((sum, year) => sum + year.billed, 0) : null,
     receivable,
-    quotesBefore: quotes.filter((q) => yardYmd(q.createdAt) < day).length,
-    quotesAfter: quotes
-      .filter((q) => yardYmd(q.createdAt) >= day)
-      .map(({ lineItems, ...q }) => ({ ...q, subject: quoteSubject(null, lineItems.map((l) => l.item)) })),
-    jobsAfter: { total: from.length, until: from.at(-1)?.day ?? null, first: shown.map((job) => ({ ...job, billed: amounts.get(job.id) ?? null })) },
+    quotesBefore: quotes.filter((q) => yardYmd(q.createdAt) < day && !linked.has(q.id)).length,
+    jobsAfter: { total: from.length, until: from.at(-1)?.day ?? null },
   };
+  return { account, quotes: quotes.filter((q) => yardYmd(q.createdAt) >= day), jobs: from.map((j) => j.job) };
 }
 
-type Stored = { id: string; activityCode: string; activityAt: Date; customerId: string | null };
+type Stored = { id: string; activityCode: string; activityAt: Date; customerId: string | null; linkedQuoteId: string | null };
 
 /** What the page of one activity shows besides the activity itself. Everything is worked out when read, nothing is saved. */
 export async function activityOverview(prisma: PrismaService, activity: Stored) {
-  const [log, lines, customers] = await Promise.all([
+  const [log, lines, customers, linked] = await Promise.all([
     prisma.$queryRaw<{ payload: Prisma.JsonValue }[]>`
       SELECT payload FROM "HandoffRecord"
       WHERE dataset = 'supp_sales_activity' AND payload->>'activityCode' = ${activity.activityCode} LIMIT 1`,
-    activityLines(prisma),
+    activityLines(prisma, activity.id),
     prisma.customer.findMany({
       where: activity.customerId ? { id: activity.customerId } : { archivedAt: null },
       select: { id: true, name: true, legalEntityName: true, netsuiteId: true },
     }),
+    linkedQuoteOf(prisma, activity.linkedQuoteId),
   ]);
   const self = lines.find((line) => line.id === activity.id);
   const named = activity.customerId ? customers : customersNamed(self?.company, customers);
   const customer = named.length === 1 ? named[0] : null;
   const company = self ? sameCompany(self, customer?.id ?? null, lines) : [];
+  const own = customer ? await accountOf(prisma, customer, yardYmd(activity.activityAt), new Set([...linked.quotes, ...linked.jobs].map(({ id }) => id))) : null;
+  const jobs = linkedFirst(linked.jobs, own?.jobs ?? []);
+  const shown = jobs.slice(0, Math.max(JOBS, linked.jobs.length));
+  const amounts = await billedByJob(prisma, shown.map((job) => job.id));
   return {
     /** The client's call log; null for an activity made in the app. */
     callLog: log.length ? readCallLog(log[0].payload) : null,
     /** `probable`: no link on file, but exactly one customer has the name the rep typed. */
-    account: customer
-      ? { ...(await accountOf(prisma, customer, yardYmd(activity.activityAt))), probable: !activity.customerId }
-      : null,
+    account: own && { ...own.account, probable: !activity.customerId },
+    /** Quotes and jobs: the linked quote and what it became, then the customer's own from the day of the activity on. */
+    after: {
+      linkedJobs: linked.jobs.map(({ id }) => id),
+      quotes: linkedFirst(linked.quotes, own?.quotes ?? []).map(({ lineItems, ...quote }) => ({ ...quote, subject: quoteSubject(null, lineItems.map((l) => l.item)) })),
+      jobs: { total: jobs.length, first: shown.map((job) => ({ ...job, billed: amounts.get(job.id) ?? null })) },
+    },
     customersWithName: named.length,
     companyActivities: company,
     sameDay: self ? sameDay(self, company, lines) : [],

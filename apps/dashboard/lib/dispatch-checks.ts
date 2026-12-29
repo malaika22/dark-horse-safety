@@ -7,6 +7,8 @@ export type DispatchCheck = {
   text: string;
   /** The record it is about. */
   href: string | null;
+  /** A block no reason gets past. */
+  final?: true;
 };
 
 /** What stops the choice comes first, then what to look at, then what nobody can answer yet, then what is fine. */
@@ -16,6 +18,9 @@ export const groupChecks = (checks: DispatchCheck[]) => {
 };
 
 export const isBlocked = (checks: DispatchCheck[]) => checks.some((check) => check.outcome === "BLOCK");
+
+/** Blocked, and a manager may still go ahead with a written reason. */
+export const canOverride = (checks: DispatchCheck[]) => isBlocked(checks) && !checks.some((check) => check.final);
 
 export const checksSentence = (checks: DispatchCheck[]) => checks.map((check) => check.text).join(" ");
 

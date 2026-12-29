@@ -9,6 +9,7 @@ import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, For
 import { assertNotClientRecord } from '../common/client-record';
 import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
 import { phoneReview, reviewOf } from '../forms/form-review';
+import { readyFormKind } from '../forms/ready-forms';
 import { isRequiredForm } from '../forms/required-forms';
 import { FormReviewService, notReturned } from '../forms/form-review.service';
 import { formDescription } from './form-descriptions';
@@ -180,6 +181,7 @@ export class MobileFormsService {
       capturedAt: dto.capturedAt ?? new Date().toISOString(),
       gps: dto.lat != null ? { lat: dto.lat, lng: dto.lng } : null,
       source: 'MOBILE',
+      ...readyFormKind(f.code),
       formVersion: f.version,
       // The definition exactly as it was when this was filled in, so old submissions always display correctly.
       definition,

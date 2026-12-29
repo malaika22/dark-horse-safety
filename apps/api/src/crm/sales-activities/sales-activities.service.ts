@@ -12,6 +12,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
+import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/period.util';
 import {
   yardDayRangeWhere,
   yardDayStart,
@@ -19,6 +20,7 @@ import {
   yardYmd,
 } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { APP_REMINDER, followUpDue, REP_ACTIVITY } from '../common/rep-activity';
 import { activityRepWhere } from '../common/rep.util';
 import { splitQuoteContact } from '../quotes/quote-contact.util';
 import {
@@ -27,7 +29,11 @@ import {
   SalesActivityListQueryDto,
   UpdateSalesActivityDto,
 } from './dto/sales-activity.dto';
+import { countActivities, loadActivityFacts, NO_REP, pickActivities, summarizeActivities } from './sales-activity-list';
 import { activityOverview } from './sales-activity-overview';
+
+/** Follow-ups and tasks on the Summary tab. shortcut: 100 of each, soonest first; page them if there are ever more. */
+const SOON = 100;
 
 /** What the rep typed on an imported call-log form. */
 type Typed = {
@@ -103,16 +109,22 @@ export class SalesActivitiesService {
     return rows.map((r) => r.code);
   }
 
+  /** Sales work only, unless the app's own notes are asked for. */
+  private rows({ automatic }: SalesActivityListQueryDto): Prisma.SalesActivityWhereInput {
+    if (automatic === 'waiting') return APP_REMINDER;
+    return automatic === 'all' ? { archivedAt: null } : REP_ACTIVITY;
+  }
+
   private async where(
     query: SalesActivityListQueryDto,
   ): Promise<Prisma.SalesActivityWhereInput> {
-    const and: Prisma.SalesActivityWhereInput[] = [
-      { archivedAt: null },
-    ];
+    const and: Prisma.SalesActivityWhereInput[] = [this.rows(query)];
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.contactId) and.push({ contactId: query.contactId });
     if (query.locationId) and.push({ locationId: query.locationId });
-    if (query.repId) and.push(activityRepWhere(query.repId));
+    if (query.repId === NO_REP) and.push({ repId: null, OR: [{ repName: null }, { repName: '' }] });
+    else if (query.repId) and.push(activityRepWhere(query.repId));
+    if (query.nextAction) and.push({ nextAction: { equals: query.nextAction, mode: 'insensitive' } });
     if (query.type) and.push({ type: query.type });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
@@ -134,6 +146,9 @@ export class SalesActivitiesService {
     if (query.followUpStatus) {
       const startOfToday = yardDayStart(yardTodayYmd());
       switch (query.followUpStatus) {
+        case 'DUE':
+          and.push(followUpDue());
+          break;
         case 'NONE':
           and.push({ followUpAt: null });
           break;
@@ -157,7 +172,10 @@ export class SalesActivitiesService {
           break;
       }
     }
-    if (query.from || query.to) {
+    if (query.period && query.period !== 'all') {
+      const { from, to } = resolvePeriod({ period: query.period }, await this.calendar());
+      and.push(yardDayRangeWhere('activityAt', from, to));
+    } else if (query.from || query.to) {
       // Yard (Texas) days; an open end reaches the first or last stored activity.
       and.push(
         yardDayRangeWhere(
@@ -183,6 +201,11 @@ export class SalesActivitiesService {
           ...(typedCodes.length ? [{ activityCode: { in: typedCodes } }] : []),
         ],
       });
+    }
+    // Last: a figure is worked out over the rows that the other filters leave.
+    if (query.way || query.show) {
+      const picked = pickActivities(await this.facts({ AND: [...and] }), { way: query.way, show: query.show });
+      and.push({ id: { in: picked.map(({ id }) => id) } });
     }
     return { AND: and };
   }
@@ -291,244 +314,64 @@ export class SalesActivitiesService {
     return { data };
   }
 
-  async kpi() {
-    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const startOfToday = yardDayStart(yardTodayYmd());
-    const weekBase = { archivedAt: null, activityAt: { gte: weekAgo } };
-
-    const [thisWeek, calls, visits, meetings, followUps] = await Promise.all([
-      this.prisma.salesActivity.count({ where: weekBase }),
-      this.prisma.salesActivity.count({
-        // Same 7-day window as the other "this week" counts.
-        where: { ...weekBase, type: SalesActivityType.CALL },
-      }),
-      this.prisma.salesActivity.count({
-        where: { ...weekBase, type: SalesActivityType.VISIT },
-      }),
-      this.prisma.salesActivity.count({
-        where: { ...weekBase, type: SalesActivityType.MEETING },
-      }),
-      this.prisma.salesActivity.count({
-        where: {
-          archivedAt: null,
-          followUpAt: { not: null, gte: startOfToday },
-        },
-      }),
-    ]);
-    return { data: { thisWeek, calls, visits, meetings, followUps } };
+  /** The period choices: they count back from the last day a rep logged anything, so one new activity brings them to today. */
+  private async calendar() {
+    const rows = await this.prisma.salesActivity.findMany({ where: REP_ACTIVITY, select: { activityAt: true } });
+    return periodCalendar(rows.map(({ activityAt }) => ({ day: yardYmd(activityAt), n: 1 })), yardTodayYmd(), 1);
   }
 
-  async summary() {
-    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const now = new Date();
-    const startOfToday = yardDayStart(yardTodayYmd());
-    const weekBase = { archivedAt: null as null, activityAt: { gte: weekAgo } };
+  /** The rows of `where` with what is known about each: how, by whom, with which company, and what came after. */
+  private async facts(where: Prisma.SalesActivityWhereInput) {
+    const [found, facts] = await Promise.all([this.prisma.salesActivity.findMany({ where, select: { id: true } }), loadActivityFacts(this.prisma)]);
+    const ids = new Set(found.map(({ id }) => id));
+    return facts.filter(({ id }) => ids.has(id));
+  }
 
-    const [
-      thisWeek,
-      calls,
-      visits,
-      meetings,
-      followUpsPending,
-      byRepRaw,
-      outcomesRaw,
-      overdueFollowUps,
-      openTasks,
-    ] = await Promise.all([
-      this.prisma.salesActivity.count({ where: weekBase }),
-      this.prisma.salesActivity.count({
-        // Same 7-day window as the other "this week" counts.
-        where: { ...weekBase, type: SalesActivityType.CALL },
-      }),
-      this.prisma.salesActivity.count({
-        where: { ...weekBase, type: SalesActivityType.VISIT },
-      }),
-      this.prisma.salesActivity.count({
-        where: { ...weekBase, type: SalesActivityType.MEETING },
-      }),
-      this.prisma.salesActivity.count({
-        where: {
-          archivedAt: null,
-          followUpAt: { not: null, gte: startOfToday },
-        },
-      }),
-      this.prisma.salesActivity.groupBy({
-        by: ['repId', 'repName', 'type'],
-        where: weekBase,
-        _count: { _all: true },
-      }),
-      this.prisma.salesActivity.groupBy({
-        by: ['outcome'],
-        where: {
-          ...weekBase,
-          outcome: { not: null },
-        },
-        _count: { _all: true },
-      }),
+  /** The figures and the filter choices of the list. Every number is the number of rows that choice gives. */
+  async filters(query: SalesActivityListQueryDto) {
+    const { repId, nextAction, way, show, ...rest } = query;
+    const [facts, calendar] = await Promise.all([this.where(rest).then((where) => this.facts(where)), this.calendar()]);
+    const picked = query.period !== 'all' && Boolean(query.period || query.from || query.to);
+    const period = picked
+      ? resolvePeriod(query, calendar)
+      : { id: 'all', label: 'All dates', from: calendar.firstDay ?? calendar.today, to: calendar.months.length ? calendar.anchor : calendar.today };
+    return { data: { ...countActivities(facts, { repId, nextAction, way, show }), period: periodInfo(period, calendar) } };
+  }
+
+  /** The Summary tab: the rows of the list without its figure, by rep and by next step, whom to call back, and what is due. */
+  async summary(query: SalesActivityListQueryDto) {
+    const { way: _way, show: _show, ...rest } = query;
+    const today = yardDayStart(yardTodayYmd());
+    const followUps: Prisma.SalesActivityWhereInput = {
+      ...REP_ACTIVITY,
+      OR: [{ followUpAt: { gte: today } }, { followUpAt: { lt: today }, status: { not: CrmRecordStatus.COMPLETE } }],
+    };
+    const openTasks: Prisma.CrmTaskWhereInput = { archivedAt: null, status: { in: [CrmRecordStatus.OPEN, CrmRecordStatus.PENDING] } };
+    const [facts, due, tasks] = await Promise.all([
+      this.where(rest).then((where) => this.facts(where)),
       this.prisma.salesActivity.findMany({
-        where: {
-          archivedAt: null,
-          followUpAt: { not: null, lt: startOfToday },
-          status: { not: CrmRecordStatus.COMPLETE },
-        },
-        take: 20,
-        orderBy: { followUpAt: 'asc' },
-        include: {
-          customer: { select: { id: true, name: true, code: true } },
-          location: { select: { id: true, name: true, code: true } },
-        },
+        where: followUps,
+        orderBy: [{ followUpAt: 'asc' }, { id: 'asc' }],
+        take: SOON,
+        select: { id: true, activityCode: true, subject: true, type: true, followUpAt: true, customer: { select: { name: true } } },
       }),
       this.prisma.crmTask.findMany({
-        where: {
-          archivedAt: null,
-          status: { in: [CrmRecordStatus.OPEN, CrmRecordStatus.PENDING] },
-        },
-        take: 20,
-        orderBy: { dueAt: 'asc' },
-        include: {
-          customer: { select: { id: true, name: true, code: true } },
-          assignee: {
-            select: { id: true, firstName: true, lastName: true, email: true },
-          },
-          salesActivity: {
-            select: { id: true, activityCode: true },
-          },
-        },
+        where: openTasks,
+        orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+        take: SOON,
+        select: { id: true, title: true, dueAt: true, customer: { select: { name: true } } },
       }),
     ]);
-
-    const repIds = [
-      ...new Set(byRepRaw.map((r) => r.repId).filter(Boolean) as string[]),
-    ];
-    const reps = repIds.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: repIds } },
-          select: { id: true, firstName: true, lastName: true, email: true },
-        })
-      : [];
-    const repName = (id: string | null) => {
-      if (!id) return 'Unassigned';
-      const r = reps.find((x) => x.id === id);
-      if (!r) return 'Unassigned';
-      const first = (r.firstName ?? '').trim();
-      const last = (r.lastName ?? '').trim();
-      if (first && last) return `${first.charAt(0)}. ${last}`.toUpperCase();
-      return (last || first || r.email || 'Unassigned').toUpperCase();
-    };
-
-    const byRepMap = new Map<
-      string,
-      {
-        repId: string | null;
-        repName: string;
-        calls: number;
-        visits: number;
-        emails: number;
-        meetings: number;
-        total: number;
-      }
-    >();
-    for (const row of byRepRaw) {
-      // A rep with no login (handoff v8.7) is known by name only.
-      const name = row.repId ? null : row.repName?.trim().toUpperCase() || null;
-      const key = row.repId ?? name ?? 'none';
-      const cur = byRepMap.get(key) ?? {
-        repId: row.repId ?? name,
-        repName: name ?? repName(row.repId),
-        calls: 0,
-        visits: 0,
-        emails: 0,
-        meetings: 0,
-        total: 0,
-      };
-      const n = row._count._all;
-      cur.total += n;
-      if (row.type === SalesActivityType.CALL) cur.calls += n;
-      else if (row.type === SalesActivityType.VISIT) cur.visits += n;
-      else if (row.type === SalesActivityType.EMAIL) cur.emails += n;
-      else if (row.type === SalesActivityType.MEETING) cur.meetings += n;
-      byRepMap.set(key, cur);
-    }
-
-    const outcomeTotal = outcomesRaw.reduce((s, o) => s + o._count._all, 0);
-    const normalizeOutcome = (raw: string | null) => {
-      const u = (raw ?? 'UNKNOWN').toUpperCase();
-      if (u.includes('POSITIVE') || u.includes('WON')) return 'POSITIVE';
-      if (u.includes('NO ANSWER') || u.includes('NOANSWER')) return 'NO ANSWER';
-      if (u.includes('NEUTRAL') || u.includes('CALLBACK')) return 'NEUTRAL';
-      if (u.includes('NEGATIVE') || u.includes('LOST')) return 'NEGATIVE';
-      return u || 'UNKNOWN';
-    };
-    const outcomeMap = new Map<string, number>();
-    for (const o of outcomesRaw) {
-      const key = normalizeOutcome(o.outcome);
-      outcomeMap.set(key, (outcomeMap.get(key) ?? 0) + o._count._all);
-    }
-    const outcomes = [...outcomeMap.entries()].map(([label, count]) => ({
-      label,
-      count,
-      percent: outcomeTotal
-        ? Math.round((count / outcomeTotal) * 100)
-        : 0,
-    }));
-
-    const followUpTracked = overdueFollowUps.length + followUpsPending;
-    const onTrack = followUpsPending;
-    const overdueTyped = await this.typedSource(
-      overdueFollowUps.filter((a) => !a.customer && !a.location).map((a) => a.activityCode),
-    );
-    const overdueItems = overdueFollowUps.map((a) => {
-      const due = a.followUpAt ? new Date(a.followUpAt) : now;
-      const days = Math.max(
-        1,
-        Math.ceil((startOfToday.getTime() - due.getTime()) / 86400000),
-      );
-      return {
-        id: a.id,
-        activityCode: a.activityCode,
-        customerName:
-          a.customer?.name ??
-          a.location?.name ??
-          overdueTyped.get(a.activityCode)?.customer ??
-          overdueTyped.get(a.activityCode)?.location ??
-          '—',
-        subject: a.subject ?? a.type,
-        daysOverdue: days,
-        followUpAt: a.followUpAt,
-      };
-    });
-
-    const tasks = openTasks.map((t) => {
-      const overdue =
-        t.dueAt != null && t.dueAt.getTime() < now.getTime() && t.status === 'OPEN';
-      return {
-        ...t,
-        displayStatus: overdue ? 'OVERDUE' : t.status,
-      };
-    });
-
+    const { callBack, ...summary } = summarizeActivities(facts);
+    const notes = await this.prisma.salesActivity.findMany({ where: { id: { in: callBack.rows.map(({ id }) => id) } }, select: { id: true, notes: true } });
+    const noteOf = new Map(notes.map((row) => [row.id, row.notes]));
     return {
       data: {
-        kpi: {
-          thisWeek,
-          calls,
-          visits,
-          meetings,
-          followUps: followUpsPending,
-        },
-        byRep: [...byRepMap.values()].sort((a, b) => b.total - a.total),
-        outcomes,
-        followUpCompliance: {
-          onTrack,
-          total: followUpTracked || overdueItems.length,
-          percent:
-            followUpTracked > 0
-              ? Math.round((onTrack / followUpTracked) * 100)
-              : 100,
-          overdueCount: overdueItems.length,
-          overdueItems,
-        },
-        tasks,
+        ...summary,
+        callBack: { total: callBack.total, rows: callBack.rows.map((row) => ({ ...row, notes: noteOf.get(row.id) ?? null })) },
+        /** Of everything, not of the period: they are still to do. Soonest first. */
+        followUps: due.map(({ customer, followUpAt, ...row }) => ({ ...row, customer: customer?.name ?? null, due: yardYmd(followUpAt!), late: followUpAt! < today })),
+        tasks: tasks.map(({ customer, dueAt, ...task }) => ({ ...task, customer: customer?.name ?? null, due: dueAt ? yardYmd(dueAt) : null, late: Boolean(dueAt && dueAt < today) })),
       },
     };
   }
@@ -775,7 +618,7 @@ export class SalesActivitiesService {
   ) {
     const ids = this.exportService.parseIds(query.ids);
     const where: Prisma.SalesActivityWhereInput = ids?.length
-      ? { id: { in: ids } }
+      ? { AND: [this.rows(query), { id: { in: ids } }] }
       : await this.where(query);
     const found = await this.prisma.salesActivity.findMany({
       where,

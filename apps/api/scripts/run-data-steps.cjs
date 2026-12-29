@@ -42,6 +42,8 @@ const STEPS = [
   { id: 'job-contacts', script: 'link-job-contacts.cjs', needs: ['links-after-v8'] },
   // PO required and PO number of each client work order, from the client's own work order form (P4-S4).
   { id: 'job-po', script: 'fill-job-po.cjs', needs: ['v8'] },
+  // Five safety forms made from the client's own questions, as drafts: an admin publishes them.
+  { id: 'ready-forms', script: 'add-ready-forms.cjs' },
 ];
 
 const LAST_RUN = 'data-steps';

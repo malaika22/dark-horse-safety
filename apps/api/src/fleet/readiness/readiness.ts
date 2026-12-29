@@ -17,6 +17,8 @@ export type Check = {
   text: string;
   /** The record behind it. */
   href: string | null;
+  /** A block no reason gets past. */
+  final?: true;
 };
 export type Readiness = { name: string; outcome: Outcome; checks: Check[] };
 
@@ -103,19 +105,18 @@ export type TruckFacts = {
   shortStock: number;
 };
 
-/** "5 calibrations overdue": the same problems the Trucks page counts. */
+/** "2 failed inspections": the same problems the Trucks page counts. Overdue calibrations have a line of their own. */
 const COUNTED: Record<string, [one: string, many: string]> = {
   MISSING: ['missing', 'missing'],
   UNCONFIRMED: ['not confirmed', 'not confirmed'],
   OUT_OF_SERVICE: ['out of service', 'out of service'],
   FAILED_INSPECTION: ['failed inspection', 'failed inspections'],
   CALIBRATION_FAILED: ['failed calibration', 'failed calibrations'],
-  CALIBRATION_EXPIRED: ['calibration overdue', 'calibrations overdue'],
   OPEN_REPAIR: ['open repair', 'open repairs'],
   LOW_STOCK: ['under its minimum', 'under their minimum'],
 };
 
-/** The truck itself can block. What is on it only warns, in one line: nearly every truck carries something overdue. */
+/** The truck itself can block. What is on it only warns, in one line, and one for calibrations: nearly every truck carries something overdue. */
 export function truckReadinessOf(truck: TruckFacts): Readiness {
   const { name, own, equipment } = truck;
   const href = `/fleet/trucks/${encoded(name)}`;
@@ -124,6 +125,7 @@ export function truckReadinessOf(truck: TruckFacts): Readiness {
   const exceptions = truck.inShop && !row.exceptions.includes('OPEN_REPAIR') ? [...row.exceptions, 'OPEN_REPAIR'] : row.exceptions;
   const counts = truckProblems(equipment);
   const found = Object.keys(COUNTED).filter((key) => counts[key]).map((key) => `${counts[key]} ${COUNTED[key][counts[key] === 1 ? 0 : 1]}`);
+  const overdue = counts.CALIBRATION_EXPIRED ?? 0;
   if (truck.shortStock) found.push(`${truck.shortStock} ${truck.shortStock === 1 ? 'supply' : 'supplies'} short`);
   return answer(name, [
     ...problems({ ...row, exceptions }, 'TRUCK'),
@@ -133,8 +135,11 @@ export function truckReadinessOf(truck: TruckFacts): Readiness {
       ref: name,
       about: 'TRUCK',
       outcome: found.length ? 'WARNING' : equipment.length ? 'OK' : 'NOT_CHECKED',
-      text: found.length ? `Equipment on ${name}: ${found.join(', ')}.` : equipment.length ? `Nothing is wrong with the equipment on ${name}.` : `No equipment is listed on ${name}.`,
+      text: found.length ? `Equipment on ${name}: ${found.join(', ')}.` : equipment.length ? `Nothing ${overdue ? 'else ' : ''}is wrong with the equipment on ${name}.` : `No equipment is listed on ${name}.`,
       href,
     },
+    ...(overdue
+      ? [{ key: 'TRUCK_CALIBRATION', ref: name, about: 'TRUCK' as const, outcome: 'WARNING' as const, text: `The calibration of ${overdue === 1 ? '1 item' : `${overdue} items`} on ${name} is overdue.`, href }]
+      : []),
   ]);
 }

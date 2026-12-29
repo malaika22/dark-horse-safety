@@ -38,9 +38,8 @@ function lists({ period, rep }: Summary) {
     jobs: (customerId?: string) => href("/operations/work-orders", { ...dates, customerId, rep: own }),
     quotes: (forRep = own) => href("/crm/quotes", { createdMin: period.from, createdMax: period.to, rep: forRep, sort: "amount" }),
     followUps: href("/crm/quotes", { followUp: "yes", rep: own, sort: "amount" }),
-    // Activities without a rep cannot be listed on their own.
-    activities: (forRep: string) => (forRep === "unassigned" ? null : href("/crm/sales", { ...dates, rep: forRep })),
-    allActivities: href("/crm/sales", { rep: own }),
+    activities: (forRep: string) => href("/crm/sales", { ...dates, rep: forRep }),
+    allActivities: href("/crm/sales", { rep: own, period: "all" }),
   };
 }
 

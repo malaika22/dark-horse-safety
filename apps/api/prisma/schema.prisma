@@ -829,6 +829,8 @@ model SalesActivity {
   createFollowUpTask Boolean           @default(false)
   logExpense         Boolean           @default(false)
   attendees          Json?
+  /// Written by the app (a quote became a job, a reminder was sent), not by a rep.
+  automatic          Boolean           @default(false)
   status             CrmRecordStatus   @default(COMPLETE)
   activityAt         DateTime          @default(now())
   archivedAt         DateTime?
@@ -3055,6 +3057,8 @@ model GlobalDefaults {
   msaOwner              String
   /// Work can't start while a before-work form is missing (CRM → Required Forms). Off: it only warns.
   startNeedsForms       Boolean  @default(false)
+  /// Off, warn or block per dispatch check (operations/dispatch/check-levels), where it is not the standard one.
+  dispatchChecks        Json?
   updatedAt             DateTime @updatedAt
 }
 

@@ -3,6 +3,7 @@ const DESCRIPTIONS: [RegExp, string][] = [
   [/job safety|\bJSA\b/i, 'Hazard assessment for the work order'],
   [/hot work/i, 'Permit for welding, cutting or other spark-producing work'],
   [/confined space/i, 'Permit for entering a tank, vessel or other confined space'],
+  [/rescue plan/i, 'How people are brought out of a confined space, and by whom'],
   [/permit/i, 'Authorization to carry out controlled work'],
   [/behaviou?r|\bBBS\b|stop card/i, 'Observation of safe and at-risk behavior'],
   [/lock.?out|\bLOTO\b/i, 'Isolation of energy sources before work'],

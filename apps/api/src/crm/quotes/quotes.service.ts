@@ -20,6 +20,7 @@ import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/pe
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
+import { REP_ACTIVITY } from '../common/rep-activity';
 import { quoteOwnerWhere } from '../common/rep.util';
 import { loadBook, type Book } from '../common/customer-book';
 import { quotesToFollowUp } from './quote-follow-up';
@@ -404,6 +405,7 @@ export class QuotesService {
         owner: {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
+        convertedBy: { select: { firstName: true, lastName: true, email: true } },
         workOrders: {
           where: { AND: [{ archivedAt: null }, REAL_WORK_ORDER] },
           orderBy: [{ serviceDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
@@ -487,7 +489,8 @@ export class QuotesService {
           })
         : [],
       this.prisma.salesActivity.findMany({
-        where: { linkedQuoteId: id, archivedAt: null },
+        // That it became a job is on the quote itself (convertedAt, convertedBy, conversionOverrideReason).
+        where: { linkedQuoteId: id, ...REP_ACTIVITY },
         orderBy: { activityAt: 'desc' },
         select: { id: true, type: true, subject: true, activityAt: true, followUpAt: true, repName: true, rep: { select: { firstName: true, lastName: true } } },
       }),

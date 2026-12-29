@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { REP_ACTIVITY } from '../common/rep-activity';
 import { accountOwnerWhere } from '../common/rep.util';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
@@ -98,10 +99,10 @@ export class ContactsService {
     const from = query.lastActivityFrom?.slice(0, 10);
     const to = query.lastActivityTo?.slice(0, 10);
     const NO_END = '2999-12-31';
-    if (from) and.push({ activities: { some: { archivedAt: null, ...yardDayRangeWhere('activityAt', from, to ?? NO_END) } } });
+    if (from) and.push({ activities: { some: { ...REP_ACTIVITY, ...yardDayRangeWhere('activityAt', from, to ?? NO_END) } } });
     if (to) {
       const dayAfter = new Date(Date.parse(`${to}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
-      and.push({ activities: { none: { archivedAt: null, ...yardDayRangeWhere('activityAt', dayAfter, NO_END) } } });
+      and.push({ activities: { none: { ...REP_ACTIVITY, ...yardDayRangeWhere('activityAt', dayAfter, NO_END) } } });
     }
     if (query.customerId) {
       and.push({
@@ -169,7 +170,7 @@ export class ContactsService {
     if (!missing.length) return rows;
     const newest = await this.prisma.salesActivity.groupBy({
       by: ['contactId'],
-      where: { contactId: { in: missing }, archivedAt: null },
+      where: { contactId: { in: missing }, ...REP_ACTIVITY },
       _max: { activityAt: true },
     });
     const byContact = new Map(newest.map((n) => [n.contactId, n._max.activityAt]));
@@ -216,6 +217,7 @@ export class ContactsService {
         },
         quotes: { take: 20, orderBy: { createdAt: 'desc' } },
         activities: {
+          where: REP_ACTIVITY,
           take: 20,
           orderBy: { activityAt: 'desc' },
           include: {
@@ -280,7 +282,7 @@ export class ContactsService {
   ) {
     await this.ensureContact(id);
     const and: Prisma.SalesActivityWhereInput[] = [
-      { archivedAt: null },
+      REP_ACTIVITY,
       { contactId: id },
     ];
     if (query.type && query.type !== 'ALL') {

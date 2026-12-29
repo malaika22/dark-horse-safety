@@ -16,6 +16,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { REP_ACTIVITY } from '../common/rep-activity';
 import { eodRepWhere } from '../common/rep.util';
 import { actorLabel } from '../../safety/records/safety-input';
 import { dueAt, reportStatus, storedDay } from '../accountability/accountability.service';
@@ -371,7 +372,7 @@ export class EodReportsService {
           },
         }),
         this.prisma.salesActivity.count({
-          where: { archivedAt: null, activityAt: { gte: weekAgo } },
+          where: { ...REP_ACTIVITY, activityAt: { gte: weekAgo } },
         }),
         this.prisma.quote.aggregate({
           where: {
@@ -486,7 +487,7 @@ export class EodReportsService {
 
     const activities = await this.prisma.salesActivity.findMany({
       where: {
-        archivedAt: null,
+        ...REP_ACTIVITY,
         repId: { in: repIds },
         activityAt: { gte: minFrom, lte: maxTo },
       },
@@ -624,6 +625,7 @@ export class EodReportsService {
       await this.prisma.salesActivity.create({
         data: {
           activityCode: await this.codes.next('salesActivity'),
+          automatic: true,
           type: SalesActivityType.OTHER,
           subject: `EOD Push · ${report.reportCode}`,
           notes: message,
@@ -765,6 +767,7 @@ export class EodReportsService {
       await this.prisma.salesActivity.create({
         data: {
           activityCode: await this.codes.next('salesActivity'),
+          automatic: true,
           type: SalesActivityType.OTHER,
           subject: `EOD Detail Request · ${report.reportCode}`,
           notes: bodyText,

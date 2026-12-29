@@ -15,11 +15,11 @@ import {
   CurrentUser,
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
-import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import {
   CreateSalesActivityDto,
   FollowUpDto,
+  SalesActivityExportQueryDto,
   SalesActivityListQueryDto,
   UpdateSalesActivityDto,
 } from './dto/sales-activity.dto';
@@ -38,21 +38,21 @@ export class SalesActivitiesController {
     return this.salesActivities.list(query);
   }
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Sales activities KPI strip' })
-  kpi() {
-    return this.salesActivities.kpi();
+  @Get('filters')
+  @ApiOperation({ summary: 'Figures, period and filter choices of the sales list' })
+  filters(@Query() query: SalesActivityListQueryDto) {
+    return this.salesActivities.filters(query);
   }
 
   @Get('summary')
-  @ApiOperation({ summary: 'Sales activity summary analytics' })
-  summary() {
-    return this.salesActivities.summary();
+  @ApiOperation({ summary: 'Sales activity by rep and next step, and whom to call back' })
+  summary(@Query() query: SalesActivityListQueryDto) {
+    return this.salesActivities.summary(query);
   }
 
   @Get('export')
   @ApiOperation({ summary: 'Export sales activities CSV' })
-  export(@Query() query: ExportQueryDto & SalesActivityListQueryDto) {
+  export(@Query() query: SalesActivityExportQueryDto) {
     return this.salesActivities.exportCsv(query);
   }
 

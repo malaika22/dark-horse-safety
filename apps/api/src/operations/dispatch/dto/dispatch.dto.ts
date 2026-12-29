@@ -181,6 +181,11 @@ export class DispatchChecksQueryDto {
   @IsDateString()
   date?: string;
 
+  /** The last day of a job that is still being written, when it runs over several days. */
+  @IsOptional()
+  @IsDateString()
+  endDate?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(16)
