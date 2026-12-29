@@ -161,7 +161,7 @@ function PayChecks({ employeeId, loaded }: { employeeId: string; loaded: HrPayCh
               check.payRates ? `Rate ${check.payRates}` : null,
               check.payment ? `Paid ${check.payment}` : null,
             ]}
-            trailing={check.gross == null ? "••••••" : money(check.gross)}
+            trailing={check.gross == null ? (revealed ? "Not available" : "••••••") : money(check.gross)}
           />
         )}
       />

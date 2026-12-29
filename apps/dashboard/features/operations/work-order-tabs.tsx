@@ -363,8 +363,8 @@ function PaySummary({ packet, onReveal }: { packet: CrmJobPacket; onReveal: () =
               label: "Gross pay",
               value: (
                 <span className="flex flex-wrap items-center gap-3">
-                  {pay.grossPay === null ? "••••••" : money(pay.grossPay)}
-                  <DashboardToolbarButton onClick={onReveal}>{pay.grossPay === null ? "Reveal" : "Hide"}</DashboardToolbarButton>
+                  {pay.grossPayUnavailable ? "Not available" : pay.grossPay === null ? "••••••" : money(pay.grossPay)}
+                  <DashboardToolbarButton onClick={onReveal}>{pay.grossPay === null && !pay.grossPayUnavailable ? "Reveal" : "Hide"}</DashboardToolbarButton>
                 </span>
               ),
             },

@@ -9,6 +9,8 @@
  *   living   the office may edit these rows, so a difference on live is not always a fault.
  *   key      the primary key, when it is not `id`.
  */
+const { PAY_FIELDS, PAY_INSIDE } = require('./handoff-trim.cjs');
+
 const tables = {
   ArchivedCanvas: {
     history: "reason = 'IMPORTED FROM THE GOCANVAS HANDOFF'",
@@ -298,6 +300,19 @@ const appTables = `
   SyncIncidentStep TimeCategory TimeEditRequest TimeEntryPause TrainingAssignment User WeeklyReport
   _prisma_migrations`;
 
+/**
+ * Where pay sits in plain rows until scripts/seal-pay.cjs seals it and removes it. These tables and datasets are
+ * hashed a second time without those fields ("without pay"): the step changes their normal checksum, and must not
+ * change this one.
+ */
+const withoutPay = {
+  tables: { Employee: ['payRate', 'payHistory'], PayCycle: ['totalAmount'] },
+  datasets: {
+    ...Object.fromEntries(Object.entries(PAY_INSIDE).map(([dataset, { object, fields }]) => [dataset, { object, fields }])),
+    ...Object.fromEntries(Object.entries(PAY_FIELDS).map(([dataset, fields]) => [dataset, { object: null, fields }])),
+  },
+};
+
 const words = (text) => text.trim().split(/\s+/);
 
 module.exports = {
@@ -309,4 +324,5 @@ module.exports = {
   ),
   datasets: words(datasets),
   appTables: words(appTables),
+  withoutPay,
 };
