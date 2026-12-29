@@ -572,6 +572,9 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   if (/^\/safety\/forms\/[^/]+\/preview$/.test(pathname)) {
     return { breadcrumb: "Safety & Comp. / Forms / Print Preview", pageTitle: null };
   }
+  if (/^\/forms\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "Safety & Comp. / Forms", pageTitle: null };
+  }
   if (/^\/safety\/forms\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Safety & Comp. / Forms", pageTitle: null };
   }

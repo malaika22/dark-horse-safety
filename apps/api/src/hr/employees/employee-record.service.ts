@@ -375,6 +375,7 @@ export class EmployeeRecordService {
         where: phoneFormsOf(id),
         orderBy: { createdAt: 'desc' },
         select: {
+          id: true,
           code: true,
           status: true,
           submittedAt: true,
@@ -445,11 +446,11 @@ export class EmployeeRecordService {
           date: f.submittedAt?.toISOString() ?? null,
           draft: f.status === 'DRAFT',
           workOrderCode: f.workOrderCode,
-          // As on the work order page: the review screen holds JSAs and permits, once they are sent.
+          // As on the work order page: JSAs and permits open in the form viewer, once they are sent.
           href:
             f.status !== 'DRAFT' &&
             /JSA|PERMIT|PTW/i.test(`${f.form.title} ${f.form.code}`)
-              ? `/safety/permits/${encodeURIComponent(f.code)}`
+              ? `/forms/${f.id}`
               : null,
         })),
         closeouts: closeouts.map((c) => ({

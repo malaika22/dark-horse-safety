@@ -2837,7 +2837,7 @@ export class WorkOrdersService {
       this.prisma.safetyFormSubmission.findMany({
         where: { workOrderId },
         orderBy: { submittedAt: 'asc' },
-        select: { code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } } },
+        select: { id: true, code: true, status: true, submittedAt: true, submittedByName: true, meta: true, values: true, form: { select: { title: true, code: true } } },
       }),
       // A submittal is opened by its number, "-2", "-3" ... for the later rows of one paper form (safety-live.sync mapSubmittal).
       this.prisma.$queryRaw<Array<{ dataset: string; at: string | null; ref: string | null; type: string | null; by: string | null }>>`
@@ -2865,7 +2865,7 @@ export class WorkOrdersService {
     const by = (name: string | null) => (name?.trim() ? clientTechName(name) : null);
     const forms = submissions.map((s): FiledForm => {
       const meta = (s.meta ?? {}) as { kind?: string; permitType?: string | null };
-      // The JSA / PTW review screen keys handoff forms by their GoCanvas number and mobile forms by code.
+      // The client's forms are known by their GoCanvas number, the app's by code.
       const handoffNumber = (s.values as { submission_number?: unknown } | null)?.submission_number;
       const isPermit = /JSA|PERMIT|PTW/i.test(`${s.form.title} ${s.form.code}`) || meta.kind === 'JSA' || meta.kind === 'PERMIT';
       const permitId = typeof handoffNumber === 'string' && handoffNumber ? handoffNumber : isPermit && s.status !== 'DRAFT' ? s.code : null;
@@ -2881,7 +2881,7 @@ export class WorkOrdersService {
         date: s.submittedAt?.toISOString() ?? null,
         by: by(s.submittedByName),
         draft: s.status === 'DRAFT',
-        href: permitId ? `/safety/permits/${encodeURIComponent(permitId)}` : null,
+        href: permitId ? `/forms/${s.id}` : null,
       };
     });
     const kinds: Record<string, { kind: FiledForm['kind']; page: string }> = {
