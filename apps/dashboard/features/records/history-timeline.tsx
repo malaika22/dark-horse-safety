@@ -58,6 +58,7 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
 }
 
 function eventLabel(event: CrmRecordEvent) {
+  if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   const what = ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
   if (event.action === "STATUS" && typeof event.new?.status === "string") {

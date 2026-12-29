@@ -123,7 +123,7 @@ describe('WorkOrdersService history', () => {
       {} as never,
       { record } as never,
       new JobFlowService(prisma as never, { record } as never),
-      {} as never,
+      { lockPeople: jest.fn() } as never,
     );
     const preview = (blocked: boolean) =>
       jest.spyOn(service, 'cancelPreview').mockResolvedValue({

@@ -21,6 +21,8 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A setting of the office; the record id names the page's part ("dispatch-checks"). */
+  SETTING: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A pay cycle: locked and unlocked. */
   PAY_CYCLE: ['ADMIN'],
 } satisfies Record<string, UserRole[]>;
