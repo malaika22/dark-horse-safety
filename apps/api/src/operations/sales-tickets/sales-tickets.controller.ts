@@ -10,8 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { ManagerGuard, isAdmin } from '../../auth/guards/admin.guard';
-import { PrismaService } from '../../prisma/prisma.service';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import {
   CurrentUser,
   type AuthUser,
@@ -29,10 +28,7 @@ import { SalesTicketsService } from './sales-tickets.service';
 @UseGuards(JwtAuthGuard)
 @Controller('operations/sales-tickets')
 export class SalesTicketsController {
-  constructor(
-    private readonly service: SalesTicketsService,
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly service: SalesTicketsService) {}
 
   @Get()
   @ApiOperation({ summary: 'Sales ticket review queue' })
@@ -47,20 +43,9 @@ export class SalesTicketsController {
   }
 
   @Get(':id')
-  @ApiOperation({
-    summary:
-      'Sales ticket detail packet; company phone and billing address masked, ?reveal=1 shows them to admins only',
-  })
-  async one(
-    @Param('id') id: string,
-    @CurrentUser() user: AuthUser,
-    @Query('reveal') reveal?: string,
-  ) {
-    const admin = await isAdmin(this.prisma, user.id);
-    return this.service.getOne(
-      id,
-      admin && (reveal === '1' || reveal === 'true'),
-    );
+  @ApiOperation({ summary: 'One sales ticket with its lines, contacts and pictures' })
+  one(@Param('id') id: string) {
+    return this.service.getOne(id);
   }
 
   @Patch(':id')

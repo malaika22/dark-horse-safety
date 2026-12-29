@@ -6,7 +6,6 @@ import { JwtAuthGuard } from '../auth/guards/auth.guards';
 import { PrismaService } from '../prisma/prisma.service';
 import { HrCockpitService } from './dashboard/hr-cockpit.service';
 import { HrDashboardController } from './dashboard/hr-dashboard.controller';
-import { RestrictedService } from './employees/restricted.service';
 import { PayrollExportController } from './payroll-review/payroll-export.controller';
 import { PayrollReviewController } from './payroll-review/payroll-review.controller';
 import { PayrollReviewService } from './payroll-review/payroll-review.service';
@@ -132,7 +131,7 @@ function fakePrisma(audits: Audit[]) {
   });
 }
 
-describe('pay reveals', () => {
+describe('pay amounts', () => {
   let app: INestApplication<App>;
   const audits: Audit[] = [];
   const savedKey = process.env.RESTRICTED_DATA_KEY;
@@ -179,41 +178,49 @@ describe('pay reveals', () => {
   });
   beforeEach(() => (audits.length = 0));
 
-  const reveals: Array<[path: string, target: string]> = [
-    ['/hr/payroll-review/kpi', 'PAYROLL REVIEW TOTALS 2099-01'],
-    ['/hr/payroll-review/lock-preview', 'LOCK PREVIEW TOTAL 2099-01'],
-    ['/hr/payroll-review/off-cycle', 'OFF-CYCLE RUN (1 ENTRIES)'],
-    ['/hr/payroll-review/off-cycle/kpi', 'OFF-CYCLE RUN TOTAL'],
-    ['/hr/payroll-export/kpi', 'PAYROLL EXPORT TOTAL 2099-01'],
-    ['/hr/payroll-export/confirm', 'EXPORT PREVIEW TOTAL 2099-01'],
-    ['/hr/time-edit-requests/t1', 'TIME EDIT PAY-TEST 2026-01-02'],
+  const pages = [
+    '/hr/payroll-review/kpi',
+    '/hr/payroll-review/lock-preview',
+    '/hr/payroll-review/off-cycle',
+    '/hr/payroll-review/off-cycle/kpi',
+    '/hr/payroll-export/kpi',
+    '/hr/payroll-export/confirm',
+    '/hr/time-edit-requests',
+    '/hr/time-edit-requests/t1',
+  ];
+  const exports: Array<[path: string, target: RegExp]> = [
+    ['/hr/payroll-review/off-cycle/export', /OFF-CYCLE/],
+    ['/hr/payroll-export/table', /2099-01/],
   ];
 
-  it.each(reveals)(
-    '%s: masked and unlogged by default, one entry without the amount per reveal',
-    async (path, target) => {
-      const masked = await get(path, 'ADMIN').expect(200);
-      expect(masked.text).not.toMatch(AMOUNTS);
+  it.each(pages)(
+    '%s: an admin sees the amounts straight away, and reading is not logged',
+    async (path) => {
+      const res = await get(path, 'ADMIN').expect(200);
+      expect(res.text).toMatch(AMOUNTS);
+      expect(res.text).not.toMatch(/•|reveal|masked/i);
       expect(audits).toHaveLength(0);
+    },
+  );
 
-      const shown = await get(`${path}?reveal=1`, 'ADMIN').expect(200);
-      expect(shown.text).toMatch(AMOUNTS);
+  it.each(exports)(
+    '%s: a downloaded file with pay is still logged, without the amounts',
+    async (path, target) => {
+      const res = await get(path, 'ADMIN').expect(200);
+      expect(res.text).toMatch(AMOUNTS);
       expect(audits).toHaveLength(1);
       expect(audits[0]).toMatchObject({
         actor: 'T. ADMIN',
-        action: 'PAY AMOUNTS REVEALED',
-        target,
+        action: 'PAY AMOUNTS EXPORTED',
       });
+      expect(audits[0].target).toMatch(target);
       expect(JSON.stringify(audits[0])).not.toMatch(AMOUNTS);
     },
   );
 
   it.each(
     ['SUPERVISOR', 'OPERATOR', 'TECHNICIAN'].flatMap((role) =>
-      reveals.flatMap(([path]) => [
-        [role, path],
-        [role, `${path}?reveal=1`],
-      ]),
+      [...pages, ...exports.map(([path]) => path)].map((path) => [role, path]),
     ),
   )(
     '%s gets no pay amount from %s, and nothing is logged',
@@ -227,16 +234,13 @@ describe('pay reveals', () => {
     },
   );
 
-  it('masks the pay effect in the time edit list and after an action', async () => {
-    const list = await get('/hr/time-edit-requests?reveal=1', 'ADMIN');
-    expect((list.body as Body).data.items[0]).toMatchObject({
-      dollarDelta: null,
-      dollarDeltaLabel: '••••••',
-      payRevealed: false,
-    });
+  it('gives a supervisor the time edits without their pay effect, also after an action', async () => {
+    const list = await get('/hr/time-edit-requests', 'SUPERVISOR');
+    expect((list.body as Body).data.items).toHaveLength(1);
+    expect(list.text).not.toMatch(AMOUNTS);
     const acted = await request(app.getHttpServer())
       .post('/hr/time-edit-requests/t1/admin-note')
-      .set('x-role', 'ADMIN')
+      .set('x-role', 'SUPERVISOR')
       .send({ adminNote: 'x' })
       .expect(201);
     expect(acted.text).not.toMatch(AMOUNTS);
@@ -253,9 +257,9 @@ describe('pay reveals', () => {
   });
 
   it.each(['SUPERVISOR', 'OPERATOR', 'TECHNICIAN'])(
-    'the HR dashboard gives %s no pay amount, whatever they ask for',
+    'the HR dashboard gives %s no pay amount',
     async (role) => {
-      const res = await get('/hr/dashboard/cockpit?reveal=1', role).expect(200);
+      const res = await get('/hr/dashboard/cockpit', role).expect(200);
       expect(res.text).not.toMatch(AMOUNTS);
       const { gross, bonus } = (res.body as Body).data;
       expect(gross).toBeNull();
@@ -264,20 +268,10 @@ describe('pay reveals', () => {
     },
   );
 
-  it('logs nothing when a reveal has no amount to show', async () => {
-    person.adpEmployeeId = '';
-    const res = await get('/hr/payroll-export/confirm?reveal=1', 'ADMIN');
-    person.adpEmployeeId = 'ADP-TEST';
-    expect((res.body as Body).data.grossTotal).toBe('—');
-    expect(audits).toHaveLength(0);
-  });
-
-  it('logs a pay-check reveal even when the server has no key', async () => {
-    const service = new RestrictedService(fakePrisma(audits) as never);
-    const admin = { id: 'ADMIN', email: 'admin@example.com' } as never;
-    await service.payCheckExtras('e1', admin, false);
-    expect(audits).toHaveLength(0);
-    await service.payCheckExtras('e1', admin, true);
-    expect(audits).toHaveLength(1);
+  it('reads as "Not available" when no amount can be shown, never 0', async () => {
+    person.payRate = null as never;
+    const res = await get('/hr/payroll-export/confirm', 'ADMIN');
+    person.payRate = 11;
+    expect((res.body as Body).data.grossTotal).toBe('Not available');
   });
 });

@@ -34,11 +34,6 @@ import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 /** Cycle, status filter, sort and page live in the URL so Back keeps them. */
 const URL_DEFAULTS = { cycle: "", status: "ANY", sort: "name", dir: "asc", page: "1" };
 
-function csvCell(value: unknown) {
-  const text = value == null ? "" : String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
 type ExportRow = {
   id: string;
   employeeId: string;
@@ -51,7 +46,7 @@ type ExportRow = {
   ptoHours: number;
   otherHours: number;
   ptoDays: number;
-  /** Null when masked or not known; `grossLabel` is what to show. */
+  /** Null when not known; `grossLabel` is what to show. */
   gross: number | null;
   grossLabel: string;
   adpCode: string | null;
@@ -67,7 +62,6 @@ type ExportKpi = {
   cycleStatus: string;
   cycleSource: "derived" | "generated" | null;
   exportedLabel: string | null;
-  payRevealed: boolean;
   ready: number;
   readyMeta: string;
   exported: number;
@@ -87,7 +81,6 @@ const EMPTY_KPI: ExportKpi = {
   cycleStatus: "",
   cycleSource: null,
   exportedLabel: null,
-  payRevealed: false,
   ready: 0,
   readyMeta: "—",
   exported: 0,
@@ -222,7 +215,6 @@ export function PayrollExportPage() {
     setUrl({ sort: key, dir: key === sortKey ? (sortDir === "asc" ? "desc" : "asc") : natural, page: "1" });
   const [draftStatus, setDraftStatus] = React.useState("ANY");
   const [cycles, setCycles] = React.useState<HrPayCycleOption[]>([]);
-  const [reveal, setReveal] = React.useState(false);
   const [filterOpen, setFilterOpen] = React.useState(false);
   const [sortOpen, setSortOpen] = React.useState(false);
   const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
@@ -291,10 +283,9 @@ export function PayrollExportPage() {
       try {
         const cycleId = url.cycle || undefined;
         const [kpiRes, listRes] = await Promise.all([
-          hrApi.adpExportKpi(cycleId, reveal),
+          hrApi.adpExportKpi(cycleId),
           hrApi.listAdpExport({
             cycleId,
-            reveal: reveal ? 1 : undefined,
             q: debouncedQ || undefined,
             page,
             pageSize: 25,
@@ -321,52 +312,35 @@ export function PayrollExportPage() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, page, statusFilter, sortKey, sortDir, reloadKey, url.cycle, reveal]);
+  }, [debouncedQ, page, statusFilter, sortKey, sortDir, reloadKey, url.cycle]);
 
   /** Every row matching the search and filter (all pages), as the table shows them. */
   const downloadTable = React.useCallback(() => {
     void (async () => {
       setBusy(true);
       try {
-        const all: ExportRow[] = [];
-        for (let p = 1; ; p += 1) {
-          const res = await hrApi.listAdpExport({
-            cycleId: kpi.cycleId || undefined,
-            reveal: reveal ? 1 : undefined,
-            q: debouncedQ || undefined,
-            page: p,
-            pageSize: 200,
-            sort: sortKey,
-            direction: sortDir,
-            status: statusFilter !== "ANY" ? statusFilter : undefined,
-          });
-          all.push(...res.data.items);
-          if (all.length >= res.data.total || !res.data.items.length) break;
-        }
-        const header = ["Employee", "Code", "Cycle", "RT", "OT", "PTO", "Other", "Gross", "ADP", "Reviewer", "Status"];
-        const lines = [
-          header.join(","),
-          ...all.map((r) =>
-            [r.name, r.code, r.cycleCode, r.rtHours, r.otHours, r.ptoHours, r.otherHours, r.gross ?? r.grossLabel, r.adpCode, r.reviewerName, r.status]
-              .map(csvCell)
-              .join(","),
-          ),
-        ];
-        downloadCsv(lines.join("\n"), `payroll-export-table-${kpi.cycleCode || "cycle"}.csv`);
-        toastSuccess(`Downloaded ${all.length} rows`);
+        const { data } = await hrApi.adpExportTable({
+          cycleId: kpi.cycleId || undefined,
+          q: debouncedQ || undefined,
+          sort: sortKey,
+          direction: sortDir,
+          status: statusFilter !== "ANY" ? statusFilter : undefined,
+        });
+        downloadCsv(data.csv, data.filename);
+        toastSuccess(`Downloaded ${data.rows} rows`);
       } catch (err) {
         toastApiError(err);
       } finally {
         setBusy(false);
       }
     })();
-  }, [debouncedQ, kpi.cycleCode, kpi.cycleId, reveal, sortDir, sortKey, statusFilter]);
+  }, [debouncedQ, kpi.cycleId, sortDir, sortKey, statusFilter]);
 
   const openConfirm = React.useCallback(() => {
     void (async () => {
       setBusy(true);
       try {
-        const res = await hrApi.adpExportConfirm(kpi.cycleId || undefined, reveal);
+        const res = await hrApi.adpExportConfirm(kpi.cycleId || undefined);
         setConfirm({
           payCycle: res.data.payCycle,
           employeeCount: res.data.employeeCount,
@@ -385,7 +359,7 @@ export function PayrollExportPage() {
         setBusy(false);
       }
     })();
-  }, [kpi.cycleId, reveal]);
+  }, [kpi.cycleId]);
 
   useSetHeaderActions(
     adminOnly ? null : (
@@ -591,9 +565,6 @@ export function PayrollExportPage() {
               onPick={(cycle) => setUrl({ cycle, page: "1" })}
               cycles={cycles.map((c) => ({ id: c.id, dates: c.dateRange, year: cycleYear(c.code), state: cycleState(c.status) }))}
             />
-            <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
-              {reveal ? "Hide Pay" : "Show Pay"}
-            </DashboardToolbarButton>
           </div>
         </div>
 

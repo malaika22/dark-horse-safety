@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { CrmRecordStatus } from '@prisma/client';
-import { jobRange, maskLast4, WorkOrdersService } from './work-orders.service';
+import { jobRange, WorkOrdersService } from './work-orders.service';
 
 const user = {
   id: 'u1',
@@ -28,13 +28,6 @@ describe('work order helpers', () => {
     // two techs on the same day is one day, not "1 DAYS" of a range
     expect(jobRange([day('2026-01-07'), day('2026-01-07')])?.span).toBe(1);
     expect(jobRange([null, undefined])).toBeNull();
-  });
-
-  it('maskLast4 keeps only the last 4 digits', () => {
-    expect(maskLast4('(432) 555-0148')).toBe('•••• 0148');
-    expect(maskLast4('12')).toBe('••••••');
-    expect(maskLast4('  ')).toBeNull();
-    expect(maskLast4(null)).toBeNull();
   });
 });
 
@@ -233,5 +226,64 @@ describe('WorkOrdersService history', () => {
       expect(record).not.toHaveBeenCalled();
       expect(tx.workOrder.update).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('the job packet pay summary', () => {
+  // Everything here is made up.
+  const job = {
+    id: 'w1',
+    code: '99000001',
+    status: CrmRecordStatus.COMPLETE,
+    submissionNumber: 'S-1',
+    customer: { id: 'c1', name: 'TEST CO' },
+    dispatchAssignments: [],
+    salesTickets: [],
+    closeoutReviews: [],
+    createdAt: day('2026-01-02'),
+    updatedAt: day('2026-01-02'),
+  };
+  const client = {
+    phone: '432-555-0111',
+    payroll: { matched: true, checks_matched: 1, gross_pay: 4321 },
+  };
+  const writes: string[] = [];
+  const prisma = new Proxy(
+    {},
+    {
+      get: (_, model: string) =>
+        model === '$queryRaw'
+          ? (sql: TemplateStringsArray) =>
+              Promise.resolve(
+                sql.join?.('').includes('payroll_summary') ? [client] : [],
+              )
+          : new Proxy(
+              {},
+              {
+                get: (__, method: string) => () => {
+                  if (/create|update|delete|upsert/.test(method))
+                    writes.push(`${model}.${method}`);
+                  if (model === 'workOrder' && /^find(First|Unique)/.test(method))
+                    return Promise.resolve(job);
+                  if (method === 'count') return Promise.resolve(0);
+                  return Promise.resolve(/^find(First|Unique)/.test(method) ? null : []);
+                },
+              },
+            ),
+    },
+  );
+  const packet = async (admin?: boolean) =>
+    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
+
+  it('is there for an admin at once, unlogged, and missing for everyone else', async () => {
+    expect((await packet(true)).payrollSummary).toMatchObject({ grossPay: 4321 });
+    const other = await packet();
+    expect(other.payrollSummary).toBeNull();
+    expect(JSON.stringify(other)).not.toContain('4321');
+    expect(writes).toEqual([]);
+  });
+
+  it('gives the contact phone in full to everyone', async () => {
+    expect((await packet()).jobInfo.phone).toBe('432-555-0111');
   });
 });

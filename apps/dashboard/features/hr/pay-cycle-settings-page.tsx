@@ -259,7 +259,6 @@ export function PayCycleSettingsPage() {
   const [data, setData] = React.useState<HrPayCycleOverview | null>(null);
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   const pickedYear = Number(url.year) || undefined;
-  const [reveal, setReveal] = React.useState(false);
   const [holidayAdd, setHolidayAdd] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [otDraft, setOtDraft] = React.useState<OtDraft>(EMPTY_OT);
@@ -283,7 +282,7 @@ export function PayCycleSettingsPage() {
     setLoading(true);
     void (async () => {
       try {
-        const res = await hrApi.payCycleSettings(pickedYear, reveal);
+        const res = await hrApi.payCycleSettings(pickedYear);
         if (cancelled) return;
         setData(res.data);
         const ot = res.data.overtime;
@@ -305,7 +304,7 @@ export function PayCycleSettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, pickedYear, reveal]);
+  }, [reloadKey, pickedYear]);
 
   useSetHeaderBreadcrumb("Employees & HR / Pay Cycle Setting");
 
@@ -505,9 +504,6 @@ export function PayCycleSettingsPage() {
                 </option>
               ))}
             </DashboardSelect>
-            <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
-              {reveal ? "Hide Pay" : "Show Pay"}
-            </DashboardToolbarButton>
           </div>
         </div>
 

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
 import type { CrmJobPacket, FiledForm } from "@/lib/crm-api";
+import { PhoneLink } from "@/features/records/contact-links";
 import { Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { formatYardDate } from "@/lib/yard-time";
@@ -65,7 +66,7 @@ export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab
               value: contact ? (
                 <>
                   <RecordLink href={packet.contactId ? `/crm/contacts/${packet.contactId}` : null}>{contact}</RecordLink>
-                  {jobInfo.phone ? <span className="block text-[12px] text-[#71717B]">{jobInfo.phone}</span> : null}
+                  {jobInfo.phone ? <PhoneLink phone={jobInfo.phone} className="block w-fit text-[#A1A1AA]" /> : null}
                 </>
               ) : null,
             },
@@ -321,7 +322,7 @@ export function FormsTab({ packet, onRequest }: { packet: CrmJobPacket; /** Only
   );
 }
 
-export function BillingTab({ packet, onReveal }: { packet: CrmJobPacket; onReveal: () => void }) {
+export function BillingTab({ packet }: { packet: CrmJobPacket }) {
   const { documents, billed, waiting } = packet.charges;
   const nothing = !billingRows(packet) && billed == null && waiting == null;
   const showTop = !nothing && (packet.quote || billed != null || waiting != null || poLabel(packet.po));
@@ -368,15 +369,15 @@ export function BillingTab({ packet, onReveal }: { packet: CrmJobPacket; onRevea
           />
         )}
       />
-      <PaySummary packet={packet} onReveal={onReveal} />
+      <PaySummary packet={packet} />
     </>
   );
 }
 
-/** Technician pay for the pay periods that cover this job: admins only, the amount hidden until revealed (and logged). */
-function PaySummary({ packet, onReveal }: { packet: CrmJobPacket; onReveal: () => void }) {
+/** Technician pay for the pay periods that cover this job. The API gives it to admins only. */
+function PaySummary({ packet }: { packet: CrmJobPacket }) {
   const pay = packet.payrollSummary;
-  if (!pay || !packet.canReveal) return null;
+  if (!pay) return null;
   const checkHours = (
     [
       [pay.regularHours, "regular"],
@@ -396,19 +397,11 @@ function PaySummary({ packet, onReveal }: { packet: CrmJobPacket; onReveal: () =
             { label: "Checks matched", value: pay.checks },
             { label: "Hours on this job", value: pay.jobHours?.map((h) => `${h.hours} ${words(h.type)}`).join(" · ") },
             { label: "Hours on matched checks", value: checkHours.map(([n, label]) => `${Math.round(n * 10) / 10} ${label}`).join(" · ") },
-            {
-              label: "Gross pay",
-              value: (
-                <span className="flex flex-wrap items-center gap-3">
-                  {pay.grossPayUnavailable ? "Not available" : pay.grossPay === null ? "••••••" : money(pay.grossPay)}
-                  <DashboardToolbarButton onClick={onReveal}>{pay.grossPay === null && !pay.grossPayUnavailable ? "Reveal" : "Hide"}</DashboardToolbarButton>
-                </span>
-              ),
-            },
+            { label: "Gross pay", value: pay.grossPay == null ? "Not available" : money(pay.grossPay) },
           ]}
         />
         <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B]">
-          Paychecks whose pay period covers this job. One check can cover several jobs, so don&apos;t add these across jobs. Each reveal is logged.
+          Paychecks whose pay period covers this job. One check can cover several jobs, so don&apos;t add these across jobs.
           {pay.viaAlias ? " Matched through a payroll name alias." : ""}
         </p>
       </details>

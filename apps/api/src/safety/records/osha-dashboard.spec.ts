@@ -215,7 +215,7 @@ describe('OSHA log', () => {
     expect([added.year, added.id, added.description]).toEqual([
       year - 1,
       `${year - 1}-001`,
-      'RESTRICTED',
+      'Only admins can see this',
     ]);
     service.addOshaCase(
       {
@@ -257,7 +257,7 @@ describe('OSHA log', () => {
     ).toBeNull();
   });
 
-  it('hides privacy names and restricted text, and records who changed the case', () => {
+  it('hides privacy names, shows injury text to admins only, and records who changed the case', () => {
     service.markPrivacy(`${year - 1}-001`, { privacy: true }, 'A. ADMIN');
     expect(() =>
       service.markPrivacy(`${year - 1}-001`, { privacy: true }, 'A. ADMIN'),
@@ -267,7 +267,7 @@ describe('OSHA log', () => {
       .items.find((item) => item.id === `${year - 1}-001`)!;
     expect([row.employee, row.description, row.history?.[0]?.text]).toEqual([
       'PRIVACY CASE',
-      'RESTRICTED',
+      'Only admins can see this',
       'MARKED PRIVACY CASE',
     ]);
     expect(

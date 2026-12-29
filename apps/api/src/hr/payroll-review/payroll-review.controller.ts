@@ -35,16 +35,8 @@ export class PayrollReviewController {
   @ApiOperation({
     summary: 'Payroll review KPIs for current (or selected) cycle',
   })
-  kpi(
-    @CurrentUser() user: AuthUser,
-    @Query('cycleId') cycleId?: string,
-    @Query('reveal') reveal?: string,
-  ) {
-    return this.service.kpi(
-      cycleId,
-      reveal === '1' || reveal === 'true',
-      user,
-    );
+  kpi(@Query('cycleId') cycleId?: string) {
+    return this.service.kpi(cycleId);
   }
 
   @Get('cycles')
@@ -70,16 +62,8 @@ export class PayrollReviewController {
 
   @Get('lock-preview')
   @ApiOperation({ summary: 'Lock pay cycle preview' })
-  lockPreview(
-    @CurrentUser() user: AuthUser,
-    @Query('cycleId') cycleId?: string,
-    @Query('reveal') reveal?: string,
-  ) {
-    return this.service.lockPreview(
-      cycleId,
-      reveal === '1' || reveal === 'true',
-      user,
-    );
+  lockPreview(@Query('cycleId') cycleId?: string) {
+    return this.service.lockPreview(cycleId);
   }
 
   @Get('unlock-preview')
@@ -90,23 +74,23 @@ export class PayrollReviewController {
 
   @Get('off-cycle/kpi')
   @ApiOperation({ summary: 'Off-cycle adjustment run KPIs' })
-  offCycleKpi(
+  offCycleKpi() {
+    return this.service.offCycleKpi();
+  }
+
+  @Get('off-cycle/export')
+  @ApiOperation({ summary: 'Off-cycle entries CSV (logged)' })
+  offCycleCsv(
+    @Query() query: PayrollReviewQueryDto,
     @CurrentUser() user: AuthUser,
-    @Query('reveal') reveal?: string,
   ) {
-    return this.service.offCycleKpi(
-      reveal === '1' || reveal === 'true',
-      user,
-    );
+    return this.service.offCycleCsv(query, user);
   }
 
   @Get('off-cycle')
   @ApiOperation({ summary: 'Off-cycle adjustment run list' })
-  offCycleList(
-    @Query() query: PayrollReviewQueryDto,
-    @CurrentUser() user: AuthUser,
-  ) {
-    return this.service.offCycleList(query, user);
+  offCycleList(@Query() query: PayrollReviewQueryDto) {
+    return this.service.offCycleList(query);
   }
 
   @Get('resolve/:kind/:targetId')
@@ -120,8 +104,8 @@ export class PayrollReviewController {
 
   @Get()
   @ApiOperation({ summary: 'List payroll review rows' })
-  list(@Query() query: PayrollReviewQueryDto, @CurrentUser() user: AuthUser) {
-    return this.service.list(query, user);
+  list(@Query() query: PayrollReviewQueryDto) {
+    return this.service.list(query);
   }
 
   @Post('approve')

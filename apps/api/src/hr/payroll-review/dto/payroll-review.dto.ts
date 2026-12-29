@@ -37,13 +37,6 @@ export class PayrollReviewQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(['ANY', 'YES', 'NO'])
   hasExceptions?: string = 'ANY';
-
-  @ApiPropertyOptional({
-    description: 'Show pay amounts (masked by default); the reveal is logged',
-  })
-  @IsOptional()
-  @IsIn(['0', '1', 'true', 'false'])
-  reveal?: string;
 }
 
 export class ResolveClockOutDto {

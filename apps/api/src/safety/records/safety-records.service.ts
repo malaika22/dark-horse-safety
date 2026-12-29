@@ -3,9 +3,8 @@ import { BbsRecord, ComplianceDoc, IncidentRecord } from './safety-records.data'
 import { SafetyPolicy, type OshaCase, type OshaFacts } from './safety-library.data';
 import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
 import { full, registerArray, registerMap, whole } from './safety-store';
-import { addDays, dayLabel, eventDay, isoDate, nextId, oshaRate, required, stamp, stampWithYear, today, weekStart } from './safety-input';
+import { ADMIN_ONLY, addDays, dayLabel, eventDay, isoDate, nextId, oshaRate, required, stamp, stampWithYear, today, weekStart } from './safety-input';
 import { isStoredUploadUrl } from '../../common/r2-media';
-import { maskContact } from '../../common/utils/mask-phones';
 import { ExportService } from '../../common/services/export.service';
 
 export type IncidentReportBody = {
@@ -105,18 +104,11 @@ function editableDocument(id: string) {
   return row;
 }
 
-/** The record for an answer: detail unpacked, contact phones masked unless an admin reveals them, and why it is read-only. */
-function shownDocument(stored: ComplianceDoc, reveal = false) {
+/** The record for an answer: detail unpacked, and why it is read-only. */
+function shownDocument(stored: ComplianceDoc) {
   const row = full(stored);
-  const restricted = row.detail.preview.some((item) => item.label === 'CONTACT' && maskContact(item.value) !== item.value);
   return {
     ...row,
-    detail: {
-      ...row.detail,
-      preview: reveal ? row.detail.preview : row.detail.preview.map((item) => (item.label === 'CONTACT' ? { ...item, value: maskContact(item.value) } : item)),
-    },
-    contactMasked: restricted && !reveal,
-    contactRestricted: restricted,
     readOnlyReason: CLIENT_SOURCES.has(row.source ?? '') ? CLIENT_DOCUMENT : null,
   };
 }
@@ -195,9 +187,9 @@ export function bbsRows(query: Record<string, string | undefined>, rows: BbsReco
 
 export const CLIENT_INCIDENT = "Client history: this incident comes from the client's incident forms and is read-only.";
 
-/** Injury details and narratives next to a named person: "RESTRICTED" unless an admin reveals them. */
-export function maskIncident<T extends Pick<IncidentRecord, 'action' | 'type'> & { detail?: IncidentRecord['detail'] }>(row: T): T {
-  const hide = (value: string) => (value && value !== '—' ? 'RESTRICTED' : value);
+/** Injury details and narratives next to a named person are for admins only; everyone else reads ADMIN_ONLY there. */
+export function hideInjury<T extends Pick<IncidentRecord, 'action' | 'type'> & { detail?: IncidentRecord['detail'] }>(row: T): T {
+  const hide = (value: string) => (value && value !== '—' ? ADMIN_ONLY : value);
   // Same rule as the Corrective Actions screen: action text is restricted on injury/illness incidents.
   const hideAction = (value: string) => (/INJURY|ILLNESS/i.test(row.type) ? hide(value) : value);
   if (!row.detail) return { ...row, action: hideAction(row.action) };
@@ -292,9 +284,8 @@ export class SafetyRecordsService {
     return { csv, filename: `compliance-documents-${today()}.csv` };
   }
 
-  /** `reveal`: an admin asked to see the contact phone numbers (else last 4 only). */
-  document(id: string, reveal = false) {
-    return shownDocument(storedDocument(id), reveal);
+  document(id: string) {
+    return shownDocument(storedDocument(id));
   }
 
   resolveMismatch(id: string, body: { resolution?: string; reason?: string } = {}, actor = 'UNKNOWN USER') {
@@ -390,20 +381,19 @@ export class SafetyRecordsService {
     // List fields only: the detail (injury details, narratives) comes from GET incidents/:id.
     const listed = items.map((row) => {
       const listRow = { ...row, detail: undefined }; // left out of the JSON
-      return admin ? listRow : maskIncident(listRow);
+      return admin ? listRow : hideInjury(listRow);
     });
     return { summary, items: listed, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, employees, types, locations };
   }
 
-  /** `reveal`: an admin asked to see the restricted injury details; everyone else gets them masked. */
-  incident(id: string, reveal = false) {
+  /** `admin`: gets the injury details; everyone else reads ADMIN_ONLY there. */
+  incident(id: string, admin = false) {
     const row = incidents.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Incident not found');
     const ids = incidents.map((item) => item.id);
     const index = ids.indexOf(row.id);
     return {
-      ...(reveal ? aged(row) : maskIncident(aged(row))),
-      masked: !reveal,
+      ...(admin ? aged(row) : hideInjury(aged(row))),
       readOnly: row.source === 'handoff' ? CLIENT_INCIDENT : null,
       position: index + 1,
       total: ids.length,
@@ -773,9 +763,9 @@ export class SafetyRecordsService {
 
   /**
    * The Form 300 log and 300A summary for `year`, with `facts` (that year's hours, headcount and company details) read per request.
-   * Injury descriptions are restricted unless an admin asks (`reveal`); privacy cases never show the name (29 CFR 1904.29(b)(6)).
+   * Injury descriptions are for admins (`admin`); privacy cases never show the name (29 CFR 1904.29(b)(6)).
    */
-  osha(year: number, query: Record<string, string | undefined>, facts: OshaFacts, reveal = false) {
+  osha(year: number, query: Record<string, string | undefined>, facts: OshaFacts, admin = false) {
     const day = today();
     const thisYear = Number(day.slice(0, 4));
     const q = text(query.q);
@@ -783,7 +773,7 @@ export class SafetyRecordsService {
     const shown = (row: OshaCase): OshaCase => ({
       ...row,
       employee: row.privacy ? 'PRIVACY CASE' : row.employee,
-      description: reveal ? row.description : 'RESTRICTED',
+      description: admin ? row.description : ADMIN_ONLY,
     });
     const items = oshaCases.filter((row) => row.year === year).map(shown).filter((row) => {
       if (query.chip === 'days-away' && row.classification !== 'DAYS AWAY') return false;
@@ -796,7 +786,7 @@ export class SafetyRecordsService {
       if (query.privacy === 'yes' && !row.privacy) return false;
       if (query.privacy === 'no' && row.privacy) return false;
       if (!q) return true;
-      return [row.id, row.employee, row.where, row.description, row.incidentId].some((part) => text(part).includes(q));
+      return [row.id, row.employee, row.where, admin ? row.description : '', row.incidentId].some((part) => text(part).includes(q));
     });
     const yearRows = oshaCases.filter((row) => row.year === year);
     const recordables = yearRows.length;
@@ -1013,7 +1003,7 @@ export class SafetyRecordsService {
     oshaCases.unshift(row);
     incident.detail.osha.caseNumber = row.id;
     incident.detail.audit.unshift({ text: `ADDED TO OSHA 300 LOG · CASE ${row.id}`, meta: `${actor} · ${at}` });
-    return { ...row, description: 'RESTRICTED' };
+    return { ...row, description: ADMIN_ONLY };
   }
 
   /** Records the signed-in admin as the certifier, once per year and only after the year has ended. */

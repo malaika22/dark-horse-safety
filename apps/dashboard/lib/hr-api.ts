@@ -41,30 +41,28 @@ export type HrEmployee = {
   supervisor?: { id: string; code: string; name: string } | null;
 };
 
-/** One pay check from the client's payroll export. */
-/** Restricted supplement fields: masked unless an admin asked to reveal them. */
+/** Private details of one employee, for admins only. */
 export type HrRestrictedFields = {
   available: boolean;
   reason: string;
-  canReveal: boolean;
-  revealed: boolean;
   /** Field keys an admin changed from the delivered value. */
   edited: string[];
-  /** key is null when the field cannot be edited. */
-  fields: Array<{ key: string | null; label: string; value: string; masked: boolean }>;
+  /** key is null when the field cannot be edited; value is "" when nothing is on file. */
+  fields: Array<{ key: string | null; label: string; value: string }>;
 };
 
+/** One pay check from the client's payroll export. */
 export type HrPayCheck = {
   id: string;
   checkDate: string;
   regularHours: number;
   overtimeHours: number;
   ptoHours: number;
-  /** Pay amount: null until an admin reveals it. */
+  /** Null when the server cannot read it. */
   gross: number | null;
-  /** ADP pay rates for this check; masked unless revealed. */
+  /** ADP pay rates for this check. */
   payRates: string;
-  /** Payment method for this check; masked unless revealed. */
+  /** Payment method for this check. */
   payment: string;
 };
 
@@ -310,7 +308,6 @@ export type HrWaitingSignUp = {
   id: string;
   /** As typed by whoever signed up. It proves nothing. */
   typedName: string;
-  /** Masked. */
   signInName: string | null;
   signedUpAt: string;
 };
@@ -472,9 +469,8 @@ export type HrTimeEditRequest = {
   payrollCycleLabel?: string | null;
   cycleClosedLabel?: string | null;
   dollarDelta?: number | null;
-  /** "••••••" until an admin reveals it (getTimeEditRequest with reveal). */
+  /** For admins only. */
   dollarDeltaLabel?: string | null;
-  payRevealed?: boolean;
   auditWarning?: string | null;
   offCycleRunLabel?: string | null;
   overrideByName?: string | null;
@@ -629,9 +625,9 @@ export type HrPayCycleRow = {
   locked: boolean;
   canLock: boolean;
   hours: number | null;
-  /** Shown only after an admin reveals pay; null when masked or not known. */
+  /** Null when not known. */
   amount: number | null;
-  /** "••••••" when masked, "—" when not known, null when `amount` is shown. */
+  /** What to say instead when `amount` is null. */
   amountLabel: string | null;
   isCurrent: boolean;
 };
@@ -647,7 +643,6 @@ export type HrPayCycleHoliday = {
 export type HrPayCycleOverview = {
   year: number;
   years: number[];
-  payRevealed: boolean;
   cycleCount: number;
   headerSubtitle: string;
   cycles: HrPayCycleRow[];
@@ -722,7 +717,7 @@ export type HrPayrollReviewRow = {
   totalHours: number;
   /** No time entry in the cycle: the hours are from the person's pay check. */
   hoursFromChecks?: boolean;
-  /** Null when masked or not known; `grossLabel` is what to show. */
+  /** Null when not known; `grossLabel` is what to show. */
   gross: number | null;
   grossLabel: string;
   exceptions: HrPayrollException[];
@@ -750,7 +745,6 @@ export type HrPayrollReviewKpi = {
   payrollApprovedAt: string | null;
   payrollApprovedLabel: string | null;
   payrollExportedLabel: string | null;
-  payRevealed: boolean;
   banner: string;
   /** Set while this cycle is empty: the latest cycle that was worked. */
   latestWithData?: { id: string; dateRange: string } | null;
@@ -925,10 +919,7 @@ export const hrApi = {
   getEmployee: (id: string) =>
     api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`),
   /** Admins only (403 for others). */
-  employeePayChecks: (id: string, reveal = false) =>
-    api.get<ApiData<HrPayCheck[]> & { revealed: boolean }>(
-      `/hr/employees/${id}/pay-checks${reveal ? "?reveal=1" : ""}`,
-    ),
+  employeePayChecks: (id: string) => api.get<ApiData<HrPayCheck[]>>(`/hr/employees/${id}/pay-checks`),
   employeeJobs: (id: string, page: number, pageSize = 25) =>
     api.get<ApiList<HrEmployeeJob>>(`/hr/employees/${id}/jobs${q({ page, pageSize })}`),
   employeeTickets: (id: string, page: number) =>
@@ -946,8 +937,7 @@ export const hrApi = {
   employeeExpenses: (id: string) =>
     api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),
   /** Admins only. */
-  employeeRestricted: (id: string, reveal = false) =>
-    api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted${reveal ? "?reveal=1" : ""}`),
+  employeeRestricted: (id: string) => api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted`),
   /** Admins only. An empty value goes back to the delivered one. */
   updateEmployeeRestricted: (id: string, fields: Record<string, string>) =>
     api.patch<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted`, { fields }),
@@ -1106,9 +1096,9 @@ export const hrApi = {
     api.get<ApiList<HrTimeEditRequest>>(
       `/hr/time-edit-requests${q(params)}`,
     ),
-  getTimeEditRequest: (id: string, reveal?: boolean) =>
+  getTimeEditRequest: (id: string) =>
     api.get<ApiData<HrTimeEditRequest>>(
-      `/hr/time-edit-requests/${id}${q({ reveal: reveal ? 1 : undefined })}`,
+      `/hr/time-edit-requests/${id}`,
     ),
   approveTimeEditRequest: (id: string, adminNote?: string) =>
     api.post<ApiData<HrTimeEditRequest>>(
@@ -1205,9 +1195,9 @@ export const hrApi = {
       `/hr/time-off/export${q(params)}`,
     ),
 
-  payCycleSettings: (year?: number, reveal?: boolean) =>
+  payCycleSettings: (year?: number) =>
     api.get<ApiData<HrPayCycleOverview>>(
-      `/hr/pay-cycle${q({ year, reveal: reveal ? 1 : undefined })}`,
+      `/hr/pay-cycle${q({ year })}`,
     ),
   closePayCycle: (id: string) =>
     api.post<ApiData<{ id: string; status: string }>>(
@@ -1238,9 +1228,9 @@ export const hrApi = {
       text,
     }),
 
-  payrollReviewKpi: (cycleId?: string, reveal?: boolean) =>
+  payrollReviewKpi: (cycleId?: string) =>
     api.get<ApiData<HrPayrollReviewKpi>>(
-      `/hr/payroll-review/kpi${q({ cycleId, reveal: reveal ? 1 : undefined })}`,
+      `/hr/payroll-review/kpi${q({ cycleId })}`,
     ),
   payrollCycles: () =>
     api.get<ApiData<HrPayCycleOption[]>>(`/hr/payroll-review/cycles`),
@@ -1291,7 +1281,7 @@ export const hrApi = {
       `/hr/payroll-review/resolve/gps/${id}`,
       { action },
     ),
-  payrollLockPreview: (cycleId?: string, reveal?: boolean) =>
+  payrollLockPreview: (cycleId?: string) =>
     api.get<
       ApiData<{
         cycleId: string;
@@ -1309,7 +1299,7 @@ export const hrApi = {
         }>;
         warning: string;
       }>
-    >(`/hr/payroll-review/lock-preview${q({ cycleId, reveal: reveal ? 1 : undefined })}`),
+    >(`/hr/payroll-review/lock-preview${q({ cycleId })}`),
   payrollLockCycle: (cycleId?: string) =>
     api.post<ApiData<{ id: string; status: string; message: string }>>(
       `/hr/payroll-review/lock${q(cycleId ? { cycleId } : undefined)}`,
@@ -1335,7 +1325,7 @@ export const hrApi = {
       `/hr/payroll-review/unlock-request${q(cycleId ? { cycleId } : undefined)}`,
       { reason },
     ),
-  offCycleKpi: (reveal?: boolean) =>
+  offCycleKpi: () =>
     api.get<
       ApiData<{
         entriesReopened: number;
@@ -1348,7 +1338,7 @@ export const hrApi = {
         /** Off-cycle check runs already paid in ADP (from the import) */
         pastRuns?: Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>;
       }>
-    >(`/hr/payroll-review/off-cycle/kpi${q({ reveal: reveal ? 1 : undefined })}`),
+    >(`/hr/payroll-review/off-cycle/kpi`),
   listOffCycle: (params?: HrListParams) =>
     api.get<
       ApiList<{
@@ -1365,12 +1355,15 @@ export const hrApi = {
         status: string;
       }>
     >(`/hr/payroll-review/off-cycle${q(params)}`),
+  /** Every entry matching the search, as CSV. Logged: it holds pay. */
+  offCycleCsv: (params?: HrListParams) =>
+    api.get<ApiData<{ csv: string; filename: string }>>(`/hr/payroll-review/off-cycle/export${q(params)}`),
   processOffCycleRun: () =>
     api.post<
       ApiData<{ processed: number; runLabel: string; message: string }>
     >(`/hr/payroll-review/off-cycle/process`, {}),
 
-  adpExportKpi: (cycleId?: string, reveal?: boolean) =>
+  adpExportKpi: (cycleId?: string) =>
     api.get<
       ApiData<{
         cycleId: string;
@@ -1380,7 +1373,6 @@ export const hrApi = {
         /** "derived": dates worked out from the client's pay check dates; "generated": the app's biweekly calendar made the cycle. */
         cycleSource: "derived" | "generated" | null;
         exportedLabel: string | null;
-        payRevealed: boolean;
         ready: number;
         readyMeta: string;
         exported: number;
@@ -1392,7 +1384,7 @@ export const hrApi = {
         gross: string;
         grossMeta: string;
       }>
-    >(`/hr/payroll-export/kpi${q({ cycleId, reveal: reveal ? 1 : undefined })}`),
+    >(`/hr/payroll-export/kpi${q({ cycleId })}`),
   listAdpExport: (params?: HrListParams) =>
     api.get<
       ApiList<{
@@ -1415,7 +1407,10 @@ export const hrApi = {
         errorReason: string | null;
       }>
     >(`/hr/payroll-export${q(params)}`),
-  adpExportConfirm: (cycleId?: string, reveal?: boolean) =>
+  /** Every row matching the search and filter, as CSV. Logged: it holds pay. */
+  adpExportTable: (params?: HrListParams) =>
+    api.get<ApiData<{ csv: string; filename: string; rows: number }>>(`/hr/payroll-export/table${q(params)}`),
+  adpExportConfirm: (cycleId?: string) =>
     api.get<
       ApiData<{
         cycleId: string;
@@ -1430,7 +1425,7 @@ export const hrApi = {
         cycleLocked: boolean;
         warning: string | null;
       }>
-    >(`/hr/payroll-export/confirm${q({ cycleId, reveal: reveal ? 1 : undefined })}`),
+    >(`/hr/payroll-export/confirm${q({ cycleId })}`),
   adpExportNow: (cycleId?: string) =>
     api.post<
       ApiData<

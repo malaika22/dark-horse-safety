@@ -160,7 +160,7 @@ describe('inspection list', () => {
 });
 
 describe('pickSerial', () => {
-  it('drops the asset code, falls back to the register, masks phone-shaped values', () => {
+  it('drops the asset code, falls back to the register, flags phone-shaped values', () => {
     expect(pickSerial('DHS-2294', 'DHS-2294', '680927')).toEqual({
       serial: '680927',
       serialFlag: null,
@@ -169,9 +169,9 @@ describe('pickSerial', () => {
       serial: null,
       serialFlag: null,
     });
-    const masked = pickSerial('DHS-1022', '(432)-555-0100');
-    expect(masked.serial).toBe('***0100');
-    expect(masked.serialFlag).toBeTruthy();
+    const phone = pickSerial('DHS-1022', '(432)-555-0100');
+    expect(phone.serial).toBe('(432)-555-0100');
+    expect(phone.serialFlag).toBeTruthy();
     expect(pickSerial('DHS-1', '1234567890').serial).toBe('1234567890');
   });
 });

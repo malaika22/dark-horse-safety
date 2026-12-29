@@ -50,7 +50,7 @@ describeWithDatabase('pay on the test database', () => {
     }
   }, 60_000);
 
-  it('a work order shows its gross pay only on reveal, and never as 0 when it cannot be read', async () => {
+  it('a work order shows its gross pay to admins only, and never as 0 when it cannot be read', async () => {
     const [found] = await prisma.$queryRaw<{ id: string }[]>`
       SELECT w.id FROM "WorkOrder" w
       JOIN "HandoffRecord" h ON h.dataset = 'work_order' AND h.payload->>'wo_number' = w.code
@@ -60,42 +60,19 @@ describeWithDatabase('pay on the test database', () => {
     const service = app.get(WorkOrdersService);
     type Packet = {
       data: {
-        payrollSummary: {
-          grossPay: number | null;
-          grossPayUnavailable: boolean;
-        } | null;
+        payrollSummary: { grossPay: number | null } | null;
       };
     };
 
-    const masked = (await service.jobPacket(found.id, {
-      canReveal: true,
-    })) as unknown as Packet;
-    expect(masked.data.payrollSummary).toMatchObject({
-      grossPay: null,
-      grossPayUnavailable: false,
-    });
+    const summary = ((await service.jobPacket(found.id, true)) as unknown as Packet)
+      .data.payrollSummary;
+    expect(summary).not.toBeNull();
+    // Either the amount (plain, or sealed with the key at hand) or null: the page then says "Not available".
+    if (summary?.grossPay !== null)
+      expect(typeof summary?.grossPay).toBe('number');
 
-    // No actor: the reveal is not logged, so the test writes nothing.
-    const revealed = (
-      (await service.jobPacket(found.id, {
-        canReveal: true,
-        reveal: true,
-      })) as unknown as Packet
-    ).data.payrollSummary;
-    expect(revealed).not.toBeNull();
-    // Either the amount (plain, or sealed with the key at hand) or "not available": one of the two, never both.
-    expect(revealed?.grossPayUnavailable).toBe(revealed?.grossPay === null);
-    if (revealed?.grossPay !== null)
-      expect(typeof revealed?.grossPay).toBe('number');
-
-    // Not an admin: nothing is revealed, whatever was asked.
-    const refused = (await service.jobPacket(found.id, {
-      canReveal: false,
-      reveal: true,
-    })) as unknown as Packet;
-    expect(refused.data.payrollSummary).toMatchObject({
-      grossPay: null,
-      grossPayUnavailable: false,
-    });
+    // Not an admin: no pay summary at all.
+    const other = (await service.jobPacket(found.id)) as unknown as Packet;
+    expect(other.data.payrollSummary).toBeNull();
   }, 60_000);
 });

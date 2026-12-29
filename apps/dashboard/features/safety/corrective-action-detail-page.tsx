@@ -22,22 +22,21 @@ export function CorrectiveActionDetailPage() {
   const params = useParams<{ id: string }>();
   const { user } = useSession();
   const role = user?.role?.toUpperCase() ?? "";
-  // Changing actions is for admins and supervisors (the API refuses everyone else); only admins reveal restricted text.
+  // Changing actions is for admins and supervisors (the API refuses everyone else).
   const canManage = ["ADMIN", "SUPERVISOR"].includes(role);
   const staff = useStaffUsers();
   const id = decodeURIComponent(params.id ?? "");
   const [row, setRow] = React.useState<CorrectiveAction | null>(null);
   const [missing, setMissing] = React.useState(false);
-  const [reveal, setReveal] = React.useState(false);
   const [modal, setModal] = React.useState<Modal>("");
 
   React.useEffect(() => {
     if (!id) return;
-    safetyRecordsApi.action(id, reveal).then((res) => setRow(res.data)).catch((error) => {
+    safetyRecordsApi.action(id).then((res) => setRow(res.data)).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setMissing(true);
       else toastApiError(error);
     });
-  }, [id, reveal]);
+  }, [id]);
 
   const editable = Boolean(row && canManage && !row.client && row.open);
   const reason = row?.client ? CLIENT_REASON : row && !row.open ? `${row.status.toLowerCase()}` : "";
@@ -86,7 +85,7 @@ export function CorrectiveActionDetailPage() {
             <DashboardPanel className="divide-y-[0.5px] divide-transparent px-4 py-2">
               <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{pending ? <DashboardBadge pill variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
               <KV label="Source record" value={source ? <Link href={source} className="text-[#E6D7A2]">{row.source} {row.sourceRef}</Link> : `${row.source} ${row.sourceRef}`} />
-              <KV label="Description" value={<span className="flex flex-wrap items-center gap-2">{row.description}{row.restricted && role === "ADMIN" && !reveal ? <button type="button" className="text-[#E6D7A2]" onClick={() => setReveal(true)}>Reveal</button> : null}</span>} />
+              <KV label="Description" value={row.description} />
               <KV label="Owner" value={row.owner} />
               <KV label="Source date" value={formatYardDate(row.assignedOn)} />
               <KV label="Due date" value={formatYardDate(row.dueOn)} />

@@ -48,8 +48,8 @@ export class MobileProfileService {
         phone: user?.phone ?? null,
         crew: e.crew,
         assignedTruck: e.assignedTruck,
-        // Restricted: the employee sees their own emergency phone masked (last 4), like every other screen.
-        emergencyContact: { name: e.emergencyContactName, phone: (await this.restricted.maskedProfile(e.id)).emergencyContactPhone },
+        // Their own number, in full: the app fills its form with it and may send it back unchanged.
+        emergencyContact: { name: e.emergencyContactName, phone: await this.restricted.emergencyPhone(e.id) },
         supervisor: supervisor
           ? { id: supervisor.id, name: supervisor.displayName ?? `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null }
           : null,
@@ -76,7 +76,8 @@ export class MobileProfileService {
         where: { id: employee.id },
         data: { emergencyContactName: dto.emergencyContactName },
       });
-    if (dto.emergencyContactPhone != null)
+    // An app opened before this version can still hold the old "•••• 1234" and send it back: that is not a number.
+    if (dto.emergencyContactPhone != null && !dto.emergencyContactPhone.includes('•'))
       await this.restricted.selfEdit(employee.id, { id: userId, email: '', role: '', status: '' }, dto.emergencyContactPhone);
     return this.me(userId);
   }

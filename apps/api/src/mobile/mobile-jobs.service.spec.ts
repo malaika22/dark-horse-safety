@@ -71,7 +71,13 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
       create: jest.fn(create('closeout', 'PENDING')),
     },
     mobileNotification: { updateMany: jest.fn() },
+    customer: { findUnique: jest.fn().mockResolvedValue(null) },
+    workOrder: { findUnique: jest.fn().mockResolvedValue(null) },
+    purchaseOrder: { findMany: jest.fn().mockResolvedValue([]) },
+    workOrderPhoto: { findMany: jest.fn().mockResolvedValue([]) },
+    handoffRecord: { findMany: jest.fn().mockResolvedValue([]) },
     timeEntry: {
+      findMany: jest.fn().mockResolvedValue([]),
       groupBy: jest.fn().mockResolvedValue([]),
       aggregate: jest.fn().mockResolvedValue({ _min: {}, _max: {} }),
     },
@@ -171,9 +177,19 @@ describe('mobile sales ticket', () => {
       if (kind !== 'new') db.ticket!.detailPacket = { lines, notes: null };
       const detail = await new SalesTicketsService(prisma as never).getOne('new');
       expect(detail.data.detail).toMatchObject({
-        lineItems: stored,
-        summary: { subtotal: 810 },
-        totals: { subtotal: 810, tax: 0, total: 810 },
+        documents: [
+          {
+            lines: stored.map((l) => ({
+              item: l.item,
+              quantity: l.qty,
+              unitPrice: l.rate,
+              total: l.amount,
+            })),
+            linesTotal: 810,
+            total: 810,
+          },
+        ],
+        total: 810,
       });
       expect(detail.data.amount).toBe(810);
       const invoice = await new InvoicesService(prisma as never).preview('new');

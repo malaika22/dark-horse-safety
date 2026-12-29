@@ -167,14 +167,14 @@ describe('corrective actions and audit writes', () => {
     ]).toEqual(['CLOSED', 'B. BOB', 'A. ALICE', 5]);
   });
 
-  it('masks injury text unless revealed', () => {
+  it('shows injury text to admins only', () => {
     applyLiveSafetyOps({
       actions: [
         { ...ops.createAction({ description: 'x' }), restricted: true },
       ],
     });
     const [row] = ops.actions({ view: 'open' }).items;
-    expect(row.description).toBe('RESTRICTED');
+    expect(row.description).toBe('Only admins can see this');
     expect(ops.action(row.id, true).description).toBe('X');
   });
 });

@@ -1,7 +1,8 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { mapIncident } from './safety-live.sync';
-import { applyLiveSafetyRecords, maskIncident, SafetyRecordsService } from './safety-records.service';
+import { applyLiveSafetyRecords, hideInjury, SafetyRecordsService } from './safety-records.service';
 import { SafetyOpsService } from './safety-ops.service';
+import { ADMIN_ONLY } from './safety-input';
 
 const photo = (kind: string, columnName: string) => ({ url: `https://r2/${columnName}.jpg`, kind, formName: 'INCIDENT REPORT', columnName });
 
@@ -51,10 +52,10 @@ describe('incidents', () => {
     expect(row.detail.summary.map((s) => s.label)).toEqual(['TYPE', 'CUSTOMER', 'INVESTIGATOR', 'SUPERVISOR', 'CLASSIFICATION', 'REPORTED', 'SOURCE', 'QA FLAG']);
   });
 
-  it('lists only list fields, masks restricted text for non-admins, and searches employee and (for admins) description', () => {
+  it('lists only list fields, hides injury text from non-admins, and searches employee and (for admins) description', () => {
     const list = service.incidents({});
     expect(JSON.stringify(list.items)).not.toContain('"detail"');
-    expect(list.items.find((row) => row.id === '2026 1-IR')?.action).toBe('RESTRICTED');
+    expect(list.items.find((row) => row.id === '2026 1-IR')?.action).toBe(ADMIN_ONLY);
     expect(service.incidents({}, true).items.find((row) => row.id === '2026 1-IR')?.action).toBe('Glove policy');
     expect(service.incidents({ q: 'di fox' }).items.map((row) => row.id)).toEqual(['2025 2-AI']);
     expect(service.incidents({ q: 'post' }).total).toBe(0);
@@ -67,14 +68,15 @@ describe('incidents', () => {
     expect(service.incidents({ openActions: 'yes' }).total).toBe(0);
   });
 
-  it('masks the detail unless an admin reveals it', () => {
-    const masked = service.incident('2026 1-IR');
-    expect(masked.masked).toBe(true);
-    expect(masked.detail.what).toBe('RESTRICTED');
-    expect(masked.detail.facility[0].value).toBe('RESTRICTED');
+  it('gives an admin the injury details straight away, and others the words that only admins see them', () => {
+    const other = service.incident('2026 1-IR');
+    expect(ADMIN_ONLY).toBe('Only admins can see this');
+    expect(other.detail.what).toBe(ADMIN_ONLY);
+    expect(other.detail.facility[0].value).toBe(ADMIN_ONLY);
+    expect(JSON.stringify(other)).not.toContain('left hand');
     expect(service.incident('2026 1-IR', true).detail.what).toBe('Cut on the left hand');
     // Action text is restricted only on injury/illness incidents, as on the Corrective Actions screen.
-    expect(maskIncident({ type: 'VEHICLE', action: 'Mirror check' }).action).toBe('Mirror check');
+    expect(hideInjury({ type: 'VEHICLE', action: 'Mirror check' }).action).toBe('Mirror check');
   });
 
   it('keeps client history read-only', () => {

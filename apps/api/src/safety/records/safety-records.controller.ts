@@ -10,8 +10,7 @@ import { SafetySaveInterceptor } from './safety-save.interceptor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
-import { maskPermit, type PermitRecord } from './permits.data';
-import { auditPhones } from '../../hr/payroll-review/cycle-checks';
+import type { PermitRecord } from './permits.data';
 import { liveDashboard, oshaFacts } from './safety-live.sync';
 
 @ApiTags('safety-records')
@@ -95,52 +94,44 @@ export class SafetyRecordsController {
     return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA', await this.actor(user)) };
   }
 
-  /**
-   * The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. Phone numbers
-   * on the form show their last 4; `reveal` shows them to admins only, and logs it.
-   */
-  private async shownPermit<T extends PermitRecord>(row: T, user: AuthUser, reveal = false) {
-    const [form, admin] = await Promise.all([this.jsa.enrich(row), isAdmin(this.prisma, user.id)]);
-    const masked = maskPermit(form);
-    const hasPhones = JSON.stringify(masked) !== JSON.stringify(form);
-    const revealed = hasPhones && reveal && admin;
-    if (revealed) await auditPhones(this.prisma, user, `${form.type} ${form.id}`);
-    return { ...(revealed ? form : masked), phonesMasked: hasPhones && !revealed, canReveal: hasPhones && admin };
+  /** The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. */
+  private shownPermit<T extends PermitRecord>(row: T) {
+    return this.jsa.enrich(row);
   }
 
   @Get('permits/:id')
-  async permit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
-    return { data: await this.shownPermit(this.ops.permit(id), user, reveal === '1' || reveal === 'true') };
+  async permit(@Param('id') id: string) {
+    return { data: await this.shownPermit(this.ops.permit(id)) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/approve')
   async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user)), user) };
+    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/reject')
   async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user)), user) };
+    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/return')
   async returnPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user)), user) };
+    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/extend')
   async extendPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { expiry?: string; reason?: string }) {
-    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user)), user) };
+    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/override')
   async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user)), user) };
+    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user))) };
   }
 
   @Get('report-catalogue')
@@ -196,10 +187,10 @@ export class SafetyRecordsController {
     return { data: this.ops.dashboard(await liveDashboard(this.prisma)) };
   }
 
-  /** Injury/medical text is masked; `?reveal=1` shows it to admins only. */
+  /** Injury/medical text is for admins only. */
   @Get('corrective-actions')
   async actions(@Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
-    return { data: this.ops.actions(query, query.reveal === '1' && (await isAdmin(this.prisma, user.id))) };
+    return { data: this.ops.actions(query, await isAdmin(this.prisma, user.id)) };
   }
 
   @UseGuards(ManagerGuard)
@@ -211,8 +202,8 @@ export class SafetyRecordsController {
   }
 
   @Get('corrective-actions/:id')
-  async correctiveAction(@Param('id') id: string, @Query('reveal') reveal: string | undefined, @CurrentUser() user: AuthUser) {
-    return { data: this.ops.action(id, reveal === '1' && (await isAdmin(this.prisma, user.id))) };
+  async correctiveAction(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return { data: this.ops.action(id, await isAdmin(this.prisma, user.id)) };
   }
 
   @UseGuards(ManagerGuard)
@@ -320,11 +311,9 @@ export class SafetyRecordsController {
     return { data: this.service.documentsCsv(query) };
   }
 
-  /** Contact phones show their last 4; `?reveal=1` shows them to admins only. */
   @Get('compliance-documents/:id')
-  async document(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
-    const admin = (reveal === '1' || reveal === 'true') && (await isAdmin(this.prisma, user.id));
-    return { data: this.service.document(id, admin) };
+  document(@Param('id') id: string) {
+    return { data: this.service.document(id) };
   }
 
   @UseGuards(ManagerGuard)
@@ -401,12 +390,12 @@ export class SafetyRecordsController {
     return { data: this.service.certify300A(Number(year), body, await this.actor(user)) };
   }
 
-  /** Injury descriptions are restricted; `?reveal=1` shows them to admins only. */
+  /** Injury descriptions are for admins only; a privacy case never shows its name, to anyone. */
   @Get('osha')
   async osha(@Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
     const year = this.service.oshaYear(query.year);
-    const reveal = (query.reveal === '1' || query.reveal === 'true') && (await isAdmin(this.prisma, user.id));
-    return { data: this.service.osha(year, query, await oshaFacts(this.prisma, year), reveal) };
+    const admin = await isAdmin(this.prisma, user.id);
+    return { data: this.service.osha(year, query, await oshaFacts(this.prisma, year), admin) };
   }
 
   @UseGuards(ManagerGuard)
@@ -436,10 +425,10 @@ export class SafetyRecordsController {
     return { data: this.service.incidents(query, await isAdmin(this.prisma, user.id)) };
   }
 
-  /** Injury details and narratives are masked; ?reveal=1 shows them to admins only. Notes are listed with who and when. */
+  /** Injury details and narratives are for admins only. Notes are listed with who and when. */
   @Get('incidents/:id')
-  async incident(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
-    const admin = (reveal === '1' || reveal === 'true') && (await isAdmin(this.prisma, user.id));
+  async incident(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    const admin = await isAdmin(this.prisma, user.id);
     return { data: { ...this.service.incident(id, admin), notes: this.ops.notesFor(id) } };
   }
 

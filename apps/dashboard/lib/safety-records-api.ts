@@ -36,9 +36,6 @@ export type ComplianceDoc = {
   /** The earliest readable expiry / due date as written on the form, and that day (YYYY-MM-DD). */
   expiresAt: string | null;
   expiresOn?: string | null;
-  /** Detail only: contact phones show their last 4 until an admin reveals them. */
-  contactMasked?: boolean;
-  contactRestricted?: boolean;
   /** Detail only: why it can't be changed (the client's own form). */
   readOnlyReason?: string | null;
   detail: {
@@ -93,8 +90,6 @@ export type IncidentRecord = {
   due?: string;
   /** Why changes are refused (client history), else null. */
   readOnly?: string | null;
-  /** Injury details and narratives show "RESTRICTED" (admins can reveal them). */
-  masked?: boolean;
   notes?: Array<{ text: string; meta: string }>;
   position?: number;
   total?: number;
@@ -252,8 +247,8 @@ export const safetyRecordsApi = {
       `/safety/compliance-documents${q(params)}`,
     );
   },
-  document(id: string, reveal = false) {
-    return api.get<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`);
+  document(id: string) {
+    return api.get<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${encodeURIComponent(id)}`);
   },
   /** Every document in the list's current view (filters, search, sort) as CSV. */
   exportDocuments(params?: Record<string, string | undefined>) {
@@ -273,9 +268,9 @@ export const safetyRecordsApi = {
   reportIncident(body: IncidentReport) {
     return api.post<ApiData<{ incident: IncidentRecord; actions: CorrectiveAction[] }>>("/safety/incidents", body);
   },
-  /** `reveal` (admins only): the restricted injury details instead of "RESTRICTED". */
-  incident(id: string, reveal = false) {
-    return api.get<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`);
+  /** Injury details are for admins; others get "Only admins can see this" there. */
+  incident(id: string) {
+    return api.get<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}`);
   },
   addWitness(id: string, body: { name: string; statement: string }) {
     return api.post<ApiData<IncidentRecord>>(`/safety/incidents/${encodeURIComponent(id)}/witnesses`, body);
@@ -366,9 +361,9 @@ export const safetyRecordsApi = {
   actions(params?: Record<string, string | undefined>) {
     return api.get<ApiData<{ summary: ActionSummary; items: CorrectiveAction[]; total: number; owners?: string[] }>>(`/safety/corrective-actions${q(params)}`);
   },
-  /** `reveal` (admins only): injury/medical text instead of "RESTRICTED". */
-  action(id: string, reveal = false) {
-    return api.get<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}${reveal ? "?reveal=1" : ""}`);
+  /** Injury and medical text is for admins; others get "Only admins can see this" there. */
+  action(id: string) {
+    return api.get<ApiData<CorrectiveAction>>(`/safety/corrective-actions/${encodeURIComponent(id)}`);
   },
   /** The signed-in user verifies; the API refuses the person who completed or owns it. */
   verifyAction(id: string, body: { note?: string }) {
@@ -469,9 +464,8 @@ export const safetyRecordsApi = {
   permits(params?: Record<string, string | undefined>) {
     return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number; page: number; pageSize: number; customers: string[]; reviewers: string[]; statuses: string[] }>>(`/safety/permits${q(params)}`);
   },
-  /** `reveal` (admins only, logged): the full phone numbers instead of the last 4. */
-  permit(id: string, reveal = false) {
-    return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}${reveal ? "?reveal=1" : ""}`);
+  permit(id: string) {
+    return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}`);
   },
   createPermit(type: "JSA" | "PTW") {
     return api.post<ApiData<PermitDetail>>("/safety/permits", { type });
@@ -553,9 +547,6 @@ export type PermitDetail = PermitRecord & {
   canExtend: boolean;
   canOverride: boolean;
   denied?: boolean;
-  /** Phone numbers on the form show their last 4 (admins can reveal them). */
-  phonesMasked?: boolean;
-  canReveal?: boolean;
 };
 
 export type PolicySummary = {
@@ -612,7 +603,7 @@ export type OshaCase = {
   history?: Array<{ text: string; meta: string }>;
 };
 
-/** Injury descriptions come back "RESTRICTED" unless an admin passes reveal=1; privacy cases show "PRIVACY CASE". */
+/** Injury descriptions are for admins; others get "Only admins can see this". Privacy cases show "PRIVACY CASE". */
 export type OshaLog = {
   year: number;
   years: number[];

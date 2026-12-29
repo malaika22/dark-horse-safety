@@ -1,9 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
-import { isAdmin } from '../auth/guards/admin.guard';
-import { maskAnswer } from '../common/utils/mask-phones';
-import { auditPhones } from '../hr/payroll-review/cycle-checks';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
@@ -15,7 +12,7 @@ import {
   NOTIFICATION_PREFERENCES,
   ON_CALL_RULES,
 } from './forms.defaults';
-import { type FormDocument, type FormField, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
+import { type FormDocument, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
 import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
 import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
 import {
@@ -831,7 +828,7 @@ export class SettingsService implements OnModuleInit {
     if (actor && actor !== 'ALL') where.actor = actor;
     if (range === 'TODAY') where.occurredAt = { gte: dayAgo };
     if (range === 'WEEK') where.occurredAt = { gte: weekAgo };
-    // Chips are the types writeAudit and restricted-data reveal/edit produce; nothing writes SYSTEM, LOGIN or FAILED.
+    // Chips are the types writeAudit and restricted-data edits and exports produce; nothing writes SYSTEM, LOGIN or FAILED.
     if (chip === 'PERMISSION' || chip === 'USER' || chip === 'AUTH' || chip === 'DATA') where.type = chip;
     const orderBy =
       sort === 'NEWEST' ? { occurredAt: 'desc' as const }
@@ -1071,23 +1068,7 @@ export class SettingsService implements OnModuleInit {
   }
 
   /** A filed submission by its form number (or mobile id). Never a sample: unknown numbers get an empty "not on file" page. */
-  // Phone numbers in the form's answers show their last 4; `reveal` shows them to admins only, and logs it.
-  async formDocument(id: string, user: AuthUser, reveal = false) {
-    const admin = await isAdmin(this.prisma, user.id);
-    let hasPhones = false;
-    const answers = (source: unknown) => {
-      const full = scalarFields(source);
-      const masked = full.map((f) => ({ ...f, value: maskAnswer(f.label, f.value) }));
-      if (masked.every((f, i) => f.value === full[i].value)) return full;
-      hasPhones = true;
-      return reveal && admin ? full : masked;
-    };
-    const { data } = await this.filedDocument(id, answers);
-    if (hasPhones && reveal && admin) await auditPhones(this.prisma, user, `FORM ${data.id.toUpperCase()}`);
-    return { data: { ...data, canReveal: hasPhones && admin } };
-  }
-
-  private async filedDocument(id: string, answers: (source: unknown) => FormField[]) {
+  async formDocument(id: string) {
     await this.ensure();
     const submission = await this.prisma.formSubmission.findFirst({
       where: { formNumber: { equals: id, mode: 'insensitive' } },
@@ -1099,8 +1080,8 @@ export class SettingsService implements OnModuleInit {
     });
     if (mobile) {
       const extra = [
-        ...answers(mobile.meta),
-        ...answers(mobile.values),
+        ...scalarFields(mobile.meta),
+        ...scalarFields(mobile.values),
         ...(mobile.workOrderCode ? [{ label: 'WORK ORDER', value: mobile.workOrderCode }] : []),
         ...(mobile.locationLabel ? [{ label: 'LOCATION', value: mobile.locationLabel }] : []),
       ];
@@ -1135,7 +1116,7 @@ export class SettingsService implements OnModuleInit {
           [
             ...(filing.workOrder !== '—' ? [{ label: 'WORK ORDER', value: filing.workOrder }] : []),
             { label: 'SOURCE', value: filing.source },
-            ...answers(payload),
+            ...scalarFields(payload),
           ],
         ), filing.workOrder, formType),
       };

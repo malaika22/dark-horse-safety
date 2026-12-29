@@ -51,7 +51,6 @@ export function OshaLogPage() {
   const q = useDebouncedValue(query.trim());
   const [log, setLog] = React.useState<OshaLog | null>(null);
   const [failed, setFailed] = React.useState(false);
-  const [reveal, setReveal] = React.useState(false);
   const [formula, setFormula] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState(NO_FILTERS);
@@ -71,7 +70,6 @@ export function OshaLogPage() {
         injury: url.injury || undefined,
         location: url.location || undefined,
         privacy: url.privacy || undefined,
-        reveal: reveal ? "1" : undefined,
       })
       .then((res) => {
         if (id !== requestId.current) return;
@@ -83,7 +81,7 @@ export function OshaLogPage() {
         setFailed(true);
         toastApiError(error);
       });
-  }, [urlReady, year, q, url.chip, url.classification, url.injury, url.location, url.privacy, reveal]);
+  }, [urlReady, year, q, url.chip, url.classification, url.injury, url.location, url.privacy]);
 
   React.useEffect(() => { load(); }, [load]);
 
@@ -211,9 +209,6 @@ export function OshaLogPage() {
             <DashboardToolbarButton onClick={() => { setDraft({ classification: url.classification, injury: url.injury, location: url.location, privacy: url.privacy }); setOpen(true); }}>Filter</DashboardToolbarButton>
             <DashboardToolbarButton ref={yearRef} onClick={() => setYearOpen((value) => !value)}>Year: {year}</DashboardToolbarButton>
             <DashboardMenuPopover open={yearOpen} onClose={() => setYearOpen(false)} anchorRef={yearRef} items={log.years.map((item) => ({ id: String(item), label: String(item), onSelect: () => setUrl({ year: String(item) }) }))} />
-            {isAdmin ? (
-              <DashboardToolbarButton onClick={() => setReveal((value) => !value)}>{reveal ? "Hide restricted" : "Show restricted"}</DashboardToolbarButton>
-            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             {[
@@ -227,7 +222,7 @@ export function OshaLogPage() {
           </div>
           <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.id} emptyMessage={filtered ? "No cases match this search or filter." : `No cases on the ${log.year} log.`} />
           <p className="text-[12px] uppercase text-[#71717B]">
-            Statutory columns (A)–(M) · cases added from incidents marked OSHA recordable · hours worked from time entries · injury descriptions restricted{isAdmin ? " (admins can show them)" : ""} · privacy cases hide the name
+            Statutory columns (A)–(M) · cases added from incidents marked OSHA recordable · hours worked from time entries · {isAdmin ? "" : "injury descriptions are for admins only · "}privacy cases hide the name
           </p>
         </>
       ) : (
@@ -324,7 +319,7 @@ function Field({ label, value, source }: { label: string; value: string | null; 
 
 const csvCell = (value: string | number) => (/[",\n\r]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value));
 
-/** The rows as the log shows them (restricted text and privacy names stay hidden). */
+/** The rows as the log shows them (privacy names stay hidden). */
 function exportCsv(rows: OshaCase[], year: string) {
   const header = ["Case", "Incident", "Employee", "Job title", "Date", "Where", "Description", "Classification", "Days away", "Days restricted", "Injury type", "Privacy case"];
   const lines = [header, ...rows.map((row) => [row.id, row.incidentId, row.employee, row.title, row.date, row.where, row.description, row.classification, row.daysAway, row.daysRestricted, row.injuryType, row.privacy ? "YES" : "NO"])];

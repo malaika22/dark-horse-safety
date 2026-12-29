@@ -1016,9 +1016,7 @@ export const crmApi = {
     api.get<ApiData<CrmWorkOrderPickerOption[]>>(`/crm/work-orders/form-options/search${q(params)}`),
   getWorkOrder: (id: string) =>
     api.get<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`),
-  /** reveal: admins only (the API ignores it for others) show the contact phone and gross pay. */
-  getWorkOrderPacket: (id: string, reveal = false) =>
-    api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet${reveal ? "?reveal=1" : ""}`),
+  getWorkOrderPacket: (id: string) => api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet`),
   /** Who changed the job, when and why, newest first. */
   getWorkOrderHistory: (id: string) =>
     api.get<ApiList<CrmRecordEvent>>(`/history/WORK_ORDER/${id}?pageSize=100`),
@@ -2443,9 +2441,6 @@ export type CrmJobPacket = {
   /** Completed jobs: which steps have evidence (a legacy job with no dispatch skipped most). */
   lifecycleReached?: boolean[] | null;
   lifecycleCurrent: string;
-  /** Admins may reveal the contact phone and gross pay (?reveal=1). */
-  canReveal?: boolean;
-  revealed?: boolean;
   tags: string[];
   jobInfo: {
     jobType: string;
@@ -2455,14 +2450,13 @@ export type CrmJobPacket = {
     /** PO / AFE / cost code from the work order form, "NOT REQUIRED", or null */
     poAfe?: string | null;
     contact: string;
-    /** "•••• 1234" unless an admin revealed it. */
     phone?: string | null;
-    phoneMasked?: boolean;
   };
   complianceForms: Array<{ id: string; name: string; status: string; href?: string | null }>;
   revenueSource?: string | null;
   fleetAssets?: string[];
   submissionNumber?: string | null;
+  /** For admins only: null for everyone else. */
   payrollSummary?: {
     checks: number;
     regularHours: number;
@@ -2471,10 +2465,8 @@ export type CrmJobPacket = {
     otherHours: number;
     unclassifiedHours?: number;
     jobHours?: Array<{ type: string; hours: number }>;
-    /** Null unless an admin revealed it. */
+    /** Null when it is not on file or the server cannot read it. */
     grossPay: number | null;
-    /** Revealed, but the server could not read it. */
-    grossPayUnavailable?: boolean;
     viaAlias: boolean;
   } | null;
   timeCorrections?: Array<{ submission: string | null; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null }>;

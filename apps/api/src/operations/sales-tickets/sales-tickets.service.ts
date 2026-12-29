@@ -18,7 +18,8 @@ import {
 } from '../../common/utils/pagination.util';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { poTotal, type PoLine } from '../common/po-total';
-import { maskLast4 } from '../../crm/work-orders/work-orders.service';
+import { invoicedTotals } from '../../crm/common/job-billing';
+import { jobCharges } from '../../crm/work-orders/work-order-detail';
 import {
   EXCEPTION_STATUSES,
   findAllTickets,
@@ -30,7 +31,7 @@ import {
   timeDataWindow,
   workedHoursOf,
 } from '../common/ticket-hours';
-import { linesTotal, ticketLines, withAudit } from '../common/ticket-packet';
+import { ticketLines, withAudit } from '../common/ticket-packet';
 import {
   AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
@@ -58,6 +59,22 @@ function shortName(first?: string | null, last?: string | null) {
   if (f && l) return `${f[0].toUpperCase()}. ${l.toUpperCase()}`;
   return (l || f || '-').toUpperCase();
 }
+
+type Person = { id: string; firstName: string; lastName: string };
+
+const fullName = (p: { firstName: string; lastName: string }) =>
+  [p.firstName, p.lastName]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' ');
+
+/** "J. DOE" for the list, one per name. */
+const shortNames = (people: Person[]) => [
+  ...new Set(people.map((p) => shortName(p.firstName, p.lastName))),
+];
+
+const text = (v: unknown) =>
+  typeof v === 'string' && v.trim() && v.trim() !== '—' ? v.trim() : null;
 
 function displayUser(user: {
   firstName?: string | null;
@@ -404,10 +421,10 @@ export class SalesTicketsService {
     };
   }
 
-  /** Short names of the technicians dispatched to each work order (one per person, in dispatch order). */
+  /** The technicians dispatched to each work order (one per person, in dispatch order). */
   private async dispatchedTechs(workOrderIds: Array<string | null>) {
     const ids = [...new Set(workOrderIds.filter((id): id is string => !!id))];
-    const out = new Map<string, string[]>();
+    const out = new Map<string, Person[]>();
     if (!ids.length) return out;
     const rows = await this.prisma.dispatchAssignment.findMany({
       where: {
@@ -418,25 +435,24 @@ export class SalesTicketsService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         workOrderId: true,
-        employee: { select: { firstName: true, lastName: true } },
+        employee: { select: { id: true, firstName: true, lastName: true } },
       },
     });
     for (const r of rows) {
-      if (!r.employee) continue;
-      const name = shortName(r.employee.firstName, r.employee.lastName);
+      const person = r.employee;
+      if (!person) continue;
       const list = out.get(r.workOrderId) ?? [];
-      if (!list.includes(name)) list.push(name);
+      if (!list.some((p) => p.id === person.id)) list.push(person);
       out.set(r.workOrderId, list);
     }
     return out;
   }
 
-  /** Tickets imported from GoCanvas have no stored packet: build one from their handoff record. Saved edits win. */
-  /** `reveal`: an admin asked to see the restricted company phone and billing address (else last 4 only). */
-  private async detailOf(
-    row: Parameters<SalesTicketsService['mapDetail']>[1],
-    reveal = false,
-  ) {
+  /**
+   * One ticket with everything its page shows. Tickets imported from GoCanvas have no stored packet: their lines, contacts
+   * and pictures come from the client's record. What was saved in the app wins.
+   */
+  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[1]) {
     const [hoursMap, techs, timeWindow] = await Promise.all([
       linkedTicketHours(this.prisma, [row.id]),
       this.dispatchedTechs([row.workOrderId]),
@@ -446,158 +462,186 @@ export class SalesTicketsService {
     const base = this.mapDetail(
       hoursMap.get(row.id) ?? null,
       row,
-      dispatched,
+      shortNames(dispatched),
       timeWindow,
     );
-    const code = row.workOrder?.code;
-    const imported = code ? await this.handoffPacket(row, code, reveal) : null;
-    // Lines sent from the field win over the imported ones, so the totals must be theirs too.
-    const lineItems = ticketLines(base.detail);
-    const subtotal = lineItems && linesTotal(lineItems);
-    const own = lineItems
-      ? {
-          ...base.detail,
-          lineItems,
-          summary: { ...imported?.summary, subtotal },
-          totals: { subtotal, taxPct: 0, tax: 0, total: subtotal },
-        }
-      : base.detail;
-    const technicians = [base.techName, ...dispatched].filter(
-      (n, i, all): n is string => !!n && all.indexOf(n) === i,
+    const facts = await this.ticketFacts(row);
+    // Lines sent from the field win over the imported ones.
+    const client = ticketLines(base.detail) ? null : facts.clientBilling;
+    const { documents, billed, waiting } = jobCharges({
+      client,
+      invoiced: client
+        ? await invoicedTotals(this.prisma, facts.ticketNumbers)
+        : new Map<string, number>(),
+      tickets: [row],
+      quoteAmount: null,
+      loadedAmount: client ? base.amount : null,
+    });
+    const people = [row.employee, ...dispatched].filter(
+      (p, i, all): p is NonNullable<typeof p> =>
+        !!p && all.findIndex((other) => other?.id === p.id) === i,
     );
-    return imported
-      ? { ...base, detail: { ...imported, technicians, ...own } }
-      : { ...base, detail: { technicians, ...own } };
+    const crew: Array<{ id: string | null; name: string }> = people.length
+      ? people.map((p) => ({ id: p.id, name: fullName(p) }))
+      : facts.technician
+        ? [{ id: null, name: facts.technician }]
+        : [];
+    return {
+      ...base,
+      detail: {
+        ...facts.detail,
+        ...base.detail,
+        documents,
+        /** What the ticket comes to: billed, else waiting for approval. */
+        total: billed ?? waiting ?? base.amount,
+        crew,
+      },
+    };
   }
 
-  private async handoffPacket(
-    row: {
-      id: string;
-      customerId: string;
-      workOrderId: string | null;
-      submissionNumber: string | null;
-    },
-    code: string,
-    reveal = false,
-  ) {
-    const { customerId, id: ticketId, submissionNumber: ticketForms } = row;
+  /** The records around a ticket (customer, site, time, POs, pictures) and what the client's own record says about it. */
+  private async ticketFacts(row: {
+    id: string;
+    customerId: string;
+    workOrderId: string | null;
+    submissionNumber: string | null;
+    locationLabel: string | null;
+    workOrder: { code: string } | null;
+  }) {
+    const code = row.workOrder?.code ?? null;
     // Records with no WO get the code SUB-<submission number with spaces as dashes>.
-    const submission = code.startsWith('SUB-')
+    const submission = code?.startsWith('SUB-')
       ? code.slice(4).replace(/^(\d{4})-/, '$1 ')
       : null;
-    const [record] = await this.prisma.$queryRaw<
-      Array<{ payload: Record<string, unknown> }>
-    >`
+    const [record] = code
+      ? await this.prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`
       SELECT payload FROM "HandoffRecord"
       WHERE dataset = 'work_order'
         AND ${submission ? Prisma.sql`"recordKey" = ${submission}` : Prisma.sql`payload->>'wo_number' = ${code}`}
-      LIMIT 1`;
-    if (!record) return null;
-    const p = record.payload;
-    const list = (v: unknown) =>
-      (Array.isArray(v) ? v : []) as Array<Record<string, unknown>>;
-    const num = (v: unknown) => Number(v) || 0;
-    const str = (v: unknown) =>
-      typeof v === 'string' && v.trim() ? v.trim() : null;
-    // Records with no WO number (cash sales, SUB- codes) are still linked to this work order.
-    const woNumber = str(p.wo_number) ?? code;
+      LIMIT 1`
+      : [];
+    const p = record?.payload ?? {};
     // The client's job_date is a plain date ("2026-09-19T00:00:00"): keep its day as written, whatever the server's zone.
-    const jobDate = /^\d{4}-\d{2}-\d{2}/.test(str(p.job_date) ?? '')
+    const jobDate = /^\d{4}-\d{2}-\d{2}/.test(text(p.job_date) ?? '')
       ? String(p.job_date).slice(0, 10)
       : null;
-    const ticketNumbers = list(p.sales_ticket_numbers).map(String);
-    const [customer, photos, entries, poNumber, pos] = await Promise.all([
-      this.prisma.customer.findUnique({
-        where: { id: customerId },
-        select: {
-          name: true,
-          status: true,
-          phone: true,
-          email: true,
-          billingAddress: true,
-          paymentTerms: true,
-          industry: true,
-          accountOwnerName: true,
-          createdAt: true,
-          assignedRep: {
-            select: { firstName: true, lastName: true, email: true },
+    const ticketNumbers = (
+      Array.isArray(p.sales_ticket_numbers) ? p.sales_ticket_numbers : []
+    ).map(String);
+    const [customer, workOrder, photos, entries, poNumber, pos] =
+      await Promise.all([
+        this.prisma.customer.findUnique({
+          where: { id: row.customerId },
+          select: {
+            name: true,
+            phone: true,
+            email: true,
+            billingAddress: true,
+            paymentTerms: true,
+            industry: true,
+            accountOwnerName: true,
+            createdAt: true,
+            assignedRep: {
+              select: { firstName: true, lastName: true, email: true },
+            },
           },
-        },
-      }),
-      submission
-        ? linkedRecordPhotos(
-            this.prisma,
-            'dhs_seed_records_without_wo',
-            submission,
-          )
-        : linkedWorkOrderPhotos(this.prisma, code).then((all) =>
-            all.filter((photo) =>
-              /SALES TICKET|CASH SALE/i.test(photo.formName ?? ''),
-            ),
-          ),
-      this.prisma.timeEntry.findMany({
-        // Only the time linked to this ticket, so the rows add up to its worked hours.
-        // a client row that repeats another entry (duplicateOfId) is not listed twice
-        where: {
-          salesTicketId: ticketId,
-          archivedAt: null,
-          duplicateOfId: null,
-        },
-        orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          workDate: true,
-          clockIn: true,
-          clockOut: true,
-          hours: true,
-          status: true,
-          employee: { select: { firstName: true, lastName: true } },
-        },
-      }),
-      ticketPoNumber(this.prisma, ticketForms),
-      // Vendor POs on the ticket's work order, or naming one of its sales ticket numbers.
-      this.prisma.purchaseOrder.findMany({
-        where: {
-          OR: [
-            ...(row.workOrderId ? [{ workOrderId: row.workOrderId }] : []),
-            ...(ticketNumbers.length
-              ? [{ salesTicketNumber: { in: ticketNumbers } }]
-              : []),
-          ],
-        },
-        orderBy: [{ poDate: 'asc' }, { id: 'asc' }],
-        take: 50,
-        select: {
-          id: true,
-          code: true,
-          poNumber: true,
-          submissionNumber: true,
-          vendorName: true,
-          purchaseType: true,
-          quantity: true,
-          unitPrice: true,
-          lineTotal: true,
-          billedBackToCustomer: true,
-        },
-      }),
-    ]);
-    const lineItems = [
-      ...list(p.sales_line_items),
-      ...list(p.other_revenue_line_items),
-    ].map((line) => ({
-      item: str(line.item) ?? '—',
-      qty: num(line.quantity),
-      rate: num(line.unit_price),
-      amount: num(line.line_total),
-      salesTicket: str(line.sales_ticket) ?? undefined,
-    }));
-    const subtotal =
-      Math.round(lineItems.reduce((sum, line) => sum + line.amount, 0) * 100) /
-      100;
+        }),
+        row.workOrderId
+          ? this.prisma.workOrder.findUnique({
+              where: { id: row.workOrderId },
+              select: {
+                recordKind: true,
+                location: {
+                  select: {
+                    id: true,
+                    name: true,
+                    city: true,
+                    county: true,
+                    state: true,
+                    latitude: true,
+                    longitude: true,
+                    siteContact: true,
+                    siteContactRef: {
+                      select: {
+                        id: true,
+                        fullName: true,
+                        mobile: true,
+                        officePhone: true,
+                      },
+                    },
+                  },
+                },
+              },
+            })
+          : null,
+        !code
+          ? []
+          : submission
+            ? linkedRecordPhotos(
+                this.prisma,
+                'dhs_seed_records_without_wo',
+                submission,
+              )
+            : linkedWorkOrderPhotos(this.prisma, code).then((all) =>
+                all.filter((photo) =>
+                  /SALES TICKET|CASH SALE/i.test(photo.formName ?? ''),
+                ),
+              ),
+        this.prisma.timeEntry.findMany({
+          // Only the time linked to this ticket, so the rows add up to its worked hours.
+          // a client row that repeats another entry (duplicateOfId) is not listed twice
+          where: {
+            salesTicketId: row.id,
+            archivedAt: null,
+            duplicateOfId: null,
+          },
+          orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            workDate: true,
+            clockIn: true,
+            clockOut: true,
+            hours: true,
+            status: true,
+            employee: { select: { id: true, firstName: true, lastName: true } },
+          },
+        }),
+        ticketPoNumber(this.prisma, row.submissionNumber),
+        // Vendor POs on the ticket's work order, or naming one of its sales ticket numbers.
+        row.workOrderId || ticketNumbers.length
+          ? this.prisma.purchaseOrder.findMany({
+              where: {
+                OR: [
+                  ...(row.workOrderId
+                    ? [{ workOrderId: row.workOrderId }]
+                    : []),
+                  ...(ticketNumbers.length
+                    ? [{ salesTicketNumber: { in: ticketNumbers } }]
+                    : []),
+                ],
+              },
+              orderBy: [{ poDate: 'asc' }, { id: 'asc' }],
+              take: 50,
+              select: {
+                id: true,
+                code: true,
+                poNumber: true,
+                submissionNumber: true,
+                vendorName: true,
+                purchaseType: true,
+                quantity: true,
+                unitPrice: true,
+                lineTotal: true,
+                billedBackToCustomer: true,
+              },
+            })
+          : [],
+      ]);
+    const site = workOrder?.location ?? null;
     const lat = Number(p.wo_latitude);
     const lng = Number(p.wo_longitude);
     // null in the data reads as 0: only filled coordinates count
-    const hasCoords =
+    const formGps =
       p.wo_latitude != null &&
       p.wo_latitude !== '' &&
       p.wo_longitude != null &&
@@ -605,85 +649,91 @@ export class SalesTicketsService {
       Number.isFinite(lng) &&
       Math.abs(lat) <= 90 &&
       Math.abs(lng) <= 180;
+    // The contact named on the job, else the site's own.
+    const jobContact = text(p.contact_name);
+    const siteContact = site?.siteContactRef;
     return {
-      company: {
-        name: customer?.name,
-        // Same owner rule as CRM accounts: the assigned user, else the imported owner name.
-        accountOwner:
-          (customer?.assignedRep
+      clientBilling: record
+        ? {
+            ticketNumbers: p.sales_ticket_numbers,
+            ticketTotals: p.sales_ticket_totals,
+            lines: p.sales_line_items,
+            otherDocuments: p.other_revenue_documents,
+            otherLines: p.other_revenue_line_items,
+          }
+        : null,
+      ticketNumbers,
+      /** Named on the client's record; only used when nobody matched an employee. */
+      technician: text(p.tech_name),
+      detail: {
+        /** The client's own numbers: the ticket numbers, else the form's. */
+        clientNumbers: ticketNumbers.length
+          ? ticketNumbers
+          : [text(p.submission_number)].filter((n): n is string => !!n),
+        jobDate,
+        // The client's ticket-only rows have no job behind them.
+        hasJobPage: Boolean(
+          row.workOrderId &&
+          (!workOrder?.recordKind || workOrder.recordKind === 'work_order'),
+        ),
+        approvedBy: text(p.approved_by),
+        poNumber: poNumber ?? null,
+        company: {
+          name: customer?.name ?? null,
+          phone: text(customer?.phone) ?? text(p.customer_phone),
+          email: text(customer?.email) ?? text(p.customer_email),
+          billingAddress: text(customer?.billingAddress),
+          paymentTerms: text(customer?.paymentTerms),
+          industry: text(customer?.industry),
+          // Same owner rule as CRM accounts: the assigned user, else the imported owner name.
+          accountOwner: customer?.assignedRep
             ? displayUser(customer.assignedRep)
-            : customer?.accountOwnerName) ?? undefined,
-        status: customer?.status,
-        // Restricted: last 4 unless an admin reveals them (same as the work order packet).
-        phone:
-          (reveal ? customer?.phone : maskLast4(customer?.phone)) ?? undefined,
-        email: customer?.email ?? undefined,
-        billingAddress:
-          (reveal
-            ? customer?.billingAddress
-            : maskLast4(customer?.billingAddress)) ?? undefined,
-        masked:
-          !reveal &&
-          Boolean(customer?.phone?.trim() || customer?.billingAddress?.trim()),
-        industry: customer?.industry ?? undefined,
-        primaryContact: str(p.contact_name) ?? undefined,
-        // Same as the account page: the customer's first job on record.
-        customerSince: customer ? yardYmd(customer.createdAt) : undefined,
-      },
-      summary: {
-        ticketId:
-          ticketNumbers.join(', ') || str(p.submission_number) || undefined,
-        customer: customer?.name,
-        location: str(p.location_name) ?? undefined,
-        date: jobDate ?? undefined,
-        paymentTerms: customer?.paymentTerms ?? undefined,
-        subtotal,
-        approvedBy: str(p.approved_by) ?? undefined,
-      },
-      lineItems,
-      totals: {
-        subtotal,
-        taxPct: 0,
-        tax: 0,
-        total: num(p.total_revenue_amount) || subtotal,
-      },
-      techTime: entries.map((e) => ({
-        id: e.id,
-        date: yardYmd(e.workDate),
-        name: shortName(e.employee.firstName, e.employee.lastName),
-        clockIn: e.clockIn ?? '—',
-        clockOut: e.clockOut ?? '—',
-        hours: Number(e.hours),
-        status: e.status,
-      })),
-      // The mileage lines the client billed on this ticket (no route data was sent to check them against).
-      routeCheck: lineItems
-        .filter((line) => /MILEAGE/i.test(line.item))
-        .map((line) => ({
-          label: [line.item, line.salesTicket && `ST ${line.salesTicket}`]
-            .filter(Boolean)
-            .join(' · '),
-          value: `${line.qty.toLocaleString('en-US')} MI · ${usd(line.amount)}`,
-          tone: 'neutral',
-        })),
-      vendorPos: { items: ticketVendorPos(pos) },
-      locationCard: {
-        location: str(p.location_name) ?? undefined,
-        serviceDate: jobDate ?? undefined,
-        woNumber,
-        poNumber: poNumber ?? undefined,
-        rigNumber: str(p.rig_number) ?? undefined,
-        source: 'GOCANVAS IMPORT',
-        ...(hasCoords ? { lat, lng } : {}),
-      },
-      photos,
-      auditNotes: [
-        {
-          title: 'Imported from GoCanvas',
-          when: jobDate ?? '—',
-          detail: ticketNumbers.join(', ') || str(p.submission_number) || code,
+            : text(customer?.accountOwnerName),
+          // Same as the account page: the customer's first job on record.
+          customerSince: customer ? yardYmd(customer.createdAt) : null,
         },
-      ],
+        site: {
+          id: site?.id ?? null,
+          name: site?.name ?? text(p.location_name) ?? text(row.locationLabel),
+          area:
+            [
+              text(site?.city),
+              text(site?.county) &&
+                `${text(site?.county)!.replace(/ county$/i, '')} County`,
+              text(site?.state),
+            ]
+              .filter(Boolean)
+              .join(', ') || null,
+          rigNumber: text(p.rig_number),
+          contact:
+            jobContact ??
+            text(siteContact?.fullName) ??
+            text(site?.siteContact),
+          // The form's phone belongs to the form's contact, never to the site's.
+          contactPhone:
+            jobContact || !(siteContact || text(site?.siteContact))
+              ? text(p.contact_phone)
+              : (text(siteContact?.mobile) ?? text(siteContact?.officePhone)),
+          // Where the form was filled in, else the site's own position.
+          gps: formGps
+            ? { lat, lng, from: 'form' }
+            : site?.latitude != null && site.longitude != null
+              ? { lat: site.latitude, lng: site.longitude, from: 'site' }
+              : null,
+        },
+        techTime: entries.map((e) => ({
+          id: e.id,
+          date: yardYmd(e.workDate),
+          employeeId: e.employee.id,
+          name: fullName(e.employee),
+          clockIn: text(e.clockIn),
+          clockOut: text(e.clockOut),
+          hours: Number(e.hours),
+          status: e.status,
+        })),
+        vendorPos: { items: ticketVendorPos(pos) },
+        photos,
+      },
     };
   }
 
@@ -758,7 +808,7 @@ export class SalesTicketsService {
           this.mapTicket(
             r,
             worked.get(r.id) ?? null,
-            (r.workOrderId && techs.get(r.workOrderId)) || [],
+            shortNames((r.workOrderId && techs.get(r.workOrderId)) || []),
             timeWindow,
           ),
         ),
@@ -894,7 +944,7 @@ export class SalesTicketsService {
     };
   }
 
-  async getOne(id: string, reveal = false) {
+  async getOne(id: string) {
     const row = await this.prisma.salesTicket.findFirst({
       where: {
         archivedAt: null,
@@ -903,7 +953,7 @@ export class SalesTicketsService {
       include: this.include,
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
-    return { data: await this.detailOf(row, reveal) };
+    return { data: await this.detailOf(row) };
   }
 
   /** The ticket, if a reviewer can still change it; 409 with the reason otherwise. */

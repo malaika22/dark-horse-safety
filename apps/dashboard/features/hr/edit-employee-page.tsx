@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardDateInput,
   DashboardSelect,
   DashboardBadge,
   DashboardToolbarButton,
@@ -12,6 +13,7 @@ import {
   hrApi,
   type HrEmployeeDetail,
   type HrEmployeeFilterOptions,
+  type HrRestrictedFields,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
@@ -33,6 +35,9 @@ function LightningIcon() {
     </svg>
   );
 }
+
+const INPUT =
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]";
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -62,56 +67,33 @@ function TextInput({
   return (
     <label className={cn("block min-w-0", className)}>
       <FieldLabel>{label}</FieldLabel>
-      <input
-        type={type}
-        value={value}
-        disabled={disabled}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]",
-          disabled && "opacity-50",
-        )}
-      />
+      {type === "date" ? (
+        <DashboardDateInput
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(INPUT, disabled && "opacity-50")}
+        />
+      ) : (
+        <input
+          type={type}
+          value={value}
+          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(INPUT, disabled && "opacity-50")}
+        />
+      )}
     </label>
   );
 }
 
 /**
- * A restricted field (personal phone, address, birth date, pay, card): never prefilled. Admins see the masked value
- * on file and type a new one to replace it; for everyone else the field is left out.
+ * A private field (personal phone, address, birth date, pay, card), for admins only. It starts with the value on file;
+ * cleared, it goes back to the client's value.
  */
-function RestrictedInput({
-  label,
-  masked,
-  value,
-  onChange,
-  canEdit,
-  type = "text",
-  placeholder,
-  className,
-}: {
-  label: string;
-  /** The masked value on file; the API gives it to admins only. */
-  masked: string | null | undefined;
-  value: string;
-  onChange: (v: string) => void;
-  canEdit: boolean;
-  type?: string;
-  placeholder?: string;
-  className?: string;
-}) {
-  if (!canEdit) return null;
-  return (
-    <TextInput
-      label={type === "date" && masked ? `${label} · on file ${masked}` : label}
-      type={type}
-      value={value}
-      onChange={onChange}
-      placeholder={masked ? `${masked} · type to replace` : placeholder}
-      className={className}
-    />
-  );
+function PrivateInput({ available, ...input }: { available: boolean } & Parameters<typeof TextInput>[0]) {
+  return available ? <TextInput {...input} /> : <TextInput label={input.label} value="Not available" onChange={() => undefined} disabled className={input.className} />;
 }
 
 function SelectInput({
@@ -307,26 +289,33 @@ type FormState = {
   sseEvaluationSchedule: string;
 };
 
-function fromDetail(d: HrEmployeeDetail): FormState {
+/** "1990-01-02" from the way a birth date was written on file; "" when it is not a date. */
+export function dayOnly(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(value);
+  return us ? `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}` : "";
+}
+
+/** `onFile`: the private values by field key, for admins; without them those fields start empty and are not sent. */
+export function fromDetail(d: HrEmployeeDetail, onFile: Record<string, string> = {}): FormState {
   return {
     firstName: d.firstName ?? "",
     lastName: d.lastName ?? "",
     // As stored (never upper-cased): for payroll people it is the payroll name.
     displayName: d.displayName ?? "",
     email: d.email ?? "",
-    // Restricted fields start empty: the API only gives masked values, shown as placeholders.
-    phone: "",
-    homeAddress: "",
+    phone: onFile.personal_phone ?? "",
+    homeAddress: onFile.address ?? "",
     emergencyContactName: d.emergencyContactName ?? "",
-    emergencyContactPhone: "",
-    dateOfBirth: "",
+    emergencyContactPhone: onFile.emergency_contact_phone ?? "",
+    dateOfBirth: dayOnly(onFile.birth_date ?? ""),
     jobTitle: d.jobTitle ?? "",
     roleTitle: d.roleTitle ?? "",
     crew: d.crew ?? "",
     supervisorId: d.supervisor?.id ?? "",
     hireDate: d.hireDate ?? "",
     employmentType: d.employmentType ?? "FULL-TIME",
-    payRate: "",
+    payRate: onFile.pay_rate ?? "",
     payType: d.payType ?? "HOURLY",
     overtimeEligible: d.overtimeEligible ?? true,
     adpEmployeeId: d.adpEmployeeId ?? "",
@@ -345,7 +334,7 @@ function fromDetail(d: HrEmployeeDetail): FormState {
     assignedTruck: d.assignedTruck ?? "",
     assignedEquipment: d.assignedEquipment ?? [],
     companyCreditCard: d.companyCreditCard ?? false,
-    cardLast4: "",
+    cardLast4: onFile.card_last4 ?? "",
     ppeIssued: d.ppeIssued ?? [],
     mobileAppAccess: d.mobileAppAccess ?? true,
     sseEnabled: d.sseEnabled ?? false,
@@ -355,7 +344,7 @@ function fromDetail(d: HrEmployeeDetail): FormState {
   };
 }
 
-/** The update body the form stands for. Restricted fields count only when typed (they start empty). */
+/** The update body the form stands for. Null clears a field; for a private one that brings back the client's value. */
 export function toPayload(form: FormState) {
   const status = form.status;
   return {
@@ -363,11 +352,11 @@ export function toPayload(form: FormState) {
     lastName: form.lastName.trim(),
     displayName: form.displayName.trim() || null,
     email: form.email.trim() || null,
-    phone: form.phone.trim() || undefined,
-    homeAddress: form.homeAddress.trim() || undefined,
+    phone: form.phone.trim() || null,
+    homeAddress: form.homeAddress.trim() || null,
     emergencyContactName: form.emergencyContactName.trim() || null,
-    emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
-    dateOfBirth: form.dateOfBirth || undefined,
+    emergencyContactPhone: form.emergencyContactPhone.trim() || null,
+    dateOfBirth: form.dateOfBirth || null,
     jobTitle: form.jobTitle.trim() || null,
     roleTitle: form.roleTitle.trim(),
     crew: form.crew || null,
@@ -375,7 +364,7 @@ export function toPayload(form: FormState) {
     hireDate: form.hireDate || null,
     employmentType: form.employmentType,
     payType: form.payType,
-    payRate: form.newPayRate.trim() || form.payRate.trim() || undefined,
+    payRate: form.newPayRate.trim() || form.payRate.trim() || null,
     payRateEffectiveDate: form.payRateEffectiveDate || undefined,
     overtimeEligible: form.overtimeEligible,
     adpEmployeeId: form.adpEmployeeId.trim() || null,
@@ -393,7 +382,7 @@ export function toPayload(form: FormState) {
     assignedEquipment: form.assignedEquipment,
     ppeIssued: form.ppeIssued,
     companyCreditCard: form.companyCreditCard,
-    cardLast4: form.cardLast4.trim() || undefined,
+    cardLast4: form.cardLast4.trim() || null,
     mobileAppAccess: form.mobileAppAccess,
     sseEnabled: form.sseEnabled,
     sseMentorId: form.sseMentorId || null,
@@ -434,8 +423,10 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
   const canManage = isAdmin || user?.role?.toUpperCase() === "SUPERVISOR";
   const [options, setOptions] =
     React.useState<HrEmployeeFilterOptions | null>(null);
-  // Masked values on file by field key, for admins only. Without them the inputs still work, just with no hint.
-  const [onFile, setOnFile] = React.useState<Record<string, string>>({});
+  /** The private details could be read: an admin is looking and the server has the key. */
+  const [canSeePrivate, setCanSeePrivate] = React.useState(false);
+  /** A birth date on file that is not written as a date. */
+  const [oddBirthDate, setOddBirthDate] = React.useState("");
   const [neighborIds, setNeighborIds] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [offboardOpen, setOffboardOpen] = React.useState(false);
@@ -445,14 +436,20 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     setLoading(true);
     setError(null);
     try {
-      const [one, list, opts] = await Promise.all([
+      const [one, list, opts, priv] = await Promise.all([
         hrApi.getEmployee(employeeId),
         hrApi.listEmployees(neighborListParams()),
         hrApi.employeeFilterOptions(),
+        // The rest of the form still works when these can't be read.
+        isAdmin ? hrApi.employeeRestricted(employeeId).then((res): HrRestrictedFields | null => res.data).catch(() => null) : null,
       ]);
+      const onFile = Object.fromEntries((priv?.fields ?? []).flatMap((f) => (f.key ? [[f.key, f.value]] : [])));
+      const loaded = fromDetail(one.data, onFile);
+      setCanSeePrivate(Boolean(priv?.available));
+      setOddBirthDate(loaded.dateOfBirth ? "" : (onFile.birth_date ?? ""));
       setDetail(one.data);
-      setForm(fromDetail(one.data));
-      setInitialForm(fromDetail(one.data));
+      setForm(loaded);
+      setInitialForm(loaded);
       setNeighborIds(list.data.items.map((i) => i.id));
       setOptions(opts.data);
     } catch (err) {
@@ -462,25 +459,11 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [employeeId]);
+  }, [employeeId, isAdmin]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
-
-  React.useEffect(() => {
-    if (!isAdmin) return;
-    let live = true;
-    hrApi
-      .employeeRestricted(employeeId)
-      .then(({ data }) => {
-        if (live) setOnFile(Object.fromEntries(data.fields.filter((f) => f.key && f.value !== "—").map((f) => [f.key!, f.value])));
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [employeeId, isAdmin]);
 
   useSetHeaderBreadcrumb(
     detail?.name ? `Employees / Edit Profile` : "Employees / Edit Profile",
@@ -509,10 +492,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     }
     setBusy(true);
     try {
-      const res = await hrApi.updateEmployee(employeeId, body);
-      setDetail(res.data);
-      setForm(fromDetail(res.data));
-      setInitialForm(fromDetail(res.data));
+      await hrApi.updateEmployee(employeeId, body);
       toastSuccess("Profile saved");
       router.push(`/hr/employees/${employeeId}`);
     } catch (err) {
@@ -603,23 +583,13 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   value={form.email}
                   onChange={(v) => set("email", v)}
                 />
-                <RestrictedInput
-                  label="Mobile"
-                  masked={onFile.personal_phone}
-                  canEdit={isAdmin}
-                  value={form.phone}
-                  onChange={(v) => set("phone", v)}
-                />
+                {isAdmin ? <PrivateInput available={canSeePrivate} label="Mobile" value={form.phone} onChange={(v) => set("phone", v)} /> : null}
               </div>
-              <div className="mt-4">
-                <RestrictedInput
-                  label="Home Address"
-                  masked={onFile.address}
-                  canEdit={isAdmin}
-                  value={form.homeAddress}
-                  onChange={(v) => set("homeAddress", v)}
-                />
-              </div>
+              {isAdmin ? (
+                <div className="mt-4">
+                  <PrivateInput available={canSeePrivate} label="Home Address" value={form.homeAddress} onChange={(v) => set("homeAddress", v)} />
+                </div>
+              ) : null}
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 <TextInput
                   label="Emergency Contact Name"
@@ -627,22 +597,24 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   onChange={(v) => set("emergencyContactName", v)}
                   placeholder="Full name"
                 />
-                <RestrictedInput
-                  label="Emergency Contact Phone"
-                  masked={onFile.emergency_contact_phone}
-                  canEdit={isAdmin}
-                  value={form.emergencyContactPhone}
-                  onChange={(v) => set("emergencyContactPhone", v)}
-                  placeholder="(000) 000-0000"
-                />
-                <RestrictedInput
-                  label="Date of Birth"
-                  type="date"
-                  masked={onFile.birth_date}
-                  canEdit={isAdmin}
-                  value={form.dateOfBirth}
-                  onChange={(v) => set("dateOfBirth", v)}
-                />
+                {isAdmin ? (
+                  <>
+                    <PrivateInput
+                      available={canSeePrivate}
+                      label="Emergency Contact Phone"
+                      value={form.emergencyContactPhone}
+                      onChange={(v) => set("emergencyContactPhone", v)}
+                      placeholder="(000) 000-0000"
+                    />
+                    <PrivateInput
+                      available={canSeePrivate}
+                      label={oddBirthDate ? `Date of Birth · on file: ${oddBirthDate}` : "Date of Birth"}
+                      type="date"
+                      value={form.dateOfBirth}
+                      onChange={(v) => set("dateOfBirth", v)}
+                    />
+                  </>
+                ) : null}
               </div>
             </Section>
 
@@ -704,14 +676,9 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     (t) => ({ value: t, label: t }),
                   )}
                 />
-                <RestrictedInput
-                  label="Pay Rate"
-                  masked={onFile.pay_rate}
-                  canEdit={isAdmin}
-                  value={form.payRate}
-                  onChange={(v) => set("payRate", v)}
-                  placeholder="$00.00 / HR"
-                />
+                {isAdmin ? (
+                  <PrivateInput available={canSeePrivate} label="Pay Rate" value={form.payRate} onChange={(v) => set("payRate", v)} placeholder="$00.00 / HR" />
+                ) : null}
                 <SelectInput
                   label="Pay Type"
                   value={form.payType}
@@ -780,14 +747,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
               {isAdmin ? (
                 <>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <RestrictedInput
-                    label="New Rate"
-                    masked={null}
-                    canEdit={isAdmin}
-                    value={form.newPayRate}
-                    onChange={(v) => set("newPayRate", v)}
-                    placeholder="$00.00 / HR"
-                  />
+                  <PrivateInput available={canSeePrivate} label="New Rate" value={form.newPayRate} onChange={(v) => set("newPayRate", v)} placeholder="$00.00 / HR" />
                   <TextInput
                     label="Effective Date"
                     type="date"
@@ -914,14 +874,9 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     checked={form.companyCreditCard}
                     onChange={(v) => set("companyCreditCard", v)}
                   />
-                  <RestrictedInput
-                    label="Card Last 4"
-                    masked={onFile.card_last4}
-                    canEdit={isAdmin}
-                    value={form.cardLast4}
-                    onChange={(v) => set("cardLast4", v)}
-                    placeholder="XXXX"
-                  />
+                  {isAdmin ? (
+                    <PrivateInput available={canSeePrivate} label="Card (last 4)" value={form.cardLast4} onChange={(v) => set("cardLast4", v)} placeholder="Last 4 digits" />
+                  ) : null}
                 </div>
                 <TagMultiSelect
                   label="PPE Issued"

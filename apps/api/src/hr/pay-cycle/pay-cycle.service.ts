@@ -4,11 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PayCycleStatus, Prisma } from '@prisma/client';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NOT_STAFF } from '../employees/staff';
-import { MASKED, auditPay, payAmounts } from '../payroll-review/cycle-checks';
+import { NOT_AVAILABLE, payAmounts } from '../payroll-review/cycle-checks';
 import {
   canLock,
   cycleStatus,
@@ -146,11 +145,7 @@ export class PayCycleService {
     };
   }
 
-  async getOverview(
-    year: number | undefined,
-    reveal: boolean,
-    actor: AuthUser,
-  ) {
+  async getOverview(year?: number) {
     await ensureCycles(this.prisma);
     const settings = await this.ensureSettings();
     const today = yardTodayYmd();
@@ -180,13 +175,6 @@ export class PayCycleService {
           where: { startDate: { lte: todayDate }, endDate: { gte: todayDate } },
         }),
       ]);
-    if (reveal)
-      await auditPay(
-        this.prisma,
-        actor,
-        'PAY AMOUNTS REVEALED',
-        `PAY CYCLES ${y}`,
-      );
     const amounts = await this.cycleAmounts(cycles);
 
     const mappedCycles = cycles.map((c) => {
@@ -208,8 +196,9 @@ export class PayCycleService {
         locked,
         canLock: canLock(status),
         hours: isUpcoming || c.totalHours == null ? null : dec(c.totalHours),
-        amount: reveal && amount != null ? amount : null,
-        amountLabel: amount == null ? '—' : reveal ? null : MASKED,
+        amount: amount ?? null,
+        amountLabel:
+          amount != null ? null : isUpcoming ? '—' : NOT_AVAILABLE,
         isCurrent: c.id === currentDb?.id,
       };
     });
@@ -244,7 +233,6 @@ export class PayCycleService {
           (a, b) => b - a,
         ),
         cycleCount: mappedCycles.length,
-        payRevealed: reveal,
         headerSubtitle:
           `${mappedSettings.cadence} CADENCE${currentEnds}`.toUpperCase(),
         cycles: mappedCycles,
