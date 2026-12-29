@@ -18,7 +18,7 @@ function quantityLabel({ quantity, unit }: BillLine) {
  * One sales ticket (or cash sale, field ticket ...) as it was charged: item, quantity, unit price, line total, then the
  * document's total. There is no hours or rate column: hours are only the unit of an hourly line.
  */
-export function TicketLines({ doc, open = true }: { doc: BillDocument; open?: boolean }) {
+export function TicketLines({ doc, open = true, context }: { doc: BillDocument; open?: boolean; /** Off the job's own page: which job and site it was for. */ context?: React.ReactNode }) {
   const discounted = doc.total != null && doc.ticketTotal != null && doc.total !== doc.ticketTotal;
   const change = discounted ? doc.total! - doc.ticketTotal! : 0;
   const totals: Array<{ label: string; value: string; strong?: boolean }> = [];
@@ -42,6 +42,7 @@ export function TicketLines({ doc, open = true }: { doc: BillDocument; open?: bo
             <span>{doc.name}</span>
             {doc.number ? <RecordLink href={doc.ticketId ? `/operations/sales-tickets/${doc.ticketId}` : null}>{doc.number}</RecordLink> : null}
             {doc.date ? <span className="text-[12px] text-[#71717B]">{formatYardDate(doc.date)}</span> : null}
+            {context ? <span className="min-w-0 break-words text-[12px] text-[#A1A1AA]">{context}</span> : null}
             {doc.status ? <DashboardBadge variant={doc.status === "APPROVED" ? "success" : "neutral"}>{doc.status.replace(/_/g, " ")}</DashboardBadge> : null}
           </span>
           <span className={doc.total == null ? "text-[12px] text-[#71717B]" : undefined}>{doc.total == null ? "No total recorded" : money(doc.total)}</span>

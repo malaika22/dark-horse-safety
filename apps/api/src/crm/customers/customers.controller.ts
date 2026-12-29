@@ -28,6 +28,7 @@ import {
   CreateCustomerDocumentDto,
   CreateCustomerDto,
   CustomerListQueryDto,
+  CustomerTicketsQueryDto,
   UpdateCustomerDocumentDto,
   UpdateCustomerDto,
 } from './dto/customer.dto';
@@ -81,9 +82,29 @@ export class CustomersController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Customer detail hub' })
+  @ApiOperation({ summary: 'Customer record with its contacts and documents' })
   get(@Param('id') id: string) {
     return this.customers.getById(id);
+  }
+
+  @Get(':id/overview')
+  @ApiOperation({
+    summary: 'Customer page: header, overview, billed by year, balance on file, tab counts',
+  })
+  overview(@Param('id') id: string) {
+    return this.customers.overview(id);
+  }
+
+  @Get(':id/tickets')
+  @ApiOperation({ summary: 'Every sales ticket of a customer with its lines (paged, by job year)' })
+  tickets(@Param('id') id: string, @Query() query: CustomerTicketsQueryDto) {
+    return this.customers.tickets(id, query);
+  }
+
+  @Get(':id/rules')
+  @ApiOperation({ summary: 'Prices, form rules, clock-in rules and requirements of a customer' })
+  rules(@Param('id') id: string) {
+    return this.customers.rules(id);
   }
 
   @Patch(':id')

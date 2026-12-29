@@ -1,5 +1,5 @@
-import { AccessTeamsPage } from "@/features/settings/access-teams-page";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <AccessTeamsPage />;
+  redirect("/settings/access-control/users");
 }

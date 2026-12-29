@@ -381,12 +381,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/reports", breadcrumb: "Reports / Reports Overview", pageTitle: null },
   { path: "/reports/catalogue", breadcrumb: "Reports / Report Catalogue", pageTitle: "Report Catalogue" },
   { path: "/settings/mobile-sync", breadcrumb: "Settings / Mobile Sync", pageTitle: "Mobile Sync" },
-  { path: "/settings/access-control/users/invite", breadcrumb: "Settings / Invite User", pageTitle: "Invite User" },
-  { path: "/settings/access-control/users", breadcrumb: "Settings / Access Control", pageTitle: "Access Control" },
-  { path: "/settings/access-control/roles", breadcrumb: "Settings / Roles", pageTitle: "Roles" },
-  { path: "/settings/access-control/teams", breadcrumb: "Settings / Team Access", pageTitle: "Team Access" },
+  { path: "/settings/access-control/users", breadcrumb: "Settings / Users", pageTitle: "Users" },
   { path: "/settings/access-control/audit", breadcrumb: "Settings / Audit Log", pageTitle: "Audit Log" },
-  { path: "/settings/access-control/preview", breadcrumb: "Settings / Preview as Role", pageTitle: "Preview as Role" },
   { path: "/settings/forms/submissions", breadcrumb: "Settings / Form Submissions", pageTitle: "Form Submissions" },
   { path: "/settings/forms/rules", breadcrumb: "Settings / Required Form Rules", pageTitle: "Required Form Rules" },
   { path: "/settings/forms/archived", breadcrumb: "Settings / Archived Forms", pageTitle: "Archived Forms" },
@@ -640,9 +636,8 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: `Fleet & Assets / Assets / ${code}`, pageTitle: null };
   }
 
-  const editedUser = pathname.match(/^\/settings\/access-control\/users\/([^/]+)$/);
-  if (editedUser && editedUser[1] !== "invite") {
-    return { breadcrumb: "Settings", pageTitle: "Edit User" };
+  if (/^\/settings\/access-control\/users\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "Settings / Users", pageTitle: "Login" };
   }
   if (/^\/settings\/mobile-sync\/errors\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Settings", pageTitle: "Sync Error" };

@@ -4,14 +4,16 @@ import { hashToken } from '../common/utils/token.util';
 import { SESSIONS_ENDED } from './session-user';
 
 /**
- * Three kinds of MobileOtpCode row, all with the user's id as `identifier`. Phone codes are asked for by email or phone
+ * Four kinds of MobileOtpCode row, all with the user's id as `identifier`. Phone codes are asked for by email or phone
  * and by their own purpose, so none of these can be used as one:
  * TEMP_PASSWORD   the temporary password is still to be changed; `expiresAt` is its last moment
  * FIRST_PASSWORD  a ticket for POST /auth/first-password, hashed
+ * REFUSED_SIGN_UP the office refused this self-made sign-up, so turning it on must not let it in
  * SESSIONS_ENDED  tokens from before `createdAt` are refused (session-user.ts)
  */
 export const TEMPORARY_PASSWORD = 'TEMP_PASSWORD';
 export const FIRST_PASSWORD_TICKET = 'FIRST_PASSWORD';
+export const REFUSED_SIGN_UP = 'REFUSED_SIGN_UP';
 
 export const TEMPORARY_PASSWORD_DAYS = 7;
 export const TICKET_MINUTES = 10;

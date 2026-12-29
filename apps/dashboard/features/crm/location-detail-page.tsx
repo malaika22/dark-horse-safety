@@ -18,7 +18,7 @@ import {
   type CrmWorkOrder,
 } from "@/lib/crm-api";
 import { SitePickerMap } from "@/features/maps/site-maps";
-import { parseRadiusMiles } from "./customer-site-location";
+import { parseRadiusMiles } from "./site-coords";
 import {
   CrmDetailStateGate,
   CrmEmptyTabState,

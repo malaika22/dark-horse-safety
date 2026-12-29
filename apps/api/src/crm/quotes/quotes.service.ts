@@ -18,6 +18,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { quoteOwnerWhere } from '../common/rep.util';
 import { splitQuoteContact } from './quote-contact.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -266,6 +267,11 @@ export class QuotesService {
           },
           owner: {
             select: { id: true, firstName: true, lastName: true, email: true },
+          },
+          workOrders: {
+            where: { AND: [{ archivedAt: null }, REAL_WORK_ORDER] },
+            orderBy: [{ serviceDate: 'desc' }, { id: 'asc' }],
+            select: { id: true, code: true },
           },
           _count: { select: { lineItems: true } },
         },

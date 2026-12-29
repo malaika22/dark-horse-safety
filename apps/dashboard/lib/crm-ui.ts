@@ -85,3 +85,70 @@ export function formatAddress(raw?: string | null, separator = ", "): string {
   }
   return raw.trim();
 }
+
+export type AddressParts = {
+  street: string;
+  suite: string;
+  city: string;
+  state: string;
+  zip: string;
+  county: string;
+  country: string;
+};
+
+export const EMPTY_ADDRESS: AddressParts = {
+  street: "",
+  suite: "",
+  city: "",
+  state: "",
+  zip: "",
+  county: "",
+  country: "United States",
+};
+
+/** The parts of a stored address: the form's JSON, or the client's one-line text. */
+export function parseAddress(raw?: string | null): AddressParts {
+  if (!raw?.trim()) return { ...EMPTY_ADDRESS };
+  try {
+    const parsed = JSON.parse(raw) as Partial<AddressParts>;
+    if (parsed && typeof parsed === "object" && "street" in parsed) {
+      return {
+        street: parsed.street ?? "",
+        suite: parsed.suite ?? "",
+        city: parsed.city ?? "",
+        state: parsed.state ?? "",
+        zip: parsed.zip ?? "",
+        county: parsed.county ?? "",
+        country: parsed.country ?? "United States",
+      };
+    }
+  } catch {
+    /* plain text fallback */
+  }
+  const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // Client addresses are one line: "STREET[, SUITE], CITY ST ZIP".
+  const parts = lines.length === 1 ? lines[0].split(/\s*,\s*/) : [];
+  const tail = parts.length > 1 ? parts[parts.length - 1].match(/^(.+?)\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)$/i) : null;
+  if (tail) {
+    return {
+      street: parts[0],
+      suite: parts.slice(1, -1).join(", "),
+      city: tail[1],
+      state: tail[2].toUpperCase(),
+      zip: tail[3],
+      county: "",
+      country: "United States",
+    };
+  }
+  const cityLine = lines[1] ?? "";
+  const cityMatch = cityLine.match(/^([^,]+),\s*([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/i);
+  return {
+    street: lines[0] ?? raw,
+    suite: "",
+    city: cityMatch?.[1]?.trim() ?? "",
+    state: cityMatch?.[2]?.toUpperCase() ?? "",
+    zip: cityMatch?.[3] ?? "",
+    county: lines[2] ?? "",
+    country: lines[3] ?? "United States",
+  };
+}

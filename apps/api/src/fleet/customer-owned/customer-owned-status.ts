@@ -22,6 +22,27 @@ const addDays = (ymd: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** One customer's equipment: linked to it, or not linked to anyone and typed with its name. */
+export const ownedByWhere = (
+  customerId: string,
+  customerName?: string,
+): Prisma.CustomerOwnedEquipmentWhereInput => ({
+  OR: [
+    { customerId },
+    ...(customerName?.trim()
+      ? [
+          {
+            customerId: null,
+            customerName: {
+              equals: customerName.trim(),
+              mode: 'insensitive' as const,
+            },
+          },
+        ]
+      : []),
+  ],
+});
+
 export const isFailResult = (result: string | null | undefined) =>
   /FAIL/i.test(result ?? '');
 

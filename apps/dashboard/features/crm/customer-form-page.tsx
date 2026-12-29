@@ -14,39 +14,20 @@ import {
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi } from "@/lib/crm-api";
-import { parseMoney, toIsoDate } from "@/lib/crm-ui";
+import { EMPTY_ADDRESS, parseAddress, parseMoney, toIsoDate, type AddressParts } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
+import { CrmDetailStateGate } from "./crm-states";
 import { useCanManage } from "@/features/app-shell/managers-only";
 
 type FieldErrors = Record<string, string | undefined>;
-
-type AddressParts = {
-  street: string;
-  suite: string;
-  city: string;
-  state: string;
-  zip: string;
-  county: string;
-  country: string;
-};
 
 type PendingFile = {
   name: string;
   sizeLabel: string;
   contentBase64: string;
   mimeType: string;
-};
-
-const EMPTY_ADDRESS: AddressParts = {
-  street: "",
-  suite: "",
-  city: "",
-  state: "",
-  zip: "",
-  county: "",
-  country: "United States",
 };
 
 /** Clock-in check's radius when none is set (API mobile-clock DEFAULT_RADIUS_FT). */
@@ -61,7 +42,7 @@ const URL_RE =
 
 function normalizeWebsite(raw: string) {
   const v = raw.trim();
-  if (!v) return undefined;
+  if (!v) return null;
   if (/^https?:\/\//i.test(v)) return v;
   return `https://${v}`;
 }
@@ -92,7 +73,9 @@ function fileToPending(file: File): Promise<PendingFile> {
   });
 }
 
-function serializeAddress(a: AddressParts): string {
+/** Null when nothing is filled in (the country alone is the form's default). */
+function serializeAddress(a: AddressParts): string | null {
+  if (![a.street, a.suite, a.city, a.state, a.zip, a.county].some((part) => part.trim())) return null;
   return JSON.stringify({
     street: a.street.trim(),
     suite: a.suite.trim(),
@@ -104,63 +87,22 @@ function serializeAddress(a: AddressParts): string {
   });
 }
 
-function parseAddress(raw?: string | null): AddressParts {
-  if (!raw?.trim()) return { ...EMPTY_ADDRESS };
-  try {
-    const parsed = JSON.parse(raw) as Partial<AddressParts>;
-    if (parsed && typeof parsed === "object" && "street" in parsed) {
-      return {
-        street: parsed.street ?? "",
-        suite: parsed.suite ?? "",
-        city: parsed.city ?? "",
-        state: parsed.state ?? "",
-        zip: parsed.zip ?? "",
-        county: parsed.county ?? "",
-        country: parsed.country ?? "United States",
-      };
-    }
-  } catch {
-    /* plain text fallback */
-  }
-  const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
-  // Client addresses are one line: "STREET[, SUITE], CITY ST ZIP".
-  const parts = lines.length === 1 ? lines[0].split(/\s*,\s*/) : [];
-  const tail = parts.length > 1 ? parts[parts.length - 1].match(/^(.+?)\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)$/i) : null;
-  if (tail) {
-    return {
-      street: parts[0],
-      suite: parts.slice(1, -1).join(", "),
-      city: tail[1],
-      state: tail[2].toUpperCase(),
-      zip: tail[3],
-      county: "",
-      country: "United States",
-    };
-  }
-  const cityLine = lines[1] ?? "";
-  const cityMatch = cityLine.match(/^([^,]+),\s*([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/i);
-  return {
-    street: lines[0] ?? raw,
-    suite: "",
-    city: cityMatch?.[1]?.trim() ?? "",
-    state: cityMatch?.[2]?.toUpperCase() ?? "",
-    zip: cityMatch?.[3] ?? "",
-    county: lines[2] ?? "",
-    country: lines[3] ?? "United States",
-  };
-}
-
 function addressSummary(a: AddressParts) {
   const line = [a.street, a.suite].filter(Boolean).join(", ");
   const city = [a.city, a.state, a.zip].filter(Boolean).join(", ");
   return [line, city].filter(Boolean).join(" — ").toUpperCase() || "—";
 }
 
-function isPastDate(value: string) {
+/** A real calendar day: not 02/31. */
+const isDate = (value: string) => {
   const iso = toIsoDate(value);
-  if (!iso) return false;
-  return iso < yardTodayYmd();
-}
+  const time = iso ? Date.parse(iso) : NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === iso;
+};
+
+/** A past date is worth a warning, never a reason to refuse the save. */
+const pastDateHint = (value: string) =>
+  isDate(value) && toIsoDate(value)! < yardTodayYmd() ? "This date has passed. You can still save." : undefined;
 
 function isoToDisplayDate(iso?: string | null) {
   if (!iso) return "";
@@ -184,16 +126,24 @@ function formatPhone(raw: string) {
   return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
 }
 
+/** "Save and add another" starts a new, empty form. */
+export function CustomerFormPage(props: { mode: "create" | "edit"; customerId?: string }) {
+  const [round, setRound] = React.useState(0);
+  return <CustomerForm key={`${props.customerId ?? "new"}-${round}`} {...props} onAddAnother={() => setRound((n) => n + 1)} />;
+}
+
 /**
- * Shared Add / Edit Customer screen — Figma layout + field validation.
- * Errors show on submit; typing / changing a field clears that field's error.
+ * Shared Add / Edit Customer screen: only the name is required, other fields are checked when filled in, and an edit
+ * sends only what was changed. Errors show on submit; changing a field clears that field's error.
  */
-export function CustomerFormPage({
+function CustomerForm({
   mode,
   customerId,
+  onAddAnother,
 }: {
   mode: "create" | "edit";
   customerId?: string;
+  onAddAnother: () => void;
 }) {
   const canManage = useCanManage();
   const router = useRouter();
@@ -201,6 +151,8 @@ export function CustomerFormPage({
   const [submitting, setSubmitting] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [ready, setReady] = React.useState(!isEdit);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [errors, setErrors] = React.useState<FieldErrors>({});
   const [existingDuplicateId, setExistingDuplicateId] = React.useState<
     string | null
@@ -246,12 +198,12 @@ export function CustomerFormPage({
   const [customerCode, setCustomerCode] = React.useState("");
   const [name, setName] = React.useState("");
   const [legalEntityName, setLegalEntityName] = React.useState("");
-  const [status, setStatus] = React.useState("");
+  const [status, setStatus] = React.useState(isEdit ? "" : "ACTIVE");
   const [assignedRep, setAssignedRep] = React.useState("");
   /** Account owner known only by name (handoff reps have no login); kept as is unless another rep is picked. */
   const [ownerName, setOwnerName] = React.useState("");
-  /** Addresses as loaded, so an untouched address is not rewritten. */
-  const loadedAddresses = React.useRef({ billing: "", mailing: "" });
+  /** The fields as loaded: an edit sends only the ones that differ. */
+  const loaded = React.useRef<{ fields: Record<string, unknown>; primaryContactId: string; hadMailing: boolean }>({ fields: {}, primaryContactId: "", hadMailing: false });
   const [industry, setIndustry] = React.useState("");
   const [website, setWebsite] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -475,15 +427,12 @@ export function CustomerFormPage({
         setBilling(parseAddress(c.billingAddress));
         const mail = parseAddress(c.mailingAddress);
         const billingParsed = parseAddress(c.billingAddress);
+        loaded.current.hadMailing = Boolean(c.mailingAddress?.trim());
         const same =
           !c.mailingAddress?.trim() ||
           serializeAddress(mail) === serializeAddress(billingParsed);
         setSameAsBilling(same);
         setMailing(same ? billingParsed : mail);
-        loadedAddresses.current = {
-          billing: serializeAddress(billingParsed),
-          mailing: serializeAddress(same ? billingParsed : mail),
-        };
         setPaymentTerms(c.paymentTerms ?? "");
         setCreditLimit(c.creditLimit != null ? String(c.creditLimit) : "");
         setTaxExempt(Boolean(c.taxExempt));
@@ -518,27 +467,26 @@ export function CustomerFormPage({
         setPrimaryContactId(primary?.id ?? "");
         setReady(true);
       } catch (err) {
-        toastApiError(err);
-        setReady(true);
+        // Never an empty form over a record that did not load: saving it could wipe the customer.
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Couldn't load this customer");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEdit, customerId]);
+  }, [isEdit, customerId, attempt]);
+
+  // The first render with the loaded values: what an unchanged form would send.
+  React.useEffect(() => {
+    if (!isEdit || !ready) return;
+    loaded.current.fields = formFields();
+    loaded.current.primaryContactId = primaryContactId;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, ready]);
 
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
     if (!name.trim()) next.name = "Enter a customer name.";
-    if (!status) next.status = "Select a status.";
-    if (!assignedRep && !isEdit) next.assignedRepId = "Select an assigned rep.";
-    // Editing a record that has no type yet must not force one to be made up.
-    if (!customerType && !isEdit) next.customerType = "Select a customer type.";
-    if (!billing.street.trim()) next.billingStreet = "Enter a street.";
-    if (!billing.city.trim()) next.billingCity = "Enter a city.";
-    if (!billing.zip.trim()) next.billingZip = "Enter a zip.";
-    if (!paymentTerms) next.paymentTerms = "Select payment terms.";
-
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email.";
     if (website.trim() && !URL_RE.test(website.trim())) {
       next.website = "Enter a valid website, e.g. www.example.com";
@@ -556,69 +504,78 @@ export function CustomerFormPage({
     if (veriforceId.trim() && !VF_RE.test(veriforceId.trim())) {
       next.veriforceId = "Must match format VF-#######.";
     }
-    if (msaExpiry && isPastDate(msaExpiry)) {
-      next.msaExpiry = "This date has already passed.";
-    }
-    if (coiExpiry && isPastDate(coiExpiry)) {
-      next.coiExpiry = "This date has already passed.";
-    }
+    if (msaExpiry.trim() && !isDate(msaExpiry)) next.msaExpiry = "Enter a date as MM/DD/YYYY.";
+    if (coiExpiry.trim() && !isDate(coiExpiry)) next.coiExpiry = "Enter a date as MM/DD/YYYY.";
     return next;
   }
 
-  function buildBody() {
-    const billingNow = serializeAddress(billing);
-    const mailingNow = sameAsBilling ? billingNow : serializeAddress(mailing);
-    // Send an address only when it changed, so the client's original text is kept.
-    const billingAddress = billingNow === loadedAddresses.current.billing ? undefined : billingNow;
-    const mailingAddress = mailingNow === loadedAddresses.current.mailing ? undefined : mailingNow;
+  /** Every field as the API stores it; null when empty. */
+  function formFields(): Record<string, unknown> {
+    const nameRep = assignedRep === OWNER_NAME_REP ? ownerName : assignedRep.startsWith(NAME_REP_PREFIX) ? assignedRep.slice(NAME_REP_PREFIX.length) : null;
     return {
       name: name.trim(),
-      legalEntityName: legalEntityName.trim() || undefined,
-      status,
-      assignedRepId:
-        assignedRep && assignedRep !== OWNER_NAME_REP && !assignedRep.startsWith(NAME_REP_PREFIX) ? assignedRep : undefined,
-      accountOwnerName: assignedRep.startsWith(NAME_REP_PREFIX) ? assignedRep.slice(NAME_REP_PREFIX.length) : undefined,
-      industry: industry || undefined,
+      legalEntityName: legalEntityName.trim() || null,
+      status: status || null,
+      assignedRepId: nameRep ? null : assignedRep || null,
+      accountOwnerName: nameRep,
+      industry: industry || null,
       website: normalizeWebsite(website),
-      // "" on an edit clears the email.
-      email: isEdit ? email.trim() : email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      customerType: customerType || undefined,
-      source: source || undefined,
-      accountNotes: accountNotes.trim() || undefined,
-      logoUrl: logoUrl || undefined,
-      parentCompanyId: parentCompanyId || undefined,
-      billingAddress,
-      mailingAddress,
-      paymentTerms: paymentTerms || undefined,
-      creditLimit: parseMoney(creditLimit),
+      email: email.trim() || null,
+      phone: phone.trim() || null,
+      customerType: customerType || null,
+      source: source || null,
+      accountNotes: accountNotes.trim() || null,
+      // A picked file is uploaded after the save, and its address stored then.
+      logoUrl: logoPending ? undefined : logoUrl,
+      parentCompanyId: parentCompanyId || null,
+      billingAddress: serializeAddress(billing),
+      // No mailing address of its own means "same as billing".
+      mailingAddress: sameAsBilling ? null : serializeAddress(mailing),
+      paymentTerms: paymentTerms || null,
+      creditLimit: creditLimit.trim() ? parseMoney(creditLimit) : null,
       taxExempt,
-      taxId: taxId.trim() || undefined,
-      pricingTier: pricingTier || undefined,
-      netsuiteId: netsuiteId.trim() || undefined,
-      isnId: isnId.trim() || undefined,
-      veriforceId: veriforceId.trim() || undefined,
+      taxId: taxId.trim() || null,
+      pricingTier: pricingTier || null,
+      netsuiteId: netsuiteId.trim() || null,
+      isnId: isnId.trim() || null,
+      veriforceId: veriforceId.trim() || null,
       msaOnFile,
-      msaExpiry: toIsoDate(msaExpiry),
-      coiExpiry: toIsoDate(coiExpiry),
-      w9OnFile: w9OnFile ? w9File?.name || "ON FILE" : undefined,
+      msaExpiry: toIsoDate(msaExpiry) ?? null,
+      coiExpiry: toIsoDate(coiExpiry) ?? null,
+      w9OnFile: w9OnFile ? w9File?.name || "ON FILE" : null,
       // null = system default (clears an old override).
       clockInRadius: (radiusOverride && clockInRadius.trim()) || null,
       requiresPo,
-      defaultRequiredForms: requiredForms.join(", ") || undefined,
+      defaultRequiredForms: requiredForms.join(", ") || null,
     };
+  }
+
+  /** A new customer sends what is filled in; an edit sends only what changed, so nothing else can be touched. */
+  function buildBody() {
+    const now = formFields();
+    const before = loaded.current.fields;
+    const body = Object.fromEntries(
+      Object.entries(now).filter(([key, value]) => value !== undefined && (isEdit ? value !== before[key] : value !== null)),
+    );
+    // Taking the owner off also drops the rep name kept behind a user rep.
+    if (isEdit && body.assignedRepId === null) body.accountOwnerName = now.accountOwnerName;
+    // A stored copy of the old billing address would no longer be "same as billing".
+    if (isEdit && sameAsBilling && loaded.current.hadMailing && "billingAddress" in body) body.mailingAddress = null;
+    return body;
   }
 
   async function uploadPendingDocs(id: string) {
     const jobs: Promise<unknown>[] = [];
     if (logoPending) {
       jobs.push(
-        crmApi.createCustomerDocument(id, {
-          name: logoPending.name,
-          kind: "LOGO",
-          mimeType: logoPending.mimeType,
-          contentBase64: logoPending.contentBase64,
-        }),
+        crmApi
+          .createCustomerDocument(id, {
+            name: logoPending.name,
+            kind: "LOGO",
+            mimeType: logoPending.mimeType,
+            contentBase64: logoPending.contentBase64,
+          })
+          .then((res) => crmApi.updateCustomer(id, { logoUrl: res.data.url })),
       );
     }
     if (msaFile) {
@@ -662,8 +619,7 @@ export function CustomerFormPage({
     for (const [key, messages] of Object.entries(details)) {
       const msg = messages[0];
       if (!msg) continue;
-      if (key === "billingAddress") mapped.billingStreet = msg;
-      else if (key === "existingId") setExistingDuplicateId(msg);
+      if (key === "existingId") setExistingDuplicateId(msg);
       else mapped[key] = msg;
     }
     setErrors((prev) => ({ ...prev, ...mapped }));
@@ -691,8 +647,10 @@ export function CustomerFormPage({
       const body = buildBody();
       let id = customerId;
       if (isEdit && customerId) {
-        await crmApi.updateCustomer(customerId, body);
-        toastSuccess("Customer updated");
+        if (Object.keys(body).length) {
+          await crmApi.updateCustomer(customerId, body);
+          toastSuccess("Customer updated");
+        }
       } else {
         const created = await crmApi.createCustomer(body);
         id = created.data.id;
@@ -704,7 +662,7 @@ export function CustomerFormPage({
         } catch (docErr) {
           toastApiError(docErr);
         }
-        if (primaryContactId) {
+        if (primaryContactId && primaryContactId !== loaded.current.primaryContactId) {
           try {
             await crmApi.setContactPrimary(primaryContactId, id);
           } catch (primaryErr) {
@@ -713,33 +671,7 @@ export function CustomerFormPage({
         }
       }
       if (addAnother && !isEdit) {
-        setName("");
-        setLegalEntityName("");
-        setStatus("");
-        setAssignedRep("");
-        setCustomerType("");
-        setPaymentTerms("");
-        setAccountNotes("");
-        setWebsite("");
-        setEmail("");
-        setPhone("");
-        setBilling({ ...EMPTY_ADDRESS });
-        setMailing({ ...EMPTY_ADDRESS });
-        setSameAsBilling(false);
-        setCreditLimit("");
-        setNetsuiteId("");
-        setIsnId("");
-        setVeriforceId("");
-        setLogoPending(null);
-        setLogoUrl(null);
-        setLogoMeta(null);
-        setLogoDims(null);
-        setCropOpen(false);
-        setMsaFile(null);
-        setCoiFile(null);
-        setW9File(null);
-        setErrors({});
-        setExistingDuplicateId(null);
+        onAddAnother();
       } else {
         router.push(id ? `/crm/accounts/${id}` : "/crm/accounts");
       }
@@ -757,6 +689,19 @@ export function CustomerFormPage({
     }
   }
 
+  if (loadError) {
+    return (
+      <CrmDetailStateGate
+        error={loadError}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {null}
+      </CrmDetailStateGate>
+    );
+  }
   if (!ready) {
     return (
       <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
@@ -946,10 +891,11 @@ export function CustomerFormPage({
                   disabled
                 />
                 <DashboardSelectField
-                  label="Status *"
+                  label="Status"
                   value={status}
                   onChange={(e) => {
-                    setStatus(e.target.value);
+                    // Every customer has a status: the empty choice keeps the one it has.
+                    setStatus(e.target.value || status);
                     clearError("status");
                   }}
                   options={statusOptions}
@@ -957,7 +903,7 @@ export function CustomerFormPage({
                   error={errors.status}
                 />
                 <DashboardSelectField
-                  label={isEdit ? "Assigned Rep" : "Assigned Rep *"}
+                  label="Assigned Rep"
                   value={assignedRep}
                   onChange={(e) => {
                     setAssignedRep(e.target.value);
@@ -969,10 +915,7 @@ export function CustomerFormPage({
                           { value: OWNER_NAME_REP, label: ownerName },
                           ...repOptions.filter((o) => o.value !== `${NAME_REP_PREFIX}${ownerName}`),
                         ]
-                      : isEdit
-                        ? repOptions
-                        // A new customer needs a user rep (the API requires one).
-                        : repOptions.filter((o) => !o.value.startsWith(NAME_REP_PREFIX))
+                      : repOptions
                   }
                   placeholder="Select rep"
                   error={errors.assignedRepId}
@@ -1019,7 +962,7 @@ export function CustomerFormPage({
                   placeholder="Search / select…"
                 />
                 <DashboardSelectField
-                  label={isEdit ? "Customer Type" : "Customer Type *"}
+                  label="Customer Type"
                   value={customerType}
                   onChange={(e) => {
                     setCustomerType(e.target.value);
@@ -1059,9 +1002,8 @@ export function CustomerFormPage({
               </DashboardFormGrid>
 
               <div className="space-y-3">
-                <p className="font-sans text-[13px] font-normal text-[#C47A7A]">
-                  Billing address{" "}
-                  <span className="text-[#E5484D]">*</span>
+                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+                  Billing Address
                 </p>
                 <DashboardFormGrid className="gap-x-4 gap-y-5">
                   <DashboardTextField
@@ -1069,10 +1011,9 @@ export function CustomerFormPage({
                     value={billing.street}
                     onChange={(e) => {
                       setBilling((a) => ({ ...a, street: e.target.value }));
-                      clearError("billingStreet");
                       clearError("billingAddress");
                     }}
-                    error={errors.billingStreet || errors.billingAddress}
+                    error={errors.billingAddress}
                     placeholder="Street address"
                     containerClassName="md:col-span-2"
                   />
@@ -1087,11 +1028,9 @@ export function CustomerFormPage({
                   <DashboardTextField
                     label="City"
                     value={billing.city}
-                    onChange={(e) => {
-                      setBilling((a) => ({ ...a, city: e.target.value }));
-                      clearError("billingCity");
-                    }}
-                    error={errors.billingCity}
+                    onChange={(e) =>
+                      setBilling((a) => ({ ...a, city: e.target.value }))
+                    }
                     placeholder="City"
                   />
                   <DashboardSelectField
@@ -1106,11 +1045,9 @@ export function CustomerFormPage({
                   <DashboardTextField
                     label="Zip"
                     value={billing.zip}
-                    onChange={(e) => {
-                      setBilling((a) => ({ ...a, zip: e.target.value }));
-                      clearError("billingZip");
-                    }}
-                    error={errors.billingZip}
+                    onChange={(e) =>
+                      setBilling((a) => ({ ...a, zip: e.target.value }))
+                    }
                     placeholder="Zip"
                   />
                   <DashboardSelectField
@@ -1241,7 +1178,7 @@ export function CustomerFormPage({
           content: (
             <DashboardFormGrid className="gap-x-4 gap-y-5">
               <DashboardSelectField
-                label="Payment Terms *"
+                label="Payment Terms"
                 value={paymentTerms}
                 onChange={(e) => {
                   setPaymentTerms(e.target.value);
@@ -1367,6 +1304,7 @@ export function CustomerFormPage({
                     clearError("msaExpiry");
                   }}
                   error={errors.msaExpiry}
+                  hint={pastDateHint(msaExpiry)}
                   placeholder="MM/DD/YYYY"
                 />
                 <ComplianceFileRow
@@ -1405,6 +1343,7 @@ export function CustomerFormPage({
                     clearError("coiExpiry");
                   }}
                   error={errors.coiExpiry}
+                  hint={pastDateHint(coiExpiry)}
                   placeholder="MM/DD/YYYY"
                 />
                 <ComplianceFileRow
