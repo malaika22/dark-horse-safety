@@ -246,6 +246,47 @@ export type HrEmployeeFilterOptions = {
   };
 };
 
+export type HrLoginRole = "ADMIN" | "SUPERVISOR" | "OPERATOR" | "TECHNICIAN";
+
+export type HrWaitingSignUp = {
+  id: string;
+  /** As typed by whoever signed up. It proves nothing. */
+  typedName: string;
+  /** Masked. */
+  signInName: string | null;
+  signedUpAt: string;
+};
+
+/** The login of one employee. Admins only. */
+export type HrEmployeeAccess =
+  | {
+      status: "NONE";
+      /** Why this record cannot have a login. */
+      refusal: string | null;
+      /** `listedAs` is the name on the client's login list; `shared` when more people on it use this login. */
+      suggestion: { email: string; listedAs: string | null; shared: boolean } | null;
+      signUps: HrWaitingSignUp[];
+    }
+  | {
+      status: "ACTIVE" | "LOCKED" | "DISABLED" | "INVITED" | "PENDING_PASSWORD";
+      refusal: string | null;
+      signInName: string | null;
+      role: HrLoginRole;
+      lastSignInAt: string | null;
+      lockedUntil: string | null;
+      phoneApp: boolean;
+      temporaryPasswordUntil: string | null;
+      /** The signed-in admin's own login. */
+      self: boolean;
+    };
+
+/** Shown once: the API keeps no copy of the password. */
+export type HrTemporaryPassword = {
+  signInName: string;
+  temporaryPassword: string;
+  temporaryPasswordUntil: string;
+};
+
 export type HrTimeEntryDoc = {
   id: string;
   name: string;
@@ -862,6 +903,22 @@ export const hrApi = {
       `/hr/employees/${id}/reset-password`,
       {},
     ),
+  employeeAccess: (id: string) =>
+    api.get<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login`),
+  giveEmployeeAccess: (id: string, body: { signInName: string; role: HrLoginRole }) =>
+    api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login`, body),
+  approveEmployeeSignUp: (
+    id: string,
+    body: { signUpId: string; signInName: string; role: HrLoginRole },
+  ) => api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login/approve`, body),
+  resetEmployeeAccess: (id: string) =>
+    api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login/reset`, {}),
+  disableEmployeeAccess: (id: string) =>
+    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/disable`, {}),
+  enableEmployeeAccess: (id: string, body: { phoneApp?: boolean }) =>
+    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/enable`, body),
+  changeEmployeeRole: (id: string, role: HrLoginRole) =>
+    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/role`, { role }),
   startOffboarding: (id: string, body?: { lastDay?: string }) =>
     api.post<ApiData<HrOffboarding>>(
       `/hr/employees/${id}/offboarding/start`,

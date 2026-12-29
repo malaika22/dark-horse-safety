@@ -33,6 +33,7 @@ import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
 } from "@/features/hr/employee-offboarding-modals";
+import { EmployeeAccess } from "@/features/hr/employee-access";
 import { employeeListParams } from "@/features/hr/employees-page";
 import { listBackHref } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
@@ -737,6 +738,12 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
 
                 <RestrictedPanel employeeId={employeeId} />
 
+                {user?.role?.toUpperCase() === "ADMIN" ? (
+                  <SectionPanel icon={<PersonIcon />} title="Access" meta="Admins Only">
+                    <EmployeeAccess key={employeeId} employeeId={employeeId} />
+                  </SectionPanel>
+                ) : null}
+
                 <SectionPanel icon={<LightningIcon />} title="Employment Lifecycle">
                   <div className="grid gap-3 sm:grid-cols-3">
                     <SelectField
@@ -1078,7 +1085,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
                       })();
                     }}
                   >
-                    Reset Password
+                    Email Reset Link
                   </DashboardToolbarButton>
                   </>
                   ) : null}

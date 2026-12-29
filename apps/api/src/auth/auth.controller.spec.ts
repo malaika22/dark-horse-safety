@@ -36,6 +36,8 @@ describe('account creation routes', () => {
   const inviteUpdate = jest.fn().mockResolvedValue({});
   const mail = { sendInvite: jest.fn(), notifyInviteRequest: jest.fn() };
   const prisma = {
+    // Nobody's sessions were ended.
+    mobileOtpCode: { findFirst: () => Promise.resolve(null) },
     user: {
       findUnique: jest.fn(
         ({ where }: { where: { id?: string; email?: string } }) =>

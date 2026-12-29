@@ -11,9 +11,10 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import { MailService, maskEmails } from '../auth/mail.service';
 import { sessionMayContinue } from '../auth/session-user';
+import { setPasswordFirstMessage } from '../auth/temporary-password';
 import { TokenService } from '../auth/token.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { canResetPassword, findUserByLoginIdentifier, liftExpiredLock, parseLoginIdentifier } from '../common/utils/user-lookup.util';
+import { canResetPassword, findUserByLoginIdentifier, liftExpiredLock, parseLoginIdentifier, updateIfUnchanged } from '../common/utils/user-lookup.util';
 import { OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
 
 const CODE_LENGTH = 5;
@@ -137,8 +138,10 @@ export class MobileAuthService {
     if (dto.purpose === 'LOGIN') {
       const resumed = await liftExpiredLock(this.prisma, user);
       // A code proves the mailbox, so a password lock (five wrong passwords, by anyone) does not block it.
+      if (resumed.status === 'PENDING_PASSWORD')
+        throw new UnauthorizedException({ code: 'FORBIDDEN', message: setPasswordFirstMessage(process.env.FRONTEND_URL) });
       if (!sessionMayContinue(resumed.status)) throw this.notActive();
-      return { data: this.session(resumed) };
+      return { data: this.session(await updateIfUnchanged(this.prisma, resumed, { lastSignInAt: new Date() })) };
     }
     if (!canResetPassword(user.status)) throw invalid();
     const resetToken = randomBytes(32).toString('hex');

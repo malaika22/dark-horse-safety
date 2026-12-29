@@ -19,12 +19,13 @@ import { requestGoogleAuthCode } from "@/lib/google-auth";
 import {
   firstFieldError,
   getApiFieldError,
-  validateEmail,
   validateLoginPassword,
+  validateSignInName,
 } from "@/lib/auth-validation";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { seedSessionUser } from "@/features/app-shell/session-context";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { keepFirstPasswordTicket } from "@/lib/first-password-ticket";
 
 type FieldErrors = {
   email?: string;
@@ -69,7 +70,7 @@ export function LoginForm() {
     setCredError(null);
 
     const nextErrors: FieldErrors = {
-      email: validateEmail(email) ?? undefined,
+      email: validateSignInName(email) ?? undefined,
       password: validateLoginPassword(password) ?? undefined,
     };
     setFieldErrors(nextErrors);
@@ -94,6 +95,12 @@ export function LoginForm() {
         if (err.code === "ACCOUNT_LOCKED" || err.status === 423) {
           toastApiError(err);
           router.push("/account-locked");
+          return;
+        }
+        const ticket = getApiFieldError(err.details, "ticket");
+        if (err.code === "PASSWORD_CHANGE_REQUIRED" && ticket) {
+          keepFirstPasswordTicket(ticket);
+          router.push("/auth/first-password");
           return;
         }
         if (err.code === "VALIDATION_ERROR" && err.details) {
@@ -162,10 +169,10 @@ export function LoginForm() {
 
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           <Input
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            placeholder="Enter your email address"
+            label="Email or mobile number"
+            type="text"
+            autoComplete="username"
+            placeholder="Enter your email or mobile number"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);

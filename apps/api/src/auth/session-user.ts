@@ -11,7 +11,23 @@ export type UserReader = {
   };
 };
 
-type Entry = { user: Promise<SessionUser | null>; until: number };
+/** Reads the marker rows that `endAccess` (temporary-password.ts) leaves. */
+export type SessionEndReader = UserReader & {
+  mobileOtpCode: {
+    findFirst(args: {
+      where: { identifier: string; purpose: string };
+      orderBy: { createdAt: 'desc' };
+      select: { createdAt: true };
+    }): Promise<{ createdAt: Date } | null>;
+  };
+};
+export const SESSIONS_ENDED = 'SESSIONS_ENDED';
+
+type Entry = {
+  user: Promise<SessionUser | null>;
+  ended?: Promise<number>;
+  until: number;
+};
 
 const CACHE_MS = 30_000;
 
@@ -50,6 +66,33 @@ export async function sessionUser(
     return user && sessionMayContinue(user.status) ? user : null;
   } catch (error) {
     if (users.get(id) === entry) users.delete(id);
+    throw error;
+  }
+}
+
+/**
+ * When the office last ended this user's sessions, in seconds like a token's `iat` (0 for never). A token from before
+ * it stays refused, also once the account works again. Kept as long as the user read by `sessionUser`.
+ */
+export async function sessionsEndedAt(
+  prisma: SessionEndReader,
+  id: string,
+): Promise<number> {
+  const read = async () => {
+    const row = await prisma.mobileOtpCode.findFirst({
+      where: { identifier: id, purpose: SESSIONS_ENDED },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    return row ? Math.floor(row.createdAt.getTime() / 1000) : 0;
+  };
+  const entry = cache.get(prisma)?.get(id);
+  if (!entry) return read();
+  entry.ended ??= read();
+  try {
+    return await entry.ended;
+  } catch (error) {
+    entry.ended = undefined;
     throw error;
   }
 }

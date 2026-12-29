@@ -143,7 +143,7 @@ export class MobileSettingsLink {
     const devices = await this.prisma.mobileDevice.findMany(since ? { where: { lastSeenAt: { gte: since } } } : undefined);
     let mirrored = 0;
     for (const device of devices) {
-      const employee = await this.prisma.employee.findFirst({ where: { userId: device.userId, archivedAt: null } });
+      const employee = await this.prisma.employee.findFirst({ where: { userId: device.userId, archivedAt: null, mobileAppAccess: true } });
       if (!employee) continue;
       if (await this.mirrorDevice(employee, device)) mirrored += 1;
     }

@@ -10,7 +10,7 @@ import {
   Validate,
   ValidateIf,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   AUTH_LIMITS,
   TOKEN_REGEX,
@@ -168,6 +168,16 @@ export class ResetPasswordDto {
   @IsNotEmpty({ message: VALIDATION_MESSAGES.required })
   @Match('password', { message: VALIDATION_MESSAGES.passwordMismatch })
   confirmPassword!: string;
+}
+
+/** The ticket from signing in with a temporary password, and the person's own password. */
+export class FirstPasswordDto extends OmitType(ResetPasswordDto, [
+  'token',
+] as const) {
+  @ApiProperty({ description: 'details.ticket[0] of the sign-in answer' })
+  @IsString()
+  @Matches(TOKEN_REGEX, { message: VALIDATION_MESSAGES.tokenInvalid })
+  ticket!: string;
 }
 
 export class AcceptInviteDto {

@@ -23,7 +23,6 @@ const STEPS = [
   "Role & Pay",
   "Certifications",
   "Equipment",
-  "System Access",
   "SSE",
   "Review",
 ] as const;
@@ -62,10 +61,6 @@ type WizardState = {
   companyCreditCard: boolean;
   cardLast4: string;
   ppeIssued: string[];
-  roleTemplate: string;
-  moduleOverrides: string;
-  mobileAppAccess: boolean;
-  sendInvite: boolean;
   sseEnabled: boolean;
   sseMentorId: string;
   ssePeriodDays: string;
@@ -104,10 +99,6 @@ const INITIAL: WizardState = {
   companyCreditCard: false,
   cardLast4: "",
   ppeIssued: [],
-  roleTemplate: "",
-  moduleOverrides: "",
-  mobileAppAccess: false,
-  sendInvite: false,
   sseEnabled: false,
   sseMentorId: "",
   ssePeriodDays: "",
@@ -296,7 +287,7 @@ function Stepper({
   onJump: (i: number) => void;
 }) {
   return (
-    <ol className="mb-8 grid w-full grid-cols-7 gap-2">
+    <ol className="mb-8 grid w-full grid-cols-6 gap-2">
       {STEPS.map((label, i) => {
         const done = i < step;
         const active = i === step;
@@ -522,10 +513,9 @@ export function AddEmployeePage() {
         ppeIssued: form.ppeIssued,
         companyCreditCard: form.companyCreditCard,
         cardLast4: (isAdmin && form.cardLast4.trim()) || undefined,
-        roleTemplate: form.roleTemplate || undefined,
-        moduleOverrides: form.moduleOverrides.trim() || undefined,
-        mobileAppAccess: form.mobileAppAccess,
-        sendInvite: form.sendInvite,
+        // App access is given on the employee page, by an admin.
+        mobileAppAccess: false,
+        sendInvite: false,
         sseEnabled: form.sseEnabled,
         sseMentorId: form.sseMentorId || undefined,
         ssePeriodDays: Number(form.ssePeriodDays) || 90,
@@ -858,40 +848,6 @@ export function AddEmployeePage() {
       ) : null}
 
       {step === 4 ? (
-        <SectionCard title="System Access">
-          <div className="space-y-4">
-            <SelectInput
-              label="Role Template"
-              value={form.roleTemplate}
-              onChange={(v) => set("roleTemplate", v)}
-              placeholder="Select template"
-              options={(wizard?.roleTemplates ?? ["FIELD TECHNICIAN"]).map(
-                (t) => ({ value: t, label: t }),
-              )}
-            />
-            <TextInput
-              label="Per-Module Overrides"
-              value={form.moduleOverrides}
-              onChange={(v) => set("moduleOverrides", v)}
-              placeholder="None configured"
-            />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ToggleRow
-                label="Mobile App Access"
-                checked={form.mobileAppAccess}
-                onChange={(v) => set("mobileAppAccess", v)}
-              />
-              <ToggleRow
-                label="Send Invite"
-                checked={form.sendInvite}
-                onChange={(v) => set("sendInvite", v)}
-              />
-            </div>
-          </div>
-        </SectionCard>
-      ) : null}
-
-      {step === 5 ? (
         <SectionCard title="SSE">
           <div className="grid gap-4 sm:grid-cols-2">
             <ToggleRow
@@ -931,7 +887,7 @@ export function AddEmployeePage() {
         </SectionCard>
       ) : null}
 
-      {step === 6 ? (
+      {step === 5 ? (
         <div className="space-y-3 sm:space-y-4">
           <SectionCard review title="Personal" editAction={() => setStep(0)}>
             <div className="grid gap-x-6 gap-y-5 sm:grid-cols-3">
@@ -1020,27 +976,7 @@ export function AddEmployeePage() {
               />
             </div>
           </SectionCard>
-          <SectionCard
-            review
-            title="System Access"
-            editAction={() => setStep(4)}
-          >
-            <div className="grid gap-x-6 gap-y-5 sm:grid-cols-3">
-              <ReviewRow
-                label="Role Template"
-                value={displayOrDash(form.roleTemplate)}
-              />
-              <ReviewRow
-                label="Mobile App Access"
-                value={form.mobileAppAccess ? "Enabled" : "Disabled"}
-              />
-              <ReviewRow
-                label="Send Invite"
-                value={form.sendInvite ? "Enabled" : "Disabled"}
-              />
-            </div>
-          </SectionCard>
-          <SectionCard review title="SSE" editAction={() => setStep(5)}>
+          <SectionCard review title="SSE" editAction={() => setStep(4)}>
             <div className="grid gap-x-6 gap-y-5 sm:grid-cols-3">
               <ReviewRow
                 label="Short-Service Employee"
