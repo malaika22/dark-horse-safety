@@ -3,13 +3,18 @@ import { JwtService } from '@nestjs/jwt';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { createTestApp, skipStartupSteps } from './test-app';
+import {
+  createTestApp,
+  mobileGuardSeeingTechnician,
+  skipStartupSteps,
+} from './test-app';
 import { useNoDatabase } from './test-env';
 
 /** Status, body and headers of answers the dashboard and the phone read. */
 async function answers(app: NestExpressApplication) {
   const http = () => request(app.getHttpServer());
   // No database here, so nobody can sign in; this token only has to reach the role check.
+  mobileGuardSeeingTechnician(app);
   const technician = await app
     .get(JwtService)
     .signAsync({ sub: 'none', role: 'TECHNICIAN' });

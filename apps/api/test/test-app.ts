@@ -1,9 +1,10 @@
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { ModulesContainer, NestFactory } from '@nestjs/core';
+import { APP_GUARD, ModulesContainer, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../src/app.module';
 import { applyAppSetup } from '../src/common/app-setup';
+import { MobileRoleGuard } from '../src/mobile/mobile-role.guard';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { assertSafeTestEnv, assertTestDatabase } from './test-env';
 
@@ -31,6 +32,29 @@ export async function createTestApp() {
   // One local port for the whole file, instead of a new one for each request.
   await app.listen(0, '127.0.0.1');
   return app;
+}
+
+/**
+ * The app-wide guard that keeps technicians out of the office API. It reads the caller's role from the database,
+ * so a test with no database hands it a technician: any valid token is then treated as a technician's.
+ */
+export function mobileGuardSeeingTechnician(app: NestExpressApplication) {
+  const guards = [...app.get(ModulesContainer).values()]
+    .flatMap((module) => [...module.providers.values()])
+    .filter(({ token }) => String(token).startsWith(APP_GUARD))
+    .map(({ instance }): unknown => instance);
+  const [guard] = guards;
+  if (guards.length !== 1 || !(guard instanceof MobileRoleGuard))
+    throw new Error('The app-wide guards changed: update this test helper');
+  Object.assign(guard, {
+    prisma: {
+      user: {
+        findUnique: () =>
+          Promise.resolve({ role: 'TECHNICIAN', status: 'ACTIVE' }),
+      },
+    },
+  });
+  return guard;
 }
 
 /** `describe` for tests that need the database; global-setup.ts says when they are skipped. */
