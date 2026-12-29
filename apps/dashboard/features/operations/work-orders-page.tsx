@@ -33,6 +33,7 @@ import { toastApiError } from "@/lib/toast";
 import {
   useSetHeaderActions,
 } from "@/features/app-shell/header-actions-context";
+import { dayText, rangeText } from "@/features/dashboard/period-picker";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { OpsWorkOrdersEmptyState } from "@/features/operations/operations-states";
 import { CloseRuleModal, CancelWorkOrderModal } from "@/features/operations/work-order-modals";
@@ -64,7 +65,7 @@ const API_STATUS_CHIP = Object.fromEntries(Object.entries(STATUS_API).map(([chip
 // `dates` / `exceptions` the chip names, comma-separated (e.g. ?exceptions=MISSING ST,MISSING FORMS).
 // Job date by default: imported jobs were all created on the import day.
 const URL_DEFAULTS = {
-  status: "", dates: "", exceptions: "", customerId: "", locationId: "",
+  status: "", dates: "", exceptions: "", customerId: "", locationId: "", from: "", to: "", rep: "",
   sort: "serviceDate", dir: "desc", page: "1", pageSize: "25",
 };
 const csv = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
@@ -160,9 +161,10 @@ export function WorkOrdersPage() {
   const dates = React.useMemo(() => csv(url.dates), [url.dates]);
   const exceptions = React.useMemo(() => csv(url.exceptions), [url.exceptions]);
   const activeFilterCount =
-    opsStatus.length + dates.length + exceptions.length + (customerFilter ? 1 : 0) + (locationFilter ? 1 : 0);
+    opsStatus.length + dates.length + exceptions.length + (customerFilter ? 1 : 0) + (locationFilter ? 1 : 0) +
+    (url.from || url.to ? 1 : 0) + (url.rep ? 1 : 0);
   const clearFilters = () => {
-    setUrl({ status: "", dates: "", exceptions: "", customerId: "", locationId: "", page: "1" });
+    setUrl({ status: "", dates: "", exceptions: "", customerId: "", locationId: "", from: "", to: "", rep: "", page: "1" });
     setQuery("");
   };
   const [rows, setRows] = React.useState<CrmOpsWorkOrderRow[]>([]);
@@ -217,6 +219,9 @@ export function WorkOrdersPage() {
             direction: sortDirection,
             customerId: customerFilter || undefined,
             locationId: locationFilter || undefined,
+            from: url.from || undefined,
+            to: url.to || undefined,
+            rep: url.rep || undefined,
             status: url.status || undefined,
             dates: dates.length ? dates.join(",") : undefined,
             exceptions: exceptions.length ? exceptions.join(",") : undefined,
@@ -250,6 +255,9 @@ export function WorkOrdersPage() {
     sortDirection,
     customerFilter,
     locationFilter,
+    url.from,
+    url.to,
+    url.rep,
     url.status,
     dates,
     exceptions,
@@ -549,6 +557,13 @@ export function WorkOrdersPage() {
               {locationFilter ? (
                 <FilterChip label="Location filter" onClear={() => setUrl({ locationId: "", page: "1" })} />
               ) : null}
+              {url.from || url.to ? (
+                <FilterChip
+                  label={`Job date: ${url.from && url.to ? rangeText({ from: url.from, to: url.to }) : url.from ? `from ${dayText(url.from)}` : `up to ${dayText(url.to)}`}`}
+                  onClear={() => setUrl({ from: "", to: "", page: "1" })}
+                />
+              ) : null}
+              {url.rep ? <FilterChip label={`Rep's customers: ${/^[0-9a-f-]{36}$/.test(url.rep) ? "one rep" : url.rep}`} onClear={() => setUrl({ rep: "", page: "1" })} /> : null}
               {warningCount > 0 ? (
                 // A key, not a filter: plain text, no chip.
                 <span className="inline-flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">

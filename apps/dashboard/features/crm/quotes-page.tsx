@@ -113,6 +113,8 @@ type QuoteFilters = {
   expiresMin: string;
   expiresMax: string;
   hasPo: boolean;
+  /** "yes": what the CRM dashboard's "Quotes to follow up" opens. */
+  followUp: string;
 };
 
 const DEFAULT_FILTERS: QuoteFilters = {
@@ -121,6 +123,7 @@ const DEFAULT_FILTERS: QuoteFilters = {
   createdMin: "", createdMax: "",
   expiresMin: "", expiresMax: "",
   hasPo: false,
+  followUp: "",
 };
 
 /** What removing each chip resets. */
@@ -132,6 +135,7 @@ const CHIP_RESET: Record<string, Partial<QuoteFilters>> = {
   created: { createdMin: "", createdMax: "" },
   expires: { expiresMin: "", expiresMax: "" },
   hasPo: { hasPo: false },
+  followUp: { followUp: "" },
 };
 
 /* ─── sort ──────────────────────────────────────────────────── */
@@ -148,7 +152,7 @@ const URL_DEFAULTS = {
   valueMin: "", valueMax: "",
   createdMin: "", createdMax: "",
   expiresMin: "", expiresMax: "",
-  hasPo: "",
+  hasPo: "", followUp: "",
   sort: "quoteNumber", dir: "desc", page: "1", pageSize: "25",
 };
 type QuoteUrlState = typeof URL_DEFAULTS;
@@ -159,7 +163,7 @@ function filtersFromUrl(u: QuoteUrlState): QuoteFilters {
     valueMin: u.valueMin, valueMax: u.valueMax,
     createdMin: u.createdMin, createdMax: u.createdMax,
     expiresMin: u.expiresMin, expiresMax: u.expiresMax,
-    hasPo: u.hasPo === "true",
+    hasPo: u.hasPo === "true", followUp: u.followUp,
   };
 }
 
@@ -213,6 +217,7 @@ function chipsFromFilters(
       label: `Expires: ${chipDate(f.expiresMin)} – ${chipDate(f.expiresMax)}`,
     });
   if (f.hasPo) chips.push({ id: "hasPo", label: "Has PO" });
+  if (f.followUp) chips.push({ id: "followUp", label: "To follow up: sent in the last 6 months, no job since" });
   return chips;
 }
 
@@ -463,6 +468,7 @@ export function QuotesPage() {
     if (appliedFilters.expiresMin) params.expiresMin = appliedFilters.expiresMin;
     if (appliedFilters.expiresMax) params.expiresMax = appliedFilters.expiresMax;
     if (appliedFilters.hasPo) params.hasPo = "true";
+    if (appliedFilters.followUp) params.followUp = "yes";
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters]);
 

@@ -20,6 +20,8 @@ import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { quoteOwnerWhere } from '../common/rep.util';
+import { loadBook } from '../common/customer-book';
+import { quotesToFollowUp } from './quote-follow-up';
 import { splitQuoteContact } from './quote-contact.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
@@ -105,8 +107,12 @@ export class QuotesService {
     private readonly uploads: UploadsService,
   ) {}
 
-  private where(query: QuoteListQueryDto): Prisma.QuoteWhereInput {
+  private async where(query: QuoteListQueryDto): Promise<Prisma.QuoteWhereInput> {
     const and: Prisma.QuoteWhereInput[] = [{ archivedAt: null }];
+    if (query.followUp === 'yes') {
+      const quotes = await quotesToFollowUp(this.prisma, await loadBook(this.prisma));
+      and.push({ id: { in: quotes.map((q) => q.id) } });
+    }
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.ownerId === 'unassigned') and.push({ ownerId: null, ownerName: null });
     else if (query.ownerId) and.push(quoteOwnerWhere(query.ownerId));
@@ -244,7 +250,7 @@ export class QuotesService {
 
   async list(query: QuoteListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = this.where(query);
+    const where = await this.where(query);
     const dir = query.direction === 'asc' ? ('asc' as const) : ('desc' as const);
     // Imported quotes carry the rep's name only (ownerName); id breaks ties so pages never repeat or skip rows.
     const orderBy: Prisma.QuoteOrderByWithRelationInput[] =
@@ -290,7 +296,7 @@ export class QuotesService {
 
   /** KPI strip for the list's current search and filters. */
   async kpi(query: QuoteListQueryDto = {} as QuoteListQueryDto) {
-    const base = this.where(query);
+    const base = await this.where(query);
     const w = (extra: Prisma.QuoteWhereInput): Prisma.QuoteWhereInput => ({ AND: [base, extra] });
     const openStatuses = [
       CrmRecordStatus.DRAFT,
@@ -1186,7 +1192,7 @@ export class QuotesService {
     const ids = this.exportService.parseIds(query.ids);
     const where: Prisma.QuoteWhereInput = ids?.length
       ? { id: { in: ids } }
-      : this.where(query);
+      : await this.where(query);
     const rows = await this.prisma.quote.findMany({
       where,
       orderBy: { createdAt: 'desc' },

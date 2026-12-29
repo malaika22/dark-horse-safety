@@ -1,8 +1,13 @@
 import { Prisma } from '@prisma/client';
+import { YARD_TZ } from '../../common/utils/yard-time.util';
 
 type Db = {
   $queryRaw<T>(query: Prisma.Sql): Promise<T>;
 };
+
+/** The yard day of a stored time, "YYYY-MM-DD": the SQL form of yardYmd (date-only values keep their UTC day). */
+export const yardDaySql = (at: Prisma.Sql) =>
+  Prisma.sql`(CASE WHEN ${at}::time = '00:00' THEN ${at} ELSE ${at} AT TIME ZONE 'UTC' AT TIME ZONE ${YARD_TZ} END)::date::text`;
 
 /**
  * What each sales ticket row came to, the same figures as jobCharges on the work order page (work-order-detail.ts):
@@ -10,7 +15,8 @@ type Db = {
  * adjusted or submitted value once approved. Test jobs are left out; ticket-only rows stay, that money is real.
  */
 const ticketAmounts = (where: Prisma.Sql) => Prisma.sql`
-  SELECT t.id, t."workOrderId", extract(year FROM COALESCE(w."serviceDate", t."createdAt"))::int AS year,
+  SELECT t.id, t."workOrderId", t."customerId", COALESCE(w."serviceDate", t."createdAt") AS at,
+    extract(year FROM COALESCE(w."serviceDate", t."createdAt"))::int AS year,
     CASE WHEN client THEN COALESCE(t."invoicedTotal", t.amount - other)
          WHEN t.status IN ('APPROVED', 'ADJUSTED') THEN COALESCE(t."adjustedValue", t."submittedValue") END AS invoiced,
     CASE WHEN client THEN other ELSE 0 END AS other,
@@ -61,6 +67,16 @@ export async function billedByJob(db: Db, workOrderIds: string[]) {
   return new Map(
     rows.flatMap((r) => (r.billed == null ? [] : [[r.id, r.billed] as const])),
   );
+}
+
+export type BilledDay = { customerId: string; day: string; billed: number };
+
+/** Every customer's billed total per day of work. A day whose jobs were not billed is not in the list. */
+export function billedByDay(db: Db) {
+  return db.$queryRaw<BilledDay[]>(Prisma.sql`
+    SELECT "customerId", ${yardDaySql(Prisma.sql`at`)} AS day, sum(COALESCE(invoiced, 0) + other)::float8 AS billed
+    FROM (${ticketAmounts(Prisma.sql`true`)}) a
+    WHERE invoiced IS NOT NULL OR other <> 0 GROUP BY 1, 2`);
 }
 
 /** The client's own invoiced total per sales ticket number (supplement R3). */

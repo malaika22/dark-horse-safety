@@ -62,6 +62,11 @@ export class QuoteListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   hasPo?: string;
+
+  @ApiPropertyOptional({ enum: ['yes'], description: 'Sent lately, no work order, and no job for the customer since' })
+  @IsOptional()
+  @IsIn(['yes'])
+  followUp?: string;
 }
 
 export class QuoteLineItemInputDto {

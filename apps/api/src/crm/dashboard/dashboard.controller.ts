@@ -8,10 +8,6 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import {
-  CurrentUser,
-  type AuthUser,
-} from '../../common/decorators/current-user.decorator';
 import { DashboardService } from './dashboard.service';
 
 @ApiTags('crm-dashboard')
@@ -27,25 +23,17 @@ export class DashboardController {
     return this.dashboard.overview();
   }
 
-  @Get('manager-sales-summary')
-  @ApiOperation({ summary: 'Manager sales summary KPIs and per-rep performance' })
-  managerSalesSummary(
+  @Get('summary')
+  @ApiOperation({ summary: 'The CRM dashboard page for a period and, optionally, one rep' })
+  summary(
+    // "30d", "12m", "2026", "2026-Q3" or "2026-07"; `from` and `to` are for custom dates.
+    @Query('period') period?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
-  ) {
-    return this.dashboard.managerSalesSummary({ from, to });
-  }
-
-  @Get('rep-dashboard')
-  @ApiOperation({ summary: 'Sales rep My Dashboard KPIs, leaderboard, tasks, calendar, accounts' })
-  repDashboard(
-    @CurrentUser() user: AuthUser,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-    // Another rep's view: a user id, or the name of a rep with no login.
+    // A user id, or the name of a rep with no login.
     @Query('rep') rep?: string,
   ) {
-    return this.dashboard.repDashboard(user.id, { from, to, rep });
+    return this.dashboard.summary({ period, from, to, rep });
   }
 
   @Post('sync')

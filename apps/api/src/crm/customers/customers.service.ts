@@ -29,6 +29,7 @@ import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
 import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
+import { figuresFilter, figureTotals, isFigureSort, sortByFigure, type ListFigures } from './figures-filter';
 import { customerReceivable } from './receivables';
 import {
   CreateCustomerDocumentDto,
@@ -81,9 +82,15 @@ export class CustomersService {
     private readonly uploads: UploadsService,
   ) {}
 
-  private async where(query: CustomerListQueryDto): Promise<Prisma.CustomerWhereInput> {
+  private async where(
+    query: CustomerListQueryDto,
+    figures?: Map<string, ListFigures> | null,
+  ): Promise<Prisma.CustomerWhereInput> {
     const and: Prisma.CustomerWhereInput[] = [];
-    if (!query.includeArchived) and.push({ archivedAt: null });
+    const wanted = figures === undefined ? await figuresFilter(this.prisma, query) : figures;
+    if (wanted) and.push({ id: { in: [...wanted.keys()] } });
+    // Work done in a period stays in its totals after the customer is archived.
+    if (!query.includeArchived && !(wanted && query.work)) and.push({ archivedAt: null });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.assignedRepId === 'unassigned') and.push({ assignedRepId: null, accountOwnerName: null });
@@ -157,9 +164,15 @@ export class CustomersService {
 
   async list(query: CustomerListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const where = await this.where(query);
-    const byCode = query.sort === 'code';
-    const pageIds = byCode ? await this.idsByShownCode(where, query.direction === 'desc', skip, take) : null;
+    const figures = await figuresFilter(this.prisma, query);
+    const where = await this.where(query, figures);
+    const allIds = figures ? (await this.prisma.customer.findMany({ where, select: { id: true } })).map((c) => c.id) : [];
+    const pageIds =
+      query.sort === 'code'
+        ? await this.idsByShownCode(where, query.direction === 'desc', skip, take)
+        : figures && isFigureSort(query.sort)
+          ? sortByFigure(allIds, figures, query.sort, query.direction !== 'asc').slice(skip, skip + take)
+          : null;
     const [total, found] = await this.prisma.$transaction([
       this.prisma.customer.count({ where }),
       this.prisma.customer.findMany({
@@ -225,8 +238,15 @@ export class CustomersService {
     const withOpenJobs = items.map((c) => ({
       ...c,
       openJobs: openJobsMap.get(c.id) ?? 0,
+      figures: figures?.get(c.id) ?? null,
     }));
-    return { data: paginate(withOpenJobs, total, page, pageSize) };
+    return {
+      data: {
+        ...paginate(withOpenJobs, total, page, pageSize),
+        // Only with a work or balance filter on: what all matching customers add up to.
+        totals: figures ? figureTotals(allIds, figures) : null,
+      },
+    };
   }
 
   async kpi() {

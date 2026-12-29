@@ -1005,3 +1005,113 @@ export function DashboardUnbilledHoursChart({
     </div>
   );
 }
+
+export type DashboardColumn = {
+  id: string;
+  /** Under the column: "Jul". */
+  label: string;
+  /** Used instead on a phone, where a dozen labels do not fit: "J". */
+  shortLabel?: string;
+  /** A second line under some labels: the year at its first month. */
+  sublabel?: string;
+  /** Null draws no column and reads as "not known". */
+  value: number | null;
+  /** Small text under the label: "239". */
+  note?: string;
+  /** What the tooltip and screen readers say: a heading, then one line per fact. */
+  title: string;
+  lines: string[];
+  /** Drawn in the main colour; the others stay grey. */
+  active: boolean;
+};
+
+export interface DashboardColumnChartProps {
+  columns: DashboardColumn[];
+  /** Short text for the scale: "$200K". */
+  formatTick: (value: number) => string;
+  ariaLabel: string;
+  onPick?: (id: string) => void;
+  className?: string;
+}
+
+const COLUMN = "#2B7FFF";
+const COLUMN_REST = "#3F3F46";
+
+/** The next round number at or above `value`, so the scale reads 0, half, whole. */
+function roundTop(value: number) {
+  if (value <= 0) return 1;
+  const unit = 10 ** Math.floor(Math.log10(value));
+  return [1, 2, 4, 5, 6, 8, 10].map((n) => n * unit).find((n) => n >= value) ?? value;
+}
+
+/** One measure per month (or year) as columns. Point at a column, or tab to it, for its figures. */
+export function DashboardColumnChart({ columns, formatTick, ariaLabel, onPick, className }: DashboardColumnChartProps) {
+  const [shown, setShown] = useState<string | null>(null);
+  const top = roundTop(Math.max(0, ...columns.map((c) => c.value ?? 0)));
+  const at = columns.findIndex((c) => c.id === shown);
+  const tip = columns[at];
+  // On a phone, more than a year of columns has no room for the notes.
+  const crowded = columns.length > 14;
+
+  return (
+    <div role="group" aria-label={ariaLabel} className={cn("relative font-sans", className)}>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[160px]" aria-hidden>
+        {[top, top / 2, 0].map((tick, i) => (
+          <div key={i} className="absolute inset-x-0 flex -translate-y-1/2 items-center gap-2" style={{ top: `${i * 50}%` }}>
+            <span className="w-9 shrink-0 text-right text-[12px] leading-none text-[#71717B]">{formatTick(tick)}</span>
+            <span className="h-px flex-1 bg-[#27272A]" />
+          </div>
+        ))}
+      </div>
+      <div className="relative ml-11 flex" onMouseLeave={() => setShown(null)}>
+        {columns.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            aria-label={[c.title, ...c.lines].join(", ")}
+            aria-current={c.active || undefined}
+            onMouseEnter={() => setShown(c.id)}
+            onFocus={() => setShown(c.id)}
+            onBlur={() => setShown(null)}
+            onClick={onPick ? () => onPick(c.id) : undefined}
+            className={cn("group flex min-w-0 flex-1 flex-col items-stretch text-center uppercase", !onPick && "cursor-default")}
+          >
+            <span className="flex h-[160px] items-end justify-center px-px">
+              <span
+                className="w-full max-w-6 rounded-t-[4px] transition-[filter] group-hover:brightness-125 group-focus-visible:brightness-125"
+                style={{ height: `${((c.value ?? 0) / top) * 100}%`, minHeight: c.value ? 2 : 0, background: c.active ? COLUMN : COLUMN_REST }}
+              />
+            </span>
+            <span className={cn("mt-2 block whitespace-nowrap text-[11px] leading-4 sm:text-[12px]", c.active ? "text-[#E4E4E7]" : "text-[#71717B]")}>
+              <span className={cn(c.shortLabel && "max-sm:hidden")}>{c.label}</span>
+              {c.shortLabel ? <span className="sm:hidden">{c.shortLabel}</span> : null}
+            </span>
+            {c.note !== undefined ? (
+              <span className={cn("block whitespace-nowrap text-[11px] leading-4 text-[#71717B] sm:text-[12px]", crowded && "max-sm:hidden")}>{c.note}</span>
+            ) : null}
+            {c.sublabel ? <span className="block whitespace-nowrap text-[11px] leading-4 text-[#71717B] sm:text-[12px]">{c.sublabel}</span> : null}
+          </button>
+        ))}
+        {tip ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute z-10 w-max max-w-[180px] rounded-lg border-[0.5px] border-[#2E2E2E] bg-[#18181B] px-3 py-2 shadow-lg"
+            style={{
+              // Kept inside the chart at both ends.
+              left: `${((at + 0.5) / columns.length) * 100}%`,
+              transform: `translateX(-${((at + 0.5) / columns.length) * 100}%)`,
+              bottom: `calc(100% - ${160 - ((tip.value ?? 0) / top) * 160}px + 8px)`,
+            }}
+          >
+            <p className="text-[12px] uppercase leading-4 text-[#A1A1AA]">{tip.title}</p>
+            {tip.lines.map((line) => (
+              <p key={line} className="mt-0.5 text-[13px] uppercase leading-5 text-[#E4E4E7]">
+                {line}
+              </p>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

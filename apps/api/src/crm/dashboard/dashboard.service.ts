@@ -1,30 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import {
-  AccountStatus,
   CrmRecordStatus,
-  ExpenseStatus,
   QuoteApprovalStatus,
   Prisma,
   SalesActivityType,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  yardDayEnd,
-  yardDayRangeWhere,
-  yardDayStart,
-  yardTodayYmd,
-  yardYmd,
-} from '../../common/utils/yard-time.util';
+import { yardYmd } from '../../common/utils/yard-time.util';
 import { openWorkOrderWhere } from '../common/open-jobs.util';
+import { previousPeriod } from '../../common/utils/period.util';
+import { loadBook } from '../common/customer-book';
+import { yardDaySql } from '../common/job-billing';
+import { allReceivables } from '../customers/receivables';
+import { quotesToFollowUp } from '../quotes/quote-follow-up';
+import { SalesActivitiesService } from '../sales-activities/sales-activities.service';
 import {
-  accountOwnerWhere,
-  activityRepWhere,
-  defaultRepRange,
-  eodRepWhere,
-  expenseRepWhere,
-  latestRepDataAt,
-  quoteOwnerWhere,
-} from '../common/rep.util';
+  buildSummary,
+  NO_REP,
+  repKey,
+  summaryPeriod,
+  type ActivityTotals,
+  type QuoteTotals,
+  type SummaryQuery,
+} from './crm-summary';
 import { NetSuiteCustomerMappingService } from '../netsuite-customer-mapping/netsuite-customer-mapping.service';
 
 function startOfDay(d: Date) {
@@ -42,63 +40,13 @@ function shortRepName(firstName?: string | null, lastName?: string | null) {
   return 'UNKNOWN';
 }
 
-function countWeekdays(from: Date, to: Date) {
-  let n = 0;
-  const cur = startOfDay(from);
-  const end = startOfDay(to);
-  while (cur <= end) {
-    const day = cur.getDay();
-    if (day !== 0 && day !== 6) n += 1;
-    cur.setDate(cur.getDate() + 1);
-  }
-  return Math.max(1, n);
-}
-
 @Injectable()
 export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly netsuiteMapping: NetSuiteCustomerMappingService,
+    private readonly activities: SalesActivitiesService,
   ) {}
-
-  private async loadSalesTargets(weeks: number) {
-    type TargetRow = {
-      targetActivities: number;
-      targetCalls: number;
-      targetVisits: number;
-      targetQuotes: number;
-      targetPipeline: unknown;
-      targetEodPct: number;
-    };
-    const rows = await this.prisma.$queryRaw<TargetRow[]>`
-      SELECT
-        "targetActivities",
-        "targetCalls",
-        "targetVisits",
-        "targetQuotes",
-        "targetPipeline",
-        "targetEodPct"
-      FROM "CrmSyncState"
-      WHERE "id" = 'crm'
-      LIMIT 1
-    `;
-    const row = rows[0];
-    const scale = Math.max(weeks, 0.2);
-    const pipelineBase = Number(row?.targetPipeline ?? 150_000);
-    return {
-      activities: Math.max(
-        1,
-        Math.round((row?.targetActivities ?? 10) * scale),
-      ),
-      calls: Math.max(1, Math.round((row?.targetCalls ?? 15) * scale)),
-      visits: Math.max(1, Math.round((row?.targetVisits ?? 8) * scale)),
-      quotes: Math.max(1, Math.round((row?.targetQuotes ?? 6) * scale)),
-      pipeline: Math.max(1, Math.round(pipelineBase * scale)),
-      eodPct: row?.targetEodPct ?? 100,
-      // false: no targets saved, the numbers above are only defaults.
-      set: Boolean(row),
-    };
-  }
 
   async overview() {
     const startOfToday = new Date();
@@ -369,556 +317,76 @@ export class DashboardService {
     };
   }
 
-  async managerSalesSummary(params?: { from?: string; to?: string }) {
-    // No range asked for: the last two weeks, or the two weeks up to the latest data when that is older.
-    // Days are yard (Texas) days, "YYYY-MM-DD"; noon UTC stands for a day in the Date math below.
-    const todayYmd = yardTodayYmd();
-    const noon = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
-    const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
-    const range =
-      params?.from || params?.to
-        ? null
-        : defaultRepRange(noon(todayYmd), await latestRepDataAt(this.prisma));
-    const fromYmd = range
-      ? yardYmd(range.from)
-      : params?.from?.slice(0, 10) || ymdOf(new Date(noon(todayYmd).getTime() - 13 * 86400000));
-    const toYmd = range ? yardYmd(range.to) : params?.to?.slice(0, 10) || todayYmd;
-    const inRange = (field: string) => yardDayRangeWhere(field, fromYmd, toYmd);
-    // The same range in SQL (see yardDayRangeWhere): date-only values (UTC midnight) count by their UTC day.
-    const midnight = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
-    const afterTo = midnight(ymdOf(new Date(noon(toYmd).getTime() + 86400000)));
-    const inRangeSql = (col: string) => {
-      const c = Prisma.raw(col);
-      return Prisma.sql`((${c} BETWEEN ${yardDayStart(fromYmd)} AND ${yardDayEnd(toYmd)} AND ${c} <> ${afterTo}) OR ${c} = ${midnight(fromYmd)})`;
-    };
-    const weekdayCount = countWeekdays(noon(fromYmd), noon(toYmd));
-
-    const openQuoteStatuses: CrmRecordStatus[] = [
-      CrmRecordStatus.DRAFT,
-      CrmRecordStatus.SENT,
-      CrmRecordStatus.OPEN,
-      CrmRecordStatus.PENDING,
-    ];
-
-    const users = await this.prisma.user.findMany({
-      where: {
-        status: AccountStatus.ACTIVE,
-        OR: [
-          {
-            salesActivities: {
-              some: { archivedAt: null, ...inRange('activityAt') },
-            },
-          },
-          {
-            eodReports: { some: inRange('reportDate') },
-          },
-          {
-            quotesOwned: {
-              some: { archivedAt: null, ...inRange('createdAt') },
-            },
-          },
-          // Open pipeline counts on the leaderboard, so its owners are listed even with no work in the range.
-          {
-            quotesOwned: {
-              some: { archivedAt: null, status: { in: openQuoteStatuses } },
-            },
-          },
-          {
-            customersOwned: {
-              some: { archivedAt: null },
-            },
-          },
-        ],
-      },
-      select: { id: true, firstName: true, lastName: true },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-    });
-    // Reps with no login (handoff v8.7), by the same rule: work in the range, open quotes, or customers they own.
-    const names = await this.prisma.$queryRaw<{ name: string }[]>`
-      SELECT DISTINCT upper(trim(name)) AS name FROM (
-        SELECT "repName" AS name FROM "SalesActivity"
-          WHERE "repId" IS NULL AND "archivedAt" IS NULL AND ${inRangeSql('"activityAt"')}
-        UNION ALL SELECT "repName" FROM "EodReport" WHERE "repId" IS NULL AND ${inRangeSql('"reportDate"')}
-        UNION ALL SELECT "ownerName" FROM "Quote"
-          WHERE "ownerId" IS NULL AND "archivedAt" IS NULL AND ${inRangeSql('"createdAt"')}
-        UNION ALL SELECT "ownerName" FROM "Quote"
-          WHERE "ownerId" IS NULL AND "archivedAt" IS NULL AND status::text IN (${Prisma.join(openQuoteStatuses)})
-        UNION ALL SELECT "accountOwnerName" FROM "Customer" WHERE "assignedRepId" IS NULL AND "archivedAt" IS NULL) n
-      WHERE trim(name) <> '' ORDER BY 1`;
-    const reps = [
-      ...users.map((u) => ({ id: u.id, name: shortRepName(u.firstName, u.lastName) })),
-      ...names.map(({ name }) => ({ id: name, name })),
-    ];
-
-    const repRows = await Promise.all(
-      reps.map(async (rep) => {
-        const [
-          activities,
-          calls,
-          visits,
-          quotes,
-          pipelineAgg,
-          eodSubmitted,
-        ] = await Promise.all([
-          this.prisma.salesActivity.count({
-            where: {
-              AND: [activityRepWhere(rep.id), inRange('activityAt')],
-              archivedAt: null,
-            },
-          }),
-          this.prisma.salesActivity.count({
-            where: {
-              AND: [activityRepWhere(rep.id), inRange('activityAt')],
-              archivedAt: null,
-              type: SalesActivityType.CALL,
-            },
-          }),
-          this.prisma.salesActivity.count({
-            where: {
-              AND: [activityRepWhere(rep.id), inRange('activityAt')],
-              archivedAt: null,
-              type: SalesActivityType.VISIT,
-            },
-          }),
-          this.prisma.quote.count({
-            where: {
-              AND: [quoteOwnerWhere(rep.id), inRange('createdAt')],
-              archivedAt: null,
-            },
-          }),
-          this.prisma.quote.aggregate({
-            where: {
-              ...quoteOwnerWhere(rep.id),
-              archivedAt: null,
-              status: { in: openQuoteStatuses },
-            },
-            _sum: { amount: true },
-          }),
-          // EOD % is days filed over weekdays: several reports on one day count once.
-          this.prisma.eodReport.findMany({
-            where: {
-              AND: [eodRepWhere(rep.id), inRange('reportDate')],
-              status: {
-                in: [
-                  CrmRecordStatus.SUBMITTED,
-                  CrmRecordStatus.COMPLETE,
-                ],
-              },
-            },
-            distinct: ['reportDate'],
-            select: { reportDate: true },
-          }),
-        ]);
-        const eodDays = new Set(eodSubmitted.map((r) => yardYmd(r.reportDate))).size;
-
-        const pipeline =
-          pipelineAgg._sum.amount == null
-            ? 0
-            : Number(pipelineAgg._sum.amount.toString());
-        const eodPct = Math.round(
-          (Math.min(eodDays, weekdayCount) / Math.max(weekdayCount, 1)) * 100,
-        );
-
-        return {
-          id: rep.id,
-          name: rep.name,
-          activities,
-          calls,
-          visits,
-          quotes,
-          pipeline,
-          eodPct,
-        };
-      }),
-    );
-
-    const totals = repRows.reduce(
-      (acc, row) => {
-        acc.activities += row.activities;
-        acc.calls += row.calls;
-        acc.visits += row.visits;
-        acc.quotes += row.quotes;
-        acc.pipeline += row.pipeline;
-        acc.eodPctSum += row.eodPct;
-        return acc;
-      },
-      {
-        activities: 0,
-        calls: 0,
-        visits: 0,
-        quotes: 0,
-        pipeline: 0,
-        eodPctSum: 0,
-      },
-    );
-
-    const repCount = repRows.length;
-    const teamEodAvg =
-      repCount === 0 ? 0 : Math.round(totals.eodPctSum / repCount);
-
-    // Weekly targets from CrmSyncState (seeded / settings), scaled to range.
-    const weeks = Math.max(weekdayCount, 1) / 5;
-    const targets = await this.loadSalesTargets(weeks);
-
-    const repsWithTargets = repRows.map((row) => ({
-      ...row,
-      targets: { ...targets },
-    }));
-
-    return {
-      data: {
-        from: fromYmd,
-        to: toYmd,
-        latestData: range?.latest ?? false,
-        repCount,
-        kpis: {
-          activities: totals.activities,
-          calls: totals.calls,
-          visits: totals.visits,
-          quotes: totals.quotes,
-          pipeline: totals.pipeline,
-          eodPct: teamEodAvg,
-        },
-        targets,
-        teamAvg: {
-          activities: repCount ? totals.activities / repCount : 0,
-          calls: repCount ? totals.calls / repCount : 0,
-          visits: repCount ? totals.visits / repCount : 0,
-          quotes: repCount ? totals.quotes / repCount : 0,
-          pipeline: repCount ? totals.pipeline / repCount : 0,
-          eodPct: teamEodAvg,
-        },
-        reps: repsWithTargets,
-      },
-    };
-  }
-
-  /** Does this user (or name-only rep) own any quote, activity, EOD, expense or account? */
-  private async hasRepData(rep: string) {
-    const found = await Promise.all([
-      this.prisma.quote.findFirst({ where: quoteOwnerWhere(rep), select: { id: true } }),
-      this.prisma.salesActivity.findFirst({ where: activityRepWhere(rep), select: { id: true } }),
-      this.prisma.eodReport.findFirst({ where: eodRepWhere(rep), select: { id: true } }),
-      this.prisma.expense.findFirst({ where: expenseRepWhere(rep), select: { id: true } }),
-      this.prisma.customer.findFirst({ where: accountOwnerWhere(rep), select: { id: true } }),
-    ]);
-    return found.some(Boolean);
-  }
-
-  async repDashboard(
-    userId: string,
-    params?: { from?: string; to?: string; rep?: string },
-  ) {
-    // The signed-in user, or another rep: a user id, or the name of a rep with no login.
-    const askedRep = params?.rep?.trim();
-    const rep = askedRep || userId;
-    const [summary, ownsData] = await Promise.all([
-      this.managerSalesSummary(params),
-      this.hasRepData(rep),
-    ]);
-    // Signed in but not a rep (e.g. an admin): the "My" cards show the team instead of zeros.
-    const team = !askedRep && !ownsData;
-    const inRange = (field: string) => yardDayRangeWhere(field, summary.data.from, summary.data.to);
-    const quoteWhere = team ? {} : quoteOwnerWhere(rep);
-    const eodWhere = team ? {} : eodRepWhere(rep);
-    const activityWhere = team ? {} : activityRepWhere(rep);
-    const accountWhere = team
-      ? { OR: [{ assignedRepId: { not: null } }, { accountOwnerName: { not: null } }] }
-      : accountOwnerWhere(rep);
-    const expenseWhere = team ? {} : expenseRepWhere(rep);
-
-    // "Today" is the yard (Texas) day.
-    const todayYmd = yardTodayYmd();
-    const isToday = (field: string) => yardDayRangeWhere(field, todayYmd, todayYmd);
-
-    const openQuoteStatuses: CrmRecordStatus[] = [
-      CrmRecordStatus.DRAFT,
-      CrmRecordStatus.SENT,
-      CrmRecordStatus.OPEN,
-      CrmRecordStatus.PENDING,
-    ];
-
-    const me = await this.prisma.user.findUnique({
-      where: { id: rep },
-      select: { id: true, firstName: true, lastName: true },
-    });
-
-    const [
-      quotesSent,
-      quotesWon,
-      quotesLost,
-      quotesTotal,
-      pipelineAgg,
-      eodToday,
-      tasksDueToday,
-      tasksOverdue,
-      calendarToday,
-      accounts,
-      expenseClosedAgg,
-      expensePending,
-      expenseMissingNotes,
-      eodInRange,
-      accountsTotal,
-    ] = await Promise.all([
-      this.prisma.quote.count({
-        where: {
-          AND: [quoteWhere, inRange('createdAt')],
-          archivedAt: null,
-          status: {
-            in: [
-              CrmRecordStatus.SENT,
-              CrmRecordStatus.OPEN,
-              CrmRecordStatus.WON,
-            ],
-          },
-        },
-      }),
-      this.prisma.quote.count({
-        where: {
-          AND: [quoteWhere, inRange('createdAt')],
-          archivedAt: null,
-          OR: [
-            { status: CrmRecordStatus.WON },
-            { approvalStatus: QuoteApprovalStatus.APPROVED },
-          ],
-        },
-      }),
-      this.prisma.quote.count({
-        where: {
-          AND: [quoteWhere, inRange('createdAt')],
-          archivedAt: null,
-          OR: [
-            { status: CrmRecordStatus.LOST },
-            { approvalStatus: QuoteApprovalStatus.REJECTED },
-          ],
-        },
-      }),
-      this.prisma.quote.count({
-        where: {
-          AND: [quoteWhere, inRange('createdAt')],
-          archivedAt: null,
-        },
-      }),
-      this.prisma.quote.aggregate({
-        where: {
-          AND: [quoteWhere],
-          archivedAt: null,
-          status: { in: openQuoteStatuses },
-        },
-        _sum: { amount: true },
-      }),
-      this.prisma.eodReport.findFirst({
-        where: {
-          AND: [eodWhere, isToday('reportDate')],
-        },
-        orderBy: { submittedAt: 'desc' },
-        select: {
-          status: true,
-          submittedAt: true,
-        },
-      }),
-      this.prisma.salesActivity.findMany({
-        where: {
-          AND: [activityWhere, isToday('followUpAt')],
-          archivedAt: null,
-        },
-        include: {
-          customer: { select: { name: true } },
-        },
-        orderBy: { followUpAt: 'asc' },
-        take: 20,
-      }),
-      this.prisma.salesActivity.findMany({
-        where: {
-          AND: [activityWhere],
-          archivedAt: null,
-          followUpAt: { lt: yardDayStart(todayYmd), not: null },
-          status: { not: CrmRecordStatus.COMPLETE },
-        },
-        include: {
-          customer: { select: { name: true } },
-        },
-        orderBy: { followUpAt: 'asc' },
-        take: 20,
-      }),
-      this.prisma.salesActivity.findMany({
-        where: {
-          AND: [activityWhere, isToday('activityAt')],
-          archivedAt: null,
-        },
-        include: {
-          customer: { select: { name: true } },
-        },
-        orderBy: { activityAt: 'asc' },
-        take: 30,
-      }),
+  /** The CRM dashboard page. Everything is summed from the customer book, so its numbers and the lists agree. */
+  async summary(query: SummaryQuery) {
+    const book = await loadBook(this.prisma);
+    const period = summaryPeriod(query, book);
+    const before = previousPeriod(period, book.calendar) ?? { from: '', to: '' };
+    const day = yardDaySql(Prisma.sql`"createdAt"`);
+    const [customers, balances, followUps, quotes, activities] = await Promise.all([
       this.prisma.customer.findMany({
-        where: {
-          AND: [accountWhere],
-          archivedAt: null,
-        },
-        select: {
-          id: true,
-          name: true,
-          status: true,
-          updatedAt: true,
-          quotes: {
-            where: {
-              archivedAt: null,
-              status: { in: openQuoteStatuses },
-            },
-            select: { amount: true },
-          },
-          activities: {
-            where: { archivedAt: null },
-            orderBy: { activityAt: 'desc' },
-            take: 1,
-            select: { activityAt: true },
-          },
-        },
-        orderBy: { name: 'asc' },
-        take: 25,
+        select: { id: true, name: true, archivedAt: true, assignedRepId: true, accountOwnerName: true },
       }),
-      this.prisma.expense.aggregate({
-        where: {
-          AND: [expenseWhere, inRange('expenseDate')],
-          archivedAt: null,
-          status: {
-            in: [
-              ExpenseStatus.APPROVED,
-              ExpenseStatus.PENDING,
-              ExpenseStatus.NEEDS_REVIEW,
-              ExpenseStatus.MISSING_RECEIPT,
-            ],
-          },
-        },
-        _sum: { amount: true },
-      }),
-      this.prisma.expense.count({
-        where: {
-          AND: [expenseWhere, inRange('expenseDate')],
-          archivedAt: null,
-          status: ExpenseStatus.PENDING,
-        },
-      }),
-      this.prisma.expense.count({
-        where: {
-          AND: [expenseWhere, inRange('expenseDate')],
-          archivedAt: null,
-          status: ExpenseStatus.MISSING_RECEIPT,
-        },
-      }),
-      this.prisma.eodReport.count({
-        where: { AND: [eodWhere, inRange('reportDate')] },
-      }),
-      this.prisma.customer.count({ where: { AND: [accountWhere], archivedAt: null } }),
+      allReceivables(this.prisma),
+      quotesToFollowUp(this.prisma, book),
+      this.prisma.$queryRaw<(Omit<QuoteTotals, 'rep'> & { rep: string | null })[]>(Prisma.sql`
+        SELECT COALESCE("ownerId", upper(trim("ownerName"))) AS rep,
+          count(*) FILTER (WHERE day BETWEEN ${period.from} AND ${period.to})::int AS quotes,
+          COALESCE(sum(amount) FILTER (WHERE day BETWEEN ${period.from} AND ${period.to}), 0)::float8 AS quoted,
+          count(*) FILTER (WHERE day BETWEEN ${before.from} AND ${before.to})::int AS before,
+          COALESCE(sum(amount) FILTER (WHERE day BETWEEN ${before.from} AND ${before.to}), 0)::float8 AS "quotedBefore"
+        FROM (SELECT *, ${day} AS day FROM "Quote" WHERE "archivedAt" IS NULL) q GROUP BY 1`),
+      this.prisma.$queryRaw<(Omit<ActivityTotals, 'rep'> & { rep: string | null })[]>(Prisma.sql`
+        SELECT COALESCE("repId", upper(trim("repName"))) AS rep, count(*) FILTER (WHERE inside)::int AS activities,
+          count(*) FILTER (WHERE inside AND type = 'CALL')::int AS calls,
+          count(*) FILTER (WHERE inside AND type = 'VISIT')::int AS visits
+        FROM (SELECT *, ${yardDaySql(Prisma.sql`"activityAt"`)} BETWEEN ${period.from} AND ${period.to} AS inside
+          FROM "SalesActivity" WHERE "archivedAt" IS NULL) a GROUP BY 1`),
     ]);
-
-    const pipeline =
-      pipelineAgg._sum.amount == null
-        ? 0
-        : Number(pipelineAgg._sum.amount.toString());
-    const quotesClosed = quotesWon + quotesLost;
-    // No win rate until a quote is marked won or lost (imported quotes carry no outcome, so all read SENT).
-    const winRate = quotesClosed === 0 ? null : Math.round((quotesWon / quotesClosed) * 100);
-
-    // A rep's saved weekly pipeline target; none for the team or when no target was ever set.
-    const teamTargets = await this.loadSalesTargets(1);
-    const pipelineTarget = !team && teamTargets.set ? teamTargets.pipeline : null;
-    const pipelinePct =
-      pipelineTarget == null
-        ? null
-        : Math.min(100, Math.round((pipeline / pipelineTarget) * 100));
-
-    const eodDone =
-      eodToday?.status === CrmRecordStatus.SUBMITTED ||
-      eodToday?.status === CrmRecordStatus.COMPLETE;
-    // No EOD is due on a yard Saturday or Sunday: not "MISSING".
-    const weekend = [0, 6].includes(new Date(`${todayYmd}T12:00:00Z`).getUTCDay());
-
-    const leaderboard = [...summary.data.reps].sort(
-      (a, b) => b.activities - a.activities || b.pipeline - a.pipeline,
-    );
-
-    const myRankIdx = team ? -1 : leaderboard.findIndex((r) => r.id === rep);
-    const myRank = myRankIdx >= 0 ? myRankIdx + 1 : null;
-
-    const mapTask = (
-      a: (typeof tasksDueToday)[number],
-      kind: 'today' | 'overdue',
-    ) => ({
-      id: a.id,
-      kind,
-      title: (a.subject ?? a.type ?? 'Follow-up').toUpperCase(),
-      customer: a.customer?.name ?? null,
-      dueAt: a.followUpAt?.toISOString() ?? null,
-    });
-
+    const owners = customers.map((c) => ({ id: c.id, name: c.name, archived: Boolean(c.archivedAt), rep: repKey(c.assignedRepId, c.accountOwnerName) }));
+    const keyed = <T extends { rep: string | null }>(rows: T[]) => rows.map((r) => ({ ...r, rep: r.rep || NO_REP }));
+    const known = new Set([...owners, ...keyed(quotes), ...keyed(activities)].map((r) => r.rep));
+    // Names are matched in any case, as in the lists.
+    const asked = query.rep?.trim() || null;
+    const rep = asked && !known.has(asked) ? asked.toUpperCase() : asked;
+    const mine = rep ? { assigneeId: rep } : {};
+    const [users, latest, openTasks] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: [...known] } }, select: { id: true, firstName: true, lastName: true } }),
+      this.activities.list({ page: 1, pageSize: 6, repId: rep ?? undefined }),
+      this.prisma.crmTask.findMany({
+        where: { archivedAt: null, status: { in: [CrmRecordStatus.OPEN, CrmRecordStatus.PENDING, CrmRecordStatus.IN_PROGRESS] }, ...mine },
+        orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+        take: 5,
+        select: { id: true, title: true, dueAt: true, customer: { select: { name: true } } },
+      }),
+    ]);
+    const names = new Map(users.map((u) => [u.id, `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || 'User']));
     return {
       data: {
-        from: summary.data.from,
-        to: summary.data.to,
-        latestData: summary.data.latestData,
-        // 'team': the signed-in user has no rep data, so the KPI cards are team totals.
-        scope: team ? ('team' as const) : ('rep' as const),
-        // ?rep= names no user and no rep in the data: the page says so instead of showing zeros.
-        unknownRep: Boolean(askedRep) && !me && !ownsData,
-        me: {
-          id: rep,
-          name: me ? shortRepName(me.firstName, me.lastName) : rep.toUpperCase(),
-        },
-        rank: myRank,
-        kpis: {
-          pipeline,
-          pipelineTarget,
-          pipelinePct,
-          quotesSent,
-          quotesWon,
-          quotesClosed,
-          winRate,
-          eodStatus: eodDone ? 'DONE' : eodToday ? 'PENDING' : weekend ? 'WEEKEND' : 'MISSING',
-          eodSubmittedAt: eodToday?.submittedAt?.toISOString() ?? null,
-          eodInRange,
-          tasksToday: tasksDueToday.length,
-          overdue: tasksOverdue.length,
-        },
-        accountsTotal,
-        leaderboard,
-        tasks: {
-          today: tasksDueToday.map((a) => mapTask(a, 'today')),
-          overdue: tasksOverdue.map((a) => mapTask(a, 'overdue')),
-        },
-        calendar: calendarToday.map((a) => ({
-          id: a.id,
-          activityAt: a.activityAt.toISOString(),
-          type: a.type,
-          subject: a.subject,
-          customer: a.customer?.name ?? null,
-          hasFollowUp: Boolean(a.followUpAt),
-        })),
-        expenses: {
-          submittedThisCycle:
-            expenseClosedAgg._sum.amount == null
-              ? 0
-              : Number(expenseClosedAgg._sum.amount.toString()),
-          pendingApproval: expensePending,
-          missingReceipts: expenseMissingNotes,
-        },
-        accounts: accounts.map((c) => {
-          const accountPipeline = c.quotes.reduce(
-            (sum, q) =>
-              sum + (q.amount == null ? 0 : Number(q.amount.toString())),
-            0,
-          );
-          return {
-            id: c.id,
-            name: c.name,
-            status: c.status,
-            pipeline: accountPipeline,
-            lastActivityAt:
-              c.activities[0]?.activityAt?.toISOString() ?? null,
-          };
+        ...buildSummary({
+          book,
+          period,
+          rep,
+          customers: owners,
+          balances,
+          followUps: followUps.map((q) => ({ ...q, rep: repKey(q.ownerId, q.ownerName) })),
+          quotes: keyed(quotes),
+          activities: keyed(activities),
+          names,
         }),
+        latest: {
+          total: latest.data.total,
+          rows: latest.data.items.map((a) => ({
+            id: a.id,
+            type: a.type,
+            day: yardYmd(a.activityAt),
+            customer: a.customer?.name ?? a.sourceCustomer,
+            contact: a.contact?.fullName ?? a.sourceContact,
+            rep: a.rep ? `${a.rep.firstName ?? ''} ${a.rep.lastName ?? ''}`.trim() : a.repName,
+            note: a.subject,
+          })),
+        },
+        tasks: openTasks.map((t) => ({ id: t.id, title: t.title, due: t.dueAt ? yardYmd(t.dueAt) : null, customer: t.customer?.name ?? null })),
       },
     };
   }
