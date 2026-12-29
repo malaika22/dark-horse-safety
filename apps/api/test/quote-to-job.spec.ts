@@ -88,6 +88,21 @@ describeWithDatabase('a job made from a quote', () => {
     expect(await prisma.quote.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SENT', convertedAt: null });
   });
 
+  it('fills the form in from a quote in any status, and needs no location', async () => {
+    const customerId = await customer('F');
+    const { id } = await quote(customerId, 'F');
+    await prisma.quote.update({ where: { id }, data: { status: 'DRAFT', hasPo: true, poNumber: 'QA-PO-1' } });
+    const byLink = async () => (await send('get', `/crm/work-orders/form-options/search?kind=quote&id=${id}`)).body.data as unknown as object[];
+    expect(await byLink()).toEqual([expect.objectContaining({ value: id, customerId, status: 'DRAFT', poNumber: 'QA-PO-1', contactId: null })]);
+    // The list to pick from still holds only quotes that can become a job.
+    expect((await send('get', `/crm/work-orders/form-options/search?kind=quote&customerId=${customerId}`)).body.data).toEqual([]);
+
+    expect(seen(await make(customerId, id))).toEqual({ status: 403, code: 'CONVERT_BLOCKED' });
+    expect((await make(customerId, id, { overrideReason: 'QA agreed by phone' })).status).toBe(201);
+    expect(await prisma.workOrder.findFirstOrThrow({ where: { quoteId: id } })).toMatchObject({ locationId: null });
+    expect(await byLink()).toEqual([expect.objectContaining({ status: 'CONVERTED' })]);
+  });
+
   it('asks a reason when the MSA has run out, and keeps it', async () => {
     const customerId = await customer('E', { msaOnFile: true, msaExpiry: new Date('2020-01-01') });
     const { id } = await quote(customerId, 'E');

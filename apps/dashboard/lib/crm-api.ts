@@ -920,19 +920,6 @@ export const crmApi = {
     api.delete<ApiData<{ deleted: boolean }> | void>(
       `/crm/quotes/${quoteId}/attachments/${attachmentId}`,
     ),
-  convertQuoteToWorkOrder: (
-    id: string,
-    body: {
-      jobType: string;
-      locationId: string;
-      serviceDate: string;
-      overrideReason?: string;
-    },
-  ) =>
-    api.post<ApiData<CrmQuoteConvertResult>>(
-      `/crm/quotes/${id}/convert-to-work-order`,
-      body,
-    ),
   quoteConvertEligibility: (id: string) =>
     api.get<ApiData<CrmQuoteConvertEligibility>>(
       `/crm/quotes/${id}/convert-eligibility`,
@@ -2675,6 +2662,9 @@ export type CrmWorkOrderPickerOption = {
   role?: string | null;
   /** Locations of one customer: the day of the last job there, "YYYY-MM-DD". */
   lastJob?: string | null;
+  /** Quotes: who it was written for, and the customer's PO on it. */
+  contactId?: string | null;
+  poNumber?: string | null;
 };
 
 /** Customers, locations, quotes and technicians come from workOrderFormSearch, not this list. */
@@ -2714,22 +2704,6 @@ export type CrmQuoteConvertEligibility = {
     rate: number;
     amount: number;
   }[];
-};
-
-export type CrmQuoteConvertResult = CrmWorkOrder & {
-  value?: number;
-  scheduled?: string | null;
-  createdBy?: string;
-  quoteNumber?: string;
-  outcome?: string;
-  quoteStatus?: string;
-  lineItemsSummary?: string;
-  locationLabel?: string;
-  convertedBy?: string;
-  convertedOn?: string | null;
-  stillRequiredBeforeDispatch?: string[];
-  overridden?: boolean;
-  conversionOverrideReason?: string | null;
 };
 
 export type CrmQuoteAttachment = {

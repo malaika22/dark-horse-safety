@@ -23,7 +23,6 @@ import {
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx, type CrmAfterQuote, type CrmQuote, type CrmQuoteFilters } from "@/lib/crm-api";
-import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
@@ -35,40 +34,16 @@ import { RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { count, plainSubject, quoteStatus } from "./quote-parts";
 import {
-  CannotConvertQuoteModal,
-  ConversionFailedModal,
-  ConvertQuoteToWorkOrderModal,
   QuoteCompareVersionsModal,
   QuoteVersionHistoryModal,
   ResendQuoteModal,
-  WorkOrderCreatedModal,
   type CompareVersionRow,
-  type ConvertQuotePayload,
   type QuoteVersionListItem,
   type ResendQuotePayload,
 } from "./quote-flow-modals";
-import type {
-  CrmQuoteConvertEligibility,
-  CrmQuoteConvertResult,
-} from "@/lib/crm-api";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
-
-function mergeJobTypeOptions(
-  primary: { value: string; label: string }[],
-  fallback: { value: string; label: string }[],
-) {
-  const seen = new Set<string>();
-  const out: { value: string; label: string }[] = [];
-  for (const o of [...primary, ...fallback]) {
-    const key = o.value.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ value: o.value, label: o.label || o.value });
-  }
-  return out;
-}
 
 async function fileToBase64(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
@@ -369,34 +344,6 @@ function QuoteList() {
     rightLabel: string;
     rows: CompareVersionRow[];
   }>({ leftLabel: "V2", rightLabel: "V3", rows: [] });
-  const [woCreatedOpen, setWoCreatedOpen] = React.useState(false);
-  const [woResult, setWoResult] = React.useState<CrmQuoteConvertResult | null>(
-    null,
-  );
-  const [convertTarget, setConvertTarget] = React.useState<{
-    id: string;
-    quoteNumber: string;
-    customerName: string;
-    customerId?: string;
-    amount: number;
-  } | null>(null);
-  const [convertOpen, setConvertOpen] = React.useState(false);
-  const [cannotOpen, setCannotOpen] = React.useState(false);
-  const [failedOpen, setFailedOpen] = React.useState(false);
-  const [failedReason, setFailedReason] = React.useState("");
-  const [eligibility, setEligibility] =
-    React.useState<CrmQuoteConvertEligibility | null>(null);
-  const [pendingOverrideReason, setPendingOverrideReason] = React.useState<
-    string | null
-  >(null);
-  const [lastConvertPayload, setLastConvertPayload] =
-    React.useState<ConvertQuotePayload | null>(null);
-  const [sitesLoading, setSitesLoading] = React.useState(false);
-  const [convertOptions, setConvertOptions] = React.useState<{
-    jobTypes: { value: string; label: string }[];
-    sites: { value: string; label: string }[];
-    defaultServiceDate: string;
-  }>({ jobTypes: [], sites: [], defaultServiceDate: "" });
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewViewOpen, setSaveNewViewOpen] = React.useState(false);
   const {
@@ -407,8 +354,6 @@ function QuoteList() {
     deleteView,
   } = useCrmSavedViews("QUOTES");
 
-  const { lookups } = useCrmLookups({ includeLocations: false });
-  const lookupJobTypes = lookupOptions(lookups, "jobTypes");
   const chips = moreChips(url);
 
   const { rep, ...rest } = Object.fromEntries(FILTER_KEYS.flatMap((key) => (url[key] ? [[key, url[key]]] : []))) as Partial<Filters>;
@@ -559,104 +504,6 @@ function QuoteList() {
     }
   }
 
-  async function handleConvertToWorkOrder(id: string) {
-    const row = rows.find((r) => r.id === id);
-    setPendingOverrideReason(null);
-    setFailedOpen(false);
-    setSitesLoading(true);
-    try {
-      const detail = await crmApi.getQuote(id);
-      const q = detail.data;
-      const target = {
-        id,
-        quoteNumber: q.quoteNumber ?? row?.quoteNumber ?? "—",
-        customerName: q.customer?.name ?? row?.customer?.name ?? "—",
-        customerId: q.customer?.id,
-        amount: Number(q.amount) || 0,
-      };
-      setConvertTarget(target);
-      const elig = await crmApi.quoteConvertEligibility(id);
-      setEligibility(elig.data);
-      setConvertOptions({
-        jobTypes: mergeJobTypeOptions(
-          elig.data.jobTypeOptions ?? [],
-          lookupJobTypes,
-        ),
-        sites: (elig.data.siteOptions ?? []).map((s) => ({
-          value: s.value,
-          label: s.label,
-        })),
-        defaultServiceDate: elig.data.defaultServiceDate ?? "",
-      });
-      if (elig.data.alreadyConverted) {
-        toastSuccess("Quote already converted");
-        return;
-      }
-      if (!elig.data.canConvert) {
-        setCannotOpen(true);
-        return;
-      }
-      setConvertOpen(true);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        router.push(
-          `/operations/work-orders/new?quoteId=${encodeURIComponent(id)}`,
-        );
-        return;
-      }
-      toastApiError(err);
-    } finally {
-      setSitesLoading(false);
-    }
-  }
-
-  async function submitListConvert(payload: ConvertQuotePayload) {
-    if (!convertTarget) return;
-    setLastConvertPayload(payload);
-    try {
-      const res = await crmApi.convertQuoteToWorkOrder(convertTarget.id, {
-        ...payload,
-        ...(pendingOverrideReason
-          ? { overrideReason: pendingOverrideReason }
-          : {}),
-      });
-      setPendingOverrideReason(null);
-      setConvertOpen(false);
-      setCannotOpen(false);
-      setFailedOpen(false);
-      setWoResult(res.data);
-      setWoCreatedOpen(true);
-      reload();
-    } catch (err) {
-      setConvertOpen(false);
-      if (err instanceof ApiError && err.code === "CONVERT_BLOCKED") {
-        try {
-          const elig = await crmApi.quoteConvertEligibility(convertTarget.id);
-          setEligibility(elig.data);
-          setConvertOptions({
-            jobTypes: mergeJobTypeOptions(
-              elig.data.jobTypeOptions ?? [],
-              lookupJobTypes,
-            ),
-            sites: (elig.data.siteOptions ?? []).map((s) => ({
-              value: s.value,
-              label: s.label,
-            })),
-            defaultServiceDate: elig.data.defaultServiceDate ?? "",
-          });
-        } catch {
-          /* keep */
-        }
-        setCannotOpen(true);
-        return;
-      }
-      setFailedReason(
-        err instanceof Error ? err.message : "Conversion failed",
-      );
-      setFailedOpen(true);
-    }
-  }
-
   async function openSendQuote(row: { id: string }) {
     try {
       const res = await crmApi.getQuote(row.id);
@@ -762,7 +609,7 @@ function QuoteList() {
       { id: "send", label: quote.sentAt ? "Send again" : "Send to customer", onSelect: () => void openSendQuote(quote) },
       { id: "versions", label: "Version history", onSelect: () => void openVersionHistory(quote) },
       { id: "pdf", label: "Download PDF", onSelect: () => void handleDownloadPdf(quote.id) },
-      { id: "convert", label: "Turn into a work order", onSelect: () => void handleConvertToWorkOrder(quote.id) },
+      ...(quote.status === "CONVERTED" ? [] : [{ id: "convert", label: "Turn into a work order", onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quote.id)}`) }]),
       { id: "won", label: "Mark as won", onSelect: () => void handleMarkWon(quote.id) },
       { id: "lost", label: "Mark as lost", onSelect: () => void handleMarkLost(quote.id) },
       // Only drafts can be deleted; the API refuses the rest.
@@ -1032,62 +879,6 @@ function QuoteList() {
             if (row) void openSendQuote(row);
           }
         }}
-      />
-      <ConvertQuoteToWorkOrderModal
-        open={convertOpen && Boolean(convertTarget)}
-        onClose={() => {
-          setConvertOpen(false);
-          setPendingOverrideReason(null);
-        }}
-        onConvert={submitListConvert}
-        quoteNumber={convertTarget?.quoteNumber ?? "—"}
-        customerName={convertTarget?.customerName ?? "—"}
-        amount={convertTarget?.amount ?? 0}
-        jobTypeOptions={convertOptions.jobTypes}
-        siteOptions={convertOptions.sites}
-        sitesLoading={sitesLoading}
-        defaultJobType=""
-        defaultSiteId=""
-        defaultServiceDate={convertOptions.defaultServiceDate}
-      />
-      <CannotConvertQuoteModal
-        open={cannotOpen}
-        onClose={() => setCannotOpen(false)}
-        eligibility={eligibility}
-        onViewCustomer={() => {
-          const cid =
-            convertTarget?.customerId ?? eligibility?.customer?.id;
-          if (cid) router.push(`/crm/accounts/${cid}`);
-        }}
-        onOverride={async (reason) => {
-          setPendingOverrideReason(reason);
-          setCannotOpen(false);
-          setConvertOpen(true);
-        }}
-      />
-      <ConversionFailedModal
-        open={failedOpen}
-        onClose={() => setFailedOpen(false)}
-        quoteNumber={convertTarget?.quoteNumber ?? "—"}
-        customerName={convertTarget?.customerName ?? "—"}
-        reason={failedReason}
-        onRetry={() => {
-          setFailedOpen(false);
-          if (lastConvertPayload && convertTarget) {
-            void submitListConvert(lastConvertPayload);
-          } else if (convertTarget) {
-            void handleConvertToWorkOrder(convertTarget.id);
-          }
-        }}
-      />
-      <WorkOrderCreatedModal
-        open={woCreatedOpen && Boolean(woResult)}
-        onClose={() => {
-          setWoCreatedOpen(false);
-          setWoResult(null);
-        }}
-        result={woResult}
-        quoteId={convertTarget?.id ?? woResult?.quoteId ?? undefined}
       />
       {dialogs}
     </div>
