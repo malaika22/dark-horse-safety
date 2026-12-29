@@ -176,7 +176,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             packet.nextStep ? (
               <span className="text-[#E4E4E7]">
                 Next: <RecordLink href={canManage ? packet.nextStep.href : null}>{packet.nextStep.text}</RecordLink>
-                {packet.nextStep.completesOnce?.length ? <span className="text-[#A1A1AA]"> · Completes by itself once {packet.nextStep.completesOnce.join(", ")}</span> : null}
+                {packet.nextStep.completesOnce?.length ? <span className="text-[#A1A1AA]"> · Completes by itself once {new Intl.ListFormat("en").format(packet.nextStep.completesOnce)}</span> : null}
               </span>
             ) : null
           }
