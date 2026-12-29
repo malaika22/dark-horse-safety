@@ -537,7 +537,7 @@ function FormSubmissions({ formId }: { formId: string }) {
       });
   }, [formId, q, params.type, params.from, params.to, params.dir, page, pageSize]);
 
-  const href = (row: SafetyFormSubmissionRow) => `/safety/forms/${formId}/preview?submissionId=${row.id}`;
+  const href = (row: SafetyFormSubmissionRow) => `/forms/${row.id}`;
   const columns: DashboardDataTableColumn<SafetyFormSubmissionRow>[] = [
     { id: "number", header: "Submission", cell: (row) => <span className="text-[#E4E4E7]">{row.submissionNumber ?? row.code}</span> },
     { id: "type", header: "Form", cell: (row) => typeLabel(row.type) },

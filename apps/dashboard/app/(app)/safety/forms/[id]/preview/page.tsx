@@ -1,10 +1,12 @@
-import { SafetyFormPrintPreviewPage } from "@/features/safety/safety-form-print-preview-page";
+import { Suspense } from "react";
+import { FiledFormRedirect } from "@/features/forms/find-form";
 
-export default async function Page({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+/** The old print preview: opens the filed form in the viewer, which prints. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <SafetyFormPrintPreviewPage formId={id} />;
+  return (
+    <Suspense>
+      <FiledFormRedirect formId={id} />
+    </Suspense>
+  );
 }

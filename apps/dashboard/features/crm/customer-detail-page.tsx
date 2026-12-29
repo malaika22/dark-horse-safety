@@ -19,6 +19,7 @@ import {
   AttentionPanel,
   BillingTab,
   EquipmentTab,
+  FormsTab,
   JobsTab,
   OverviewTab,
   PeopleTab,
@@ -223,6 +224,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
           tabs={[
             { id: "overview", label: "Overview", render: () => <OverviewTab customer={customer} openTab={setTab} /> },
             { id: "jobs", label: "Jobs", count: counts.jobs, show: counts.jobs > 0, render: () => <JobsTab customer={customer} /> },
+            { id: "forms", label: "Forms", show: counts.jobs > 0, render: () => <FormsTab customer={customer} /> },
             { id: "quotes", label: "Quotes", count: counts.quotes, show: counts.quotes > 0, render: () => <QuotesTab customer={customer} /> },
             {
               id: "billing",
