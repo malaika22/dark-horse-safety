@@ -2677,9 +2677,8 @@ export type CrmWorkOrderPickerOption = {
 
 /** Customers, locations, quotes and technicians come from workOrderFormSearch, not this list. */
 export type CrmWorkOrderFormOptions = {
+  /** One entry per type; a job of several types has them as "HOT WORK; CONFINED SPACE". */
   jobTypes: Array<{ value: string; label: string }>;
-  subcategories: Array<{ value: string; label: string }>;
-  pricingRules?: Array<{ value: string; label: string; customerId?: string | null }>;
   /** The published forms a technician can fill in on the phone. */
   requiredForms: Array<{ id: string; label: string }>;
 };
@@ -2688,6 +2687,8 @@ export type CrmQuoteConvertEligibilityCheck = {
   key: "msa" | "customer" | "pricing" | "formRules";
   label: string;
   ok: boolean;
+  /** Not ok, and it needs a manager's reason. Otherwise it is only a warning. */
+  stops: boolean;
   detail: string;
 };
 
