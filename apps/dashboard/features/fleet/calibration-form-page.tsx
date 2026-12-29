@@ -528,7 +528,7 @@ export function CalibrationFormPage() {
           <div className="mt-3 flex justify-end gap-2">
             <DashboardToolbarButton onClick={() => router.push(`/fleet/calibration/${outcome.code}`)}>View {outcome.code}</DashboardToolbarButton>
             {outcome.kind === "partial" ? (
-              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${outcome.assetCode}`)}>Move asset</DashboardToolbarButton>
+              <DashboardToolbarButton variant="primary" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(outcome.assetCode)}`)}>Move asset</DashboardToolbarButton>
             ) : (
               <DashboardToolbarButton variant="primary" onClick={resetAnother}>Add another</DashboardToolbarButton>
             )}

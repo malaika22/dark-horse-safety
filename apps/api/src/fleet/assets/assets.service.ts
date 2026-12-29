@@ -58,6 +58,9 @@ function money(value: number | null) {
   return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 }
 
+/** An asset code as every fleet record keys it. */
+export const assetKey = (code: string) => asciiSafe(code.trim().toUpperCase());
+
 /** The client's asset type (fleet_asset asset_type, or the category set in the app); '' when the client sent none. */
 export function equipmentType(category: string) {
   return asciiSafe(category.trim().toUpperCase());
@@ -72,10 +75,10 @@ export function assetSerial(code: string, ...candidates: Array<string | null | u
 }
 
 /** Gas monitors: an expired calibration blocks dispatch. Read from the asset name, as before. */
-const isMonitor = (row: { assetLabel: string }) => row.assetLabel.includes('MONITOR');
+export const isMonitor = (row: { assetLabel: string }) => row.assetLabel.includes('MONITOR');
 
 /** The client's vehicles (asset type Truck / Trucks & Trailers): trucks, not equipment, so not counted as assets. */
-const VEHICLE_TYPES = new Set(['TRUCK', 'TRUCKS & TRAILERS']);
+export const VEHICLE_TYPES = new Set(['TRUCK', 'TRUCKS & TRAILERS']);
 
 /** The one asset readiness rule: the Assets list, Asset Readiness and asset detail all read it. */
 export function assetReadiness(input: { calibration: string; failed: boolean; open: boolean; out: boolean }) {
@@ -116,13 +119,25 @@ export function openRentalCheckouts(rows: Array<RentalReport & { appHolder: stri
 
 const RETURNS_SHOWN = 50;
 
+/** GoCanvas file ids grow over time, so the highest ids are the latest photos. */
+export function newestPhotos<T extends { url: string }>(photos: T[]) {
+  const fileId = (url: string) => Number(url.match(/(\d+)\.\w+$/)?.[1] ?? 0);
+  return [...photos].sort((a, b) => fileId(b.url) - fileId(a.url));
+}
+
 @Injectable()
 export class AssetsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Every asset with its readiness. Vehicles (the client's trucks) are left out unless `vehicles` is set. */
-  async catalog(opts: { vehicles?: boolean } = {}) {
+  /**
+   * Every asset with its readiness. Vehicles (the client's trucks) are left out unless `vehicles` is set.
+   * With `code` (upper case) only that asset's records are read, so its page follows the same rule without loading the list.
+   */
+  async catalog(opts: { vehicles?: boolean; code?: string } = {}) {
     await ensureUnaccountedTable(this.prisma);
+    const { code } = opts;
+    const only = code ? Prisma.sql`AND upper(trim("assetCode")) = ${code}` : Prisma.empty;
+    const onlyWhere = code ? { assetCode: { equals: code, mode: 'insensitive' as const } } : {};
     const [calibrations, inspections, repairs, missing, registerConditions] = await Promise.all([
       this.prisma.$queryRaw<
         Array<{
@@ -140,8 +155,9 @@ export class AssetsService {
         SELECT DISTINCT ON ("assetCode")
           id, "assetCode", "assetLabel", model, "parentTruck", status::text AS status, result::text AS result, serial, "nextDueAt"
         FROM "FleetCalibration"
-        WHERE "archivedAt" IS NULL
-        ORDER BY "assetCode", "updatedAt" DESC
+        WHERE "archivedAt" IS NULL ${only}
+        -- A replaced calibration never counts as the latest, even when the replacing touched both rows at once.
+        ORDER BY "assetCode", ("supersededAt" IS NOT NULL), "updatedAt" DESC
       `,
       this.prisma.$queryRaw<
         Array<{
@@ -156,15 +172,16 @@ export class AssetsService {
         SELECT DISTINCT ON ("assetCode")
           id, "assetCode", "assetLabel", "parentTruck", result::text AS result, flags
         FROM "FleetInspection"
-        WHERE "archivedAt" IS NULL
-        ORDER BY "assetCode", "inspectedAt" DESC NULLS LAST
+        WHERE "archivedAt" IS NULL ${only}
+        -- Two forms on one day: the higher form number is the later one, so every screen picks the same latest.
+        ORDER BY "assetCode", "inspectedAt" DESC NULLS LAST, "submissionNumber" DESC NULLS LAST, id
       `,
       this.prisma.fleetRepairRequest.findMany({
-        where: { archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
+        where: { ...onlyWhere, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
         orderBy: { reportedAt: 'desc' },
       }),
       this.prisma.unaccountedAsset.findMany({
-        where: { archivedAt: null, status: { not: 'RECOVERED' } },
+        where: { ...onlyWhere, archivedAt: null, status: { not: 'RECOVERED' } },
       }),
       // Client asset register: the last condition the techs recorded (the asset detail's Condition) and the serial.
       this.prisma.$queryRaw<Array<{ code: string; condition: string | null; serial: string | null }>>`
@@ -173,6 +190,7 @@ export class AssetsService {
           NULLIF(trim(payload->'fields'->>'Serial #'), '') AS serial
         FROM "HandoffRecord"
         WHERE dataset = 'supp_ref_register_asset_register'
+          ${code ? Prisma.sql`AND upper(payload->'fields'->>'Asset #') = ${code}` : Prisma.empty}
       `,
     ]);
     const conditionByCode = new Map(
@@ -283,7 +301,7 @@ export class AssetsService {
       if (!row.exceptions.includes('MISSING')) row.exceptions.push('MISSING');
     }
 
-    for (const saved of await this.savedProfiles()) {
+    for (const saved of await this.savedProfiles(code)) {
       const row = touch(saved.code, saved.profile.name || saved.profile.model || saved.profile.category || saved.code);
       // Profiles from the client register have no name; title by model or type rather than repeating the code.
       if (row.assetLabel === row.assetCode) row.assetLabel = asciiSafe((saved.profile.model || saved.profile.category || row.assetCode).trim().toUpperCase());
@@ -460,7 +478,8 @@ export class AssetsService {
     return fmtShortDate(date);
   }
 
-  private async reportedHydro(assetCode: string) {
+  /** Hydro test dates the crews wrote on the client's forms: done before the form date, else the due date on the tag. */
+  async reportedHydro(assetCode: string) {
     const rows = await this.prisma.$queryRaw<{ date: string; formDate: string }[]>`
       SELECT payload->>'date_parsed' AS date, payload->>'submission_date' AS "formDate"
       FROM "HandoffRecord"
@@ -498,7 +517,7 @@ export class AssetsService {
         WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ${key}
         LIMIT 1`,
     ]);
-    // Handoff history kept in the asset profile: vehicle maintenance reports and the work orders the asset was used on.
+    // Handoff history kept in the asset profile: vehicle maintenance reports and rental lines.
     const handoffProfile = (rawProfile?.profile ?? {}) as Record<string, unknown>;
     const maintenance = (Array.isArray(handoffProfile.maintenance_history) ? handoffProfile.maintenance_history : [])
       .map((entry) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}))
@@ -522,21 +541,19 @@ export class AssetsService {
         submission: typeof entry.submission_number === 'string' ? entry.submission_number : '',
       }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.submission.localeCompare(a.submission));
-    const linkedCodes = [
-      ...new Set((Array.isArray(handoffProfile.linked_work_orders) ? handoffProfile.linked_work_orders : []).filter((code): code is string => typeof code === 'string' && code.trim() !== '')),
-    ];
-    const linkedRows = linkedCodes.length
-      ? await this.prisma.workOrder.findMany({
-          where: { code: { in: linkedCodes } },
-          select: { id: true, code: true, serviceDate: true, customer: { select: { name: true } } },
-        })
-      : [];
-    const linkedWorkOrders = linkedRows
-      .map((wo) => ({ id: wo.id, code: wo.code, date: wo.serviceDate?.toISOString().slice(0, 10) ?? '', customer: wo.customer?.name ?? '' }))
-      .sort((a, b) => b.date.localeCompare(a.date));
-    // GoCanvas file ids grow over time, so the highest ids are the latest photos.
-    const fileId = (url: string) => Number(url.match(/(\d+)\.\w+$/)?.[1] ?? 0);
-    const latestPhotos = [...photos].sort((a, b) => fileId(b.url) - fileId(a.url)).slice(0, 48);
+    // The work-order link table, not the profile's copied list: jobs linked in the app count too.
+    const linkedRows = await this.prisma.workOrder.findMany({
+      where: { archivedAt: null, assets: { some: { assetCode: key } } },
+      select: { id: true, code: true, serviceDate: true, customer: { select: { name: true } } },
+      orderBy: [{ serviceDate: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+    });
+    const linkedWorkOrders = linkedRows.map((wo) => ({
+      id: wo.id,
+      code: wo.code,
+      date: wo.serviceDate?.toISOString().slice(0, 10) ?? '',
+      customer: wo.customer?.name ?? '',
+    }));
+    const latestPhotos = newestPhotos(photos).slice(0, 48);
     const home = stored.home || row?.parentTruck || (row?.location && !row.location.startsWith('CHECKED OUT') ? row.location : '') || '';
     const from = snap.cards.find((card) => card.name === home) ?? null;
     const kind = inferKind(key, stored.name || row?.assetLabel || key, stored.kind);
@@ -943,12 +960,14 @@ export class AssetsService {
     return { data: { message: asciiSafe(`${key} RETURNED TO ${origin}`) } };
   }
 
-  private async savedProfiles() {
+  private async savedProfiles(code?: string) {
     try {
       const rows = await this.prisma.$queryRawUnsafe<Array<{ assetCode: string; profile: unknown }>>(
         // The client's history arrays are read by the asset detail only; leave them out of the every-asset read.
         `SELECT "assetCode", profile - ARRAY['inspection_history', 'calibration_history', 'repair_requests', 'rental_usage',
-           'maintenance_history', 'linked_work_orders', 'sources'] AS profile FROM "FleetAssetProfile"`,
+           'maintenance_history', 'linked_work_orders', 'sources'] AS profile FROM "FleetAssetProfile"
+         ${code ? 'WHERE upper(trim("assetCode")) = $1' : ''}`,
+        ...(code ? [code] : []),
       );
       return rows.map((row) => ({
         code: asciiSafe(row.assetCode).trim().toUpperCase(),
@@ -1191,13 +1210,21 @@ export class AssetsService {
     };
   }
 
-  private resolveCode(code: string, items: FleetAssetRow[]) {
-    const raw = asciiSafe(decodeURIComponent(code).trim().toUpperCase());
+  resolveCode(code: string, items: Array<Pick<FleetAssetRow, 'id' | 'assetCode'>>) {
+    // The route has decoded the code once; a code with its own "%" must not fail (or change) in a second decode.
+    const raw = assetKey(code);
     const hit = items.find((item) => item.assetCode === raw || item.id === code.trim().toLowerCase());
-    return hit?.assetCode ?? raw;
+    if (hit) return hit.assetCode;
+    let decoded = raw;
+    try {
+      decoded = assetKey(decodeURIComponent(code));
+    } catch {
+      return raw;
+    }
+    return items.some((item) => item.assetCode === decoded) ? decoded : raw;
   }
 
-  private async readProfile(assetCode: string): Promise<AssetProfile> {
+  async readProfile(assetCode: string): Promise<AssetProfile> {
     try {
       const rows = await this.prisma.$queryRawUnsafe<Array<{ profile: unknown }>>(
         `SELECT profile FROM "FleetAssetProfile" WHERE "assetCode" = $1 LIMIT 1`,
@@ -1258,7 +1285,7 @@ type AssetClock = { test: string; lastDone: string; interval: string; nextDue: s
 
 type AssetDocument = { id: string; type: string; name: string; url: string; expiry: string; status: string };
 
-type AssetProfile = {
+export type AssetProfile = {
   kind: AssetKind | '';
   name: string;
   category: string;
@@ -1586,8 +1613,9 @@ export function clientRecord(register: Record<string, unknown> | null, profile: 
     ['Review notes', str(fields['Review Notes'])],
     ['History notes', str(fields['History Notes'])],
     ['Times reported', str(fields['Times Reported'])],
-    ['Last inspected', day(fields['Last Inspected'])],
-    ['Last inspected by', str(fields['Last Inspected By'])],
+    // The register's own date; the newest inspection form is often later.
+    ['Last inspected (register)', day(fields['Last Inspected'])],
+    ['Last inspected by (register)', str(fields['Last Inspected By'])],
     ['Trucks seen on', str(fields['Trucks Seen On'])],
     ['All serials reported', str(fields['All Serials Reported'])],
     ['Hydro / posi (last reported)', str(fields['Hydro / Posi (last reported)'])],
