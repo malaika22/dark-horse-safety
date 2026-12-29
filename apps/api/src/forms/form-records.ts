@@ -77,7 +77,6 @@ function tableOf(lines: ClientRecord[], pictures: Pictures, skip: string[] = [])
 const section = (title: string, items: FormItem[], table?: FormSection['table']): FormSection[] =>
   items.length || table ? [{ title, items, ...(table ? { table } : {}), blank: [], notHeld: [] }] : [];
 const body = (...sections: FormSection[][]): FormBody => ({ sections: sections.flat(), unused: [] });
-const sentence = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
 const splitItems = (items: FormItem[]) => {
   const at = (kind: QuestionKind) => items.filter((item) => item.kind === kind);
   return { answers: items.filter((item) => item.kind !== 'photo' && item.kind !== 'signature'), photos: at('photo'), signed: at('signature') };
@@ -152,7 +151,7 @@ export function auditBody(row: ClientRecord, pictures: Pictures): FormBody {
       }),
     ),
     // Each check asks its own questions, so one table of them all would be mostly empty.
-    ...records(row.equipment_checks).map(({ check, ...line }) => section(sentence(words(check)) || 'Equipment check', itemsOf(line, pictures))),
+    ...records(row.equipment_checks).map(({ check, ...line }) => section(words(check) || 'Equipment check', itemsOf(line, pictures))),
     section('End of the audit', [...itemsOf(row, pictures, null, ['comments']), ...photos, ...signed]),
   );
 }

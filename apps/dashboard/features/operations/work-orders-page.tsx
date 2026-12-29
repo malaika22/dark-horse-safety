@@ -19,7 +19,6 @@ import {
 import { crmApi, type CrmOpsWorkOrderRow, type CrmWorkOrderChoice, type CrmWorkOrderFilters } from "@/lib/crm-api";
 import { jobLabelBadge, type JobLabel } from "@/lib/job-label";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
@@ -224,15 +223,6 @@ function JobList() {
   const [closeId, setCloseId] = React.useState<string | null>(null);
   const [cancelId, setCancelId] = React.useState<string | null>(null);
 
-  useSetHeaderActions(
-    canManage ? (
-      <DashboardToolbarButton variant="primary" onClick={() => router.push("/operations/work-orders/new")}>
-        Create work order
-      </DashboardToolbarButton>
-    ) : null,
-    [router, canManage],
-  );
-
   const filters = Object.fromEntries(Object.keys(FILTERS).flatMap((key) => (url[key as keyof typeof FILTERS] ? [[key, url[key as keyof typeof FILTERS]]] : [])));
   const asked = { ...filters, ...(q ? { q } : {}) };
   const page = Math.max(1, Number(url.page) || 1);
@@ -272,6 +262,7 @@ function JobList() {
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Work orders</h1>
+        <div className="flex flex-wrap items-center gap-2">
         <DashboardExportMenu
           items={[
             {
@@ -289,6 +280,12 @@ function JobList() {
             },
           ]}
         />
+        {canManage ? (
+          <DashboardToolbarButton variant="primary" onClick={() => router.push("/operations/work-orders/new")}>
+            Create work order
+          </DashboardToolbarButton>
+        ) : null}
+        </div>
       </div>
 
       <Figures data={summary.data} url={url} onPick={(patch) => filter({ ...NO_FIGURE, ...patch })} />
@@ -415,7 +412,7 @@ function Figures({ data, url, onPick }: { data: CrmWorkOrderFilters; url: typeof
     ...(["NO_PAPERWORK", "SCHEDULED", "ARCHIVED"] as const).map((state) => ({
       title: statusWord(state),
       n: n(status, state),
-      meta: { NO_PAPERWORK: "Only the work order", SCHEDULED: "After the records stop", ARCHIVED: "Called off" }[state],
+      meta: { NO_PAPERWORK: "Only the work order", SCHEDULED: "Planned after the last records", ARCHIVED: "Called off" }[state],
       patch: { status: state },
     })),
   ];

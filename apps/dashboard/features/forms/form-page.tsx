@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { formsApi, type FiledForm } from "@/lib/forms-api";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
@@ -11,11 +11,12 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
+import { plainForm } from "./form-text";
 
 const STATUS: Record<string, DashboardBadgeVariant> = { COMPLETED: "success", APPROVED: "success", "NOT COMPLETED": "error", REJECTED: "error" };
 
 export const formStatus = (form: FiledForm) =>
-  form.status ? { label: form.status.replace(/_/g, " "), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
+  form.status ? { label: sentenceCase(form.status.replace(/_/g, " ")), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
 /** The day, and the hour when the form has it. */
 export const formDate = (form: FiledForm) =>
   !form.filedAt ? null : form.filedTime ? `${formatYardDate(form.filedAt)}, ${form.filedTime}` : formatYardDateTime(form.filedAt);
@@ -60,7 +61,7 @@ export function FormPage({ id }: { id: string }) {
     let live = true;
     formsApi
       .get(id)
-      .then((res) => live && setResult({ version, form: res.data }))
+      .then((res) => live && setResult({ version, form: plainForm(res.data) }))
       .catch(
         (error: unknown) =>
           live &&

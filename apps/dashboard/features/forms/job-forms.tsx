@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, personCase } from "@dark-horse-safety/ui";
 import type { CrmJobPacket, FiledForm as JobForm } from "@/lib/crm-api";
 import { formsApi, type FiledForm } from "@/lib/forms-api";
 import { pushUrl, useUrlValue } from "@/lib/use-url-search";
@@ -11,6 +11,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { formDate, formStatus } from "./form-page";
+import { formName, formText, plainForm } from "./form-text";
 
 // A job's forms, read on the job page: the list beside the open form.
 
@@ -82,26 +83,25 @@ function closeForm(formKey: string) {
   window.setTimeout(() => document.querySelector<HTMLElement>(`[data-form="${CSS.escape(formKey)}"]`)?.focus());
 }
 
-const whoAndWhen = (form: JobForm) => [form.date ? formatYardDate(form.date) : null, form.by].filter(Boolean).join(" · ");
+const whoAndWhen = (form: JobForm) => [form.date ? formatYardDate(form.date) : null, form.by && personCase(form.by)].filter(Boolean).join(" · ");
 
 /** On the job's Overview: each form in a line, the ones with a problem first. */
 export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; problems: JobFormProblems }) {
-  const wrong = packet.forms.filter((form) => problemsOf(form, problems).length);
   return (
     <>
       <RelatedList
         title="Forms"
         icon="clipboard"
-        items={[...wrong, ...packet.forms.filter((form) => !wrong.includes(form))]}
+        items={wrongFirst(packet.forms, problems)}
         getKey={(form, index) => `${keyOf(form)}-${index}`}
         render={(form) => (
           <RelatedRow
             title={
               <FormLink formKey={keyOf(form)} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
-                {form.name}
+                {formName(form.name)}
               </FormLink>
             }
-            meta={[whoAndWhen(form), form.draft ? "Draft, not sent yet" : null, problemText(problemsOf(form, problems))]}
+            meta={[whoAndWhen(form), form.draft ? "Draft, not sent yet" : null, problemText(problemsOf(form, problems), "Problem: ")]}
           />
         )}
       />
@@ -110,15 +110,22 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
   );
 }
 
-function problemText(texts: string[]) {
+/** In words and in color. */
+function problemText(texts: string[], word = "") {
   if (!texts.length) return null;
   return (
     <span className="text-[#FF8A8C]">
-      <span aria-hidden>! </span>
+      {word}
       {texts.join("; ")}
     </span>
   );
 }
+
+/** Those with a problem first, as on the Overview: a short list never hides them. */
+const wrongFirst = (forms: JobForm[], problems: JobFormProblems) => {
+  const wrong = forms.filter((form) => problemsOf(form, problems).length);
+  return [...wrong, ...forms.filter((form) => !wrong.includes(form))];
+};
 
 const FIRST = 5;
 
@@ -126,8 +133,9 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
   const [all, setAll] = React.useState(false);
   if (!forms.length) return null;
   const wrong = forms.filter((form) => problemsOf(form, problems).length).length;
-  // The open form always shows, wherever it is in the list.
-  const shown = all ? forms : forms.filter((form, index) => index < FIRST || keyOf(form) === open);
+  // The open form always shows, wherever it is in the list, and so does every form with a problem (they come first).
+  const first = Math.max(FIRST, wrong);
+  const shown = all ? forms : forms.filter((form, index) => index < first || keyOf(form) === open);
   return (
     <section aria-label={title}>
       <h3 className="px-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">
@@ -148,7 +156,7 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
                   current && "@3xl/forms:border-[#E4E4E7] @3xl/forms:bg-white/10",
                 )}
               >
-                {form.name}
+                {formName(form.name)}
                 <span className="block text-[13px] text-[#A1A1AA]">
                   {[whoAndWhen(form), form.devices ? `${form.devices} ${form.devices === 1 ? "device" : "devices"}` : null, form.assets?.length === 1 ? form.assets[0]!.code : form.assets?.length ? `${form.assets.length} assets` : null]
                     .filter(Boolean)
@@ -161,7 +169,7 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
           );
         })}
       </ul>
-      {forms.length > FIRST ? (
+      {forms.length > first ? (
         <button
           type="button"
           aria-expanded={all}
@@ -188,9 +196,17 @@ export function JobFormsTab({
 }) {
   const picked = useUrlValue("form");
   // In the order of the list, so "next" is the line below.
-  const forms = GROUPS.flatMap(({ kind }) => packet.forms.filter((form) => form.kind === kind));
+  const forms = GROUPS.flatMap(({ kind }) => wrongFirst(packet.forms.filter((form) => form.kind === kind), problems));
   const index = picked ? forms.findIndex((form) => keyOf(form) === picked) : 0;
   const form = forms[index];
+  // Their order depends on the problems, so nothing moves or opens before those are in.
+  if (problems === undefined) {
+    return (
+      <DashboardPanel className="min-h-[70dvh] animate-pulse motion-reduce:animate-none">
+        <span role="status" className="sr-only">Loading the forms</span>
+      </DashboardPanel>
+    );
+  }
   const step = (to: number) => (forms[to] ? () => openForm(keyOf(forms[to]!)) : null);
   return (
     <div className="@container/forms">
@@ -209,9 +225,9 @@ export function JobFormsTab({
                 <ul className="mt-2 space-y-2 font-sans text-[14px] leading-5 text-[#E4E4E7]">
                   {packet.missingForms.map((name, i) => (
                     <li key={`${name}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="min-w-0 break-words">{name}</span>
+                      <span className="min-w-0 break-words">{formText(name)}</span>
                       {onRequest ? (
-                        <DashboardToolbarButton aria-label={`Request ${name}`} onClick={() => onRequest(name)}>
+                        <DashboardToolbarButton aria-label={`Request ${formText(name)}`} onClick={() => onRequest(name)}>
                           Request
                         </DashboardToolbarButton>
                       ) : null}
@@ -268,7 +284,7 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
     let live = true;
     formsApi
       .get(id)
-      .then((res) => live && setResult({ version, filed: res.data }))
+      .then((res) => live && setResult({ version, filed: plainForm(res.data) }))
       .catch(() => live && setResult({ version }));
     return () => {
       live = false;
@@ -278,7 +294,7 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
   const filed = result?.filed;
   const status = filed && formStatus(filed);
   const who = [
-    { label: "Filed by", value: filed?.filedBy ? <RecordLink href={filed.filedBy.employeeId ? `/hr/employees/${filed.filedBy.employeeId}` : null}>{filed.filedBy.name}</RecordLink> : form.by },
+    { label: "Filed by", value: filed?.filedBy ? <RecordLink href={filed.filedBy.employeeId ? `/hr/employees/${filed.filedBy.employeeId}` : null}>{filed.filedBy.name}</RecordLink> : form.by && personCase(form.by) },
     { label: "Filed", value: (filed && formDate(filed)) ?? (form.date ? formatYardDate(form.date) : null) },
   ];
   return (
@@ -292,7 +308,7 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
               {form.draft ? <DashboardBadge>Draft</DashboardBadge> : status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
             </p>
             <h2 id={PANE} tabIndex={-1} className="scroll-mt-4 break-words text-[18px] font-[590] leading-6 text-[#E4E4E7] outline-offset-4">
-              {form.name}
+              {formName(form.name)}
             </h2>
           </div>
           {neighbors}
