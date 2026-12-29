@@ -196,6 +196,24 @@ export type NextStep = {
   completesOnce: string[];
 };
 
+/** What the dispatch calendar needs to open on this job. */
+export type JobOnCalendar = {
+  id: string;
+  code: string;
+  /** The job's own day, YYYY-MM-DD; null while it has none. */
+  day: string | null;
+  assignments: Array<{ status: DispatchAssignmentStatus; day: string }>;
+};
+
+/** The calendar on the week of `day`, for this job only. `assign` opens the Assign Job dialog with the job chosen. */
+function calendarHref(job: JobOnCalendar, day: string | null | undefined, assign = false) {
+  const params = new URLSearchParams({ q: job.code, ...(day ? { week: day } : {}), ...(assign ? { assign: job.id } : {}) });
+  return `/operations/dispatch?${params}`;
+}
+
+/** Where somebody is put on this job: the calendar, with the Assign Job dialog open for it. */
+export const assignHref = (job: JobOnCalendar) => calendarHref(job, job.day ?? job.assignments[0]?.day, true);
+
 /** One line: who does what next. Null for a finished, cancelled or client job. */
 export function nextStep(
   job: FlowFacts & {
@@ -204,6 +222,7 @@ export function nextStep(
     /** Tickets that are not cancelled. */
     tickets: Array<{ id: string; status: string }>;
     formsDone: boolean;
+    calendar: JobOnCalendar;
   },
 ): NextStep | null {
   const shown = shownStatus({ ...job, jobLabel: null });
@@ -212,15 +231,19 @@ export function nextStep(
   const technician = (text: string): NextStep => ({ by: 'TECHNICIAN', text, href: null, completesOnce });
   if (job.clientRecord) return null;
   const has = (status: DispatchAssignmentStatus) => job.assignments.includes(status);
+  /** On the week of the assignment it is about, else of the job. */
+  const onCalendar = (about: (status: DispatchAssignmentStatus) => boolean) =>
+    calendarHref(job.calendar, job.calendar.assignments.find((row) => about(row.status))?.day ?? job.calendar.day);
   switch (shown) {
     case 'DRAFT':
     case 'PENDING':
       return office('Mark the job ready to dispatch');
     case 'OPEN':
       if (has('POSTED')) return technician('The technician accepts the job on the phone');
-      if (has('TO_DISPATCH')) return office('Post the job to the technician’s phone', '/operations/dispatch');
-      if (has('DECLINED')) return office('The technician declined: assign someone else', '/operations/dispatch');
-      return office(job.assignments.length ? 'Fix the dispatch problem, then post the job' : 'Assign a technician', '/operations/dispatch');
+      if (has('TO_DISPATCH')) return office('Post the job to the technician’s phone', onCalendar((status) => status === 'TO_DISPATCH'));
+      if (has('DECLINED')) return office('The technician declined: assign someone else', assignHref(job.calendar));
+      if (!job.assignments.length) return office('Assign a technician', assignHref(job.calendar));
+      return office('Fix the dispatch problem, then post the job', onCalendar((status) => status === 'CONFLICT' || status === 'NO_RESPONSE'));
     case 'SCHEDULED':
       return technician('The technician starts the job by clocking in on it');
     case 'IN_PROGRESS':

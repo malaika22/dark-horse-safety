@@ -22,13 +22,6 @@ export class CloseoutsController {
     return this.service.overview(query);
   }
 
-  @Post('refresh-flags')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Recompute auto-flags on pending closeouts' })
-  refreshFlags() {
-    return this.service.refreshFlags();
-  }
-
   @Get(':id')
   @ApiOperation({ summary: 'Closeout detail packet' })
   one(@Param('id') id: string) {

@@ -6,7 +6,11 @@ export type JobDay = { from: string; to: string; what: string[] };
 /** What happened on the job, day by day; things of the same day are told together. Dates are yard days ("2026-09-25"). */
 export function jobDates(packet: CrmJobPacket): JobDay[] {
   const forms = packet.forms.flatMap((form) => (form.draft || !form.date ? [] : [yardYmd(form.date)])).sort();
-  const billed = packet.charges.documents.flatMap((doc) => (doc.date ? [yardYmd(doc.date)] : [])).sort();
+  // A ticket made in the app is billed once the office approved it; the client's own documents carry no status.
+  const ticketDays = (statuses: Array<string | null | undefined>) =>
+    packet.charges.documents.flatMap((doc) => (doc.date && statuses.includes(doc.status) ? [yardYmd(doc.date)] : [])).sort();
+  const billed = ticketDays([null, undefined, "APPROVED", "ADJUSTED"]);
+  const sent = ticketDays(["SUBMITTED", "UNDER_REVIEW", "RETURNED"]);
   const made = packet.audit.find((entry) => entry.id === "created")?.at;
   const planned = packet.jobLabel === "SCHEDULED" || !(packet.status === "COMPLETE" || forms.length || packet.timeEntries.length);
   const events: Array<{ from?: string; to?: string; what: string }> = [
@@ -14,6 +18,7 @@ export function jobDates(packet: CrmJobPacket): JobDay[] {
     // A client job without paperwork has only its date: nothing says that the work was done.
     { from: yardYmd(packet.jobDays?.start), to: yardYmd(packet.jobDays?.end), what: planned ? "Planned" : packet.jobLabel === "NO_PAPERWORK" ? "Job date" : "Worked" },
     { from: forms[0], to: forms.at(-1), what: forms.length === 1 ? "1 form filed" : `${forms.length} forms filed` },
+    { from: sent[0], to: sent.at(-1), what: sent.length === 1 ? "Ticket sent" : `${sent.length} tickets sent` },
     { from: billed[0], to: billed.at(-1), what: "Billed" },
   ];
   const days: JobDay[] = [];

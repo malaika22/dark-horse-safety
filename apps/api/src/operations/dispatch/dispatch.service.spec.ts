@@ -1,7 +1,7 @@
 import { DispatchAssignmentStatus } from '@prisma/client';
 import { onTimeOff, type Check } from './checks';
 import { DispatchChecks } from './checks.service';
-import { DispatchService, parseDay } from './dispatch.service';
+import { DispatchService, parseDay, shownAssignment } from './dispatch.service';
 
 describe('dispatch helpers', () => {
   it('reads a yard day as the UTC midnight @db.Date columns use', () => {
@@ -36,6 +36,18 @@ describe('dispatch helpers', () => {
         '2026-09-17',
       ),
     ).toBe(false);
+  });
+});
+
+describe('what a card says', () => {
+  it('is "completed" on a finished job and "cancelled" on a cancelled one, never the last answer', () => {
+    expect(shownAssignment('ACCEPTED', 'IN_PROGRESS')).toBe('ACCEPTED');
+    expect(shownAssignment('ACCEPTED', 'COMPLETE')).toBe('COMPLETED');
+    expect(shownAssignment('POSTED', 'ARCHIVED')).toBe('CANCELLED');
+  });
+  it('still says who declined or was replaced', () => {
+    expect(shownAssignment('DECLINED', 'COMPLETE')).toBe('DECLINED');
+    expect(shownAssignment('REASSIGNED', 'COMPLETE')).toBe('REASSIGNED');
   });
 });
 

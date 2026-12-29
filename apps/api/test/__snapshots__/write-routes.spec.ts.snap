@@ -231,7 +231,6 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /forms/:id/approve | manager | office only | JwtAuthGuard+ManagerGuard | FormsModule.FormsController.approve",
   "POST /forms/:id/return | manager | office only | JwtAuthGuard+ManagerGuard | FormsModule.FormsController.returnForm",
   "POST /hr/closeouts/:id/decision | manager | office only | JwtAuthGuard+ManagerGuard | CloseoutsModule.CloseoutsController.decide",
-  "POST /hr/closeouts/refresh-flags | manager | office only | JwtAuthGuard+ManagerGuard | CloseoutsModule.CloseoutsController.refreshFlags",
   "POST /hr/employees | manager | office only | JwtAuthGuard+ManagerGuard | EmployeesModule.EmployeesController.create",
   "POST /hr/employees/:id/login | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.create",
   "POST /hr/employees/:id/login/approve | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.approve",

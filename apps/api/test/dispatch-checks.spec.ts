@@ -152,7 +152,7 @@ describeWithDatabase('the dispatch checks', () => {
     await blocked(assign(id, who.free, { truck: shop }), 'OPEN_REPAIR');
     await blocked(assign(id, who.away, { scheduledDate: awayDay, overrideReason: '  ' }), 'TIME_OFF');
     expect(await rows(id)).toEqual([]);
-    expect(await prisma.recordEvent.count({ where: { recordId: id } })).toBe(0);
+    expect(await prisma.recordEvent.count({ where: { recordId: id, action: { not: 'CREATED' } } })).toBe(0);
     expect((await call(operator, 'post', '/operations/dispatch/assign', { workOrderId: id, employeeId: who.away, scheduledDate: awayDay, overrideReason: 'QA' })).status).toBe(403);
 
     await ok(assign(id, who.away, { scheduledDate: awayDay, overrideReason: ' QA agreed with him ' }));

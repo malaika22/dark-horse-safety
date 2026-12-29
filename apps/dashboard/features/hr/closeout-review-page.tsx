@@ -22,10 +22,7 @@ import {
   type HrCloseoutsOverview,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
+import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import {
   OpsAlreadyActionedState,
@@ -64,39 +61,6 @@ const DECISION_LABEL: Record<Decision, string> = {
 };
 
 const hours = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)} H`);
-
-function RefreshIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M20.5 12a8.5 8.5 0 01-14.55 6.05"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-      <path
-        d="M3.5 12A8.5 8.5 0 0118.05 5.95"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-      <path
-        d="M20.5 7.5V12H16"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M3.5 16.5V12H8"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function WarnIcon() {
   return (
@@ -153,7 +117,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export function CloseoutReviewPage() {
   const { user } = useSession();
-  // The API refuses refresh and decisions to other roles.
+  // The API refuses decisions to other roles.
   const canDecide = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   const status = (TABS.some((t) => t.value === url.status) ? url.status : "PENDING") as HrCloseoutsOverview["status"];
@@ -176,28 +140,6 @@ export function CloseoutReviewPage() {
   useSetHeaderBreadcrumb("Employees & HR / Closeout Review");
 
   const refresh = React.useCallback(() => setReloadKey((k) => k + 1), []);
-
-  const refreshFlags = React.useCallback(async () => {
-    try {
-      const res = await hrApi.refreshCloseoutFlags();
-      toastSuccess(res.data.message);
-      refresh();
-    } catch (err) {
-      toastApiError(err);
-    }
-  }, [refresh]);
-
-  useSetHeaderActions(
-    canDecide ? (
-      <DashboardToolbarButton onClick={() => void refreshFlags()}>
-        <span className="inline-flex items-center gap-1.5">
-          <RefreshIcon />
-          Refresh Flags
-        </span>
-      </DashboardToolbarButton>
-    ) : null,
-    [refreshFlags, canDecide],
-  );
 
   React.useEffect(() => {
     let cancelled = false;
@@ -422,6 +364,11 @@ export function CloseoutReviewPage() {
                   actionedBy={alreadyActioned.actionedBy}
                   actionedAgo={alreadyActioned.actionedAgo}
                 />
+                {detail?.id === selectedId && detail.recordsKept && detail.status !== "PENDING" && detail.status !== "HELD" ? (
+                  <div className="-mx-4 mt-2 sm:-mx-5">
+                    <CloseoutDetailPanel detail={detail} busy={busy} canDecide={canDecide} onDecide={openConfirm} />
+                  </div>
+                ) : null}
               </div>
             ) : detailLoading && !detail ? (
               <div className="p-4">
@@ -527,6 +474,42 @@ function CloseoutListRow({
         </div>
       </button>
     </li>
+  );
+}
+
+type Photo = HrCloseoutDetail["photos"][number];
+
+function PhotoSection({ title, photos, empty }: { title: string; photos: Photo[]; empty: string }) {
+  return (
+    <div>
+      <SectionLabel>{title}</SectionLabel>
+      {photos.length === 0 ? <Empty>{empty}</Empty> : null}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {photos.map((p, i) =>
+          p.url ? (
+            <a
+              key={i}
+              href={assetUrl(p.url)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex aspect-square flex-col overflow-hidden rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={assetUrl(p.url)} alt={p.label} className="min-h-0 flex-1 object-contain" />
+              <span className="px-2 py-1 font-sans text-[12px] uppercase text-[#71717B]">{p.label}</span>
+            </a>
+          ) : (
+            <div
+              key={i}
+              className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] text-[#71717B]"
+            >
+              <LockIcon />
+              <span className="font-sans text-[12px] uppercase">{p.label} · not uploaded</span>
+            </div>
+          ),
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -689,35 +672,8 @@ function CloseoutDetailPanel({
           </div>
         </div>
 
-        <div>
-          <SectionLabel>Photos & Signatures</SectionLabel>
-          {detail.photos.length === 0 ? <Empty>No photos or signatures</Empty> : null}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {detail.photos.map((p, i) =>
-              p.url ? (
-                <a
-                  key={i}
-                  href={assetUrl(p.url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex aspect-square flex-col overflow-hidden rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B]"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={assetUrl(p.url)} alt={p.label} className="min-h-0 flex-1 object-contain" />
-                  <span className="px-2 py-1 font-sans text-[12px] uppercase text-[#71717B]">{p.label}</span>
-                </a>
-              ) : (
-                <div
-                  key={i}
-                  className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] text-[#71717B]"
-                >
-                  <LockIcon />
-                  <span className="font-sans text-[12px] uppercase">{p.label} · not uploaded</span>
-                </div>
-              ),
-            )}
-          </div>
-        </div>
+        <PhotoSection title="Photos" photos={detail.photos.filter((photo) => !photo.locked)} empty="No photos on this job" />
+        <PhotoSection title="Signatures" photos={detail.photos.filter((photo) => photo.locked)} empty="No signatures" />
 
         <div>
           <SectionLabel>Sales Ticket</SectionLabel>
@@ -725,7 +681,7 @@ function CloseoutDetailPanel({
             <table className="w-full">
               <thead>
                 <tr className="border-b-[0.5px] border-[#18181B] bg-[#161616]">
-                  {["Line Item", "Hours", "Total"].map((h) => (
+                  {["Line Item", "Hours / Qty", "Total"].map((h) => (
                     <th
                       key={h}
                       className={cn(

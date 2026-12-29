@@ -266,7 +266,7 @@ export function CloseRuleModal({
     <DashboardModal
       open={open}
       onClose={handleClose}
-      title="Close / Hold Work Order"
+      title="Put on hold"
       widthClassName="max-w-[480px]"
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -277,16 +277,13 @@ export function CloseRuleModal({
             disabled={busy || !reason.trim()}
             onClick={() => void confirmHold()}
           >
-            Confirm
+            Put on hold
           </PayrollPrimaryButton>
         </div>
       }
     >
       <div className="space-y-4">
-        <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
-          Work orders close only through sales ticket approval / billing. Hold
-          or cancel require a reason.
-        </p>
+        <p className="font-sans text-[13px] leading-relaxed text-[#A1A1AA]">Nobody can work on the job until you release it.</p>
         <label className="block space-y-2">
           <span className={labelClass}>
             Reason <span className="text-[#E86A6A]">*</span>

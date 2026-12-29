@@ -49,6 +49,8 @@ export type DispatchCard = {
   startTime?: string | null;
   endTime?: string | null;
   status: DispatchStatus;
+  /** What to show: COMPLETED or CANCELLED once the job itself is, else the status. */
+  shownStatus: DispatchStatus;
   conflictKind?: string | null;
   conflictLabel?: string | null;
   declineReason?: string | null;
@@ -197,6 +199,8 @@ export type DispatchOptions = {
     value: string;
     label: string;
     serviceDate?: string | null;
+    /** The last day of a job that runs over several. */
+    serviceEndDate?: string | null;
   }>;
   crews: Array<{ value: string; label: string }>;
   customers: Array<{ value: string; label: string }>;
@@ -345,7 +349,8 @@ export const operationsApi = {
       `/operations/dispatch/acceptance${q(params)}`,
     ),
 
-  dispatchOptions: (params?: { woQ?: string }) =>
+  /** `jobId`: a job that has to be in the list, whatever is searched. */
+  dispatchOptions: (params?: { woQ?: string; jobId?: string }) =>
     api.get<ApiData<DispatchOptions>>(`/operations/dispatch/options${q(params)}`),
 
   dispatchEligibility: (workOrderId: string) =>

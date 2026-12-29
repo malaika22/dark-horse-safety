@@ -130,6 +130,8 @@ export function WorkOrderFormPage() {
   const [frequency, setFrequency] = React.useState<Frequency>("MONTHLY");
   const [endsAfter, setEndsAfter] = React.useState("12");
   const [submitting, setSubmitting] = React.useState(false);
+  // The state above is only seen on the next render: this stops a second submit in the same moment.
+  const saving = React.useRef(false);
   /** Missing fields are marked from the first try on. */
   const [tried, setTried] = React.useState(false);
 
@@ -326,11 +328,14 @@ export function WorkOrderFormPage() {
       toastApiError(new Error("Fill in the fields marked in red"));
       return;
     }
+    if (saving.current) return;
+    saving.current = true;
     setSubmitting(true);
     try {
       const stopped = quoteStopped || (techs.length > 0 && (await readDispatchChecks(asked)).some(isBlocked));
       if (stopped && !overrideReason.trim()) {
         toastApiError(new Error("Something in red stops this job. Change it, or write a reason to go ahead anyway."));
+        saving.current = false;
         setSubmitting(false);
         return;
       }
@@ -387,6 +392,7 @@ export function WorkOrderFormPage() {
       router.push(woId ? `/operations/work-orders/${woId}` : "/operations/work-orders");
     } catch (err) {
       toastApiError(err);
+      saving.current = false;
       setSubmitting(false);
     }
   }

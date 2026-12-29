@@ -186,6 +186,16 @@ function appendNote(
 /** The statuses of a job that can still take people (job-flow: dispatchRefusal). */
 const DISPATCHABLE: CrmRecordStatus[] = [CrmRecordStatus.DRAFT, CrmRecordStatus.PENDING, CrmRecordStatus.OPEN, CrmRecordStatus.IN_PROGRESS];
 
+/** Statuses that mean "on this job". Once the job is finished or cancelled that is what its card says, not the last answer. */
+const ON_JOB: DispatchAssignmentStatus[] = ['TO_DISPATCH', 'POSTED', 'ACCEPTED', 'NO_RESPONSE', 'CONFLICT'];
+const JOB_OVER: CrmRecordStatus[] = [CrmRecordStatus.COMPLETE, CrmRecordStatus.ARCHIVED];
+
+/** What a card says. Worked out from the job; the stored answer of the technician stays as it is. */
+export function shownAssignment(status: DispatchAssignmentStatus, job: CrmRecordStatus) {
+  if (!JOB_OVER.includes(job) || !ON_JOB.includes(status)) return status;
+  return job === CrmRecordStatus.COMPLETE ? ('COMPLETED' as const) : DispatchAssignmentStatus.CANCELLED;
+}
+
 @Injectable()
 export class DispatchService {
   constructor(
@@ -225,6 +235,8 @@ export class DispatchService {
       startTime: row.startTime,
       endTime: row.endTime,
       status: row.status,
+      /** What to show: COMPLETED on a finished job, else the status. */
+      shownStatus: shownAssignment(row.status, wo.status),
       conflictKind: row.conflictKind,
       conflictLabel: row.conflictLabel,
       declineReason: row.declineReason,
@@ -418,7 +430,8 @@ export class DispatchService {
     const { from, to } = this.resolveRange(query);
     const today = parseDay(yardTodayYmd())!;
     const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000);
-    const and = filterWhere(query);
+    // A finished or cancelled job needs nothing any more, whatever the technician answered.
+    const and = [...filterWhere(query), { workOrder: { status: { notIn: JOB_OVER } } }];
 
     const base: Prisma.DispatchAssignmentWhereInput = {
       scheduledDate: { gte: from, lte: to },
@@ -583,6 +596,7 @@ export class DispatchService {
                 startTime: null,
                 endTime: null,
                 status: DispatchAssignmentStatus.PTO,
+                shownStatus: DispatchAssignmentStatus.PTO,
                 conflictKind: DispatchConflictKind.PTO,
                 conflictLabel: 'Time Off',
                 declineReason: null,
@@ -841,9 +855,20 @@ export class DispatchService {
         data: { crewAssignedAt: new Date() },
       });
     }
-    if (status === DispatchAssignmentStatus.POSTED)
+    if (status === DispatchAssignmentStatus.POSTED) {
       await jobPosted(tx, user.id, [created]);
+      await this.notePosted(tx, user, [created]);
+    }
     return created;
+  }
+
+  /** "Posted to the phone" in each job's history: once per job, with everybody it went to. */
+  private async notePosted(tx: Prisma.TransactionClient, user: AuthUser, rows: Array<Pick<AssignmentRow, 'workOrderId' | 'scheduledDate'> & { employee: { firstName: string; lastName: string } | null }>) {
+    for (const id of new Set(rows.map((row) => row.workOrderId))) {
+      const mine = rows.filter((row) => row.workOrderId === id);
+      const technician = mine.flatMap(({ employee }) => (employee ? [shortName(employee.firstName, employee.lastName)] : [])).join(', ');
+      await this.events.record(tx, { type: 'WORK_ORDER', id, action: 'POSTED', new: { technician, day: dayKey(mine[0].scheduledDate) }, user });
+    }
   }
 
   /**
@@ -965,9 +990,10 @@ export class DispatchService {
           employeeId: { not: null },
         },
         data: { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() },
-        include: { workOrder: true },
+        include: { workOrder: true, employee: { select: { firstName: true, lastName: true } } },
       });
       await jobPosted(tx, user.id, rows);
+      await this.notePosted(tx, user, rows);
       return rows.length;
     });
     const technicians = preview.technicians
@@ -1292,11 +1318,21 @@ export class DispatchService {
     return { data: this.mapCard(updated) };
   }
 
-  async options(woQ?: string) {
+  /** The lists of the dialogs. `jobId`: a job that has to be among them, whatever is searched; left out when it takes nobody. */
+  async options(woQ?: string, jobId?: string) {
     const like = woQ?.trim()
       ? { contains: woQ.trim(), mode: 'insensitive' as const }
       : null;
-    const [employees, workOrders, crews, customers] = await Promise.all([
+    const open = { archivedAt: null, ...NOT_CLIENT.JOB, status: { in: DISPATCHABLE } } satisfies Prisma.WorkOrderWhereInput;
+    const select = {
+      id: true,
+      code: true,
+      serviceDate: true,
+      serviceEndDate: true,
+      customer: { select: { name: true } },
+      location: { select: { name: true } },
+    } satisfies Prisma.WorkOrderSelect;
+    const [employees, found, asked, crews, customers] = await Promise.all([
       this.prisma.employee.findMany({
         where: STAFF,
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
@@ -1306,9 +1342,7 @@ export class DispatchService {
       // Jobs still to be worked only: nobody is put on a held, cancelled, finished or client job.
       this.prisma.workOrder.findMany({
         where: {
-          archivedAt: null,
-          ...NOT_CLIENT.JOB,
-          status: { in: DISPATCHABLE },
+          ...open,
           ...(like
             ? {
                 OR: [
@@ -1324,14 +1358,9 @@ export class DispatchService {
           { code: 'desc' },
         ],
         take: 50,
-        select: {
-          id: true,
-          code: true,
-          serviceDate: true,
-          customer: { select: { name: true } },
-          location: { select: { name: true } },
-        },
+        select,
       }),
+      jobId ? this.prisma.workOrder.findFirst({ where: { ...open, id: jobId }, select }) : null,
       this.prisma.employee.findMany({
         where: { ...STAFF, crew: { not: null } },
         distinct: ['crew'],
@@ -1352,6 +1381,7 @@ export class DispatchService {
         select: { id: true, name: true },
       }),
     ]);
+    const workOrders = asked && !found.some((job) => job.id === asked.id) ? [asked, ...found] : found;
 
     return {
       data: {
@@ -1364,6 +1394,8 @@ export class DispatchService {
           value: w.id,
           label: `${w.code} · ${w.customer.name}${w.location?.name ? ` · ${w.location.name}` : ''}`,
           serviceDate: w.serviceDate ? yardYmd(w.serviceDate) : null,
+          /** The last day of a job that runs over several. */
+          serviceEndDate: w.serviceEndDate ? yardYmd(w.serviceEndDate) : null,
         })),
         crews: crews
           .map((c) => c.crew)

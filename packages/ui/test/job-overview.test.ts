@@ -29,6 +29,17 @@ describe("what happened on a job", () => {
   });
 });
 
+it("says a ticket was sent until it is approved, then billed", () => {
+  const ticket = (status: string | null, date = "2026-09-28") => ({ status, date: day(date) });
+  const said = (...documents: object[]) => jobDates(job({ charges: { documents } })).map((row) => row.what);
+  expect(said(ticket("SUBMITTED"))).toEqual([["Ticket sent"]]);
+  expect(said(ticket("APPROVED"))).toEqual([["Billed"]]);
+  expect(said(ticket("APPROVED"), ticket("RETURNED"), ticket("SUBMITTED"))).toEqual([["2 tickets sent", "Billed"]]);
+  expect(said(ticket("CANCELLED"))).toEqual([]);
+  // The client's own documents have no status.
+  expect(said(ticket(null))).toEqual([["Billed"]]);
+});
+
 it("names the ticket of every billed line", () => {
   const documents = [{ name: "Sales ticket", number: "101", ticketId: "t1", lines: [{ item: "A" }, { item: "B" }] }, { name: "Cash sale", number: null, ticketId: null, lines: [{ item: "C" }] }];
   expect(billedLines(job({ charges: { documents } })).map((line) => [line.item, line.document, line.ticketId])).toEqual([
