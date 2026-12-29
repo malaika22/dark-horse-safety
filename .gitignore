@@ -26,3 +26,4 @@ apps/api/src/safety/records/handoff-safety.seed.json
 apps/api/src/safety/records/reports-handoff.seed.json
 apps/api/uploads/
 uploads/
+apps/api/test/.qa-passwords.json
