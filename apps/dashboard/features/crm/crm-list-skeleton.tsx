@@ -26,7 +26,7 @@ export function CrmKpiSkeleton({ count = 4 }: { count?: number }) {
       style={{ "--tiles": `repeat(${Math.min(count, 5)}, minmax(0, 1fr))` } as React.CSSProperties}
     >
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="bg-[#09090B] p-4">
+        <div key={i} className="bg-[#09090B] p-4 last:odd:col-span-2 sm:last:odd:col-span-1">
           <div className="flex items-center justify-between gap-3">
             <Bone className="h-3 w-24" />
             <Bone className="h-8 w-8 rounded-[8px]" />

@@ -726,7 +726,7 @@ export function EmployeesPage() {
       },
       {
         id: "hours",
-        header: hoursLabel,
+        header: kpi.period?.isCurrent === false ? "Hours" : "Hours This Cycle",
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -784,7 +784,7 @@ export function EmployeesPage() {
         ),
       },
     ],
-    [rows, selected, router, hoursLabel],
+    [rows, selected, router, kpi.period],
   );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
