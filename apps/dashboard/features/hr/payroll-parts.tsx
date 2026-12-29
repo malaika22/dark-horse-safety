@@ -57,8 +57,8 @@ const SORTS = [
 
 const quiet = "text-[#A1A1AA]";
 const people = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
-/** No hours: the cell stays empty. */
-const some = (n: number) => (n ? hours(n) : null);
+/** Hours on one line; a quiet 0 for a person who has hours, and nothing for one without any (their row says why). */
+const some = (n: number, row: HrPayrollRow) => (n || row.totalHours ? <span className={cn("whitespace-nowrap", !n && quiet)}>{hours(n)}</span> : null);
 /** "7.5 h more than the timesheet"; null when they agree. */
 const difference = (paid: number, timesheet: number) =>
   Math.abs(paid - timesheet) < ROUNDING ? null : `${hours(Math.abs(paid - timesheet))} ${paid > timesheet ? "more" : "less"} than the timesheet`;
@@ -220,7 +220,7 @@ export function PayrollScreen({
         <DashboardSearchInput
           containerClassName="w-full flex-none sm:w-[260px]"
           aria-label="Search name or employee number"
-          placeholder="Search name or employee number"
+          placeholder="Search name or number"
           value={typed}
           onChange={(event) => {
             setTyped(event.target.value);
@@ -314,13 +314,13 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
         </>
       ),
     },
-    detailed && sum.job && column("job", "Job hours", (row) => some(row.jobHours)),
-    detailed && sum.otherWork && column("otherWork", "Other work", (row) => some(row.otherWorkHours)),
+    detailed && sum.job && column("job", "Job hours", (row) => some(row.jobHours, row)),
+    detailed && sum.otherWork && column("otherWork", "Other work", (row) => some(row.otherWorkHours, row)),
     sum.worked &&
       column("worked", "Worked", (row) =>
         row.totalHours || !kpi.withTimesheet ? (
           <>
-            {some(row.workedHours)}
+            {some(row.workedHours, row)}
             {row.otHours ? under(`${hours(row.rtHours)} regular`) : null}
             {/* Said once above the table when it is everybody. */}
             {row.hoursFromChecks && kpi.withTimesheet ? under("From the pay check") : null}
@@ -329,14 +329,14 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
           <span className={quiet}>No timesheet</span>
         ),
       ),
-    sum.overtime && column("overtime", kpi.overtimeFromChecks ? "Overtime" : "Overtime, calculated", (row) => some(row.otHours)),
-    sum.holiday && column("holiday", "Holiday", (row) => some(row.holidayHours)),
-    sum.sick && column("sick", "Sick", (row) => some(row.sickHours)),
-    sum.vacation && column("vacation", "Vacation", (row) => some(row.vacationHours)),
-    sum.pto && column("pto", "Paid time off", (row) => some(row.ptoHours)),
-    sum.other && column("other", "Other", (row) => some(row.otherHours)),
+    sum.overtime && column("overtime", kpi.overtimeFromChecks ? "Overtime" : "Overtime, calculated", (row) => some(row.otHours, row)),
+    sum.holiday && column("holiday", "Holiday", (row) => some(row.holidayHours, row)),
+    sum.sick && column("sick", "Sick", (row) => some(row.sickHours, row)),
+    sum.vacation && column("vacation", "Vacation", (row) => some(row.vacationHours, row)),
+    sum.pto && column("pto", "Paid time off", (row) => some(row.ptoHours, row)),
+    sum.other && column("other", "Other", (row) => some(row.otherHours, row)),
     // Without leave or other hours it would repeat the worked hours.
-    sum.total !== sum.worked && column("total", "Total", (row) => some(row.totalHours)),
+    sum.total !== sum.worked && column("total", "Total", (row) => some(row.totalHours, row)),
     kpi.checks &&
       column("paid", "Paid hours", (row) => {
         if (row.paidHours === null) return null;
@@ -344,7 +344,7 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
         const gap = row.totalHours && !row.hoursFromChecks ? difference(row.paidHours, row.totalHours) : null;
         return (
           <>
-            {hours(row.paidHours)}
+            {some(row.paidHours, row)}
             {gap ? under(gap) : null}
           </>
         );
