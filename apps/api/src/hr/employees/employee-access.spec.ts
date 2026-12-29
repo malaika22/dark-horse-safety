@@ -70,6 +70,9 @@ type Answer = {
   error?: { code: string; message: string; details?: Row };
 };
 
+// Every sign-in here really hashes a password, which is slow on a busy machine.
+jest.setTimeout(30_000);
+
 describe('app access from the employee page', () => {
   let app: NestExpressApplication;
   let tokens: TokenService;
