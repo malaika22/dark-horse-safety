@@ -36,6 +36,44 @@ export function readReceivable(p: Payload): Receivable {
 type Db = Pick<Prisma.TransactionClient, 'customer' | 'handoffRecord'>;
 type Holder = { id: string; name: string; code: string };
 
+/** The customer a balance belongs to when several carry its NetSuite id; `customers` are live, oldest first. */
+const holderOf = <T extends { code: string }>(
+  customers: T[],
+  netsuiteId: string,
+): T | undefined =>
+  customers.find((c) => c.code === netsuiteId) ?? customers[0];
+
+/** Every balance on file by customer id, matched as customerReceivable does. */
+export async function allReceivables(
+  db: Db,
+): Promise<Map<string, Receivable>> {
+  const [rows, customers] = await Promise.all([
+    db.handoffRecord.findMany({
+      where: { dataset: 'supp_customer_receivables' },
+      select: { payload: true },
+      orderBy: { recordKey: 'asc' },
+    }),
+    db.customer.findMany({
+      where: { netsuiteId: { not: null }, archivedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, code: true, netsuiteId: true },
+    }),
+  ]);
+  const byNetsuiteId = new Map<string, typeof customers>();
+  for (const c of customers) {
+    const key = c.netsuiteId!.trim();
+    byNetsuiteId.set(key, [...(byNetsuiteId.get(key) ?? []), c]);
+  }
+  const balances = new Map<string, Receivable>();
+  for (const { payload } of rows) {
+    const p = payload as Payload;
+    const key = text(p.netsuite_id);
+    const holder = key && holderOf(byNetsuiteId.get(key) ?? [], key);
+    if (holder) balances.set(holder.id, readReceivable(p));
+  }
+  return balances;
+}
+
 /**
  * The balance on file for a customer, matched by NetSuite id; null when there is none. When several live customers
  * carry the same id the balance belongs to one of them (the client's own record, else the oldest); the others get
@@ -67,7 +105,7 @@ export async function customerReceivable(
     }) as Promise<Holder[]>,
   ]);
   if (!rows.length) return null;
-  const holder = holders.find((c) => c.code === netsuiteId) ?? holders[0];
+  const holder = holderOf(holders, netsuiteId);
   if (holder && holder.id !== customer.id)
     return { heldBy: { id: holder.id, name: holder.name }, figures: null };
   return { heldBy: null, figures: readReceivable(rows[0].payload as Payload) };

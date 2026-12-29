@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { PeriodInfo } from "@/features/dashboard/period-picker";
 
 export type ApiData<T> = { data: T };
 export type ApiList<T> = ApiData<Paginated<T>>;
@@ -23,18 +24,12 @@ export const crmApi = {
   // ── Dashboard overview ───────────────────────────────────────────────────
   dashboardOverview: () =>
     api.get<ApiData<CrmDashboardOverview>>("/crm/dashboard"),
-  managerSalesSummary: (params?: { from?: string; to?: string }) =>
-    api.get<ApiData<CrmManagerSalesSummary>>(
-      `/crm/dashboard/manager-sales-summary${q(params)}`,
-    ),
-  repDashboard: (params?: { from?: string; to?: string; rep?: string }) =>
-    api.get<ApiData<CrmRepDashboard>>(
-      `/crm/dashboard/rep-dashboard${q(params)}`,
-    ),
+  dashboardSummary: (params?: { period?: string; from?: string; to?: string; rep?: string }) =>
+    api.get<ApiData<CrmDashboardSummary>>(`/crm/dashboard/summary${q(params)}`),
 
   // ── Customers ────────────────────────────────────────────────────────────
   listCustomers: (params?: CrmListParams) =>
-    api.get<ApiList<CrmCustomerListItem>>(`/crm/customers${q(params)}`),
+    api.get<ApiData<Paginated<CrmCustomerListItem> & { totals?: CrmCustomerTotals | null }>>(`/crm/customers${q(params)}`),
   customersKpi: () => api.get<ApiData<Record<string, number>>>("/crm/customers/kpi"),
   getCustomer: (id: string) =>
     api.get<ApiData<CrmCustomerDetail>>(`/crm/customers/${id}`),
@@ -1359,6 +1354,7 @@ export type CrmCustomer = {
 /** List endpoint includes slim nested previews for table columns. */
 export type CrmCustomerListItem = CrmCustomer & {
   netsuiteId?: string | null;
+  figures?: CrmCustomerFigures | null;
   contacts?: { id: string; fullName: string; isPrimary?: boolean }[];
   locations?: { id: string; name: string; code?: string }[];
   requirements?: {
@@ -2681,133 +2677,78 @@ export type CrmDashboardOverview = {
   syncedAt: string;
 };
 
-export type CrmManagerSalesSummary = {
-  from: string;
-  to: string;
-  /** No range was asked for and the data ends before the last two weeks: the range ends on the latest data day. */
-  latestData?: boolean;
-  repCount: number;
-  kpis: {
-    activities: number;
-    calls: number;
-    visits: number;
-    quotes: number;
-    pipeline: number;
-    eodPct: number;
+/** GET /crm/dashboard/summary: everything the CRM dashboard shows. Null money is "not known", never $0. */
+export type CrmDashboardSummary = {
+  period: PeriodInfo;
+  rep: { id: string; name: string; known: boolean } | null;
+  reps: { id: string; name: string }[];
+  tiles: {
+    billed: { billed: number | null; before: number | null; jobs: number; customers: number };
+    customers: { total: number; new: number; returning: number; newKnown: boolean; before: number | null };
+    quoted: { quotes: number; amount: number; before: number | null };
+    owed: { amount: number; customers: number } | null;
+    overdue: { amount: number; customers: number; oldestDays: number } | null;
   };
-  targets: {
-    activities: number;
-    calls: number;
-    visits: number;
-    quotes: number;
-    pipeline: number;
-    eodPct: number;
-    /** false: no targets are saved; the numbers are only defaults. */
-    set?: boolean;
+  chart: {
+    unit: "month" | "year";
+    bars: { id: string; inPeriod: boolean; billed: number | null; jobs: number }[];
   };
-  teamAvg: {
-    activities: number;
-    calls: number;
-    visits: number;
-    quotes: number;
-    pipeline: number;
-    eodPct: number;
+  attention: {
+    quiet: {
+      days: number;
+      customers: number;
+      billed: number;
+      rows: { id: string; name: string; billed: number | null; jobs: number; lastJob: string | null }[];
+    };
+    overdue: { customers: number; amount: number; rows: { id: string; name: string; overdue: number; days: number }[] };
+    quotes: { total: number; amount: number; rows: { id: string; number: string; amount: number; day: string; customer: string }[] };
   };
-  reps: {
+  top: {
     id: string;
     name: string;
+    jobs: number;
+    billed: number | null;
+    before: number | null;
+    isNew: boolean;
+    lastJob: string | null;
+    balance: number | null;
+    overdue: number | null;
+  }[];
+  byRep: {
+    id: string;
+    name: string;
+    billed: number | null;
+    quotes: number;
+    quoted: number;
     activities: number;
     calls: number;
     visits: number;
-    quotes: number;
-    pipeline: number;
-    eodPct: number;
-    targets: {
-      activities: number;
-      calls: number;
-      visits: number;
-      quotes: number;
-      pipeline: number;
-      eodPct: number;
-    };
   }[];
+  latest: {
+    total: number;
+    rows: {
+      id: string;
+      type: string;
+      day: string;
+      customer: string | null;
+      contact: string | null;
+      rep: string | null;
+      note: string | null;
+    }[];
+  };
+  tasks: { id: string; title: string; due: string | null; customer: string | null }[];
 };
 
-export type CrmRepDashboard = {
-  from: string;
-  to: string;
-  latestData?: boolean;
-  /** "team": the signed-in user has no rep data, so the KPI cards are team totals. */
-  scope?: "rep" | "team";
-  /** ?rep= matched no user and no rep in the data. */
-  unknownRep?: boolean;
-  me: { id: string; name: string };
-  rank: number | null;
-  kpis: {
-    pipeline: number;
-    /** null: no saved target (or team scope). */
-    pipelineTarget: number | null;
-    pipelinePct: number | null;
-    quotesSent: number;
-    quotesWon: number;
-    quotesClosed: number;
-    /** null until a quote is marked won or lost. */
-    winRate: number | null;
-    eodStatus: string;
-    eodSubmittedAt: string | null;
-    eodInRange?: number;
-    tasksToday: number;
-    overdue: number;
-  };
-  /** All accounts in scope; `accounts` holds the first 25. */
-  accountsTotal?: number;
-  leaderboard: {
-    id: string;
-    name: string;
-    activities: number;
-    calls: number;
-    visits: number;
-    quotes: number;
-    pipeline: number;
-    eodPct: number;
-  }[];
-  tasks: {
-    today: {
-      id: string;
-      kind: "today" | "overdue";
-      title: string;
-      customer: string | null;
-      dueAt: string | null;
-    }[];
-    overdue: {
-      id: string;
-      kind: "today" | "overdue";
-      title: string;
-      customer: string | null;
-      dueAt: string | null;
-    }[];
-  };
-  calendar: {
-    id: string;
-    activityAt: string;
-    type: string;
-    subject: string | null;
-    customer: string | null;
-    hasFollowUp: boolean;
-  }[];
-  expenses: {
-    submittedThisCycle: number;
-    pendingApproval: number;
-    missingReceipts: number;
-  };
-  accounts: {
-    id: string;
-    name: string;
-    status: string;
-    pipeline: number;
-    lastActivityAt: string | null;
-  }[];
+/** What the customer list adds to each row while a work or balance filter is on. */
+export type CrmCustomerFigures = {
+  jobs: number | null;
+  billed: number | null;
+  lastJob: string | null;
+  balance: number | null;
+  overdue: number | null;
+  daysOverdue: number | null;
 };
+export type CrmCustomerTotals = { jobs: number; billed: number; owed: number; overdue: number };
 
 /** Every row of a paged list with the given filters (200 a page), for client-side CSV exports of the whole result. */
 export async function fetchAllPages<T>(

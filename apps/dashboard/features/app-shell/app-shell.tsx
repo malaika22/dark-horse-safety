@@ -117,17 +117,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Sales / Connected Calendar",
     pageTitle: "Connected Calendar",
   },
-  {
-    path: "/crm/sales-summary",
-    breadcrumb: "Sales / Manager Sales Summary",
-    pageTitle: "Manager Sales Summary",
-  },
   { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
-  {
-    path: "/crm/rep-dashboard",
-    breadcrumb: "Sales / My Dashboard",
-    pageTitle: null,
-  },
   {
     path: "/hr/pay-cycle",
     breadcrumb: "Employees & HR / Pay Cycle Setting",

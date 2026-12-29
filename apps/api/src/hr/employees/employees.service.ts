@@ -20,6 +20,7 @@ import { addDays, today as yardToday, weekStart } from '../../safety/records/saf
 import { canResetPassword } from '../../common/utils/user-lookup.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { WAITING_FOR_DECISION } from '../time-off/time-off-status';
 import { EmployeeRecordService, jobsOf, ticketsOf, timeOf, truckOf } from './employee-record.service';
 import { RestrictedService, cleanEdits, profileEdits } from './restricted.service';
 import {
@@ -569,9 +570,7 @@ export class EmployeesService {
         this.prisma.employee.count({
           where: { archivedAt: null, hasOpenTimeEdit: true },
         }),
-        this.prisma.timeOffRequest.count({
-          where: { archivedAt: null, status: 'PENDING' },
-        }),
+        this.prisma.timeOffRequest.count({ where: WAITING_FOR_DECISION }),
         this.prisma.employee.count({
           where: { archivedAt: null, missingBbs: true },
         }),

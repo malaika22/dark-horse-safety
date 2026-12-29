@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { DispatchAssignmentStatus, Prisma } from '@prisma/client';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
   jobCharges,
@@ -11,6 +11,7 @@ import { slug } from '../../fleet/trucks/trucks.snapshot';
 import { PrismaService } from '../../prisma/prisma.service';
 import { loadSseForms, type SseForm } from '../training/sse-forms';
 import { requestDays } from '../time-off/time-off.service';
+import { shownStatus } from '../time-off/time-off-status';
 
 type Page = { page?: number; pageSize?: number };
 
@@ -31,13 +32,16 @@ export function truckOf(assigned: string | null) {
   return name ? { id: slug(name), name } : null;
 }
 
+/** Dispatch rows that did not put the person on the job. */
+export const NOT_ON_JOB: DispatchAssignmentStatus[] = ['CANCELLED', 'DECLINED', 'REASSIGNED'];
+
 /** Jobs the person was put on; the client's test jobs stay hidden, as on the Work Orders list. */
 export const jobsOf = (employeeId: string): Prisma.WorkOrderWhereInput => ({
   isTest: false,
   dispatchAssignments: {
     some: {
       employeeId,
-      status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] },
+      status: { notIn: NOT_ON_JOB },
     },
   },
 });
@@ -547,12 +551,13 @@ export class EmployeeRecordService {
           startDate: true,
           endDate: true,
           dayCount: true,
+          adminNote: true,
         },
       }),
     ]);
     const items = rows.map((r) => ({
       id: r.id,
-      status: r.status,
+      status: shownStatus(r),
       start: ymd(r.startDate)!,
       end: ymd(r.endDate)!,
       days: requestDays(r.startDate, r.endDate, r.dayCount),

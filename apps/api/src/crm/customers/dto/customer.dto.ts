@@ -19,6 +19,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { WORK_FILTERS, type WorkFilter } from '../../common/customer-book';
 
 const emptyToUndefined = ({ value }: { value: unknown }) =>
   value === '' || value === null ? undefined : value;
@@ -83,6 +84,31 @@ export class CustomerListQueryDto extends ListQueryDto {
   @IsBoolean()
   @Type(() => Boolean)
   includeArchived?: boolean;
+
+  @ApiPropertyOptional({ enum: WORK_FILTERS, description: 'Had jobs, first jobs, repeat jobs or billed work between `from` and `to`' })
+  @IsOptional()
+  @IsIn(WORK_FILTERS)
+  work?: WorkFilter;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @ApiPropertyOptional({ enum: ['yes'], description: 'Regular work before, none lately' })
+  @IsOptional()
+  @IsIn(['yes'])
+  quiet?: string;
+
+  @ApiPropertyOptional({ enum: ['owed', 'overdue'], description: 'Has a balance on file' })
+  @IsOptional()
+  @IsIn(['owed', 'overdue'])
+  balance?: 'owed' | 'overdue';
 }
 
 export class CustomerTicketsQueryDto extends ListQueryDto {

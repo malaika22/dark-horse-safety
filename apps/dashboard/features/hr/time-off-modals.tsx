@@ -20,6 +20,18 @@ export function formatDay(ymd?: string | null) {
   return formatYardDate(ymd ? `${ymd.slice(0, 10)}T00:00:00.000Z` : null);
 }
 
+/** An old client form without an approval on it is history: it reads as that, never as pending. */
+export function timeOffStatusLabel(status: string) {
+  return status === "NO_APPROVAL_RECORDED" ? "No approval recorded" : status;
+}
+
+/** What the client's form says about its approval, in words. */
+const FORM_APPROVAL: Record<string, string> = {
+  NO_APPROVAL_FIELD: "the form had no approval field",
+  NOT_SIGNED: "the form was not signed",
+  APPROVER_SIGNED: "signed on the form",
+};
+
 function requestedAmount(hours: number, days: number) {
   return hours > 0 ? `${hours.toFixed(1)}h` : `${days} day${days === 1 ? "" : "s"}`;
 }
@@ -44,7 +56,7 @@ export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
       <Fact label="Employee" value={`${req.employee.name} (${req.employee.code})`} />
       {full ? <Fact label="Type" value={req.formType && req.formType !== req.type ? `${req.type} (form: ${req.formType})` : req.type} /> : null}
-      <Fact label="Status" value={req.formStatus && req.imported ? `${req.status} (form: ${req.formStatus})` : req.status} />
+      <Fact label="Status" value={`${timeOffStatusLabel(req.status)}${req.formStatus && req.imported ? ` (${FORM_APPROVAL[req.formStatus] ?? req.formStatus})` : ""}`} />
       <Fact label="From" value={formatDay(req.startDate)} />
       <Fact label="To" value={formatDay(req.endDate)} />
       <Fact label="Return Date" value={req.returnDate ? formatDay(req.returnDate) : null} />
@@ -152,7 +164,14 @@ export function TimeOffDetailModal({
       }
     >
       {req ? (
-        <TimeOffRequestFacts req={req} />
+        <div className="space-y-4">
+          {req.status === "NO_APPROVAL_RECORDED" ? (
+            <p className="font-sans text-[13px] text-[#A1A1AA]">
+              This request comes from your old forms, so there is nothing to approve or deny.
+            </p>
+          ) : null}
+          <TimeOffRequestFacts req={req} />
+        </div>
       ) : (
         <div className="flex justify-center py-8">
           <BrandLoader />

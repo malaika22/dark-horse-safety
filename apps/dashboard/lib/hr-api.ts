@@ -501,6 +501,7 @@ export type HrTimeOffRequest = {
   employee: { id: string; code: string; name: string; crew?: string | null };
   /** Leave type, reason, notes, files and balance: absent for anyone but admins and supervisors. */
   type?: string;
+  /** NO_APPROVAL_RECORDED: a client form without an approval. It is history and can't be decided. */
   status: string;
   startDate: string;
   endDate: string;
@@ -863,9 +864,14 @@ export type HrCockpit = {
     day: number; totalDays: number; lockIn: string; latestEntryDay: string | null;
   };
   kpis: {
-    technicians: number; blockedAtGate: number; leaving: number;
-    docsPct: number | null; docsSubmitted: number; docsRequired: number; docsUnit: string;
-    decisions: number; queues: number; blocking: number;
+    /** Current staff, as the Employees page's Active tile counts them. */
+    staff: number; blockedAtGate: number; leaving: number;
+    /** The cycle's jobs: with forms filed, and all of them. */
+    docsPct: number | null; docsSubmitted: number; docsRequired: number;
+    /** Requests waiting for a yes or no: the sum of decisionsDetail without newHires. */
+    decisions: number;
+    /** Time entries that still hold up the cycle, and the Time Entries status filter that shows them. */
+    blocking: number; blockingStatus: "PENDING" | "MISSING_CO" | "REJECTED" | null;
   };
   /** Null for anyone but an admin (company pay data). Amounts are null when there are hours but no pay on file. */
   gross: null | {
@@ -883,12 +889,23 @@ export type HrCockpit = {
     timeEdits: { count: number; clarify: number };
     timeOff: { count: number; needsCoverage: number };
     gpsFlags: { count: number; explained: number; awaiting: number };
-    onboarding: { count: number };
+    newHires: { count: number };
   };
   /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins. */
   bonus: { quarter: number; billingPct: number | null; docPct: number | null; deductionCount: number; deductionTotal: number | null; bbsCards?: number; bbsLatest?: string | null };
   certs: { expiring: Array<{ label: string; who: string; days: number }>; withExpiry: number; assignmentsDue: number; sseOpen: number; sseForms: number };
-  crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
+  /** Everyone with hours or a job in the cycle, most hours first. */
+  crew: Array<{
+    id: string; name: string;
+    /** null: on a job in the cycle but no time entry. */
+    hours: number | null;
+    jobs: number; jobsFiled: number; jobsMissing: Array<{ id: string; code: string; date: string | null; customer: string | null }>;
+    bbs: number;
+    /** null: no certificate on file has an expiry date. */
+    certs: "EXPIRED" | "EXPIRING" | "NONE EXPIRING SOON" | "NO EXPIRY ON FILE" | null;
+    /** From the filed forms only; null: no jobs, nothing measured. */
+    bonus: "ON TRACK" | "PARTIAL" | "AT RISK" | null;
+  }>;
   onCall: { weekends: Array<{ date: string; label: string; person: string | null }>; unassigned: string[]; weekendsLeft: number };
 };
 
