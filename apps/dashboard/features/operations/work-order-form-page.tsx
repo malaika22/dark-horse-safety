@@ -617,7 +617,13 @@ export function WorkOrderFormPage() {
                   ))}
                 </ul>
                 <p className="font-sans text-[13px] text-[#A1A1AA]">
-                  {options && !options.requiredForms.length ? "No form is published yet. Publish one in Safety → Form templates to require it here." : "The job can't be completed until these are filed."}
+                  {options && !options.requiredForms.length ? <>
+                      No form is on the technicians&apos; phones yet, so none can be required. An admin makes one in{" "}
+                      <Link href="/settings/forms/builder" target="_blank" className="text-[#E4E4E7] underline underline-offset-2">
+                        Settings → Form Builder
+                      </Link>
+                      .
+                    </> : "The job can't be completed until these are filed."}
                 </p>
               </div>
             ),
