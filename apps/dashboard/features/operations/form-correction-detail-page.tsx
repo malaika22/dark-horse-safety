@@ -106,6 +106,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [notFound, setNotFound] = React.useState(false);
   const [detail, setDetail] = React.useState<FormCorrectionDetail | null>(null);
+  const [reveal, setReveal] = React.useState(false);
   const [codeOpen, setCodeOpen] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
   const [rejectOpen, setRejectOpen] = React.useState(false);
@@ -120,7 +121,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
     setError(null);
     setNotFound(false);
     try {
-      const res = await operationsApi.getFormCorrection(id);
+      const res = await operationsApi.getFormCorrection(id, reveal);
       setDetail(res.data);
     } catch (err) {
       const missing = err instanceof ApiError && err.status === 404;
@@ -137,7 +138,7 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, reveal]);
 
   React.useEffect(() => {
     void reload();
@@ -431,6 +432,13 @@ export function FormCorrectionDetailPage({ id }: { id: string }) {
                   </span>
                 }
               >
+                {detail.canReveal ? (
+                  <div className="mb-3">
+                    <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
+                      {reveal ? "Hide Phones" : "Reveal Phones"}
+                    </DashboardToolbarButton>
+                  </div>
+                ) : null}
                 {detail.answers.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[480px] text-left font-sans text-[13px]">

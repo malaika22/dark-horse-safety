@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { ManagerGuard, isAdmin } from '../../auth/guards/admin.guard';
+import { PrismaService } from '../../prisma/prisma.service';
 import {
   CurrentUser,
   type AuthUser,
@@ -27,7 +28,10 @@ import { FormRequestsService } from './form-requests.service';
 @UseGuards(JwtAuthGuard)
 @Controller('operations')
 export class FormRequestsController {
-  constructor(private readonly service: FormRequestsService) {}
+  constructor(
+    private readonly service: FormRequestsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get('form-corrections')
   @ApiOperation({ summary: 'Form correction request queue' })
@@ -54,9 +58,21 @@ export class FormRequestsController {
   }
 
   @Get('form-corrections/:id')
-  @ApiOperation({ summary: 'Form correction request detail' })
-  getCorrection(@Param('id') id: string) {
-    return this.service.getCorrection(id);
+  @ApiOperation({
+    summary:
+      'Form correction request detail; phones in the answers masked, ?reveal=1 shows them to admins only (logged)',
+  })
+  async getCorrection(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Query('reveal') reveal?: string,
+  ) {
+    const admin = await isAdmin(this.prisma, user.id);
+    return this.service.getCorrection(
+      id,
+      admin && (reveal === '1' || reveal === 'true') ? user : null,
+      admin,
+    );
   }
 
   @Post('form-corrections/:id/approve')

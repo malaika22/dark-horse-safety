@@ -171,6 +171,7 @@ export const APP_NAV: NavItem[] = [
         id: "hr-gps-flags",
         label: "GPS Flag Review",
         href: "/hr/gps-flag-review",
+        managerOnly: true,
       },
       {
         id: "hr-closeout",

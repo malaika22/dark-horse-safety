@@ -10,6 +10,8 @@ import { SafetySaveInterceptor } from './safety-save.interceptor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
+import { maskPermit, type PermitRecord } from './permits.data';
+import { auditPhones } from '../../hr/payroll-review/cycle-checks';
 import { liveDashboard, oshaFacts } from './safety-live.sync';
 
 @ApiTags('safety-records')
@@ -93,40 +95,52 @@ export class SafetyRecordsController {
     return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA', await this.actor(user)) };
   }
 
-  // The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened.
+  /**
+   * The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. Phone numbers
+   * on the form show their last 4; `reveal` shows them to admins only, and logs it.
+   */
+  private async shownPermit<T extends PermitRecord>(row: T, user: AuthUser, reveal = false) {
+    const [form, admin] = await Promise.all([this.jsa.enrich(row), isAdmin(this.prisma, user.id)]);
+    const masked = maskPermit(form);
+    const hasPhones = JSON.stringify(masked) !== JSON.stringify(form);
+    const revealed = hasPhones && reveal && admin;
+    if (revealed) await auditPhones(this.prisma, user, `${form.type} ${form.id}`);
+    return { ...(revealed ? form : masked), phonesMasked: hasPhones && !revealed, canReveal: hasPhones && admin };
+  }
+
   @Get('permits/:id')
-  async permit(@Param('id') id: string) {
-    return { data: await this.jsa.enrich(this.ops.permit(id)) };
+  async permit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
+    return { data: await this.shownPermit(this.ops.permit(id), user, reveal === '1' || reveal === 'true') };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/approve')
   async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: await this.jsa.enrich(this.ops.approvePermit(id, await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user)), user) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/reject')
   async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.jsa.enrich(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user)), user) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/return')
   async returnPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.jsa.enrich(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user)), user) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/extend')
   async extendPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { expiry?: string; reason?: string }) {
-    return { data: await this.jsa.enrich(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user)), user) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/override')
   async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.jsa.enrich(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user))) };
+    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user)), user) };
   }
 
   @Get('report-catalogue')

@@ -12,6 +12,15 @@ export async function isAdmin(prisma: UserReader, userId: string | undefined) {
   return (await sessionUser(prisma, userId))?.role === 'ADMIN';
 }
 
+/** An admin or supervisor now, whatever their login token says. */
+export async function isManager(
+  prisma: UserReader,
+  userId: string | undefined,
+) {
+  const role = (await sessionUser(prisma, userId))?.role;
+  return role === 'ADMIN' || role === 'SUPERVISOR';
+}
+
 /** For creating accounts: an admin whose own account is not disabled or locked. */
 export async function isActiveAdmin(
   prisma: UserReader,
@@ -45,8 +54,7 @@ export class ManagerGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<{ user?: { id: string } }>();
-    const user = await sessionUser(this.prisma, request.user?.id);
-    if (user?.role !== 'ADMIN' && user?.role !== 'SUPERVISOR')
+    if (!(await isManager(this.prisma, request.user?.id)))
       throw new ForbiddenException('Only admins and supervisors can do this');
     return true;
   }

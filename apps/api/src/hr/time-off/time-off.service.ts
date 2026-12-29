@@ -180,6 +180,28 @@ function isoDay(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Leave type, reason and what hints at them (balance used, notes, files): for admins and supervisors only. */
+const PRIVATE = [
+  'type',
+  'formType',
+  'reason',
+  'partDayDetail',
+  'decisionNote',
+  'attachments',
+  'balanceAfter',
+] as const;
+type Mapped = ReturnType<TimeOffService['mapRow']>;
+type Private = (typeof PRIVATE)[number];
+
+/** A request as the caller may see it: everyone gets who is off and the dates, managers the rest. */
+export function requestFor(manager: boolean, row: Mapped) {
+  const shown: Omit<Mapped, Private> & Partial<Pick<Mapped, Private>> = {
+    ...row,
+  };
+  if (!manager) for (const key of PRIVATE) delete shown[key];
+  return shown;
+}
+
 @Injectable()
 export class TimeOffService {
   constructor(private readonly prisma: PrismaService) {}
@@ -219,7 +241,8 @@ export class TimeOffService {
     };
   }
 
-  private mapRow(row: Row, today = yardToday()) {
+  /** The whole request: answer with `requestFor`. */
+  mapRow(row: Row, today = yardToday()) {
     return {
       id: row.id,
       employeeId: row.employeeId,
@@ -337,14 +360,15 @@ export class TimeOffService {
     };
   }
 
-  async list(query: TimeOffQueryDto) {
+  /** `manager`: an admin or supervisor asks; for others the leave type and reason can't be filtered, sorted or searched on either. */
+  async list(query: TimeOffQueryDto, manager: boolean) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const and: Prisma.TimeOffRequestWhereInput[] = [{ archivedAt: null }];
 
     if (query.status && query.status !== 'ANY') {
       and.push({ status: query.status as TimeOffStatus });
     }
-    if (query.type && query.type !== 'ANY') {
+    if (manager && query.type && query.type !== 'ANY') {
       and.push({ type: query.type as TimeOffType });
     }
     const coverage = coverageWhere(query.coverage);
@@ -352,7 +376,7 @@ export class TimeOffService {
     if (query.employeeId && query.employeeId !== 'ANY') {
       and.push({ employeeId: query.employeeId });
     }
-    if (query.q?.trim()) and.push(this.searchWhere(query.q));
+    if (query.q?.trim()) and.push(this.searchWhere(query.q, manager));
 
     const where: Prisma.TimeOffRequestWhereInput = { AND: and };
     const [total, rows] = await Promise.all([
@@ -360,7 +384,7 @@ export class TimeOffService {
       this.prisma.timeOffRequest.findMany({
         where,
         include: employeeInclude,
-        orderBy: orderByFrom(query.sort, query.direction, SORT_MAP, {
+        orderBy: orderByFrom(!manager && query.sort === 'type' ? undefined : query.sort, query.direction, SORT_MAP, {
           startDate: 'asc',
         }),
         skip,
@@ -370,7 +394,7 @@ export class TimeOffService {
 
     return {
       data: paginate(
-        rows.map((r) => this.mapRow(r)),
+        rows.map((r) => requestFor(manager, this.mapRow(r))),
         total,
         page,
         pageSize,
@@ -379,7 +403,7 @@ export class TimeOffService {
   }
 
   /** Search what the list shows: name, code, dates (ISO or "Jun 6"), comments, type and coverage. */
-  private searchWhere(text: string): Prisma.TimeOffRequestWhereInput {
+  private searchWhere(text: string, manager: boolean): Prisma.TimeOffRequestWhereInput {
     const q = text.trim();
     const like = containsCi(q);
     const or: Prisma.TimeOffRequestWhereInput[] = [
@@ -389,8 +413,7 @@ export class TimeOffService {
       { employee: { code: like } },
       { startLabel: like },
       { endLabel: like },
-      { reason: like },
-      { formType: like },
+      ...(manager ? [{ reason: like }, { formType: like }] : []),
     ];
     const days = searchDays(q);
     if (days) or.push({ startDate: { in: days } }, { endDate: { in: days } });
@@ -399,11 +422,11 @@ export class TimeOffService {
     const typeMatch = Object.values(TimeOffType).find(
       (t) => t === q.toUpperCase() || t.startsWith(q.toUpperCase()),
     );
-    if (typeMatch) or.push({ type: typeMatch });
+    if (manager && typeMatch) or.push({ type: typeMatch });
     return { OR: or };
   }
 
-  async calendar(query: TimeOffCalendarQueryDto) {
+  async calendar(query: TimeOffCalendarQueryDto, manager: boolean) {
     const [thisYear, thisMonth] = yardTodayYmd().split('-').map(Number);
     const year = query.year ?? thisYear;
     const month = query.month ?? thisMonth;
@@ -422,12 +445,12 @@ export class TimeOffService {
     } else {
       and.push({ status: { in: [TimeOffStatus.APPROVED, TimeOffStatus.PENDING] } });
     }
-    if (query.type && query.type !== 'ANY') {
+    if (manager && query.type && query.type !== 'ANY') {
       and.push({ type: query.type as TimeOffType });
     }
     const coverage = coverageWhere(query.coverage);
     if (coverage) and.push(coverage);
-    if (query.q?.trim()) and.push(this.searchWhere(query.q));
+    if (query.q?.trim()) and.push(this.searchWhere(query.q, manager));
 
     const rows = await this.prisma.timeOffRequest.findMany({
       where: { AND: and },
@@ -440,7 +463,7 @@ export class TimeOffService {
       return {
         id: mapped.id,
         employeeName: mapped.employee.name,
-        type: mapped.type,
+        ...(manager ? { type: mapped.type } : {}),
         status: mapped.status,
         startDate: mapped.startDate,
         endDate: mapped.endDate,
@@ -466,8 +489,8 @@ export class TimeOffService {
     };
   }
 
-  async getOne(id: string) {
-    return { data: this.mapRow(await this.load(id)) };
+  async getOne(id: string, manager: boolean) {
+    return { data: requestFor(manager, this.mapRow(await this.load(id))) };
   }
 
   async review(id: string) {
@@ -818,22 +841,22 @@ export class TimeOffService {
     return this.decide(id, TimeOffStatus.DENIED, reason, userId);
   }
 
-  async exportCsv(query: TimeOffQueryDto) {
+  async exportCsv(query: TimeOffQueryDto, manager: boolean) {
     // Every matching row, 200 per query.
     const items: Awaited<ReturnType<TimeOffService['list']>>['data']['items'] = [];
     for (let page = 1; ; page += 1) {
-      const res = await this.list({ ...query, page, pageSize: 200 });
+      const res = await this.list({ ...query, page, pageSize: 200 }, manager);
       items.push(...res.data.items);
       if (items.length >= res.data.total || !res.data.items.length) break;
     }
     const header = [
       'employee',
-      'type',
+      ...(manager ? ['type'] : []),
       'from',
       'to',
       'days',
       'hours',
-      'balanceAfter',
+      ...(manager ? ['balanceAfter'] : []),
       'coverage',
       'requested',
       'status',
@@ -841,12 +864,12 @@ export class TimeOffService {
     const lines = items.map((r) =>
       [
         r.employee.name,
-        r.type,
+        ...(manager ? [r.type] : []),
         r.startDate,
         r.endDate,
         r.dayCount,
         r.hoursRequested,
-        r.balanceAfter ?? '',
+        ...(manager ? [r.balanceAfter ?? ''] : []),
         r.coverage ?? '',
         r.requestedAt.slice(0, 10),
         r.status,

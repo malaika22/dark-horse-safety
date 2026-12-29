@@ -1,7 +1,7 @@
+import { maskPhones } from '../../common/utils/mask-phones';
 import {
   formatPreviewDate,
   gridDetail,
-  maskPhones,
   permitDetail,
 } from './safety-forms.service';
 

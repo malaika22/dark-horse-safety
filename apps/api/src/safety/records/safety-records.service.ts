@@ -5,7 +5,7 @@ import { handoffIncidents, handoffObservations } from './handoff-safety.loader';
 import { full, registerArray, registerMap, whole } from './safety-store';
 import { addDays, dayLabel, eventDay, isoDate, nextId, oshaRate, required, stamp, stampWithYear, today, weekStart } from './safety-input';
 import { isStoredUploadUrl } from '../../common/r2-media';
-import { maskLast4 } from '../../crm/work-orders/work-orders.service';
+import { maskContact } from '../../common/utils/mask-phones';
 import { ExportService } from '../../common/services/export.service';
 
 export type IncidentReportBody = {
@@ -105,20 +105,15 @@ function editableDocument(id: string) {
   return row;
 }
 
-/** Phone numbers in a free-text contact ("J. DOE 432-555-0100") as their last 4. */
-export function maskPhones(value: string) {
-  return value.replace(/\+?\(?\d[\d\s().-]{5,}\d/g, (match) => (match.replace(/\D/g, '').length >= 7 ? (maskLast4(match) ?? match) : match));
-}
-
 /** The record for an answer: detail unpacked, contact phones masked unless an admin reveals them, and why it is read-only. */
 function shownDocument(stored: ComplianceDoc, reveal = false) {
   const row = full(stored);
-  const restricted = row.detail.preview.some((item) => item.label === 'CONTACT' && maskPhones(item.value) !== item.value);
+  const restricted = row.detail.preview.some((item) => item.label === 'CONTACT' && maskContact(item.value) !== item.value);
   return {
     ...row,
     detail: {
       ...row.detail,
-      preview: reveal ? row.detail.preview : row.detail.preview.map((item) => (item.label === 'CONTACT' ? { ...item, value: maskPhones(item.value) } : item)),
+      preview: reveal ? row.detail.preview : row.detail.preview.map((item) => (item.label === 'CONTACT' ? { ...item, value: maskContact(item.value) } : item)),
     },
     contactMasked: restricted && !reveal,
     contactRestricted: restricted,

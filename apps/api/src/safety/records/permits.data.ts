@@ -1,3 +1,4 @@
+import { maskFormAnswers, maskPhones } from '../../common/utils/mask-phones';
 import { YARD_TZ, yardDayEnd, yardDayStart } from '../../common/utils/yard-time.util';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -120,3 +121,16 @@ export type PermitRecord = {
   /** When the permit's time on the form runs out (ISO instant), '' when the form gives none. */
   expiresAt?: string;
 };
+
+/** A permit for an answer: the phone numbers typed on the form as their last 4. A listed row has no detail (packed). */
+export function maskPermit<T extends PermitRecord>(row: T): T {
+  return {
+    ...(row.fields ? maskFormAnswers(row) : row),
+    job: maskPhones(row.job),
+    location: maskPhones(row.location),
+    submittedBy: maskPhones(row.submittedBy),
+    technician: maskPhones(row.technician),
+    // Titles hold the form's own number.
+    history: row.history?.map((item) => ({ ...item, meta: maskPhones(item.meta) })),
+  };
+}
