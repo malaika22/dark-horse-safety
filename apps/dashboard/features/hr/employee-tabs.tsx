@@ -5,6 +5,7 @@ import { DashboardPagination, DashboardPanel, DashboardToolbarButton, nameCase, 
 import { hrApi, type HrEmployeeDetail, type HrEmployeeJob, type HrEmployeeTicket } from "@/lib/hr-api";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { SentFromPhone } from "@/features/operations/tech-messages-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { jobStatusBadge } from "@/lib/job-label";
 import { useUrlSearch } from "@/lib/use-url-search";
@@ -129,6 +130,7 @@ export function OverviewTab({ person, openTab }: { person: HrEmployeeDetail; ope
           getKey={(report) => report.id}
           render={(report) => <RelatedRow title={<RecordLink href={`/hr/employees/${report.id}`}>{personCase(report.name)}</RecordLink>} />}
         />
+        <SentFromPhone employeeId={person.id} />
         <RelatedList
           title="Office notes"
           icon="document"

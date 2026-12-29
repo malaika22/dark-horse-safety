@@ -104,7 +104,7 @@ export class MobileProfileController {
 
   @Get('me/home-location/change-requests')
   @MobileOp('PR-3c My home location change requests (newest first). Status is PENDING_REVIEW, APPROVED or REJECTED.', {
-    items: [{ id: 'uuid', status: 'PENDING_REVIEW', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, address: '9 Oak Ave, Midland, TX', lat: 32.0, lng: -102.1, reason: 'Moved' }],
+    items: [{ id: 'uuid', status: 'PENDING_REVIEW', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, address: '9 Oak Ave, Midland, TX', lat: 32.0, lng: -102.1, reason: 'Moved', decisionNote: null }],
   })
   homeReqs(@CurrentUser() u: AuthUser) { return this.s.homeChangeRequests(u.id); }
 
@@ -137,13 +137,25 @@ export class MobileProfileController {
 
   @Get('me/location-access-requests')
   @MobileOp('PR-8b My location access requests (newest first). Status is SENT, APPROVED or DENIED.', {
-    items: [{ id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, note: 'Location is off on my phone' }],
+    items: [{ id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, note: 'Location is off on my phone', decisionNote: null }],
   })
   locs(@CurrentUser() u: AuthUser) { return this.s.locationAccessRequests(u.id); }
 
   @Post('supervisor/messages')
   @MobileOp('MSG-1 Message supervisor', { id: 'uuid', sentAt: '2026-11-07T14:22:00.000Z' })
   msg(@CurrentUser() u: AuthUser, @Body() d: D.SupervisorMessageDto) { return this.s.messageSupervisor(u.id, d); }
+
+  @Get('supervisor/messages')
+  @MobileOp('MSG-2 What I sent, newest first, with the answers of the office', {
+    items: [{
+      id: 'uuid', kind: 'JOB_HELP', issueType: 'SAFETY_ISSUE', subject: 'WO-100', body: 'Gas alarm at the wellhead', sentAt: '2026-11-07T14:22:00.000Z',
+      shiftId: null, workOrderId: 'uuid', workOrderCode: 'WO-100', assignmentId: 'uuid', status: 'DONE',
+      doneAt: '2026-11-07T14:40:00.000Z', doneBy: 'G. HOPPER', doneNote: null,
+      replies: [{ id: 'uuid', body: 'Stop work. A second crew is on its way.', by: 'G. HOPPER', sentAt: '2026-11-07T14:25:00.000Z' }],
+    }],
+    page: 1, pageSize: 25, total: 1,
+  })
+  msgs(@CurrentUser() u: AuthUser, @Query() q: D.PageQuery) { return this.s.sentMessages(u.id, q); }
 
   @Post('devices')
   @MobileOp('DV-1 Register device', { deviceId: 'install-uuid', registered: true })

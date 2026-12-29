@@ -6,7 +6,7 @@ import { RestrictedService } from '../hr/employees/restricted.service';
 import { YARD_TZ, yardInstant } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  ChangePasswordDto, DeviceDto, HomeLocationChangeDto, HomeLocationDto, NoteDto,
+  ChangePasswordDto, DeviceDto, HomeLocationChangeDto, HomeLocationDto, NoteDto, PageQuery,
   SettingsDto, SupervisorMessageDto, UpdateProfileDto,
 } from './dto/mobile.dto';
 import { MobileContext, dateOnly, haversineMeters, isoDate } from './mobile-context.service';
@@ -121,7 +121,7 @@ export class MobileProfileService {
       data: {
         items: rows.map((r) => ({
           id: r.id, status: r.status, createdAt: r.createdAt, reviewer: r.reviewer, decidedAt: r.decidedAt,
-          address: r.address, lat: r.lat, lng: r.lng, reason: r.reason,
+          address: r.address, lat: r.lat, lng: r.lng, reason: r.reason, decisionNote: r.decisionNote,
         })),
       },
     };
@@ -131,7 +131,7 @@ export class MobileProfileService {
   async locationAccessRequests(userId: string) {
     await this.ctx.actor(userId);
     const rows = await this.prisma.locationAccessRequest.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 20 });
-    return { data: { items: rows.map((r) => ({ id: r.id, status: r.status, createdAt: r.createdAt, reviewer: r.reviewer, decidedAt: r.decidedAt, note: r.note })) } };
+    return { data: { items: rows.map((r) => ({ id: r.id, status: r.status, createdAt: r.createdAt, reviewer: r.reviewer, decidedAt: r.decidedAt, note: r.note, decisionNote: r.decisionNote })) } };
   }
 
   /** PR-4 */
@@ -200,6 +200,43 @@ export class MobileProfileService {
       });
       return { data: { id: row.id, sentAt: row.createdAt } };
     });
+  }
+
+  /** MSG-2. What this person sent, with every answer of the office. Newest first. */
+  async sentMessages(userId: string, q: PageQuery) {
+    const { employee } = await this.ctx.actor(userId);
+    const [page, pageSize] = [q.page ?? 1, q.pageSize ?? 25];
+    const where = { userId };
+    const [rows, total] = await Promise.all([
+      this.prisma.supervisorMessage.findMany({
+        where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize,
+        include: { replies: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, body: true, userName: true, createdAt: true } } },
+      }),
+      this.prisma.supervisorMessage.count({ where }),
+    ]);
+    const jobIds = rows.map((r) => r.workOrderId).filter((id): id is string => !!id);
+    const [jobs, assignments] = await Promise.all([
+      this.prisma.workOrder.findMany({ where: { id: { in: jobIds } }, select: { id: true, code: true } }),
+      this.prisma.dispatchAssignment.findMany({ where: { employeeId: employee.id, workOrderId: { in: jobIds } }, orderBy: { scheduledDate: 'desc' }, select: { id: true, workOrderId: true } }),
+    ]);
+    return {
+      data: {
+        items: rows.map((r) => {
+          const checkIn = r.kind === 'ONCALL_CHECKIN';
+          return {
+            id: r.id, kind: r.kind, issueType: r.issueType, subject: checkIn ? null : r.subject, body: r.body, sentAt: r.createdAt,
+            shiftId: checkIn ? r.subject : null,
+            workOrderId: r.workOrderId,
+            workOrderCode: jobs.find((job) => job.id === r.workOrderId)?.code ?? null,
+            assignmentId: assignments.find((row) => row.workOrderId === r.workOrderId)?.id ?? null,
+            status: checkIn ? 'NO_ANSWER_NEEDED' : r.doneAt ? 'DONE' : 'OPEN',
+            doneAt: r.doneAt, doneBy: r.doneByName, doneNote: r.doneNote,
+            replies: r.replies.map((reply) => ({ id: reply.id, body: reply.body, by: reply.userName, sentAt: reply.createdAt })),
+          };
+        }),
+        page, pageSize, total,
+      },
+    };
   }
 
   /** DV-1 */
