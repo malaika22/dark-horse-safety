@@ -112,7 +112,7 @@ function JobRow({ job }: { job: CrmWorkOrder }) {
               </React.Fragment>
             ))
           : null,
-        job.formsFiled ? `${count(job.formsFiled, "form")} filed` : "No forms filed",
+        job.formsFiled ? `${count(job.formsFiled, "safety form")} filed` : "No safety forms filed",
       ]}
       trailing={job.billed == null ? <span className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">Not billed</span> : money(job.billed)}
     />
@@ -272,7 +272,7 @@ const JOB_URL = { jobSearch: "", jobFilter: "", jobPage: "1" };
 const JOB_FILTERS: Record<string, { label: string; params: Record<string, string> }> = {
   open: { label: "Open jobs", params: { status: "DRAFT,OPEN,PENDING,IN_PROGRESS,SENT,ON_HOLD" } },
   unbilled: { label: "Not billed", params: { exceptions: "MISSING ST" } },
-  noforms: { label: "No forms filed", params: { exceptions: "MISSING FORMS" } },
+  noforms: { label: "No safety forms filed", params: { exceptions: "MISSING FORMS" } },
 };
 
 export function JobsTab({ customer }: { customer: Customer }) {

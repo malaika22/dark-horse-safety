@@ -297,7 +297,7 @@ export const APP_NAV: NavItem[] = [
       { id: "safety-policies", label: "Safety Policies", href: "/safety/policies" },
       { id: "safety-talks", label: "Toolbox Talks", href: "/safety/toolbox-talks" },
       { id: "safety-osha", label: "OSHA Log", href: "/safety/osha" },
-      { id: "safety-forms", label: "Forms", href: "/safety/forms" },
+      { id: "safety-forms", label: "Form templates", href: "/safety/forms" },
     ],
   },
   {
