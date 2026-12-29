@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
+import { calibrationsNow, LATEST_FIRST_SQL } from '../calibration/calibration-now';
 import { ensureFleetTables } from '../ensure-fleet-tables';
 import { NOT_STAFF } from '../../hr/employees/staff';
 import type { FleetAssetRow } from '../assets/assets.service';
@@ -158,8 +159,8 @@ export async function loadFleetPlaces(prisma: PrismaService) {
         status::text AS status, "lastCalAt", "nextDueAt"
       FROM "FleetCalibration"
       WHERE "archivedAt" IS NULL
-      ORDER BY "assetCode", ("supersededAt" IS NOT NULL), "updatedAt" DESC
-    `,
+      ORDER BY "assetCode", ${LATEST_FIRST_SQL}
+    `.then((rows) => calibrationsNow(prisma, rows)),
     prisma.$queryRaw<
       Array<{
         id: string;
@@ -365,7 +366,7 @@ export async function fleetDetail(prisma: PrismaService, id: string, catalog: Fl
   const ids = (key: 'inspectionId' | 'calibrationId') => equipment.map((row) => row[key]).filter((value): value is string => Boolean(value));
   const [inspections, calibrations, register] = await Promise.all([
     prisma.fleetInspection.findMany({ where: { id: { in: ids('inspectionId') } }, select: { id: true, code: true, formName: true, type: true, result: true, inspectedAt: true, inspectorName: true } }),
-    prisma.fleetCalibration.findMany({ where: { id: { in: ids('calibrationId') } }, select: { id: true, lastCalAt: true, nextDueAt: true } }),
+    prisma.fleetCalibration.findMany({ where: { id: { in: ids('calibrationId') } }, select: { id: true, code: true, lastCalAt: true, nextDueAt: true } }).then((rows) => calibrationsNow(prisma, rows)),
     // The client's asset register: Confirmed / Unconfirmed on this truck, and its review note.
     codes.length
       ? prisma.$queryRaw<Array<{ code: string; status: string | null; note: string | null }>>`

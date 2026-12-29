@@ -213,6 +213,7 @@ function Gas({ row }: { row: FleetCalibrationDetail }) {
           className="sm:grid-cols-4"
           items={[
             { label: "Result", value: calibrationResult(row.result).label },
+            { label: "Date on the form", value: row.formDate ? `${formatYardDate(row.formDate)}. It was put right on the asset page` : null },
             { label: "Next due", value: dueLine(row) ?? "No due date: how often it is due is not set" },
             { label: "Due every", value: row.frequencyDays ? count(row.frequencyDays) : null },
             { label: "Kind of calibration", value: row.calType ? sentenceCase(row.calType) : null },

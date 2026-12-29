@@ -56,6 +56,7 @@ describe('repairInfo', () => {
       reportedBy: 'A. TECH',
       priorityUnset: true,
       closedAt: null,
+      returnedTo: null,
     });
     expect(repairInfo({ code: 'REP-H-1', status: 'OPEN' }, { prioritySet: true }, null).priorityUnset).toBe(false);
     expect(repairInfo({ code: 'REP-0001', status: 'OPEN' }, {}, null).priorityUnset).toBe(false);

@@ -18,6 +18,8 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
+  personCase,
+  sentenceCase,
   useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
@@ -61,14 +63,6 @@ const SORT_OPTIONS = [
   { id: "type", label: "Type" },
 ];
 
-const INSPECTION_STATUSES = [
-  "NEEDS_REVIEW",
-  "COMPLETE",
-  "REVIEWED",
-  "REPAIR_RAISED",
-  "MISSING",
-];
-
 const INSPECTION_RESULTS = [
   "FAILED",
   "PASS",
@@ -104,9 +98,13 @@ const FILTER_LABELS: Array<[keyof FleetFilterValues, string]> = [
   ["dateTo", "To"],
 ];
 
-/** A repair is raised from a failed inspection or one with findings only. */
+/** A repair is raised from a failed inspection or one with findings only, and not twice or after the item passed again. */
 const canRaiseRepair = (row: FleetInspection) =>
-  row.result === "FAILED" || row.result === "PASS_WITH_FINDINGS";
+  (row.result === "FAILED" || row.result === "PASS_WITH_FINDINGS") && !row.hasLinkedRepair && row.followUp !== "PASSED_SINCE";
+
+/** "MISSING" is the stored word for an inspection without a result. */
+const filterWords = (value: string) => (value === "MISSING" || value === "NOT_DONE" ? "No result" : sentenceCase(value.replace(/_/g, " ")));
+const columnsFor = (cells: number) => (Math.min(5, Math.max(1, cells)) as 1 | 2 | 3 | 4 | 5);
 
 export function InspectionsPage() {
   const router = useRouter();
@@ -237,7 +235,7 @@ export function InspectionsPage() {
   async function markReviewed(ids: string[]) {
     if (!ids.length) return;
     const ok = await confirm(
-      `Mark ${ids.length} inspection${ids.length === 1 ? "" : "s"} reviewed? This clears the Needs Review flag and records your name.`,
+      `Mark ${ids.length} inspection${ids.length === 1 ? "" : "s"} reviewed? This clears “Needs review” and records your name.`,
       { confirmLabel: "Mark Reviewed" },
     );
     if (!ok) return;
@@ -277,7 +275,7 @@ export function InspectionsPage() {
       cell: (row) => (
         <button
           type="button"
-          className="font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
+          className="font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2"
           onClick={(e) => {
             e.stopPropagation();
             openRecord(row);
@@ -291,10 +289,10 @@ export function InspectionsPage() {
       id: "asset",
       header: "Asset",
       cell: (row) => (
-        <div className="max-w-[260px] font-sans text-[12px] uppercase">
+        <div className="max-w-[260px] font-sans text-[13px]">
           <div className="text-[#E4E4E7]">{row.assetCode}</div>
-          <div className="truncate text-[#71717B]" title={row.assetLabel}>
-            {row.assetLabel}
+          <div className="truncate text-[#A1A1AA]" title={row.assetLabel}>
+            {sentenceCase(row.assetLabel)}
           </div>
         </div>
       ),
@@ -303,15 +301,15 @@ export function InspectionsPage() {
       id: "type",
       header: "Type",
       cell: (row) => (
-        <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.type ?? "—"}</span>
+        <span className="font-sans text-[13px] text-[#C8C8C8]">{row.type ? sentenceCase(row.type) : "Not recorded"}</span>
       ),
     },
     {
       id: "inspector",
       header: "Inspector",
       cell: (row) => (
-        <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-          {row.inspectorName}
+        <span className="font-sans text-[13px] text-[#C8C8C8]">
+          {personCase(row.inspectorName)}
         </span>
       ),
     },
@@ -319,10 +317,10 @@ export function InspectionsPage() {
       id: "date",
       header: "Date/Due",
       cell: (row) => (
-        <div className="font-sans text-[12px] uppercase">
-          <div className="text-[#E4E4E7]">{row.dateLabel ?? "—"}</div>
+        <div className="font-sans text-[13px]">
+          <div className="text-[#E4E4E7]">{row.dateLabel ? personCase(row.dateLabel) : "No date"}</div>
           {row.dueLabel ? (
-            <div className="text-[#71717B]">{row.dueLabel}</div>
+            <div className="text-[#A1A1AA]">{row.dueLabel}</div>
           ) : null}
         </div>
       ),
@@ -333,11 +331,11 @@ export function InspectionsPage() {
       cell: (row) => (
         <div className="space-y-1">
           <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
-            {row.resultLabel}
+            {sentenceCase(row.resultLabel)}
           </DashboardBadge>
           {row.clientResult && row.clientResult.toUpperCase() !== row.resultLabel ? (
-            <div className="max-w-[180px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.clientResult}>
-              {row.clientResult}
+            <div className="max-w-[180px] truncate font-sans text-[13px] text-[#A1A1AA]" title={row.clientResult}>
+              {sentenceCase(row.clientResult)}
             </div>
           ) : null}
         </div>
@@ -348,7 +346,7 @@ export function InspectionsPage() {
       header: "Status",
       cell: (row) => (
         <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
-          {row.statusLabel}
+          {sentenceCase(row.statusLabel)}
         </DashboardBadge>
       ),
     },
@@ -380,22 +378,22 @@ export function InspectionsPage() {
   const showFilteredEmpty = loaded && total === 0 && Boolean(emptyHint);
   const chips = FILTER_LABELS.filter(([key]) => appliedFilters[key]).map(([key, label]) => ({
     key,
-    label: `${label}: ${String(appliedFilters[key]).replace(/_/g, " ")}`,
+    label: `${label}: ${["status", "result"].includes(key) ? filterWords(String(appliedFilters[key])) : appliedFilters[key]}`,
   }));
   if (appliedFilters.hasLinkedRepair) chips.push({ key: "hasLinkedRepair", label: "Has linked repair" });
 
   // The full-page loader only before the first answer; later refetches keep the table and the search focus.
   if (!loaded && !error) {
-    return <CrmListSkeleton kpiCount={3} />;
+    return <CrmListSkeleton kpiCount={4} />;
   }
   if (error && rows.length === 0) {
     return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;
   }
 
   return (
-    <div className="space-y-5 bg-[#09090B] p-5">
+    <div data-readable className="space-y-5 bg-[#09090B] p-3 sm:p-5">
       <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
+        <DashboardStatRow columns={columnsFor(kpi.length)}>
           {kpi.map((cell) => {
             const key = cell.filterKey ?? "";
             const active = Boolean(key && statusFilter === key);
@@ -409,7 +407,7 @@ export function InspectionsPage() {
                   active && "border-b-2 border-[#E4E4E7]",
                 )}
               >
-                <DashboardStatCell {...cell} />
+                <DashboardStatCell title={sentenceCase(cell.title)} value={cell.value} meta={cell.meta && sentenceCase(cell.meta)} />
               </button>
             );
           })}
@@ -521,7 +519,7 @@ export function InspectionsPage() {
       />
 
       {chips.length ? (
-        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-[13px] text-[#A1A1AA]">
           <span>Filtered by:</span>
           {chips.map((chip) => (
             <span
@@ -546,9 +544,9 @@ export function InspectionsPage() {
 
       {showFilteredEmpty && emptyHint ? (
         <FleetFilteredEmptyState
-          title={emptyHint.title}
-          subtitle={emptyHint.subtitle}
-          actionLabel={emptyHint.actionLabel}
+          title={sentenceCase(emptyHint.title)}
+          subtitle={sentenceCase(emptyHint.subtitle)}
+          actionLabel={sentenceCase(emptyHint.actionLabel)}
           onAction={() => clearFilter("status")}
         />
       ) : (
@@ -591,7 +589,8 @@ export function InspectionsPage() {
           "dateTo",
           "hasLinkedRepair",
         ]}
-        statusOptions={INSPECTION_STATUSES}
+        // Only the statuses some inspection has, as in the figures above, and the one in use.
+        statusOptions={[...new Set([...kpi.flatMap((cell) => cell.filterKey ?? []), ...(draftFilters.status ? [draftFilters.status] : [])])]}
         resultOptions={INSPECTION_RESULTS}
         typeOptions={typeOptions}
         onClearAll={() => {

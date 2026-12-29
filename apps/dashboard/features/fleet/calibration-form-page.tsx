@@ -305,7 +305,7 @@ export function CalibrationFormPage() {
       const detailText = [
         `${created.data.code} saved.`,
         moved ? `${detail?.asset.name ?? assetCode} returned to ${home}.` : null,
-        due ? `Next calibration due ${due}.` : null,
+        due ? `Next calibration: ${due}.` : null,
         technician ? `Technician ${technician} is recorded on this calibration.` : null,
       ].filter(Boolean).join(" ");
       window.localStorage.removeItem(DRAFT_KEY);

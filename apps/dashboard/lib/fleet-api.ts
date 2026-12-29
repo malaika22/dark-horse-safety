@@ -859,6 +859,8 @@ export type FleetInspection = {
   status: string;
   statusLabel: string;
   statusTone: string;
+  /** What came after a client's inspection that did not simply pass. */
+  followUp?: "NO_NEWER_PASS" | "REPAIR_RAISED" | "PASSED_SINCE" | null;
   type: string | null;
   itemsFailed: number;
   itemsPassed?: number;
@@ -997,6 +999,8 @@ export type FleetCalibrationReading = {
 };
 
 export type FleetCalibrationDetail = FleetCalibration & {
+  /** The day the client's form gives, when another one was set in the app. */
+  formDate?: string | null;
   person: FleetNamedLink | null;
   customerLink: FleetNamedLink | null;
   truckHref: string | null;
@@ -1063,6 +1067,8 @@ export type FleetCalibrationDraft = {
 export type FleetRepair = {
   id: string;
   code: string;
+  /** From the client's repair requests: what they wrote is read-only. */
+  clientRecord?: boolean;
   assetCode: string;
   assetLabel: string;
   issue: string;
@@ -1125,6 +1131,8 @@ export type FleetRepairDetail = FleetRepair & {
   serialFlag?: string | null;
   resolvedBy: string | null;
   actualCost: number | null;
+  /** The cost is on the client's form: it can't be changed. */
+  clientCost?: boolean;
   partsUsed: string | null;
   returnTo: string | null;
   requiresReinspection: boolean;

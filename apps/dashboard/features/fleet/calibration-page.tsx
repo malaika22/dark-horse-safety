@@ -18,6 +18,8 @@ import {
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
+  personCase,
+  sentenceCase,
   useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
@@ -37,6 +39,7 @@ import {
   type FleetFilterValues,
 } from "./fleet-filters-drawer";
 import { FleetFilteredEmptyState } from "./fleet-empty-state";
+import { serialOf } from "./calibration-detail-page";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import {
   OpsLoadFailedState,
@@ -246,11 +249,11 @@ export function CalibrationPage() {
         // Figma: underlined asset code, then serial · truck (label as tooltip).
         cell: (row) => (
           <div className="min-w-0" title={row.assetLabel}>
-            <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2">
+            <div className="truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2">
               {row.assetCode}
             </div>
-            <div className="truncate font-sans text-[12px] uppercase text-[#71717B]">
-              {[row.serial || "—", row.parentTruck].filter(Boolean).join(" · ")}
+            <div className="truncate font-sans text-[13px] text-[#A1A1AA]">
+              {[serialOf(row), row.parentTruck].filter(Boolean).join(" · ") || "No truck or serial number"}
             </div>
           </div>
         ),
@@ -259,8 +262,8 @@ export function CalibrationPage() {
         id: "model",
         header: "Model",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.model}
+          <span className="font-sans text-[13px] text-[#C8C8C8]">
+            {sentenceCase(row.model)}
           </span>
         ),
       },
@@ -268,8 +271,8 @@ export function CalibrationPage() {
         id: "lastCal",
         header: "Last Cal",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.dateLabel ?? "—"}
+          <span className="font-sans text-[13px] text-[#C8C8C8]">
+            {row.dateLabel ? personCase(row.dateLabel) : "Not recorded"}
           </span>
         ),
       },
@@ -277,8 +280,8 @@ export function CalibrationPage() {
         id: "nextDue",
         header: "Next Due",
         cell: (row) => (
-          <div className="font-sans text-[12px] uppercase">
-            <div className="text-[#E4E4E7]">{row.dueLabel ?? "—"}</div>
+          <div className="font-sans text-[13px]">
+            <div className="text-[#E4E4E7]">{row.dueLabel ?? "No due date"}</div>
           </div>
         ),
       },
@@ -287,7 +290,7 @@ export function CalibrationPage() {
         header: "Result",
         cell: (row) => (
           <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
-            {row.resultLabel}
+            {sentenceCase(row.resultLabel)}
           </DashboardBadge>
         ),
       },
@@ -296,7 +299,7 @@ export function CalibrationPage() {
         header: "Status",
         cell: (row) => (
           <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
-            {row.statusLabel}
+            {sentenceCase(row.statusLabel)}
           </DashboardBadge>
         ),
       },
@@ -370,7 +373,7 @@ export function CalibrationPage() {
   }
 
   return (
-    <div className="space-y-5 bg-[#09090B] p-5">
+    <div data-readable className="space-y-5 bg-[#09090B] p-3 sm:p-5">
       {confirmDialog}
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
@@ -387,7 +390,7 @@ export function CalibrationPage() {
                   active && "border-b-2 border-[#E4E4E7]",
                 )}
               >
-                <DashboardStatCell {...cell} />
+                <DashboardStatCell title={sentenceCase(cell.title)} value={cell.value} meta={cell.meta && sentenceCase(cell.meta)} />
               </button>
             );
           })}
@@ -420,10 +423,10 @@ export function CalibrationPage() {
                 key={chip.id}
                 type="button"
                 onClick={() => applyStatusFilter(chip.id)}
-                className={`rounded-md border-[0.5px] px-2.5 py-1 font-sans text-[12px] uppercase transition-colors ${
+                className={`rounded-md border-[0.5px] px-2.5 py-1 font-sans text-[13px] transition-colors ${
                   statusFilter === chip.id
                     ? "border-[#3B82F6] bg-[#1E3A5F] text-[#93C5FD]"
-                    : "border-[#27272A] text-[#71717B] hover:text-[#E4E4E7]"
+                    : "border-[#27272A] text-[#A1A1AA] hover:text-[#E4E4E7]"
                 }`}
               >
                 {chip.label}
@@ -454,7 +457,7 @@ export function CalibrationPage() {
       />
 
       {statusFilter ? (
-        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-[13px] text-[#A1A1AA]">
           <span>Filtered by:</span>
           <span className="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]">
             {STATUS_CHIPS.find((chip) => chip.id === statusFilter)?.label ?? statusFilter.replace(/_/g, " ")}
@@ -474,17 +477,17 @@ export function CalibrationPage() {
 
       {showFilteredEmpty && emptyHint ? (
         <FleetFilteredEmptyState
-          title={emptyHint.title}
-          subtitle={emptyHint.subtitle}
-          actionLabel={emptyHint.actionLabel}
+          title={sentenceCase(emptyHint.title)}
+          subtitle={sentenceCase(emptyHint.subtitle)}
+          actionLabel={sentenceCase(emptyHint.actionLabel)}
           onAction={clearStatusFilter}
         />
       ) : (
         <>
           {!loading && total === 0 ? (
             <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-6 py-10 text-center">
-              <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">No calibrations match</p>
-              <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[13px] text-[#E4E4E7]">No calibrations match</p>
+              <p className="mt-1 font-sans text-[13px] text-[#A1A1AA]">
                 {debouncedQ ? `Nothing found for “${debouncedQ}” with these filters.` : "No records with these filters."}
               </p>
             </div>
@@ -548,7 +551,7 @@ export function CalibrationPage() {
         }
       >
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="mb-1.5 block font-sans text-[13px] text-[#A1A1AA]">
             Frequency (Days)
           </span>
           <input
@@ -556,11 +559,11 @@ export function CalibrationPage() {
             min={1}
             value={freqDays ?? ""}
             onChange={(e) => setFreqDays(Number(e.target.value) || null)}
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] text-[#E4E4E7] outline-none"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none"
           />
         </label>
         {freqRow ? (
-          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mt-3 font-sans text-[13px] text-[#A1A1AA]">
             Asset: {freqRow.assetCode} · {freqRow.assetLabel}. Next due moves to the last calibration plus this interval; the change is logged.
           </p>
         ) : null}

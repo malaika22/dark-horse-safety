@@ -31,9 +31,11 @@ import {
 } from './dto/inspection.dto';
 import { pickSerial, registerSerials } from './serial.util';
 import { linkedRecordPhotos, notSignature, type LinkedPhoto } from '../../common/r2-media';
-import { assertNotClientRecord, isClientRecord } from '../../common/client-record';
+import { assertNotClientRecord, isClientRecord, NOT_CLIENT } from '../../common/client-record';
 import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
+import { assetNow, assetsKeptOn, assetsNow } from '../common/asset-now';
 import { slug } from '../trucks/trucks.snapshot';
+import { addNoteBeside, clientStatus, followUps, marksBeside, notesBeside, statusWhere, type FollowUp, type InspectionNote, type Marks } from './inspection-beside';
 import { nextLine, rowOfAsset, splitRow, type FormRow } from './form-row';
 import { yardRangeWhere } from './date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -117,8 +119,6 @@ export function editedResult(
   if (!next.resultChanged) return current;
   return next.items.some((c) => c.result === 'FAIL') ? 'FAILED' : 'PASS';
 }
-
-type InspectionNote = { text: string; by: string; at: string };
 
 /** Extra fields kept in `flags`: the client's own result text and mileage (handoff rows), and appended notes. */
 export function flagsOf(value: Prisma.JsonValue | null | undefined) {
@@ -245,13 +245,30 @@ const contains = (value: string) => ({
   mode: 'insensitive' as const,
 });
 
-/** List filters. Search narrows the filters (each OR group sits in its own AND entry, so none overwrites another). */
+/**
+ * List filters. Search narrows the filters (each OR group sits in its own AND entry, so none overwrites another).
+ * What the rows alone don't say comes in `beside`: `open`, what happened after a client's inspection that did not pass;
+ * `linked`, the inspections a repair names; `keptOn`, the assets on the asked truck today.
+ */
 export function inspectionListWhere(
   query: InspectionListQueryDto,
+  { open = new Map(), linked = [], keptOn = [] }: { open?: Map<string, FollowUp>; linked?: string[]; keptOn?: string[] } = {},
 ): Prisma.FleetInspectionWhereInput {
   const q = query.q?.trim();
   const asset = query.asset?.trim();
   const and: Prisma.FleetInspectionWhereInput[] = [];
+  if (query.status) and.push(statusWhere(query.status, open));
+  if (query.hasLinkedRepair != null) {
+    const withRepair = { OR: [{ hasLinkedRepair: true }, { code: { in: linked } }] };
+    and.push(query.hasLinkedRepair ? withRepair : { NOT: withRepair });
+  }
+  const truck = query.parentTruck?.trim();
+  if (truck)
+    and.push(
+      keptOn.length
+        ? { OR: [{ parentTruck: contains(truck) }, { assetCode: { in: keptOn } }] }
+        : { parentTruck: contains(truck) },
+    );
   if (asset)
     and.push({
       OR: [{ assetLabel: contains(asset) }, { assetCode: contains(asset) }],
@@ -276,17 +293,10 @@ export function inspectionListWhere(
   }
   return {
     archivedAt: null,
-    ...(query.status ? { status: query.status } : {}),
     ...(query.result ? { result: query.result } : {}),
     ...(query.type?.trim() ? { type: query.type.trim() } : {}),
-    ...(query.parentTruck?.trim()
-      ? { parentTruck: contains(query.parentTruck.trim()) }
-      : {}),
     ...(query.inspector?.trim()
       ? { inspectorName: contains(query.inspector.trim()) }
-      : {}),
-    ...(query.hasLinkedRepair != null
-      ? { hasLinkedRepair: query.hasLinkedRepair }
       : {}),
     ...(query.payrollBlocking != null
       ? { payrollBlocking: query.payrollBlocking }
@@ -319,6 +329,20 @@ export function inspectionOrder(
   return [first, { id: 'asc' }];
 }
 
+type ListStatus = NonNullable<InspectionListQueryDto['status']>;
+/** The figures above the list. */
+const TILES: Array<{ status: ListStatus; title: string; meta?: string }> = [
+  { status: 'COMPLETE', title: 'Complete' },
+  { status: 'NEEDS_REVIEW', title: 'Needs review', meta: 'MADE IN THE APP' },
+  { status: 'NO_NEWER_PASS', title: 'No newer pass', meta: 'FAILED OR WITH FINDINGS' },
+  { status: 'REPAIR_RAISED', title: 'Repair raised', meta: 'FAILED OR WITH FINDINGS' },
+  { status: 'PASSED_SINCE', title: 'Passed since', meta: 'A NEWER INSPECTION PASSED' },
+  { status: 'REVIEWED', title: 'Reviewed', meta: 'BY A SUPERVISOR' },
+  { status: 'EXPIRED', title: 'Expired', meta: 'MADE IN THE APP' },
+  // Client forms submitted with a blank result (Truck Inventory Reports), plus re-inspections not done yet.
+  { status: 'MISSING', title: 'No result', meta: 'SUBMITTED WITHOUT A RESULT' },
+];
+
 @Injectable()
 export class InspectionsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -330,6 +354,15 @@ export class InspectionsService {
       select: { firstName: true, lastName: true },
     });
     return asciiSafe(actorLabel(row?.firstName, row?.lastName, user.email));
+  }
+
+  /** With what the app keeps beside each client's inspection. */
+  private async mapRows<T extends Parameters<InspectionsService['mapRow']>[0]>(rows: T[], open?: Map<string, FollowUp>) {
+    const [marks, followed] = await Promise.all([
+      marksBeside(this.prisma, rows),
+      open ?? (rows.some((row) => isClientRecord('INSPECTION', row) && !['PASS', 'NOT_DONE'].includes(row.result)) ? followUps(this.prisma) : new Map<string, FollowUp>()),
+    ]);
+    return rows.map((row) => this.mapRow(row, { ...marks.get(row.id), followUp: followed.get(row.id) }));
   }
 
   private mapRow(row: {
@@ -371,8 +404,9 @@ export class InspectionsService {
     flags?: Prisma.JsonValue | null;
     formName?: string | null;
     submissionNumber?: string | null;
-  }) {
+  }, beside: Partial<Marks> & { followUp?: FollowUp; notes?: InspectionNote[] } = {}) {
     const flags = flagsOf(row.flags);
+    const client = clientStatus(row, beside.followUp);
     const findings = findingsOf(row.failedItems);
     // Handoff inspections have no checklist: never fill one in from the built-in list.
     const checklist = checklistOf(row.checklistItems ?? null);
@@ -399,11 +433,15 @@ export class InspectionsService {
           : labelOf(row.result),
       resultTone: inspectionResultTone(row.result),
       status: row.status,
+      // Nobody reviews a client's inspection: it never says "needs review".
       statusLabel:
-        row.status === 'MISSING' && row.inspectedAt
+        client?.label ??
+        (row.status === 'MISSING' && row.inspectedAt
           ? 'NO RESULT'
-          : labelOf(row.status),
-      statusTone: inspectionStatusTone(row.status),
+          : labelOf(row.status)),
+      statusTone: client?.tone ?? inspectionStatusTone(row.status),
+      /** What came after a client's inspection that did not simply pass. */
+      followUp: beside.followUp ?? null,
       type: row.type,
       itemsFailed: itemsFailed || countFailedItems(row.failedItems),
       itemsPassed,
@@ -412,8 +450,8 @@ export class InspectionsService {
       findings,
       checklistItems: checklist,
       payrollBlocking: row.payrollBlocking,
-      hasLinkedRepair: row.hasLinkedRepair,
-      repairCode: row.repairCode,
+      hasLinkedRepair: row.hasLinkedRepair || Boolean(beside.repairCode),
+      repairCode: row.repairCode ?? beside.repairCode ?? null,
       workOrderId: row.workOrderId,
       workOrderCode: row.workOrderCode,
       customerName: row.customerName,
@@ -426,7 +464,7 @@ export class InspectionsService {
       findingsSummary: row.findingsSummary ?? null,
       clientResult: flags.clientResult,
       mileage: flags.mileage,
-      notes: flags.notes,
+      notes: [...flags.notes, ...(beside.notes ?? [])],
       formName: row.formName ?? null,
       submissionNumber: row.submissionNumber ?? null,
       photos: Array.isArray(row.photos) ? row.photos : [],
@@ -435,9 +473,9 @@ export class InspectionsService {
         : [],
       version: row.version ?? 1,
       parentInspectionId: row.parentInspectionId ?? null,
-      reInspectionId: row.reInspectionId ?? null,
-      reInspectionDueAt: row.reInspectionDueAt ?? null,
-      reInspectionDueLabel: buildDueLabel(row.reInspectionDueAt),
+      reInspectionId: beside.reInspectionId ?? row.reInspectionId ?? null,
+      reInspectionDueAt: beside.reInspectionDueAt ?? row.reInspectionDueAt ?? null,
+      reInspectionDueLabel: buildDueLabel(beside.reInspectionDueAt ?? row.reInspectionDueAt),
       editReason: row.editReason ?? null,
       editDetails: row.editDetails ?? null,
       editedBy: row.editedBy ?? null,
@@ -445,9 +483,17 @@ export class InspectionsService {
     };
   }
 
-  async list(query: InspectionListQueryDto) {
+  /** `truckNow`: the truck filter also finds the inspections of assets kept on that truck today (the driver's phone). */
+  async list(query: InspectionListQueryDto, { truckNow = false } = {}) {
     const { page, pageSize } = parsePage(query.page, query.pageSize);
-    const where = inspectionListWhere(query);
+    const [open, repairs, keptOn] = await Promise.all([
+      followUps(this.prisma),
+      query.hasLinkedRepair != null
+        ? this.prisma.fleetRepairRequest.findMany({ where: { archivedAt: null, inspectionCode: { not: null } }, select: { inspectionCode: true } })
+        : [],
+      truckNow && query.parentTruck?.trim() ? assetsKeptOn(this.prisma, query.parentTruck) : ([] as string[]),
+    ]);
+    const where = inspectionListWhere(query, { open, keptOn, linked: repairs.map((row) => row.inspectionCode!) });
     const orderBy = inspectionOrder(query.sort, query.direction);
     const skip = (page - 1) * pageSize;
     const [total, rows] = await this.prisma.$transaction([
@@ -461,7 +507,7 @@ export class InspectionsService {
     ]);
     return {
       data: paginate(
-        rows.map((r) => this.mapRow(r)),
+        (await this.mapRows(rows, open)).map((row) => ({ ...row, onTruckNow: keptOn.includes(row.assetCode) })),
         total,
         page,
         pageSize,
@@ -469,57 +515,54 @@ export class InspectionsService {
     };
   }
 
+  /** Inspections somebody still has to look at: an app-made one to review, a client's one that did not pass and has no newer pass. */
+  async openCount() {
+    const open = await followUps(this.prisma);
+    return this.prisma.fleetInspection.count({
+      where: { archivedAt: null, OR: (['NEEDS_REVIEW', 'EXPIRED', 'NO_NEWER_PASS'] as const).map((status) => statusWhere(status, open)) },
+    });
+  }
+
   async kpi() {
-    const where = { archivedAt: null, parentInspectionId: null };
-    const [groups, typeGroups] = await Promise.all([
-      this.prisma.fleetInspection.groupBy({
-        by: ['status'],
-        where,
-        _count: { _all: true },
-      }),
+    const open = await followUps(this.prisma);
+    // Each figure is counted with the filter it opens, so it always equals the number of rows below it.
+    const count = (status?: ListStatus) =>
+      this.prisma.fleetInspection.count({ where: inspectionListWhere(status ? { status } : {}, { open }) });
+    const [rowCount, typeGroups, ...counts] = await Promise.all([
+      count(),
       this.prisma.fleetInspection.groupBy({
         by: ['type'],
         where: { archivedAt: null, type: { not: null } },
         orderBy: { type: 'asc' },
       }),
+      ...TILES.map((tile) => count(tile.status)),
     ]);
-    const countOf = (status: FleetInspectionStatus) =>
-      groups.find((row) => row.status === status)?._count._all ?? 0;
-    const complete = countOf('COMPLETE');
-    const needsReview = countOf('NEEDS_REVIEW');
-    const missing = countOf('MISSING');
-    const rowCount = groups.reduce((sum, row) => sum + row._count._all, 0);
-    const total = Math.max(rowCount, 1);
 
     return {
       data: {
         types: typeGroups.map((row) => row.type as string),
-        cells: [
-          {
-            title: 'Complete',
-            value: String(complete),
-            meta: `${Math.round((complete / total) * 100)}% OF ${rowCount} TOTAL`,
-            filterKey: 'COMPLETE',
-          },
-          {
-            title: 'Needs Review',
-            value: String(needsReview),
-            meta: 'FLAGS RAISED',
-            filterKey: 'NEEDS_REVIEW',
-          },
-
-          {
-            // Client forms submitted with a blank result (Truck Inventory Reports), plus re-inspections not done yet.
-            title: 'No Result',
-            value: String(missing),
-            meta: missing > 0 ? 'SUBMITTED WITHOUT A RESULT' : 'NONE',
-            filterKey: 'MISSING',
-          },
-        ],
+        // A status no inspection has is not offered, as a figure or as a filter.
+        cells: TILES.flatMap((tile, i) =>
+          counts[i] || tile.status === 'COMPLETE'
+            ? [
+                {
+                  title: tile.title,
+                  value: String(counts[i]),
+                  meta: tile.meta ?? `${Math.round((counts[i] / Math.max(rowCount, 1)) * 100)}% OF ${rowCount} TOTAL`,
+                  filterKey: tile.status,
+                },
+              ]
+            : [],
+        ),
         emptyHints: {
           MISSING: {
             title: 'NOTHING WITHOUT A RESULT',
             subtitle: 'EVERY SUBMITTED INSPECTION HAS A RESULT.',
+            actionLabel: 'VIEW ALL INSPECTIONS',
+          },
+          NO_NEWER_PASS: {
+            title: 'NOTHING IS WAITING FOR A PASS',
+            subtitle: 'EVERY ITEM THAT DID NOT PASS HAS PASSED SINCE, OR HAS A REPAIR.',
             actionLabel: 'VIEW ALL INSPECTIONS',
           },
           NEEDS_REVIEW: {
@@ -555,7 +598,7 @@ export class InspectionsService {
     return {
       data: {
         updated: rows.length,
-        items: rows.map((r) => this.mapRow(r)),
+        items: await this.mapRows(rows),
       },
     };
   }
@@ -569,6 +612,7 @@ export class InspectionsService {
     });
     if (!inspection) throw new NotFoundException('Inspection not found');
 
+    const { truck } = await assetNow(this.prisma, inspection.assetCode);
     const count = await this.prisma.fleetCorrectiveAction.count();
     const code = `CA-${String(count + 1).padStart(4, '0')}`;
     const dueAt = parseDate(dto.dueAt);
@@ -578,7 +622,7 @@ export class InspectionsService {
         inspectionId: inspection.id,
         inspectionCode: inspection.code,
         assetLabel: inspection.assetLabel,
-        parentTruck: inspection.parentTruck,
+        parentTruck: truck ?? inspection.parentTruck,
         rootCause: asciiSafe(dto.rootCause),
         description: asciiSafe(dto.description),
         assignedTo: asciiSafe(dto.assignedTo.toUpperCase()),
@@ -622,7 +666,8 @@ export class InspectionsService {
 
   async getById(id: string) {
     const row = await this.findInspection(id);
-    const mapped = this.mapRow(row);
+    const [mapped] = await this.mapRows([row]);
+    if (mapped.clientRecord) mapped.notes.push(...(await notesBeside(this.prisma, row)));
 
     // Same order as the list's default (date newest first, then id), so Prev/Next and "N of M" match it.
     const t = row.inspectedAt;
@@ -673,9 +718,9 @@ export class InspectionsService {
         : this.prisma.fleetRepairRequest.findFirst({
             where: { archivedAt: null, inspectionCode: row.code },
           }),
-      row.reInspectionId
+      mapped.reInspectionId
         ? this.prisma.fleetInspection.findFirst({
-            where: { id: row.reInspectionId, archivedAt: null },
+            where: { id: mapped.reInspectionId, archivedAt: null },
           })
         : Promise.resolve(null),
       this.prisma.fleetInspection.count({ where: live }),
@@ -840,7 +885,7 @@ export class InspectionsService {
     };
   }
 
-  /** The truck the form names. The stored one falls back to the asset's current truck, and a move rewrites it. */
+  /** The truck the form names. The stored one falls back to the truck the asset was on when the files came in. */
   private async truckOnForm(submission: string, assetCode: string) {
     const [line] = await this.prisma.$queryRaw<Array<{ truck: string | null }>>`
       SELECT min(upper(trim(e->>'on_truck'))) AS truck FROM "FleetAssetProfile"
@@ -867,6 +912,7 @@ export class InspectionsService {
       throw new BadRequestException('Select at least one item to re-check');
     }
 
+    const { truck } = await assetNow(this.prisma, parent.assetCode);
     const count = await this.prisma.fleetInspection.count();
     const code = `INS-${String(count + 1).padStart(4, '0')}`;
     const dueAt = parseDate(dto.dueAt);
@@ -883,7 +929,7 @@ export class InspectionsService {
         code,
         assetCode: parent.assetCode,
         assetLabel: parent.assetLabel,
-        parentTruck: parent.parentTruck,
+        parentTruck: truck ?? parent.parentTruck,
         inspectorName: inspector,
         inspectedAt: null,
         dueAt,
@@ -910,8 +956,9 @@ export class InspectionsService {
       },
     });
 
-    await this.prisma.fleetInspection.update({
-      where: { id: parent.id },
+    // The new row names its parent; a client's form is not written.
+    await this.prisma.fleetInspection.updateMany({
+      where: { ...NOT_CLIENT.INSPECTION, id: parent.id },
       data: { reInspectionId: created.id, reInspectionDueAt: dueAt },
     });
 
@@ -996,6 +1043,11 @@ export class InspectionsService {
     const note = asciiSafe(String(text ?? '').trim());
     if (!note) throw new BadRequestException('Note is required');
     const row = await this.findInspection(id);
+    if (isClientRecord('INSPECTION', row)) {
+      await addNoteBeside(this.prisma, row, { text: note, by, at: new Date().toISOString() });
+      const [mapped] = await this.mapRows([row]);
+      return { data: { ...mapped, notes: [...mapped.notes, ...(await notesBeside(this.prisma, row))], message: 'Note saved' } };
+    }
     const flags = flagsOf(row.flags);
     const notes = [
       ...flags.notes,
@@ -1036,6 +1088,7 @@ export class InspectionsService {
       throw new BadRequestException(
         `${open.code} is already open for ${inspection.code}`,
       );
+    const { truck } = await assetNow(this.prisma, inspection.assetCode);
     const count = await this.prisma.fleetRepairRequest.count();
     const code = `RR-${String(2000 + count + 1).padStart(4, '0')}`;
     const issue =
@@ -1056,12 +1109,13 @@ export class InspectionsService {
           ? asciiSafe(dto.assignedName.toUpperCase())
           : inspection.inspectorName,
         status: 'OPEN',
-        parentTruck: inspection.parentTruck,
+        parentTruck: truck ?? inspection.parentTruck,
         inspectionCode: inspection.code,
       },
     });
-    await this.prisma.fleetInspection.update({
-      where: { id: inspection.id },
+    // The repair names the inspection; a client's form is not written.
+    await this.prisma.fleetInspection.updateMany({
+      where: { ...NOT_CLIENT.INSPECTION, id: inspection.id },
       data: {
         hasLinkedRepair: true,
         repairCode: repair.code,
@@ -1109,6 +1163,7 @@ export class InspectionsService {
       this.inspectionTypes(),
     ]);
 
+    const trucks = await assetsNow(this.prisma, failed.map((row) => row.assetCode));
     const inspectors = new Set(
       inspectorRows
         .map((row) => row.inspectorName)
@@ -1134,7 +1189,7 @@ export class InspectionsService {
             assetCode: row.assetCode,
             assetLabel: row.assetLabel,
             serial: mapped.serial,
-            parentTruck: row.parentTruck,
+            parentTruck: trucks.get(row.assetCode)?.truck ?? row.parentTruck,
             inspectorName: row.inspectorName,
             dateLabel: mapped.dateLabel,
             resultLabel: mapped.clientResult ?? mapped.resultLabel,
@@ -1233,7 +1288,7 @@ export class InspectionsService {
         // The truck the asset is on now (from the asset register), not the truck on an old inspection.
         parentTruck: dto.parentTruck?.trim()
           ? asciiSafe(dto.parentTruck.trim())
-          : (parent?.parentTruck ?? null),
+          : ((await assetNow(this.prisma, assetCode)).truck ?? parent?.parentTruck ?? null),
         serial: serial.serialFlag
           ? null
           : serial.serial
@@ -1279,8 +1334,8 @@ export class InspectionsService {
     });
 
     if (parent) {
-      await this.prisma.fleetInspection.update({
-        where: { id: parent.id },
+      await this.prisma.fleetInspection.updateMany({
+        where: { ...NOT_CLIENT.INSPECTION, id: parent.id },
         data: { reInspectionId: created.id },
       });
     }

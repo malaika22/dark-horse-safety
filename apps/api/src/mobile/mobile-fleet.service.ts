@@ -176,14 +176,18 @@ export class MobileFleetService {
 
   async inspectionsFor(userId: string) {
     const { name, truckName } = await this.mine(userId);
-    const listed = await this.inspections.list({
-      page: 1,
-      pageSize: 200,
-      parentTruck: truckName || undefined,
-    });
+    const listed = await this.inspections.list(
+      {
+        page: 1,
+        pageSize: 200,
+        parentTruck: truckName || undefined,
+      },
+      { truckNow: true },
+    );
     const last = name.split(' ').pop() ?? name;
     const items = listed.data.items.filter(
       (row) =>
+        row.onTruckNow ||
         samePlace(row.parentTruck, truckName) ||
         samePlace(row.inspectorName, last),
     );

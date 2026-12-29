@@ -16,6 +16,8 @@ type Marks = {
   /** FleetInspection and FleetCalibration: the loader's codes, INS-H-<hash> and CAL-H-<hash>. The app numbers its own. */
   INSPECTION: { code: string };
   CALIBRATION: { code: string };
+  /** FleetRepairRequest: REP-H-<hash>. The app numbers its own REP-0001 and RR-2001. */
+  REPAIR: { code: string };
 };
 export type ClientRecordKind = keyof Marks;
 
@@ -26,6 +28,7 @@ const IS_CLIENT: { [K in ClientRecordKind]: (row: Marks[K]) => boolean } = {
   TIME: (row) => row.source === 'IMPORTED',
   INSPECTION: (row) => row.code.startsWith('INS-H-'),
   CALIBRATION: (row) => row.code.startsWith('CAL-H-'),
+  REPAIR: (row) => row.code.startsWith('REP-H-'),
 };
 
 const WORD: Record<ClientRecordKind, string> = {
@@ -35,12 +38,16 @@ const WORD: Record<ClientRecordKind, string> = {
   TIME: 'time entry',
   INSPECTION: 'inspection',
   CALIBRATION: 'calibration',
+  REPAIR: 'repair request',
 };
 
 /** The same marks as filters, for a query that must leave the client's rows out. */
 export const NOT_CLIENT = {
   JOB: { recordKind: null },
   TIME: { source: { not: 'IMPORTED' as const } },
+  INSPECTION: { code: { not: { startsWith: 'INS-H-' } } },
+  CALIBRATION: { code: { not: { startsWith: 'CAL-H-' } } },
+  REPAIR: { code: { not: { startsWith: 'REP-H-' } } },
 };
 
 export function isClientRecord<K extends ClientRecordKind>(kind: K, row: Marks[K]) {

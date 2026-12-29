@@ -9,7 +9,9 @@ import { calStatusOf } from '../calibration/calibration-status';
 import { clientMovements } from '../common/client-movements';
 import { asciiSafe, shortName } from '../common/fleet.util';
 import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
+import { latestCalibrationOf } from '../calibration/calibration-now';
 import { nextLine } from '../inspections/form-row';
+import { notesBeside } from '../inspections/inspection-beside';
 import { repairLines } from '../common/repair-lines';
 import { answersForAsset, flagsOf } from '../inspections/inspections.service';
 import { slug } from '../trucks/trucks.snapshot';
@@ -220,7 +222,7 @@ export class AssetRecordService {
         WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ${key}
         LIMIT 1`,
       row.inspectionId ? this.prisma.fleetInspection.findUnique({ where: { id: row.inspectionId } }) : null,
-      row.calibrationId ? this.prisma.fleetCalibration.findUnique({ where: { id: row.calibrationId } }) : null,
+      row.calibrationId ? latestCalibrationOf(this.prisma, key) : null,
       this.prisma.fleetRepairRequest.findMany({
         where: { assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
         orderBy: { reportedAt: 'desc' },
@@ -301,7 +303,7 @@ export class AssetRecordService {
             form: inspectionForm(inspection),
             result: inspection.result,
             clientResult: flagsOf(inspection.flags).clientResult,
-            finding: inspection.findingsSummary || finding || flagsOf(inspection.flags).notes[0]?.text || null,
+            finding: inspection.findingsSummary || finding || [...flagsOf(inspection.flags).notes, ...(await notesBeside(this.prisma, inspection))][0]?.text || null,
             outOfService: Boolean((inspection.flags as { outOfService?: boolean } | null)?.outOfService),
             person: inspection.inspectorName,
           }
@@ -578,7 +580,7 @@ export class AssetRecordService {
     const key = assetKey(code);
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const [current, all] = await Promise.all([
-      this.prisma.fleetCalibration.findFirst({ where: { assetCode: key, archivedAt: null, supersededAt: null }, orderBy: { updatedAt: 'desc' } }),
+      latestCalibrationOf(this.prisma, key),
       this.clientProfile(key).then((client) => this.calibrationsOf(key, client)),
     ]);
     const shown = all.slice(skip, skip + take);
