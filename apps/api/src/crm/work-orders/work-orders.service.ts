@@ -30,6 +30,7 @@ import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
+import { filedFormCounts, recordFormCounts } from '../../operations/common/filed-forms';
 import { pickTicketPo } from '../../operations/common/ticket-hours';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
@@ -317,14 +318,14 @@ export class WorkOrdersService {
       const exceptionOr: Prisma.WorkOrderWhereInput[] = [];
       if (exceptions.includes('MISSING ST')) exceptionOr.push({ salesTickets: { none: { archivedAt: null } } });
       if (exceptions.includes('MISSING FORMS')) {
-        // Matches the Docs column: closed handoff jobs count filed forms (filedCounts), the rest use formsCompletedAt.
+        // Matches the Docs column: closed handoff jobs count filed forms (filedFormCounts), the rest use formsCompletedAt.
         // shortcut: ids of closed jobs with nothing filed go in an IN list; move to a SQL view if it gets slow.
+        const withRecords = [...(await recordFormCounts(this.prisma)).keys()];
         const noneFiled = await this.prisma.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM "WorkOrder"
           WHERE "archivedAt" IS NULL AND status = 'COMPLETE' AND "formsCompletedAt" IS NULL
             AND id NOT IN (SELECT "workOrderId" FROM "SafetyFormSubmission" WHERE status <> 'DRAFT' AND "workOrderId" IS NOT NULL)
-            AND code NOT IN (SELECT payload->>'wo_number' FROM "HandoffRecord"
-              WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' IS NOT NULL)`;
+            AND code <> ALL(${withRecords})`;
         exceptionOr.push({
           formsCompletedAt: null,
           OR: [
@@ -544,7 +545,7 @@ export class WorkOrdersService {
     const items = byBilled ? byBilled.flatMap((id) => found.filter((row) => row.id === id)) : found;
     const submissions = items.map((row) => row.submissionNumber).filter((v): v is string => !!v);
     const [filed, papers, worked, clientRows] = await Promise.all([
-      this.filedCounts(items),
+      filedFormCounts(this.prisma, items),
       paperwork(this.prisma, items),
       // Imported jobs have no scheduled start/end; their hours are on the timesheets.
       this.prisma.timeEntry.groupBy({
@@ -597,7 +598,7 @@ export class WorkOrdersService {
         // The same total as the job's Billing tab; null when it was not billed.
         billed: paper.billed,
         billing: paper.billing,
-        formsFiled: filed.get(row.code) ?? 0,
+        formsFiled: filed.get(row.id) ?? 0,
         hoursWorked: w ? Number(w._sum.hours ?? 0) : null,
         firstClockIn: w?._min.clockIn ?? null,
         lastClockOut: w?._max.clockOut ?? null,
@@ -745,10 +746,10 @@ export class WorkOrdersService {
   /** Forms filed against a work order (JSA / permits / site records), or its close-out checklist all submitted. */
   private async formsFiled(wo: { id: string; code: string }) {
     const [filed, closeout] = await Promise.all([
-      this.filedCounts([wo]),
+      filedFormCounts(this.prisma, [wo]),
       this.prisma.closeoutReview.findFirst({ where: { workOrderId: wo.id }, orderBy: { submittedAt: 'desc' }, select: { forms: true } }),
     ]);
-    return formsDone(filed.get(wo.code) ?? 0, closeout?.forms);
+    return formsDone(filed.get(wo.id) ?? 0, closeout?.forms);
   }
 
   async update(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
@@ -2478,7 +2479,7 @@ export class WorkOrdersService {
       audit.push({
         id: `st-${st.id}`,
         at: jobDate ?? (handoff && wo.serviceDate ? wo.serviceDate.toISOString() : st.createdAt.toISOString()),
-        label: `Sales ticket ${st.code} · ${st.status}`,
+        label: `Sales ticket ${st.code} · ${st.status.toLowerCase().replace(/_/g, ' ')}`,
       });
     }
     audit.sort(
@@ -2698,31 +2699,6 @@ export class WorkOrdersService {
         boundaryLabel: 'BOUNDARY',
       },
     };
-  }
-
-  /** JSAs, permits, mobile forms and site records filed per work order: the list's Docs column and the approval rule. */
-  private async filedCounts(rows: Array<{ id: string; code: string }>) {
-    const counts = new Map<string, number>();
-    if (!rows.length) return counts;
-    const codeById = new Map(rows.map((r) => [r.id, r.code]));
-    const [submissions, siteRecords] = await Promise.all([
-      this.prisma.safetyFormSubmission.groupBy({
-        by: ['workOrderId'],
-        where: { workOrderId: { in: [...codeById.keys()] }, NOT: { status: 'DRAFT' } },
-        _count: { _all: true },
-      }),
-      this.prisma.$queryRaw<Array<{ code: string; n: number }>>`
-        SELECT payload->>'wo_number' AS code, count(*)::int AS n
-        FROM "HandoffRecord"
-        WHERE dataset IN ('air_report', 'equipment_inspection') AND payload->>'wo_number' = ANY(${[...codeById.values()]})
-        GROUP BY 1`,
-    ]);
-    for (const s of submissions) {
-      const code = s.workOrderId ? codeById.get(s.workOrderId) : undefined;
-      if (code) counts.set(code, (counts.get(code) ?? 0) + s._count._all);
-    }
-    for (const r of siteRecords) counts.set(r.code, (counts.get(r.code) ?? 0) + r.n);
-    return counts;
   }
 
   /**

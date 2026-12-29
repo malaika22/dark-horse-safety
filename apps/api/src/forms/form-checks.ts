@@ -1,8 +1,9 @@
 import type { FormAnswer, FormSection } from './form-view';
+import { badNo } from './safety-questions';
 
 /** Where on the form it is: the section, and the question or the cell of its table (counted from 0). */
 export type FormPlace = { section: number; item?: number; row?: number; column?: number; label: string };
-export type FormProblem = { kind: 'GAS' | 'SIGNATURE' | 'ITEM' | 'EMPTY'; text: string; places: FormPlace[] };
+export type FormProblem = { kind: 'GAS' | 'NO' | 'SIGNATURE' | 'ITEM' | 'EMPTY'; text: string; places: FormPlace[] };
 export type FormFact = { label: string; value: string };
 
 type Table = NonNullable<FormSection['table']>;
@@ -86,6 +87,35 @@ const ASKS = /\?|^(?:HAVE|HAS|HAD|IS|ARE|WAS|WERE|DO|DOES|DID|CAN|WILL|I)\b/i;
 export const foldsNo = (section: string, question: string, answer: string | null) =>
   HAZARD_LISTS.has(section) && !ASKS.test(question.trim()) && /^NO$/i.test((answer ?? '').trim());
 
+/** "Is training valid?" answered No, in plain words. "False" to a statement counts the same; a blank or N/A is not a No. */
+const saidNo = (question: string, answer: string | null) =>
+  /^(?:NO|N|FALSE)$/i.test((answer ?? '').trim()) ? badNo(question) : null;
+
+/** Each question of the form answered No where that is a problem, with every place it was. */
+function noAnswers(sections: FormSection[]): FormProblem[] {
+  const found = new Map<string, { people: boolean; places: FormPlace[] }>();
+  const add = (what: string, people: boolean, place: FormPlace) =>
+    found.set(what, { people, places: [...(found.get(what)?.places ?? []), place] });
+  sections.forEach(({ items, table }, s) => {
+    items.forEach((item, i) => {
+      const what = saidNo(item.question, item.text);
+      if (what) add(what, false, { section: s, item: i, label: 'See the question' });
+    });
+    table?.rows.forEach((row, r) =>
+      row.forEach((cell, c) => {
+        const what = saidNo(table.columns[c].question, cell.text);
+        const name = table.columns.findIndex((column) => isName(column.question));
+        if (what) add(what, name >= 0, { section: s, row: r, column: c, label: row[name]?.text?.replace(/\s+/g, ' ') || lineName(table, r, c) });
+      }),
+    );
+  });
+  return [...found].map(([what, { people, places }]) => ({
+    kind: 'NO',
+    text: `${what}: answered No${places.length > 1 ? ` ${people ? `for ${places.length} people` : `${places.length} times`}` : ''}`,
+    places,
+  }));
+}
+
 // ---- The whole form ---------------------------------------------------------------------------------------------
 
 const isName = (question: string) => /^NAME\b/i.test(question);
@@ -122,6 +152,7 @@ export function formProblems(sections: FormSection[]): FormProblem[] {
     );
   });
   if (gas.length) add('GAS', `${count(gas.length, 'gas reading')} outside the limits printed on the form`, gas);
+  problems.push(...noAnswers(sections));
   if (items.length) add('ITEM', `${count(items.length, 'item')} did not pass the inspection`, items);
   sections.forEach(({ table, title }, s) => {
     const [name, sign] = table ? signColumns(table) : [-1, -1];
@@ -210,6 +241,8 @@ export function formSummary(sections: FormSection[], permit: boolean): FormFact[
           : null;
     add('Gas readings', [lines, state].filter(Boolean).join(', '));
   }
+  const no = noAnswers(sections).length;
+  if (no) add('Safety questions', `${no} answered No`);
   if (!permit && inspected) add('Items inspected', failed ? `${inspected}, ${failed} did not pass` : String(inspected));
   if (pictures) add('Pictures', missing ? `${pictures}, ${missing} not on file` : String(pictures));
   return facts;

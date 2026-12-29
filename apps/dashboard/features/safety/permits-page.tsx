@@ -8,7 +8,7 @@ import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { OpsLoadingListState } from "@/features/operations/operations-states";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function permitStatusVariant(status: string): DashboardBadgeVariant {
   if (["APPROVED", "EXTEND", "COMPLETED"].includes(status)) return "success";
@@ -131,7 +131,7 @@ export function PermitsPage() {
   const filtered = Boolean(query || url.chip || url.type || url.status || url.customer || url.reviewer);
 
   // Until the first response: zero KPIs and "0 of 0" read as real figures.
-  if (loading) return <OpsLoadingListState />;
+  if (loading) return <CrmListSkeleton kpiCount={5} />;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

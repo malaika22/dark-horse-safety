@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
-import type { ApiData, ApiList } from "@/lib/crm-api";
+import { DashboardPagination, DashboardSearchInput, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
+import type { ApiData, ApiList, CrmChoice } from "@/lib/crm-api";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { EmptyLine, RecordEmpty, RecordPanel, RecordRows } from "./record-parts";
 
@@ -86,6 +86,52 @@ export function RecordSelect({ label, value, onChange, options }: { label: strin
         </option>
       ))}
     </DashboardSelect>
+  );
+}
+
+/** The figures on top of a list. Each one is a filter; the first one is the whole list. */
+export function FilterFigures({ figures }: { figures: Array<{ title: string; value: string; meta: string; on: boolean; onPick: () => void }> }) {
+  return (
+    <DashboardStatGrid>
+      <DashboardStatRow className={cn("grid-cols-2", figures.length >= 7 ? "xl:grid-cols-7" : figures.length === 6 && "xl:grid-cols-6")}>
+        {figures.map(({ title, value, meta, on, onPick }, index) => (
+          <button key={title} type="button" aria-pressed={on} className={cn("text-left hover:bg-white/[0.03]", on && index > 0 && "bg-white/[0.06]")} onClick={onPick}>
+            <DashboardStatCell title={title} value={value} meta={meta} />
+          </button>
+        ))}
+      </DashboardStatRow>
+    </DashboardStatGrid>
+  );
+}
+
+/** A filter whose choices each say how many rows they give. Left out when there is nothing to choose. */
+export function FilterChoice({ label, all, value, choices, words, onChange }: { label: string; all: string; value: string; choices: CrmChoice[]; words: (label: string) => string; onChange: (next: string) => void }) {
+  if (!choices.length && !value) return null;
+  return (
+    <RecordSelect
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "", label: all },
+        ...choices.map((choice) => ({ value: choice.value, label: `${words(choice.label)} (${choice.n.toLocaleString("en-US")})` })),
+        // Picked, but no row is left with the other filters.
+        ...(value && !choices.some((choice) => choice.value === value) ? [{ value, label: `This ${label.toLowerCase()} (0)` }] : []),
+      ]}
+    />
+  );
+}
+
+export function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[13px] leading-5", on ? "border-[#E4E4E7] bg-[#27272A] text-[#E4E4E7]" : "border-[#3F3F46] text-[#A1A1AA] hover:text-[#E4E4E7]")}
+    >
+      {children}
+    </button>
   );
 }
 

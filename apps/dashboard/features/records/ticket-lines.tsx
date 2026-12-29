@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardPanel, cn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, cn, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import type { BillDocument, BillLine } from "@/lib/crm-api";
 import { formatYardDate } from "@/lib/yard-time";
 import { EmptyLine, RecordLink, money } from "./record-parts";
@@ -20,7 +20,7 @@ export function splitItem(item: string) {
   return name ? { code, name } : { code: null, name: item };
 }
 
-const LABEL = "text-[12px] font-normal uppercase tracking-[0.04em] text-[#A1A1AA]";
+const LABEL = "text-[13px] font-normal text-[#A1A1AA]";
 
 /**
  * One sales ticket (or cash sale, field ticket ...) as it was charged: item, quantity, rate, amount, then the document's
@@ -48,12 +48,12 @@ export function TicketLines({ doc, open = true, context }: { doc: BillDocument; 
               ›
             </span>
             <span className="font-[590]">
-              {doc.name}
+              {sentenceCase(doc.name)}
               {doc.number ? <> <RecordLink href={doc.ticketId ? `/operations/sales-tickets/${doc.ticketId}` : null}>{doc.number}</RecordLink></> : null}
             </span>
             {doc.date ? <span className="text-[13px] text-[#A1A1AA]">{formatYardDate(doc.date)}</span> : null}
             {context ? <span className="min-w-0 break-words text-[13px] text-[#A1A1AA]">{context}</span> : null}
-            {doc.status ? <DashboardBadge variant={doc.status === "APPROVED" ? "success" : "neutral"}>{doc.status.replace(/_/g, " ")}</DashboardBadge> : null}
+            {doc.status ? <DashboardBadge variant={doc.status === "APPROVED" ? "success" : "neutral"}>{sentenceCase(doc.status.replace(/_/g, " "))}</DashboardBadge> : null}
           </span>
           <span className={cn("shrink-0 tabular-nums", doc.total == null ? "text-[13px] text-[#A1A1AA]" : "font-[590]")}>
             {doc.total == null ? "No total recorded" : money(doc.total)}
@@ -77,7 +77,7 @@ export function TicketLines({ doc, open = true, context }: { doc: BillDocument; 
                   return (
                     <tr key={index} className="flex flex-wrap items-baseline gap-x-1.5 border-t-[0.5px] border-[#27272A] py-3 first:border-t-0 sm:table-row">
                       <td className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pr-4">
-                        {name}
+                        {plainText(name)}
                         {code ? <span className="block text-[12px] leading-4 text-[#A1A1AA]">{code}</span> : null}
                       </td>
                       <td className="mt-1 text-[13px] tabular-nums text-[#D4D4D8] sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">{quantityLabel(line)}</td>

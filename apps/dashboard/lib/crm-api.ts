@@ -707,6 +707,8 @@ export const crmApi = {
     api.get<ApiData<CrmSalesActivitySummary>>("/crm/sales-activities/summary"),
   getSalesActivity: (id: string) =>
     api.get<ApiData<CrmSalesActivity>>(`/crm/sales-activities/${id}`),
+  getSalesActivityOverview: (id: string) =>
+    api.get<ApiData<CrmSalesActivityOverview>>(`/crm/sales-activities/${id}/overview`),
   createSalesActivity: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmSalesActivity>>("/crm/sales-activities", body),
   updateSalesActivity: (id: string, body: Record<string, unknown>) =>
@@ -860,7 +862,7 @@ export const crmApi = {
   // ── Quotes ───────────────────────────────────────────────────────────────
   listQuotes: (params?: CrmListParams) =>
     api.get<ApiList<CrmQuote>>(`/crm/quotes${q(params)}`),
-  quotesKpi: (params?: CrmListParams) => api.get<ApiData<Record<string, number>>>(`/crm/quotes/kpi${q(params)}`),
+  quoteFilters: (params?: CrmListParams) => api.get<ApiData<CrmQuoteFilters>>(`/crm/quotes/filters${q(params)}`),
   getQuote: (id: string) => api.get<ApiData<CrmQuote>>(`/crm/quotes/${id}`),
   getQuoteOverview: (id: string) =>
     api
@@ -1807,7 +1809,11 @@ export type CrmSalesActivity = {
   status: string;
   activityAt: string;
   customer?: { id: string; name: string; code?: string } | null;
-  contact?: { id: string; fullName: string } | null;
+  contact?: { id: string; fullName: string; roleTitle?: string | null; email?: string | null; mobile?: string | null; officePhone?: string | null } | null;
+  /** From the client's call logs, not made in the app. */
+  clientRecord?: boolean;
+  /** Imported activities: "TEXT", "LINKEDIN": more exact than the type. */
+  sourceChannel?: string | null;
   /** Imported activities: the contact name typed on the form, when there is no contact record. */
   sourceContact?: string | null;
   /** Imported activities: the contact phone / email typed on the form, when there is no contact record. */
@@ -1889,6 +1895,50 @@ export type CrmTask = {
   } | null;
   createdAt?: string;
   updatedAt?: string;
+};
+
+/** Another activity, on the page of one: with the same company, or by the same rep that day. */
+export type CrmActivityLine = {
+  id: string;
+  type: string;
+  subject: string | null;
+  outcome: string | null;
+  notes: string | null;
+  activityAt: string;
+  company: string | null;
+  contact: string | null;
+  repName: string | null;
+  channel: string | null;
+};
+
+export type CrmSalesActivityOverview = CrmSalesActivity & {
+  /** The client's own call log; null for an activity made in the app. */
+  callLog: {
+    name: string | null;
+    number: string | null;
+    channel: string | null;
+    potentialOf5: boolean;
+    sheetNote: string | null;
+    gps: { lat: number; lng: number } | null;
+  } | null;
+  /** `probable`: not linked on file, but the only customer with the name the rep typed. */
+  account: {
+    id: string;
+    name: string;
+    probable: boolean;
+    jobs: number;
+    lastJob: CrmJobRef | null;
+    lastJobBefore: CrmJobRef | null;
+    billed: number | null;
+    receivable: CrmCustomerOverview["receivable"];
+    quotesBefore: number;
+    /** From the day of the activity on, oldest first. */
+    quotesAfter: { id: string; quoteNumber: string; amount: string | number; status: string; createdAt: string; subject: string | null }[];
+    jobsAfter: { total: number; until: string | null; first: CrmQuoteJob[] };
+  } | null;
+  customersWithName: number;
+  companyActivities: CrmActivityLine[];
+  sameDay: CrmActivityLine[];
 };
 
 export type CrmSalesActivitySummary = {
@@ -2037,7 +2087,23 @@ export type CrmCardReconciliation = {
   allExceptions?: CrmCardReconException[];
 };
 
+/** What is on file after a quote, by the dates of the customer's jobs (api quotes/quote-list). */
+export type CrmAfterQuote = "JOB" | "SAME_ITEMS" | "POSSIBLE" | "LATER" | "NONE";
+export type CrmQuoteFilters = {
+  /** Quotes with every filter but the figures on top. */
+  all: number;
+  allAmount: number;
+  /** The value of the quotes shown. */
+  shownAmount: number;
+  choices: Record<"status" | "after" | "followUp" | "customerId" | "ownerId", CrmChoice[]>;
+  period: PeriodInfo;
+};
+
 export type CrmQuote = {
+  /** List only: what came after it; null for a draft. */
+  after?: CrmAfterQuote | null;
+  possibleJobs?: number;
+  nextJobDay?: string | null;
   id: string;
   quoteNumber: string;
   amount: string | number;
@@ -2278,7 +2344,9 @@ export type WorkOrderCancelPreview = {
 };
 
 /** One choice of a filter and the number of jobs it gives, with the other filters that are on. */
-export type CrmWorkOrderChoice = { value: string; label: string; n: number };
+/** One choice of a list filter, with the number of rows it gives. */
+export type CrmChoice = { value: string; label: string; n: number };
+export type CrmWorkOrderChoice = CrmChoice;
 export type CrmWorkOrderFilters = {
   /** Jobs with every filter but the figures on top. */
   all: number;
@@ -2847,7 +2915,10 @@ export type CrmDashboardSummary = {
       customer: string | null;
       contact: string | null;
       rep: string | null;
+      /** The subject. */
       note: string | null;
+      notes?: string | null;
+      channel?: string | null;
     }[];
   };
   tasks: { id: string; title: string; due: string | null; customer: string | null }[];

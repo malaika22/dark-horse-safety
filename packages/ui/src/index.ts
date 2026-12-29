@@ -16,6 +16,6 @@ export { AuthFooter, type AuthFooterProps } from "./auth-footer";
 export { AuthCard, AuthShell, type AuthCardProps, type AuthShellProps } from "./auth-card";
 export { GoogleGlyph } from "./google-glyph";
 export { cn } from "./lib/cn";
-export { nameCase, personCase, sentenceCase } from "./lib/plain-case";
+export { nameCase, personCase, plainText, sentenceCase } from "./lib/plain-case";
 export * from "./dashboard";
 export * from "./primitives";

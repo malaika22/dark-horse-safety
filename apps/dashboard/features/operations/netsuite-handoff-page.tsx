@@ -26,11 +26,11 @@ import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
   OpsNothingReadyForNetsuiteState,
 } from "@/features/operations/operations-states";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function exportTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -274,8 +274,8 @@ export function NetsuiteHandoffPage() {
 
   // No KPI numbers until a load succeeds, so a failed load never shows made-up zeros.
   if (initialLoading || !kpi)
-    return error ? <OpsLoadFailedState description={error} onRetry={load} /> : <OpsLoadingListState />;
-  if (error && items.length === 0) return <OpsLoadFailedState description={error} onRetry={load} />;
+    return error ? <OpsLoadFailedState className="m-5" description={error} onRetry={load} /> : <CrmListSkeleton kpiCount={4} />;
+  if (error && items.length === 0) return <OpsLoadFailedState className="m-5" description={error} onRetry={load} />;
 
   const filtered = Boolean(debouncedQ || url.status);
 

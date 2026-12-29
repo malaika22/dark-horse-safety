@@ -158,7 +158,7 @@ export function OpsStateButton({
 function Bone({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-[#18181B]", className)}
+      className={cn("animate-pulse rounded-md bg-[#27272A]", className)}
       aria-hidden
     />
   );
@@ -513,11 +513,9 @@ export function OpsNoWorkOrdersMatchState({
 export function OpsLoadingListState({
   rows = 4,
   className,
-  showLabel = true,
 }: {
   rows?: number;
   className?: string;
-  showLabel?: boolean;
 }) {
   return (
     <div
@@ -528,11 +526,6 @@ export function OpsLoadingListState({
       aria-busy
       aria-label="Loading list"
     >
-      {showLabel ? (
-        <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-          Loading — List View
-        </p>
-      ) : null}
       <div className="space-y-4">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-start gap-3">
@@ -550,36 +543,33 @@ export function OpsLoadingListState({
   );
 }
 
-export function OpsLoadingJobPacketState({
-  className,
-  showLabel = true,
-}: {
-  className?: string;
-  showLabel?: boolean;
-}) {
+/** A record page while it loads: header with its facts, the tabs, two panels. */
+export function OpsLoadingRecordState() {
+  const card = "rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4";
   return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4",
-        className,
-      )}
-      aria-busy
-      aria-label="Loading job packet"
-    >
-      {showLabel ? (
-        <p className="mb-4 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-          Loading — Job Packet
-        </p>
-      ) : null}
-      <div className="space-y-3">
-        <Bone className="h-16 w-full rounded-lg" />
-        <div className="border-t-[0.5px] border-[#18181B] pt-3">
-          <Bone className="h-8 w-full rounded-md" />
+    <div className="space-y-4" aria-busy role="status" aria-label="Loading">
+      <div className={card}>
+        <Bone className="h-3 w-24" />
+        <Bone className="mt-3 h-6 w-56 max-w-full" />
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <Bone className="h-2.5 w-16" />
+              <Bone className="h-3 w-[80%]" />
+            </div>
+          ))}
         </div>
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          <Bone className="h-14 w-full rounded-lg" />
-          <Bone className="h-14 w-full rounded-lg" />
-        </div>
+      </div>
+      <Bone className="h-9 w-full rounded-lg bg-[#18181B]" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[4, 5].map((lines) => (
+          <div key={lines} className={cn(card, "space-y-4")}>
+            <Bone className="h-4 w-32" />
+            {Array.from({ length: lines }).map((_, i) => (
+              <Bone key={i} className="h-3 w-[70%]" />
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -815,7 +805,7 @@ export function OpsDetailStateGate({
   if (loading) {
     return (
       <div className={cn("bg-shell p-5", className)}>
-        <OpsLoadingJobPacketState />
+        <OpsLoadingRecordState />
       </div>
     );
   }

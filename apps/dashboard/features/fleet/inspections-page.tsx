@@ -41,7 +41,6 @@ import { fleetBadgeTone } from "./fleet-ui";
 import { CorrectiveActionModal } from "./corrective-action-modal";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
 } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import {
@@ -51,6 +50,7 @@ import {
   useUrlReady,
   useUrlSearch,
 } from "@/lib/use-url-search";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const SORT_OPTIONS = [
   { id: "inspected", label: "Date" },
@@ -385,10 +385,10 @@ export function InspectionsPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table and the search focus.
   if (!loaded && !error) {
-    return <OpsLoadingListState />;
+    return <CrmListSkeleton kpiCount={3} />;
   }
   if (error && rows.length === 0) {
-    return <OpsLoadFailedState description={error} onRetry={reload} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;
   }
 
   return (
