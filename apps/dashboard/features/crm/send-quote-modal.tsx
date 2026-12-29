@@ -10,10 +10,10 @@ import {
 } from "@dark-horse-safety/ui";
 
 const inputClass =
-  "h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] md:text-[13px]";
+  "h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] font-normal text-[#E4E4E7] outline-none placeholder:text-[#71717B] md:text-[13px]";
 
 const textareaClass =
-  "min-h-[120px] w-full resize-y rounded-lg border-0 bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] md:text-[13px]";
+  "min-h-[120px] w-full resize-y rounded-lg border-0 bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] md:text-[13px]";
 
 export type SendQuotePayload = {
   recipient: string;
@@ -35,7 +35,7 @@ function FieldLabel({
   required?: boolean;
 }) {
   return (
-    <span className="font-sans text-[12px] uppercase text-[#71717B]">
+    <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
       {children}
       {required ? <span className="text-[#FF6B6B]"> *</span> : null}
     </span>
@@ -82,12 +82,17 @@ export function SendQuoteModal({
   const [submitting, setSubmitting] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
+  // Read when the dialog opens; what is typed after that stays, also when the page behind it loads again.
+  const defaults = React.useRef({ recipient: "", cc: "", subject: "", message: "" });
+  React.useEffect(() => {
+    defaults.current = { recipient: defaultRecipient, cc: defaultCc, subject: defaultSubject, message: defaultMessage };
+  });
   React.useEffect(() => {
     if (!open) return;
-    setRecipient("");
-    setCc("");
-    setSubject("");
-    setMessage("");
+    setRecipient(defaults.current.recipient);
+    setCc(defaults.current.cc);
+    setSubject(defaults.current.subject);
+    setMessage(defaults.current.message);
     setSchedule("now");
     setScheduledAt("");
     setFiles([]);
@@ -106,7 +111,7 @@ export function SendQuoteModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
+            className="font-sans text-[13px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -115,7 +120,7 @@ export function SendQuoteModal({
           </DashboardToolbarButton>
           <DashboardToolbarButton
             variant="primary"
-            disabled={submitting || !recipient.trim() || !subject.trim()}
+            disabled={submitting || !recipient.trim() || !subject.trim() || (schedule === "later" && !scheduledAt)}
             onClick={() => {
               void (async () => {
                 setSubmitting(true);
@@ -126,7 +131,7 @@ export function SendQuoteModal({
                     subject: subject.trim(),
                     message,
                     schedule,
-                    scheduledAt,
+                    scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : "",
                     attachmentNames: [
                       ...(includePdf && defaultPdfName ? [defaultPdfName] : []),
                       ...files.map((f) => f.name),
@@ -187,15 +192,15 @@ export function SendQuoteModal({
           <FieldLabel>Attachments</FieldLabel>
           {includePdf && defaultPdfName ? (
             <div className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5">
-              <span className="text-[#71717B]" aria-hidden>
+              <span className="text-[#71717B] readable:text-[#A1A1AA]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
+                <p className="truncate font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
                   {defaultPdfName}
                 </p>
                 {defaultPdfSizeLabel ? (
-                  <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="mt-0.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     {defaultPdfSizeLabel}
                   </p>
                 ) : null}
@@ -204,7 +209,7 @@ export function SendQuoteModal({
                 type="button"
                 aria-label="Remove PDF"
                 onClick={() => setIncludePdf(false)}
-                className="text-[#71717B] hover:text-[#E4E4E7]"
+                className="text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -215,14 +220,14 @@ export function SendQuoteModal({
               key={`${file.name}-${idx}`}
               className="flex items-center gap-3 rounded-lg bg-[#18181B] px-3 py-2.5"
             >
-              <span className="text-[#71717B]" aria-hidden>
+              <span className="text-[#71717B] readable:text-[#A1A1AA]" aria-hidden>
                 ▣
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
+                <p className="truncate font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
                   {file.name}
                 </p>
-                <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-0.5 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   {formatBytes(file.size)}
                 </p>
               </div>
@@ -232,7 +237,7 @@ export function SendQuoteModal({
                 onClick={() =>
                   setFiles((prev) => prev.filter((_, i) => i !== idx))
                 }
-                className="text-[#71717B] hover:text-[#E4E4E7]"
+                className="text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7] readable:hover:text-[#E4E4E7]"
               >
                 ×
               </button>
@@ -267,7 +272,7 @@ export function SendQuoteModal({
                 key={value}
                 type="button"
                 onClick={() => setSchedule(value)}
-                className="inline-flex items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
+                className="inline-flex items-center gap-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]"
               >
                 <span
                   className={cn(
@@ -285,15 +290,15 @@ export function SendQuoteModal({
                 {label}
               </button>
             ))}
-            <span
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase",
-                schedule === "later" ? "text-[#E4E4E7]" : "text-[#71717B]",
-              )}
-            >
-              {scheduledAt || "—"}
-              <span aria-hidden>▾</span>
-            </span>
+            {schedule === "later" ? (
+              <input
+                type="datetime-local"
+                aria-label="Send on"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none [color-scheme:dark]"
+              />
+            ) : null}
           </div>
         </div>
       </div>

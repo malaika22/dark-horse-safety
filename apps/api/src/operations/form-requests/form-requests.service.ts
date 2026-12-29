@@ -11,9 +11,6 @@ import {
 } from '@prisma/client';
 import { normalizeDefinition } from '../../mobile/mobile-form-schema';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { maskAnswer } from '../../common/utils/mask-phones';
-import { auditPhones } from '../../hr/payroll-review/cycle-checks';
 import { actorLabel } from '../../safety/records/safety-input';
 import {
   compareAnswers,
@@ -359,12 +356,7 @@ export class FormRequestsService {
     return { data: { id: row.id, code: row.code } };
   }
 
-  /** Phone numbers in the answers show their last 4; `revealTo` is the admin who asked to see them, logged. */
-  async getCorrection(
-    id: string,
-    revealTo: AuthUser | null = null,
-    canReveal = false,
-  ) {
+  async getCorrection(id: string) {
     const row = await this.prisma.formCorrectionRequest.findFirst({
       where: {
         OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }],
@@ -412,17 +404,8 @@ export class FormRequestsService {
         (s.fields ?? []).map((f) => [f.key, f.label] as const),
       ),
     );
-    let hasPhones = false;
-    const compared = (corrected: Record<string, unknown>) => {
-      const full = compareAnswers(questions, original, corrected);
-      const masked = full.map((a) => ({
-        ...a,
-        original: a.original && maskAnswer(a.question, a.original),
-        corrected: a.corrected && maskAnswer(a.question, a.corrected),
-      }));
-      hasPhones ||= JSON.stringify(masked) !== JSON.stringify(full);
-      return revealTo ? full : masked;
-    };
+    const compared = (corrected: Record<string, unknown>) =>
+      compareAnswers(questions, original, corrected);
     const history = correctionHistory(row).map(({ values, ...h }) => ({
       ...h,
       label: HISTORY_LABEL[h.type],
@@ -431,8 +414,6 @@ export class FormRequestsService {
     }));
     // The latest corrected version next to the original; the original alone until one is sent.
     const answers = history.findLast((h) => h.answers)?.answers ?? compared({});
-    if (revealTo && hasPhones)
-      await auditPhones(this.prisma, revealTo, `FORM CORRECTION ${row.code}`);
 
     return {
       data: {
@@ -475,7 +456,6 @@ export class FormRequestsService {
         },
         resubmission: resubmissionOf(row.resubmission),
         answers,
-        canReveal: hasPhones && canReveal,
         history,
         decision: {
           reviewedBy: row.reviewedBy,

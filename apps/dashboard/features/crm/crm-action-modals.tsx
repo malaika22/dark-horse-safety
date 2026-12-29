@@ -47,13 +47,13 @@ export function CrmPickModal({
           {title}
         </DialogTitle>
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#71717B] readable:text-[#A1A1AA]">
             {label}
           </span>
           <DashboardSelect
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+            className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
           >
             <option value="">
               {options.length === 0 ? "No options" : "Select…"}
@@ -113,7 +113,7 @@ export function CrmHistoryModal({
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {events.length === 0 ? (
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">
+            <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
               No history events
             </p>
           ) : (
@@ -122,15 +122,15 @@ export function CrmHistoryModal({
                 key={ev.id}
                 className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5"
               >
-                <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
+                <p className="font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                   {ev.label}
                 </p>
                 {ev.detail ? (
-                  <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     {ev.detail}
                   </p>
                 ) : null}
-                <p className="mt-1.5 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
+                <p className="mt-1.5 font-sans text-[12px] uppercase readable:normal-case tabular-nums text-[#71717B] readable:text-[#A1A1AA]">
                   {ev.at}
                 </p>
               </div>
@@ -181,7 +181,7 @@ export function CrmConfirmModal({
           {title}
         </DialogTitle>
         {description ? (
-          <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[-0.01em] text-[#71717B]">
+          <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
             {description}
           </p>
         ) : null}
@@ -203,7 +203,7 @@ export function CrmConfirmModal({
                   }
                 })();
               }}
-              className="btn-base inline-flex shrink-0 items-center justify-center rounded-lg bg-[#B42318] px-3 font-sans text-[13px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#912018] disabled:opacity-50"
+              className="btn-base inline-flex shrink-0 items-center justify-center rounded-lg bg-[#B42318] px-3 font-sans text-[13px] font-normal uppercase readable:normal-case text-[#E4E4E7] transition-colors hover:bg-[#912018] disabled:opacity-50"
             >
               {confirmLabel}
             </button>
@@ -273,7 +273,7 @@ export function CrmPromptFieldsModal({
         <div className="mt-4 space-y-3">
           {fields.map((f) => (
             <label key={f.key} className="block space-y-1.5">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase text-[#71717B] readable:text-[#A1A1AA]">
                 {f.label}
               </span>
               <input
@@ -283,7 +283,7 @@ export function CrmPromptFieldsModal({
                 onChange={(e) =>
                   setValues((prev) => ({ ...prev, [f.key]: e.target.value }))
                 }
-                className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+                className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
               />
             </label>
           ))}

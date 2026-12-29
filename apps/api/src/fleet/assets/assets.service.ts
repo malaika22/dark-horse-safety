@@ -15,7 +15,10 @@ import { yardYmd } from '../../common/utils/yard-time.util';
 export type FleetAssetRow = {
   id: string;
   assetCode: string;
+  /** The register's line in capitals, with its category in front. */
   assetLabel: string;
+  /** What the asset page calls it, as it was written: its own name, else its model. */
+  name: string;
   equipmentType: string;
   serial: string;
   model: string;
@@ -232,6 +235,7 @@ export class AssetsService {
           id: slug(key),
           assetCode: key,
           assetLabel: asciiSafe(label.trim().toUpperCase()) || key,
+          name: '',
           equipmentType: '',
           serial: '',
           model: '',
@@ -333,6 +337,7 @@ export class AssetsService {
       // Profiles from the client register have no name; title by model or type rather than repeating the code.
       if (row.assetLabel === row.assetCode) row.assetLabel = asciiSafe((saved.profile.model || saved.profile.category || row.assetCode).trim().toUpperCase());
       row.equipmentType = equipmentType(saved.profile.category);
+      row.name = saved.profile.name || asciiSafe(saved.profile.model);
       row.model = saved.profile.model;
       row.serial = saved.profile.serial;
       if (VEHICLE_TYPES.has(row.equipmentType)) vehicles.add(row.assetCode);
@@ -423,6 +428,7 @@ export class AssetsService {
 
     return {
       ...row,
+      name: row.name || row.assetLabel,
       readiness,
       location: isPlace(row.parentTruck) ? row.parentTruck : row.holder ? `CHECKED OUT · ${row.holder}` : null,
       parentTruck: isPlace(row.parentTruck) ? null : row.parentTruck,

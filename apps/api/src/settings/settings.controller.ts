@@ -357,9 +357,9 @@ export class SettingsController {
   }
 
   @Get('forms/documents/:id')
-  @ApiOperation({ summary: 'One filed form by its form number (mobile or handoff); empty "not on file" page otherwise. Phones masked, ?reveal=1 shows them to admins only (logged)' })
-  formDocument(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('reveal') reveal?: string) {
-    return this.settings.formDocument(id, user, reveal === '1' || reveal === 'true');
+  @ApiOperation({ summary: 'One filed form by its form number (mobile or handoff); empty "not on file" page otherwise' })
+  formDocument(@Param('id') id: string) {
+    return this.settings.formDocument(id);
   }
 
   @UseGuards(AdminGuard)

@@ -12,10 +12,6 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard } from '../../auth/guards/admin.guard';
 import {
-  type AuthUser,
-  CurrentUser,
-} from '../../common/decorators/current-user.decorator';
-import {
   AddHolidayDto,
   AddPayCycleNoteDto,
   UpdateCadenceDto,
@@ -35,16 +31,10 @@ export class PayCycleController {
 
   @Get()
   @ApiOperation({ summary: 'Pay cycle settings overview' })
-  overview(
-    @CurrentUser() user: AuthUser,
-    @Query('year') year?: string,
-    @Query('reveal') reveal?: string,
-  ) {
+  overview(@Query('year') year?: string) {
     const y = year ? Number(year) : undefined;
     return this.service.getOverview(
       y && Number.isInteger(y) && y > 2000 && y < 2100 ? y : undefined,
-      reveal === '1' || reveal === 'true',
-      user,
     );
   }
 

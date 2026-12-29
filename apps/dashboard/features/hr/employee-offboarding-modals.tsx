@@ -36,7 +36,7 @@ function statusPill(status: string) {
     return "bg-[#16351F] text-[#4ADE80]";
   if (s === "BLOCKED")
     return "bg-[#3B1515] text-[#FF6B6B]";
-  return "bg-[#18181B] text-[#71717B]";
+  return "bg-[#18181B] text-[#71717B] readable:text-[#A1A1AA]";
 }
 
 function cycleTaskStatus(status: string): HrOffboardingTask["status"] {
@@ -164,7 +164,7 @@ export function OffboardingChecklistModal({
                 onProceed();
               })();
             }}
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase text-white transition-opacity disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase readable:normal-case text-white transition-opacity disabled:opacity-50"
           >
             Proceed to Termination
           </button>
@@ -172,17 +172,17 @@ export function OffboardingChecklistModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
           Loading checklist…
         </p>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
             {data.name} · {data.roleTitle}
           </p>
 
           <label className="block max-w-[200px]">
-            <span className="mb-1 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+            <span className="mb-1 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
               Last Day
             </span>
             <input
@@ -195,10 +195,10 @@ export function OffboardingChecklistModal({
 
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+              <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                 Offboarding Progress
               </span>
-              <span className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
                 {data.progress.complete} of {data.progress.total} Complete
               </span>
             </div>
@@ -214,10 +214,10 @@ export function OffboardingChecklistModal({
             {data.categories.map((cat) => (
               <div key={cat.category}>
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+                  <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                     {cat.category}
                   </span>
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     {cat.complete} of {cat.total}
                   </span>
                 </div>
@@ -227,22 +227,22 @@ export function OffboardingChecklistModal({
                       key={task.id}
                       className="flex flex-wrap items-center gap-2 rounded-lg bg-[#18181B] px-3 py-2.5"
                     >
-                      <span className="min-w-0 flex-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <span className="min-w-0 flex-1 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7]">
                         {task.label}
                       </span>
                       {task.blocking ? (
-                        <span className="rounded bg-[#7F1D1D] px-1.5 py-0.5 font-sans text-[12px] font-[590] uppercase tracking-wide text-white">
+                        <span className="rounded bg-[#7F1D1D] px-1.5 py-0.5 font-sans text-[12px] font-[590] uppercase readable:normal-case tracking-wide text-white">
                           Blocking
                         </span>
                       ) : null}
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                         Due {formatDue(task.dueDate)}
                       </span>
                       <button
                         type="button"
                         onClick={() => toggleTask(task.id)}
                         className={cn(
-                          "rounded-full px-2.5 py-0.5 font-sans text-[12px] font-normal uppercase",
+                          "rounded-full px-2.5 py-0.5 font-sans text-[12px] font-normal uppercase readable:normal-case",
                           statusPill(task.status),
                         )}
                       >
@@ -337,7 +337,7 @@ export function TerminationConfirmModal({
             type="button"
             disabled={busy || loading || !data}
             onClick={() => void complete()}
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase text-white transition-opacity disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase readable:normal-case text-white transition-opacity disabled:opacity-50"
           >
             Complete Termination
           </button>
@@ -345,12 +345,12 @@ export function TerminationConfirmModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
           Loading…
         </p>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
             {data.name} · {data.roleTitle} · Term Date: {termLabel}
           </p>
 
@@ -362,7 +362,7 @@ export function TerminationConfirmModal({
               {data.warnings.map((w) => (
                 <li
                   key={w}
-                  className="font-sans text-[12px] uppercase text-[#D4D4D8]"
+                  className="font-sans text-[12px] uppercase readable:normal-case text-[#D4D4D8]"
                 >
                   • {w}
                 </li>
@@ -371,24 +371,24 @@ export function TerminationConfirmModal({
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+            <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
               Outstanding Items
             </p>
             <div className="space-y-2">
               {data.outstandingItems.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">Nothing outstanding.</p>
+                <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">Nothing outstanding.</p>
               ) : null}
               {data.outstandingItems.map((item) => (
                 <div
                   key={item.id}
                   className="flex flex-wrap items-center gap-2 rounded-lg bg-[#18181B] px-3 py-2.5"
                 >
-                  <span className="min-w-0 flex-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                  <span className="min-w-0 flex-1 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7]">
                     {item.label}
                   </span>
                   <span
                     className={cn(
-                      "rounded px-2 py-0.5 font-sans text-[12px] font-[590] uppercase",
+                      "rounded px-2 py-0.5 font-sans text-[12px] font-[590] uppercase readable:normal-case",
                       item.badgeTone === "error"
                         ? "bg-[#3B1515] text-[#FF6B6B]"
                         : item.badgeTone === "pending"
@@ -398,7 +398,7 @@ export function TerminationConfirmModal({
                   >
                     {item.badge}
                   </span>
-                  <span className="min-w-[72px] text-right font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+                  <span className="min-w-[72px] text-right font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                     {money(item.amount)}
                   </span>
                 </div>
@@ -407,10 +407,10 @@ export function TerminationConfirmModal({
           </div>
 
           <div className="flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-3">
-            <span className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+            <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
               Total Outstanding Liability
             </span>
-            <span className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+            <span className="font-sans text-[13px] font-[590] uppercase readable:normal-case text-[#E4E4E7]">
               {money(data.totalLiability)}
             </span>
           </div>

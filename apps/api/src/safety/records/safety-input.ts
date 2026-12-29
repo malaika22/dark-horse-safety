@@ -1,5 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 
+/** What a reader who is not an admin gets in place of injury and medical text. */
+export const ADMIN_ONLY = 'Only admins can see this';
+
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 /** Trimmed text, capped at `max`; rejects an empty value. */

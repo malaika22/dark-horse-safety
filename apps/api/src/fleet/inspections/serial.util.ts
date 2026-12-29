@@ -7,7 +7,7 @@ export type SerialView = { serial: string | null; serialFlag: string | null };
 
 /**
  * The serial to show. Candidates in order (stored serial, then the client's asset register); a value that is just
- * the asset code is no serial, and a phone-shaped one is masked to its last 4 and flagged, never shown.
+ * the asset code is no serial, and a phone-shaped one is shown with a flag, when there is no other.
  */
 export function pickSerial(
   assetCode: string,
@@ -26,7 +26,7 @@ export function pickSerial(
   }
   return phone
     ? {
-        serial: `***${phone.replace(/\D/g, '').slice(-4)}`,
+        serial: phone,
         serialFlag: 'LOOKS LIKE A PHONE NUMBER, NOT A SERIAL',
       }
     : { serial: null, serialFlag: null };

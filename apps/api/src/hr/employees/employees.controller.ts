@@ -179,18 +179,10 @@ export class EmployeesController {
   @UseGuards(AdminGuard)
   @ApiOperation({
     summary:
-      'Admins only: restricted fields, masked; ?reveal=1 shows full values and is logged',
+      'Admins only: pay, personal phone, address, birth date and the like; edits are logged',
   })
-  restrictedFields(
-    @Param('id') id: string,
-    @Query('reveal') reveal: string | undefined,
-    @CurrentUser() user: AuthUser,
-  ) {
-    return this.restricted.forEmployee(
-      id,
-      user,
-      reveal === '1' || reveal === 'true',
-    );
+  restrictedFields(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.restricted.forEmployee(id, user);
   }
 
   @Patch(':id/restricted')
@@ -211,17 +203,12 @@ export class EmployeesController {
   @UseGuards(AdminGuard)
   @ApiOperation({
     summary:
-      'Admins only: pay checks from the payroll handoff, newest first; gross, ADP pay rate and payment are masked unless ?reveal=1',
+      'Admins only: pay checks from the payroll handoff, newest first, with gross, ADP pay rate and payment',
   })
-  async payChecks(
-    @Param('id') id: string,
-    @Query('reveal') reveal: string | undefined,
-    @CurrentUser() user: AuthUser,
-  ) {
-    const revealed = reveal === '1' || reveal === 'true';
+  async payChecks(@Param('id') id: string) {
     const [checks, extras] = await Promise.all([
-      this.service.payChecks(id, revealed),
-      this.restricted.payCheckExtras(id, user, revealed),
+      this.service.payChecks(id),
+      this.restricted.payCheckExtras(id),
     ]);
     return {
       data: checks.data.map((check) => ({
@@ -230,7 +217,6 @@ export class EmployeesController {
         payment: '',
         ...extras.get(check.checkDate.slice(0, 10)),
       })),
-      revealed,
     };
   }
 

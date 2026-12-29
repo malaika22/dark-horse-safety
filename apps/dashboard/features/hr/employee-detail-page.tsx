@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardPanel, DashboardToolbarButton, personCase, useConfirm, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, personCase, sentenceCase, useConfirm, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { hrApi, type HrEmployeeDetail } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -48,9 +48,9 @@ function keyFacts(person: HrEmployeeDetail): Fact[] {
   if (person.code.startsWith("EXT-")) return [{ label: "Company", value: person.company }];
   const { supervisor, truck, payrollProfile: payroll } = person;
   return [
-    { label: "Role", value: person.roleTitle },
-    { label: "Department", value: payroll?.department },
-    { label: "Supervisor", value: supervisor ? <RecordLink href={supervisor.id ? `/hr/employees/${supervisor.id}` : null}>{supervisor.name}</RecordLink> : null },
+    { label: "Role", value: person.roleTitle ? sentenceCase(person.roleTitle) : null },
+    { label: "Department", value: payroll?.department ? sentenceCase(payroll.department) : null },
+    { label: "Supervisor", value: supervisor ? <RecordLink href={supervisor.id ? `/hr/employees/${supervisor.id}` : null}>{personCase(supervisor.name)}</RecordLink> : null },
     { label: "Truck", value: truck ? <RecordLink href={`/fleet/trucks/${truck.id}`}>{truck.name}</RecordLink> : null },
     { label: "Hire date", value: person.hireDate ? formatYardDate(person.hireDate) : null },
   ];
@@ -207,7 +207,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
 
   return (
     <>
-      <div className="space-y-4 bg-shell p-3 sm:p-5" data-print-root>
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5" data-print-root>
         <RecordHeader
           title={personCase(person.name)}
           code={`${outside ? "Trainee from another company" : "Employee"} · ${person.code}`}

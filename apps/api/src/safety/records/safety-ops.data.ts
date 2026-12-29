@@ -18,7 +18,7 @@ export type CorrectiveAction = {
   open: boolean;
   /** From the client's records: read-only. */
   client?: boolean;
-  /** Text may hold injury/medical detail: masked unless an admin reveals it. */
+  /** Text may hold injury/medical detail: only admins get it. */
   restricted?: boolean;
   summary: string;
   equipment: string;

@@ -406,15 +406,7 @@ export function RepairDetailPage({ code }: { code: string }) {
             const res = await fleetApi.resolveRepair(repair.id, body);
             setRepair(res.data);
             setResolveOpen(false);
-            const overview = await fleetApi.trucksOverview().catch(() => null);
-            const truck = overview?.data.cards.find(
-              (card) => card.name.toUpperCase() === body.returnTo.trim().toUpperCase(),
-            );
-            toastSuccess(
-              `${repair.code} resolved. ${repair.assetLabel} returned to ${body.returnTo}.${
-                truck?.readiness != null ? ` ${truck.name} readiness updated to ${truck.readiness}%.` : ""
-              }`,
-            );
+            toastSuccess(`${repair.code} resolved. ${repair.assetLabel} returned to ${body.returnTo}.`);
           } catch (err) {
             throw err;
           } finally {

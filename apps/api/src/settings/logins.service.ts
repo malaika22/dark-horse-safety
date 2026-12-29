@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AccountStatus, Prisma } from '@prisma/client';
-import { maskEmails } from '../auth/mail.service';
 import {
   REFUSED_SIGN_UP,
   TEMPORARY_PASSWORD,
@@ -13,7 +12,6 @@ import {
 } from '../common/utils/pagination.util';
 import {
   loginRefusal,
-  maskPhone,
   WAITING,
 } from '../hr/employees/employee-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -254,17 +252,11 @@ export class LoginsService {
     return users.map((user) => {
       const refusedSignUp =
         user.status === 'DISABLED' && !!marker(user.id, REFUSED_SIGN_UP);
-      // `approve` asks the admin to type the address as the person gives it, so it is not to be read here.
-      const unchecked = refusedSignUp || waiting.has(user.id);
       const employee = user.employeeProfile;
       return {
         id: user.id,
         name: [user.firstName, user.lastName].filter(Boolean).join(' '),
-        signInName: user.email
-          ? unchecked
-            ? maskEmails(user.email)
-            : user.email
-          : maskPhone(user.phone),
+        signInName: user.email ?? user.phone,
         role: user.role,
         status: waiting.has(user.id) ? ('WAITING' as const) : user.status,
         refusedSignUp,

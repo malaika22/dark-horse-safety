@@ -77,7 +77,6 @@ const EMPTY_KPI: HrPayrollReviewKpi = {
   payrollApprovedAt: null,
   payrollApprovedLabel: null,
   payrollExportedLabel: null,
-  payRevealed: false,
   banner: "",
   regularTimeTotal: "—",
   regularTimeMeta: "—",
@@ -264,7 +263,6 @@ export function PayrollReviewPage() {
   const activeFilters =
     (filters.status !== "ANY" ? 1 : 0) + (filters.hasExceptions !== "ANY" ? 1 : 0);
   const [cycles, setCycles] = React.useState<HrPayCycleOption[]>([]);
-  const [reveal, setReveal] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
   const [draftFilters, setDraftFilters] = React.useState<Filters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = React.useState(false);
@@ -367,7 +365,7 @@ export function PayrollReviewPage() {
   async function openLockModal() {
     setBusy(true);
     try {
-      const res = await hrApi.payrollLockPreview(kpi.cycleId || undefined, reveal);
+      const res = await hrApi.payrollLockPreview(kpi.cycleId || undefined);
       setLockPreview(res.data);
       setLockOpen(true);
     } catch (err) {
@@ -417,10 +415,9 @@ export function PayrollReviewPage() {
       try {
         const cycleId = url.cycle || undefined;
         const [kpiRes, listRes] = await Promise.all([
-          hrApi.payrollReviewKpi(cycleId, reveal),
+          hrApi.payrollReviewKpi(cycleId),
           hrApi.listPayrollReview({
             cycleId,
-            reveal: reveal ? 1 : undefined,
             q: debouncedQ || undefined,
             page,
             pageSize,
@@ -448,7 +445,7 @@ export function PayrollReviewPage() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, page, pageSize, sortKey, sortDir, filters, reloadKey, url.cycle, reveal]);
+  }, [debouncedQ, page, pageSize, sortKey, sortDir, filters, reloadKey, url.cycle]);
 
   const generateReport = React.useCallback(() => {
     void (async () => {
@@ -687,9 +684,6 @@ export function PayrollReviewPage() {
             onPick={(cycle) => setUrl({ cycle, page: "1" })}
             cycles={cycles.map((c) => ({ id: c.id, dates: c.dateRange, year: cycleYear(c.code), state: cycleState(c.status) }))}
           />
-          <DashboardToolbarButton onClick={() => setReveal((r) => !r)}>
-            {reveal ? "Hide Pay" : "Show Pay"}
-          </DashboardToolbarButton>
         </div>
       </div>
 

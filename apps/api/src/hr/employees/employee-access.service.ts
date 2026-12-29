@@ -9,7 +9,6 @@ import { AccountStatus, Prisma, User, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from '../../auth/auth.service';
 import { isActiveAdmin } from '../../auth/guards/admin.guard';
-import { maskEmails } from '../../auth/mail.service';
 import { forgetUser } from '../../auth/session-user';
 import {
   endAccess,
@@ -57,9 +56,6 @@ type SaveLogin = (
 
 /** With and without the country code it is the same phone. */
 const digits = (phone?: string | null) => phone?.replace(/^1(?=\d{10}$)/, '');
-
-export const maskPhone = (phone: string | null) =>
-  phone && `•••• ${phone.slice(-4)}`;
 
 /** A sign-up someone made themself: it has a password and no employee. An invited person has no password yet. */
 export const WAITING = {
@@ -117,7 +113,7 @@ export class EmployeeAccessService {
     return {
       data: {
         status: user.status,
-        signInName: user.email ?? maskPhone(user.phone),
+        signInName: user.email ?? user.phone,
         role: user.role,
         lastSignInAt: user.lastSignInAt,
         lockedUntil: user.lockedUntil,
@@ -674,7 +670,7 @@ export class EmployeeAccessService {
     return users.map((user) => ({
       id: user.id,
       typedName: [user.firstName, user.lastName].filter(Boolean).join(' '),
-      signInName: user.email ? maskEmails(user.email) : maskPhone(user.phone),
+      signInName: user.email ?? user.phone,
       signedUpAt: user.createdAt,
     }));
   }

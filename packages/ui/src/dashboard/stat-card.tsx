@@ -38,7 +38,7 @@ function MetricBlock({
       {showValue ? (
         <p
           className={cn(
-            "font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em]",
+            "font-sans text-[20px] font-[450] uppercase readable:normal-case leading-7 tracking-[-0.01em]",
             valueClassName ?? "text-[#E4E4E7]",
           )}
         >
@@ -49,9 +49,9 @@ function MetricBlock({
         <p
           title={meta}
           className={cn(
-            "font-sans text-[12px] font-normal uppercase leading-4",
+            "font-sans text-[12px] font-normal uppercase readable:normal-case leading-4",
             showValue ? "mt-0 truncate" : "mt-1",
-            metaTone === "success" ? "text-[#05DF72]" : "text-[#71717B]",
+            metaTone === "success" ? "text-[#05DF72]" : "text-[#71717B] readable:text-[#A1A1AA]",
           )}
         >
           {meta}
@@ -97,7 +97,7 @@ export function DashboardStatCell({
         <div className="flex items-center justify-between gap-3">
           <p
             title={title}
-            className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase leading-5 text-[#E4E4E7]"
+            className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase readable:normal-case leading-5 text-[#E4E4E7]"
           >
             {title}
           </p>
@@ -133,7 +133,7 @@ export function DashboardStatCell({
             type="button"
             title={action}
             onClick={onAction}
-            className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] transition-colors hover:bg-white/[0.03]"
+            className="flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7] transition-colors hover:bg-white/[0.03]"
           >
             <span className="truncate">{action}</span>
             <ArrowRightIcon className="shrink-0 text-[#E4E4E7]" />

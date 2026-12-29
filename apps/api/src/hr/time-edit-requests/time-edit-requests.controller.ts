@@ -28,7 +28,7 @@ import {
 } from './dto/time-edit-request.dto';
 import { TimeEditRequestsService, hideDollarDelta } from './time-edit-requests.service';
 
-/** The request's dollar delta is pay data: only admins get it back, masked until they reveal it. */
+/** The request's dollar delta is pay data: only admins get it back. */
 @Injectable()
 class HideDollarDeltaInterceptor implements NestInterceptor {
   constructor(private readonly prisma: PrismaService) {}
@@ -76,15 +76,10 @@ export class TimeEditRequestsController {
 
   @Get(':id')
   @ApiOperation({
-    summary:
-      'Time edit request detail; its pay effect is masked, ?reveal=1 shows it to admins only',
+    summary: 'Time edit request detail; its pay effect for admins only',
   })
-  getOne(
-    @Param('id') id: string,
-    @CurrentUser() user: AuthUser,
-    @Query('reveal') reveal?: string,
-  ) {
-    return this.service.getOne(id, reveal === '1' || reveal === 'true', user);
+  getOne(@Param('id') id: string) {
+    return this.service.getOne(id);
   }
 
   @Post(':id/approve')

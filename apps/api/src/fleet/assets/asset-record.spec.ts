@@ -355,6 +355,15 @@ describe('AssetRecordService', () => {
     expect(args.where.recordKey.in.map((key) => key.split('|')[1])).toEqual(['5', '9', '30']);
   });
 
+  it('pages the other pictures on its forms without its own', async () => {
+    const service = new AssetRecordService({} as PrismaService, { readProfile: () => Promise.resolve({ category: 'FALL PROTECTION' }) } as unknown as AssetsService);
+    const photo = (id: string) => ({ url: `https://r2.example/media/${id}.jpg`, kind: null, formName: 'TRUCK INVENTORY', columnName: 'PHOTO' });
+    Object.assign(service, { photosOf: () => Promise.resolve(['33', '22', '11'].map(photo)), ownPictures: () => Promise.resolve([{ url: photo('22').url }]) });
+    const { data } = await service.photos('TST-1', { page: 1, pageSize: 1 });
+    expect(data.total).toBe(2);
+    expect(data.items.map((item) => item.url)).toEqual([photo('33').url]);
+  });
+
   it('answers "not found" for "%", which the database reads as any code', async () => {
     const catalog = jest.fn().mockResolvedValue([{ id: 'a', assetCode: 'TST-1' }]);
     const service = new AssetRecordService({} as PrismaService, { catalog, resolveCode: (code: string) => code } as unknown as AssetsService);
