@@ -10,7 +10,7 @@ import {
   type FieldDevice,
   type MobileSyncPage,
 } from "@/lib/settings-api";
-import { fieldClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { useRouter } from "next/navigation";
 import { useUrlSearch } from "@/lib/use-url-search";
 
@@ -42,6 +42,7 @@ function deviceVariant(status: string): DashboardBadgeVariant {
 const emptyFilters = { status: "ALL", crew: "ALL", version: "ALL" };
 
 export function MobileSyncPage() {
+  const isAdmin = useIsAdmin();
   const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
   const [draft, setDraft] = React.useState(emptyFilters);
@@ -189,6 +190,7 @@ export function MobileSyncPage() {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       {banner && summary && !allClear ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#6B5420] bg-[#2A2416] px-4 py-3">
           <div>
@@ -199,17 +201,19 @@ export function MobileSyncPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void settingsApi.forceSyncAll().then((res) => {
-                setData(res.data);
-                const held = res.data.deferred.length ? ` ${res.data.deferred.length} offline device${res.data.deferred.length === 1 ? "" : "s"} will sync on reconnect.` : "";
-                toastSuccess(`Sync requested.${held}`);
-              }).catch(toastApiError)}
-              className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]"
-            >
-              Force sync all →
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => void settingsApi.forceSyncAll().then((res) => {
+                  setData(res.data);
+                  const held = res.data.deferred.length ? ` ${res.data.deferred.length} offline device${res.data.deferred.length === 1 ? "" : "s"} will sync on reconnect.` : "";
+                  toastSuccess(`Sync requested.${held}`);
+                }).catch(toastApiError)}
+                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]"
+              >
+                Force sync all →
+              </button>
+            ) : null}
             <button type="button" onClick={() => setBanner(false)} className="px-2 text-[#E4E4E7]" aria-label="Dismiss">×</button>
           </div>
         </div>
@@ -280,27 +284,31 @@ export function MobileSyncPage() {
             {selectedRows.length} device{selectedRows.length === 1 ? "" : "s"} selected · {selectedRows.map((row) => row.technician).join(", ")}
           </p>
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => void settingsApi.contactTechnicians(selectedRows.map((row) => row.id)).then((res) => toastSuccess(res.data.message)).catch(toastApiError)}
-              className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]"
-            >
-              Contact all
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => void settingsApi.contactTechnicians(selectedRows.map((row) => row.id)).then((res) => toastSuccess(res.data.message)).catch(toastApiError)}
+                className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]"
+              >
+                Contact all
+              </button>
+            ) : null}
             <button type="button" onClick={() => void exportRows(selectedRows)} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">
               Export selected
             </button>
-            <button
-              type="button"
-              onClick={() => void settingsApi.forceSyncAll(selectedRows.map((row) => row.id)).then((res) => {
-                setData(res.data);
-                setSelected({});
-                toastSuccess(res.data.deferred.length ? "Offline devices will sync when they reconnect" : "Sync started for the selected devices");
-              }).catch(toastApiError)}
-              className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
-            >
-              Force sync all
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => void settingsApi.forceSyncAll(selectedRows.map((row) => row.id)).then((res) => {
+                  setData(res.data);
+                  setSelected({});
+                  toastSuccess(res.data.deferred.length ? "Offline devices will sync when they reconnect" : "Sync started for the selected devices");
+                }).catch(toastApiError)}
+                className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
+              >
+                Force sync all
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -371,12 +379,14 @@ export function MobileSyncPage() {
           <DialogContent label={`${contact.technician} · ${contact.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{contact.technician} · {contact.truck}</p>
             <ContactLine label="Call" value={contact.phone ?? "—"} action="Call" href={contact.phone ? `tel:${contact.phone}` : undefined} />
-            <ContactLine
-              label="Message"
-              value="Send in-app message"
-              action="Message"
-              onClick={() => void settingsApi.contactTechnician(contact.id).then((res) => { toastSuccess(res.data.message); setContact(null); }).catch(toastApiError)}
-            />
+            {isAdmin ? (
+              <ContactLine
+                label="Message"
+                value="Send in-app message"
+                action="Message"
+                onClick={() => void settingsApi.contactTechnician(contact.id).then((res) => { toastSuccess(res.data.message); setContact(null); }).catch(toastApiError)}
+              />
+            ) : null}
             <ContactLine label="Email" value={contact.email ?? "—"} action="Email" href={contact.email ? `mailto:${contact.email}` : undefined} />
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Current status</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.statusLabel}{contact.lastSyncDetail ? ` · ${contact.lastSyncDetail}` : ""}</p>
@@ -486,13 +496,14 @@ function deviceColumns(actions: {
 
 function DeviceActions({ row, onViewQueue, onHistory, onForce, onReset, onContact }: { row: FieldDevice; onViewQueue: () => void; onHistory: () => void; onForce: () => void; onReset: () => void; onContact: () => void }) {
   const router = useRouter();
+  const isAdmin = useIsAdmin();
   const items: DashboardMenuItem[] = [
     { id: "queue", label: "View queue", onSelect: onViewQueue },
     { id: "history", label: "View device history", onSelect: onHistory },
     ...(row.incidents[0] ? [{ id: "error", label: "View sync error", onSelect: () => router.push(`/settings/mobile-sync/errors/${row.incidents[0].code}`) }] : []),
-    { id: "force", label: "Force sync", onSelect: onForce },
+    ...(isAdmin ? [{ id: "force", label: "Force sync", onSelect: onForce }] : []),
     { id: "contact", label: "Contact technician", onSelect: onContact },
-    { id: "reset", label: "Reset device", destructive: true, onSelect: onReset },
+    ...(isAdmin ? [{ id: "reset", label: "Reset device", destructive: true, onSelect: onReset }] : []),
   ];
   return <DashboardRowActionMenu items={items} />;
 }

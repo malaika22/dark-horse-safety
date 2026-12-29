@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type PayrollRules, type PayrollRulesInput } from "@/lib/settings-api";
-import { fieldClass, labelClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -33,6 +33,7 @@ function inputOf(rules: PayrollRules): PayrollRulesInput {
 }
 
 export function PayrollRulesPage() {
+  const isAdmin = useIsAdmin();
   const [saved, setSaved] = React.useState<PayrollRules | null>(null);
   const [form, setForm] = React.useState<PayrollRulesInput | null>(null);
 
@@ -75,8 +76,8 @@ export function PayrollRulesPage() {
   if (!form || !saved) return null;
 
   return (
-    <div className={`${settingsPageClass} pb-24`}>
-
+    <LockedFields locked={!isAdmin} className={`${settingsPageClass} pb-24`}>
+      <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Pay cycle & overtime</h3>
         <div className="mt-4 rounded-lg border-[0.5px] border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[12px] uppercase tracking-[0.04em] text-[#D6E4FF]">
@@ -120,9 +121,11 @@ export function PayrollRulesPage() {
       <SettingsPanel className="p-5">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Payroll export</h3>
-          <button type="button" onClick={() => void exportAdp()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
-            Export to ADP
-          </button>
+          {isAdmin ? (
+            <button type="button" onClick={() => void exportAdp()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
+              Export to ADP
+            </button>
+          ) : null}
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-[1fr_220px] md:items-end">
           <div>
@@ -139,25 +142,27 @@ export function PayrollRulesPage() {
         </div>
       </SettingsPanel>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-[0.5px] border-[#27272A] bg-[#121214]/95 px-6 py-3">
-        <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-          {dirty ? "Unsaved changes · applies to the current and upcoming cycles" : "Saved · applies to the current and upcoming cycles"}
-        </p>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={!dirty}
-            onClick={() => saved && setForm(inputOf(saved))}
-            className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7] disabled:opacity-40"
-          >
-            Discard changes
-          </button>
-          <button type="button" disabled={!dirty} onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black disabled:opacity-40">
-            Save settings
-          </button>
+      {isAdmin ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-[0.5px] border-[#27272A] bg-[#121214]/95 px-6 py-3">
+          <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+            {dirty ? "Unsaved changes · applies to the current and upcoming cycles" : "Saved · applies to the current and upcoming cycles"}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={!dirty}
+              onClick={() => saved && setForm(inputOf(saved))}
+              className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7] disabled:opacity-40"
+            >
+              Discard changes
+            </button>
+            <button type="button" disabled={!dirty} onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black disabled:opacity-40">
+              Save settings
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      ) : null}
+    </LockedFields>
   );
 }
 

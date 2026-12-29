@@ -4,13 +4,14 @@ import * as React from "react";
 import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type ArchivedForm } from "@/lib/settings-api";
-import { fieldClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, useIsAdmin } from "./settings-frame";
 import { FormsShell } from "./forms-shell";
 import { useUrlSearch } from "@/lib/use-url-search";
 
 const WINDOWS = ["ACTIVE", "CURRENT", "FUTURE"];
 
 export function FormArchivedPage() {
+  const isAdmin = useIsAdmin();
   const [query, setQuery] = useUrlSearch();
   const [windows, setWindows] = React.useState(WINDOWS);
   const [items, setItems] = React.useState<ArchivedForm[]>([]);
@@ -37,6 +38,7 @@ export function FormArchivedPage() {
 
   return (
     <FormsShell tab="archived">
+      <AdminOnlyNote />
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search archived forms" className={`${fieldClass} max-w-sm`} />
         <span className="ml-auto font-sans text-[12px] uppercase text-[#71717B]">Sort: notice start (nearest)</span>
@@ -49,7 +51,7 @@ export function FormArchivedPage() {
       </div>
       <DashboardDataTable
         packed
-        columns={archivedColumns(restore)}
+        columns={archivedColumns(restore).filter((column) => isAdmin || column.id !== "action")}
         rows={items}
         getRowId={(row) => row.id}
         emptyMessage="No archived forms match these filters."

@@ -6,11 +6,12 @@ import { useRouter } from "next/navigation";
 import { cn, DashboardDataTable, Dialog, DialogContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type SyncIncident } from "@/lib/settings-api";
-import { fieldClass, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
 export function MobileSyncErrorPage({ code }: { code: string }) {
+  const isAdmin = useIsAdmin();
   const router = useRouter();
   const [incident, setIncident] = React.useState<SyncIncident | null>(null);
   const [advanced, setAdvanced] = React.useState(false);
@@ -65,6 +66,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>
@@ -77,23 +79,27 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => setContactOpen(true)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">Contact technician</button>
-          <button
-            type="button"
-            onClick={() => void settingsApi.forceSyncDevice(device.id).then((res) => {
-              toastSuccess(res.data.deferred ? `Force sync queued for ${res.data.deviceId}` : `Sync started · ${res.data.technician} · ${res.data.deviceId}`);
-            }).catch(toastApiError)}
-            className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]"
-          >
-            Retry sync
-          </button>
-          <button
-            type="button"
-            disabled={waiting || incident.discarded}
-            onClick={() => void retry()}
-            className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black disabled:bg-[#18181B] disabled:text-[#71717B]"
-          >
-            {waiting ? "Waiting for sign-in" : "Retry this item"}
-          </button>
+          {isAdmin ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void settingsApi.forceSyncDevice(device.id).then((res) => {
+                  toastSuccess(res.data.deferred ? `Force sync queued for ${res.data.deviceId}` : `Sync started · ${res.data.technician} · ${res.data.deviceId}`);
+                }).catch(toastApiError)}
+                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]"
+              >
+                Retry sync
+              </button>
+              <button
+                type="button"
+                disabled={waiting || incident.discarded}
+                onClick={() => void retry()}
+                className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black disabled:bg-[#18181B] disabled:text-[#71717B]"
+              >
+                {waiting ? "Waiting for sign-in" : "Retry this item"}
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -119,7 +125,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <div className="mt-3 flex flex-col gap-2">
               {incident.steps.map((step) => (
                 <label key={step.id} className={cn("flex gap-3 rounded-lg border-[0.5px] border-[#27272A] px-3 py-3", step.done && "border-[#032E15]")}>
-                  <input type="checkbox" checked={step.done} onChange={(event) => void toggleStep(step.id, event.target.checked)} className="mt-1" />
+                  <input type="checkbox" checked={step.done} disabled={!isAdmin} onChange={(event) => void toggleStep(step.id, event.target.checked)} className="mt-1" />
                   <span className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]"><span className="mr-2 text-[#71717B]">{step.number}</span>{step.text}</span>
                 </label>
               ))}
@@ -162,17 +168,19 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <Detail label="Technician" value={`${device.technician} · contact`} onClick={() => setContactOpen(true)} />
           </SettingsPanel>
 
-          <SettingsPanel className="p-5">
-            <button type="button" onClick={() => setAdvanced((open) => !open)} className="font-sans text-[13px] uppercase text-[#E4E4E7]">▸ Advanced · admin only</button>
-            <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Discard item · reason required · collapsed by default</p>
-            {advanced ? (
-              <div className="mt-3">
-                <textarea className={`${fieldClass} h-20 py-2 normal-case`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason" />
-                <button type="button" onClick={() => void discard()} className="mt-3 rounded-lg bg-[#8F2D2D] px-3 py-2 text-[12px] uppercase text-white">Discard item</button>
-                {incident.discardReason ? <p className="mt-2 font-sans text-[12px] uppercase text-[#FB2C36]">Last reason · {incident.discardReason}</p> : null}
-              </div>
-            ) : null}
-          </SettingsPanel>
+          {isAdmin ? (
+            <SettingsPanel className="p-5">
+              <button type="button" onClick={() => setAdvanced((open) => !open)} className="font-sans text-[13px] uppercase text-[#E4E4E7]">▸ Advanced · admin only</button>
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Discard item · reason required · collapsed by default</p>
+              {advanced ? (
+                <div className="mt-3">
+                  <textarea className={`${fieldClass} h-20 py-2 normal-case`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason" />
+                  <button type="button" onClick={() => void discard()} className="mt-3 rounded-lg bg-[#8F2D2D] px-3 py-2 text-[12px] uppercase text-white">Discard item</button>
+                  {incident.discardReason ? <p className="mt-2 font-sans text-[12px] uppercase text-[#FB2C36]">Last reason · {incident.discardReason}</p> : null}
+                </div>
+              ) : null}
+            </SettingsPanel>
+          ) : null}
         </div>
       </div>
 
@@ -186,13 +194,15 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.email ?? "—"}</a>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.lastLocation ?? "—"}</p>
-            <button
-              type="button"
-              onClick={() => void settingsApi.contactTechnician(device.id).then((res) => { toastSuccess(res.data.message); setContactOpen(false); }).catch(toastApiError)}
-              className="mt-4 rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
-            >
-              Message
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => void settingsApi.contactTechnician(device.id).then((res) => { toastSuccess(res.data.message); setContactOpen(false); }).catch(toastApiError)}
+                className="mt-4 rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
+              >
+                Message
+              </button>
+            ) : null}
           </DialogContent>
         </Dialog>
       ) : null}

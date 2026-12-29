@@ -4,9 +4,10 @@ import * as React from "react";
 import { DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { settingsApi, type NotificationRecipient } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { fieldClass, SettingsFrame, SettingsPanel } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, SettingsFrame, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 export function RecipientsPage() {
+  const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<NotificationRecipient[]>([]);
   const [editing, setEditing] = React.useState(false);
 
@@ -47,6 +48,7 @@ export function RecipientsPage() {
 
   return (
     <SettingsFrame>
+      <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Scope · Global defaults</p>
         <p className="mt-2 font-sans text-[13px] text-[#71717B]">Customer-specific recipients override these defaults and are shown in the customer record.</p>
@@ -59,7 +61,7 @@ export function RecipientsPage() {
           <p className="font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Delivery rule</p>
           <p className="mt-2 max-w-2xl font-sans text-[13px] text-[#71717B]">A recipient can receive one alert per event even when they match multiple roles. Failed delivery stays visible in the notification log.</p>
         </div>
-        {editing ? (
+        {!isAdmin ? null : editing ? (
           <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save recipients</button>
         ) : (
           <button type="button" onClick={() => setEditing(true)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Edit recipients</button>

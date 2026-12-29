@@ -21,13 +21,13 @@ describe('calendar settings', () => {
     expect(res.data).toMatchObject({ id: 'default', outlookConnected: false });
   });
 
-  it('refuses writes from roles other than admin or supervisor', async () => {
-    await expect(service.saveCalendarSettings(dto, user('TECHNICIAN'))).rejects.toBeInstanceOf(ForbiddenException);
+  it('refuses writes from roles other than admin', async () => {
+    await expect(service.saveCalendarSettings(dto, user('SUPERVISOR'))).rejects.toBeInstanceOf(ForbiddenException);
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  it('lets a supervisor save', async () => {
-    await service.saveCalendarSettings(dto, user('SUPERVISOR'));
+  it('lets an admin save', async () => {
+    await service.saveCalendarSettings(dto, user('ADMIN'));
     expect(upsert).toHaveBeenCalledTimes(1);
   });
 });

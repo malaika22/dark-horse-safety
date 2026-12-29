@@ -5,7 +5,7 @@ import { Dialog, DialogContent } from "@dark-horse-safety/ui";
 import { useRouter } from "next/navigation";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type AccessUserDetail, type AccessUserInput } from "@/lib/settings-api";
-import { fieldClass, labelClass, SettingsPanel, settingsPageClass, SettingsStatusBadge } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -26,6 +26,7 @@ const blank = (): AccessUserInput => ({
 });
 
 export function AccessUserFormPage({ userId }: { userId?: string }) {
+  const isAdmin = useIsAdmin();
   const editing = Boolean(userId);
   const router = useRouter();
   const [form, setForm] = React.useState<AccessUserInput>(blank());
@@ -89,6 +90,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
 
   return (
     <div className={settingsPageClass}>
+      <AdminOnlyNote />
       {detail ? (
         <div className="flex flex-wrap items-center gap-2 text-[12px] uppercase text-[#71717B]">
           <SettingsStatusBadge value={detail.status} />
@@ -98,7 +100,7 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
         <button type="button" onClick={() => router.push("/settings/access-control/users")} className="w-fit rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">← Cancel</button>
       )}
       <div className={detail ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]" : ""}>
-      <div className="space-y-5">
+      <LockedFields locked={!isAdmin} className="space-y-5">
       <SettingsPanel className="p-5">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>{detail ? "Identity" : "User details"}</h3>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -147,11 +149,11 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
           })}
         </div>
       </SettingsPanel>
-      <div className={`${detail ? "hidden" : "flex"} justify-end gap-2`}>
+      <div className={`${detail || !isAdmin ? "hidden" : "flex"} justify-end gap-2`}>
         <button type="button" onClick={() => router.push("/settings/access-control/users")} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
         <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">{editing ? "Save changes" : "Add user"}</button>
       </div>
-      </div>
+      </LockedFields>
       {detail ? (
         <div className="space-y-5">
           <SettingsPanel className="p-5">
@@ -165,10 +167,10 @@ export function AccessUserFormPage({ userId }: { userId?: string }) {
           </SettingsPanel>
           <SettingsPanel className="space-y-2 p-5">
             <p className="mb-2 text-[13px] uppercase text-[#E4E4E7]">Actions</p>
-            <button type="button" onClick={() => void save()} className="w-full rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save user</button>
-            <button type="button" onClick={() => void settingsApi.resetAccessPassword(detail.id).then((res) => toastSuccess(res.data.message)).catch(toastApiError)} className="w-full rounded-lg border-[0.5px] border-[#3F3F46] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Log password reset</button>
+            {isAdmin ? <button type="button" onClick={() => void save()} className="w-full rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save user</button> : null}
+            {isAdmin ? <button type="button" onClick={() => void settingsApi.resetAccessPassword(detail.id).then((res) => toastSuccess(res.data.message)).catch(toastApiError)} className="w-full rounded-lg border-[0.5px] border-[#3F3F46] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Log password reset</button> : null}
             <button type="button" onClick={() => router.push(`/settings/access-control/preview?role=${encodeURIComponent(detail.role)}`)} className="w-full rounded-lg border-[0.5px] border-[#3F3F46] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Preview as role</button>
-            {detail.status !== "SUSPENDED" && detail.status !== "DEACTIVATED" ? (
+            {isAdmin && detail.status !== "SUSPENDED" && detail.status !== "DEACTIVATED" ? (
               <button type="button" onClick={() => void settingsApi.deactivateAccessUser(detail.id).then((res) => { toastSuccess("User deactivated"); setDetail({ ...detail, status: res.data.status }); }).catch(toastApiError)} className="w-full rounded-lg border-[0.5px] border-[#82181A] px-4 py-2 text-[12px] uppercase text-[#FF6467]">Deactivate</button>
             ) : null}
           </SettingsPanel>

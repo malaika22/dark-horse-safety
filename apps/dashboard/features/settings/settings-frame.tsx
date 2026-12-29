@@ -4,9 +4,26 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn, DashboardBadge, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { useSession } from "@/features/app-shell/session-context";
 
 /** Same full-width body shell the operations screens use. */
 export const settingsPageClass = "space-y-5 overflow-x-hidden bg-[#09090B] p-5";
+
+/** Only admins change Settings (the API refuses everyone else). */
+export function useIsAdmin() {
+  return useSession().user?.role?.toUpperCase() === "ADMIN";
+}
+
+/** The one line a Settings page shows to people who can only read it. */
+export function AdminOnlyNote() {
+  if (useIsAdmin()) return null;
+  return <p className="font-sans text-[12px] uppercase text-[#CAC897]">Read only · an admin can change this page</p>;
+}
+
+/** Switches off every field and button inside it when `locked`. */
+export function LockedFields({ locked, className, children }: { locked: boolean; className?: string; children: ReactNode }) {
+  return <fieldset disabled={locked} className={cn("min-w-0", className)}>{children}</fieldset>;
+}
 
 const TABS = [
   { href: "/settings/business-rules", label: "Business Rules" },

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { settingsApi, type GlobalDefaults } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { fieldClass, SettingsFrame, SettingsPanel } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, LockedFields, SettingsFrame, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 const GROUPS: { title: string; rows: { value: keyof GlobalDefaults; owner: keyof GlobalDefaults; label: string }[] }[] = [
   {
@@ -33,6 +33,7 @@ const GROUPS: { title: string; rows: { value: keyof GlobalDefaults; owner: keyof
 ];
 
 export function GlobalDefaultsPage() {
+  const isAdmin = useIsAdmin();
   const [form, setForm] = React.useState<GlobalDefaults | null>(null);
 
   React.useEffect(() => {
@@ -55,10 +56,11 @@ export function GlobalDefaultsPage() {
 
   return (
     <SettingsFrame>
+      <AdminOnlyNote />
       {GROUPS.map((group) => (
         <SettingsPanel key={group.title} className="p-5">
           <p className="mb-4 font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">{group.title}</p>
-          <div className="flex flex-col gap-3">
+          <LockedFields locked={!isAdmin} className="flex flex-col gap-3">
             {group.rows.map((row) => (
               <div key={row.label} className="grid items-center gap-3 md:grid-cols-[220px_1fr_180px]">
                 <span className="font-sans text-[13px] text-[#E4E4E7]">{row.label}</span>
@@ -67,12 +69,12 @@ export function GlobalDefaultsPage() {
                 <input className={fieldClass} value={String(form[row.owner] ?? "")} onChange={(event) => setForm({ ...form, [row.owner]: event.target.value })} />
               </div>
             ))}
-          </div>
+          </LockedFields>
         </SettingsPanel>
       ))}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#CAC897]">Customer overrides take precedence. Hard gates require a logged exception.</p>
-        <button type="button" onClick={() => void save()} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Review changes</button>
+        {isAdmin ? <button type="button" onClick={() => void save()} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Review changes</button> : null}
       </div>
     </SettingsFrame>
   );
