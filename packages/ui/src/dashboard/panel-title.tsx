@@ -20,7 +20,7 @@ export function DashboardWidgetHeader({
         className,
       )}
     >
-      <h2 className="min-w-0 truncate font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+      <h2 className="min-w-0 truncate font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
         {title}
       </h2>
       {actionLabel ? (
@@ -209,7 +209,7 @@ export function DashboardDropdownFilter({
     <button
       type="button"
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]",
+        "inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]",
         className,
       )}
     >

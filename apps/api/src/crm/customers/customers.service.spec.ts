@@ -43,6 +43,7 @@ describe('customer detail', () => {
   const count = (n: number) => ({ count: jest.fn(() => n) });
   const prisma = {
     customer: {
+      ...count(4),
       findUnique: jest.fn(() => customer),
       findFirst: jest.fn((args: { orderBy: Array<{ name: string }> }) =>
         args.orderBy[0].name === 'desc' ? { id: 'c1' } : null,
@@ -78,7 +79,7 @@ describe('customer detail', () => {
     expect(data.sites.map((s) => s.id)).toEqual(['l2', 'l1']);
     expect(data.imported).toBe(true);
     expect(data.receivable).toBeNull();
-    expect(data.neighbors).toEqual({ prevId: 'c1', nextId: null });
+    expect(data.neighbors).toEqual({ prevId: 'c1', nextId: null, position: 5, total: 4 });
   });
 
   it('pages past equal names by id', async () => {

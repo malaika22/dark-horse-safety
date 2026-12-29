@@ -29,7 +29,7 @@ export function DashboardPageSizeControl({
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:border-[#27272A] hover:bg-[#18181B] hover:text-[#E4E4E7] md:text-[13px]"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:border-[#27272A] hover:bg-[#18181B] hover:text-[#E4E4E7] md:text-[13px]"
       >
         Page size: {value}
         <ChevronDownIcon className="shrink-0 opacity-70" />
@@ -91,7 +91,7 @@ export function DashboardPagination({
         className,
       )}
     >
-      <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+      <p className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
         Showing {start.toLocaleString("en-US")}–{end.toLocaleString("en-US")} of {total.toLocaleString("en-US")}
       </p>
       <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end">
@@ -126,10 +126,10 @@ export function DashboardPagination({
               type="button"
               onClick={() => onPageChange(n)}
               className={cn(
-                "inline-flex h-8 min-w-8 items-center justify-center rounded-md border-[0.5px] px-2 font-sans text-[13px] font-normal uppercase tabular-nums leading-none transition-colors",
+                "inline-flex h-8 min-w-8 items-center justify-center rounded-md border-[0.5px] px-2 font-sans text-[13px] font-normal uppercase readable:normal-case tabular-nums leading-none transition-colors",
                 n === safePage
                   ? "border-[#27272A] bg-[#18181B] text-[#E4E4E7]"
-                  : "border-[#27272A] bg-[#18181B] text-[#71717B] hover:border-[#27272A] hover:bg-[#18181B] hover:text-[#E4E4E7]",
+                  : "border-[#27272A] bg-[#18181B] text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] hover:border-[#27272A] hover:bg-[#18181B] hover:text-[#E4E4E7]",
               )}
             >
               {n}
@@ -172,7 +172,7 @@ function PageNavButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-8 min-w-8 items-center justify-center px-1 font-sans text-[14px] leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-8 min-w-8 items-center justify-center px-1 font-sans text-[14px] leading-none text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:text-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>
@@ -200,7 +200,7 @@ export function DashboardBulkSelectBar({
         className,
       )}
     >
-      <p className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+      <p className="font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
         Bulk select • {selectedCount} rows selected
       </p>
       {actions ? (
@@ -370,7 +370,7 @@ export function DashboardSortMenu({
                       onFieldChange(option.id);
                       setOpen(false);
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] transition-colors hover:bg-white/5"
+                    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7] transition-colors hover:bg-white/5"
                   >
                     <span>{option.label}</span>
                     {active ? <CheckGlyph /> : null}
@@ -398,7 +398,7 @@ function SortRadio({
     <button
       type="button"
       onClick={onChange}
-      className="inline-flex items-center gap-2.5 font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7]"
+      className="inline-flex items-center gap-2.5 font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7]"
     >
       <span
         className={cn(
@@ -465,7 +465,7 @@ export function DashboardRowActionMenu({
           event.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
       >
         <span aria-hidden className="text-[16px] leading-none">
           ⋮

@@ -1459,7 +1459,7 @@ export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
   /** `heldBy`: another customer with the same NetSuite id carries the balance, so it is counted once. */
   receivable: { heldBy: { id: string; name: string } | null; figures: CrmReceivable | null } | null;
   /** Previous / next customer by name. */
-  neighbors: { prevId: string | null; nextId: string | null };
+  neighbors: { prevId: string | null; nextId: string | null; position: number; total: number };
 };
 
 /** One billed job: its tickets and other documents, each with its lines. */

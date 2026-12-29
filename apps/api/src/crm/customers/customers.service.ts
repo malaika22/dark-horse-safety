@@ -486,9 +486,10 @@ export class CustomersService {
   /** Previous / next live customer in the list's name order (id breaks ties), for the detail page's pager. */
   async neighbors(id: string, name: string) {
     const live = { archivedAt: null };
-    const [prev, next] = await Promise.all([
+    const before: Prisma.CustomerWhereInput = { ...live, OR: [{ name: { lt: name } }, { name, id: { lt: id } }] };
+    const [prev, next, position, total] = await Promise.all([
       this.prisma.customer.findFirst({
-        where: { ...live, OR: [{ name: { lt: name } }, { name, id: { lt: id } }] },
+        where: before,
         orderBy: [{ name: 'desc' }, { id: 'desc' }],
         select: { id: true },
       }),
@@ -497,8 +498,10 @@ export class CustomersService {
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: { id: true },
       }),
+      this.prisma.customer.count({ where: before }),
+      this.prisma.customer.count({ where: live }),
     ]);
-    return { prevId: prev?.id ?? null, nextId: next?.id ?? null };
+    return { prevId: prev?.id ?? null, nextId: next?.id ?? null, position: position + 1, total };
   }
 
   private async assertUniqueName(name: string, excludeId?: string) {

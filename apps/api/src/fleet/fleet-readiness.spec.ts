@@ -1,4 +1,4 @@
-import { assetReadiness, assetSerial, clientRecord, equipmentType } from './assets/assets.service';
+import { assetReadiness, assetSerial, isSerial, clientRecord, equipmentType } from './assets/assets.service';
 import { answersForAsset } from './inspections/inspections.service';
 import { repairInfo } from './repair-requests/repair-requests.service';
 import { truckReadiness } from './trucks/trucks.snapshot';
@@ -87,6 +87,18 @@ describe('asset fields from the client data', () => {
   it('never shows the asset code as its serial', () => {
     expect(assetSerial('DHS-4000', 'DHS-4000', '', 'M02004023615')).toBe('M02004023615');
     expect(assetSerial('DHS-4000', 'dhs-4000', null)).toBe('');
+  });
+
+  it('skips what is written in the serial box but is no serial', () => {
+    expect(['N/S', 'n /a', '1', 'Small', 'DHS-', 'DHS 4001', 'Dhs-4004', 'TST-9'].filter((value) => isSerial(value, 'TST-9'))).toEqual([]);
+    expect(assetSerial('DHS-4000', 'DHS-4004', '917872')).toBe('917872');
+  });
+
+  it('keeps a remark written in the hydro date box apart from a date', () => {
+    const box = (value: string) => clientRecord({ 'Hydro / Posi (last reported)': value }, {});
+    expect(box('10/24')).toEqual([{ label: 'Hydro / posi (last reported)', value: '10/24' }]);
+    expect(box('Needs replaced')).toEqual([{ label: 'Written in the hydro date box', value: 'Needs replaced' }]);
+    expect(box('/')).toEqual([]);
   });
 
   it('shows only the client fields that have a value', () => {

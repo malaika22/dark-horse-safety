@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardRowActionMenu,
+  nameCase,
+  personCase,
+  sentenceCase,
   type DashboardBadgeVariant,
   type DashboardMenuItem,
 } from "@dark-horse-safety/ui";
@@ -29,7 +32,7 @@ import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-tim
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
-import { EmptyLine, Facts, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { CrmHistoryModal } from "./crm-action-modals";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -38,10 +41,12 @@ type Customer = CrmCustomerOverview;
 type TabProps = { customer: Customer; /** Loads the page again after a change. */ onChanged: () => void };
 
 const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
+/** The same where it stands alone: "On hold". */
+const label = (value: string) => sentenceCase(value.replace(/_/g, " ").toUpperCase());
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const personName = (user?: { firstName?: string | null; lastName?: string | null; email?: string | null } | null) =>
-  user ? [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email || null : null;
-export const accountOwner = (customer: Customer) => personName(customer.assignedRep) ?? customer.accountOwnerName ?? null;
+  user ? personCase([user.firstName, user.lastName].filter(Boolean).join(" ").trim()) || user.email || null : null;
+export const accountOwner = (customer: Customer) => personName(customer.assignedRep) ?? (customer.accountOwnerName ? personCase(customer.accountOwnerName) : null);
 const pageOf = (value: string) => Math.max(1, Number(value) || 1);
 
 /** "$1,200.00" owed, or "$50.00 credit". */
@@ -49,7 +54,7 @@ export const balanceText = (balance: number) => (balance < 0 ? `${money(-balance
 
 function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]">
+    <button type="button" onClick={onClick} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]">
       {children}
     </button>
   );
@@ -78,7 +83,7 @@ const STATUS_TONE: Record<string, DashboardBadgeVariant> = {
   OVERDUE: "error",
   IN_PROGRESS: "offline",
 };
-const StatusBadge = ({ status }: { status: string }) => <DashboardBadge variant={STATUS_TONE[status] ?? "neutral"}>{words(status)}</DashboardBadge>;
+const StatusBadge = ({ status }: { status: string }) => <DashboardBadge variant={STATUS_TONE[status] ?? "neutral"}>{label(status)}</DashboardBadge>;
 
 function JobRow({ job }: { job: CrmWorkOrder }) {
   const site = job.location?.name ?? (job.locationName === "—" ? null : job.locationName);
@@ -93,19 +98,19 @@ function JobRow({ job }: { job: CrmWorkOrder }) {
       }
       meta={[
         job.jobDateLabel === "—" ? "No date" : job.jobDateLabel,
-        site ? <RecordLink href={job.location ? `/crm/locations/${job.location.id}` : null}>{site}</RecordLink> : null,
-        job.jobType === "—" ? null : job.jobType,
+        site ? <RecordLink href={job.location ? `/crm/locations/${job.location.id}` : null}>{nameCase(site)}</RecordLink> : null,
+        !job.jobType || job.jobType === "—" ? null : sentenceCase(job.jobType),
         technicians.length
           ? technicians.map((person, index) => (
               <React.Fragment key={person.id ?? person.name}>
                 {index ? ", " : null}
-                <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>{person.name}</RecordLink>
+                <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>{personCase(person.name)}</RecordLink>
               </React.Fragment>
             ))
           : null,
         job.formsFiled ? `${count(job.formsFiled, "form")} filed` : "No forms filed",
       ]}
-      trailing={job.billed == null ? <span className="text-[12px] text-[#71717B]">Not billed</span> : money(job.billed)}
+      trailing={job.billed == null ? <span className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">Not billed</span> : money(job.billed)}
     />
   );
 }
@@ -116,7 +121,7 @@ function ContactDetails({ contact, actions }: { contact: CrmContact; actions?: D
       <RelatedRow
         title={
           <span className="flex flex-wrap items-center gap-2">
-            <RecordLink href={`/crm/contacts/${contact.id}`}>{contact.fullName}</RecordLink>
+            <RecordLink href={`/crm/contacts/${contact.id}`}>{personCase(contact.fullName)}</RecordLink>
             {contact.isPrimary ? <DashboardBadge>Main contact</DashboardBadge> : null}
             {contact.doNotContact ? <DashboardBadge variant="warning">Do not contact</DashboardBadge> : null}
           </span>
@@ -141,13 +146,13 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
   const billedJobs = billed.reduce((sum, year) => sum + year.jobs, 0);
   const figures = receivable?.figures;
   const missing = [
-    counts.contacts ? null : "No contacts",
-    counts.locations ? null : "No sites",
-    counts.jobs ? null : "No jobs",
-    counts.quotes ? null : "No quotes",
-    billedJobs ? null : "Nothing billed",
-    receivable ? null : "No balance on file",
-  ].filter(Boolean);
+    !counts.contacts && { text: "No contacts", tab: "people" },
+    !counts.locations && { text: "No sites", tab: "people" },
+    !counts.jobs && { text: "No jobs", tab: "jobs" },
+    !counts.quotes && { text: "No quotes", tab: "quotes" },
+    !billedJobs && { text: "Nothing billed", tab: "billing" },
+    !receivable && { text: "No balance on file" },
+  ];
   const address = formatAddress(customer.billingAddress);
   const mailing = formatAddress(customer.mailingAddress);
   const details = [
@@ -157,7 +162,7 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
     { label: "Phone", value: customer.phone ? <PhoneLink phone={customer.phone} /> : null },
     { label: "Email", value: customer.email ? <EmailLink email={customer.email} /> : null },
     { label: "Website", value: customer.website ? <a href={customer.website} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">{customer.website}</a> : null },
-    { label: "Parent company", value: customer.parentCompany ? <RecordLink href={`/crm/accounts/${customer.parentCompany.id}`}>{customer.parentCompany.name}</RecordLink> : null },
+    { label: "Parent company", value: customer.parentCompany ? <RecordLink href={`/crm/accounts/${customer.parentCompany.id}`}>{nameCase(customer.parentCompany.name)}</RecordLink> : null },
     { label: "NetSuite ID", value: customer.netsuiteId },
     { label: "Tax exempt", value: customer.taxExempt ? "Yes" : null },
     { label: "Customer PO", value: customer.requiresPo ? "Required before invoicing" : null },
@@ -173,7 +178,7 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
           {counts.contacts ? (
             <RecordPanel title="Contacts to call" icon="activity">
               {customer.callContacts.length ? (
-                <ul className="space-y-2.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+                <ul className="space-y-2.5 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
                   {customer.callContacts.map((contact) => (
                     <li key={contact.id}>
                       <ContactDetails contact={contact} />
@@ -192,11 +197,11 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
           ) : null}
           {counts.locations ? (
             <RecordPanel title="Sites" icon="clipboard">
-              <ul className="space-y-2.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+              <ul className="space-y-2.5 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
                 {customer.sites.map((site) => (
                   <li key={site.id}>
                     <RelatedRow
-                      title={<RecordLink href={`/crm/locations/${site.id}`}>{site.name}</RecordLink>}
+                      title={<RecordLink href={`/crm/locations/${site.id}`}>{nameCase(site.name)}</RecordLink>}
                       meta={[[site.county, site.state].filter(Boolean).join(", "), site.lastJobAt ? `Last job ${formatYardDate(site.lastJobAt)}` : null]}
                     />
                   </li>
@@ -213,10 +218,10 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
         <div className="min-w-0 space-y-4">
           {billedJobs || receivable ? (
             <RecordPanel title="Money" icon="chart">
-              <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+              <p className="font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
                 {[
                   billedJobs ? `${money(total)} billed on ${count(billedJobs, "job")}` : null,
-                  figures ? (figures.balance === 0 ? "nothing owed" : figures.balance < 0 ? balanceText(figures.balance) : `${money(figures.balance)} owed`) : null,
+                  figures ? (figures.balance === 0 ? (billedJobs ? "nothing owed" : "Nothing owed") : figures.balance < 0 ? balanceText(figures.balance) : `${money(figures.balance)} owed`) : null,
                   figures && figures.overdue > 0 ? `${money(figures.overdue)} overdue` : null,
                 ]
                   .filter(Boolean)
@@ -230,7 +235,7 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
           {counts.jobs ? (
             <RecordPanel title={counts.openJobs ? `Latest jobs · ${counts.openJobs} open` : "Latest jobs"} icon="lightning">
               {jobs.data ? (
-                <ul className="space-y-2.5 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+                <ul className="space-y-2.5 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
                   {jobs.data.items.map((job) => (
                     <li key={job.id}>
                       <JobRow job={job} />
@@ -254,7 +259,7 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
           ) : null}
         </div>
       </div>
-      {missing.length ? <EmptyLine>{missing.join(" · ")}</EmptyLine> : null}
+      <RecordMissing items={missing} openTab={openTab} />
     </>
   );
 }
@@ -286,7 +291,7 @@ export function JobsTab({ customer }: { customer: Customer }) {
       filtered={Boolean(url.jobSearch || filter)}
       onClear={() => setUrl(JOB_URL)}
       trailing={
-        <RecordLink href={`/operations/work-orders?customerId=${customer.id}`} className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+        <RecordLink href={`/operations/work-orders?customerId=${customer.id}`} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
           Open in Work Orders
         </RecordLink>
       }
@@ -365,7 +370,7 @@ export function QuotesTab({ customer }: { customer: Customer }) {
           }
           meta={[
             formatYardDate(quote.sentAt ?? quote.createdAt),
-            personName(quote.owner) ?? quote.ownerName,
+            personName(quote.owner) ?? (quote.ownerName ? personCase(quote.ownerName) : null),
             quote.workOrders?.length ? (
               <>
                 {quote.workOrders.length === 1 ? "Work order " : "Work orders "}
@@ -380,12 +385,12 @@ export function QuotesTab({ customer }: { customer: Customer }) {
               "No work order attached"
             ),
           ]}
-          trailing={Number(quote.amount) ? money(Number(quote.amount)) : <span className="text-[12px] text-[#71717B]">No amount</span>}
+          trailing={Number(quote.amount) ? money(Number(quote.amount)) : <span className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">No amount</span>}
         />
       )}
       empty="No quotes"
       trailing={
-        <RecordLink href={`/crm/quotes?customerId=${customer.id}`} className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+        <RecordLink href={`/crm/quotes?customerId=${customer.id}`} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
           Open in Quotes
         </RecordLink>
       }
@@ -399,9 +404,9 @@ function BalancePanel({ customer }: { customer: Customer }) {
   return (
     <RecordPanel title="What they owe" icon="chart">
       {receivable?.heldBy ? (
-        <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+        <p className="font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
           The balance for NetSuite ID {customer.netsuiteId} is kept on{" "}
-          <RecordLink href={`/crm/accounts/${receivable.heldBy.id}?tab=billing`}>{receivable.heldBy.name}</RecordLink>, so it is counted once.
+          <RecordLink href={`/crm/accounts/${receivable.heldBy.id}?tab=billing`}>{nameCase(receivable.heldBy.name)}</RecordLink>, so it is counted once.
         </p>
       ) : figures ? (
         <>
@@ -418,7 +423,7 @@ function BalancePanel({ customer }: { customer: Customer }) {
               { label: "First sale", value: figures.firstSale ? formatYardDate(figures.firstSale) : null },
             ]}
           />
-          <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B]">From the client&apos;s NetSuite customer list, as supplied by the client. The list gives no date for its balances.</p>
+          <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B] readable:text-[#A1A1AA]">From the client&apos;s NetSuite customer list, as supplied by the client. The list gives no date for its balances.</p>
         </>
       ) : (
         <EmptyLine>No balance on file</EmptyLine>
@@ -451,7 +456,7 @@ export function BillingTab({ customer }: { customer: Customer }) {
       {billed.length ? (
         <>
           <RecordPanel title="Billed" icon="document">
-            <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+            <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
               {billed.map((row) => (
                 <li key={row.year} className="py-2.5 first:pt-0">
                   <RelatedRow
@@ -460,7 +465,7 @@ export function BillingTab({ customer }: { customer: Customer }) {
                         type="button"
                         aria-pressed={year === String(row.year)}
                         onClick={() => setUrl({ ticketYear: year === String(row.year) ? "" : String(row.year), ticketPage: "1" })}
-                        className="uppercase underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
+                        className="uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
                       >
                         {row.year}
                       </button>
@@ -500,7 +505,7 @@ export function BillingTab({ customer }: { customer: Customer }) {
                       context={
                         <>
                           {item.job ? <>Job <RecordLink href={`/operations/work-orders/${item.job.id}`}>{item.job.code}</RecordLink></> : "No work order"}
-                          {item.site ? <> · <RecordLink href={`/crm/locations/${item.site.id}`}>{item.site.name}</RecordLink></> : null}
+                          {item.site ? <> · <RecordLink href={`/crm/locations/${item.site.id}`}>{nameCase(item.site.name)}</RecordLink></> : null}
                         </>
                       }
                     />
@@ -510,10 +515,15 @@ export function BillingTab({ customer }: { customer: Customer }) {
               </div>
             )}
           </RecordPanel>
-          {hasUnits ? <p className="font-sans text-[12px] text-[#71717B]">Hours, days and miles are read from the item&apos;s name.</p> : null}
+          {hasUnits ? <p className="font-sans text-[12px] text-[#71717B] readable:text-[#A1A1AA]">Hours, days and miles are read from the item&apos;s name.</p> : null}
         </>
       ) : (
-        <EmptyLine>Nothing billed</EmptyLine>
+        <RecordEmpty
+          icon="chart"
+          title="Nothing billed to this customer"
+          why={customer.imported ? "The client's files have no sales ticket for it." : null}
+          later="What was billed by year and each sales ticket show here."
+        />
       )}
     </>
   );
@@ -605,7 +615,7 @@ export function PeopleTab({ customer, onChanged }: TabProps) {
                 <RelatedRow
                   title={
                     <span className="flex flex-wrap items-center gap-2">
-                      <RecordLink href={`/crm/locations/${site.id}`}>{site.name}</RecordLink>
+                      <RecordLink href={`/crm/locations/${site.id}`}>{nameCase(site.name)}</RecordLink>
                       {site.status === "ACTIVE" ? null : <StatusBadge status={site.status} />}
                     </span>
                   }
@@ -655,17 +665,17 @@ export function EquipmentTab({ customer }: { customer: Customer }) {
       getKey={(item) => item.id}
       render={(item) => (
         <RelatedRow
-          title={<RecordLink href={`/fleet/customer-owned-equipment?q=${encodeURIComponent(item.code)}`}>{item.description || item.code}</RecordLink>}
+          title={<RecordLink href={`/fleet/customer-owned-equipment?q=${encodeURIComponent(item.code)}`}>{item.description ? sentenceCase(item.description) : item.code}</RecordLink>}
           meta={[
             item.code,
-            item.type,
-            item.wellSite && item.wellSite !== "—" ? <RecordLink href={item.locationId ? `/crm/locations/${item.locationId}` : null}>{item.wellSite}</RecordLink> : null,
-            item.lastInspectionAt ? `Inspected ${formatYardDate(item.lastInspectionAt)}${item.lastInspectionResult ? `: ${item.lastInspectionResult}` : ""}` : null,
+            item.type ? sentenceCase(item.type) : null,
+            item.wellSite && item.wellSite !== "—" ? <RecordLink href={item.locationId ? `/crm/locations/${item.locationId}` : null}>{nameCase(item.wellSite)}</RecordLink> : null,
+            item.lastInspectionAt ? `Inspected ${formatYardDate(item.lastInspectionAt)}${item.lastInspectionResult ? `: ${words(item.lastInspectionResult)}` : ""}` : null,
             item.nextDueAt ? `Next due ${formatYardDate(item.nextDueAt)}` : null,
           ]}
           trailing={
             <DashboardBadge variant={item.statusTone === "danger" || item.statusTone === "error" ? "error" : item.statusTone === "warning" ? "warning" : item.statusTone === "success" ? "success" : "neutral"}>
-              {item.statusLabel}
+              {sentenceCase(item.statusLabel)}
             </DashboardBadge>
           }
         />
@@ -798,7 +808,7 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
   const canManage = useCanManage();
   const edit = (path: string, id: string) => (canManage ? `/crm/${path}/${id}/edit` : null);
   const all = (href: string, label: string) => (
-    <div className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
+    <div className="mt-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
       <RecordLink href={href}>{label}</RecordLink>
     </div>
   );
@@ -813,7 +823,7 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
             first={10}
             getKey={(rule) => rule.id}
             render={(rule) => (
-              <RelatedRow title={<RecordLink href={edit("form-rules", rule.id)}>{rule.formTemplate}</RecordLink>} meta={[rule.jobType, rule.due, rule.required ? "Required" : null, words(rule.status)]} />
+              <RelatedRow title={<RecordLink href={edit("form-rules", rule.id)}>{rule.formTemplate}</RecordLink>} meta={[rule.jobType ? sentenceCase(rule.jobType) : null, rule.due, rule.required ? "Required" : null, words(rule.status)]} />
             )}
           />
           {all(`/crm/form-rules?customerId=${customerId}`, "Open in Required forms")}
@@ -831,7 +841,7 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
               <RelatedRow
                 title={<RecordLink href={edit("route-rules", rule.id)}>{rule.routeLabel ?? rule.code}</RecordLink>}
                 meta={[
-                  rule.location ? <RecordLink href={`/crm/locations/${rule.location.id}`}>{rule.location.name}</RecordLink> : null,
+                  rule.location ? <RecordLink href={`/crm/locations/${rule.location.id}`}>{nameCase(rule.location.name)}</RecordLink> : null,
                   rule.geofenceRadius ? `${rule.geofenceRadius} radius` : null,
                   rule.gpsRequired ? "GPS required" : null,
                 ]}
@@ -887,12 +897,12 @@ export function ActivityTab({ customer, onChanged }: TabProps) {
           getKey={(activity) => activity.id}
           render={(activity) => (
             <RelatedRow
-              title={<RecordLink href={`/crm/sales/${activity.id}`}>{activity.subject || words(activity.type)}</RecordLink>}
+              title={<RecordLink href={`/crm/sales/${activity.id}`}>{activity.subject || label(activity.type)}</RecordLink>}
               meta={[
                 formatYardDate(activity.activityAt),
                 activity.subject ? words(activity.type) : null,
-                personName(activity.rep) ?? activity.repName,
-                activity.contact ? <RecordLink href={`/crm/contacts/${activity.contact.id}`}>{activity.contact.fullName}</RecordLink> : activity.sourceContact,
+                personName(activity.rep) ?? (activity.repName ? personCase(activity.repName) : null),
+                activity.contact ? <RecordLink href={`/crm/contacts/${activity.contact.id}`}>{personCase(activity.contact.fullName)}</RecordLink> : activity.sourceContact,
                 activity.linkedQuote ? <RecordLink href={`/crm/quotes/${activity.linkedQuote.id}`}>Quote {activity.linkedQuote.quoteNumber}</RecordLink> : null,
               ]}
             />
@@ -1016,7 +1026,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
     { label: "Insurance certificate", at: customer.coiExpiry },
   ].filter(({ at }) => at && at.slice(0, 10) < today);
   const lines: Array<{ key: string; bad?: boolean; text: React.ReactNode }> = [
-    ...(figures?.creditHold ? [{ key: "hold", bad: true, text: <button type="button" className="text-left uppercase underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>On credit hold</button> }] : []),
+    ...(figures?.creditHold ? [{ key: "hold", bad: true, text: <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>On credit hold</button> }] : []),
     ...(figures && figures.overdue > 0
       ? [
           {
@@ -1024,10 +1034,10 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
             bad: true,
             text: (
               <>
-                <button type="button" className="text-left uppercase underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>
+                <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>
                   {money(figures.overdue)} overdue
                 </button>
-                <span className="text-[#71717B]">
+                <span className="text-[#71717B] readable:text-[#A1A1AA]">
                   {figures.daysOverdue > 0 ? ` · ${count(figures.daysOverdue, "day")} overdue` : ""} · as supplied by the client
                 </span>
               </>
@@ -1058,7 +1068,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
           {
             key: "tasks",
             text: (
-              <button type="button" className="text-left uppercase underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("activity")}>
+              <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("activity")}>
                 {count(customer.overdueTasks, "task")} overdue
               </button>
             ),
@@ -1077,7 +1087,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
   if (!lines.length) return null;
   return (
     <RecordPanel title="Needs attention">
-      <ul className="space-y-2 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+      <ul className="space-y-2 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
         {lines.map((line) => (
           <li key={line.key} className="flex gap-2">
             <span aria-hidden className={line.bad ? "text-[#FF6467]" : "text-[#FFB900]"}>

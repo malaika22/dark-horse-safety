@@ -6,6 +6,8 @@ import { cn } from "../lib/cn";
 export interface DashboardFilterTab {
   id: string;
   label: string;
+  /** Shown after the label: "Forms (5)". Nothing there (0) is quieter, but can still be opened. */
+  count?: number;
 }
 
 export interface DashboardFilterTabsProps {
@@ -66,13 +68,15 @@ export function DashboardFilterTabs({
               ? { role: "tab", id: `${panelId}-${tab.id}`, "aria-selected": isActive, "aria-controls": panelId, tabIndex: isActive ? 0 : -1 }
               : {})}
             className={cn(
-              "inline-flex h-[24.5px] shrink-0 items-center justify-center px-[8.75px] py-[7px] font-sans text-[12px] font-normal uppercase leading-none transition-colors md:text-[12px]",
+              "inline-flex h-[24.5px] shrink-0 items-center justify-center px-[8.75px] py-[7px] font-sans text-[12px] font-normal uppercase readable:normal-case leading-none transition-colors md:text-[12px]",
               isActive
                 ? "rounded-[5.25px] border-[0.88px] border-white bg-white text-[#09090B]"
-                : "rounded-[5.25px] border-[0.88px] border-transparent text-[#71717B] hover:text-[#E4E4E7]",
+                : "rounded-[5.25px] border-[0.88px] border-transparent text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] hover:text-[#E4E4E7]",
+              !isActive && tab.count !== undefined && (tab.count ? "text-[#D4D4D8] readable:text-[#D4D4D8]" : "text-[#8A8A93] readable:text-[#8A8A93]"),
             )}
           >
             {tab.label}
+            {tab.count === undefined ? null : <span className="ml-1 tabular-nums">({tab.count.toLocaleString("en-US")})</span>}
           </button>
         );
       })}

@@ -273,7 +273,7 @@ export function DashboardDataTable<T>({
                 <td
                   colSpan={colSpan}
                   className={cn(
-                    "px-4 text-center font-sans text-[13px] font-normal uppercase text-[#71717B]",
+                    "px-4 text-center font-sans text-[13px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]",
                     typeof emptyMessage === "string" ? "py-10" : "py-4",
                   )}
                 >
@@ -308,7 +308,7 @@ export function DashboardDataTable<T>({
                         key={col.id}
                         style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
                         className={cn(
-                          "box-border h-9 min-w-0 overflow-hidden px-3 py-2 align-middle font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7]",
+                          "box-border h-9 min-w-0 overflow-hidden px-3 py-2 align-middle font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7]",
                           packed && "h-auto min-h-9 px-3",
                           // One line per value; the table scrolls sideways instead of squeezing columns.
                           !packed && !fixedLayout && !col.wrap && "whitespace-nowrap [&_*]:!whitespace-nowrap",
@@ -432,7 +432,7 @@ export function DashboardTableTruncatedText({
         <span
           role="tooltip"
           className={cn(
-            "pointer-events-none fixed z-[80] max-w-[min(280px,70vw)] rounded-md border-[0.5px] border-[#2E2E2E] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7] shadow-lg",
+            "pointer-events-none fixed z-[80] max-w-[min(280px,70vw)] rounded-md border-[0.5px] border-[#2E2E2E] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase readable:normal-case leading-snug text-[#E4E4E7] shadow-lg",
             tipClassName,
           )}
           style={{ top: tip.top, left: tip.left }}
@@ -479,7 +479,7 @@ export function DashboardTablePrimaryCell({
     >
       <DashboardTableTruncatedText
         className={cn(
-          "font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]",
+          "font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7] md:text-[13px]",
           // one line cut at the character, so names use the column's width; the underline follows the text, not the box
           "block whitespace-nowrap text-ellipsis",
           underline && "pb-[3px] underline decoration-[#E4E4E7]/75 decoration-[0.5px] underline-offset-[3px]",
@@ -488,7 +488,7 @@ export function DashboardTablePrimaryCell({
         {title}
       </DashboardTableTruncatedText>
       {subtitle ? (
-        <DashboardTableTruncatedText className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
+        <DashboardTableTruncatedText className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA]">
           {subtitle}
         </DashboardTableTruncatedText>
       ) : null}

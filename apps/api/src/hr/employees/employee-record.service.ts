@@ -19,6 +19,10 @@ const ymd = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
 const round = (n: number) => Math.round(n * 100) / 100;
 const list = (value: unknown) =>
   Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+const names = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === 'string')
+    : [];
 const text = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
@@ -94,6 +98,13 @@ export class EmployeeRecordService {
         : 0,
     ]);
     return counts.reduce((sum, n) => sum + n, 0);
+  }
+
+  /** The rows of the Truck & equipment tab: the truck, what is on it, and what the person was given. */
+  async equipmentCount(person: { assignedTruck: string | null; assignedEquipment: unknown; ppeIssued: unknown }) {
+    const truck = truckOf(person.assignedTruck);
+    const onTruck = truck ? (await this.assets.catalog()).filter((a) => a.parentTruck === truck.name).length : 0;
+    return (truck ? 1 : 0) + onTruck + names(person.assignedEquipment).length + names(person.ppeIssued).length;
   }
 
   async jobs(id: string, query: Page, manager: boolean) {
@@ -570,10 +581,6 @@ export class EmployeeRecordService {
           (a) => a.parentTruck === truck.name,
         )
       : [];
-    const names = (value: unknown) =>
-      Array.isArray(value)
-        ? value.filter((v): v is string => typeof v === 'string')
-        : [];
     return {
       data: {
         assets: assets

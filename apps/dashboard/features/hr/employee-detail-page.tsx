@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardPanel, DashboardToolbarButton, useConfirm, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, personCase, sentenceCase, useConfirm, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { hrApi, type HrEmployeeDetail } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -17,7 +17,7 @@ import { PayTab } from "@/features/hr/employee-pay-tab";
 import { EquipmentTab, FormsTab, HistoryTab, OverviewTab, TicketsTab, TimeOffTab, TimeTab, TrainingTab, WorkTab } from "@/features/hr/employee-tabs";
 import { employeeListParams } from "@/features/hr/employees-page";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { EmptyLine, RecordHeader, RecordLink, RecordMenu, RecordPanel, type Fact } from "@/features/records/record-parts";
+import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors, RecordPanel, type Fact, type RecordEmptyProps } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 
 /** The list the user came from (its filters and sort), for Previous / Next: up to 200 rows. */
@@ -48,12 +48,19 @@ function keyFacts(person: HrEmployeeDetail): Fact[] {
   if (person.code.startsWith("EXT-")) return [{ label: "Company", value: person.company }];
   const { supervisor, truck, payrollProfile: payroll } = person;
   return [
-    { label: "Role", value: person.roleTitle },
-    { label: "Department", value: payroll?.department },
-    { label: "Supervisor", value: supervisor ? <RecordLink href={supervisor.id ? `/hr/employees/${supervisor.id}` : null}>{supervisor.name}</RecordLink> : null },
+    { label: "Role", value: person.roleTitle ? sentenceCase(person.roleTitle) : null },
+    { label: "Department", value: payroll?.department ? sentenceCase(payroll.department) : null },
+    { label: "Supervisor", value: supervisor ? <RecordLink href={supervisor.id ? `/hr/employees/${supervisor.id}` : null}>{personCase(supervisor.name)}</RecordLink> : null },
     { label: "Truck", value: truck ? <RecordLink href={`/fleet/trucks/${truck.id}`}>{truck.name}</RecordLink> : null },
     { label: "Hire date", value: person.hireDate ? formatYardDate(person.hireDate) : null },
   ];
+}
+
+/** "HEWETT, ANN" and "Ann Hewett" both give AH. */
+function initials(name: string) {
+  const [last = "", first] = name.split(",").map((part) => part.trim());
+  const parts = first ? [first, last] : last.split(/\s+/);
+  return [parts[0], parts.length > 1 ? parts.at(-1) : ""].map((part) => part?.[0] ?? "").join("").toUpperCase();
 }
 
 export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
@@ -143,6 +150,10 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   // Only someone who works here can be offboarded: not a trainee from outside or a name in the training files.
   const isStaff = !/^(EXT|TRN)-/.test(person.code);
   const { counts } = person;
+  const outside = person.code.startsWith("EXT-");
+  /** For what a trainee from another company never has here. */
+  const notOurs = (title: string): RecordEmptyProps | null =>
+    outside ? { kind: "na", icon: "clipboard", title, why: `This person works for ${person.company || "another company"} and only took training with you.` } : null;
 
   const addNote = async () => {
     const text = await askPrompt({ title: "Add Note", label: "Note", placeholder: "Enter note…", confirmLabel: "Add" });
@@ -196,66 +207,115 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
 
   return (
     <>
-      <div className="space-y-4 bg-shell p-3 sm:p-5" data-print-root>
-        {at >= 0 && neighbors.length > 1 ? (
-          <nav aria-label="Employees in the list" className="flex items-center justify-end gap-2" data-print-hide>
-            <DashboardToolbarButton disabled={at === 0} onClick={() => goTo(neighbors[at - 1])}>
-              Previous
-            </DashboardToolbarButton>
-            <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
-              {at + 1} of {neighbors.length}
-            </span>
-            <DashboardToolbarButton disabled={at === neighbors.length - 1} onClick={() => goTo(neighbors[at + 1])}>
-              Next
-            </DashboardToolbarButton>
-          </nav>
-        ) : null}
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5" data-print-root>
         <RecordHeader
-          title={`${person.name} · ${person.code}`}
+          title={personCase(person.name)}
+          code={`${outside ? "Trainee from another company" : "Employee"} · ${person.code}`}
+          media={<RecordMedia>{initials(person.name)}</RecordMedia>}
+          neighbors={
+            at >= 0 && neighbors.length > 1 ? (
+              <RecordNeighbors
+                what="employee"
+                position={at + 1}
+                total={neighbors.length}
+                onPrevious={at > 0 && (() => goTo(neighbors[at - 1]))}
+                onNext={at < neighbors.length - 1 && (() => goTo(neighbors[at + 1]))}
+              />
+            ) : null
+          }
+          problem={notices.length ? { tone: "warning", text: notices.join(" · ") } : null}
           status={statusOf(person)}
           clientRecord={person.imported ? "Loaded from the client's records" : false}
           facts={keyFacts(person)}
           actions={
             <div className="flex flex-wrap items-center gap-2" data-print-hide>
+              <RecordMenu items={menu} />
               <DashboardToolbarButton variant={canManage ? "primary" : "glass"} onClick={main.onSelect}>
                 {main.label}
               </DashboardToolbarButton>
-              <RecordMenu items={menu} />
             </div>
           }
         />
-        {notices.length ? (
-          <DashboardPanel className="p-4">
-            <EmptyLine>{notices.join(" · ")}</EmptyLine>
-          </DashboardPanel>
-        ) : null}
-
         <RecordTabs
           label={`Employee ${person.code}`}
           value={tab}
           onChange={setTab}
           tabs={[
             { id: "overview", label: "Overview", render: () => <OverviewTab person={person} openTab={setTab} /> },
-            { id: "work", label: "Work", count: counts.jobs, show: counts.jobs > 0, render: () => <WorkTab employeeId={employeeId} /> },
-            { id: "tickets", label: "Tickets", count: counts.tickets, show: counts.tickets > 0, render: () => <TicketsTab employeeId={employeeId} /> },
-            { id: "time", label: "Time", show: counts.time > 0, render: () => <TimeTab employeeId={employeeId} /> },
-            { id: "forms", label: "Forms", count: counts.forms, show: counts.forms > 0, render: () => <FormsTab employeeId={employeeId} /> },
-            { id: "training", label: "Training", count: counts.training, show: counts.training > 0, render: () => <TrainingTab person={person} /> },
-            { id: "equipment", label: "Truck & equipment", show: counts.equipment > 0, render: () => <EquipmentTab person={person} /> },
-            { id: "time-off", label: "Time off", count: counts.timeOff, show: counts.timeOff > 0, render: () => <TimeOffTab person={person} /> },
-            // Outside trainees have neither pay nor a login here. The API refuses both to anyone but admins.
-            { id: "pay", label: "Pay", show: isAdmin && !person.code.startsWith("EXT-"), render: () => <PayTab employeeId={employeeId} /> },
+            {
+              id: "work",
+              label: "Work",
+              count: counts.jobs,
+              empty: !counts.jobs && (notOurs("Not on your jobs") ?? { icon: "lightning", title: "No jobs yet", why: "No work order on file names this person.", later: "Jobs they are put on show here, newest first." }),
+              render: () => <WorkTab employeeId={employeeId} />,
+            },
+            {
+              id: "tickets",
+              label: "Tickets",
+              count: counts.tickets,
+              empty: !counts.tickets && (notOurs("No sales tickets") ?? { icon: "chart", title: "No sales tickets", why: "No sales ticket on file is in this person's name.", later: "What customers were billed on their tickets shows here." }),
+              render: () => <TicketsTab employeeId={employeeId} />,
+            },
+            {
+              id: "time",
+              label: "Time",
+              // Hours are for admins and supervisors; the API gives nobody else a count.
+              show: ["ADMIN", "SUPERVISOR"].includes(role),
+              count: counts.time,
+              empty: !counts.time && (notOurs("No time kept here") ?? { icon: "cycle", title: "No time entries yet", later: "Clock-ins and hours show here, by pay cycle.", link: { label: "All time entries", href: "/hr/time-entries" } }),
+              render: () => <TimeTab employeeId={employeeId} entries={counts.time} />,
+            },
+            {
+              id: "forms",
+              label: "Forms",
+              count: counts.forms,
+              empty: !counts.forms && {
+                icon: "clipboard",
+                title: "No forms from this person",
+                later: "Forms they send from the phone app, their closeouts and time corrections show here.",
+              },
+              render: () => <FormsTab employeeId={employeeId} />,
+            },
+            {
+              id: "training",
+              label: "Training",
+              count: counts.training,
+              empty: !counts.training && {
+                title: "No training on file",
+                why: person.imported ? "The client's training files have no course under this name." : null,
+                later: "Courses, certificates and expiry dates show here.",
+                action: canManage && { label: "Add training", href: "/hr/training/new" },
+              },
+              render: () => <TrainingTab person={person} />,
+            },
+            {
+              id: "equipment",
+              label: "Truck & equipment",
+              count: counts.equipment,
+              empty: !counts.equipment && (notOurs("No truck or equipment") ?? { icon: "sync", title: "No truck or equipment assigned", later: "Their truck, what is on it and the PPE they were given show here.", action: canManage && { label: "Edit employee", href: `/hr/employees/${employeeId}/edit` } }),
+              render: () => <EquipmentTab person={person} />,
+            },
+            {
+              id: "time-off",
+              label: "Time off",
+              count: counts.timeOff,
+              empty: outside && !counts.timeOff && notOurs("No time off kept here"),
+              render: () => <TimeOffTab person={person} />,
+            },
+            // The API refuses both to anyone but admins.
+            { id: "pay", label: "Pay", show: isAdmin, empty: notOurs("Not paid by you"), render: () => <PayTab employeeId={employeeId} /> },
             {
               id: "access",
               label: "Access",
-              show: isAdmin && !person.code.startsWith("EXT-"),
+              show: isAdmin,
+              empty: notOurs("No login"),
               render: () => (
                 <RecordPanel title="Access · admins only" icon="clipboard">
                   <EmployeeAccess employeeId={employeeId} />
                 </RecordPanel>
               ),
             },
-            { id: "history", label: "History", show: counts.history > 0, render: () => <HistoryTab person={person} /> },
+            { id: "history", label: "History", show: isAdmin, count: counts.history, render: () => <HistoryTab person={person} /> },
           ]}
         />
       </div>

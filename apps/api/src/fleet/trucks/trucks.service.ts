@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, shortName } from '../common/fleet.util';
@@ -7,9 +7,14 @@ import { ensureFleetTables } from '../ensure-fleet-tables';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
-import { fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug } from './trucks.snapshot';
+import { equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug, truckProblems, truckStatus } from './trucks.snapshot';
 import { linkedRecordPhotos, linkedRecordPhotosFor, type LinkedPhoto } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
+import { employeeIdsByName, linked } from '../common/record-links';
+import { repairLines } from '../common/repair-lines';
+import { AssetsService } from '../assets/assets.service';
+import { containsCi, paginate, parsePage } from '../../common/utils/pagination.util';
+import { reportOpenCase } from '../unaccounted/unaccounted.service';
 
 const fileId = (url: string) => Number(/(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
 
@@ -25,9 +30,31 @@ export function truckPhoto(photos: LinkedPhoto[]) {
   return null;
 }
 
+/**
+ * The form asks "Date of last oil change". A few forms give a day after the form itself: that one is passed on as typed,
+ * apart from the last change an inspection could know of. Newest form first.
+ */
+export function lastOilChange(forms: Array<Record<string, string | null | undefined>>) {
+  const read = forms.map((form) => ({ on: (form.submission_date ?? '').slice(0, 10), changed: (form.last_oil_change_date ?? '').trim().slice(0, 10) || (form.last_oil_change_raw ?? '').trim() }));
+  const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const later = (form: { on: string; changed: string }) => isDay(form.changed) && isDay(form.on) && form.changed > form.on;
+  const known = read.find((form) => form.changed && !later(form));
+  const [latest] = read;
+  return {
+    lastOilChange: known?.changed ?? null,
+    /** The inspection that says so, when it is not the latest one. */
+    lastOilChangeFrom: known && known !== latest ? known.on : null,
+    /** What the latest form says, when that day is after the form. */
+    lastOilChangeTyped: latest && later(latest) ? latest.changed : null,
+  };
+}
+
 @Injectable()
 export class TrucksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly assets: AssetsService,
+  ) {}
 
   private async ensureLocations() {
     await ensureFleetTables(this.prisma);
@@ -35,48 +62,36 @@ export class TrucksService {
 
   async overview() {
     await this.ensureLocations();
-    const snap = await loadFleetPlaces(this.prisma);
-    const trucks = snap.cards.filter((card) => card.kind === 'TRUCK');
-    const locations = snap.cards.filter((card) => card.kind === 'LOCATION');
-    const needsReview = trucks.filter((card) => card.status === 'NEED_REVIEW').length;
-    const ready = trucks.filter((card) => card.status === 'READY').length;
-    const expiredCalib = trucks.reduce((sum, card) => sum + card.calibExpired, 0);
-    // In the shop = an open repair request here, or one the client's truck register marks open.
-    const registerOpen = await this.prisma.$queryRaw<Array<{ truck: string }>>`
-      SELECT DISTINCT upper(payload->>'asset_number') AS truck FROM "HandoffRecord"
-      WHERE dataset = 'supp_register_truck_summary' AND upper(trim(payload->>'Open Repair Request?')) = 'YES'`;
-    const inShop = trucks.filter((card) => card.repairs > 0 || registerOpen.some((r) => r.truck === card.name.toUpperCase())).length;
+    const [snap, catalog] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog()]);
+    const trucks = snap.cards
+      .filter((card) => card.kind === 'TRUCK')
+      .map((card) => {
+        const equipment = equipmentOn(catalog, card.name);
+        return {
+          ...card,
+          truck: {
+            ...truckStatus(card, equipment),
+            ready: equipment.filter((row) => row.status === 'READY').length,
+            problems: truckProblems(equipment),
+            shortStock: snap.inventoryByName.get(card.name)?.short ?? 0,
+          },
+        };
+      });
+    const withStatus = (key: string) => trucks.filter((card) => card.truck.key === key).length;
+    const withProblem = (key: string) => trucks.reduce((sum, card) => sum + (card.truck.problems[key] ?? 0), 0);
+    const truckOf = new Map(trucks.map((card) => [card.id, card] as const));
     const photos = await linkedRecordPhotosFor(this.prisma, 'dhs_fleet_seed', trucks.map((card) => card.name.toUpperCase()));
     return {
       data: {
         cells: [
-          { title: 'Total Trucks', value: String(trucks.length), meta: 'IN FLEET' },
-          { title: 'Ready', value: String(ready), meta: 'NO OPEN ISSUES', filterKey: 'READY' },
-          {
-            title: 'Needs Review',
-            value: String(needsReview),
-            meta: 'LOWEST READINESS',
-            filterKey: 'NEEDS_REVIEW',
-          },
-          {
-            title: 'On the Road',
-            value: String(trucks.length - inShop),
-            meta: `${inShop} IN THE SHOP`,
-          },
-          {
-            title: 'Open Repairs',
-            value: String(snap.repairs.length),
-            meta: 'ACROSS FLEET',
-            filterKey: 'REPAIRS',
-          },
-          {
-            title: 'Expired Calib',
-            value: String(expiredCalib),
-            meta: 'ASSETS',
-            filterKey: 'CALIB',
-          },
+          { title: 'Trucks', value: String(trucks.length), meta: 'In the fleet' },
+          { title: 'Ready', value: String(withStatus('READY')), meta: 'Nothing to look at', filterKey: 'READY' },
+          { title: 'Needs review', value: String(withStatus('NEED_REVIEW')), meta: 'Something to look at', filterKey: 'NEED_REVIEW' },
+          { title: 'In the shop', value: String(withStatus('IN_SHOP')), meta: 'The truck itself is in repair', filterKey: 'IN_SHOP' },
+          { title: 'Calibration overdue', value: String(withProblem('CALIBRATION_EXPIRED')), meta: 'Pieces of equipment', filterKey: 'CALIBRATION_EXPIRED' },
+          { title: 'Not confirmed', value: String(withProblem('UNCONFIRMED')), meta: 'Pieces of equipment', filterKey: 'UNCONFIRMED' },
         ],
-        cards: snap.cards.map((card) => ({ ...card, photoUrl: card.kind === 'TRUCK' ? truckPhoto(photos.get(card.name.toUpperCase()) ?? []) : null })),
+        cards: snap.cards.map((card) => ({ ...card, truck: truckOf.get(card.id)?.truck ?? null, photoUrl: card.kind === 'TRUCK' ? truckPhoto(photos.get(card.name.toUpperCase()) ?? []) : null })),
         employees: snap.employees.map((employee) => ({
           id: employee.id,
           name:
@@ -89,25 +104,71 @@ export class TrucksService {
   }
 
   async detail(id: string) {
-    const base = await fleetDetail(this.prisma, id);
-    const profile = await this.readProfile(base.data.card.name);
-    const [register, photos, seen] = await Promise.all([
-      this.registerSummary(base.data.card.name),
-      linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', base.data.card.name.toUpperCase()),
-      clientMovements(this.prisma, { truck: base.data.card.name }),
+    const base = await fleetDetail(this.prisma, id, await this.assets.catalog());
+    const { name } = base.data.card;
+    const nameOf = new Map(base.data.children.map((row) => [row.assetCode, row.name] as const));
+    const codes = [...nameOf.keys()];
+    const [profile, register, photos, seen, equipmentRepairs, equipmentJobs] = await Promise.all([
+      this.readProfile(name),
+      this.registerSummary(name),
+      linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', name.toUpperCase()),
+      clientMovements(this.prisma, { truck: name }),
+      // Repairs of the truck itself are read with its own record.
+      repairLines(this.prisma, { assetCode: { in: codes } }),
+      codes.length ? this.prisma.workOrder.count({ where: this.equipmentJobWhere(name, codes) }) : 0,
     ]);
+    // Moves made in the app first, then the moves seen in the client's records.
+    const moves = [...profile.movements.map((move) => ({ ...move, source: 'app' as const })), ...seen.map((move) => ({ ...move, source: 'client' as const }))];
+    const people = await employeeIdsByName(this.prisma, [register?.submittedBy, register?.inspectedBy, ...moves.map((move) => move.who), ...base.data.children.map((row) => row.lastInspection?.person)]);
     return {
       data: {
         ...base.data,
-        register,
+        children: base.data.children.map((row) => ({ ...row, lastInspection: row.lastInspection && { ...row.lastInspection, by: linked(people, row.lastInspection.person) } })),
+        register: register && { ...register, submittedByLink: linked(people, register.submittedBy), inspectedByLink: linked(people, register.inspectedBy) },
+        equipmentRepairs: equipmentRepairs.map((repair) => ({ ...repair, assetName: nameOf.get(repair.asset) ?? repair.assetName })),
+        counts: { equipmentJobs },
         photoUrl: truckPhoto(photos),
         documents: profile.documents,
         inventory: profile.inventory,
         audit: profile.audit,
-        // Moves made in the app first, then the moves seen in the client's records.
-        movements: [...profile.movements, ...seen],
+        movements: moves.map((move) => ({ ...move, person: linked(people, move.who) })),
       },
     };
+  }
+
+  /** Jobs that used equipment kept on the truck and do not name the truck itself: those are listed on their own. */
+  private equipmentJobWhere(truck: string, codes: string[], q?: string): Prisma.WorkOrderWhereInput {
+    const contains = containsCi(q);
+    return {
+      archivedAt: null,
+      assets: { some: { assetCode: { in: codes } }, none: { assetCode: truck } },
+      ...(contains ? { OR: [{ code: contains }, { customer: { name: contains } }, { location: { name: contains } }] } : {}),
+    };
+  }
+
+  /** Newest first, with the pieces of this truck's equipment each job names. */
+  async equipmentJobs(id: string, query: { page?: number; pageSize?: number; q?: string }) {
+    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
+    const name = await this.placeName(id);
+    const codes = equipmentOn(await this.assets.catalog(), name).map((row) => row.assetCode);
+    if (!codes.length) return { data: paginate([], 0, page, pageSize) };
+    const where = this.equipmentJobWhere(name, codes, query.q);
+    const [total, jobs] = await Promise.all([
+      this.prisma.workOrder.count({ where }),
+      this.prisma.workOrder.findMany({
+        where,
+        orderBy: [{ serviceDate: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+        skip,
+        take,
+        select: {
+          id: true, code: true, status: true, serviceDate: true,
+          customer: { select: { id: true, name: true } }, location: { select: { id: true, name: true } },
+          assets: { where: { assetCode: { in: codes } }, select: { assetCode: true }, orderBy: { assetCode: 'asc' } },
+        },
+      }),
+    ]);
+    const items = jobs.map(({ serviceDate, assets, ...job }) => ({ ...job, date: serviceDate?.toISOString() ?? null, assets: assets.map((asset) => asset.assetCode) }));
+    return { data: paginate(items, total, page, pageSize) };
   }
 
   /**
@@ -115,7 +176,7 @@ export class TrucksService {
    * and the latest company vehicle inspection.
    */
   private async registerSummary(truck: string) {
-    const [[row], [vehicle]] = await Promise.all([
+    const [[row], vehicles] = await Promise.all([
       this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
         SELECT payload AS p FROM "HandoffRecord"
         WHERE dataset = 'supp_register_truck_summary' AND upper(payload->>'asset_number') = upper(${truck})
@@ -123,20 +184,37 @@ export class TrucksService {
       this.prisma.$queryRaw<Array<{ p: Record<string, string> }>>`
         SELECT payload AS p FROM "HandoffRecord"
         WHERE dataset = 'supp_vehicle_inspections' AND upper(payload->>'asset_number') = upper(${truck})
-        ORDER BY payload->>'submission_date' DESC LIMIT 1`,
+        ORDER BY payload->>'submission_date' DESC`,
     ]);
+    const vehicle = vehicles[0];
     if (!row && !vehicle) return null;
+    // The forms' own records, for the links.
+    const lastInventory = (row?.p['Last Inventory'] ?? '').toString().trim().slice(0, 10) || null;
+    const forms = await this.prisma.fleetInspection.findMany({
+      where: {
+        assetCode: { equals: truck, mode: 'insensitive' },
+        archivedAt: null,
+        OR: [
+          ...(vehicle?.p.submission_number ? [{ submissionNumber: vehicle.p.submission_number }] : []),
+          ...(lastInventory ? [{ formName: { startsWith: 'TRUCK INVENTORY' }, inspectedAt: { gte: new Date(`${lastInventory}T00:00:00Z`), lt: new Date(`${lastInventory}T23:59:59Z`) } }] : []),
+        ],
+      },
+      select: { id: true, submissionNumber: true, formName: true },
+    });
     const value = (key: string) => (row?.p[key] ?? '').toString().trim();
     const count = (key: string) => (value(key) === '' ? null : Number(value(key)) || 0);
     const inspected = (key: string) => (vehicle?.p[key] ?? '').toString().trim() || null;
     return {
       vehicleInspection: inspected('submission_date'),
+      vehicleInspectionId: forms.find((form) => form.submissionNumber === vehicle?.p.submission_number)?.id ?? null,
+      inspectedBy: inspected('employee_name'),
       vehicleMileage: inspected('current_mileage'),
-      lastOilChange: inspected('last_oil_change_date') ?? inspected('last_oil_change_raw'),
+      ...lastOilChange(vehicles.map(({ p }) => p)),
       registrationCurrent: inspected('inspection_registration_current'),
       maintenanceDone: inspected('scheduled_maintenance_performed'),
       serviceRecalls: inspected('service_recalls'),
-      lastInventory: value('Last Inventory').slice(0, 10) || null,
+      lastInventory,
+      lastInventoryId: forms.find((form) => form.formName?.startsWith('TRUCK INVENTORY'))?.id ?? null,
       submittedBy: value('Submitted By') || null,
       mileage: count('Mileage'),
       assetsConfirmed: count('Assets Confirmed on Truck'),
@@ -510,9 +588,10 @@ export class TrucksService {
     const existing = await this.prisma.unaccountedAsset.findFirst({
       where: { assetCode: code, archivedAt: null, status: { not: 'RECOVERED' } },
     });
-    // A second click must not log a second loss.
-    if (existing) throw new ConflictException(`${code} is already on the unaccounted list`);
-    await this.prisma.unaccountedAsset.create({
+    // A second click must not log a second loss; a case the register only calls unconfirmed becomes a reported one.
+    if (existing) {
+      await reportOpenCase(this.prisma, existing, { by: ` FROM ${from} BY ${actor}`, truck: from, holder: holder && asciiSafe(holder), value: value != null && value > 0 ? value : null });
+    } else await this.prisma.unaccountedAsset.create({
       data: {
         assetLabel: asciiSafe((assetLabel || code).trim().toUpperCase()),
         assetCode: code,
@@ -546,10 +625,11 @@ export class TrucksService {
    */
   private async placeName(id: string) {
     const snap = await loadFleetPlaces(this.prisma);
-    const card = snap.cards.find((row) => row.id === id);
+    const key = slug(id);
+    const card = snap.cards.find((row) => row.id === key);
     if (card) return card.name;
     const profiles = await this.profileNames();
-    const name = profiles.find((row) => slug(row) === id);
+    const name = profiles.find((row) => slug(row) === key);
     if (!name) throw new NotFoundException('Truck or location not found');
     return name;
   }

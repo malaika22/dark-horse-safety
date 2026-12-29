@@ -130,7 +130,7 @@ export const DashboardToolbarButton = React.forwardRef<
       type="button"
       title={reason}
       className={cn(
-        "btn-base inline-flex h-8 shrink-0 flex-row flex-nowrap items-center justify-center gap-1.5 overflow-visible whitespace-nowrap font-sans text-[13px] font-normal uppercase leading-none disabled:cursor-not-allowed disabled:opacity-50",
+        "btn-base inline-flex h-8 shrink-0 flex-row flex-nowrap items-center justify-center gap-1.5 overflow-visible whitespace-nowrap font-sans text-[13px] font-normal uppercase readable:normal-case leading-none disabled:cursor-not-allowed disabled:opacity-50",
         variant === "glass" && "btn-glass-surface text-white",
         variant === "muted" &&
           "border-[0.5px] border-[#27272A] bg-[#18181B] text-foreground-muted hover:bg-[#27272A] hover:text-foreground-muted",
@@ -159,7 +159,7 @@ export const DashboardToolbarButton = React.forwardRef<
   return (
     <>
       {button}
-      <span className="self-center font-sans text-[12px] uppercase leading-4 text-[#71717B]">{reason}</span>
+      <span className="self-center font-sans text-[12px] uppercase readable:normal-case leading-4 text-[#71717B] readable:text-[#A1A1AA]">{reason}</span>
     </>
   );
 });
@@ -195,10 +195,10 @@ export function DashboardFilterChips({
           key={chip.id}
           type="button"
           onClick={() => onRemove?.(chip.id)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border-[0.5px] border-[#27272A] bg-[#27272A] px-2.5 font-sans text-[12px] font-normal uppercase leading-none text-white transition-colors hover:bg-[#3D3D3D]"
+          className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border-[0.5px] border-[#27272A] bg-[#27272A] px-2.5 font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-white transition-colors hover:bg-[#3D3D3D]"
         >
           {chip.label}
-          <span aria-hidden className="text-[#71717B]">
+          <span aria-hidden className="text-[#71717B] readable:text-[#A1A1AA]">
             ×
           </span>
         </button>
@@ -207,7 +207,7 @@ export function DashboardFilterChips({
         <button
           type="button"
           onClick={onClearAll}
-          className="inline-flex h-7 items-center gap-1 px-1 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-white"
+          className="inline-flex h-7 items-center gap-1 px-1 font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-white transition-colors hover:text-white"
         >
           <span aria-hidden>×</span>
           {clearAllLabel}

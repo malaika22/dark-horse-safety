@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn } from "@dark-horse-safety/ui";
 import type { CrmJobPacket, FiledForm } from "@/lib/crm-api";
 import { PhoneLink } from "@/features/records/contact-links";
-import { EmptyLine, Facts, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { formatYardDate } from "@/lib/yard-time";
 
@@ -53,11 +53,8 @@ export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab
   const contact = known(jobInfo.contact);
   // The create form keeps some answers as text; lines starting with "[" are the app's own markers (hold, cancel, PO).
   const notes = packet.imported ? "" : (packet.notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("[")).join("\n");
-  return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <RecordPanel title="Job" icon="lightning">
-        <Facts
-          items={[
+  const billed = charges.billed != null || charges.waiting != null;
+  const facts = [
             { label: "Subcategory", value: known(jobInfo.subcategory) },
             // A client job keeps only its first day here; the header has all its dates.
             { label: "Start", value: packet.imported ? null : packet.scheduledStart },
@@ -89,14 +86,24 @@ export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab
                 </a>
               ) : null,
             },
-          ]}
-        />
-      </RecordPanel>
-      <div className="min-w-0 space-y-4">
-        <RecordPanel title="Quote" icon="document">
-          {packet.quote ? <QuoteFacts packet={packet} /> : <EmptyLine>No quote attached</EmptyLine>}
+  ];
+  const beside = Boolean(packet.quote || billed || notes);
+  return (
+    <>
+    <div className={cn("grid grid-cols-1 items-start gap-4", beside && "lg:grid-cols-2")}>
+      {facts.some((fact) => fact.value) ? (
+        <RecordPanel title="Job" icon="lightning">
+          <Facts items={facts} className={beside ? undefined : "sm:grid-cols-3 lg:grid-cols-4"} />
         </RecordPanel>
-        {charges.billed != null || charges.waiting != null ? (
+      ) : null}
+      {beside ? (
+      <div className="min-w-0 space-y-4">
+        {packet.quote ? (
+          <RecordPanel title="Quote" icon="document">
+            <QuoteFacts packet={packet} />
+          </RecordPanel>
+        ) : null}
+        {billed ? (
           <RecordPanel title="Billing" icon="chart">
             <Facts
               items={[
@@ -115,9 +122,32 @@ export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab
           </RecordPanel>
         ) : null}
       </div>
+      ) : null}
     </div>
+    <RecordMissing
+      openTab={openTab}
+      items={[
+        !packet.location && !packet.siteText && { text: "No site recorded" },
+        !crewRows(packet) && { text: "No crew or equipment recorded", tab: "crew" },
+        !packet.forms.length && { text: "No forms filed", tab: "forms" },
+        !packet.charges.documents.length && !billed && { text: isFinished(packet) ? "Not billed" : "Nothing billed yet", tab: "billing" },
+        !packet.quote && { text: "No quote attached" },
+        !packet.photos.count && { text: "No photos", tab: "photos" },
+      ]}
+    />
+    </>
   );
 }
+
+/** Technicians' hours on the closeout, only when there are no time entries to show. */
+const closeoutHours = (packet: CrmJobPacket) => (packet.timeEntries.length ? [] : packet.timeSummary.rows.filter((row) => Number(row.clocked) > 0));
+
+/** The rows of the Crew & equipment tab. "Hours by pay cycle" adds up rows already counted. */
+export const crewRows = (packet: CrmJobPacket) =>
+  packet.crew.length + (packet.fleetAssets?.length ?? 0) + packet.timeEntries.length + closeoutHours(packet).length + (packet.timeCorrections?.length ?? 0);
+
+/** The rows of the Billing tab: tickets and other documents, the quote, purchases for the job. */
+export const billingRows = (packet: CrmJobPacket) => packet.charges.documents.length + packet.vendorPos.length + (packet.quote ? 1 : 0);
 
 export function CrewTab({ packet }: { packet: CrmJobPacket }) {
   const cycles = packet.hoursByPayCycle?.cycles ?? [];
@@ -126,7 +156,7 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
   for (const asset of packet.forms.flatMap((form) => form.assets ?? [])) {
     if (!inspections.has(asset.code.toUpperCase())) inspections.set(asset.code.toUpperCase(), asset);
   }
-  const closeoutRows = packet.timeEntries.length ? [] : packet.timeSummary.rows.filter((row) => Number(row.clocked) > 0);
+  const closeoutRows = closeoutHours(packet);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div className="min-w-0 space-y-4">
@@ -136,7 +166,6 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
           items={packet.crew}
           first={10}
           getKey={(person) => person.id ?? person.name}
-          empty="No technicians on this job"
           render={(person) => (
             <RelatedRow
               title={<RecordLink href={employeeHref(person.id)}>{person.name}</RecordLink>}
@@ -295,16 +324,24 @@ export function FormsTab({ packet, onRequest }: { packet: CrmJobPacket; /** Only
 
 export function BillingTab({ packet }: { packet: CrmJobPacket }) {
   const { documents, billed, waiting } = packet.charges;
-  // A closed job that was never billed says so once, at the top of the page.
-  const showTop = packet.quote || billed != null || waiting != null || !isFinished(packet) || poLabel(packet.po);
+  const nothing = !billingRows(packet) && billed == null && waiting == null;
+  const showTop = !nothing && (packet.quote || billed != null || waiting != null || poLabel(packet.po));
   const hasUnits = documents.some((doc) => doc.lines.some((line) => line.unit));
   return (
     <>
+      {nothing ? (
+        <RecordEmpty
+          icon="chart"
+          title={isFinished(packet) ? "Not billed" : "Nothing billed yet"}
+          why={packet.imported ? "The client's records have no sales ticket, invoice or purchase order with this job number." : null}
+          later={packet.po.missing ? "This customer needs a PO, and none is on file." : isFinished(packet) ? null : "Sales tickets, invoices and vendor purchases for this job show here."}
+          link={{ label: `Billing for ${packet.customer.name}`, href: `/crm/accounts/${packet.customer.id}?tab=billing` }}
+        />
+      ) : null}
       {showTop ? (
         <RecordPanel title="Billing" icon="chart">
           <div className="space-y-4">
             {packet.quote ? <QuoteFacts packet={packet} /> : null}
-            {!packet.quote && billed == null && !isFinished(packet) ? <EmptyLine>Nothing billed yet</EmptyLine> : null}
             <Facts
               items={[
                 { label: documents.length > 1 ? `Billed on ${documents.length} documents` : "Billed", value: packet.quote || billed == null ? null : money(billed) },

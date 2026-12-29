@@ -1,125 +1,125 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  DashboardSelect,
+  DashboardBadge,
   DashboardExportMenu,
+  DashboardFilterTabs,
   DashboardMenuPopover,
+  DashboardModal,
   DashboardSearchInput,
+  DashboardSelectField,
   DashboardStatCell,
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
   cn,
-  Dialog,
-  DialogContent,
-  DialogTitle,
+  nameCase,
+  personCase,
+  sentenceCase,
 } from "@dark-horse-safety/ui";
-import { fleetApi, type FleetPlaceCard } from "@/lib/fleet-api";
+import { fleetApi, type FleetKpiCell, type FleetPlaceCard } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
-import { downloadCsv } from "./fleet-ui";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
-import { useSession } from "@/features/app-shell/session-context";
+import { useCanManage } from "@/features/app-shell/managers-only";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-
-type Tab = "TRUCKS" | "LOCATIONS" | "ALL";
-type Sort = "READINESS" | "NAME" | "TECH";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { RecordSelect } from "@/features/records/record-list";
+import { Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
+import { PROBLEMS, problemWords, shortStockWords, truckStatusBadge } from "./truck-tabs";
 
 // Tab, filters (comma list) and sort live in the URL, so refresh and Back from a truck keep the view.
-const LIST_DEFAULTS = { tab: "ALL", filters: "", sort: "READINESS" };
+const LIST_DEFAULTS = { tab: "ALL", filters: "", sort: "ATTENTION" };
+const SORTS = [
+  { value: "ATTENTION", label: "Needs attention first" },
+  { value: "NAME", label: "Truck number" },
+  { value: "DRIVER", label: "Driver" },
+];
+type Overview = { cells: FleetKpiCell[]; cards: FleetPlaceCard[]; employees: Array<{ id: string; name: string; assignedTruck: string | null }> };
 
-const FILTERS = [
-  { id: "READY", label: "Ready" },
-  { id: "NEEDS_REVIEW", label: "Need review" },
-  { id: "REPAIRS", label: "Has open repairs" },
-  { id: "CALIB", label: "Expired calib" },
-  { id: "BAY", label: "In repair bay" },
-  { id: "ACTIVE", label: "Active" },
-  { id: "AT_CAPACITY", label: "At capacity" },
-] as const;
+/** The truck page's status; a yard has its own words. */
+const statusOf = (card: FleetPlaceCard) =>
+  card.truck ? truckStatusBadge(card.truck) : { label: sentenceCase(card.statusLabel), variant: fleetBadgeTone(card.status === "IN_REPAIR" ? "error" : card.status === "AT_CAPACITY" ? "warning" : "neutral") };
+const statusKey = (card: FleetPlaceCard) => card.truck?.key ?? card.status;
+const modelOf = (card: FleetPlaceCard) => (card.unit && card.unit !== "—" ? nameCase(card.unit) : null);
+/** What to look at, in the truck page's words. */
+const reasonsOf = (card: FleetPlaceCard) => (card.truck ? [...problemWords(card.truck.problems).map(({ title }) => title), ...(card.truck.shortStock ? [shortStockWords(card.truck.shortStock)] : [])] : []);
 
-function matches(card: FleetPlaceCard, filter: string) {
-  if (filter === "READY" || filter === "ACTIVE" || filter === "AT_CAPACITY") return card.status === filter;
-  if (filter === "NEEDS_REVIEW") return card.status === "NEED_REVIEW";
-  if (filter === "REPAIRS") return card.repairs > 0;
-  if (filter === "CALIB") return card.calibExpired > 0;
-  if (filter === "BAY") return /BAY|REPAIR/i.test(card.name) || card.status === "IN_REPAIR";
-  return true;
-}
+const STATUS_RANK: Record<string, number> = { IN_SHOP: 0, MISSING: 1, NEED_REVIEW: 2 };
+const urgency = (card: FleetPlaceCard) => {
+  const problems = card.truck?.problems ?? {};
+  const count = (tone: string) => PROBLEMS.reduce((sum, problem) => sum + (problem.tone === tone ? (problems[problem.key] ?? 0) : 0), 0);
+  return [STATUS_RANK[statusKey(card)] ?? 3, -count("error"), -count("warning")] as const;
+};
+const byUrgency = (a: FleetPlaceCard, b: FleetPlaceCard) => {
+  const [left, right] = [urgency(a), urgency(b)];
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+};
 
-function barColor(readiness: number) {
-  if (readiness < 75) return "bg-[#E06A7A]";
-  if (readiness < 90) return "bg-[#C9A227]";
-  return "bg-[#3DDC97]";
-}
+const matches = (card: FleetPlaceCard, filter: string) => statusKey(card) === filter || Boolean(card.truck?.problems[filter]);
 
 export function TrucksPage() {
   const router = useRouter();
-  const [loading, setLoading] = React.useState(true);
-  const { user } = useSession();
-  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const canManage = useCanManage();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [params, setParams] = useUrlParams(LIST_DEFAULTS);
-  const tab = (["TRUCKS", "LOCATIONS", "ALL"].includes(params.tab) ? params.tab : "ALL") as Tab;
-  const setTab = (next: Tab) => setParams({ tab: next });
-  const filters = params.filters ? params.filters.split(",").filter(Boolean) : [];
-  const setFilters = (update: (current: string[]) => string[]) => setParams({ filters: update(filters).join(",") });
-  const sort = (["READINESS", "NAME", "TECH"].includes(params.sort) ? params.sort : "READINESS") as Sort;
-  const setSort = (next: Sort) => setParams({ sort: next });
   const [q, setQ] = useUrlSearch();
-  const [cards, setCards] = React.useState<FleetPlaceCard[]>([]);
-  const [cells, setCells] = React.useState<Array<{ title: string; value: string; meta?: string; filterKey?: string }>>([]);
-  const [employees, setEmployees] = React.useState<Array<{ id: string; name: string; assignedTruck: string | null }>>([]);
-  const [limit, setLimit] = React.useState(6);
+  const [data, setData] = React.useState<Overview | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [version, setVersion] = React.useState(0);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [assignOpen, setAssignOpen] = React.useState(false);
-  const [truckName, setTruckName] = React.useState("");
-  const [employeeId, setEmployeeId] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [sortOpen, setSortOpen] = React.useState(false);
   const addMenuRef = React.useRef<HTMLButtonElement>(null);
-  const sortRef = React.useRef<HTMLButtonElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fleetApi.trucksOverview();
-      setCards(res.data.cards);
-      setCells(res.data.cells);
-      setEmployees(res.data.employees);
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const load = () => {
+    setError(null);
+    setVersion((v) => v + 1);
+  };
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    let live = true;
+    fleetApi
+      .trucksOverview()
+      .then((res) => live && setData(res.data))
+      .catch((err: unknown) => {
+        if (!live) return;
+        toastApiError(err);
+        setError(err instanceof Error ? err.message : "Could not load the trucks");
+      });
+    return () => {
+      live = false;
+    };
+  }, [version]);
 
-  const visible = cards.filter((card) => {
-    if (tab === "TRUCKS" && card.kind !== "TRUCK") return false;
-    if (tab === "LOCATIONS" && card.kind !== "LOCATION") return false;
-    if (filters.length && !filters.every((filter) => matches(card, filter))) return false;
-    const query = q.trim().toLowerCase();
-    if (!query) return true;
-    // Same text the card prints, "Unassigned" included.
-    return [card.name, card.driver ?? card.site ?? "Unassigned", card.unit, card.site]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(query));
-  });
-  // Sort the whole list first, then show the first `limit`.
-  visible.sort((a, b) => {
-    if (sort === "NAME") return a.name.localeCompare(b.name);
-    if (sort === "TECH") return (a.driver ?? "").localeCompare(b.driver ?? "") || a.name.localeCompare(b.name);
-    return (a.readiness ?? 101) - (b.readiness ?? 101) || a.name.localeCompare(b.name);
-  });
-  const shown = visible.slice(0, limit);
+  if (!data) {
+    return (
+      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={load}>
+        {null}
+      </OpsDetailStateGate>
+    );
+  }
+
+  const { cards, cells, employees } = data;
+  const tab = ["TRUCKS", "LOCATIONS"].includes(params.tab) ? params.tab : "ALL";
+  const inTab = cards.filter((card) => tab === "ALL" || (card.kind === "TRUCK") === (tab === "TRUCKS"));
+  const statuses = [...new Map(cards.map((card) => [statusKey(card), statusOf(card).label] as const))].sort((a, b) => (STATUS_RANK[a[0]] ?? 3) - (STATUS_RANK[b[0]] ?? 3));
+  const known = [...statuses.map(([id, label]) => ({ id, label })), ...PROBLEMS.map(({ key, label }) => ({ id: key, label }))].filter((filter, index, all) => all.findIndex(({ id }) => id === filter.id) === index);
+  const cellFilters = cells.flatMap(({ filterKey }) => (filterKey ? [filterKey] : []));
+  const filters = params.filters.split(",").filter((id) => known.some((filter) => filter.id === id) || cellFilters.includes(id));
+  const isStatus = (id: string) => !PROBLEMS.some(({ key }) => key === id);
+  /** One status at a time (a truck has one); problems add up. */
+  const toggle = (id: string) => (filters.includes(id) ? filters.filter((item) => item !== id) : [...filters.filter((item) => !(isStatus(id) && isStatus(item))), id]).join(",");
+  const query = q.trim().toLowerCase();
+  const visible = inTab
+    .filter((card) => filters.every((filter) => matches(card, filter)))
+    .filter((card) => !query || [card.name, card.driver ?? (card.kind === "TRUCK" ? "Nobody assigned" : null), card.unit, card.site].some((value) => value?.toLowerCase().includes(query)))
+    .sort((a, b) => (params.sort === "NAME" ? 0 : params.sort === "DRIVER" ? Number(!a.driver) - Number(!b.driver) || (a.driver ?? "").localeCompare(b.driver ?? "") : byUrgency(a, b)) || a.name.localeCompare(b.name));
+  const chips = known.map(({ id, label }) => ({ id, label, n: inTab.filter((card) => matches(card, id)).length })).filter(({ id, n }) => n || filters.includes(id));
   const truckNames = cards.filter((card) => card.kind === "TRUCK").map((card) => card.name);
+  const count = (kind: FleetPlaceCard["kind"]) => cards.filter((card) => card.kind === kind).length;
 
   async function importCsv(text: string) {
     const plan: Array<{ truck: string; employee: { id: string; name: string } }> = [];
@@ -137,71 +137,55 @@ export function TrucksPage() {
     const ok = await askConfirm({
       title: `Assign ${plan.length} truck${plan.length === 1 ? "" : "s"}?`,
       description: [
-        plan.map((row) => `${row.truck} → ${row.employee.name}`).join(" · ") || "Nothing to import.",
-        skipped.length ? `Skipped ${skipped.length}: ${skipped.join(" · ")}` : "",
+        plan.map((row) => `${row.truck}: ${personCase(row.employee.name)}`).join("; ") || "Nothing to import.",
+        skipped.length ? `Skipped ${skipped.length}: ${skipped.join("; ")}` : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
-      confirmLabel: "Import",
+      confirmLabel: "Assign",
     });
     if (!ok || !plan.length) return;
     for (const row of plan) await fleetApi.assignTruck(row.employee.id, row.truck);
-    toastSuccess(`${plan.length} truck assignment${plan.length === 1 ? "" : "s"} imported`);
-    await load();
-  }
-
-  async function assign() {
-    if (!employeeId || !truckName.trim()) {
-      toastApiError(new Error("Choose a truck and a driver"));
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await fleetApi.assignTruck(employeeId, truckName.trim());
-      toastSuccess(res.data.message);
-      setAssignOpen(false);
-      setTruckName("");
-      await load();
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (loading && cards.length === 0) {
-    return (
-      <PageLoader label="Loading trucks" />
-    );
+    toastSuccess(`${plan.length} driver${plan.length === 1 ? "" : "s"} assigned`);
+    load();
   }
 
   return (
-    <div className="space-y-5 bg-[#09090B] p-5">
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
-          Trucks & Locations
-        </h1>
+        <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Trucks and locations</h1>
         <div className="flex gap-2">
           <DashboardExportMenu
-            items={[{ id: "csv", label: "Export current view · CSV", onSelect: () => downloadCsv("trucks.csv", ["Name", "Unit", "Driver", "Readiness", "Assets", "Repairs", "Status"], visible.map((card) => [card.name, card.unit, card.driver, card.readiness, card.assets, card.repairs, card.statusLabel])) }]}
+            items={[
+              {
+                id: "csv",
+                label: "Export this list (CSV)",
+                onSelect: () =>
+                  downloadCsv(
+                    "trucks.csv",
+                    ["Name", "Model", "Driver", "Status", "To look at", "Equipment", "Equipment ready", "Last inspected"],
+                    visible.map((card) => [card.name, modelOf(card), card.driver, statusOf(card).label, reasonsOf(card).join(", "), card.assets, card.truck?.ready, card.lastAudit]),
+                  ),
+              },
+            ]}
           />
           {canManage ? (
-          <div className="relative">
-            <DashboardToolbarButton ref={addMenuRef} variant="primary" onClick={() => setMenuOpen((open) => !open)}>
-              Add Truck / Location
-            </DashboardToolbarButton>
-            <DashboardMenuPopover
-              open={menuOpen}
-              onClose={() => setMenuOpen(false)}
-              anchorRef={addMenuRef}
-              className="w-52"
-              items={[
-                { id: "truck", label: "Assign driver to truck", onSelect: () => { setTruckName(""); setEmployeeId(""); setAssignOpen(true); } },
-                { id: "location", label: "Add Location", onSelect: () => router.push("/fleet/trucks/locations/new") },
-                { id: "import", label: "Import driver assignments (CSV)", onSelect: () => fileRef.current?.click() },
-              ]}
-            />
-          </div>
+            <>
+              <DashboardToolbarButton ref={addMenuRef} variant="primary" showChevron aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+                Add or assign
+              </DashboardToolbarButton>
+              <DashboardMenuPopover
+                open={menuOpen}
+                onClose={() => setMenuOpen(false)}
+                anchorRef={addMenuRef}
+                className="w-60"
+                items={[
+                  { id: "truck", label: "Assign a driver to a truck", onSelect: () => setAssignOpen(true) },
+                  { id: "location", label: "Add a location", onSelect: () => router.push("/fleet/trucks/locations/new") },
+                  { id: "import", label: "Import drivers (CSV)", onSelect: () => fileRef.current?.click() },
+                ]}
+              />
+            </>
           ) : null}
         </div>
       </div>
@@ -214,17 +198,7 @@ export function TrucksPage() {
             // Only cells with a filter are buttons.
             if (!key) return <div key={cell.title}>{stat}</div>;
             return (
-              <button
-                key={cell.title}
-                type="button"
-                className="text-left"
-                onClick={() =>
-                  setParams({
-                    tab: "TRUCKS",
-                    filters: filters.includes(key) ? filters.filter((item) => item !== key).join(",") : key,
-                  })
-                }
-              >
+              <button key={cell.title} type="button" aria-pressed={filters.includes(key)} className="text-left hover:bg-white/[0.03]" onClick={() => setParams({ tab: "TRUCKS", filters: toggle(key) })}>
                 {stat}
               </button>
             );
@@ -232,197 +206,66 @@ export function TrucksPage() {
         </DashboardStatRow>
       </DashboardStatGrid>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border-[0.5px] border-[#27272A] p-0.5">
-          {(["TRUCKS", "LOCATIONS", "ALL"] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => {
-                setTab(item);
-                setLimit(6);
-              }}
-              className={cn(
-                "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase",
-                tab === item ? "bg-[#E4E4E7] text-[#111]" : "text-[#71717B]",
-              )}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="font-sans text-[12px] uppercase text-[#8EB4FF]"
-            onClick={() => router.push("/fleet/trucks/locations")}
-          >
-            Location register
-          </button>
-          <div className="relative">
-            <button ref={sortRef} type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setSortOpen((open) => !open)}>
-              Sort · {sort === "READINESS" ? "readiness lowest first" : sort === "NAME" ? "truck number" : "technician"}
-            </button>
-            <DashboardMenuPopover
-              open={sortOpen}
-              onClose={() => setSortOpen(false)}
-              anchorRef={sortRef}
-              className="w-56"
-              items={(
-                [
-                  ["READINESS", "Readiness lowest first"],
-                  ["NAME", "Truck number"],
-                  ["TECH", "Technician"],
-                ] as const
-              ).map(([key, label]) => ({ id: key, label, onSelect: () => setSort(key) }))}
-            />
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardFilterTabs
+          ariaLabel="Trucks or locations"
+          className="w-auto"
+          value={tab}
+          onChange={(next) => setParams({ tab: next })}
+          tabs={[
+            { id: "ALL", label: "All", count: cards.length },
+            { id: "TRUCKS", label: "Trucks", count: count("TRUCK") },
+            { id: "LOCATIONS", label: "Locations", count: count("LOCATION") },
+          ]}
+        />
+        <DashboardSearchInput containerClassName="w-full flex-none sm:w-[260px]" aria-label="Search truck, model or driver" placeholder="Search truck, model or driver" value={q} onChange={(event) => setQ(event.target.value)} />
+        <RecordSelect label="Sort" value={SORTS.some(({ value }) => value === params.sort) ? params.sort : "ATTENTION"} onChange={(sort) => setParams({ sort })} options={SORTS} />
+        <RecordLink href="/fleet/trucks/locations" className="font-sans text-[13px] text-[#A1A1AA] sm:ml-auto">
+          Location details
+        </RecordLink>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-[220px] flex-1 sm:max-w-sm">
-          <DashboardSearchInput
-            placeholder="Search truck #, unit # or tech"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-        {FILTERS.map((filter) => {
-          const on = filters.includes(filter.id);
+      <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2">
+        {chips.map(({ id, label, n }) => {
+          const on = filters.includes(id);
           return (
             <button
-              key={filter.id}
+              key={id}
               type="button"
-              onClick={() =>
-                setFilters((current) =>
-                  on ? current.filter((item) => item !== filter.id) : [...current, filter.id],
-                )
-              }
-              className={cn(
-                "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase",
-                on ? "border-[#E4E4E7] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B]",
-              )}
+              aria-pressed={on}
+              onClick={() => setParams({ filters: toggle(id) })}
+              className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[13px] leading-5", on ? "border-[#E4E4E7] bg-[#27272A] text-[#E4E4E7]" : "border-[#3F3F46] text-[#A1A1AA] hover:text-[#E4E4E7]")}
             >
-              {filter.label}
-              {on ? " ×" : ""}
+              {label} <span className="tabular-nums">({n})</span>
             </button>
           );
         })}
-        {filters.length ? (
-          <button
-            type="button"
-            className="font-sans text-[12px] uppercase text-[#8EB4FF]"
-            onClick={() => setParams({ filters: "" })}
-          >
-            Clear all
-          </button>
-        ) : null}
+        {filters.length ? <DashboardToolbarButton onClick={() => setParams({ filters: "" })}>Clear filters</DashboardToolbarButton> : null}
       </div>
 
-      {visible.length === 0 ? (
-        <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
-          No trucks or locations match {q.trim() ? `“${q.trim()}”` : "these filters"}.
-          {filters.length ? " Clear the filters to see more." : ""}
-        </p>
-      ) : null}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {shown
-          .map((card) => (
-            <article key={card.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-              <div className="relative mb-3 flex h-28 items-center justify-center overflow-hidden rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#101010]">
-                {card.photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image
-                  <img src={card.photoUrl} alt={`${card.name} from its latest truck inspection`} loading="lazy" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="font-sans text-[12px] uppercase text-[#6B6B6D]">
-                    {card.kind === "TRUCK" ? "No photo" : "Location"}
-                  </span>
-                )}
-                <span
-                  className={cn(
-                    "absolute right-3 top-3 rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
-                    card.status === "NEED_REVIEW" && "bg-[#3A3418] text-[#E8C547]",
-                    card.status === "READY" && "bg-[#143024] text-[#7DCEA0]",
-                    card.status === "ACTIVE" && "bg-[#143024] text-[#7DCEA0]",
-                    card.status === "IN_REPAIR" && "bg-[#3A1820] text-[#FF8A9A]",
-                    card.status === "AT_CAPACITY" && "bg-[#3A3418] text-[#E8C547]",
-                  )}
-                >
-                  {card.statusLabel}
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{card.name}</p>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                    {card.driver ?? card.site ?? "Unassigned"}
-                  </p>
-                </div>
-                <p className="font-sans text-[12px] uppercase text-[#6B6B6D]">{card.unit}</p>
-              </div>
-              {card.readiness != null ? (
-                <div className="mt-3">
-                  <div className="mb-1 flex justify-between font-sans text-[12px] uppercase text-[#71717B]">
-                    <span>Readiness</span>
-                    <span>{card.readiness}%</span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[#18181B]">
-                    <div className={cn("h-full", barColor(card.readiness))} style={{ width: `${card.readiness}%` }} />
-                  </div>
-                </div>
-              ) : null}
-              {/* Figma: counts sit in grey rounded chips, number highlighted. */}
-              <div className="mt-3 flex flex-wrap gap-1.5 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
-                {([
-                  [card.assets, "assets"],
-                  [card.repairs, "repairs"],
-                  [card.calibExpired, "calib exp"],
-                  [card.inspFailed, "insp fail"],
-                ] as const).map(([n, label]) => (
-                  <span key={label} className="rounded-full bg-[#27272A] px-2 py-0.5">
-                    <span className="text-[#E4E4E7]">{n}</span> {label}
-                  </span>
-                ))}
-                {card.lastAudit ? (
-                  <span className="rounded-full bg-[#27272A] px-2 py-0.5">
-                    <span className="text-[#E4E4E7]">{card.lastAudit}</span> last audit
-                  </span>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                className="mt-4 w-full rounded-lg border-[0.5px] border-[#27272A] py-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
-                onClick={() =>
-                  router.push(
-                    card.kind === "TRUCK"
-                      ? `/fleet/trucks/${card.id}`
-                      : `/fleet/trucks/locations/${card.id}`,
-                  )
-                }
-              >
-                {card.kind === "TRUCK" ? "View Truck" : "View Location"}
-              </button>
-            </article>
-          ))}
-      </div>
-
-      <div className="flex items-center justify-between font-sans text-[12px] uppercase text-[#71717B]">
-        <span>
-          Showing {Math.min(limit, visible.length)} of {visible.length}
-          {filters.includes("NEEDS_REVIEW") ? " needing review" : ""}
-        </span>
-        {visible.length > limit ? (
-          <button type="button" className="text-[#8EB4FF]" onClick={() => setLimit(visible.length)}>
-            Load all {visible.length}
-          </button>
-        ) : null}
-      </div>
+      {visible.length ? (
+        <>
+          {visible.length < inTab.length ? <p className="font-sans text-[13px] text-[#A1A1AA]">Showing {visible.length} of {inTab.length}</p> : null}
+          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {visible.map((card) => (
+              <PlaceCard key={card.id} card={card} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <RecordEmpty
+          icon="clipboard"
+          title="Nothing matches"
+          why={query ? `No truck or location matches “${q.trim()}”${filters.length ? " with these filters" : ""}.` : "No truck or location matches these filters."}
+          action={{ label: "Show all", onClick: () => { setQ(""); setParams({ filters: "" }); } }}
+        />
+      )}
 
       <input
         ref={fileRef}
         type="file"
         accept=".csv,text/csv"
+        aria-label="Driver list (CSV)"
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -431,52 +274,94 @@ export function TrucksPage() {
           event.target.value = "";
         }}
       />
-      <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
-          <DialogContent className="max-w-md p-5">
-            <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Assign driver to truck</DialogTitle>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              Makes the employee the truck&apos;s driver; anyone else on that truck is moved off it.
-            </p>
-            <label className="mt-4 block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Truck</span>
-              <DashboardSelect
-                value={truckName}
-                onChange={(e) => setTruckName(e.target.value)}
-                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-              >
-                <option value="">Pick a truck</option>
-                {truckNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </DashboardSelect>
-            </label>
-            <label className="mt-3 block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Driver</span>
-              <DashboardSelect
-                value={employeeId}
-                onChange={(e) => setEmployeeId(e.target.value)}
-                className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-              >
-                <option value="">Pick a driver</option>
-                {employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.name}
-                    {employee.assignedTruck ? ` · ${employee.assignedTruck}` : ""}
-                  </option>
-                ))}
-              </DashboardSelect>
-            </label>
-            <div className="mt-5 flex justify-end gap-2">
-              <DashboardToolbarButton onClick={() => setAssignOpen(false)}>Cancel</DashboardToolbarButton>
-              <DashboardToolbarButton variant="primary" disabled={busy || !truckName || !employeeId} onClick={() => void assign()}>
-                Assign driver
-              </DashboardToolbarButton>
-            </div>
-          </DialogContent>
-      </Dialog>
+      {assignOpen ? (
+        <AssignModal
+          trucks={truckNames}
+          employees={employees}
+          onClose={() => setAssignOpen(false)}
+          onDone={() => {
+            setAssignOpen(false);
+            load();
+          }}
+        />
+      ) : null}
       {dialogs}
     </div>
+  );
+}
+
+function PlaceCard({ card }: { card: FleetPlaceCard }) {
+  const truck = card.kind === "TRUCK";
+  const badge = statusOf(card);
+  const reasons = reasonsOf(card);
+  return (
+    <li className="relative flex min-w-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4 font-sans hover:border-[#52525B]">
+      {card.photoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image
+        <img src={card.photoUrl} alt={`${card.name} from its latest truck inspection`} loading="lazy" className="mb-3 h-36 w-full rounded-lg object-cover" />
+      ) : null}
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="min-w-0 break-words text-[16px] font-[590] leading-6 text-[#E4E4E7]">
+          {/* The whole card opens it. */}
+          <Link href={`/fleet/trucks/${truck ? "" : "locations/"}${card.id}`} className="after:absolute after:inset-0 after:rounded-lg">
+            {truck ? card.name : nameCase(card.name)}
+          </Link>
+        </h2>
+        <DashboardBadge variant={badge.variant}>{badge.label}</DashboardBadge>
+      </div>
+      <p className="text-[13px] leading-5 text-[#A1A1AA]">{truck ? (modelOf(card) ?? "Model not recorded") : ["Location", card.site && card.site !== "—" ? nameCase(card.site) : null].filter(Boolean).join(" · ")}</p>
+      {reasons.length ? <p className="mt-2 text-[14px] leading-5 text-[#E4E4E7]">{sentenceCase(reasons.join(", "))}</p> : null}
+      <Facts
+        className="mt-3 grid-cols-2 gap-y-3 border-t-[0.5px] border-[#27272A] pt-3"
+        items={[
+          truck ? { label: "Driver", value: card.driver ? personCase(card.driver) : "Nobody assigned" } : { label: "In charge", value: card.driver && personCase(card.driver) },
+          { label: "Equipment", value: card.assets ? `${card.assets} ${card.assets === 1 ? "item" : "items"}${card.truck ? `, ${card.truck.ready} ready` : ""}` : "None listed" },
+          { label: "Last inspected", value: card.lastAudit ? personCase(card.lastAudit) : truck ? "No form yet" : null },
+        ]}
+      />
+    </li>
+  );
+}
+
+function AssignModal({ trucks, employees, onClose, onDone }: { trucks: string[]; employees: Overview["employees"]; onClose: () => void; onDone: () => void }) {
+  const [truck, setTruck] = React.useState("");
+  const [employeeId, setEmployeeId] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      toastSuccess((await fleetApi.assignTruck(employeeId, truck)).data.message);
+      onDone();
+    } catch (err) {
+      toastApiError(err);
+      setBusy(false);
+    }
+  }
+  return (
+    <DashboardModal
+      open
+      onClose={onClose}
+      title="Assign a driver to a truck"
+      footer={
+        <>
+          <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy || !truck || !employeeId} onClick={() => void save()}>
+            Assign
+          </DashboardToolbarButton>
+        </>
+      }
+    >
+      <p className="mb-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">Anyone else who drives this truck now is taken off it.</p>
+      <div className="space-y-3">
+        <DashboardSelectField label="Truck" value={truck} onChange={(event) => setTruck(event.target.value)} placeholder="Pick a truck" options={trucks.map((name) => ({ value: name, label: name }))} />
+        <DashboardSelectField
+          label="Driver"
+          value={employeeId}
+          onChange={(event) => setEmployeeId(event.target.value)}
+          placeholder="Pick a driver"
+          options={employees.map((employee) => ({ value: employee.id, label: `${personCase(employee.name)}${employee.assignedTruck ? ` (now on ${employee.assignedTruck})` : ""}` }))}
+        />
+      </div>
+    </DashboardModal>
   );
 }

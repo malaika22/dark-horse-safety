@@ -1,5 +1,5 @@
 import { daysUntil } from '../common/fleet.util';
-import { isMonitor, type FleetAssetRow } from './assets.service';
+import { checkoutBlocks, type FleetAssetRow } from './assets.service';
 
 /**
  * What the asset page says about one asset, worked out from the row the shared readiness rule made (AssetsService.catalog)
@@ -8,7 +8,7 @@ import { isMonitor, type FleetAssetRow } from './assets.service';
 
 /** Dates are ISO text; a plain "YYYY-MM-DD" is a day without a time. */
 export type AssetFacts = {
-  row: Pick<FleetAssetRow, 'status' | 'statusTone' | 'exceptions' | 'assetLabel' | 'blockingDispatch'>;
+  row: Pick<FleetAssetRow, 'status' | 'statusTone' | 'exceptions'>;
   /** The latest inspection: the one the rule read. */
   inspection: {
     id: string;
@@ -33,7 +33,8 @@ export type AssetFacts = {
   } | null;
   openRepairs: Array<{ id: string; code: string; issue: string; date: string }>;
   repairsOnFile: number;
-  missing: { date: string; truck: string | null; person: string | null } | null;
+  /** An open case on Unaccounted Equipment. `unconfirmed`: only the client's register raised it, nobody reported it missing. */
+  missing: { date: string; truck: string | null; person: string | null; unconfirmed: boolean; lastInventory: string | null } | null;
   register: { condition: string | null; lastInspected: string | null; reviewNotes: string | null; person: string | null } | null;
   /** What someone set in the app. The note is the reason written when it was taken out of service or retired. */
   app: { status: string; condition: string; note: { text: string; at: string } | null };
@@ -41,6 +42,8 @@ export type AssetFacts = {
   /** The client's last rental form checked it out and nothing says it came back (the Checkout screen's rule). */
   rentalOut: { date: string; number: string; href: string | null } | null;
   home: string | null;
+  /** The truck the last form that names one saw it on. */
+  seen: { truck: string; date: string; form: string } | null;
   stock: { quantity: number; minimum: number } | null;
   code: string;
 };
@@ -98,6 +101,7 @@ export function assetStatus(facts: Pick<AssetFacts, 'row' | 'app'>) {
   const { row, app } = facts;
   if (app.status === 'RETIRED') return { key: 'RETIRED', label: 'Retired', tone: 'danger' };
   if (row.status === 'CHECKED_OUT' && row.exceptions.includes('MISSING')) return { key: 'MISSING', label: 'Missing', tone: 'danger' };
+  if (row.status === 'NEEDS_REVIEW' && row.exceptions[0] === 'UNCONFIRMED') return { key: 'UNCONFIRMED', label: 'Not confirmed', tone: 'warning' };
   return { key: row.status, label: capital(words(row.status)), tone: row.status === 'CHECKED_OUT' ? 'info' : row.statusTone };
 }
 
@@ -171,7 +175,7 @@ function outOfServiceCauses(facts: AssetFacts): AssetReason[] {
 
 /** Why the asset is not ready: every exception the readiness rule raised, with the record that raised it. */
 export function assetReasons(facts: AssetFacts, now = new Date()): AssetReason[] {
-  const { row, inspection, calibration, missing, stock, code } = facts;
+  const { row, inspection, calibration, missing, stock, code, seen } = facts;
   const has = (key: string) => row.exceptions.includes(key);
   const reasons: AssetReason[] = [];
   if (has('OUT_OF_SERVICE')) reasons.push(...outOfServiceCauses(facts));
@@ -179,11 +183,29 @@ export function assetReasons(facts: AssetFacts, now = new Date()): AssetReason[]
     reasons.push({
       key: 'MISSING',
       title: missing.truck ? `Missing: last seen on ${missing.truck}` : 'Missing',
-      // Said once: the register's own line above already carries its note.
-      found: reasons.some((reason) => reason.key === 'REGISTER') ? null : (facts.register?.reviewNotes ?? null),
+      found: seen && missing.truck && seen.truck !== missing.truck.toUpperCase()
+        ? `It may be on ${seen.truck}: the ${words(seen.form)} of ${seen.date} lists it there`
+        // Said once: the register's own line above already carries its note.
+        : reasons.some((reason) => reason.key === 'REGISTER') ? null : (facts.register?.reviewNotes ?? null),
       date: missing.date,
       person: missing.person,
       source: 'Unaccounted equipment',
+      href: missingHref(code),
+      effect: 'block',
+    });
+  }
+  if (has('UNCONFIRMED') && missing) {
+    const elsewhere = seen && seen.truck !== missing.truck?.toUpperCase();
+    reasons.push({
+      key: 'UNCONFIRMED',
+      title: 'Location not confirmed',
+      found: [
+        missing.truck && `It wasn't on ${missing.truck}'s last inventory${missing.lastInventory ? ` (${missing.lastInventory})` : ''}`,
+        elsewhere && `The ${words(seen.form)} of ${seen.date} lists it on ${seen.truck}`,
+      ].filter(Boolean).join('. ') || null,
+      date: missing.date,
+      person: missing.person,
+      source: REGISTER,
       href: missingHref(code),
       effect: 'block',
     });
@@ -204,39 +226,26 @@ export function assetReasons(facts: AssetFacts, now = new Date()): AssetReason[]
   if (has('CALIBRATION_FAILED') && calibration) {
     reasons.push({
       key: 'CALIBRATION_FAILED',
-      title: 'Failed its last calibration',
+      title: calibration.result === 'FAILED' ? 'Failed its last calibration' : 'Calibration record marked out of service',
       found: null,
       date: calibration.last,
       person: calibration.person,
       source: 'Calibration record',
       href: calibrationHref(calibration.code),
-      effect: isMonitor(row) ? 'block' : 'warn',
+      effect: 'block',
     });
   }
-  if (has('CALIBRATION_EXPIRED') && calibration) {
-    if (calibrationOverdue(calibration, now)) {
-      reasons.push({
-        key: 'CALIBRATION_OVERDUE',
-        title: 'Calibration overdue: a warning, it does not take the asset out of service',
-        found: dueBasis(calibration),
-        date: calibration.due,
-        person: null,
-        source: 'Calibration record',
-        href: calibrationHref(calibration.code),
-        effect: 'warn',
-      });
-    } else {
-      reasons.push({
-        key: 'CALIBRATION_OUT',
-        title: 'Calibration record marked out of service',
-        found: null,
-        date: calibration.last,
-        person: null,
-        source: 'Calibration record',
-        href: calibrationHref(calibration.code),
-        effect: 'warn',
-      });
-    }
+  if (has('CALIBRATION_EXPIRED') && calibration && calibrationOverdue(calibration, now)) {
+    reasons.push({
+      key: 'CALIBRATION_OVERDUE',
+      title: 'Calibration overdue: a warning, it can still be checked out',
+      found: dueBasis(calibration),
+      date: calibration.due,
+      person: null,
+      source: 'Calibration record',
+      href: calibrationHref(calibration.code),
+      effect: 'warn',
+    });
   }
   if (has('OPEN_REPAIR')) {
     for (const repair of facts.openRepairs) {
@@ -250,17 +259,8 @@ export function assetReasons(facts: AssetFacts, now = new Date()): AssetReason[]
 }
 
 /** Why check-out would be refused (the check-out endpoint's own test), or null when it is open. */
-export function checkoutOff({ row, missing }: Pick<AssetFacts, 'row' | 'missing'>) {
-  if (row.blockingDispatch) {
-    const why = [
-      row.exceptions.includes('OUT_OF_SERVICE') ? 'out of service' : null,
-      row.exceptions.includes('FAILED_INSPECTION') ? 'inspection failed' : null,
-    ].filter(Boolean);
-    if (why.length) return why.join(', ');
-    // The rule still refuses a gas monitor for its calibration alone.
-    return row.exceptions.includes('CALIBRATION_FAILED') ? 'a gas monitor whose calibration failed' : 'a gas monitor past its calibration date';
-  }
-  return missing ? 'missing' : null;
+export function checkoutOff({ row }: Pick<AssetFacts, 'row'>) {
+  return checkoutBlocks(row.exceptions).join(', ') || null;
 }
 
 /** Each check the readiness rule makes, its answer, and the form, register or record that gave it. */
@@ -273,12 +273,13 @@ export function assetChecks(facts: AssetFacts, now = new Date()): AssetCheck[] {
   } else {
     const overdue = calibrationOverdue(calibration, now);
     const failed = calibration.result === 'FAILED';
+    const out = !failed && calibration.outOfService;
     const done = calibration.result === 'NOT_DONE' ? 'result not recorded' : failed ? 'failed' : 'passed';
     checks.push({
       key: 'calibration',
       label: 'Calibration',
-      state: failed ? 'fail' : overdue || calibration.outOfService ? 'warn' : calibration.due ? 'pass' : 'none',
-      answer: failed ? (overdue ? 'Failed, and overdue' : 'Failed') : overdue ? 'Overdue' : calibration.outOfService ? 'Marked out of service' : calibration.due ? 'Current' : 'No recorded due date',
+      state: failed || out ? 'fail' : overdue ? 'warn' : calibration.due ? 'pass' : 'none',
+      answer: failed ? (overdue ? 'Failed, and overdue' : 'Failed') : out ? 'Marked out of service' : overdue ? 'Overdue' : calibration.due ? 'Current' : 'No recorded due date',
       detail: calibration.last ? `Last calibration ${done}` : null,
       date: calibration.last,
       person: calibration.person,
@@ -334,7 +335,7 @@ export function assetChecks(facts: AssetFacts, now = new Date()): AssetCheck[] {
 
   const place = { key: 'checkout', label: 'Checkout', person: null };
   if (missing) {
-    checks.push({ ...place, state: 'fail', answer: 'Missing', detail: missing.truck ? `Last seen on ${missing.truck}` : null, date: missing.date, person: missing.person, source: 'Unaccounted equipment', href: missingHref(facts.code) });
+    checks.push({ ...place, state: missing.unconfirmed ? 'warn' : 'fail', answer: missing.unconfirmed ? 'Location not confirmed' : 'Missing', detail: missing.truck ? `Last seen on ${missing.truck}` : null, date: missing.date, person: missing.person, source: missing.unconfirmed ? REGISTER : 'Unaccounted equipment', href: missingHref(facts.code) });
   } else if (checkout.to) {
     checks.push({ ...place, state: 'warn', answer: 'Checked out', detail: null, date: checkout.since || null, person: checkout.to, source: 'Check-out in the app', href: '/fleet/checkout' });
   } else if (rentalOut) {
@@ -364,6 +365,63 @@ export function latestEvents(events: AssetEvent[], today: string, count = 5) {
     .filter((event) => event.date && day(event.date) <= today)
     .sort((a, b) => day(b.date).localeCompare(day(a.date)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
     .slice(0, count);
+}
+
+export type Sighting = { date: string; truck: string; form: string; number: string };
+
+/** The forms that name the truck the asset was on, newest first (the client's inspection_history). */
+export const sightings = (history: unknown): Sighting[] =>
+  rows(history)
+    .map((line) => ({ date: day(str(line.date)), truck: str(line.on_truck).toUpperCase(), form: str(line.source_form), number: str(line.submission_number) }))
+    .filter((line) => line.date && line.truck)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
+
+/**
+ * Where the asset is and since when. `home` is the truck it is listed on; the last form that names a truck, or a later
+ * move made in the app, says where it was really seen. The two can differ.
+ */
+export function whereabouts(home: string | null, seen: Sighting[], moved: { to: string; date: string } | null) {
+  const last = seen[0];
+  if (moved && (!last || day(moved.date) >= last.date)) {
+    return { listed: home, seenOn: moved.to, since: moved.date, last: null, times: 0, differs: Boolean(home && moved.to && home.toUpperCase() !== moved.to.toUpperCase()) };
+  }
+  if (!last) return home ? { listed: home, seenOn: null, since: null, last: null, times: 0, differs: false } : null;
+  const left = seen.findIndex((line) => line.truck !== last.truck);
+  const run = left < 0 ? seen : seen.slice(0, left);
+  return {
+    listed: home,
+    seenOn: last.truck,
+    since: run[run.length - 1].date,
+    last: { date: last.date, form: last.form, number: last.number },
+    times: new Set(run.map((line) => line.number || line.date)).size,
+    differs: Boolean(home && home.toUpperCase() !== last.truck),
+  };
+}
+
+type InspectionLine = { inspectedAt: Date | null; result: string; inspectorName: string | null };
+
+/** Every inspection added up: by result, by year (newest first), and the people who last filled one in. `lines` come newest first. */
+export function inspectionHistory(lines: InspectionLine[]) {
+  const results: Record<string, number> = {};
+  const years = new Map<string, { year: string; passed: number; failed: number; other: number }>();
+  const people = new Map<string, { person: string; date: string | null; count: number }>();
+  for (const line of lines) {
+    results[line.result] = (results[line.result] ?? 0) + 1;
+    const date = line.inspectedAt?.toISOString() ?? null;
+    if (date) {
+      const year = date.slice(0, 4);
+      const sum = years.get(year) ?? { year, passed: 0, failed: 0, other: 0 };
+      sum[line.result === 'FAILED' ? 'failed' : line.result.startsWith('PASS') ? 'passed' : 'other'] += 1;
+      years.set(year, sum);
+    }
+    const name = line.inspectorName?.trim();
+    if (name) {
+      const known = people.get(name.toUpperCase());
+      if (known) known.count += 1;
+      else people.set(name.toUpperCase(), { person: name, date, count: 1 });
+    }
+  }
+  return { results, years: [...years.values()].sort((a, b) => b.year.localeCompare(a.year)), people: [...people.values()].slice(0, 3) };
 }
 
 export type AppMove = { place: string; from: string; to: string; who: string; when: string; why: string };

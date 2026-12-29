@@ -4,7 +4,7 @@ import * as React from "react";
 import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
 import type { ApiData, ApiList } from "@/lib/crm-api";
 import { useDebouncedValue } from "@/lib/use-url-search";
-import { EmptyLine, RecordPanel, RecordRows } from "./record-parts";
+import { EmptyLine, RecordEmpty, RecordPanel, RecordRows } from "./record-parts";
 
 export const RECORD_PAGE_SIZE = 25;
 
@@ -38,12 +38,7 @@ export function RecordLoad({ what, error, onRetry }: { what: string; error: stri
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-3" role="alert">
-      <EmptyLine>
-        Could not load {what}. {error}
-      </EmptyLine>
-      <DashboardToolbarButton onClick={onRetry}>Try again</DashboardToolbarButton>
-    </div>
+    <RecordEmpty bare kind="failed" title={`Could not load ${what}`} why={error} action={{ label: "Try again", onClick: onRetry }} />
   );
 }
 
@@ -83,7 +78,7 @@ export function RecordSelect({ label, value, onChange, options }: { label: strin
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-8 max-w-full rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]"
+      className="h-8 max-w-full rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]"
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>

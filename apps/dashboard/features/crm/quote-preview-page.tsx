@@ -50,7 +50,7 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
 
   return (
     <>
-      <div className="bg-shell p-4">
+      <div className="bg-shell p-4" data-readable>
         <DashboardToolbarButton onClick={() => router.push(`/crm/quotes/${quote.id}`)}>
           Back to Quote
         </DashboardToolbarButton>

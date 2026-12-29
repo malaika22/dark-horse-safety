@@ -69,16 +69,85 @@ export function effectiveStatus(
 
 const OPEN: UnaccountedStatus[] = ['LOCATING', 'OVERDUE'];
 
+const REPORTED = 'REPORTED MISSING';
+
+/**
+ * On the list only because the client's register says "Unconfirmed": it wasn't on its truck's latest inventory. That is
+ * not a loss, nobody reported it missing. It stops being so once somebody reports, charges or writes it off.
+ */
+export function isUnconfirmed(row: {
+  status: string;
+  history: Prisma.JsonValue;
+}) {
+  const entries = (Array.isArray(row.history) ? row.history : []).map((line) =>
+    String((line as { entry?: unknown } | null)?.entry ?? ''),
+  );
+  return (
+    OPEN.includes(row.status as UnaccountedStatus) &&
+    entries.some((entry) => entry.startsWith('CLIENT REGISTER:')) &&
+    !entries.some((entry) => entry.startsWith(REPORTED))
+  );
+}
+
+/** The ids `isUnconfirmed` is true for, so the lists can filter and count in the database. */
+async function unconfirmedIds(prisma: PrismaService) {
+  const rows = await prisma.unaccountedAsset.findMany({
+    where: { archivedAt: null, status: { in: OPEN } },
+    select: { id: true, status: true, history: true },
+  });
+  return rows.filter(isUnconfirmed).map((row) => row.id);
+}
+
+/**
+ * Somebody reports an asset missing that the register only calls unconfirmed: the same case becomes a real one, its
+ * locate window starts today and the register's lines stay in its history. Any other open case is refused.
+ */
+export async function reportOpenCase(
+  prisma: PrismaService,
+  open: UnaccountedAsset,
+  report: {
+    by: string;
+    truck?: string | null;
+    holder?: string | null;
+    value?: number | null;
+  },
+) {
+  if (!isUnconfirmed(open))
+    throw new ConflictException(
+      `${open.assetCode} is already on the unaccounted list`,
+    );
+  const now = new Date();
+  return prisma.unaccountedAsset.update({
+    where: { id: open.id },
+    data: {
+      markedMissingAt: now,
+      locateDays: 14,
+      status: 'LOCATING',
+      lastTruck: report.truck || open.lastTruck,
+      lastHolder: report.holder || open.lastHolder,
+      ...(report.value == null ? {} : { replacementValue: report.value }),
+      history: [
+        ...(open.history as Prisma.JsonArray),
+        { at: now.toISOString(), entry: asciiSafe(`${REPORTED}${report.by}`) },
+      ],
+    },
+  });
+}
+
 /** List tabs. The default (and the KPI "Items") is every row not recovered. */
 export function statusWhere(
   status?: string,
+  unconfirmed: string[] = [],
 ): Prisma.UnaccountedAssetWhereInput {
   const key = (status ?? '').toUpperCase();
   switch (key) {
     case 'ALL':
       return {};
+    case 'UNCONFIRMED':
+      return { id: { in: unconfirmed } };
+    // Reported missing by somebody, and still being looked for.
     case 'OPEN':
-      return { status: { in: OPEN } };
+      return { status: { in: OPEN }, id: { notIn: unconfirmed } };
     case 'CHARGE_PENDING':
     case 'WRITTEN_OFF':
     case 'RECOVERED':
@@ -95,8 +164,10 @@ export class UnaccountedService {
   private mapRow(row: UnaccountedAsset) {
     const left = locateDaysLeft(row.markedMissingAt, row.locateDays);
     const status = effectiveStatus(row.status, left);
-    const tone =
-      status === 'WRITTEN_OFF'
+    const unconfirmed = isUnconfirmed(row);
+    const tone = unconfirmed
+      ? 'warning'
+      : status === 'WRITTEN_OFF'
         ? 'muted'
         : status === 'OVERDUE'
           ? 'danger'
@@ -118,13 +189,17 @@ export class UnaccountedService {
       markedOn: fmtShortDate(row.markedMissingAt),
       locateDays: row.locateDays,
       daysLeft: left,
-      locateLabel: !OPEN.includes(status)
-        ? '—'
-        : left < 0
-          ? `OVERDUE ${-left} ${left === -1 ? 'DAY' : 'DAYS'}`
-          : `${left} ${left === 1 ? 'DAY' : 'DAYS'} LEFT`,
+      unconfirmed,
+      // Nobody reported it, so no window runs.
+      locateLabel: unconfirmed
+        ? 'NOT REPORTED MISSING'
+        : !OPEN.includes(status)
+          ? '—'
+          : left < 0
+            ? `OVERDUE ${-left} ${left === -1 ? 'DAY' : 'DAYS'}`
+            : `${left} ${left === 1 ? 'DAY' : 'DAYS'} LEFT`,
       status,
-      statusLabel: status.replace('_', ' '),
+      statusLabel: unconfirmed ? 'NOT CONFIRMED' : status.replace('_', ' '),
       statusTone: tone,
       chargeMethod: row.chargeMethod,
       chargeReason: row.chargeReason,
@@ -149,7 +224,7 @@ export class UnaccountedService {
     const where: Prisma.UnaccountedAssetWhereInput = {
       archivedAt: null,
       AND: [
-        statusWhere(query.status),
+        statusWhere(query.status, await unconfirmedIds(this.prisma)),
         text
           ? {
               OR: [
@@ -186,16 +261,10 @@ export class UnaccountedService {
     await ensureUnaccountedTable(this.prisma);
     const quarter = yardQuarter();
     const live = { archivedAt: null };
-    const [items, marked, recovered, charged] = await Promise.all([
-      this.prisma.unaccountedAsset.count({
-        where: { ...live, status: { not: 'RECOVERED' } },
-      }),
+    const unconfirmed = await unconfirmedIds(this.prisma);
+    const [marked, recovered, charged] = await Promise.all([
       this.prisma.unaccountedAsset.aggregate({
-        where: {
-          ...live,
-          status: { not: 'RECOVERED' },
-          AND: [yardDayRangeWhere('markedMissingAt', quarter.from, quarter.to)],
-        },
+        where: { ...live, status: { in: OPEN }, id: { notIn: unconfirmed } },
         _count: { _all: true, replacementValue: true },
         _sum: { replacementValue: true },
       }),
@@ -221,18 +290,17 @@ export class UnaccountedService {
         quarter: quarter.label,
         cells: [
           {
-            title: 'Unaccounted',
-            // Rows but none with a value: "—", not a made-up $0.
-            value:
-              marked._count._all && !marked._count.replacementValue
-                ? '—'
-                : money(marked._sum.replacementValue ?? 0),
-            meta: `${marked._count._all} MARKED MISSING IN ${quarter.label}${noValue ? ` · ${noValue} WITH NO VALUE` : ''}`,
+            title: 'Not confirmed',
+            value: String(unconfirmed.length),
+            meta: "NOT ON THEIR TRUCK'S LAST INVENTORY",
           },
           {
-            title: 'Items',
-            value: String(items),
-            meta: 'NOT RECOVERED · ANY DATE',
+            title: 'Reported missing',
+            value: String(marked._count._all),
+            // No value on any of them: said in words, not a made-up $0.
+            meta: !marked._count._all
+              ? 'NONE BEING LOOKED FOR'
+              : `${marked._count.replacementValue ? money(marked._sum.replacementValue) : ''}${noValue ? `${marked._count.replacementValue ? ' · ' : ''}${noValue} WITH NO VALUE` : ''}`,
           },
           {
             title: 'Recovered',
@@ -287,10 +355,20 @@ export class UnaccountedService {
         archivedAt: null,
         status: { not: 'RECOVERED' },
       },
-      select: { id: true },
     });
-    if (open)
-      throw new ConflictException(`${code} is already on the unaccounted list`);
+    if (open) {
+      const updated = await reportOpenCase(this.prisma, open, {
+        by: '',
+        truck:
+          dto.lastTruck?.trim() &&
+          asciiSafe(dto.lastTruck.trim().toUpperCase()),
+        holder:
+          dto.lastHolder?.trim() &&
+          asciiSafe(dto.lastHolder.trim().toUpperCase()),
+        value: dto.replacementValue,
+      });
+      return { data: this.mapRow(updated) };
+    }
     // The client register names the asset and its truck when the reporter leaves them blank.
     const [register] = await this.prisma.$queryRaw<
       Array<{ description: string | null; truck: string | null }>
@@ -320,7 +398,7 @@ export class UnaccountedService {
         markedMissingAt: new Date(),
         locateDays: 14,
         status: 'LOCATING',
-        history: [{ at: new Date().toISOString(), entry: 'REPORTED MISSING' }],
+        history: [{ at: new Date().toISOString(), entry: REPORTED }],
       },
     });
     return { data: this.mapRow(created) };
@@ -355,7 +433,10 @@ export class UnaccountedService {
       where: { id },
       data: {
         status: 'RECOVERED',
-        history: this.history(row, 'MARKED RECOVERED'),
+        history: this.history(
+          row,
+          isUnconfirmed(row) ? 'LOCATION CONFIRMED' : 'MARKED RECOVERED',
+        ),
       },
     });
     return { data: this.mapRow(updated) };
