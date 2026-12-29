@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { REP_ACTIVITY } from '../common/rep-activity';
 import { accountOwnerWhere } from '../common/rep.util';
 import { refuseUnlessManager } from '../../auth/guards/admin.guard';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -352,7 +353,7 @@ export class CustomersService {
       this.prisma.contact.count({ where: contacts }),
       this.prisma.location.count({ where: live }),
       this.prisma.customerOwnedEquipment.count({ where: { AND: [{ archivedAt: null }, ownedByWhere(id, customer.name)] } }),
-      this.prisma.salesActivity.count({ where: live }),
+      this.prisma.salesActivity.count({ where: { ...live, ...REP_ACTIVITY } }),
       this.prisma.crmTask.count({ where: live }),
       this.prisma.crmTask.count({ where: { ...live, status: CrmRecordStatus.OPEN, dueAt: { lt: new Date() } } }),
       this.prisma.pricingRule.count({ where: live }),

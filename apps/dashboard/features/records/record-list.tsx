@@ -89,13 +89,13 @@ export function RecordSelect({ label, value, onChange, options }: { label: strin
   );
 }
 
-/** The figures on top of a list. Each one is a filter; the first one is the whole list. */
-export function FilterFigures({ figures }: { figures: Array<{ title: string; value: string; meta: string; on: boolean; onPick: () => void }> }) {
+/** The figures on top of a list. Each one is a filter; the first one is the whole list, unless they are all `parts` of it. */
+export function FilterFigures({ figures, parts }: { parts?: boolean; figures: Array<{ title: string; value: string; meta: string; on: boolean; onPick: () => void }> }) {
   return (
     <DashboardStatGrid>
       <DashboardStatRow className={cn("grid-cols-2", figures.length >= 7 ? "xl:grid-cols-7" : figures.length === 6 && "xl:grid-cols-6")}>
         {figures.map(({ title, value, meta, on, onPick }, index) => (
-          <button key={title} type="button" aria-pressed={on} className={cn("text-left hover:bg-white/[0.03]", on && index > 0 && "bg-white/[0.06]")} onClick={onPick}>
+          <button key={title} type="button" aria-pressed={on} className={cn("text-left hover:bg-white/[0.03]", on && (parts || index > 0) && "bg-white/[0.06]")} onClick={onPick}>
             <DashboardStatCell title={title} value={value} meta={meta} />
           </button>
         ))}

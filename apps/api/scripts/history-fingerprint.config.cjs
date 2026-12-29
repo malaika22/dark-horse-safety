@@ -204,6 +204,8 @@ const tables = {
   },
   SalesActivity: {
     history: `"activityCode" ~ '^SA-[0-9]{4}-[0-9]+-'`,
+    // True only on the app's own notes; the migration that marked them leaves the client's log out.
+    ignored: 'automatic',
     columns: `id activityCode type subject outcome duration notes followUpAt status activityAt archivedAt customerId
       contactId repId linkedQuoteId createdAt createFollowUpTask logExpense attendees locationId nextAction
       repName`,

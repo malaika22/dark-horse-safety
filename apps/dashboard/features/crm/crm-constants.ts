@@ -57,14 +57,6 @@ export const EOD_KPI_SHELL: KpiCell[] = [
   { title: "Team Pipeline", value: "—", meta: "This Week", icon: "folder" },
 ];
 
-export const SALES_KPI_SHELL: KpiCell[] = [
-  { title: "This Week", value: "—", icon: "lightning" },
-  { title: "Calls", value: "—", icon: "document" },
-  { title: "Visits", value: "—", icon: "gps" },
-  { title: "Meetings", value: "—", icon: "time" },
-  { title: "Follow-Ups", value: "—", icon: "customers" },
-];
-
 export const CUSTOMERS_SORT_OPTIONS: SortOption[] = [
   { id: "name", label: "Customer name" },
   { id: "code", label: "Customer ID" },
@@ -121,15 +113,6 @@ export const EOD_SORT_OPTIONS: SortOption[] = [
   { id: "activities", label: "Activities" },
   { id: "pipelineAdded", label: "Pipeline Added" },
   { id: "status", label: "Status" },
-];
-
-export const SALES_SORT_OPTIONS: SortOption[] = [
-  { id: "activityAt", label: "Date" },
-  { id: "rep", label: "Rep" },
-  { id: "customer", label: "Customer" },
-  { id: "type", label: "Type" },
-  { id: "outcome", label: "Potential" },
-  { id: "followUpAt", label: "Follow Up Date" },
 ];
 
 export const CONTACT_DETAIL_TABS = [

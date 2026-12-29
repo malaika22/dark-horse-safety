@@ -789,7 +789,7 @@ export class WorkOrdersService {
         },
       });
       if (quote) {
-        await this.closeQuote(tx, quote, { code, jobType: dto.category, site: wo.location?.name, day: dto.serviceDate?.slice(0, 10), user, at: new Date() });
+        await this.closeQuote(tx, quote, { id: wo.id, code, jobType: dto.category, site: wo.location?.name, day: dto.serviceDate?.slice(0, 10), user, at: new Date() });
       }
       await this.addCrew(tx, wo, techIds, truckOf, crew, user);
       return wo;
@@ -1251,7 +1251,7 @@ export class WorkOrdersService {
           },
         },
       });
-      await this.closeQuote(tx, quote, { code, jobType, site: location.name, day: serviceDateRaw, user, at: convertedAt });
+      await this.closeQuote(tx, quote, { id: created.id, code, jobType, site: location.name, day: serviceDateRaw, user, at: convertedAt });
       return created;
     });
 
@@ -1310,7 +1310,7 @@ export class WorkOrdersService {
   private async closeQuote(
     tx: Prisma.TransactionClient,
     quote: { id: string; quoteNumber: string; customerId: string; overrideReason?: string },
-    job: { code: string; jobType?: string; site?: string; day?: string; user?: AuthUser; at: Date },
+    job: { id: string; code: string; jobType?: string; site?: string; day?: string; user?: AuthUser; at: Date },
   ) {
     const { count } = await tx.quote.updateMany({
       where: { id: quote.id, convertedAt: null, status: { not: CrmRecordStatus.CONVERTED } },
@@ -1327,6 +1327,7 @@ export class WorkOrdersService {
     await tx.salesActivity.create({
       data: {
         activityCode: await this.codes.next('salesActivity'),
+        automatic: true,
         type: SalesActivityType.OTHER,
         subject: quote.overrideReason ? `Conversion override · ${quote.quoteNumber}` : `Converted ${quote.quoteNumber} to ${job.code}`,
         outcome: quote.overrideReason ? 'OVERRIDE' : 'WON',
@@ -1338,6 +1339,9 @@ export class WorkOrdersService {
         linkedQuoteId: quote.id,
       },
     });
+    if (job.user) {
+      await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'MADE_FROM_QUOTE', new: { quote: quote.quoteNumber }, reason: quote.overrideReason, user: job.user });
+    }
   }
 
   private async ensureExists(id: string) {

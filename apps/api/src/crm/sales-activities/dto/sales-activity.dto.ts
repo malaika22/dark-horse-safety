@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
@@ -12,7 +12,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { SalesActivityType } from '@prisma/client';
-import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { ExportQueryDto, ListQueryDto } from '../../../common/dto/list-query.dto';
+import { SHOWS, WAYS, type Show, type Way } from '../sales-activity-list';
 
 function toOptionalBool(value: unknown): boolean | undefined {
   if (value === undefined || value === null || value === '') return undefined;
@@ -59,13 +60,38 @@ export class SalesActivityListQueryDto extends ListQueryDto {
   outcome?: string;
 
   @ApiPropertyOptional({
-    description: 'NONE | OPEN | OVERDUE | DONE',
-    enum: ['NONE', 'OPEN', 'OVERDUE', 'DONE'],
+    description: 'NONE | OPEN | OVERDUE | DONE | DUE (up to this time tomorrow)',
+    enum: ['NONE', 'OPEN', 'OVERDUE', 'DONE', 'DUE'],
   })
   @IsOptional()
   @IsString()
-  @IsIn(['NONE', 'OPEN', 'OVERDUE', 'DONE'])
-  followUpStatus?: 'NONE' | 'OPEN' | 'OVERDUE' | 'DONE';
+  @IsIn(['NONE', 'OPEN', 'OVERDUE', 'DONE', 'DUE'])
+  followUpStatus?: 'NONE' | 'OPEN' | 'OVERDUE' | 'DONE' | 'DUE';
+
+  @ApiPropertyOptional({ description: 'What the rep wrote as the next step' })
+  @IsOptional()
+  @IsString()
+  nextAction?: string;
+
+  @ApiPropertyOptional({ enum: WAYS, description: 'How the rep was in touch' })
+  @IsOptional()
+  @IsIn(WAYS)
+  way?: Way;
+
+  @ApiPropertyOptional({ enum: SHOWS, description: 'One figure of the page' })
+  @IsOptional()
+  @IsIn(SHOWS)
+  show?: Show;
+
+  @ApiPropertyOptional({ description: '14d, 30d, 90d, 12m, 2026, 2026-Q1, 2026-05 or all; wins over from and to' })
+  @IsOptional()
+  @IsString()
+  period?: string;
+
+  @ApiPropertyOptional({ enum: ['waiting', 'all'], description: "Left out without it: the app's own notes. waiting: only its open reminders; all: with them" })
+  @IsOptional()
+  @IsIn(['waiting', 'all'])
+  automatic?: 'waiting' | 'all';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -89,6 +115,8 @@ export class SalesActivityListQueryDto extends ListQueryDto {
   @IsDateString()
   to?: string;
 }
+
+export class SalesActivityExportQueryDto extends IntersectionType(SalesActivityListQueryDto, ExportQueryDto) {}
 
 export class SalesActivityAttendeeDto {
   @ApiProperty()

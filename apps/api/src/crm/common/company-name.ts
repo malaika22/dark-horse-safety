@@ -16,7 +16,17 @@ type Named = { name: string; legalEntityName?: string | null };
 
 /** The customers whose name is the typed one, compared strictly: one of them is a probable match, several are not. */
 export function customersNamed<T extends Named>(typed: string | null | undefined, customers: T[]): T[] {
-  const key = companyKey(typed ?? '');
-  if (!key) return [];
-  return customers.filter((c) => companyKey(c.name) === key || companyKey(c.legalEntityName ?? '') === key);
+  return customersByName(customers)(typed ?? '').customers;
+}
+
+/** The same for many typed names: the customers are read once. `key` is empty when the name says nothing. */
+export function customersByName<T extends Named>(customers: T[]) {
+  const byKey = new Map<string, Set<T>>();
+  for (const customer of customers)
+    for (const key of [companyKey(customer.name), companyKey(customer.legalEntityName ?? '')])
+      if (key) byKey.set(key, (byKey.get(key) ?? new Set<T>()).add(customer));
+  return (typed: string) => {
+    const key = companyKey(typed);
+    return { key, customers: [...(byKey.get(key) ?? [])] };
+  };
 }
