@@ -12,7 +12,6 @@ import {
   hrApi,
   type HrPayCycleHoliday,
   type HrPayCycleOverview,
-  type HrPayCycleRow,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useRouter } from "next/navigation";
@@ -23,6 +22,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
 
 const ROUND_TO_OPTIONS = [
   { value: "5 MIN", label: "5 MIN" },
@@ -256,7 +256,7 @@ const URL_DEFAULTS = { year: "" };
 
 export function PayCycleSettingsPage() {
   const router = useRouter();
-  const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
+  const { askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [adminOnly, setAdminOnly] = React.useState(false);
   const [data, setData] = React.useState<HrPayCycleOverview | null>(null);
@@ -266,6 +266,7 @@ export function PayCycleSettingsPage() {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [otDraft, setOtDraft] = React.useState<OtDraft>(EMPTY_OT);
   const [savingOt, setSavingOt] = React.useState(false);
+  const [lock, setLock] = React.useState<{ Dialog: typeof LockCycleDialog; cycleId: string } | null>(null);
   const [ptoOpen, setPtoOpen] = React.useState(false);
   const [cadenceOpen, setCadenceOpen] = React.useState(false);
   const [holidayEdit, setHolidayEdit] = React.useState<HrPayCycleHoliday | null>(
@@ -379,33 +380,6 @@ export function PayCycleSettingsPage() {
     ),
     [adminOnly, addNote, savingOt, saveOvertime],
   );
-
-  async function closeCycle(row: HrPayCycleRow) {
-    const ok = await askConfirm({
-      title: `Lock ${row.cycleLabel}?`,
-      description: `${row.dateRange}. Approved and pending time entries in the cycle are locked; after that they change only through an unlock request.`,
-      confirmLabel: "Lock Cycle",
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await hrApi.closePayCycle(row.id);
-      toastSuccess(`Locked ${row.cycleLabel}`);
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  async function reopenCycle(id: string) {
-    try {
-      await hrApi.reopenPayCycle(id);
-      toastSuccess("Cycle reopened");
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
 
   function openPtoEdit() {
     const p = data?.ptoRules;
@@ -578,9 +552,16 @@ export function PayCycleSettingsPage() {
                           {row.canLock ? (
                             <DashboardToolbarButton
                               variant="primary"
-                              onClick={() => void closeCycle(row)}
+                              onClick={() => setLock({ Dialog: LockCycleDialog, cycleId: row.id })}
                             >
-                              Lock Cycle
+                              Lock cycle
+                            </DashboardToolbarButton>
+                          ) : null}
+                          {row.canUnlock ? (
+                            <DashboardToolbarButton
+                              onClick={() => setLock({ Dialog: UnlockCycleDialog, cycleId: row.id })}
+                            >
+                              Unlock cycle
                             </DashboardToolbarButton>
                           ) : null}
                           <DashboardToolbarButton
@@ -749,24 +730,18 @@ export function PayCycleSettingsPage() {
                   />
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  {current.locked ? (
+                  {current.canUnlock ? (
                     <DashboardToolbarButton
-                      onClick={() => void reopenCycle(current.id)}
+                      onClick={() => setLock({ Dialog: UnlockCycleDialog, cycleId: current.id })}
                     >
-                      Reopen
+                      Unlock cycle
                     </DashboardToolbarButton>
                   ) : (
                     <DashboardToolbarButton
-                      onClick={() =>
-                        void closeCycle({
-                          id: current.id,
-                          cycleLabel: current.code,
-                          dateRange: current.dateRange,
-                        } as HrPayCycleRow)
-                      }
+                      onClick={() => setLock({ Dialog: LockCycleDialog, cycleId: current.id })}
                       disabled={!current.canLock}
                     >
-                      Lock Cycle
+                      Lock cycle
                     </DashboardToolbarButton>
                   )}
                 </div>
@@ -1113,6 +1088,16 @@ export function PayCycleSettingsPage() {
       </DashboardModal>
 
       {dialogs}
+      {lock ? (
+        <lock.Dialog
+          cycleId={lock.cycleId}
+          onClose={() => setLock(null)}
+          onDone={() => {
+            setLock(null);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      ) : null}
     </>
   );
 }

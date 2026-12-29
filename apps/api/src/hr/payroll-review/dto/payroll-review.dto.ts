@@ -59,7 +59,8 @@ export class ResolveGpsDto {
 }
 
 export class UnlockCycleDto {
+  /** The history keeps 500 characters. */
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(500)
   reason!: string;
 }

@@ -260,7 +260,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /hr/payroll-review/resolve/docs/:employeeId | admin | office only | JwtAuthGuard+AdminGuard | PayrollReviewModule.PayrollReviewController.resolveDocs",
   "POST /hr/payroll-review/resolve/form/:id | admin | office only | JwtAuthGuard+AdminGuard | PayrollReviewModule.PayrollReviewController.resolveForm",
   "POST /hr/payroll-review/resolve/gps/:id | admin | office only | JwtAuthGuard+AdminGuard | PayrollReviewModule.PayrollReviewController.resolveGps",
-  "POST /hr/payroll-review/unlock-request | admin | office only | JwtAuthGuard+AdminGuard | PayrollReviewModule.PayrollReviewController.unlockRequest",
+  "POST /hr/payroll-review/unlock | admin | office only | JwtAuthGuard+AdminGuard | PayrollReviewModule.PayrollReviewController.unlock",
   "POST /hr/supervisor-routing | admin | office only | JwtAuthGuard+AdminGuard | SupervisorRoutingModule.SupervisorRoutingController.create",
   "POST /hr/time-edit-requests/:id/admin-note | manager | office only | JwtAuthGuard+ManagerGuard | TimeEditRequestsModule.TimeEditRequestsController.saveAdminNote",
   "POST /hr/time-edit-requests/:id/admin-override | admin | office only | JwtAuthGuard+ManagerGuard+AdminGuard | TimeEditRequestsModule.TimeEditRequestsController.adminOverride",

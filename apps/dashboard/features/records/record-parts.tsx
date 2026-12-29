@@ -22,11 +22,12 @@ export const money = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /** A related record: a link to its page, or plain text when the page isn't known. */
-export function RecordLink({ href, children, className }: { href?: string | null; children: React.ReactNode; className?: string }) {
+export function RecordLink({ href, children, className, onClick }: { href?: string | null; children: React.ReactNode; className?: string; onClick?: () => void }) {
   if (!href) return <span className={className}>{children}</span>;
   return (
     <Link
       href={href}
+      onClick={onClick}
       className={cn("underline decoration-[#52525B] underline-offset-2 hover:decoration-current focus-visible:decoration-current", className)}
     >
       {children}
