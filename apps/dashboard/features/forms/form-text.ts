@@ -9,6 +9,9 @@ const PRINTED = ["Dark Horse Safety", "Hunt Energy Services", "Hunt", "Texas", "
 
 const capitalFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const formText = (text: string, names: readonly string[] = []) => capitalFirst(plainText(text, [...PRINTED, ...names]));
+/** "Permit · CONFINED SPACE PERMIT": our word and the client's, each in its own case. */
+export const formName = (text: string, names: readonly string[] = []) =>
+  text.split(" · ").map((part) => formText(part, names)).join(" · ");
 
 /** Asks for a person. */
 const PERSON = /\bNAME\b|SUPERVISOR|\bREP\b|CONTACT|TECHNICIAN|ENTRANT|RESCUE TECH|EMPLOYEE AUDITED|APPROVED BY|\bPIC\b/i;
@@ -48,7 +51,7 @@ export function plainForm(form: FiledForm): FiledForm {
   const answer = <T extends FormAnswer>(item: T, question: string): T => (item.text ? { ...item, text: answerText(question, item.text, names) } : item);
   return {
     ...form,
-    name: text(form.name),
+    name: formName(form.name, names),
     location: form.location && nameCase(form.location),
     filedBy: form.filedBy && { ...form.filedBy, name: personCase(form.filedBy.name) },
     links: { ...form.links, customer: form.links.customer && { ...form.links.customer, name: nameCase(form.links.customer.name) } },

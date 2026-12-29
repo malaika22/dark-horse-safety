@@ -11,7 +11,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { formDate, formStatus } from "./form-page";
-import { formText, plainForm } from "./form-text";
+import { formName, formText, plainForm } from "./form-text";
 
 // A job's forms, read on the job page: the list beside the open form.
 
@@ -98,7 +98,7 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
           <RelatedRow
             title={
               <FormLink formKey={keyOf(form)} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
-                {formText(form.name)}
+                {formName(form.name)}
               </FormLink>
             }
             meta={[whoAndWhen(form), form.draft ? "Draft, not sent yet" : null, problemText(problemsOf(form, problems), "Problem: ")]}
@@ -156,7 +156,7 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
                   current && "@3xl/forms:border-[#E4E4E7] @3xl/forms:bg-white/10",
                 )}
               >
-                {formText(form.name)}
+                {formName(form.name)}
                 <span className="block text-[13px] text-[#A1A1AA]">
                   {[whoAndWhen(form), form.devices ? `${form.devices} ${form.devices === 1 ? "device" : "devices"}` : null, form.assets?.length === 1 ? form.assets[0]!.code : form.assets?.length ? `${form.assets.length} assets` : null]
                     .filter(Boolean)
@@ -308,7 +308,7 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
               {form.draft ? <DashboardBadge>Draft</DashboardBadge> : status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
             </p>
             <h2 id={PANE} tabIndex={-1} className="scroll-mt-4 break-words text-[18px] font-[590] leading-6 text-[#E4E4E7] outline-offset-4">
-              {formText(form.name)}
+              {formName(form.name)}
             </h2>
           </div>
           {neighbors}

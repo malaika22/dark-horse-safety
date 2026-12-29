@@ -174,7 +174,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             {
               label: "Site",
               value: packet.location ? (
-                <RecordLink href={`/crm/locations/${packet.location.id}`}>{nameCase(packet.locationLabel ?? packet.location.name)}</RecordLink>
+                <RecordLink href={`/crm/locations/${packet.location.id}`}>{(packet.locationLabel ?? packet.location.name).split(" · ").map(nameCase).join(" · ")}</RecordLink>
               ) : (
                 packet.siteText && nameCase(packet.siteText)
               ),
