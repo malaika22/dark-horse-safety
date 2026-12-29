@@ -28,9 +28,11 @@ export function IntegrationsPage() {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <SettingsStatusBadge value={row.badge} variant={row.badge === "LIVE" ? "success" : "neutral"} />
-              <button type="button" onClick={() => router.push(row.href)} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                {row.actionLabel}{row.actionLabel === "EXPORT SETTINGS" ? " →" : ""}
-              </button>
+              {row.badge === "NOT CONNECTED" ? null : (
+                <button type="button" onClick={() => router.push(row.href)} className="rounded-lg bg-[#3A3A3C] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                  {row.actionLabel}{row.actionLabel === "EXPORT SETTINGS" ? " →" : ""}
+                </button>
+              )}
             </div>
           </div>
         ))}

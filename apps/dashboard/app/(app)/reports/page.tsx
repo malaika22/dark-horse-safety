@@ -1,5 +1,5 @@
-import { ReportsOverviewPage } from "@/features/reports/reports-overview-page";
+import { ReportsHubPage } from "@/features/reports/reports-hub-page";
 
 export default function Page() {
-  return <ReportsOverviewPage />;
+  return <ReportsHubPage />;
 }

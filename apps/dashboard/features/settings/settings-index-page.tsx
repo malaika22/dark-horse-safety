@@ -171,7 +171,7 @@ export function SettingsIndexPage() {
             <SectionHead title="Integrations & sync" href="/settings/integrations" action="Integrations" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
               {(integrations ?? []).map((i) => (
-                <Link key={i.id} href={i.href || "/settings/integrations"} className="flex items-center justify-between gap-3 p-4">
+                <Link key={i.id} href={i.badge === "NOT CONNECTED" || !i.href ? "/settings/integrations" : i.href} className="flex items-center justify-between gap-3 p-4">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className={ring}><Icon icon={Link04Icon} /></span>
                     <div className="min-w-0">

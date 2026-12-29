@@ -7,8 +7,27 @@ const nextConfig: NextConfig = {
     "@dark-horse-safety/types",
     "@dark-horse-safety/api-client",
   ],
-  // Both pages are now part of the CRM dashboard; their ?rep=, ?from= and ?to= carry over.
-  redirects: () => Promise.resolve(["/crm/rep-dashboard", "/crm/sales-summary"].map((source) => ({ source, destination: "/crm", permanent: false }))),
+  // Pages that were merged or taken out of the menu open the page that replaces them; ?rep=, ?from= and the like carry over.
+  redirects: () =>
+    Promise.resolve(
+      [
+        ["/crm/rep-dashboard", "/crm"],
+        ["/crm/sales-summary", "/crm"],
+        ["/crm/eod-reports", "/crm/accountability?tab=daily"],
+        ["/crm/calendar-settings", "/crm/sales-calendar"],
+        ["/hr/supervisor-routing", "/hr/employees"],
+        ["/reports/catalogue", "/reports"],
+        ["/settings/business-rules", "/settings"],
+        ["/settings/data-retention", "/settings"],
+        ["/settings/global-defaults", "/settings"],
+        ["/settings/record-statuses", "/settings"],
+        ["/settings/notification-recipients", "/settings/notifications"],
+        // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
+        ["/fleet/required-equipment-rules", "/fleet/assets"],
+        ["/operations/netsuite", "/operations/billing"],
+        ["/operations/netsuite/:id/error", "/operations/billing"],
+      ].map(([source, destination]) => ({ source, destination, permanent: false })),
+    ),
 };
 
 export default nextConfig;

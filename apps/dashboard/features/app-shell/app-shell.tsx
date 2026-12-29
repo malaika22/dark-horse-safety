@@ -93,7 +93,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Accounts / Locations / Wells",
     pageTitle: "Customer Sites",
   },
-  { path: "/crm/eod-reports", breadcrumb: "CRM / Customer / EOD Reports", pageTitle: "EOD Reports" },
   { path: "/crm/accountability", breadcrumb: "CRM / Customer / Accountability", pageTitle: "Accountability" },
   {
     path: "/crm/quotes/new",
@@ -111,11 +110,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/crm/sales-calendar",
     breadcrumb: "Sales / Sales Calendar",
     pageTitle: "Sales Calendar",
-  },
-  {
-    path: "/crm/calendar-settings",
-    breadcrumb: "Sales / Connected Calendar",
-    pageTitle: "Connected Calendar",
   },
   { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
   {
@@ -137,11 +131,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/hr/payroll-review",
     breadcrumb: "Employees & HR / Payroll Review",
     pageTitle: null,
-  },
-  {
-    path: "/hr/supervisor-routing",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Supervisor Routing",
   },
   {
     path: "/hr/training",
@@ -192,11 +181,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/hr/employees", breadcrumb: "Employees & HR", pageTitle: "Employees" },
   { path: "/hr", breadcrumb: "Employees & HR / HR Dashboard", pageTitle: null },
   {
-    path: "/fleet/required-equipment-rules",
-    breadcrumb: "Fleet & Assets",
-    pageTitle: "Required Equipment Rules",
-  },
-  {
     path: "/fleet/customer-owned-equipment",
     breadcrumb: "Fleet & Assets",
     pageTitle: "Customer-Owned Equipment",
@@ -238,11 +222,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/fleet/assets", breadcrumb: "Fleet & Assets", pageTitle: null },
   { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
-  {
-    path: "/operations/netsuite",
-    breadcrumb: "Operations",
-    pageTitle: "NetSuite Handoff · Export Preview",
-  },
   {
     path: "/operations/form-corrections",
     breadcrumb: "Operations",
@@ -361,15 +340,9 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Report",
     pageTitle: "Rate Adjustments Report",
   },
-  {
-    path: "/reports/payroll-ready",
-    breadcrumb: "Report",
-    pageTitle: "Payroll-Ready Report",
-  },
-  { path: "/reports/build", breadcrumb: "Reports / Reports Hub / Build Custom Report", pageTitle: "Build Custom Report" },
+  { path: "/reports/build", breadcrumb: "Reports / All Reports / Build Custom Report", pageTitle: "Build Custom Report" },
   { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
-  { path: "/reports", breadcrumb: "Reports / Reports Overview", pageTitle: null },
-  { path: "/reports/catalogue", breadcrumb: "Reports / Report Catalogue", pageTitle: "Report Catalogue" },
+  { path: "/reports", breadcrumb: "Reports / All Reports", pageTitle: "All Reports" },
   { path: "/settings/mobile-sync", breadcrumb: "Settings / Mobile Sync", pageTitle: "Mobile Sync" },
   { path: "/settings/access-control/users", breadcrumb: "Settings / Users", pageTitle: "Users" },
   { path: "/settings/access-control/audit", breadcrumb: "Settings / Audit Log", pageTitle: "Audit Log" },
@@ -381,14 +354,9 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/settings/company-profile", breadcrumb: "Settings / Company Profile", pageTitle: "Company Profile" },
   { path: "/settings/payroll-rules", breadcrumb: "Settings / Payroll Rules", pageTitle: "Payroll Rules" },
   { path: "/settings/time-categories", breadcrumb: "Settings / Time Categories", pageTitle: "Time Categories" },
-  { path: "/settings/business-rules", breadcrumb: "Settings / Business Rules", pageTitle: "Business Rules" },
   { path: "/settings/override-log", breadcrumb: "Settings / Override Log", pageTitle: "Override Log" },
-  { path: "/settings/data-retention", breadcrumb: "Settings / Data Retention", pageTitle: "Data Retention" },
-  { path: "/settings/global-defaults", breadcrumb: "Settings / Global Defaults", pageTitle: "Global Defaults" },
-  { path: "/settings/notification-recipients", breadcrumb: "Settings / Notification Recipients", pageTitle: "Notification Recipients" },
   { path: "/settings/notifications", breadcrumb: "Settings / Notifications", pageTitle: "Notifications" },
   { path: "/settings/on-call-rules", breadcrumb: "Settings / On-Call Rules", pageTitle: "On-Call Rules" },
-  { path: "/settings/record-statuses", breadcrumb: "Settings / Status Mapping", pageTitle: "Status Mapping" },
   { path: "/settings/integrations", breadcrumb: "Settings / Integrations", pageTitle: "Integrations" },
   { path: "/settings/users", breadcrumb: "Settings / Access Control", pageTitle: "Access Control" },
   { path: "/settings", breadcrumb: "Settings / Settings Overview", pageTitle: null },
@@ -479,7 +447,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Customers / Detail", pageTitle: null };
   }
   if (/^\/crm\/eod-reports\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "CRM / Customer / EOD Reports / Detail", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Accountability / EOD Report", pageTitle: null };
   }
   if (/^\/crm\/quotes\/[^/]+\/preview$/.test(pathname)) {
     return { breadcrumb: "CRM / Customer / Quotes / Preview", pageTitle: null };
@@ -687,7 +655,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
 
   const reportDoc = pathname.match(/^\/reports\/r\/([^/]+)$/);
   if (reportDoc) {
-    return { breadcrumb: `Reports / Reports Hub / ${decodeURIComponent(reportDoc[1] ?? "").toUpperCase()}`, pageTitle: null };
+    return { breadcrumb: `Reports / All Reports / ${decodeURIComponent(reportDoc[1] ?? "").toUpperCase()}`, pageTitle: null };
   }
   const reportRun = pathname.match(/^\/reports\/runs\/([^/]+)$/);
   if (reportRun) {
@@ -765,7 +733,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ? actionsOverride
       : staticHeaderActions(pathname);
   // Pages without a title (the main Dashboard) carry their actions in the top bar, as in Figma.
-  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety", "/reports", "/settings"].includes(pathname);
+  const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety", "/settings"].includes(pathname);
   const hasPageToolbar = Boolean(pageTitle) || (Boolean(actions) && !actionsInHeader);
 
   if (loading) {

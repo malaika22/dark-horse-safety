@@ -201,22 +201,6 @@ function ClipboardCheckIcon({ className }: { className?: string }) {
   );
 }
 
-export function CreateWorkOrderHeaderButton() {
-  return (
-    <Link href="/operations/work-orders/new" className="inline-flex max-w-full shrink-0">
-      <DashboardToolbarButton
-        variant="primary"
-        leftIcon={<ClipboardCheckIcon className="shrink-0" />}
-        showChevron
-        className="!px-2.5 sm:!px-3"
-      >
-        <span className="hidden sm:inline">Create Work Order</span>
-        <span className="sm:hidden">Work Order</span>
-      </DashboardToolbarButton>
-    </Link>
-  );
-}
-
 export function LinkExistingContactHeaderButton() {
   return (
     <DashboardToolbarButton
@@ -241,7 +225,6 @@ export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> 
   "/crm/requirements": AddRequirementHeaderButton,
   "/crm/form-rules": AddFormRuleHeaderButton,
   "/crm/route-rules": AddRouteRuleHeaderButton,
-  "/crm/eod-reports": CreateWorkOrderHeaderButton,
   "/crm/sales-calendar": LogActivityHeaderButton,
   "/crm/quotes": CreateQuoteHeaderButton,
   "/crm/sales": LogActivityHeaderButton,

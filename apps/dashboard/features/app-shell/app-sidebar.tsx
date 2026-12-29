@@ -17,8 +17,10 @@ import { ChevronIcon, NavIcon } from "./icons";
 import { SidebarUserMenu } from "./app-header";
 import { useSession } from "./session-context";
 
-function isActivePath(pathname: string, href?: string) {
+function isActivePath(path: string, href?: string) {
   if (!href) return false;
+  // One EOD report belongs to Accountability, where the list is.
+  const pathname = path.startsWith("/crm/eod-reports/") ? "/crm/accountability" : path;
   if (href === "/dashboard") return pathname === "/dashboard";
 
   const matches = (h: string) =>
