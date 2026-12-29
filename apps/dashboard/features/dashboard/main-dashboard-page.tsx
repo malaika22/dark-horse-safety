@@ -162,7 +162,7 @@ function Now() {
   const { fleet, safety } = data;
   const items = [
     fleet.assets ? (
-      <ShortList key="fleet" title="Equipment that can't go out" about={`${count(fleet.assets, "item")}, some for more than one reason`}>
+      <ShortList key="fleet" title="Equipment blocked from check-out" about={`${count(fleet.assets, "item")}, some for more than one reason`}>
         <RecordRows
           items={fleet.issues}
           getKey={(issue) => issue.id}
