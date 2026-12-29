@@ -701,7 +701,7 @@ export class EmployeesService {
     };
     const entries = await this.prisma.timeEntry.groupBy({
       by: ['employeeId', 'category'],
-      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate }, duplicateOfId: null },
+      where: { workDate: { gte: cycle.startDate, lte: cycle.endDate }, duplicateOfId: null, archivedAt: null },
       _sum: { hours: true },
     });
     // Timesheets have no PTO category: overtime is OT, every other category is regular time.

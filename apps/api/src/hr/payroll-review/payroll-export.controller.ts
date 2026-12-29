@@ -20,7 +20,7 @@ export class PayrollExportController {
   @Get('kpi')
   @ApiOperation({ summary: 'ADP payroll export KPIs' })
   kpi(@Query('cycleId') cycleId?: string) {
-    return this.service.adpExportKpi(cycleId);
+    return this.service.kpi(cycleId);
   }
 
   @Get('confirm')
@@ -41,7 +41,7 @@ export class PayrollExportController {
   @Get()
   @ApiOperation({ summary: 'List ADP payroll export rows' })
   list(@Query() query: PayrollReviewQueryDto) {
-    return this.service.adpExportList(query);
+    return this.service.list(query);
   }
 
   @Post('export')

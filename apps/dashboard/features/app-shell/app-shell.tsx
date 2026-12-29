@@ -130,13 +130,13 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/hr/payroll-export",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Payroll Export",
+    breadcrumb: "Employees & HR / Payroll Export",
+    pageTitle: null,
   },
   {
     path: "/hr/payroll-review",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Payroll Review",
+    breadcrumb: "Employees & HR / Payroll Review",
+    pageTitle: null,
   },
   {
     path: "/hr/supervisor-routing",

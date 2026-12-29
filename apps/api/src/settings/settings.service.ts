@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
+import { refusePaid } from '../hr/pay-cycle/cycle-calendar';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
 import {
   DATA_INTEGRATIONS,
@@ -467,7 +468,8 @@ export class SettingsService implements OnModuleInit {
   /** Records the export on the latest pay cycle, the same stamp /hr/payroll-export sets. */
   async exportPayroll() {
     await this.ensure();
-    const latest = await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' }, select: { id: true } });
+    const latest = await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' }, select: { id: true, code: true } });
+    if (latest) await refusePaid(this.prisma, latest, 'exported');
     if (latest) await this.prisma.payCycle.update({ where: { id: latest.id }, data: { payrollReportAt: new Date() } });
     return this.payrollRules();
   }

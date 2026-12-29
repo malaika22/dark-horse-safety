@@ -54,6 +54,7 @@ const edit = {
 const entry = {
   id: 'w1',
   employeeId: 'e1',
+  workDate: day('2026-01-02'),
   hours: 10,
   payrollHours: 10,
   billableHours: 10,
