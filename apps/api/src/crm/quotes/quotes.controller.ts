@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import {
@@ -57,12 +58,14 @@ export class QuotesController {
   }
 
   @Post('bulk/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive quotes' })
   bulkArchive(@Body() body: { ids: string[] }) {
     return this.quotes.bulkArchive(body.ids ?? []);
   }
 
   @Post('send-due')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Send quotes whose scheduledSendAt is due' })
   sendDue() {
     return this.quotes.sendDueScheduled();
@@ -76,8 +79,12 @@ export class QuotesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update quote' })
-  update(@Param('id') id: string, @Body() dto: UpdateQuoteDto) {
-    return this.quotes.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateQuoteDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.quotes.update(id, dto, user);
   }
 
   @Post(':id/send')
@@ -113,6 +120,7 @@ export class QuotesController {
   }
 
   @Post(':id/convert-to-work-order')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Convert quote to work order' })
   convertToWorkOrder(
     @Param('id') id: string,
@@ -153,18 +161,21 @@ export class QuotesController {
   }
 
   @Post(':id/mark-won')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Mark quote won' })
   markWon(@Param('id') id: string) {
     return this.quotes.markWon(id);
   }
 
   @Post(':id/mark-lost')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Mark quote lost' })
   markLost(@Param('id') id: string) {
     return this.quotes.markLost(id);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive / delete draft quote' })
   archive(@Param('id') id: string) {
     return this.quotes.archive(id);

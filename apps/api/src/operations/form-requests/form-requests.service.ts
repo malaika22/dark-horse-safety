@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
 import {
   AdditionalFormStatus,
@@ -188,23 +187,11 @@ const HISTORY_LABEL: Record<CorrectionEvent['type'], string> = {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 'S'}`;
 
 @Injectable()
-export class FormRequestsService implements OnModuleInit {
+export class FormRequestsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private statusLabel(status: string) {
     return status.replace(/_/g, ' ');
-  }
-
-  /** Earlier builds made up FCR-01–08 and AFR-01–08 from recent work orders; delete those once at startup. */
-  async onModuleInit() {
-    try {
-      await this.prisma
-        .$executeRaw`DELETE FROM "FormCorrectionRequest" WHERE code ~ '^FCR-0[1-8]$'`;
-      await this.prisma
-        .$executeRaw`DELETE FROM "AdditionalFormRequest" WHERE code ~ '^AFR-0[1-8]$'`;
-    } catch {
-      // tables may not be migrated yet during boot
-    }
   }
 
   /** The signed-in user as audit fields show people ("R. CRAWFORD"). */

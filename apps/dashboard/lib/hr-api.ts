@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { DashboardPeriod } from "@/lib/operations-api";
 
 export type ApiData<T> = { data: T };
 export type ApiList<T> = ApiData<Paginated<T>>;
@@ -795,9 +796,10 @@ export type HrDashboardOverview = {
 
 export type HrCockpit = {
   syncedAt: string;
-  /** label: the cycle's own label; latestEntryDay: the last timesheet day, set when the cycle has no time entries. */
+  period: DashboardPeriod | null;
+  /** latestEntryDay: the last timesheet day, set when the cycle has no time entries. */
   cycle: {
-    number: number; code: string | null; label: string | null; status: string | null;
+    number: number; code: string | null; status: string | null;
     day: number; totalDays: number; lockIn: string; latestEntryDay: string | null;
   };
   kpis: {
@@ -805,10 +807,14 @@ export type HrCockpit = {
     docsPct: number | null; docsSubmitted: number; docsRequired: number; docsUnit: string;
     decisions: number; queues: number; blocking: number;
   };
-  /** Null for anyone but an admin (company pay data); the amounts are null until revealed. */
+  /** Null for anyone but an admin (company pay data). Amounts are null when there are hours but no pay on file. */
   gross: null | {
-    payRevealed: boolean; total: number | null; hours: number; techs: number;
-    /** Cycle shown; source PAY_CHECKS = the cycle had no timesheet rows, totals are its pay checks. */
+    total: number | null; hours: number; techs: number;
+    /** False: the pay checks don't say which hours are overtime or PTO, so `regular` holds them all. */
+    split: boolean;
+    /** Pay outside regular, overtime and PTO. Part of `total`. */
+    other: number | null;
+    /** Cycle shown; source PAY_CHECKS = totals are the pay checks issued for the cycle. */
     cycleCode: string | null; cycleDates?: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
     regular: { hours: number; value: number | null }; overtime: { hours: number; value: number | null }; pto: { hours: number; value: number | null };
   };
@@ -819,7 +825,7 @@ export type HrCockpit = {
     gpsFlags: { count: number; explained: number; awaiting: number };
     onboarding: { count: number };
   };
-  /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins, and until revealed. */
+  /** billingPct null: no worked hours to divide by. deductionTotal null for non-admins. */
   bonus: { quarter: number; billingPct: number | null; docPct: number | null; deductionCount: number; deductionTotal: number | null; bbsCards?: number; bbsLatest?: string | null };
   certs: { expiring: Array<{ label: string; who: string; days: number }>; withExpiry: number; assignmentsDue: number; sseOpen: number; sseForms: number };
   crew: Array<{ name: string; hours: number; docs: string; docsOk: boolean; bbs: number; certs: string; bonus: string }>;
@@ -827,8 +833,8 @@ export type HrCockpit = {
 };
 
 export const hrApi = {
-  dashboardCockpit: (reveal?: boolean) =>
-    api.get<ApiData<HrCockpit>>(`/hr/dashboard/cockpit${q({ reveal: reveal ? 1 : undefined })}`),
+  dashboardCockpit: (cycleId?: string) =>
+    api.get<ApiData<HrCockpit>>(`/hr/dashboard/cockpit${q({ cycleId })}`),
 
   employeesKpi: () =>
     api.get<ApiData<HrEmployeeKpi>>("/hr/employees/kpi"),

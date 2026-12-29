@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -39,6 +40,7 @@ export class AccountabilityController {
   }
 
   @Patch('weekly/:id/review')
+  @UseGuards(ManagerGuard)
   async reviewWeekly(@Param('id') id: string, @Body() dto: ReviewDto, @CurrentUser() user: AuthUser) {
     return this.service.reviewWeekly(id, dto, await this.reviewer(user));
   }
@@ -54,11 +56,13 @@ export class AccountabilityController {
   }
 
   @Patch('monthly/:id/review')
+  @UseGuards(ManagerGuard)
   async reviewBook(@Param('id') id: string, @Body() dto: ReviewDto, @CurrentUser() user: AuthUser) {
     return this.service.reviewBook(id, dto, await this.reviewer(user));
   }
 
   @Post('remind')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Email reps about missing or late reports' })
   remind(@Body() dto: RemindDto) {
     return this.service.remind(dto);

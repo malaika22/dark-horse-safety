@@ -39,6 +39,7 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { LOCATIONS_KPI_SHELL, LOCATIONS_SORT_OPTIONS } from "./crm-constants";
 import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type LocationFilters = {
   customer: string;
@@ -354,6 +355,7 @@ function LocationsFiltersDrawer({
 }
 
 export function LocationsPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { askConfirm, dialogs } = useCrmDialogs();
@@ -786,12 +788,16 @@ export function LocationsPage() {
                         setSelectedId(card.id);
                       },
                     },
-                    {
-                      id: "archive",
-                      label: "Archive / Deactivate",
-                      destructive: true,
-                      onSelect: () => void handleArchive(card.id),
-                    },
+                    ...(canManage
+                      ? [
+                          {
+                            id: "archive",
+                            label: "Archive / Deactivate",
+                            destructive: true,
+                            onSelect: () => void handleArchive(card.id),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               )}

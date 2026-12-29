@@ -13,7 +13,8 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
 
-// Bump when a step is added or changed, so it runs once more on a database that already has these steps.
+// Closed list: changing it runs all of these again on a loaded database. A new step is its own entry in
+// run-data-steps.cjs, with its own marker.
 const STEPS = 'customer_merges,contact_merges,expenses,sales_activity,eod,pay_cycles,purchase_orders,yards,extras,locations,emergency,calibration,invoiced_total,work_orders,time_entry_links,ticket_employees,activity_links,rep_owners,crm_backfills,customer_dupes,activity_core,primary_contacts,expense_receipts,dupes_resource,crm_contacts_tz,crm_qa_fixes,crm_recheck_fixes,hr_fixes,hr_recheck_fixes,fleet_fixes,ops_fixes,safety_fixes';
 const SEEDS = path.join(__dirname, '..', 'data', 'handoff', 'seeds');
 
@@ -707,7 +708,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error('Handoff v8 load failed:', error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('Handoff v8 load failed:', error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { STEPS };

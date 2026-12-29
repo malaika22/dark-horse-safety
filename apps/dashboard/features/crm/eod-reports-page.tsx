@@ -45,6 +45,7 @@ import {
   type EodAttentionItem,
 } from "./eod-flow-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 function shortRepName(rep?: {
   firstName?: string | null;
@@ -433,8 +434,9 @@ export function AttentionPanel({
     rep: string;
     detail: string;
   }[];
-  onRemind: (id: string) => void;
-  onView: (id: string) => void;
+  /** Each is left out for people who may not do it. */
+  onRemind?: (id: string) => void;
+  onView?: (id: string) => void;
 }) {
   if (items.length === 0) return null;
   const missing = items.filter((i) => i.kind === "missing").length;
@@ -487,17 +489,19 @@ export function AttentionPanel({
               </span>
             </div>
             {item.kind === "missing" ? (
-              <DashboardToolbarButton
-                variant="primary"
-                onClick={() => onRemind(item.id)}
-              >
-                Remind
-              </DashboardToolbarButton>
-            ) : (
+              onRemind ? (
+                <DashboardToolbarButton
+                  variant="primary"
+                  onClick={() => onRemind(item.id)}
+                >
+                  Remind
+                </DashboardToolbarButton>
+              ) : null
+            ) : onView ? (
               <DashboardToolbarButton onClick={() => onView(item.id)}>
                 View
               </DashboardToolbarButton>
-            )}
+            ) : null}
           </li>
         ))}
       </ul>
@@ -506,6 +510,7 @@ export function AttentionPanel({
 }
 
 export function EodReportsPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const [query, setQuery] = useUrlSearch();
   // Filters and sort live in the URL too, so reload, Back and shared links keep them.
@@ -862,7 +867,7 @@ export function EodReportsPage() {
   }
 
   useSetHeaderActions(
-    <div className="relative">
+    canManage ? <div className="relative">
       <DashboardToolbarButton
         ref={remindMenuRef}
         variant="primary"
@@ -907,8 +912,8 @@ export function EodReportsPage() {
           },
         ]}
       />
-    </div>,
-    [remindMenuOpen, selectedIds, attention, reminderItems],
+    </div> : null,
+    [remindMenuOpen, selectedIds, attention, reminderItems, canManage],
   );
 
   const columns: DashboardDataTableColumn<EodReportRow>[] = React.useMemo(
@@ -1032,7 +1037,7 @@ export function EodReportsPage() {
                 onSelect: () => router.push(repDayActivitiesHref(row.repId, row.reportDay)),
               },
               // A reminder is for a report not in yet; acknowledging is once.
-              ...(row.status.label !== "Missing" ? [] : [{
+              ...(!canManage || row.status.label !== "Missing" ? [] : [{
                 id: "reminder",
                 label: "Send Reminder",
                 onSelect: () => {
@@ -1062,7 +1067,7 @@ export function EodReportsPage() {
                   setSendReminderOpen(true);
                 },
               }]),
-              ...(row.reviewed.state === "reviewed" ? [] : [{
+              ...(!canManage || row.reviewed.state === "reviewed" ? [] : [{
                 id: "ack",
                 label: "Acknowledge",
                 onSelect: () => void handleAcknowledge(row.id),
@@ -1105,7 +1110,7 @@ export function EodReportsPage() {
         ),
       },
     ],
-    [router, reminderItems],
+    [router, reminderItems, canManage],
   );
 
   return (
@@ -1130,9 +1135,11 @@ export function EodReportsPage() {
           selectedCount={selectedIds.length}
           actions={
             <>
-              <DashboardToolbarButton onClick={() => void handleBulkRemind()}>
-                Send reminder
-              </DashboardToolbarButton>
+              {canManage ? (
+                <DashboardToolbarButton onClick={() => void handleBulkRemind()}>
+                  Send reminder
+                </DashboardToolbarButton>
+              ) : null}
               <DashboardExportMenu
                 triggerLabel="Export selected"
                 items={[
@@ -1243,7 +1250,7 @@ export function EodReportsPage() {
 
       <AttentionPanel
         items={attention}
-        onRemind={(id) => void handleRemind(id)}
+        onRemind={canManage ? (id) => void handleRemind(id) : undefined}
         onView={(id) => router.push(`/crm/eod-reports/${id}`)}
       />
 

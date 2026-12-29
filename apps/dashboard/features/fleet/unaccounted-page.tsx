@@ -311,9 +311,11 @@ export function UnaccountedPage() {
         <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
           Unaccounted Equipment
         </h1>
-        <DashboardToolbarButton variant="primary" onClick={() => setReportOpen(true)}>
-          Report Missing
-        </DashboardToolbarButton>
+        {canManage ? (
+          <DashboardToolbarButton variant="primary" onClick={() => setReportOpen(true)}>
+            Report Missing
+          </DashboardToolbarButton>
+        ) : null}
       </div>
 
       <DashboardStatGrid>

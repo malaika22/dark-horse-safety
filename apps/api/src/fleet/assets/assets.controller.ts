@@ -163,11 +163,13 @@ export class AssetsController {
   }
 
   @Post(':code/checkout')
+  @UseGuards(ManagerGuard)
   checkout(@Param('code') code: string, @Body() body: CheckoutAssetDto) {
     return this.service.checkout(code, body.technician, body.due, body.reference);
   }
 
   @Post(':code/check-in')
+  @UseGuards(ManagerGuard)
   checkIn(@Param('code') code: string) {
     return this.service.checkIn(code);
   }
@@ -179,6 +181,7 @@ export class AssetsController {
   }
 
   @Post(':code/notes')
+  @ApiOperation({ summary: 'Add a note to an asset (any signed-in user)' })
   note(@Param('code') code: string, @Body() body: AssetNoteDto) {
     return this.service.addNote(code, body.text);
   }

@@ -19,6 +19,7 @@ import {
   sessionRoleLabel,
   useSession,
 } from "@/features/app-shell/session-context";
+import { useCanEditPrice } from "@/features/app-shell/managers-only";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { formatYardDate, yardYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
@@ -78,6 +79,7 @@ export function PricingRuleFormPage({
   const router = useRouter();
   const isEdit = mode === "edit";
   const { user } = useSession();
+  const canEditPrice = useCanEditPrice();
   const { options: customers, loading: customersLoading } = useCustomerOptions();
 
   const [submitting, setSubmitting] = React.useState(false);
@@ -136,6 +138,7 @@ export function PricingRuleFormPage({
     null,
   );
   const [approvalStatus, setApprovalStatus] = React.useState("");
+  const [ownerId, setOwnerId] = React.useState<string | null>(null);
   const [approvedBy, setApprovedBy] = React.useState("");
   const [approvedAt, setApprovedAt] = React.useState<string | null>(null);
 
@@ -348,6 +351,7 @@ export function PricingRuleFormPage({
           Array.isArray(wellsRaw) ? wellsRaw.map((w) => String(w)) : [],
         );
         setApprovalStatus(r.approvalStatus ?? "PENDING");
+        setOwnerId(r.ownerId ?? null);
         setApprovedBy(r.approvedBy ?? "");
         setApprovedAt(r.approvedAt ?? null);
         setReady(true);
@@ -518,6 +522,14 @@ export function PricingRuleFormPage({
     return (
       <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
         Loading…
+      </div>
+    );
+  }
+
+  if (isEdit && !canEditPrice({ approvalStatus, ownerId })) {
+    return (
+      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+        You can edit your own price while it waits for approval. An admin or supervisor can change this one.
       </div>
     );
   }
@@ -970,8 +982,9 @@ export function PricingRuleFormPage({
                 />
               </DashboardFormGrid>
               <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                Rules created by delegated users require admin approval before
-                taking effect. Rules created by an admin apply immediately.
+                {isApprover
+                  ? "Rules created by delegated users require admin approval before taking effect. Rules created by an admin apply immediately."
+                  : "An admin or supervisor must approve this price before it is used."}
               </p>
             </div>
           ),

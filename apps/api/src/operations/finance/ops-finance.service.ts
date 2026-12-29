@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   Injectable,
-  OnModuleInit,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -63,15 +62,6 @@ type PoStored = {
   notes?: string;
 };
 
-const SEEDED_PO_VENDORS = ['INDUSTRIAL SCIENTIFIC', 'GRAINGER', 'AIRGAS', 'FASTENAL', 'PRAXAIR'];
-const SEEDED_PO_ALERT = 'PO-7781 ($1,290) is linked to the Work Order but not billed on this ticket.';
-
-function isSeededPo(po: PoStored) {
-  if (po.lineItems) return false;
-  if (po.code === 'PO-7781') return po.vendor === 'CRANE RENTAL CO';
-  return /^PO-44(7\d|8[01])$/.test(po.code) && SEEDED_PO_VENDORS.includes(po.vendor ?? '');
-}
-
 function techLabel(e: { firstName: string | null; lastName: string | null } | null) {
   if (!e) return '—';
   const first = e.firstName?.trim();
@@ -80,7 +70,7 @@ function techLabel(e: { firstName: string | null; lastName: string | null } | nu
 }
 
 @Injectable()
-export class OpsFinanceService implements OnModuleInit {
+export class OpsFinanceService {
   constructor(private readonly prisma: PrismaService) {}
 
   private packet(row: { detailPacket: Prisma.JsonValue | null }) {
@@ -91,34 +81,6 @@ export class OpsFinanceService implements OnModuleInit {
         >)
       : ({} as Record<string, any>);
   }
-
-  async onModuleInit() {
-    try {
-      await this.removeSeededPurchaseOrders();
-    } catch {
-      // table may not be migrated yet during boot
-    }
-  }
-
-  /** Earlier builds wrote sample POs into real tickets; drop only those (real POs always carry line items). */
-  private async removeSeededPurchaseOrders() {
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; detailPacket: Record<string, any> }>>`
-      SELECT id, "detailPacket" FROM "SalesTicket" WHERE jsonb_typeof("detailPacket"->'vendorPos'->'items') = 'array'
-    `;
-    for (const row of rows) {
-      const vendorPos = row.detailPacket.vendorPos as { items: PoStored[]; alert?: string };
-      const kept = vendorPos.items.filter((po) => !isSeededPo(po));
-      const seededAlert = vendorPos.alert === SEEDED_PO_ALERT;
-      if (kept.length === vendorPos.items.length && !seededAlert) continue;
-      vendorPos.items = kept;
-      if (seededAlert) delete vendorPos.alert;
-      // Raw update so the cleanup doesn't bump updatedAt and reorder "recent" lists.
-      await this.prisma.$executeRaw`
-        UPDATE "SalesTicket" SET "detailPacket" = ${JSON.stringify(row.detailPacket)}::jsonb WHERE id = ${row.id}
-      `;
-    }
-  }
-
 
   /** Billing reconciliation list (billing.ts): one pay cycle, paged, searched and sorted on the server. */
   billingOverview(query: BillingListParams = {}) {
