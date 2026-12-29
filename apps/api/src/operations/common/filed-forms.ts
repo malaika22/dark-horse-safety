@@ -1,6 +1,6 @@
 import type { PrismaService } from '../../prisma/prisma.service';
 
-// Same sources as the work-order Forms tab (crm/work-orders filedDocuments): non-draft safety
+// Same sources as the work order list's Docs column (crm/work-orders filedCounts): non-draft safety
 // form submissions on the WO plus imported air-quality reports and site equipment inspections.
 
 /** Work order ids (of the given rows) with at least one filed form. */
