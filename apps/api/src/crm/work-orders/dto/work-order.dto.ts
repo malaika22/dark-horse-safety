@@ -142,6 +142,12 @@ export class ReleaseWorkOrderDto {
   @IsOptional()
   @IsIn(JOB_STATUSES)
   expectedStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Why it goes ahead although a dispatch check blocks it; without it a block refuses the save (409 DISPATCH_BLOCKED)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
 }
 
 export class CancelWorkOrderDto {
@@ -384,6 +390,12 @@ export class CreateWorkOrderDto {
   @ValidateNested({ each: true })
   @Type(() => TechnicianTruckDto)
   trucks?: TechnicianTruckDto[];
+
+  @ApiPropertyOptional({ description: 'Why it goes ahead although a dispatch check blocks it; without it a block refuses the save (409 DISPATCH_BLOCKED)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
 }
 
 /** PATCH body: approve (complete) and small edits. Completed work orders are read-only (the service refuses). */
@@ -521,4 +533,10 @@ export class UpdateWorkOrderDto {
   @IsOptional()
   @IsBoolean()
   eligibilityVerified?: boolean;
+
+  @ApiPropertyOptional({ description: 'Why it goes ahead although a dispatch check blocks it; without it a block refuses the save (409 DISPATCH_BLOCKED)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
 }

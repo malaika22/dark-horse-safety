@@ -6,6 +6,7 @@ import { CustomerOwnedModule } from './customer-owned/customer-owned.module';
 import { FleetDashboardModule } from './dashboard/fleet-dashboard.module';
 import { EquipmentRulesModule } from './equipment-rules/equipment-rules.module';
 import { InspectionsModule } from './inspections/inspections.module';
+import { ReadinessModule } from './readiness/readiness.module';
 import { RepairRequestsModule } from './repair-requests/repair-requests.module';
 import { TrucksModule } from './trucks/trucks.module';
 import { UnaccountedModule } from './unaccounted/unaccounted.module';
@@ -17,6 +18,7 @@ import { UnaccountedModule } from './unaccounted/unaccounted.module';
     InspectionsModule,
     CalibrationModule,
     RepairRequestsModule,
+    ReadinessModule,
     CustomerOwnedModule,
     FleetDashboardModule,
     TrucksModule,

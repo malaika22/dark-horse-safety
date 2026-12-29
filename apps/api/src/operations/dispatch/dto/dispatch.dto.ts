@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -86,6 +87,12 @@ export class AssignDispatchJobDto {
   @IsString()
   @MaxLength(80)
   truck?: string | null;
+
+  /** Why it goes ahead although a check blocks it. Without it a blocked choice is refused (409 DISPATCH_BLOCKED). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
 }
 
 export class AssignmentTruckDto {
@@ -94,6 +101,12 @@ export class AssignmentTruckDto {
   @IsString()
   @MaxLength(80)
   truck!: string | null;
+
+  /** Why it goes ahead although a check blocks it. Without it a blocked choice is refused (409 DISPATCH_BLOCKED). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
 }
 
 export class RescheduleDispatchDto {
@@ -114,6 +127,60 @@ export class RescheduleDispatchDto {
   @IsString()
   @MaxLength(2000)
   reason?: string;
+
+  /** Why it goes ahead although a check blocks it. Without it a blocked choice is refused (409 DISPATCH_BLOCKED). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
+}
+
+/** One choice to check before it is saved. Without a workOrderId: a job that is still being written on the create form. */
+export class DispatchChecksQueryDto {
+  @IsOptional()
+  @IsUUID()
+  workOrderId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  poRequired?: 'true' | 'false';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  poNumber?: string;
+
+  @IsOptional()
+  @IsUUID()
+  employeeId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  date?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  startTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  endTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  truck?: string;
+
+  /** The assignment that is moved: it is not another job of its own. */
+  @IsOptional()
+  @IsUUID()
+  assignmentId?: string;
 }
 
 export class CancelDispatchDto {
@@ -140,6 +207,12 @@ export class ReassignDispatchDto {
   @IsString()
   @MaxLength(80)
   truck?: string | null;
+
+  /** Why it goes ahead although a check blocks it. Without it a blocked choice is refused (409 DISPATCH_BLOCKED). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  overrideReason?: string;
 }
 
 export class RequestReassignOverrideDto {

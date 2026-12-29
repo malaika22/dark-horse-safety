@@ -31,18 +31,20 @@ import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
-import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
+import { MOVE_TO, SHOWN_ONLY, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
 import { JobFlowService } from './job-flow.service';
 import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
 import { chosenTrucks } from '../../fleet/trucks/trucks.snapshot';
 import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
+import type { Check } from '../../operations/dispatch/checks';
+import { DispatchChecks, JOB_FACTS, type Asked } from '../../operations/dispatch/checks.service';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/period.util';
-import { sealedAmount } from '../../hr/payroll-review/cycle-checks';
+import { actorName, sealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
@@ -135,6 +137,9 @@ export function clientTechName(text: string) {
   const [first, ...rest] = text.trim().split(/\s+/);
   return shortEmployeeName({ firstName: first, lastName: rest.join(' ') });
 }
+
+/** "06:00" of a job's planned start or end ("2027-01-04T06:00"). */
+const clockTime = (value: string | null) => /T(\d{2}:\d{2})/.exec(value ?? '')?.[1] ?? null;
 
 function fmtShortDate(d?: Date | null) {
   if (!d) return '—';
@@ -249,6 +254,7 @@ export class WorkOrdersService {
     private readonly mail: MailService,
     private readonly events: RecordEventsService,
     private readonly flow: JobFlowService,
+    private readonly checks: DispatchChecks,
   ) {}
 
   /**
@@ -714,6 +720,22 @@ export class WorkOrdersService {
     const poDate = poDay(dto.poDate);
     const techIds = await this.checkTechnicians(dto.technicianIds, serviceDate);
     const truckOf = await this.checkTrucks(techIds, dto.trucks);
+    const crew = await this.checkCrew(
+      {
+        id: null,
+        recordKind: null,
+        poRequired: dto.poRequired ?? null,
+        poNumber: dto.poNumber ?? null,
+        poRequestedAt: null,
+        poReceivedAt: null,
+        customer,
+        quote: null,
+      },
+      { serviceDate: serviceDate ?? null, scheduledStart: dto.scheduledStart ?? null, scheduledEnd: dto.scheduledEnd ?? null },
+      techIds,
+      truckOf,
+      dto.overrideReason,
+    );
     const code = await this.codes.next('workOrder');
     const workOrder = await this.prisma.$transaction(async (tx) => {
       const wo = await tx.workOrder.create({
@@ -745,7 +767,7 @@ export class WorkOrdersService {
           location: { select: { id: true, name: true, code: true } },
         },
       });
-      await this.addCrew(tx, wo, techIds, truckOf, user);
+      await this.addCrew(tx, wo, techIds, truckOf, crew, user);
       return wo;
     });
     return { data: workOrder };
@@ -794,6 +816,28 @@ export class WorkOrdersService {
     return new Map(trucks.map(({ technicianId }, index) => [technicianId, names[index]] as const));
   }
 
+  /** The dispatch checks of the people who are put on the job here; refused (409 DISPATCH_BLOCKED) when one blocks and no reason is given. */
+  private async checkCrew(
+    job: Asked['job'],
+    when: { serviceDate: Date | null; scheduledStart: string | null; scheduledEnd: string | null },
+    techIds: string[],
+    truckOf: Map<string, string | null>,
+    overrideReason: string | undefined,
+  ) {
+    const blocks = await this.checks.allow(
+      techIds.map((employeeId) => ({
+        job,
+        employeeId,
+        day: when.serviceDate && when.serviceDate.toISOString().slice(0, 10),
+        startTime: clockTime(when.scheduledStart),
+        endTime: clockTime(when.scheduledEnd),
+        truck: truckOf.get(employeeId) ?? null,
+      })),
+      overrideReason,
+    );
+    return { overridden: new Map(techIds.map((id, index) => [id, blocks[index]] as const)), reason: overrideReason };
+  }
+
   /**
    * Chosen technicians go on the dispatch board as "to dispatch" (posting, and any notice, happens there), each with
    * their truck. Ones already on the job are skipped.
@@ -803,26 +847,31 @@ export class WorkOrdersService {
     wo: { id: string; serviceDate: Date | null; scheduledStart: string | null; scheduledEnd: string | null },
     techIds: string[],
     truckOf: Map<string, string | null>,
+    crew: { overridden: Map<string, Check[]>; reason: string | undefined },
     user: AuthUser,
   ) {
-    const time = (v: string | null) => /T(\d{2}:\d{2})/.exec(v ?? '')?.[1] ?? null;
     if (techIds.length && wo.serviceDate) {
       const have = new Set(
         (await tx.dispatchAssignment.findMany({ where: { workOrderId: wo.id, employeeId: { in: techIds } }, select: { employeeId: true } })).map((d) => d.employeeId),
       );
+      const blocksOf = (id: string) => crew.overridden.get(id) ?? [];
+      const by = techIds.some((id) => blocksOf(id).length) ? await actorName(this.prisma, user) : '';
       const data = techIds.filter((id) => !have.has(id)).map((employeeId) => ({
         workOrderId: wo.id,
         employeeId,
         scheduledDate: wo.serviceDate!,
-        startTime: time(wo.scheduledStart),
-        endTime: time(wo.scheduledEnd),
+        startTime: clockTime(wo.scheduledStart),
+        endTime: clockTime(wo.scheduledEnd),
         truckName: truckOf.get(employeeId) ?? null,
+        ...this.checks.overrideColumns(blocksOf(employeeId), crew.reason, by),
       }));
       const added = data.length
-        ? await tx.dispatchAssignment.createManyAndReturn({ data, select: { id: true, truckName: true, employee: { select: { firstName: true, lastName: true } } } })
+        ? await tx.dispatchAssignment.createManyAndReturn({ data, select: { id: true, workOrderId: true, employeeId: true, status: true, scheduledDate: true, truckName: true, employee: { select: { firstName: true, lastName: true } } } })
         : [];
       for (const row of added) {
-        await noteTruck(this.events, tx, user, { workOrderId: wo.id, assignmentId: row.id, technician: shortEmployeeName(row.employee), from: null, to: row.truckName });
+        const technician = shortEmployeeName(row.employee);
+        await noteTruck(this.events, tx, user, { workOrderId: wo.id, assignmentId: row.id, technician, from: null, to: row.truckName });
+        await this.checks.noteOverride(tx, user, { ...row, technician }, blocksOf(row.employeeId!), crew.reason);
       }
     }
   }
@@ -890,6 +939,14 @@ export class WorkOrdersService {
     }
     const techIds = await this.checkTechnicians(dto.technicianIds, existing.serviceDate);
     const truckOf = await this.checkTrucks(techIds, dto.trucks);
+    // Ones already on the job are not put on it again, so nothing is asked about them.
+    const onJob = techIds.length ? await this.prisma.dispatchAssignment.findMany({ where: { workOrderId: id, employeeId: { in: techIds } }, select: { employeeId: true } }) : [];
+    const joining = techIds.filter((tech) => !onJob.some((row) => row.employeeId === tech));
+    const refusal = joining.length ? dispatchRefusal(existing) : null;
+    if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
+    const joined = joining.length
+      ? await this.checkCrew(await this.prisma.workOrder.findUniqueOrThrow({ where: { id }, select: JOB_FACTS }), existing, joining, truckOf, dto.overrideReason)
+      : null;
     const data = {
       ...(dto.title !== undefined ? { title: dto.title } : {}),
       ...(dto.category !== undefined ? { category: dto.category } : {}),
@@ -927,7 +984,7 @@ export class WorkOrdersService {
         await this.flow.lock(tx, id);
         await this.refuseReturnedForms(tx, existing);
       }
-      if (techIds.length) await this.addCrew(tx, existing, techIds, truckOf, user);
+      if (joined) await this.addCrew(tx, existing, joining, truckOf, joined, user);
       if (moreForms.length) await tx.workOrderRequiredForm.createMany({ data: moreForms.map((formName) => ({ workOrderId: id, formName })), skipDuplicates: true });
       if (move) {
         const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
@@ -1737,10 +1794,38 @@ export class WorkOrdersService {
     };
   }
 
-  /** Back to the step the job was at when it was held. */
+  /**
+   * Back to the step the job was at when it was held. Things change while a job waits, so the people still on it, today
+   * or later, are checked again: a block refuses the release unless a reason to override is given.
+   */
   async release(id: string, dto: ReleaseWorkOrderDto, user: AuthUser) {
+    const job = await this.prisma.workOrder.findUnique({ where: { id }, select: JOB_FACTS });
+    // Any other status, and a client job, is refused by the move below, in its own words.
+    const held = job?.status === 'ON_HOLD' && !isClientRecord('JOB', job) && (!dto.expectedStatus || dto.expectedStatus === job.status);
+    const rows = held
+      ? await this.prisma.dispatchAssignment.findMany({
+          where: { workOrderId: id, employeeId: { not: null }, status: { in: ['TO_DISPATCH', 'POSTED', 'ACCEPTED'] }, scheduledDate: { gte: yardDayAt() } },
+          include: { employee: { select: { firstName: true, lastName: true } } },
+        })
+      : [];
+    const asked = rows.map((row) => ({
+      job: job!,
+      assignmentId: row.id,
+      employeeId: row.employeeId,
+      day: row.scheduledDate.toISOString().slice(0, 10),
+      startTime: row.startTime,
+      endTime: row.endTime,
+      truck: row.truckName,
+    }));
+    const blocks = asked.length ? this.checks.refuse(await this.checks.standing(asked), dto.overrideReason) : [];
+    const by = blocks.some((list) => list.length) ? await actorName(this.prisma, user) : '';
     const moved = await this.flow.run(async (tx) => {
       const released = await this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus });
+      for (const [index, row] of rows.entries()) {
+        if (!blocks[index].length) continue;
+        await tx.dispatchAssignment.update({ where: { id: row.id }, data: this.checks.overrideColumns(blocks[index], dto.overrideReason, by) });
+        await this.checks.noteOverride(tx, user, { ...row, technician: shortEmployeeName(row.employee) }, blocks[index], dto.overrideReason);
+      }
       // Everything may have come in while it was held: then it completes now.
       return (await this.flow.completeIfDone(tx, id, 'RELEASED', user)) ?? released;
     });

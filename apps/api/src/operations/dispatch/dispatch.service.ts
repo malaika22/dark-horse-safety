@@ -11,7 +11,6 @@ import {
   DispatchJobType,
   Prisma,
   TimeOffStatus,
-  TrainingRecordStatus,
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsService } from '../../common/services/record-events.service';
@@ -29,11 +28,13 @@ import { cardTrucks, noteTruck, type JobTruck } from '../../crm/work-orders/job-
 import { chosenTrucks, truckKey } from '../../fleet/trucks/trucks.snapshot';
 import { assignmentChanged, jobPosted } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
-import { filedForm } from '../common/filed-forms';
+import { blocksOf, onTimeOff, personName, sentences, type Check } from './checks';
+import { blockedBy, DispatchChecks, JOB_FACTS, type Asked } from './checks.service';
 import {
   AssignDispatchJobDto,
   AssignmentTruckDto,
   CancelDispatchDto,
+  DispatchChecksQueryDto,
   DispatchAcceptanceQueryDto,
   DispatchRangeQueryDto,
   OverrideDispatchDto,
@@ -142,11 +143,6 @@ function fmtRangeLabel(from: Date, to: Date) {
   ).toUpperCase();
 }
 
-/** True when the time off covers the yard day `key` (dates compared as days, so the last day counts). */
-export function onTimeOff(t: { startDate: Date; endDate: Date }, key: string) {
-  return yardYmd(t.startDate) <= key && key <= yardYmd(t.endDate);
-}
-
 /** Search and filters, ANDed onto a range where (search narrows the filters, never replaces them). */
 function filterWhere(query: {
   q?: string;
@@ -175,106 +171,6 @@ function filterWhere(query: {
   return and;
 }
 
-type GateStatus = 'MET' | 'WARNING' | 'BLOCKED' | 'NOT_CHECKED';
-
-/**
- * Dispatch gates from what the data holds. Imported client jobs have no dispatch flags, so they count filed forms
- * and linked fleet assets; where nothing tells either way they show "Not checked" instead of a block.
- */
-export function buildGateList(wo: {
-  imported: boolean;
-  certBlocked: number;
-  formsFiled: number;
-  assetsLinked: number;
-  formsCompletedAt: Date | null;
-  equipmentAssignedAt: Date | null;
-  eligibilityVerifiedAt: Date | null;
-  crewAssignedAt: Date | null;
-}) {
-  const gate = (
-    key: string,
-    label: string,
-    status: GateStatus,
-    detail: string,
-  ) => ({ key, label, status, detail });
-  const plural = (n: number, word: string) =>
-    `${n} ${word}${n === 1 ? '' : 's'}`;
-  return [
-    wo.certBlocked > 0
-      ? gate(
-          'certifications',
-          'Certifications',
-          'BLOCKED',
-          `${wo.certBlocked} blocked`,
-        )
-      : gate(
-          'certifications',
-          'Certifications',
-          'MET',
-          'All assigned techs clear',
-        ),
-    wo.eligibilityVerifiedAt || wo.crewAssignedAt
-      ? gate('customerRequests', 'Customer Requests', 'MET', 'Met')
-      : wo.imported
-        ? gate(
-            'customerRequests',
-            'Customer Requests',
-            'NOT_CHECKED',
-            'Not checked',
-          )
-        : gate(
-            'customerRequests',
-            'Customer Requests',
-            'WARNING',
-            'Eligibility not verified',
-          ),
-    wo.assetsLinked > 0
-      ? gate(
-          'assetReadiness',
-          'Asset Readiness',
-          'MET',
-          `${plural(wo.assetsLinked, 'fleet asset')} on the job`,
-        )
-      : wo.equipmentAssignedAt
-        ? gate('assetReadiness', 'Asset Readiness', 'MET', 'Equipment assigned')
-        : wo.imported
-          ? gate(
-              'assetReadiness',
-              'Asset Readiness',
-              'NOT_CHECKED',
-              'Not checked',
-            )
-          : gate(
-              'assetReadiness',
-              'Asset Readiness',
-              'WARNING',
-              'Equipment not assigned',
-            ),
-    wo.formsFiled > 0
-      ? gate(
-          'requiredForms',
-          'Required Forms',
-          'MET',
-          `${plural(wo.formsFiled, 'form')} filed`,
-        )
-      : wo.formsCompletedAt
-        ? gate('requiredForms', 'Required Forms', 'MET', 'Complete')
-        : wo.imported
-          ? gate(
-              'requiredForms',
-              'Required Forms',
-              'NOT_CHECKED',
-              'Not checked',
-            )
-          : gate(
-              'requiredForms',
-              'Required Forms',
-              'BLOCKED',
-              'Forms incomplete',
-            ),
-  ];
-}
-
 /** Appends "[TAG · 2026-09-14 · R. SMITH] reason" to the assignment notes. */
 function appendNote(
   notes: string | null,
@@ -294,6 +190,7 @@ export class DispatchService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: RecordEventsService,
+    private readonly checks: DispatchChecks,
   ) {}
 
   /** Cards to show, each with the trucks the job page and the work order list show for that job. */
@@ -417,168 +314,102 @@ export class DispatchService {
     return { from, to };
   }
 
-  private async evaluateTech(
-    employeeId: string,
-    scheduledDate: Date,
-    workOrderId?: string,
-  ) {
-    const emp = await this.prisma.employee.findFirst({
-      where: { id: employeeId, archivedAt: null },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        certificationHeld: true,
-        onLeave: true,
-        certExpiryDate: true,
-        assignedTruck: true,
-      },
+  /** Someone who works here, with the name the dialogs show. */
+  private async findTech(id: string) {
+    const person = await this.prisma.employee.findFirst({
+      where: { id, archivedAt: null },
+      select: { id: true, firstName: true, lastName: true },
     });
-    if (!emp) throw new NotFoundException('Technician not found');
+    if (!person) throw new NotFoundException('Technician not found');
+    return { ...person, name: shortName(person.firstName, person.lastName) };
+  }
 
-    const truck = emp.assignedTruck || null;
-    // No distance data exists, and no required-equipment rule is enforced at dispatch.
-    const base = {
-      employeeId: emp.id,
-      name: shortName(emp.firstName, emp.lastName),
-      truck,
-      distanceMi: null as number | null,
-    };
-    const blocked = (detail: string, meta = detail) => ({
-      ...base,
-      eligible: false,
-      status: 'BLOCKED' as 'BLOCKED' | 'WARNING' | 'ELIGIBLE',
-      detail,
-      meta,
-      jobsThatDay: 0,
-    });
-
-    if (emp.onLeave) return blocked('On leave', 'ON LEAVE');
-
-    const pto = await this.prisma.timeOffRequest.findFirst({
-      where: {
-        employeeId,
-        status: TimeOffStatus.APPROVED,
-        startDate: { lte: scheduledDate },
-        endDate: { gte: scheduledDate },
-      },
-    });
-    if (pto)
-      return blocked(
-        `PTO ${fmtMd(pto.startDate)}–${fmtMd(pto.endDate)}`.toUpperCase(),
-      );
-
-    const expiredCert = await this.prisma.trainingRecord.findFirst({
-      where: { employeeId, status: TrainingRecordStatus.EXPIRED },
-      orderBy: { expiryAt: 'desc' },
-    });
-    if (expiredCert) {
-      const when = expiredCert.expiryAt
-        ? ` ${fmtMd(expiredCert.expiryAt)}`
-        : '';
-      return blocked(
-        `${expiredCert.topic} CERTIFICATION EXPIRED${when}`.toUpperCase(),
-      );
-    }
-
-    if (
-      emp.certExpiryDate &&
-      yardYmd(emp.certExpiryDate) < dayKey(scheduledDate)
-    ) {
-      return blocked(
-        `${emp.certificationHeld || 'CERT'} EXPIRED ${fmtMd(emp.certExpiryDate)}`.toUpperCase(),
-      );
-    }
-
-    const otherJobs = await this.prisma.dispatchAssignment.count({
-      where: {
-        employeeId,
-        scheduledDate,
-        status: { notIn: INACTIVE },
-        ...(workOrderId ? { workOrderId: { not: workOrderId } } : {}),
-      },
-    });
-    // Techs often do several jobs a day in the client data: another job that day is a warning, not a block.
-    const detail =
-      otherJobs > 0
-        ? `${otherJobs} other job${otherJobs === 1 ? '' : 's'} that day`
-        : 'Free';
+  /** A saved assignment as the checks read it; `next` is what it is about to become. */
+  private async askedOf(
+    row: Pick<AssignmentRow, 'id' | 'workOrderId' | 'employeeId' | 'scheduledDate' | 'startTime' | 'endTime' | 'truckName'>,
+    next: { employeeId?: string; date?: Date; truck?: string | null } = {},
+  ): Promise<Asked> {
+    const job = await this.prisma.workOrder.findUniqueOrThrow({ where: { id: row.workOrderId }, select: JOB_FACTS });
     return {
-      ...base,
-      eligible: true,
-      status: (otherJobs > 0 ? 'WARNING' : 'ELIGIBLE') as
-        'BLOCKED' | 'WARNING' | 'ELIGIBLE',
-      detail,
-      meta: [detail, truck].filter(Boolean).join(' · ').toUpperCase(),
-      jobsThatDay: otherJobs,
+      job,
+      assignmentId: row.id,
+      employeeId: next.employeeId ?? row.employeeId,
+      day: dayKey(next.date ?? row.scheduledDate),
+      startTime: row.startTime,
+      endTime: row.endTime,
+      truck: next.truck === undefined ? row.truckName : next.truck,
     };
   }
 
-  private async buildGates(workOrderId: string) {
+  /** The history line of an override, and the columns that keep it on the assignment. */
+  private async overrideData(blocks: Check[], reason: string | undefined, user: AuthUser) {
+    return this.checks.overrideColumns(blocks, reason, blocks.length ? await actorName(this.prisma, user) : '');
+  }
+
+  private noteOverride(tx: Prisma.TransactionClient, user: AuthUser, saved: AssignmentRow, blocks: Check[], reason: string | undefined, was?: { dispatchStatus: string; conflict: string | null }) {
+    const technician = saved.employee ? shortName(saved.employee.firstName, saved.employee.lastName) : null;
+    return this.checks.noteOverride(tx, user, { ...saved, technician }, blocks, reason, was);
+  }
+
+  /** The checks for a choice made in a dialog, before anything is saved. */
+  previewChecks(query: DispatchChecksQueryDto) {
+    const { date, poRequired, ...asked } = query;
+    const day = parseDay(date);
+    return this.checks.preview({ ...asked, poRequired: poRequired && poRequired === 'true', day: day && dayKey(day) });
+  }
+
+  /** The checks of a whole job: its own once, and each technician's. None for a job that takes nobody (finished, held, the client's). */
+  private async jobEligibility(workOrderId: string) {
     const wo = await this.prisma.workOrder.findUnique({
       where: { id: workOrderId },
-      include: {
-        customer: { select: { id: true, name: true } },
+      select: {
+        ...JOB_FACTS,
+        title: true,
+        customer: { select: { name: true, requiresPo: true } },
         location: { select: { name: true } },
-        _count: { select: { assets: true } },
-        dispatchAssignments: { where: { status: { notIn: INACTIVE } } },
+        dispatchAssignments: {
+          where: { status: { notIn: [...INACTIVE, DispatchAssignmentStatus.DECLINED] }, employeeId: { not: null } },
+          orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
+          include: { employee: { select: { firstName: true, lastName: true } } },
+        },
       },
     });
     if (!wo) throw new NotFoundException('Work order not found');
 
-    const formsFiled = await this.prisma.safetyFormSubmission.count({
-      where: { workOrderId: wo.id, ...filedForm },
+    const refusal = dispatchRefusal(wo);
+    const rows = refusal ? [] : wo.dispatchAssignments;
+    const [ofJob = [], ...ofRows] = refusal
+      ? []
+      : await this.checks.standing([
+          { job: wo, day: null },
+          ...rows.map((row) => ({ job: wo, assignmentId: row.id, employeeId: row.employeeId, day: dayKey(row.scheduledDate), startTime: row.startTime, endTime: row.endTime, truck: row.truckName })),
+        ]);
+    const technicians = rows.map((row, index) => {
+      const checks = ofRows[index].filter((check) => check.about !== 'JOB');
+      return {
+        employeeId: row.employeeId!,
+        name: shortName(row.employee!.firstName, row.employee!.lastName),
+        assignmentId: row.id,
+        assignmentStatus: row.status,
+        scheduledDate: dayKey(row.scheduledDate),
+        truck: row.truckName,
+        blocked: blocksOf(checks).length > 0,
+        checks,
+      };
     });
-    const certBlocked = wo.dispatchAssignments.filter(
-      (a) =>
-        a.conflictKind === DispatchConflictKind.CERT ||
-        (a.status === DispatchAssignmentStatus.CONFLICT &&
-          a.conflictLabel?.toLowerCase().includes('cert')),
-    ).length;
-
-    const gates = buildGateList({
-      imported: wo.recordKind != null,
-      certBlocked,
-      formsFiled,
-      // A truck given to a technician is equipment on the job too.
-      assetsLinked:
-        wo._count.assets +
-        new Set(wo.dispatchAssignments.flatMap((a) => a.truckName ?? [])).size,
-      formsCompletedAt: wo.formsCompletedAt,
-      equipmentAssignedAt: wo.equipmentAssignedAt,
-      eligibilityVerifiedAt: wo.eligibilityVerifiedAt,
-      crewAssignedAt: wo.crewAssignedAt,
-    });
-
-    const techs = await Promise.all(
-      wo.dispatchAssignments
-        .filter((a) => a.employeeId)
-        .map(async (a) => ({
-          ...(await this.evaluateTech(a.employeeId!, a.scheduledDate, wo.id)),
-          assignmentId: a.id,
-          assignmentStatus: a.status,
-        })),
-    );
-
-    const blockedCount =
-      gates.filter((g) => g.status === 'BLOCKED').length +
-      techs.filter((t) => !t.eligible).length;
+    const issueCount = technicians.filter((person) => person.blocked).length;
 
     return {
       workOrderId: wo.id,
       workOrderCode: wo.code,
       workOrderStatus: wo.status,
-      dispatchBlocked: dispatchRefusal(wo),
+      dispatchBlocked: refusal,
       customerName: wo.customer.name,
       locationName: wo.location?.name ?? wo.title ?? '—',
-      banner:
-        blockedCount > 0
-          ? `Blocked · ${blockedCount} issue${blockedCount === 1 ? '' : 's'} must be resolved before dispatch`
-          : 'Clear · Ready to dispatch',
-      blocked: blockedCount > 0,
-      issueCount: blockedCount,
-      gates,
-      technicians: techs,
+      blocked: issueCount > 0,
+      issueCount,
+      checks: ofJob.filter((check) => check.about === 'JOB'),
+      technicians,
     };
   }
 
@@ -872,12 +703,12 @@ export class DispatchService {
   }
 
   async eligibility(workOrderId: string) {
-    return { data: await this.buildGates(workOrderId) };
+    return { data: await this.jobEligibility(workOrderId) };
   }
 
   async assign(dto: AssignDispatchJobDto, user: AuthUser) {
-    const plan = await this.checkAssign(dto);
     const truck = await this.pickTruck(dto.truck);
+    const plan = await this.checkAssign(dto, truck);
     const created = await this.prisma.$transaction((tx) =>
       this.saveAssign(tx, dto, plan, user, { from: null, to: truck }),
     );
@@ -899,9 +730,15 @@ export class DispatchService {
     this.assertActive(row, Boolean(truckKey(dto.truck)));
     const truckName = await this.pickTruck(dto.truck, row.truckName);
     if (truckName === row.truckName) return { data: this.mapCard(row) };
+    // Only the truck is new here, so only what is wrong with the truck counts.
+    const [blocks] = truckName
+      ? await this.checks.allow([await this.askedOf(row, { truck: truckName })], dto.overrideReason, (check) => check.about === 'TRUCK')
+      : [[]];
+    const override = blocks.length ? await this.overrideData(blocks, dto.overrideReason, user) : {};
     const updated = await this.prisma.$transaction(async (tx) => {
-      const saved = await this.change(tx, row, user, { truckName });
+      const saved = await this.change(tx, row, user, { truckName, ...override });
       await this.noteTruck(tx, user, saved, row.truckName);
+      await this.noteOverride(tx, user, saved, blocks, dto.overrideReason);
       return saved;
     });
     return { data: this.mapCard(updated) };
@@ -924,13 +761,17 @@ export class DispatchService {
     });
   }
 
-  /** `replacing`: the assignment this one takes the place of, which no longer counts as being on the job. */
-  private async checkAssign(dto: AssignDispatchJobDto, replacing?: string) {
+  /**
+   * Everything that is decided before an assignment is saved. A block refuses it (409 DISPATCH_BLOCKED) unless a reason
+   * to override is given. `replacing`: the assignment this one takes the place of.
+   */
+  private async checkAssign(dto: AssignDispatchJobDto, truck: string | null, replacing?: string) {
     const date = parseDay(dto.scheduledDate);
     if (!date) throw new BadRequestException('scheduledDate is required');
 
     const wo = await this.prisma.workOrder.findUnique({
       where: { id: dto.workOrderId },
+      include: { customer: JOB_FACTS.customer, quote: JOB_FACTS.quote },
     });
     if (!wo || wo.archivedAt)
       throw new NotFoundException('Work order not found');
@@ -955,55 +796,40 @@ export class DispatchService {
         'This technician is already on this job that day.',
       );
 
-    const tech = await this.evaluateTech(dto.employeeId, date, dto.workOrderId);
-    return { date, wo, tech };
+    const tech = await this.findTech(dto.employeeId);
+    const startTime = dto.startTime?.trim() || wo.scheduledStart || null;
+    const endTime = dto.endTime?.trim() || wo.scheduledEnd || null;
+    const [blocks] = await this.checks.allow([{ job: wo, employeeId: tech.id, day: dayKey(date), startTime, endTime, truck }], dto.overrideReason);
+    return { date, wo, tech, startTime, endTime, blocks };
   }
 
   private async saveAssign(
     tx: Prisma.TransactionClient,
     dto: AssignDispatchJobDto,
-    { date, wo, tech }: Awaited<ReturnType<DispatchService['checkAssign']>>,
+    { date, wo, startTime, endTime, blocks }: Awaited<ReturnType<DispatchService['checkAssign']>>,
     user: AuthUser,
     truck: { from: string | null; to: string | null },
   ) {
-    let status: DispatchAssignmentStatus = DispatchAssignmentStatus.TO_DISPATCH;
-    let conflictKind: DispatchConflictKind = DispatchConflictKind.NONE;
-    let conflictLabel: string | null = null;
-
-    if (!tech.eligible) {
-      const detail = tech.detail.toLowerCase();
-      status = DispatchAssignmentStatus.CONFLICT;
-      conflictKind = detail.includes('pto')
-        ? DispatchConflictKind.PTO
-        : detail.includes('cert') ||
-            detail.includes('missing') ||
-            detail.includes('expired')
-          ? DispatchConflictKind.CERT
-          : DispatchConflictKind.OVERLAP;
-      conflictLabel = tech.detail;
-    } else if (dto.postToMobile) {
-      status = DispatchAssignmentStatus.POSTED;
-    }
-
+    const status = dto.postToMobile ? DispatchAssignmentStatus.POSTED : DispatchAssignmentStatus.TO_DISPATCH;
     const created = await tx.dispatchAssignment.create({
       data: {
         workOrderId: dto.workOrderId,
         employeeId: dto.employeeId,
         scheduledDate: date,
-        startTime: dto.startTime?.trim() || wo.scheduledStart || null,
-        endTime: dto.endTime?.trim() || wo.scheduledEnd || null,
+        startTime,
+        endTime,
         jobType: dto.jobType ?? DispatchJobType.VISIT,
         status,
-        conflictKind,
-        conflictLabel,
         notes: dto.notes?.trim() || null,
         truckName: truck.to,
         postedAt:
           status === DispatchAssignmentStatus.POSTED ? new Date() : null,
+        ...(await this.overrideData(blocks, dto.overrideReason, user)),
       },
       include: CARD_INCLUDE,
     });
     await this.noteTruck(tx, user, created, truck.from);
+    await this.noteOverride(tx, user, created, blocks, dto.overrideReason);
 
     if (!wo.crewAssignedAt) {
       await tx.workOrder.update({
@@ -1016,23 +842,60 @@ export class DispatchService {
     return created;
   }
 
-  /** Assigned jobs waiting to post on one yard day (the day only; never other dates). */
+  /**
+   * Assigned jobs waiting to post on one yard day (the day only; never other dates), checked again in one read: what
+   * passes, and what is left out with the reasons.
+   */
   async postToMobilePreview(date?: string) {
     const day = parseDay(date) ?? parseDay(yardTodayYmd())!;
-    const rows = await this.prisma.dispatchAssignment.findMany({
+    const waiting = await this.prisma.dispatchAssignment.findMany({
       where: {
-        status: DispatchAssignmentStatus.TO_DISPATCH,
+        // CONFLICT: rows from before a blocked person was refused.
+        status: { in: [DispatchAssignmentStatus.TO_DISPATCH, DispatchAssignmentStatus.CONFLICT] },
         employeeId: { not: null },
-        conflictKind: DispatchConflictKind.NONE,
         scheduledDate: day,
-        // A held, cancelled or finished job, or one of the client's, is not sent to a phone.
-        workOrder: { ...NOT_CLIENT.JOB, status: { in: DISPATCHABLE } },
+        // A cancelled or finished job, or one of the client's, has nothing to send.
+        workOrder: { ...NOT_CLIENT.JOB, status: { in: [...DISPATCHABLE, CrmRecordStatus.ON_HOLD] } },
       },
       include: {
         employee: { select: { id: true, firstName: true, lastName: true } },
+        workOrder: { select: JOB_FACTS },
       },
       orderBy: { id: 'asc' },
     });
+    const checks = await this.checks.standing(
+      waiting.map((row) => ({
+        job: row.workOrder,
+        assignmentId: row.id,
+        employeeId: row.employeeId,
+        day: dayKey(row.scheduledDate),
+        startTime: row.startTime,
+        endTime: row.endTime,
+        truck: row.truckName,
+      })),
+    );
+    const leftOut = waiting.flatMap((row, index) => {
+      const refusal = dispatchRefusal(row.workOrder, 'posted');
+      const blocks = blocksOf(checks[index]);
+      const saved = row.status === DispatchAssignmentStatus.CONFLICT || row.conflictKind !== DispatchConflictKind.NONE;
+      if (!refusal && !blocks.length && !saved) return [];
+      return [
+        {
+          assignmentId: row.id,
+          workOrderId: row.workOrderId,
+          workOrderCode: row.workOrder.code,
+          technician: personName(row.employee!.firstName, row.employee!.lastName),
+          reasons: refusal
+            ? [{ text: refusal, href: `/operations/work-orders/${row.workOrderId}` }]
+            : blocks.length
+              ? blocks.map(({ text, href }) => ({ text, href }))
+              : [{ text: `Saved earlier with a conflict${row.conflictLabel ? `: ${row.conflictLabel}` : ''}. Reschedule or reassign it.`, href: null }],
+          checks: refusal ? [] : checks[index],
+        },
+      ];
+    });
+    const out = new Set(leftOut.map((row) => row.assignmentId));
+    const rows = waiting.filter((row) => !out.has(row.id));
 
     const techMap = new Map<
       string,
@@ -1062,6 +925,7 @@ export class DispatchService {
         summaryLine: `${rows.length} JOBS · ${technicians.length} TECHNICIANS · ${dateLabel}`,
         technicians,
         assignmentIds: rows.map((r) => r.id),
+        leftOut,
       },
     };
   }
@@ -1082,6 +946,8 @@ export class DispatchService {
         : [];
       const refusal = asked.map((row) => dispatchRefusal(row.workOrder, 'posted')).find(Boolean);
       if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
+      const blocked = preview.leftOut.filter((row) => !dto?.ids?.length || dto.ids.includes(row.assignmentId)).flatMap((row) => row.checks);
+      if (blocksOf(blocked).length) throw blockedBy(blocked);
       throw new ConflictException(
         `No assigned jobs are waiting to post on ${preview.dateLabel}.`,
       );
@@ -1119,6 +985,8 @@ export class DispatchService {
         summaryLine: preview.summaryLine,
         technicians,
         updated: posted,
+        /** Of that day: what was not posted, and why. */
+        leftOut: preview.leftOut,
       },
     };
   }
@@ -1137,13 +1005,8 @@ export class DispatchService {
     const nextDate = parseDay(dto.scheduledDate) ?? row.scheduledDate;
     if (!nextEmpId) throw new BadRequestException('Technician is required');
 
-    const tech = await this.evaluateTech(nextEmpId, nextDate, row.workOrderId);
-    const conflict = !tech.eligible
-      ? {
-          message: `Conflict at destination — ${tech.name} · ${tech.detail}`,
-          detail: tech.detail,
-        }
-      : null;
+    const tech = await this.findTech(nextEmpId);
+    const asked = await this.askedOf(row, { employeeId: nextEmpId, date: nextDate });
 
     // Without force this only previews; the move is written only on the confirmed call.
     if (!dto.force) {
@@ -1153,37 +1016,38 @@ export class DispatchService {
           jobLabel: `${row.workOrder.location?.name ?? row.workOrder.title ?? 'Job'} · ${row.workOrder.code}`,
           fromLabel: `${row.employee ? shortName(row.employee.firstName, row.employee.lastName) : 'Unassigned'} · ${fmtDayLabel(row.scheduledDate)}`,
           toLabel: `${tech.name} · ${fmtDayLabel(nextDate)}`,
-          conflict,
-          warning: tech.status === 'WARNING' ? tech.detail : null,
+          checks: (await this.checks.check([asked]))[0],
         },
       };
     }
     const reason = dto.reason?.trim();
     if (!reason) throw new BadRequestException('Reason is required');
 
+    const [blocks] = await this.checks.allow([asked], dto.overrideReason);
     const actor = await actorName(this.prisma, user);
-    const updated = await this.prisma.$transaction((tx) =>
-      this.change(tx, row, user, {
+    const override = await this.overrideData(blocks, dto.overrideReason, user);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await this.change(tx, row, user, {
         employeeId: nextEmpId,
         scheduledDate: nextDate,
-        status: tech.eligible
-          ? row.status === DispatchAssignmentStatus.POSTED ||
-            row.status === DispatchAssignmentStatus.ACCEPTED
+        status:
+          row.status === DispatchAssignmentStatus.POSTED ||
+          row.status === DispatchAssignmentStatus.ACCEPTED
             ? row.status
-            : DispatchAssignmentStatus.TO_DISPATCH
-          : DispatchAssignmentStatus.CONFLICT,
-        conflictKind: tech.eligible
-          ? DispatchConflictKind.NONE
-          : DispatchConflictKind.OVERLAP,
-        conflictLabel: tech.eligible ? null : tech.detail,
+            : DispatchAssignmentStatus.TO_DISPATCH,
+        conflictKind: DispatchConflictKind.NONE,
+        conflictLabel: null,
+        ...override,
         notes: appendNote(
           row.notes,
           `RESCHEDULED ${dayKey(row.scheduledDate)} → ${dayKey(nextDate)}`,
           actor,
           reason,
         ),
-      }),
-    );
+      });
+      await this.noteOverride(tx, user, saved, blocks, dto.overrideReason);
+      return saved;
+    });
 
     return { data: { preview: false, assignment: this.mapCard(updated) } };
   }
@@ -1197,13 +1061,23 @@ export class DispatchService {
       },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
       take: 100,
-      select: { id: true },
+      select: { id: true, firstName: true, lastName: true, assignedTruck: true },
     });
-    const candidates = await Promise.all(
-      techs.map((t) =>
-        this.evaluateTech(t.id, row.scheduledDate, row.workOrderId),
-      ),
-    );
+    // Everybody in one read. The truck is picked in the dialog, so only what is about the person counts here.
+    const asked = await this.askedOf(row, { truck: null });
+    const found = await this.checks.check(techs.map((tech) => ({ ...asked, employeeId: tech.id })));
+    const candidates = techs.map((tech, index) => {
+      const checks = found[index].filter((check) => check.about === 'PERSON');
+      const blocks = blocksOf(checks);
+      return {
+        employeeId: tech.id,
+        name: shortName(tech.firstName, tech.lastName),
+        truck: tech.assignedTruck || null,
+        eligible: !blocks.length,
+        detail: sentences(blocks) || 'No time off and no other job that day.',
+        checks,
+      };
+    });
 
     const eligible = candidates.filter((c) => c.eligible);
     const originally = row.employee
@@ -1243,24 +1117,6 @@ export class DispatchService {
     const row = await this.findRow(id);
     this.assertActive(row, true);
 
-    const evalNew = await this.evaluateTech(
-      dto.employeeId,
-      row.scheduledDate,
-      row.workOrderId,
-    );
-    if (!evalNew.eligible) {
-      return {
-        data: {
-          ok: false as const,
-          workOrderId: row.workOrderId,
-          workOrderCode: row.workOrder.code,
-          technicianName: evalNew.name.toUpperCase(),
-          message: `${evalNew.name.toUpperCase()} IS NOT ELIGIBLE: ${evalNew.detail.toUpperCase()}. NO TECHNICIAN WAS REASSIGNED.`,
-          banner: `${evalNew.name.toUpperCase()} NOT ELIGIBLE · RECHECK CANDIDATES`,
-        },
-      };
-    }
-
     const originalName = row.employee
       ? shortName(row.employee.firstName, row.employee.lastName)
       : '—';
@@ -1274,9 +1130,12 @@ export class DispatchService {
       endTime: row.endTime ?? undefined,
       notes: dto.note?.trim() || undefined,
       postToMobile: posted,
+      overrideReason: dto.overrideReason,
     };
-    const plan = await this.checkAssign(next, id);
     const truck = await this.pickTruck(dto.truck, row.truckName);
+    const plan = await this.checkAssign(next, truck, id);
+    const newName = plan.tech.name;
+    const checked = plan.blocks.length ? 'OVERRIDE RECORDED' : 'CHECKS PASSED';
     // One leaves and the other comes, both or neither.
     await this.prisma.$transaction(async (tx) => {
       await this.change(tx, row, user, {
@@ -1293,12 +1152,12 @@ export class DispatchService {
         ok: true as const,
         workOrderId: row.workOrderId,
         workOrderCode: row.workOrder.code,
-        newTechnicianName: evalNew.name.toUpperCase(),
+        newTechnicianName: newName.toUpperCase(),
         oldTechnicianName: originalName.toUpperCase(),
-        message: `${evalNew.name.toUpperCase()} ASSIGNED TO ${row.workOrder.code}. ${originalName.toUpperCase()} REMOVED.`,
+        message: `${newName.toUpperCase()} ASSIGNED TO ${row.workOrder.code}. ${originalName.toUpperCase()} REMOVED.`,
         banner: posted
-          ? 'ELIGIBILITY PASSED · POSTED TO THE NEW TECHNICIAN IN THE MOBILE APP'
-          : 'ELIGIBILITY PASSED · NOT POSTED YET',
+          ? `${checked} · POSTED TO THE NEW TECHNICIAN IN THE MOBILE APP`
+          : `${checked} · NOT POSTED YET`,
         notifiedNew: posted,
       },
     };
@@ -1315,11 +1174,7 @@ export class DispatchService {
     const row = await this.findRow(id);
     this.assertActive(row, true);
 
-    const tech = await this.evaluateTech(
-      dto.employeeId,
-      row.scheduledDate,
-      row.workOrderId,
-    );
+    const tech = await this.findTech(dto.employeeId);
     const actor = await actorName(this.prisma, user);
     await this.prisma.$transaction((tx) =>
       this.change(tx, row, user, {
@@ -1386,6 +1241,8 @@ export class DispatchService {
     }
 
     const overrideByName = await actorName(this.prisma, user);
+    // What stops it now goes into the history with the reason, so posting and releasing don't ask again.
+    const blocks = blocksOf((await this.checks.check([await this.askedOf(row)]))[0]);
     const updated = await this.prisma.$transaction(async (tx) => {
       const saved = await this.change(tx, row, user, {
         conflictKind: DispatchConflictKind.NONE,
@@ -1397,23 +1254,7 @@ export class DispatchService {
           ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
           : {}),
       });
-      // On the job's history: an assignment has no page of its own. assignmentId says which one.
-      await this.events.record(tx, {
-        type: 'WORK_ORDER',
-        id: row.workOrderId,
-        action: 'OVERRIDE',
-        old: { dispatchStatus: row.status, conflict: row.conflictLabel },
-        new: {
-          dispatchStatus: saved.status,
-          conflict: saved.conflictLabel,
-          assignmentId: id,
-          technician: row.employee
-            ? shortName(row.employee.firstName, row.employee.lastName)
-            : null,
-        },
-        reason,
-        user,
-      });
+      await this.noteOverride(tx, user, saved, blocks, reason, { dispatchStatus: row.status, conflict: row.conflictLabel ?? (sentences(blocks) || null) });
       return saved;
     });
 

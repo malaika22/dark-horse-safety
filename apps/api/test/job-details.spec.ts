@@ -87,6 +87,9 @@ describeWithDatabase('job details and the customer PO', () => {
     otherFormId = (await form(`QA-OTHER-${randomUUID()}`.toUpperCase())).id;
   });
 
+  // Each test puts the same people on a new job today; another job that day would stop it (dispatch-checks.spec).
+  beforeEach(() => prisma.dispatchAssignment.deleteMany({ where: { workOrder: { customerId } } }));
+
   // Only what this file made. A customer takes its jobs, sites and their rows with it.
   afterAll(async () => {
     if (prisma && customerId) {

@@ -76,6 +76,9 @@ describeWithDatabase('the steps of a job', () => {
     ).id;
   });
 
+  // Each test puts the same people on a new job today; another job that day would stop it (dispatch-checks.spec).
+  beforeEach(() => prisma.dispatchAssignment.deleteMany({ where: { workOrder: { customerId } } }));
+
   // Only what this file made. The customer takes its jobs, assignments, tickets and closeouts with it.
   afterAll(async () => {
     if (prisma && customerId) {

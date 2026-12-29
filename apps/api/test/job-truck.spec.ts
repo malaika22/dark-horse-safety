@@ -24,6 +24,8 @@ describeWithDatabase('a truck on the job', () => {
   let customerId: string;
   let truckBefore: string | null;
   const jobIds: string[] = [];
+  /** These tests keep the same two people on several jobs today, which needs a reason (dispatch-checks.spec). */
+  const twoJobs = { overrideReason: 'QA several jobs a day' };
 
   const call = async (token: string, method: 'get' | 'post' | 'patch', path: string, body?: object): Promise<Answer> => {
     const sent = request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
@@ -41,7 +43,7 @@ describeWithDatabase('a truck on the job', () => {
     expect({ status: answer.status, code: answer.body.error?.code }).toEqual({ status, code: code ?? answer.body.error?.code });
   };
   const make = async (body: object = {}) => {
-    const { id } = await ok(office('post', '/crm/work-orders', { customerId, status: 'OPEN', serviceDate: today, ...body }));
+    const { id } = await ok(office('post', '/crm/work-orders', { customerId, status: 'OPEN', serviceDate: today, ...twoJobs, ...body }));
     jobIds.push(id);
     return id as string;
   };
@@ -117,8 +119,11 @@ describeWithDatabase('a truck on the job', () => {
     expect((await history(id)).sort()).toEqual([[null, first], [null, second]]);
     // The truck counts as equipment on the job.
     await ok(office('patch', `/crm/work-orders/${id}`, { equipmentAssigned: true }));
-    const { gates } = await ok(office('get', `/operations/dispatch/eligibility/${id}`));
-    expect(gates.find((gate: any) => gate.key === 'assetReadiness')).toMatchObject({ status: 'MET', detail: '2 fleet assets on the job' });
+    // The checks say what is on each truck, never that the job's equipment is "met".
+    const { technicians, checks } = await ok(office('get', `/operations/dispatch/eligibility/${id}`));
+    const said = technicians.map((person: any) => [person.truck, person.checks.find((check: any) => check.key === 'TRUCK_EQUIPMENT').outcome]);
+    expect(said.sort()).toEqual([[first, 'WARNING'], [second, 'NOT_CHECKED']]);
+    expect(checks.find((check: any) => check.key === 'EQUIPMENT_NEEDED').outcome).toBe('NOT_CHECKED');
   });
 
   it('refuses a truck that is not in the fleet, an old number, and a truck with nobody to take it', async () => {
@@ -133,8 +138,8 @@ describeWithDatabase('a truck on the job', () => {
 
   it('is picked, changed and taken off in dispatch, each written in the history', async () => {
     const id = await make();
-    await refused(office('post', '/operations/dispatch/assign', { workOrderId: id, employeeId: one.id, scheduledDate: today, truck: oldTruck }), 400, 'TRUCK_NOT_FOUND');
-    const card = await ok(office('post', '/operations/dispatch/assign', { workOrderId: id, employeeId: one.id, scheduledDate: today, truck: first, postToMobile: true }));
+    await refused(office('post', '/operations/dispatch/assign', { workOrderId: id, employeeId: one.id, scheduledDate: today, ...twoJobs, truck: oldTruck }), 400, 'TRUCK_NOT_FOUND');
+    const card = await ok(office('post', '/operations/dispatch/assign', { workOrderId: id, employeeId: one.id, scheduledDate: today, ...twoJobs, truck: first, postToMobile: true }));
     expect(card).toMatchObject({ truck: first });
     const path = `/operations/dispatch/${card.id}/truck`;
     await refused(call(operator, 'patch', path, { truck: second }), 403);
@@ -156,10 +161,10 @@ describeWithDatabase('a truck on the job', () => {
   it('stays with the job on a reassign unless another is picked, and the board shows it', async () => {
     const id = await make({ technicianIds: [one.id], trucks: [{ technicianId: one.id, truck: first }] });
     const [start] = await assignments(id);
-    await ok(office('post', `/operations/dispatch/${start.id}/reassign`, { employeeId: two.id }));
+    await ok(office('post', `/operations/dispatch/${start.id}/reassign`, { ...twoJobs, employeeId: two.id }));
     expect(await truckOf(id, two.id)).toBe(first);
     const second1 = (await assignments(id)).find((row) => row.employeeId === two.id)!;
-    await ok(office('post', `/operations/dispatch/${second1.id}/reassign`, { employeeId: one.id, truck: second }));
+    await ok(office('post', `/operations/dispatch/${second1.id}/reassign`, { ...twoJobs, employeeId: one.id, truck: second }));
     expect(await truckOf(id, one.id)).toBe(second);
     expect(await history(id)).toEqual([[null, first], [first, second]]);
     expect(await packetTrucks(id)).toEqual([{ name: second, old: false }]);
@@ -208,8 +213,8 @@ describeWithDatabase('a truck on the job', () => {
     expect(await assignments(id)).toEqual([before]);
     expect(await packetTrucks(id)).toEqual([{ name: second, old: true }]);
     // It can stay on a reassign, but is no longer offered to another job.
-    await ok(office('post', `/operations/dispatch/${before.id}/reassign`, { employeeId: two.id }));
+    await ok(office('post', `/operations/dispatch/${before.id}/reassign`, { ...twoJobs, employeeId: two.id }));
     expect(await truckOf(id, two.id)).toBe(second);
-    await refused(office('post', '/operations/dispatch/assign', { workOrderId: await make(), employeeId: one.id, scheduledDate: today, truck: second }), 400, 'TRUCK_NOT_FOUND');
+    await refused(office('post', '/operations/dispatch/assign', { workOrderId: await make(), employeeId: one.id, scheduledDate: today, ...twoJobs, truck: second }), 400, 'TRUCK_NOT_FOUND');
   });
 });

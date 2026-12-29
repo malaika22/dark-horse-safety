@@ -1,10 +1,7 @@
 import { DispatchAssignmentStatus } from '@prisma/client';
-import {
-  buildGateList,
-  DispatchService,
-  onTimeOff,
-  parseDay,
-} from './dispatch.service';
+import { onTimeOff, type Check } from './checks';
+import { DispatchChecks } from './checks.service';
+import { DispatchService, parseDay } from './dispatch.service';
 
 describe('dispatch helpers', () => {
   it('reads a yard day as the UTC midnight @db.Date columns use', () => {
@@ -40,69 +37,6 @@ describe('dispatch helpers', () => {
       ),
     ).toBe(false);
   });
-
-  const none = {
-    formsCompletedAt: null,
-    equipmentAssignedAt: null,
-    eligibilityVerifiedAt: null,
-    crewAssignedAt: null,
-  };
-  const status = (g: ReturnType<typeof buildGateList>) =>
-    Object.fromEntries(g.map((x) => [x.key, x.status]));
-
-  it('uses filed forms and fleet assets on imported jobs, else "Not checked"', () => {
-    expect(
-      status(
-        buildGateList({
-          ...none,
-          imported: true,
-          certBlocked: 0,
-          formsFiled: 2,
-          assetsLinked: 1,
-        }),
-      ),
-    ).toEqual({
-      certifications: 'MET',
-      customerRequests: 'NOT_CHECKED',
-      assetReadiness: 'MET',
-      requiredForms: 'MET',
-    });
-    expect(
-      status(
-        buildGateList({
-          ...none,
-          imported: true,
-          certBlocked: 0,
-          formsFiled: 0,
-          assetsLinked: 0,
-        }),
-      ),
-    ).toEqual({
-      certifications: 'MET',
-      customerRequests: 'NOT_CHECKED',
-      assetReadiness: 'NOT_CHECKED',
-      requiredForms: 'NOT_CHECKED',
-    });
-  });
-
-  it('keeps the platform flags for jobs made in the app', () => {
-    expect(
-      status(
-        buildGateList({
-          ...none,
-          imported: false,
-          certBlocked: 1,
-          formsFiled: 0,
-          assetsLinked: 0,
-        }),
-      ),
-    ).toEqual({
-      certifications: 'BLOCKED',
-      customerRequests: 'WARNING',
-      assetReadiness: 'WARNING',
-      requiredForms: 'BLOCKED',
-    });
-  });
 });
 
 describe('DispatchService override history', () => {
@@ -136,16 +70,20 @@ describe('DispatchService override history', () => {
       },
       employee: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUnique: jest.fn().mockResolvedValue(null) },
+      workOrder: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'w1' }) },
     };
     const prisma = {
       ...tx,
       $transaction: (work: (client: typeof tx) => unknown) => work(tx),
     };
     const record = jest.fn();
+    const checks = new DispatchChecks(prisma as never, { record } as never, {} as never);
+    const block: Check = { key: 'TIME_OFF', ref: 't1', about: 'PERSON', outcome: 'BLOCK', text: 'Q. Tech has approved time off.', href: null };
+    jest.spyOn(checks, 'check').mockResolvedValue([[block, { ...block, key: 'TRUCK', outcome: 'WARNING' }]]);
     return {
       tx,
       record,
-      service: new DispatchService(prisma as never, { record } as never),
+      service: new DispatchService(prisma as never, { record } as never, checks),
     };
   };
 
@@ -165,6 +103,9 @@ describe('DispatchService override history', () => {
             conflict: null,
             assignmentId: 'd1',
             technician: 'Q. TECH',
+            day: '2026-09-14',
+            // Read back when the job is posted or released, so nobody is asked twice.
+            blocks: ['TIME_OFF:t1'],
           },
           reason: 'CREW SHORT',
           user,
