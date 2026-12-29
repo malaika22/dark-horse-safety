@@ -57,10 +57,10 @@ export function OverviewTab({ packet, openTab }: { packet: CrmJobPacket; openTab
       <RecordPanel title="Job" icon="lightning">
         <Facts
           items={[
-            { label: "Job type", value: known(jobInfo.jobType) },
             { label: "Subcategory", value: known(jobInfo.subcategory) },
-            { label: "Start", value: packet.scheduledStart },
-            { label: "End", value: packet.scheduledEnd },
+            // A client job keeps only its first day here; the header has all its dates.
+            { label: "Start", value: packet.imported ? null : packet.scheduledStart },
+            { label: "End", value: packet.imported ? null : packet.scheduledEnd },
             { label: "Rig number", value: packet.rigNumber },
             { label: "PO / AFE", value: poLabel(packet.po) },
             {

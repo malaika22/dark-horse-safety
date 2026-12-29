@@ -37,6 +37,11 @@ export function RecordTabs({
   const panelId = React.useId();
   const shown = tabs.filter((tab) => tab.show !== false);
   const active = shown.find((tab) => tab.id === value) ?? shown[0];
+  const activeId = active?.id;
+  // On a phone the open tab can start outside the scrolling tab bar.
+  React.useEffect(() => {
+    document.getElementById(`${panelId}-${activeId}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [panelId, activeId]);
   if (!active) return null;
   return (
     <div className="space-y-4">
