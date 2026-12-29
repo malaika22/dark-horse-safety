@@ -62,6 +62,7 @@ const SORT_OPTIONS = [
 ];
 
 const REPAIR_STATUSES = [
+  "NOT_CLOSED",
   "OPEN",
   "IN_REPAIR",
   "AWAITING_PARTS",

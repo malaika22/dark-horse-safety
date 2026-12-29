@@ -9,7 +9,7 @@ import { ensureFleetTables } from '../ensure-fleet-tables';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
-import { equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, locationData, slug, truckProblems, truckStatus } from './trucks.snapshot';
+import { currentTrucks, equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, loadTruckForms, locationData, slug, truckCards } from './trucks.snapshot';
 import { linkedRecordPhotos, linkedRecordPhotosFor, type LinkedPhoto } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
 import { employeeIdsByName, linked } from '../common/record-links';
@@ -63,27 +63,16 @@ export class TrucksService {
     await ensureFleetTables(this.prisma);
   }
 
-  async overview() {
+  /** `noFormIn` (YYYY-MM) also says which trucks filed no truck form that month. */
+  async overview(noFormIn?: string) {
     await this.ensureLocations();
-    const [snap, catalog] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog()]);
-    const trucks = snap.cards
-      .filter((card) => card.kind === 'TRUCK')
-      .map((card) => {
-        const equipment = equipmentOn(catalog, card.name);
-        return {
-          ...card,
-          truck: {
-            ...truckStatus(card, equipment),
-            ready: equipment.filter((row) => row.status === 'READY').length,
-            problems: truckProblems(equipment),
-            shortStock: snap.inventoryByName.get(card.name)?.short ?? 0,
-          },
-        };
-      });
+    const [snap, catalog, forms] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog(), loadTruckForms(this.prisma)]);
+    const all = truckCards(snap, catalog, forms, noFormIn);
+    const trucks = currentTrucks(all);
     const withStatus = (key: string) => trucks.filter((card) => card.truck.key === key).length;
     const withProblem = (key: string) => trucks.reduce((sum, card) => sum + (card.truck.problems[key] ?? 0), 0);
-    const truckOf = new Map(trucks.map((card) => [card.id, card] as const));
-    const photos = await linkedRecordPhotosFor(this.prisma, 'dhs_fleet_seed', trucks.map((card) => card.name.toUpperCase()));
+    const truckOf = new Map(all.map((card) => [card.id, card] as const));
+    const photos = await linkedRecordPhotosFor(this.prisma, 'dhs_fleet_seed', all.map((card) => card.name.toUpperCase()));
     return {
       data: {
         cells: [

@@ -19,8 +19,14 @@ export const EMPTY_ASSET_FILTERS: AssetFilterState = {
   type: "",
 };
 
+/** Out of service, or failed the latest inspection or calibration: what the Fleet dashboard lists as not to be used. */
+export const UNUSABLE = ["OUT_OF_SERVICE", "FAILED_INSPECTION", "CALIBRATION_FAILED"];
+/** The type filter for assets the client gave no type. */
+export const NO_TYPE = "NONE";
+
 const ISSUES = [
   { value: "", label: "All issue types" },
+  { value: "UNUSABLE", label: "Out of service or failed" },
   { value: "FAILED_INSPECTION", label: "Failed inspection" },
   { value: "CALIBRATION_EXPIRED", label: "Expired calibration" },
   { value: "CALIBRATION_FAILED", label: "Failed calibration" },
@@ -120,6 +126,7 @@ export function AssetFiltersDrawer({
               className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
             >
               <option value="">All asset types</option>
+              <option value={NO_TYPE}>No type</option>
               {types.map((name) => (
                 <option key={name} value={name}>
                   {name}
