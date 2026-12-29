@@ -6,6 +6,7 @@ import { RecordEventsModule } from '../../common/record-events.module';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
+import { jobStepped } from '../../mobile/notices';
 import { filedFormCounts } from '../../operations/common/filed-forms';
 import { JOB_MOVES, isJobStatus, judgeMove, whatIsMissing, type FinishedBy, type JobActor, type JobMove, type JobStatus } from './job-flow';
 
@@ -169,6 +170,7 @@ export class JobFlowService {
       reason,
       user: input.user,
     });
+    await jobStepped(tx, input.user.id, { id: jobId, code: job.code }, move, reason);
     return { id: jobId, code: job.code, from, to };
   }
 

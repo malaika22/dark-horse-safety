@@ -14,6 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
 import { filterForms, formChoices, loadForms, personValue } from './correction-forms';
+import { tell, timeEditsDecided } from '../../mobile/notices';
 import { moneyLabel } from '../payroll-review/payroll-review.service';
 import {
   AddTimeEditNoteDto,
@@ -343,7 +344,22 @@ export class TimeEditRequestsService {
     return { data: this.mapRow(await this.load(id)) };
   }
 
-  async approve(id: string, adminNote?: string) {
+  /** Saves the office's answer in `tx`, unless the request changed since it was read (two people answering at once). */
+  private async answer(
+    tx: Prisma.TransactionClient,
+    row: Row,
+    data: Prisma.TimeEditRequestUncheckedUpdateManyInput,
+  ) {
+    const { count } = await tx.timeEditRequest.updateMany({
+      where: { id: row.id, updatedAt: row.updatedAt },
+      data,
+    });
+    if (!count) {
+      throw new BadRequestException('This request just changed. Open it again.');
+    }
+  }
+
+  async approve(id: string, userId: string, adminNote?: string) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -358,35 +374,33 @@ export class TimeEditRequestsService {
     }
 
     await this.refuseClientEntry(row.timeEntryId);
-    if (row.timeEntryId) {
-      await this.prisma.timeEntry.updateMany({
-        where: { id: row.timeEntryId },
-        data: {
-          clockIn: row.requestedClockIn ?? undefined,
-          clockOut: row.requestedClockOut ?? undefined,
-          hours: row.requestedHours ?? undefined,
-          correctionApplied: true,
-          correctionReason: row.technicianReason ?? undefined,
-          correctionRequested: false,
-          status: TimeEntryStatus.APPROVED,
-        },
-      });
-    }
-
     const note = adminNote?.trim();
-    const updated = await this.prisma.timeEditRequest.update({
-      where: { id },
-      data: {
+    await this.prisma.$transaction(async (tx) => {
+      await this.answer(tx, row, {
         status: TimeEditRequestStatus.APPROVED,
         needsClarification: false,
         resolvedAt: new Date(),
         adminNote: note ?? row.adminNote,
-      },
-      include: employeeInclude,
+      });
+      if (row.timeEntryId) {
+        await tx.timeEntry.updateMany({
+          where: { id: row.timeEntryId },
+          data: {
+            clockIn: row.requestedClockIn ?? undefined,
+            clockOut: row.requestedClockOut ?? undefined,
+            hours: row.requestedHours ?? undefined,
+            correctionApplied: true,
+            correctionReason: row.technicianReason ?? undefined,
+            correctionRequested: false,
+            status: TimeEntryStatus.APPROVED,
+          },
+        });
+      }
+      await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
     });
 
     await this.syncEmployeeOpenFlag(row.employeeId);
-    return { data: this.mapRow(updated) };
+    return { data: this.mapRow(await this.load(id)) };
   }
 
   async adminOverride(
@@ -409,42 +423,41 @@ export class TimeEditRequestsService {
 
     const now = new Date();
     await this.refuseClientEntry(row.timeEntryId);
-    if (row.timeEntryId) {
-      await this.prisma.timeEntry.updateMany({
-        where: { id: row.timeEntryId },
-        data: {
-          clockIn: row.requestedClockIn ?? undefined,
-          clockOut: row.requestedClockOut ?? undefined,
-          hours: row.requestedHours ?? undefined,
-          correctionApplied: true,
-          correctionReason: row.technicianReason ?? undefined,
-          correctionRequested: false,
-          status: TimeEntryStatus.APPROVED,
-          locked: false,
-        },
-      });
-    }
-
     const note = dto.adminNote?.trim();
-    const updated = await this.prisma.timeEditRequest.update({
-      where: { id },
-      data: {
+    // The audit trail names whoever confirmed it, never a name sent by the page.
+    const overrideByName = await this.userName(userId);
+    await this.prisma.$transaction(async (tx) => {
+      await this.answer(tx, row, {
         status: TimeEditRequestStatus.APPROVED,
         needsClarification: false,
         resolvedAt: now,
         overrideAt: now,
-        // The audit trail names whoever confirmed it, never a name sent by the page.
-        overrideByName: await this.userName(userId),
+        overrideByName,
         adminNote: note ?? row.adminNote,
-      },
-      include: employeeInclude,
+      });
+      if (row.timeEntryId) {
+        await tx.timeEntry.updateMany({
+          where: { id: row.timeEntryId },
+          data: {
+            clockIn: row.requestedClockIn ?? undefined,
+            clockOut: row.requestedClockOut ?? undefined,
+            hours: row.requestedHours ?? undefined,
+            correctionApplied: true,
+            correctionReason: row.technicianReason ?? undefined,
+            correctionRequested: false,
+            status: TimeEntryStatus.APPROVED,
+            locked: false,
+          },
+        });
+      }
+      await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
     });
 
     await this.syncEmployeeOpenFlag(row.employeeId);
-    return { data: this.mapRow(updated) };
+    return { data: this.mapRow(await this.load(id)) };
   }
 
-  async reject(id: string, dto: RejectTimeEditRequestDto) {
+  async reject(id: string, dto: RejectTimeEditRequestDto, userId: string) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -453,32 +466,30 @@ export class TimeEditRequestsService {
       throw new BadRequestException('Request already resolved');
     }
 
-    if (row.timeEntryId) {
-      await this.prisma.timeEntry.updateMany({
-        where: { id: row.timeEntryId, ...APP_ENTRY },
-        data: { correctionRequested: false },
-      });
-    }
-
     const note = dto.reason?.trim();
-    const updated = await this.prisma.timeEditRequest.update({
-      where: { id },
-      data: {
+    await this.prisma.$transaction(async (tx) => {
+      await this.answer(tx, row, {
         status: TimeEditRequestStatus.REJECTED,
         needsClarification: false,
         resolvedAt: new Date(),
         adminNote: note
           ? [row.adminNote, note].filter(Boolean).join('\n')
           : row.adminNote,
-      },
-      include: employeeInclude,
+      });
+      if (row.timeEntryId) {
+        await tx.timeEntry.updateMany({
+          where: { id: row.timeEntryId, ...APP_ENTRY },
+          data: { correctionRequested: false },
+        });
+      }
+      await timeEditsDecided(tx, userId, [row], 'REJECTED', note);
     });
 
     await this.syncEmployeeOpenFlag(row.employeeId);
-    return { data: this.mapRow(updated) };
+    return { data: this.mapRow(await this.load(id)) };
   }
 
-  async clarify(id: string, dto: ClarifyTimeEditRequestDto) {
+  async clarify(id: string, dto: ClarifyTimeEditRequestDto, userId: string) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -488,9 +499,8 @@ export class TimeEditRequestsService {
     }
 
     const message = dto.message?.trim();
-    const updated = await this.prisma.timeEditRequest.update({
-      where: { id },
-      data: {
+    await this.prisma.$transaction(async (tx) => {
+      await this.answer(tx, row, {
         status: TimeEditRequestStatus.NEEDS_CLARIFICATION,
         needsClarification: true,
         adminNote: message
@@ -498,11 +508,22 @@ export class TimeEditRequestsService {
               .filter(Boolean)
               .join('\n')
           : row.adminNote,
-      },
-      include: employeeInclude,
+      });
+      await tell(tx, userId, [
+        {
+          to: row.employeeId,
+          thread: `tecl:${id}`,
+          at: new Date(),
+          type: 'TIME_CORRECTION_NEEDS_INFO',
+          title: 'More information needed',
+          body: `Your time edit for ${row.dateLabel} needs a reply${message ? `: ${message}` : '.'}`,
+          actionLabel: 'Reply',
+          reference: { type: 'EDIT_REQUEST', id },
+        },
+      ]);
     });
 
-    return { data: this.mapRow(updated) };
+    return { data: this.mapRow(await this.load(id)) };
   }
 
   async saveAdminNote(id: string, dto: SaveTimeEditAdminNoteDto) {

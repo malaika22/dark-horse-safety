@@ -100,8 +100,9 @@ export class TimeEditRequestsController {
   approve(
     @Param('id') id: string,
     @Body() dto: AdminOverrideTimeEditDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.approve(id, dto?.adminNote);
+    return this.service.approve(id, user.id, dto?.adminNote);
   }
 
   @Post(':id/admin-override')
@@ -117,14 +118,22 @@ export class TimeEditRequestsController {
 
   @Post(':id/reject')
   @ApiOperation({ summary: 'Reject time edit request' })
-  reject(@Param('id') id: string, @Body() dto: RejectTimeEditRequestDto) {
-    return this.service.reject(id, dto);
+  reject(
+    @Param('id') id: string,
+    @Body() dto: RejectTimeEditRequestDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.reject(id, dto, user.id);
   }
 
   @Post(':id/clarify')
   @ApiOperation({ summary: 'Ask for clarification' })
-  clarify(@Param('id') id: string, @Body() dto: ClarifyTimeEditRequestDto) {
-    return this.service.clarify(id, dto);
+  clarify(
+    @Param('id') id: string,
+    @Body() dto: ClarifyTimeEditRequestDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.clarify(id, dto, user.id);
   }
 
   @Post(':id/admin-note')
