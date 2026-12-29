@@ -12,6 +12,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { JOB_STATUSES } from '../job-flow';
 
 export class WorkOrderListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -109,6 +110,24 @@ export class HoldCancelWorkOrderDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
+}
+
+export class ReleaseWorkOrderDto {
+  @ApiPropertyOptional({ description: 'Why it goes on, kept in the history' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
 }
 
 export class CancelWorkOrderDto {
@@ -143,6 +162,11 @@ export class CancelWorkOrderDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
 }
 
 export class RequestPurchaseOrderDto {
@@ -314,6 +338,11 @@ export class UpdateWorkOrderDto {
   @IsOptional()
   @IsIn(['DRAFT', 'OPEN', 'IN_PROGRESS', 'COMPLETE'])
   status?: 'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETE';
+
+  @ApiPropertyOptional({ description: 'The status the job showed when the person decided; refused with 409 if it has moved since' })
+  @IsOptional()
+  @IsIn(JOB_STATUSES)
+  expectedStatus?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

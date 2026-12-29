@@ -175,6 +175,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /crm/work-orders/:id/export-packet | signed-in | office only | JwtAuthGuard | WorkOrdersModule.WorkOrdersController.exportPacket",
   "POST /crm/work-orders/:id/hold | manager | office only | JwtAuthGuard+ManagerGuard | WorkOrdersModule.WorkOrdersController.hold",
   "POST /crm/work-orders/:id/mark-po-received | manager | office only | JwtAuthGuard+ManagerGuard | WorkOrdersModule.WorkOrdersController.markPoReceived",
+  "POST /crm/work-orders/:id/release | manager | office only | JwtAuthGuard+ManagerGuard | WorkOrdersModule.WorkOrdersController.release",
   "POST /crm/work-orders/:id/request-document | manager | office only | JwtAuthGuard+ManagerGuard | WorkOrdersModule.WorkOrdersController.requestDocument",
   "POST /crm/work-orders/:id/request-po | manager | office only | JwtAuthGuard+ManagerGuard | WorkOrdersModule.WorkOrdersController.requestPo",
   "POST /fleet/assets | manager | office only | JwtAuthGuard+ManagerGuard | AssetsModule.AssetsController.create",

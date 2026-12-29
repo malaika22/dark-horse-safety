@@ -13,6 +13,7 @@ import {
   SalesActivityType,
   SalesTicketStatus,
 } from '@prisma/client';
+import { assertNotClientRecord, isClientRecord } from '../../common/client-record';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import { RecordEventsService } from '../../common/services/record-events.service';
@@ -30,6 +31,8 @@ import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
+import { MOVE_TO, SHOWN_ONLY, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
+import { JobFlowService } from './job-flow.service';
 import { filedFormCounts, recordFormCounts } from '../../operations/common/filed-forms';
 import { pickTicketPo } from '../../operations/common/ticket-hours';
 import { poTotal } from '../../operations/common/po-total';
@@ -47,6 +50,7 @@ import {
   CreateWorkOrderDto,
   ExportJobPacketDto,
   HoldCancelWorkOrderDto,
+  ReleaseWorkOrderDto,
   RequestDocumentDto,
   RequestPurchaseOrderDto,
   UpdateWorkOrderDto,
@@ -156,8 +160,9 @@ export function jobRange(days: Array<Date | null | undefined>) {
   return { start: new Date(`${start}T00:00:00.000Z`), end: new Date(`${end}T00:00:00.000Z`), span };
 }
 
-/** Completed and cancelled work orders (all client history is COMPLETE) are read-only. */
-function assertWritable(wo: { code: string; status: CrmRecordStatus }, action: string) {
+/** Client records, and completed and cancelled work orders, are read-only. */
+function assertWritable(wo: { code: string; status: CrmRecordStatus; recordKind: string | null }, action: string) {
+  assertNotClientRecord('JOB', wo);
   if (wo.status === CrmRecordStatus.COMPLETE || wo.status === CrmRecordStatus.ARCHIVED) {
     throw new ConflictException({
       code: 'WORK_ORDER_READ_ONLY',
@@ -230,6 +235,7 @@ export class WorkOrdersService {
     private readonly codes: CodeGeneratorService,
     private readonly mail: MailService,
     private readonly events: RecordEventsService,
+    private readonly flow: JobFlowService,
   ) {}
 
   /**
@@ -256,8 +262,10 @@ export class WorkOrdersService {
     const wanted = (query.status ?? '').split(',').map((value) => value.trim());
     // Not stored statuses: client jobs that are COMPLETE in name only (common/job-label).
     const labels = wanted.filter(isJobLabel);
+    // Worked out from the job's assignments and closeout (job-flow); "Scheduled" is also a label of client jobs.
+    const shownOnly = wanted.filter((value) => (SHOWN_ONLY as readonly string[]).includes(value));
     const statuses = wanted
-      .filter((value) => !isJobLabel(value))
+      .filter((value) => !isJobLabel(value) && !shownOnly.includes(value))
       .map((value) => parseCrmRecordStatus(value))
       .filter((value): value is CrmRecordStatus => Boolean(value));
     // Cancelling archives the row, so the Cancelled filter has to look past archivedAt.
@@ -288,17 +296,19 @@ export class WorkOrdersService {
         return (!query.billing || job.billing === query.billing) && (!query.forms || formsOf(job) === query.forms);
       }).map(({ id }) => id) } });
     }
+    // An open or running job is filtered by the status people see, not the stored one.
+    const flowing = [...statuses.filter((status) => status !== CrmRecordStatus.COMPLETE), ...shownOnly].map(shownStatusWhere);
     if (labels.length || statuses.includes(CrmRecordStatus.COMPLETE)) {
       const labelled = await jobLabels(this.prisma);
       const chosen = [...labelled].filter(([, label]) => labels.includes(label)).map(([jobId]) => jobId);
       and.push({
         OR: [
-          { status: { in: statuses.filter((status) => status !== CrmRecordStatus.COMPLETE) } },
+          ...flowing,
           ...(statuses.includes(CrmRecordStatus.COMPLETE) ? [{ status: CrmRecordStatus.COMPLETE, id: { notIn: [...labelled.keys()] } }] : []),
           { id: { in: chosen } },
         ],
       });
-    } else if (statuses.length) and.push({ status: { in: statuses } });
+    } else if (flowing.length) and.push({ OR: flowing });
     const dates = (query.dates ?? '').split(',').map((value) => value.trim()).filter(Boolean);
     if (dates.length) {
       // Yard (Texas) days, whatever the server's zone.
@@ -594,6 +604,8 @@ export class WorkOrdersService {
           clientTech: client?.tech ?? null,
         }),
         jobLabel: isJobLabel(paper.state) ? paper.state : null,
+        /** The status in words people use: Scheduled and Waiting for review are worked out (job-flow). */
+        shownStatus: paper.state,
         // The same total as the job's Billing tab; null when it was not billed.
         billed: paper.billed,
         billing: paper.billing,
@@ -754,6 +766,15 @@ export class WorkOrdersService {
   async update(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
     const existing = await this.ensureExists(id);
     assertWritable(existing, 'changed');
+    // A status in the body is a move of the job; job-flow says which, and refuses the others.
+    const moving = dto.status !== undefined && dto.status !== existing.status;
+    const move = moving ? MOVE_TO[dto.status!] : undefined;
+    if (moving && !move) {
+      throw new ConflictException({ code: 'INVALID_MOVE', message: `${existing.code} can't go back to a draft.` });
+    }
+    // Said here first, so the reason is the job's step and not a missing form; job-flow decides again under its lock.
+    const verdict = move ? judgeMove(existing.code, existing.status, move) : null;
+    if (verdict && !verdict.ok) throw new ConflictException({ code: 'INVALID_MOVE', message: verdict.message });
     const now = new Date();
     // Approving (completing) checks the job really has its forms, crew and equipment; it never just stamps them.
     const completing = dto.status === 'COMPLETE';
@@ -777,7 +798,6 @@ export class WorkOrdersService {
     const data = {
       ...(dto.title !== undefined ? { title: dto.title } : {}),
       ...(dto.category !== undefined ? { category: dto.category } : {}),
-      ...(dto.status !== undefined ? { status: dto.status } : {}),
       ...(dto.poNumber !== undefined ? { poNumber: dto.poNumber.trim() || null } : {}),
       ...(dto.serviceDate !== undefined
         ? { serviceDate: dto.serviceDate ? new Date(dto.serviceDate) : null }
@@ -804,6 +824,10 @@ export class WorkOrdersService {
     };
     const workOrder = await this.prisma.$transaction(async (tx) => {
       if (techIds.length || dto.truck?.trim()) await this.addCrewAndTruck(tx, existing, techIds, dto.truck);
+      if (move) {
+        const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
+        await this.flow.move(tx, id, move, { by: 'MANAGER', user, expectedStatus: dto.expectedStatus, old, new: data });
+      }
       const saved = await tx.workOrder.update({
         where: { id },
         data,
@@ -825,10 +849,6 @@ export class WorkOrdersService {
           },
         },
       });
-      if (completing || (dto.status !== undefined && dto.status !== existing.status)) {
-        const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
-        await this.events.record(tx, { type: 'WORK_ORDER', id, action: completing ? 'COMPLETE' : 'STATUS', old, new: data, user });
-      }
       return saved;
     });
     return {
@@ -1581,10 +1601,6 @@ export class WorkOrdersService {
       });
     }
     const existing = await this.ensureExists(id);
-    assertWritable(existing, 'put on hold');
-    if (existing.status === CrmRecordStatus.ON_HOLD) {
-      throw new ConflictException({ code: 'ALREADY_ON_HOLD', message: `${existing.code} is already on hold.` });
-    }
 
     const noteParts = [
       `[HOLD ${new Date().toISOString().slice(0, 10)}] ${reason}`,
@@ -1593,25 +1609,15 @@ export class WorkOrdersService {
       noteParts.push(`[HOLD NOTE] ${dto.note.trim()}`);
     }
     const note = noteParts.join('\n');
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const saved = await tx.workOrder.update({
-        where: { id },
-        data: {
-          status: CrmRecordStatus.ON_HOLD,
-          notes: existing.notes ? `${existing.notes}\n${note}` : note,
-        },
-      });
-      await this.events.record(tx, {
-        type: 'WORK_ORDER',
-        id,
-        action: 'HOLD',
-        old: { status: existing.status },
-        new: { status: saved.status },
-        reason,
+    const updated = await this.flow.run((tx) =>
+      this.flow.move(tx, id, 'HOLD', {
+        by: 'MANAGER',
         user,
-      });
-      return saved;
-    });
+        reason,
+        expectedStatus: dto.expectedStatus,
+        data: { notes: existing.notes ? `${existing.notes}\n${note}` : note },
+      }),
+    );
     return {
       data: {
         ok: true as const,
@@ -1619,11 +1625,19 @@ export class WorkOrdersService {
         code: updated.code,
         reason,
         note: dto.note?.trim() || null,
-        status: updated.status,
+        status: updated.to,
         message: `${updated.code} MOVED TO HOLD. REASON: ${reason}.`,
         banner: 'HOLD REASON SAVED · LOGGED TIME PRESERVED',
       },
     };
+  }
+
+  /** Back to the step the job was at when it was held. */
+  async release(id: string, dto: ReleaseWorkOrderDto, user: AuthUser) {
+    const moved = await this.flow.run((tx) =>
+      this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus }),
+    );
+    return { data: { ok: true as const, id: moved.id, code: moved.code, status: moved.to } };
   }
 
   async cancel(id: string, dto: CancelWorkOrderDto, user: AuthUser) {
@@ -1680,24 +1694,14 @@ export class WorkOrdersService {
           data: { status: DispatchAssignmentStatus.CANCELLED },
         });
       }
-      const saved = await tx.workOrder.update({
-        where: { id },
-        data: {
-          status: CrmRecordStatus.ARCHIVED,
-          archivedAt: new Date(),
-          notes: existing.notes ? `${existing.notes}\n${note}` : note,
-        },
-      });
-      await this.events.record(tx, {
-        type: 'WORK_ORDER',
-        id,
-        action: 'CANCEL',
-        old: { status: existing.status },
-        new: { status: saved.status, ...(notify && techCount > 0 ? { techniciansUnassigned: techCount } : {}) },
-        reason,
+      return this.flow.move(tx, id, 'CANCEL', {
+        by: 'MANAGER',
         user,
+        reason,
+        expectedStatus: dto.expectedStatus,
+        data: { archivedAt: new Date(), notes: existing.notes ? `${existing.notes}\n${note}` : note },
+        new: notify && techCount > 0 ? { techniciansUnassigned: techCount } : {},
       });
-      return saved;
     });
 
     // Cancelling changes no timesheet or PO: the choices are recorded on the work order for whoever settles them.
@@ -2173,6 +2177,7 @@ export class WorkOrdersService {
     }
 
     const closeout = wo.closeoutReviews[0] ?? null;
+    const flowFacts = { status: wo.status, assignments: wo.dispatchAssignments.map((d) => d.status), closeout: closeout?.status ?? null };
     const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos, labels] = await Promise.all([
       this.filedDocuments(wo.id, wo.code),
       linkedWorkOrderPhotos(this.prisma, wo.code),
@@ -2490,7 +2495,7 @@ export class WorkOrdersService {
         id: wo.id,
         code: wo.code,
         // From the client's handoff (recordKind is set only by the loader), not made in the app.
-        imported: wo.recordKind != null,
+        imported: isClientRecord('JOB', wo),
         /** First to last day of the job, as on the work order list. */
         jobDays: jobRange([wo.serviceDate, wo.serviceEndDate, ...wo.dispatchAssignments.map((d) => d.scheduledDate), ...entries.map((e) => e.workDate)]),
         rigNumber: handoff?.rig ?? null,
@@ -2528,6 +2533,16 @@ export class WorkOrdersService {
         title: wo.title,
         status: wo.status,
         jobLabel: labels.get(id) ?? null,
+        /** The step in words (job-flow): Scheduled and Waiting for review are worked out, never stored. */
+        shownStatus: shownStatus({ ...flowFacts, jobLabel: labels.get(id) }),
+        /** Who does what next; null when the job is finished, cancelled or the client's. */
+        nextStep: nextStep({
+          ...flowFacts,
+          clientRecord: isClientRecord('JOB', wo),
+          closeoutId: closeout?.id ?? null,
+          tickets: wo.salesTickets.filter((t) => t.status !== SalesTicketStatus.CANCELLED),
+          formsDone: formsFiled,
+        }),
         category: wo.category,
         serviceDate: wo.serviceDate?.toISOString() ?? null,
         scheduledStart: scheduleStart,
