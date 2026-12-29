@@ -43,6 +43,23 @@ export async function payAmounts(
   return out;
 }
 
+/**
+ * One pay amount of a handoff row, for a reveal: its sealed copy, else the plain value still on the row (until
+ * scripts/seal-pay.cjs has moved it). Undefined when neither can be read (sealed and this server has no key, or no
+ * amount on file): show that as not available, never as 0. Callers must be admins.
+ */
+export async function revealedAmount(
+  prisma: PrismaService,
+  dataset: string,
+  recordKey: string,
+  field: string,
+  plain: unknown,
+): Promise<number | undefined> {
+  const sealed = (await payAmounts(prisma, dataset, [recordKey]))?.get(recordKey);
+  const value = sealed?.[field] ?? plain;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
 /** Pay amounts are masked by default; this is what a masked amount shows. */
 export const MASKED = '••••••';
 

@@ -24,12 +24,17 @@ type Hash = { rows: number; checksum: string };
 type Taken = {
   tables: Record<string, Hash>;
   datasets: Record<string, Hash>;
+  withoutPay?: Record<string, Hash>;
   notInConfig: Record<'tables' | 'datasets' | 'columns', string[]>;
 };
 type Db = PrismaClient | Prisma.TransactionClient;
 const { differences, fingerprint, hashTable, readOnlyUrl, safeMessage } =
   jest.requireActual<{
-    differences: (before: Taken, after: Taken) => string[];
+    differences: (
+      before: Taken,
+      after: Taken,
+      payOnly?: boolean,
+    ) => string[];
     fingerprint: (db: Db) => Promise<Taken>;
     hashTable: (db: Db, name: string) => Promise<Hash & { other: number }>;
     readOnlyUrl: (url: string) => string;
@@ -51,6 +56,25 @@ describe('history fingerprint without a database', () => {
     expect(differences(taken('a'), taken('b', 1))).toEqual([
       'WorkOrder: rows 2 -> 1',
     ]);
+  });
+
+  it('sets apart a table whose only change is the pay that was sealed', () => {
+    const at = (order: string, aside: string): Taken => ({
+      tables: {},
+      datasets: { work_order: { rows: 2, checksum: order } },
+      withoutPay: { 'HandoffRecord work_order': { rows: 2, checksum: aside } },
+      notInConfig: { tables: [], datasets: [], columns: [] },
+    });
+    const line = 'HandoffRecord work_order: 2 rows, contents changed';
+    // The rows changed, and without their pay they are the same: expected, not a difference.
+    expect(differences(at('a', 'x'), at('b', 'x'))).toEqual([]);
+    expect(differences(at('a', 'x'), at('b', 'x'), true)).toEqual([line]);
+    // Something else changed too.
+    expect(differences(at('a', 'x'), at('b', 'y'))).toEqual([line]);
+    expect(differences(at('a', 'x'), at('b', 'y'), true)).toEqual([]);
+    // A "before" taken by the older script has no such hash: nothing is excused.
+    const old = { ...at('a', 'x'), withoutPay: undefined };
+    expect(differences(old, at('b', 'x'))).toEqual([line]);
   });
 
   it('shows a database error without its text', () => {

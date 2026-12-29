@@ -22,6 +22,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { AuthService } from './auth.service';
 import {
   AcceptInviteDto,
+  FirstPasswordDto,
   ForgotPasswordDto,
   GoogleTokenDto,
   LoginDto,
@@ -47,6 +48,16 @@ export class AuthController {
   })
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
+  }
+
+  @Post('first-password')
+  @ApiOperation({
+    summary: 'Choose your own password in place of a temporary one',
+    description:
+      'Signing in with a temporary password gives no session: it answers 403 PASSWORD_CHANGE_REQUIRED with a ticket in details.ticket[0]. The ticket works here only, once, for 10 minutes. Sign in again afterwards.',
+  })
+  firstPassword(@Body() dto: FirstPasswordDto) {
+    return this.auth.firstPassword(dto);
   }
 
   @Post('register')

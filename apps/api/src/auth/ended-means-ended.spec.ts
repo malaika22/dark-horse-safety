@@ -246,6 +246,7 @@ describe('ended means ended', () => {
       prisma.mobileOtpCode.findFirst.mockResolvedValue({
         id: 'c1',
         attempts: 0,
+        createdAt: new Date(0),
         expiresAt: new Date(Date.now() + 60_000),
         codeHash: createHash('sha256').update(`${EMAIL}:12345`).digest('hex'),
       });

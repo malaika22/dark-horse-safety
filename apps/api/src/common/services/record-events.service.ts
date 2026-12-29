@@ -13,6 +13,8 @@ import { paginate, parsePage } from '../utils/pagination.util';
 /** The record types that keep a history, and who may read it. */
 const READERS = {
   WORK_ORDER: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** The employee's login; the record id is the employee's. */
+  EMPLOYEE_ACCESS: ['ADMIN'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 

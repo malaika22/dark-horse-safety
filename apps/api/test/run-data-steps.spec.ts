@@ -120,15 +120,16 @@ describe('data steps runner', () => {
       'supplement',
       'v8',
       'links-after-v8',
+      'pay-sealed',
     ]);
     expect(first).toMatchObject({ failed: [], waiting: [] });
 
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(6);
+    expect(second.done).toHaveLength(7);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 6 steps are done',
+      'Data steps: nothing to do, all 7 steps are done',
     ]);
   });
 
@@ -140,7 +141,7 @@ describe('data steps runner', () => {
     expect(first).toMatchObject({
       ran: ['media-ties'],
       failed: ['handoff'],
-      waiting: ['links', 'supplement', 'v8', 'links-after-v8'],
+      waiting: ['links', 'supplement', 'v8', 'links-after-v8', 'pay-sealed'],
     });
     expect(db.table.has('handoff')).toBe(false);
     expect(db.lines.join('\n')).toContain('Data step handoff: FAILED (exit 1)');
@@ -153,6 +154,7 @@ describe('data steps runner', () => {
       'supplement',
       'v8',
       'links-after-v8',
+      'pay-sealed',
     ]);
   });
 
@@ -162,7 +164,7 @@ describe('data steps runner', () => {
     db.skips.add('handoff');
     expect(await db.start()).toMatchObject({
       failed: ['handoff'],
-      waiting: ['links', 'supplement', 'v8', 'links-after-v8'],
+      waiting: ['links', 'supplement', 'v8', 'links-after-v8', 'pay-sealed'],
     });
     expect(db.lines.join('\n')).toContain('it ended without its marker');
   });
@@ -188,17 +190,18 @@ describe('data steps runner', () => {
     expect(db.started).toEqual(['media-ties']);
   });
 
-  it("on today's live markers starts no base, supplement or v8 load: only the photo-tie and links loaders, which never had a marker", async () => {
+  it("on today's live markers starts no base, supplement or v8 load: only the photo-tie and links loaders, which never had a marker, and the pay sealing", async () => {
     const db = bench(LIVE_MARKERS);
     const first = await db.start();
     // One run of the links loader: v8 was done before it, so it also counts as the run after v8.
-    expect(db.started).toEqual(['media-ties', 'links']);
+    expect(db.started).toEqual(['media-ties', 'links', 'pay-sealed']);
     expect(first.done).toEqual([
       'handoff',
       'supplement',
       'v8',
       'links-after-v8',
     ]);
+    expect(first.ran).toEqual(['media-ties', 'links', 'pay-sealed']);
     expect(db.table.has('step:links-after-v8')).toBe(true);
 
     await db.start();
@@ -213,6 +216,7 @@ describe('data steps runner', () => {
         'step:media-ties': '1',
         'step:links': '1',
         'step:links-after-v8': '1',
+        'step:pay-sealed': '1',
       },
       [...STEPS, { id: 'new-step', script: 'new.cjs', needs: ['v8'] }],
     );
@@ -227,6 +231,7 @@ describe('data steps runner', () => {
       'step:media-ties': '1',
       'step:links': '1',
       'step:links-after-v8': '1',
+      'step:pay-sealed': '1',
       'supplement-links': 'customers,quotes',
     });
     await db.start();
@@ -241,6 +246,27 @@ describe('data steps runner', () => {
       );
       expect(source).not.toMatch(/startsWith: '(WO|CUST|EMP)-'/);
     }
+  });
+
+  it('tries the pay sealing again at every start until it ends well, and starts the server either way', async () => {
+    const live = {
+      ...LIVE_MARKERS,
+      'step:media-ties': '1',
+      'step:links': '1',
+      'step:links-after-v8': '1',
+    };
+    const db = bench(live);
+    // No key on the server: the script exits with 1.
+    db.exits['pay-sealed'] = 1;
+    for (let start = 0; start < 2; start++) {
+      expect(await db.start()).toMatchObject({ failed: ['pay-sealed'], ran: [] });
+      expect(db.started).toEqual(['pay-sealed']);
+      expect(db.table.has('step:pay-sealed')).toBe(false);
+    }
+    delete db.exits['pay-sealed'];
+    expect(await db.start()).toMatchObject({ ran: ['pay-sealed'], failed: [] });
+    await db.start();
+    expect(db.started).toEqual([]);
   });
 
   it('refuses to load the base handoff again by itself on a database loaded before', () => {

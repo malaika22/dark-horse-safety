@@ -34,6 +34,9 @@ const STEPS = [
   // the second start, because the links loader ran every time. `repeats`: where v8 was done before, the one run of
   // links above is already this run, and both are marked.
   { id: 'links-after-v8', script: 'load-handoff-links.cjs', needs: ['v8'], repeats: 'links' },
+  // No pay amount stays plain: sealed, read back, compared, then stripped. Without the key it fails and is tried
+  // again at the next start; the screens read the plain copy until then.
+  { id: 'pay-sealed', script: 'seal-pay.cjs', needs: ['v8'] },
 ];
 
 const LAST_RUN = 'data-steps';

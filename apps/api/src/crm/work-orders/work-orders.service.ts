@@ -32,7 +32,7 @@ import { pickTicketPo } from '../../operations/common/ticket-hours';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd } from '../../common/utils/yard-time.util';
-import { auditPay } from '../../hr/payroll-review/cycle-checks';
+import { auditPay, revealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { assetForms, calibrationForms, jobCharges, openItems, type FiledForm } from './work-order-detail';
@@ -2394,6 +2394,11 @@ export class WorkOrdersService {
     const fleetAssets = assetLinks.map((link) => link.assetCode);
     const payrollRaw = (handoff?.payroll ?? null) as Record<string, unknown> | null;
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+    // Gross pay is sealed (scripts/seal-pay.cjs) and read only on reveal; the plain key is there until that step has run.
+    const grossPay =
+      reveal && payrollRaw?.matched && wo.submissionNumber
+        ? await revealedAmount(this.prisma, 'work_order', wo.submissionNumber, 'gross_pay', payrollRaw.gross_pay)
+        : undefined;
     // The handoff warns these totals are not additive: one paycheck can fall inside several jobs' date windows.
     const payrollSummary = payrollRaw?.matched
       ? {
@@ -2409,7 +2414,9 @@ export class WorkOrdersService {
             .map(([type, hours]) => ({ type: type.replace(/_/g, ' '), hours: Math.round(hours * 10) / 10 }))
             .filter((g) => g.hours > 0),
           // Restricted pay: hidden unless an admin reveals it.
-          grossPay: reveal ? num(payrollRaw.gross_pay) : null,
+          grossPay: grossPay ?? null,
+          // Revealed, but this server cannot read it (sealed, and the key is not set): not available, never $0.
+          grossPayUnavailable: reveal && grossPay === undefined,
           viaAlias: Boolean(payrollRaw.matched_via_alias),
         }
       : null;

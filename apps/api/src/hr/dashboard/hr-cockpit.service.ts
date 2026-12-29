@@ -13,7 +13,7 @@ import { cycleChecks } from '../payroll-review/cycle-checks';
 import { cycleWorkOrderGaps } from '../../operations/common/cycle-work-orders';
 import { NOT_STAFF } from '../employees/staff';
 import { isAdmin } from '../../auth/guards/admin.guard';
-import { payRatesByCode } from '../employees/restricted.service';
+import { payRates } from '../employees/restricted.service';
 import { cycleStatus, cycleStatusLabel, dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
@@ -135,7 +135,7 @@ export class HrCockpitService {
       : [];
     // Pay maths is for admins only; rates live encrypted (plain column only until the v8 step moves it).
     const codes = [...people.map((p) => p.code), ...ptoApproved.map((r) => r.employee.code)];
-    const sealed = admin ? await payRatesByCode(this.prisma, codes) : new Map<string, number>();
+    const { rates: sealed, unreadable } = admin ? await payRates(this.prisma, codes) : { rates: new Map<string, number>(), unreadable: 0 };
     const rateFor = (e: { code: string; payRate: unknown }) => (admin ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
     const rateOf = new Map(people.map((row) => [row.id, rateFor(row)]));
     // ---- gross payroll
@@ -164,8 +164,10 @@ export class HrCockpitService {
       split = !checks.some((c) => c.unclassifiedHours);
       techCount = checks.length;
     }
-    // Hours but no pay found (no rate on file, or no key to read it): not available, never $0.
-    const noPay = regV + otV + ptoV + otherV === 0 && regH + otH + ptoH > 0;
+    // Hours but no pay found (no rate on file, or no key to read it): not available, never $0. The same when only a
+    // part of the pay can be read (some of it sealed and no key on this server): a part is not the total.
+    const partial = checks.length ? checks.some((c) => !c.hasPay) : unreadable > 0;
+    const noPay = partial || (regV + otV + ptoV + otherV === 0 && regH + otH + ptoH > 0);
     const pay = (value: number) => (noPay ? null : value);
     const countGroups = (rows: typeof entryGroups) => rows.reduce((sum, row) => sum + row._count._all, 0);
 

@@ -123,22 +123,38 @@ export async function payRatesByCode(
   prisma: Pick<PrismaService, 'restrictedRecord'>,
   codes: string[],
 ): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+  return (await payRates(prisma, codes)).rates;
+}
+
+/**
+ * The same rates in one query, plus `unreadable`: how many of these people have a sealed row this server cannot
+ * open (no key, or sealed with another key). A total worked out while that is not 0 is not the whole total.
+ */
+export async function payRates(
+  prisma: Pick<PrismaService, 'restrictedRecord'>,
+  codes: string[],
+): Promise<{ rates: Map<string, number>; unreadable: number }> {
+  const rates = new Map<string, number>();
+  if (!codes.length) return { rates, unreadable: 0 };
   const key = keyFromEnv(process.env.RESTRICTED_DATA_KEY);
-  if (!key || !codes.length) return out;
-  const keyId = keyIdOf(key);
+  const keyId = key ? keyIdOf(key) : null;
   const stored = await prisma.restrictedRecord.findMany({
-    where: { dataset: EDITS_DATASET, recordKey: { in: codes }, keyId },
+    where: { dataset: EDITS_DATASET, recordKey: { in: codes } },
     select: { dataset: true, recordKey: true, keyId: true, iv: true, tag: true, data: true },
   });
+  let unreadable = 0;
   for (const row of stored) {
+    if (!key || row.keyId !== keyId) {
+      unreadable += 1;
+      continue;
+    }
     const edits = decryptRow(key, row);
     const rate = Number(
       (text(edits.pay_rate) || text(edits.pay_rate_from_checks)).replace(/[$,\s]/g, ''),
     );
-    if (Number.isFinite(rate) && rate > 0) out.set(row.recordKey, rate);
+    if (Number.isFinite(rate) && rate > 0) rates.set(row.recordKey, rate);
   }
-  return out;
+  return { rates, unreadable };
 }
 
 /**

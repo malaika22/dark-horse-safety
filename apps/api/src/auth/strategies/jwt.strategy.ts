@@ -4,7 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { requireSecret } from '../../common/utils/env.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import { sessionUser } from '../session-user';
+import { sessionsEndedAt, sessionUser } from '../session-user';
 import { AccessTokenPayload } from '../token.service';
 
 @Injectable()
@@ -21,9 +21,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   /** The token only says who it is; role and status come from the database, so a change counts at once. */
-  async validate(payload: AccessTokenPayload) {
+  async validate(payload: AccessTokenPayload & { iat?: number }) {
     const user = await sessionUser(this.prisma, payload.sub);
-    if (!user) {
+    if (
+      !user ||
+      (payload.iat ?? 0) < (await sessionsEndedAt(this.prisma, payload.sub))
+    ) {
       throw new UnauthorizedException({
         code: 'UNAUTHORIZED',
         message: 'Your session has ended. Sign in again.',
