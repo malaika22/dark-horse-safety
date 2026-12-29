@@ -17,7 +17,7 @@ const full = (e: { firstName: string; lastName: string; displayName: string | nu
 /**
  * Corrections raised on this technician's forms: by the linked form's employee id, else by the name on the request.
  */
-export async function correctionsOf(prisma: PrismaService, employee: Pick<Employee, 'id' | 'firstName' | 'lastName' | 'displayName'>): Promise<Prisma.FormCorrectionRequestWhereInput> {
+async function correctionsOf(prisma: PrismaService, employee: Pick<Employee, 'id' | 'firstName' | 'lastName' | 'displayName'>): Promise<Prisma.FormCorrectionRequestWhereInput> {
   const linked = await prisma.formCorrectionRequest.findMany({ where: { submissionId: { not: null } }, select: { submissionId: true } });
   const forms = await prisma.safetyFormSubmission.findMany({
     where: { id: { in: linked.map((r) => r.submissionId!) }, submittedById: { not: null } },
@@ -376,7 +376,7 @@ export class MobileFormsService {
         },
       });
       if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'The office just changed this request. Open it again and retry.' });
-      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `fcr:${id}` }, data: { resolved: true } });
+      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `fcr:${id}` }, requiresAction: true }, data: { resolved: true } });
       return { data: { id, status: 'RESUBMITTED' } };
     });
   }
@@ -438,7 +438,7 @@ export class MobileFormsService {
       const attachmentUrl = await this.ctx.fileUrl('scope', undefined, dto.attachment);
       const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`, ...(attachmentUrl ? { url: attachmentUrl } : {}) }];
       await this.prisma.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history } });
-      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `afr:${id}:NEEDS_INFO` }, data: { resolved: true } });
+      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `afr:${id}:NEEDS_INFO` } }, data: { resolved: true } });
       return { data: { id, status: 'PENDING' } };
     });
   }

@@ -80,8 +80,8 @@ export class DispatchController {
   @Post('assign')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Assign job to technician' })
-  assign(@Body() dto: AssignDispatchJobDto) {
-    return this.service.assign(dto);
+  assign(@Body() dto: AssignDispatchJobDto, @CurrentUser() user: AuthUser) {
+    return this.service.assign(dto, user);
   }
 
   @Get('post-to-mobile/preview')
@@ -93,8 +93,11 @@ export class DispatchController {
   @Post('post-to-mobile')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Post pending assignments to mobile' })
-  postToMobile(@Body() body: PostNotifyDispatchDto) {
-    return this.service.postToMobile(body);
+  postToMobile(
+    @Body() body: PostNotifyDispatchDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.postToMobile(body, user);
   }
 
   @Post('notify-techs')
@@ -123,8 +126,12 @@ export class DispatchController {
   @Post(':id/reassign')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Reassign after decline' })
-  reassign(@Param('id') id: string, @Body() dto: ReassignDispatchDto) {
-    return this.service.reassign(id, dto);
+  reassign(
+    @Param('id') id: string,
+    @Body() dto: ReassignDispatchDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.reassign(id, dto, user);
   }
 
   @Post(':id/request-override')
@@ -143,8 +150,8 @@ export class DispatchController {
   @Post(':id/leave-unassigned')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Clear technician from assignment' })
-  leaveUnassigned(@Param('id') id: string) {
-    return this.service.leaveUnassigned(id);
+  leaveUnassigned(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.leaveUnassigned(id, user);
   }
 
   @Post(':id/override')

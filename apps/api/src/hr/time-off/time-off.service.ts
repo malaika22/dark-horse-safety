@@ -12,6 +12,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { tell } from '../../mobile/notices';
 import {
   CreateTimeOffDto,
   DecideTimeOffDto,
@@ -812,18 +813,32 @@ export class TimeOffService {
 
   /** adminNote keeps the loader's import marker; the decision goes in its own columns. Only a waiting request changes. */
   private async decide(id: string, status: TimeOffStatus, note: string | null, userId: string) {
-    if (isImported(await this.load(id))) {
+    const request = await this.load(id);
+    if (isImported(request)) {
       throw new BadRequestException("This request comes from the client's old forms. It can't be approved or denied here.");
     }
-    const { count } = await this.prisma.timeOffRequest.updateMany({
-      where: { id, ...WAITING_FOR_DECISION },
-      data: { status, decisionNote: note, decidedById: userId, decidedAt: new Date() },
+    const word = status === TimeOffStatus.APPROVED ? 'approved' : 'denied';
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.timeOffRequest.updateMany({
+        where: { id, ...WAITING_FOR_DECISION },
+        data: { status, decisionNote: note, decidedById: userId, decidedAt: new Date() },
+      });
+      if (!count) {
+        throw new BadRequestException(`Only pending requests can be ${word}`);
+      }
+      // The kind of time off (sick, bereavement) is private, so the notice does not name it.
+      const [from, to] = [request.startDate, request.endDate].map((day) => day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }));
+      await tell(tx, userId, [
+        {
+          to: request.employeeId,
+          thread: `to:${id}:${status}`,
+          type: `TIME_OFF_${status}`,
+          title: `Time off ${word}`,
+          body: `Your time off for ${from === to ? from : `${from} to ${to}`} was ${word}${note ? `: ${note}` : '.'}`,
+          reference: { type: 'TIME_OFF', id },
+        },
+      ]);
     });
-    if (!count) {
-      throw new BadRequestException(
-        `Only pending requests can be ${status === TimeOffStatus.APPROVED ? 'approved' : 'denied'}`,
-      );
-    }
     return { data: this.mapRow(await this.load(id)) };
   }
 

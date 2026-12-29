@@ -103,6 +103,8 @@ describe('WorkOrdersService history', () => {
       dispatchAssignment: {
         count: jest.fn().mockResolvedValue(0),
         updateMany: jest.fn(),
+        // Nobody to tell here; the notices are tried in test/notices.spec.ts.
+        findMany: jest.fn().mockResolvedValue([]),
       },
       workOrderAsset: { count: jest.fn().mockResolvedValue(0) },
       workOrderRequiredForm: { findMany: jest.fn().mockResolvedValue([]) },

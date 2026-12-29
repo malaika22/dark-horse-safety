@@ -7,6 +7,7 @@ import { EditRequestDto, EditRespondDto, EntryNoteDto, EntryNotesDto, TimeOffCre
 import { shiftInstants } from './shift-instants';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+import { settle } from './notices';
 
 const EDIT_REASONS = [
   { code: 'FORGOT_CLOCK_IN', label: 'Forgot to clock in' },
@@ -220,9 +221,12 @@ export class MobileTimeService {
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (r.status !== 'NEEDS_CLARIFICATION') throw new ConflictException({ code: 'INVALID_STATE', message: 'No clarification was requested.' });
       const attachmentUrl = await this.ctx.fileUrl('time-edit', undefined, dto.attachment);
-      await this.prisma.timeEditRequest.update({
-        where: { id },
-        data: { status: 'PENDING', needsClarification: false, technicianReason: `${r.technicianReason ?? ''}\nReply: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`.trim() },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.timeEditRequest.update({
+          where: { id },
+          data: { status: 'PENDING', needsClarification: false, technicianReason: `${r.technicianReason ?? ''}\nReply: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`.trim() },
+        });
+        await settle(tx, [employee.id], [`tecl:${id}`]);
       });
       await this.syncOpenEditFlag(employee.id);
       return { data: { id, status: 'PENDING' } };

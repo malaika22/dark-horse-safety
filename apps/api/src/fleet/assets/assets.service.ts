@@ -2,15 +2,21 @@ import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { isClientRecord, NOT_CLIENT } from '../../common/client-record';
+import { calibrationsNow, latestCalibrationOf, LATEST_FIRST, LATEST_FIRST_SQL, setCalibrationNow } from '../calibration/calibration-now';
 import { storedCalStatus } from '../calibration/calibration-status';
 import { linkedRecordPhotos, notSignature } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
 import { actorLabel } from '../../safety/records/safety-input';
+import { assetKey } from '../common/asset-now';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
 import { isUnconfirmed } from '../unaccounted/unaccounted.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
+import { nextCode } from '../../common/services/next-code';
+
+export { assetKey };
 
 export type FleetAssetRow = {
   id: string;
@@ -65,9 +71,6 @@ function money(value: number | null) {
   return value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 }
 
-/** An asset code as every fleet record keys it. */
-export const assetKey = (code: string) => asciiSafe(code.trim().toUpperCase());
-
 /** The client's asset type (fleet_asset asset_type, or the category set in the app); '' when the client sent none. */
 export function equipmentType(category: string) {
   return asciiSafe(category.trim().toUpperCase());
@@ -116,6 +119,8 @@ export function assetReadiness(input: { calibration: string; failed: boolean; op
   const readiness = input.out ? 0 : Math.max(0, calibration + inspection + repair - 200);
   return { calibration, inspection, repair, readiness };
 }
+
+const isOutOfUse = (status: string) => status === 'OUT OF SERVICE' || status === 'RETIRED';
 
 function isPlace(name: string | null) {
   return Boolean(name && /yard|bay|shop|hq|location|storage/i.test(name));
@@ -168,6 +173,7 @@ export class AssetsService {
       this.prisma.$queryRaw<
         Array<{
           id: string;
+          code: string;
           assetCode: string;
           assetLabel: string | null;
           model: string;
@@ -175,16 +181,17 @@ export class AssetsService {
           status: string;
           result: string;
           serial: string | null;
+          lastCalAt: Date | null;
           nextDueAt: Date | null;
         }>
       >`
         SELECT DISTINCT ON ("assetCode")
-          id, "assetCode", "assetLabel", model, "parentTruck", status::text AS status, result::text AS result, serial, "nextDueAt"
+          id, code, "assetCode", "assetLabel", model, "parentTruck", status::text AS status, result::text AS result, serial, "lastCalAt", "nextDueAt"
         FROM "FleetCalibration"
         WHERE "archivedAt" IS NULL ${only}
         -- A replaced calibration never counts as the latest, even when the replacing touched both rows at once.
-        ORDER BY "assetCode", ("supersededAt" IS NOT NULL), "updatedAt" DESC
-      `,
+        ORDER BY "assetCode", ${LATEST_FIRST_SQL}
+      `.then((rows) => calibrationsNow(this.prisma, rows)),
       this.prisma.$queryRaw<
         Array<{
           id: string;
@@ -336,6 +343,9 @@ export class AssetsService {
       const row = touch(saved.code, saved.profile.name || saved.profile.model || saved.profile.category || saved.code);
       // Profiles from the client register have no name; title by model or type rather than repeating the code.
       if (row.assetLabel === row.assetCode) row.assetLabel = asciiSafe((saved.profile.model || saved.profile.category || row.assetCode).trim().toUpperCase());
+      // A name given in the app is the asset's name; its records keep the one written on them.
+      const named = asciiSafe(saved.profile.name.trim().toUpperCase());
+      if (named && named !== row.assetCode) row.assetLabel = named;
       row.equipmentType = equipmentType(saved.profile.category);
       row.name = saved.profile.name || asciiSafe(saved.profile.model);
       row.model = saved.profile.model;
@@ -356,7 +366,7 @@ export class AssetsService {
       row.lastCheckInAt = saved.profile.lastCheckInAt || null;
       row.dailyRate = saved.profile.dailyRate;
       row.rentalVendor = saved.profile.rentalVendor || null;
-      if (saved.profile.status === 'OUT OF SERVICE' || saved.profile.status === 'RETIRED') {
+      if (isOutOfUse(saved.profile.status)) {
         row.status = 'OUT_OF_SERVICE';
       }
       if (saved.profile.condition) conditionByCode.set(row.assetCode, saved.profile.condition.toUpperCase());
@@ -531,10 +541,7 @@ export class AssetsService {
     // Unknown codes used to render as a healthy, check-out-able asset.
     if (!row && !stored.name) throw new NotFoundException(`Asset ${key} not found`);
     const [calibration, repair, snap, photos, rawProfile, [register]] = await Promise.all([
-      this.prisma.fleetCalibration.findFirst({
-        where: { assetCode: key, archivedAt: null },
-        orderBy: { updatedAt: 'desc' },
-      }),
+      latestCalibrationOf(this.prisma, key),
       this.prisma.fleetRepairRequest.findFirst({
         where: { assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
         orderBy: { reportedAt: 'desc' },
@@ -588,6 +595,9 @@ export class AssetsService {
     const home = stored.home || row?.parentTruck || (row?.location && !row.location.startsWith('CHECKED OUT') ? row.location : '') || '';
     const from = snap.cards.find((card) => card.name === home) ?? null;
     const kind = inferKind(key, stored.name || row?.assetLabel || key, stored.kind);
+    // The calibration's own dates; the ones typed on the asset only where no calibration record follows them.
+    const followed = kind !== 'CONSUMABLE' && stored.calibrationRequired !== 'NO' ? calibration : null;
+    const ymd = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : '');
     const asset = {
       assetCode: key,
       kind,
@@ -627,9 +637,11 @@ export class AssetsService {
       notes: stored.notes,
       checkedOutTo: stored.checkedOutTo,
       calibrationRequired: stored.calibrationRequired || (kind === 'CONSUMABLE' ? 'NO' : 'YES'),
-      calibrationDate: stored.calibrationDate || (calibration?.lastCalAt ? calibration.lastCalAt.toISOString().slice(0, 10) : ''),
-      calibrationInterval: stored.calibrationInterval || (calibration?.frequencyDays ? `${calibration.frequencyDays} DAYS` : ''),
-      nextCalibrationDue: stored.nextCalibrationDue || (calibration?.nextDueAt ? calibration.nextDueAt.toISOString().slice(0, 10) : ''),
+      calibrationDate: ymd(followed?.lastCalAt) || stored.calibrationDate || ymd(calibration?.lastCalAt),
+      calibrationInterval:
+        (followed?.frequencyDays && followed.frequencyDays !== intervalDays(stored.calibrationInterval) ? `${followed.frequencyDays} DAYS` : stored.calibrationInterval) ||
+        (calibration?.frequencyDays ? `${calibration.frequencyDays} DAYS` : ''),
+      nextCalibrationDue: ymd(followed?.nextDueAt) || stored.nextCalibrationDue || ymd(calibration?.nextDueAt),
       bumpTestDate: stored.bumpTestDate,
       bumpResult: stored.bumpResult,
       sensors: stored.sensors,
@@ -666,7 +678,7 @@ export class AssetsService {
     };
   }
 
-  async save(code: string, body: AssetProfileInput) {
+  async save(code: string, body: AssetProfileInput, by?: string) {
     const items = await this.catalog();
     const key = this.resolveCode(code, items);
     const current = await this.readProfile(key);
@@ -675,9 +687,10 @@ export class AssetsService {
     if (!next.home.trim()) throw new BadRequestException('Home location is required');
     await this.writeProfile(key, next);
     const home = asciiSafe(next.home.trim().toUpperCase());
+    // The profile above holds the truck, the name and the serial now; a client's record keeps what is written on it.
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
-        where: { assetCode: key, archivedAt: null },
+        where: { ...NOT_CLIENT.CALIBRATION, assetCode: key, archivedAt: null },
         data: {
           parentTruck: home,
           assetLabel: asciiSafe(next.name.trim().toUpperCase()),
@@ -686,22 +699,22 @@ export class AssetsService {
         },
       }),
       this.prisma.fleetInspection.updateMany({
-        where: { assetCode: key, archivedAt: null },
+        where: { ...NOT_CLIENT.INSPECTION, assetCode: key, archivedAt: null },
         data: { parentTruck: home, assetLabel: asciiSafe(next.name.trim().toUpperCase()) },
       }),
       this.prisma.fleetRepairRequest.updateMany({
-        where: { assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
+        where: { ...NOT_CLIENT.REPAIR, assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
         data: { parentTruck: home },
       }),
     ]);
-    await this.syncCalibration(key, next);
+    await this.syncCalibration(key, next, { by, backInService: isOutOfUse(current.status) && !isOutOfUse(next.status) });
     return this.detail(key);
   }
 
   async create(body: AssetProfileInput & { assetCode?: string }) {
     const items = await this.catalog();
     const requested = asciiSafe(body.assetCode ?? '').trim().toUpperCase();
-    const key = requested || this.nextCode(items, body.category || body.name || '');
+    const key = requested || (await this.nextCode(items, body.category || body.name || ''));
     const errors: Record<string, string[]> = {};
     if (items.some((item) => item.assetCode === key)) {
       errors.assetCode = [`${key} already exists. Asset ids must be unique.`];
@@ -761,7 +774,7 @@ export class AssetsService {
       } else if (action === 'ASSIGN') {
         await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: to, movedBy });
       } else if (action === 'OUT_OF_SERVICE') {
-        await this.markOut(code);
+        await this.markOut(code, movedBy);
       }
     }
     return { data: { updated: unique.length, message: asciiSafe(`${unique.length} ASSETS UPDATED`) } };
@@ -925,15 +938,15 @@ export class AssetsService {
     const before = current.data.from?.readiness ?? null;
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
-        where: { assetCode: key, archivedAt: null },
+        where: { ...NOT_CLIENT.CALIBRATION, assetCode: key, archivedAt: null },
         data: { parentTruck: parent },
       }),
       this.prisma.fleetInspection.updateMany({
-        where: { assetCode: key, archivedAt: null },
+        where: { ...NOT_CLIENT.INSPECTION, assetCode: key, archivedAt: null },
         data: { parentTruck: parent },
       }),
       this.prisma.fleetRepairRequest.updateMany({
-        where: { assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
+        where: { ...NOT_CLIENT.REPAIR, assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
         data: { parentTruck: parent },
       }),
     ]);
@@ -974,15 +987,15 @@ export class AssetsService {
     if (!origin) throw new BadRequestException('Original location is required');
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
-        where: { assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
+        where: { ...NOT_CLIENT.CALIBRATION, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
         data: { parentTruck: origin },
       }),
       this.prisma.fleetInspection.updateMany({
-        where: { assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
+        where: { ...NOT_CLIENT.INSPECTION, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
         data: { parentTruck: origin },
       }),
       this.prisma.fleetRepairRequest.updateMany({
-        where: { assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
+        where: { ...NOT_CLIENT.REPAIR, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
         data: { parentTruck: origin },
       }),
     ]);
@@ -1005,7 +1018,7 @@ export class AssetsService {
       const rows = await this.prisma.$queryRawUnsafe<Array<{ assetCode: string; profile: unknown }>>(
         // The client's history arrays are read by the asset detail only; leave them out of the every-asset read.
         `SELECT "assetCode", profile - ARRAY['inspection_history', 'calibration_history', 'repair_requests', 'rental_usage',
-           'maintenance_history', 'linked_work_orders', 'sources'] AS profile FROM "FleetAssetProfile"
+           'maintenance_history', 'linked_work_orders', 'sources', 'inspectionNotes'] AS profile FROM "FleetAssetProfile"
          ${code ? 'WHERE upper(trim("assetCode")) = $1' : ''}`,
         ...(code ? [code] : []),
       );
@@ -1018,7 +1031,7 @@ export class AssetsService {
     }
   }
 
-  private nextCode(items: FleetAssetRow[], hint: string) {
+  private async nextCode(items: FleetAssetRow[], hint: string) {
     const blob = hint.toUpperCase();
     const prefix = blob.includes('MONITOR') || blob.includes('DETECT')
       ? 'GM'
@@ -1031,26 +1044,29 @@ export class AssetsService {
             : blob.includes('FILTER') || blob.includes('CONSUM')
               ? 'SF'
               : 'AS';
-    const numbers = items
-      .map((item) => item.assetCode.match(new RegExp(`^${prefix}-(\\d+)$`))?.[1])
-      .filter((value): value is string => Boolean(value))
-      .map((value) => Number(value));
-    const next = (numbers.length ? Math.max(...numbers) : 1000) + 1;
-    return `${prefix}-${next}`;
+    // The catalog also has assets known only from the client's calibrations, inspections and repairs.
+    for (;;) {
+      const code = await nextCode(this.prisma, `asset${prefix}`);
+      if (!items.some((item) => item.assetCode === code)) return code;
+    }
   }
 
-  private async markOut(code: string) {
+  private async markOut(code: string, by?: string) {
     const profile = await this.readProfile(code);
     profile.status = 'OUT OF SERVICE';
     if (!profile.name) profile.name = code;
     await this.writeProfile(code, profile);
     await this.prisma.fleetCalibration.updateMany({
-      where: { assetCode: code, archivedAt: null },
+      where: { ...NOT_CLIENT.CALIBRATION, assetCode: code, archivedAt: null },
       data: { status: 'OUT_OF_SERVICE' },
     });
+    const latest = await this.prisma.fleetCalibration.findFirst({ where: { assetCode: code, archivedAt: null }, orderBy: LATEST_FIRST });
+    if (latest && isClientRecord('CALIBRATION', latest)) {
+      await setCalibrationNow(this.prisma, latest.id, { status: 'OUT_OF_SERVICE' }, 'MARKED OUT OF SERVICE', by);
+    }
   }
 
-  private async syncCalibration(code: string, profile: AssetProfile) {
+  private async syncCalibration(code: string, profile: AssetProfile, edit: { by?: string; backInService?: boolean } = {}) {
     const kind = inferKind(code, `${profile.name} ${profile.category}`, profile.kind);
     if (kind === 'CONSUMABLE' || profile.calibrationRequired === 'NO') return;
     const last = dateOrNull(profile.calibrationDate);
@@ -1059,9 +1075,23 @@ export class AssetsService {
     // Same rule as the Calibration screen (Texas days; the screen recomputes it on read).
     const status = storedCalStatus(undefined, next);
     const existing = await this.prisma.fleetCalibration.findFirst({
-      where: { assetCode: code, archivedAt: null, supersededAt: null },
-      orderBy: { updatedAt: 'desc' },
+      where: { assetCode: code, archivedAt: null },
+      orderBy: LATEST_FIRST,
     });
+    if (existing && isClientRecord('CALIBRATION', existing)) {
+      // A date put right here is kept beside the client's form, which still says what it said.
+      const [now] = await calibrationsNow(this.prisma, [existing]);
+      // Out of service ends with another calibration date, or when the asset itself is put back; not with every save.
+      const back = edit.backInService || (last && now.lastCalAt && yardYmd(last) !== yardYmd(now.lastCalAt));
+      const change = {
+        ...(last ? { lastCalAt: last } : {}),
+        ...(next ? { nextDueAt: next } : {}),
+        ...(frequency ? { frequencyDays: frequency } : {}),
+        ...(back ? { status } : {}),
+      };
+      await setCalibrationNow(this.prisma, existing.id, change, 'CHANGED ON THE ASSET PAGE', edit.by);
+      return;
+    }
     if (existing) {
       await this.prisma.fleetCalibration.update({
         where: { id: existing.id },
@@ -1077,12 +1107,9 @@ export class AssetsService {
       });
       return;
     }
-    // count+1 collides once codes have gaps; take the highest CAL-n instead (same as CalibrationService).
-    const [top] = await this.prisma.$queryRaw<Array<{ n: number | null }>>`
-      SELECT max(substring(code from 5)::int) AS n FROM "FleetCalibration" WHERE code ~ '^CAL-[0-9]+$'`;
     await this.prisma.fleetCalibration.create({
       data: {
-        code: `CAL-${String(Number(top?.n ?? 0) + 1).padStart(4, '0')}`,
+        code: await nextCode(this.prisma, 'calibration'),
         assetCode: code,
         assetLabel: asciiSafe(profile.name || code),
         model: asciiSafe(profile.model || profile.name || code),

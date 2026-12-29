@@ -87,6 +87,8 @@ describe('FormRequestsService actions', () => {
         }),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      employee: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: (work: (tx: unknown) => unknown) => work(prisma),
     };
     return { service: new FormRequestsService(prisma as never), updates };
   }
@@ -94,7 +96,7 @@ describe('FormRequestsService actions', () => {
   it('refuses to approve a request that was already decided', async () => {
     const { service, updates } = make(0);
     await expect(
-      service.approveAdditional('a1', 'M. GR'),
+      service.approveAdditional('a1', 'M. GR', 'u1'),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(updates[0]).toMatchObject({
       where: { id: 'a1', status: { in: ['PENDING', 'NEEDS_INFO'] } },
@@ -105,11 +107,11 @@ describe('FormRequestsService actions', () => {
   it('needs a reason to reject a correction, and saves it with the reviewer', async () => {
     const { service, updates } = make(1);
     await expect(
-      service.denyCorrection('c1', 'M. GR', {}),
+      service.denyCorrection('c1', 'M. GR', 'u1', {}),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(updates).toHaveLength(0);
     await service
-      .denyCorrection('c1', 'M. GR', { reason: 'Still unsigned' })
+      .denyCorrection('c1', 'M. GR', 'u1', { reason: 'Still unsigned' })
       .catch(() => undefined);
     expect(updates[0]).toMatchObject({
       where: { id: 'c1', status: { in: ['RESUBMITTED'] } },

@@ -18,6 +18,7 @@ describeWithDatabase('the steps of a job', () => {
   let tech: { one: { id: string; userId: string | null }; two: { id: string; userId: string | null } };
   const tag = `QA-FLOW-${randomUUID()}`;
   const today = yardTodayYmd();
+  const started = new Date();
   let customerId: string;
   let formId: string;
   const jobIds: string[] = [];
@@ -83,7 +84,7 @@ describeWithDatabase('the steps of a job', () => {
       const users = [tech.one.userId, tech.two.userId].filter((id): id is string => !!id);
       const entries = (await prisma.timeEntry.findMany({ where: { employeeId: { in: people }, workOrderCode: { in: codes } }, select: { id: true } })).map((row) => row.id);
       const flags = (await prisma.hrGpsFlag.findMany({ where: { timeEntryId: { in: entries } }, select: { id: true } })).map((row) => row.id);
-      await prisma.mobileNotification.deleteMany({ where: { userId: { in: users }, dedupeKey: { in: flags.map((id) => `gps:${id}`) } } });
+      await prisma.mobileNotification.deleteMany({ where: { userId: { in: users }, createdAt: { gte: started } } });
       await prisma.hrGpsFlag.deleteMany({ where: { id: { in: flags } } });
       await prisma.timeEntryPause.deleteMany({ where: { timeEntryId: { in: entries } } });
       await prisma.timeEntry.deleteMany({ where: { id: { in: entries } } });

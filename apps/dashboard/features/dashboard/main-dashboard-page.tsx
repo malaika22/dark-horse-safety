@@ -134,7 +134,9 @@ export function MainDashboardPage() {
   React.useEffect(() => {
     void load();
   }, [load]);
-  const payrollHref = cycleWords(d?.ops?.period ?? d?.hr?.period).link("/hr/payroll-review");
+  const payrollPeriod = d?.ops?.period ?? d?.hr?.period;
+  const payrollHref = cycleWords(payrollPeriod).link("/hr/payroll-review");
+  const payrollPaid = Boolean(payrollPeriod?.state.startsWith("PAID"));
 
   // Figma header: "Last synced …" · bell (order-1, from the shell) · Run sync · Generate payroll
   useSetHeaderActions(
@@ -154,11 +156,12 @@ export function MainDashboardPage() {
           {syncing ? "Syncing…" : "Run sync"}
         </DashboardToolbarButton>
         <DashboardToolbarButton variant="primary" onClick={() => router.push(payrollHref)}>
-          Generate payroll
+          {/* Nothing is left to generate for a cycle the client has paid. */}
+          {payrollPaid ? "Open payroll" : "Generate payroll"}
         </DashboardToolbarButton>
       </div>
     </>,
-    [syncing, load, router, lastSync, payrollHref],
+    [syncing, load, router, lastSync, payrollHref, payrollPaid],
   );
 
   if (!d) {

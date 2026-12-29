@@ -27,6 +27,7 @@ import {
   longDayLabel,
   nextOccurrenceYmd,
 } from './recurring-schedule';
+import { nextCode } from '../../common/services/next-code';
 
 function hoursNum(n: Prisma.Decimal | number | null | undefined) {
   if (n == null) return null;
@@ -190,19 +191,6 @@ export class RecurringSeriesService {
     };
   }
 
-  private async nextCode() {
-    const latest = await this.prisma.recurringWorkOrderSeries.findFirst({
-      orderBy: { code: 'desc' },
-      select: { code: true },
-    });
-    let seq = 1;
-    if (latest?.code) {
-      const n = Number(latest.code.replace(/\D/g, ''));
-      if (Number.isFinite(n)) seq = n + 1;
-    }
-    return `SER-${String(seq).padStart(4, '0')}`;
-  }
-
   private async findLive(id: string) {
     const row = await this.prisma.recurringWorkOrderSeries.findFirst({
       where: { id, archivedAt: null },
@@ -343,7 +331,7 @@ export class RecurringSeriesService {
     }
     const frequency = dto.frequency;
     const generated = firstWo ? 1 : 0;
-    const code = await this.nextCode();
+    const code = await nextCode(this.prisma, 'recurringSeries');
     const row = await this.prisma.recurringWorkOrderSeries.create({
       data: {
         code,

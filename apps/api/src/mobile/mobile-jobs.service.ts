@@ -13,6 +13,7 @@ import { CloseoutDto, DeclineDto, FileInput, JobPhotoDto, JobsQuery, RequestHelp
 import { MobileContext, dateOnly, employeeName, haversineMeters, isoDate, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 import { normalizeDefinition } from './mobile-form-schema';
+import { postedThread, settle } from './notices';
 import { shiftInstants } from './shift-instants';
 
 const PHOTO_TYPES: Record<string, string> = {
@@ -163,6 +164,7 @@ export class MobileJobsService {
           data: { status: 'ACCEPTED', acceptedAt: now, responseMinutes: a.postedAt ? Math.max(0, Math.round((now.getTime() - a.postedAt.getTime()) / 60000)) : null },
         });
         if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'This job is no longer awaiting a response.' });
+        await settle(tx, [a.employeeId], [postedThread(id)]);
       });
       return { data: { assignmentId: id, status: 'ACCEPTED', acceptedAt: now } };
     });
@@ -174,9 +176,13 @@ export class MobileJobsService {
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (a.status !== 'POSTED') throw new ConflictException({ code: 'INVALID_STATE', message: `Job is ${a.status}, not awaiting a response.` });
       if (dto.reason === 'OTHER' && !dto.notes?.trim()) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Notes are required for OTHER.', details: { notes: 'Required' } });
-      const updated = await this.prisma.dispatchAssignment.update({
-        where: { id },
-        data: { status: 'DECLINED', declinedAt: new Date(), declineReason: dto.notes ? `${dto.reason}: ${dto.notes}` : dto.reason },
+      const updated = await this.flow.run(async (tx) => {
+        const saved = await tx.dispatchAssignment.update({
+          where: { id },
+          data: { status: 'DECLINED', declinedAt: new Date(), declineReason: dto.notes ? `${dto.reason}: ${dto.notes}` : dto.reason },
+        });
+        await settle(tx, [a.employeeId], [postedThread(id)]);
+        return saved;
       });
       return { data: { assignmentId: id, status: updated.status, declinedAt: updated.declinedAt } };
     });
@@ -380,6 +386,8 @@ export class MobileJobsService {
           // The status check and the write are one query.
           const { count } = await tx.closeoutReview.updateMany({ where: { id: current.id, status: { not: 'ACCEPTED' } }, data: { ...data, photos } });
           if (!count) throw accepted();
+          // Sent again, by whoever: "returned" is answered for the technician it went back to.
+          await settle(tx, [current.submittedById], [`co:${current.id}`]);
         }
         const round = { round: sent + 1, ...roundNote(dto.notes) };
         // A held job keeps its closeout and stays held; the round is written down all the same.

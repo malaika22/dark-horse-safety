@@ -11,6 +11,7 @@ import {
   SupervisorRoutingQueryDto,
 } from './dto/supervisor-routing.dto';
 import { currentStaffWhere } from '../employees/staff';
+import { nextCode } from '../../common/services/next-code';
 
 // Where each part of the structure is used. Escalation, backups and coverage windows are not automated yet.
 const STRUCTURE_DRIVES = [
@@ -242,7 +243,7 @@ export class SupervisorRoutingService {
     const count = await this.prisma.supervisorRoute.count();
     const code =
       dto.code?.trim().toUpperCase() ||
-      `SR-${String(count + 1).padStart(3, '0')}`;
+      (await nextCode(this.prisma, 'supervisorRoute'));
     if (await this.prisma.supervisorRoute.findFirst({ where: { code }, select: { id: true } })) {
       throw new ConflictException(`Route code ${code} is already used`);
     }

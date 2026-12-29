@@ -161,29 +161,33 @@ export class MobileClockService {
 
       let gpsFlag: { raised: boolean; id?: string; type?: string; explanationRequired?: boolean } = { raised: false };
       if (flagType) {
-        const flag = await this.prisma.hrGpsFlag.create({
-          data: {
-            employeeId: e.id,
-            type: flagType,
-            eventAt: at,
-            distanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : 0,
-            geofenceFt: Math.round(r),
-            workOrder: wo?.code,
-            customer: wo?.customer.name,
-            eventType: fromHome ? 'CLOCK-IN FROM HOME' : 'CLOCK-IN',
-            jobLat: loc?.latitude,
-            jobLng: loc?.longitude,
-            clockLat: dto.lat,
-            clockLng: dto.lng,
-            timeEntryId: entry.id,
-          },
+        const type = flagType;
+        const flag = await this.flow.run(async (tx) => {
+          const made = await tx.hrGpsFlag.create({
+            data: {
+              employeeId: e.id,
+              type,
+              eventAt: at,
+              distanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : 0,
+              geofenceFt: Math.round(r),
+              workOrder: wo?.code,
+              customer: wo?.customer.name,
+              eventType: fromHome ? 'CLOCK-IN FROM HOME' : 'CLOCK-IN',
+              jobLat: loc?.latitude,
+              jobLng: loc?.longitude,
+              clockLat: dto.lat,
+              clockLng: dto.lng,
+              timeEntryId: entry.id,
+            },
+          });
+          await this.ctx.notify(tx, userId, {
+            thread: `gps:${made.id}`, type: 'GPS_FLAG_NEEDS_EXPLANATION',
+            title: 'GPS flag needs an explanation', body: 'Your clock-in was flagged. Add an explanation.',
+            actionLabel: 'Explain', reference: { type: 'GPS_FLAG', id: made.id },
+          });
+          return made;
         });
         gpsFlag = { raised: true, id: flag.id, type: fromHome ? 'CLOCK_IN_FROM_HOME' : flagType, explanationRequired: true };
-        await this.ctx.notify(userId, {
-          dedupeKey: `gps:${flag.id}`, type: 'GPS_FLAG_NEEDS_EXPLANATION',
-          title: 'GPS flag needs an explanation', body: 'Your clock-in was flagged. Add an explanation.',
-          actionLabel: 'Explain', reference: { type: 'GPS_FLAG', id: flag.id }, requiresAction: true,
-        });
       }
       await this.link.recordHeartbeat(e);
       return { data: { ...(await this.view(entry)), gpsFlag } };
@@ -300,13 +304,12 @@ export class MobileClockService {
     const failed = results.filter((row) => !(row as { ok: boolean }).ok);
     await this.link.recordHeartbeat(employee);
     await this.link.recordSyncFailures(employee, failed.map((row) => ({ detail: String((row as { error?: { message?: string } }).error?.message ?? 'Sync failed') })));
-    if (failed.length && await this.link.inAppAllowed('OFFLINE_SYNC_FAILED')) {
-      await this.ctx.notify(userId, {
-        dedupeKey: `sync:${Date.now()}`,
+    if (failed.length) {
+      await this.ctx.notify(this.prisma, userId, {
+        thread: `sync:${Date.now()}`,
         type: 'OFFLINE_SYNC_FAILED',
         title: 'Offline sync failed',
         body: `${failed.length} event${failed.length === 1 ? '' : 's'} did not sync.`,
-        requiresAction: false,
       });
     }
     return { data: { results } };
@@ -318,7 +321,7 @@ export class MobileClockService {
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const flag = await this.ctx.mustFind(this.prisma.hrGpsFlag.findFirst({ where: { id: dto.gpsFlagId, employeeId: e.id } }), 'GPS flag');
       await this.prisma.hrGpsFlag.update({ where: { id: flag.id }, data: { explanation: dto.text, photoLabel: (await this.ctx.fileUrl('gps', undefined, dto.attachment)) ?? flag.photoLabel } });
-      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: `gps:${flag.id}` }, data: { resolved: true } });
+      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `gps:${flag.id}` }, requiresAction: true }, data: { resolved: true } });
       return { data: { id: flag.id, status: 'EXPLAINED' } };
     });
   }

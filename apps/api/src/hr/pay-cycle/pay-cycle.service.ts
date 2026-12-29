@@ -16,6 +16,8 @@ import {
   ensureCycles,
   isLocked,
   lockCycleRow,
+  paidDates,
+  refusePaid,
 } from './cycle-calendar';
 import {
   AddHolidayDto,
@@ -175,10 +177,14 @@ export class PayCycleService {
           where: { startDate: { lte: todayDate }, endDate: { gte: todayDate } },
         }),
       ]);
-    const amounts = await this.cycleAmounts(cycles);
+    const [amounts, paid] = await Promise.all([
+      this.cycleAmounts(cycles),
+      paidDates(this.prisma),
+    ]);
 
     const mappedCycles = cycles.map((c) => {
-      const status = cycleStatus(c, today);
+      const paidOn = paid.get(c.code);
+      const status = cycleStatus(c, today, paidOn);
       const isUpcoming = status === 'UPCOMING';
       const locked = isLocked(c);
       const amount = amounts.get(c.code);
@@ -192,7 +198,7 @@ export class PayCycleService {
         lockTime: locked
           ? fmtLock(c.lockAt)
           : plannedLock(c.endDate, settings.lockTime),
-        status: cycleStatusLabel(status),
+        status: cycleStatusLabel(status, paidOn),
         locked,
         canLock: canLock(status),
         hours: isUpcoming || c.totalHours == null ? null : dec(c.totalHours),
@@ -203,7 +209,10 @@ export class PayCycleService {
       };
     });
 
-    const currentStatus = currentDb ? cycleStatus(currentDb, today) : null;
+    const currentPaidOn = currentDb && paid.get(currentDb.code);
+    const currentStatus = currentDb
+      ? cycleStatus(currentDb, today, currentPaidOn)
+      : null;
     const lockedEntries = currentDb
       ? await this.prisma.timeEntry.count({
           where: {
@@ -257,7 +266,8 @@ export class PayCycleService {
               id: currentDb.id,
               code: currentDb.code,
               dateRange: fmtRange(currentDb.startDate, currentDb.endDate),
-              status: currentStatus && cycleStatusLabel(currentStatus),
+              status:
+                currentStatus && cycleStatusLabel(currentStatus, currentPaidOn),
               locked: isLocked(currentDb),
               canLock: currentStatus ? canLock(currentStatus) : false,
               activeEmployees,
@@ -302,6 +312,8 @@ export class PayCycleService {
     if (!row) throw new NotFoundException('Pay cycle not found');
     if (!isLocked(row))
       throw new BadRequestException(`Cycle ${row.code} is not locked`);
+    // Reopened, it could never be locked again: a paid cycle refuses that too.
+    await refusePaid(this.prisma, row, 'unlocked');
     const updated = await this.prisma.payCycle.update({
       where: { id },
       data: { status: PayCycleStatus.OPEN, closedAt: null },

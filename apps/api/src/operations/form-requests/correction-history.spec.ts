@@ -70,6 +70,9 @@ function setup(over: Row = {}) {
       findMany: jest.fn().mockResolvedValue([submission]),
     },
     mobileNotification: { updateMany: jest.fn() },
+    // Nobody with a login: the notices are tried in test/notices.spec.ts.
+    employee: { findMany: jest.fn().mockResolvedValue([]) },
+    $transaction: (work: (tx: unknown) => unknown) => work(prisma),
   };
   const ctx = {
     actor: () => Promise.resolve({ employee }),
@@ -89,9 +92,9 @@ describe('form correction round trip', () => {
   it('keeps both resubmissions and every decision, and shows original next to corrected', async () => {
     const { mobile, office, row } = setup();
     await mobile.resubmit('u1', 'c1', { values: { hazard: 'Gas', gloves: true } });
-    await office.moreInfoCorrection('c1', 'O. OFFICE', { instructions: 'Say which gas' });
+    await office.moreInfoCorrection('c1', 'O. OFFICE', 'u1', { instructions: 'Say which gas' });
     await mobile.resubmit('u1', 'c1', { values: { hazard: 'H2S', gloves: false }, note: 'Done' });
-    await office.approveCorrection('c1', 'M. MANAGER');
+    await office.approveCorrection('c1', 'M. MANAGER', 'u1');
 
     const { data } = await office.getCorrection('c1');
     expect(data.history.map((h) => [h.type, h.by, h.version, h.note])).toEqual([
@@ -125,7 +128,7 @@ describe('form correction round trip', () => {
     await mobile.resubmit('u1', 'c1', { values: { hazard: 'Gas' } });
     prisma.formCorrectionRequest.findFirst.mockResolvedValueOnce(stale);
     await expect(
-      office.moreInfoCorrection('c1', 'O. OFFICE', { instructions: 'Again' }),
+      office.moreInfoCorrection('c1', 'O. OFFICE', 'u1', { instructions: 'Again' }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(correctionHistory(row() as never)).toHaveLength(2);
   });

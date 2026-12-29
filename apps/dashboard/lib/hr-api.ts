@@ -810,65 +810,109 @@ export type HrPayrollException = {
   href?: string;
 };
 
-export type HrPayrollReviewRow = {
+/** One person in a pay cycle, the same on Payroll Review and Payroll Export. */
+export type HrPayrollRow = {
   id: string;
   employeeId: string;
   name: string;
   code: string;
+  /** Timesheet hours: on jobs, and all other work with training. Together they are workedHours. */
+  jobHours: number;
+  otherWorkHours: number;
+  workedHours: number;
+  /** workedHours again, split into regular time and overtime. */
   rtHours: number;
   otHours: number;
   holidayHours: number;
   sickHours: number;
   vacationHours: number;
+  /** Leave and other hours of a pay check that does not say what kind they are. */
+  ptoHours: number;
   otherHours: number;
+  /** Everything above added up. */
   totalHours: number;
-  /** No time entry in the cycle: the hours are from the person's pay check. */
-  hoursFromChecks?: boolean;
+  /** On the pay checks: 0 when a check gives no hours, null without a check. */
+  paidHours: number | null;
+  /** No timesheet in the cycle: the hours above are the pay check's. */
+  hoursFromChecks: boolean;
   /** Null when not known; `grossLabel` is what to show. */
   gross: number | null;
   grossLabel: string;
+  adpCode: string | null;
+  reviewerName: string;
   exceptions: HrPayrollException[];
-  status: "READY" | "REVIEW" | "BLOCK" | string;
+  /** PAID, NO_CHECK, READY, REVIEW, BLOCK or EXPORTED. */
+  status: string;
 };
 
 export type HrPayCycleOption = {
   id: string;
   code: string;
+  startDate: string;
+  endDate: string;
   dateRange: string;
   status: string;
   locked: boolean;
 };
 
-export type HrPayrollReviewKpi = {
+export type HrPayrollKpi = {
   cycleId: string;
   cycleCode: string;
-  cycleLabel: string;
-  dateRange: string;
-  /** OPEN, UPCOMING, ENDED – NOT LOCKED or LOCKED. */
+  startDate: string;
+  endDate: string;
+  /** PAID SEP 25, 2026, LOCKED, OPEN, UPCOMING or ENDED – NOT LOCKED. */
   cycleStatus: string;
+  /** The date on the client's pay checks: the cycle is paid, so nothing can be approved, locked or exported. */
+  paidOn: string | null;
   locked: boolean;
   /** Started and not locked yet. */
   canLock: boolean;
+  /** "derived": dates worked out from the client's pay check dates; "generated": added by the app's biweekly calendar. */
+  cycleSource: "derived" | "generated" | null;
   payrollApprovedAt: string | null;
-  payrollApprovedLabel: string | null;
-  payrollExportedLabel: string | null;
-  banner: string;
+  payrollApprovedBy: string | null;
+  payrollExportedAt: string | null;
   /** Set while this cycle is empty: the latest cycle that was worked. */
   latestWithData?: { id: string; dateRange: string } | null;
   /** Set while another cycle than the current one is shown. */
   currentCycle?: { id: string; dateRange: string } | null;
   /** The screen opened on the last worked cycle because the current one is empty. */
   currentIsEmpty?: boolean;
-  regularTimeTotal: string;
-  regularTimeMeta: string;
-  overTimeTotal: string;
-  overTimeMeta: string;
-  leaveTotal: string;
-  leaveMeta: string;
-  totalGross: string;
-  totalGrossMeta: string;
+  people: number;
+  checks: number;
+  /** Each one is the sum of the rows. */
+  hours: {
+    job: number;
+    otherWork: number;
+    worked: number;
+    regular: number;
+    overtime: number;
+    holiday: number;
+    sick: number;
+    vacation: number;
+    pto: number;
+    other: number;
+    total: number;
+    paid: number;
+  };
+  withTimesheet: number;
+  noTimesheet: number;
+  /** The pay checks say what the overtime is; false: it is worked out from the timesheet. */
+  overtimeFromChecks: boolean;
+  weeklyLimit: number;
+  gross: string;
+  withoutPay: number;
+  /** Only when the pay checks split their pay. */
+  grossParts: { regular: string; overtime: string; leave: string; other: string } | null;
+  /** The hours pay is worked out from while there is no pay check. */
+  basisHours: number;
   exceptions: number;
-  exceptionsMeta: string;
+  missingDocs: number;
+  statuses: Record<string, number>;
+  anyAdp: boolean;
+  anyReviewer: boolean;
+  /** Only for a cycle that still has to be exported. */
+  missingAdp: { people: number; firstEmployeeId: string } | null;
 };
 
 export type CreateEmployeeBody = {
@@ -1340,13 +1384,13 @@ export const hrApi = {
     }),
 
   payrollReviewKpi: (cycleId?: string) =>
-    api.get<ApiData<HrPayrollReviewKpi>>(
+    api.get<ApiData<HrPayrollKpi>>(
       `/hr/payroll-review/kpi${q({ cycleId })}`,
     ),
   payrollCycles: () =>
     api.get<ApiData<HrPayCycleOption[]>>(`/hr/payroll-review/cycles`),
   listPayrollReview: (params?: HrListParams) =>
-    api.get<ApiList<HrPayrollReviewRow>>(
+    api.get<ApiList<HrPayrollRow>>(
       `/hr/payroll-review${q(params)}`,
     ),
   approvePayrollReview: (cycleId?: string) =>
@@ -1474,52 +1518,8 @@ export const hrApi = {
       ApiData<{ processed: number; runLabel: string; message: string }>
     >(`/hr/payroll-review/off-cycle/process`, {}),
 
-  adpExportKpi: (cycleId?: string) =>
-    api.get<
-      ApiData<{
-        cycleId: string;
-        cycleCode: string;
-        dateRange: string;
-        cycleStatus: string;
-        /** "derived": dates worked out from the client's pay check dates; "generated": the app's biweekly calendar made the cycle. */
-        cycleSource: "derived" | "generated" | null;
-        exportedLabel: string | null;
-        currentCycle?: { id: string; dateRange: string } | null;
-        currentIsEmpty?: boolean;
-        ready: number;
-        readyMeta: string;
-        exported: number;
-        exportedMeta: string;
-        holds: number;
-        holdsMeta: string;
-        errors: number;
-        errorsMeta: string;
-        gross: string;
-        grossMeta: string;
-      }>
-    >(`/hr/payroll-export/kpi${q({ cycleId })}`),
-  listAdpExport: (params?: HrListParams) =>
-    api.get<
-      ApiList<{
-        id: string;
-        employeeId: string;
-        name: string;
-        code: string;
-        exportCode: string;
-        cycleCode: string;
-        rtHours: number;
-        otHours: number;
-        ptoHours: number;
-        otherHours: number;
-        ptoDays: number;
-        gross: number | null;
-        grossLabel: string;
-        adpCode: string | null;
-        reviewerName: string;
-        status: string;
-        errorReason: string | null;
-      }>
-    >(`/hr/payroll-export${q(params)}`),
+  adpExportKpi: (cycleId?: string) => api.get<ApiData<HrPayrollKpi>>(`/hr/payroll-export/kpi${q({ cycleId })}`),
+  listAdpExport: (params?: HrListParams) => api.get<ApiList<HrPayrollRow>>(`/hr/payroll-export${q(params)}`),
   /** Every row matching the search and filter, as CSV. Logged: it holds pay. */
   adpExportTable: (params?: HrListParams) =>
     api.get<ApiData<{ csv: string; filename: string; rows: number }>>(`/hr/payroll-export/table${q(params)}`),

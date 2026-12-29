@@ -27,6 +27,7 @@ import {
   CustomerOwnedListQueryDto,
   SaveCustomerOwnedDto,
 } from './dto/customer-owned.dto';
+import { nextCode } from '../../common/services/next-code';
 
 type CustomerExtra = {
   frequency?: string;
@@ -196,7 +197,7 @@ export class CustomerOwnedService {
           include: withCustomer,
         })
       : await this.prisma.customerOwnedEquipment.create({
-          data: { ...data, code: await this.nextCode() },
+          data: { ...data, code: await nextCode(this.prisma, 'customerOwned') },
           include: withCustomer,
         });
     const extra: CustomerExtra = {
@@ -213,13 +214,6 @@ export class CustomerOwnedService {
     };
     await this.writeExtra(row.id, extra);
     return { data: this.mapRow(row, extra) };
-  }
-
-  /** Next COE-0001 style code; the handoff's COE-H-<hash> codes are not numbers. */
-  private async nextCode() {
-    const [row] = await this.prisma.$queryRaw<Array<{ n: number | null }>>`
-      SELECT max(substring(code from 5)::int) AS n FROM "CustomerOwnedEquipment" WHERE code ~ '^COE-[0-9]+$'`;
-    return `COE-${String(Number(row?.n ?? 0) + 1).padStart(4, '0')}`;
   }
 
   private async findRow(id: string) {

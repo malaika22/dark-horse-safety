@@ -53,7 +53,12 @@ describe('RepairRequestsService.resolve', () => {
       fleetRepairRequest: {
         findFirst: jest.fn().mockResolvedValue(existing),
         update: jest.fn().mockResolvedValue(existing),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
+      fleetInspection: { updateMany: jest.fn() },
+      fleetCalibration: { updateMany: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
       $queryRawUnsafe: jest.fn().mockResolvedValue([{ detail }]),
     };
@@ -70,6 +75,27 @@ describe('RepairRequestsService.resolve', () => {
     expect(written.resolution).toBe('REPLACED STRAP');
     expect(written.outcome).toBe('REPAIRED');
     expect(written.resolvedBy).toBe('A. ADMIN');
+  });
+
+  it("refuses a change of the client's own words or cost, and takes the app's own fields", async () => {
+    const refused = { response: { code: 'CLIENT_RECORD' }, status: 409 };
+    const { svc, prisma } = service('OPEN', { actualCost: 120 });
+    await expect(
+      svc.update('r1', { issue: 'OTHER WORDS' }, 'A'),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      svc.update('r1', { category: 'OTHER' }, 'A'),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      svc.resolve('r1', { actualCost: 99 }, 'A'),
+    ).rejects.toMatchObject(refused);
+    expect(prisma.fleetRepairRequest.update).not.toHaveBeenCalled();
+    // The first use makes the detail table; nothing is written to it.
+    expect(JSON.stringify(prisma.$executeRawUnsafe.mock.calls)).not.toContain(
+      'INSERT',
+    );
+    await svc.update('r1', { vendorName: 'QA SHOP' }, 'A');
+    expect(prisma.fleetRepairRequest.update).toHaveBeenCalled();
   });
 
   it('refuses a cancelled or closed request', async () => {

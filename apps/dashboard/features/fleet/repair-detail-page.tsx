@@ -168,6 +168,9 @@ export function RepairDetailPage({ code }: { code: string }) {
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
               {[repair.parentTruck, repair.reportedBy ? `Reported by ${repair.reportedBy}` : null, repair.dateLabel].filter(Boolean).join(" · ")}
             </p>
+            {repair.clientRecord ? (
+              <p className="mt-1 font-sans text-[13px] text-[#A1A1AA]">From the client&apos;s records. What they wrote is read-only; status, parts and notes are kept beside it.</p>
+            ) : null}
           </div>
           <DashboardBadge pill variant={fleetBadgeTone(repair.statusTone)}>{repair.statusLabel}</DashboardBadge>
         </div>
@@ -504,7 +507,9 @@ function EditModal({
       }
     >
       <div className="grid gap-3">
-        <label className="font-sans text-[12px] uppercase text-[#71717B]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
+        {repair.clientRecord ? null : (
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<DashboardSelect className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</DashboardSelect></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<DashboardSelect className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</DashboardSelect></label>
@@ -669,9 +674,15 @@ function ResolveModal({
           <input className={fieldClass} list="resolve-people" value={resolvedBy} onChange={(e) => setResolvedBy(e.target.value)} />
           <datalist id="resolve-people">{people.map((person) => <option key={person} value={person} />)}</datalist>
         </label>
-        <label className="font-sans text-[12px] uppercase text-[#71717B]">Actual cost
-          <input className={fieldClass} value={cost} onChange={(e) => setCost(e.target.value)} placeholder={repair.parts.some((part) => part.cost != null) ? "Confirm vs parts" : ""} />
-        </label>
+        {repair.clientCost ? (
+          <p className="font-sans text-[12px] uppercase text-[#71717B]">Cost on the client&apos;s form
+            <span className="mt-2 block text-[13px] text-[#E4E4E7]">{money(repair.actualCost)}</span>
+          </p>
+        ) : (
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">Actual cost
+            <input className={fieldClass} value={cost} onChange={(e) => setCost(e.target.value)} placeholder={repair.parts.some((part) => part.cost != null) ? "Confirm vs parts" : ""} />
+          </label>
+        )}
         <label className="font-sans text-[12px] uppercase text-[#71717B]">Parts used
           <input className={fieldClass} value={partsUsed} onChange={(e) => setPartsUsed(e.target.value)} />
         </label>

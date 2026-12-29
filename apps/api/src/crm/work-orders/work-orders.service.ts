@@ -1727,7 +1727,7 @@ export class WorkOrdersService {
 
     const existing = await this.ensureExists(id);
     const timeHandling = dto.timeHandling ?? 'KEEP_BILLABLE';
-    // There is no notice service: the choice unassigns the dispatched technicians; nobody is messaged.
+    // The choice only unassigns the dispatched technicians. Either way the job's move tells them in the app.
     const notify = dto.notifyTechnicians !== false;
     const techCount = preview.data.technicianCount;
     const hoursLabel = preview.data.hoursLabel;
@@ -1744,6 +1744,15 @@ export class WorkOrdersService {
     }
     const note = noteParts.join('\n');
     const updated = await this.prisma.$transaction(async (tx) => {
+      // The move comes first: it tells whoever is still on the job.
+      const moved = await this.flow.move(tx, id, 'CANCEL', {
+        by: 'MANAGER',
+        user,
+        reason,
+        expectedStatus: dto.expectedStatus,
+        data: { archivedAt: new Date(), notes: existing.notes ? `${existing.notes}\n${note}` : note },
+        new: notify && techCount > 0 ? { techniciansUnassigned: techCount } : {},
+      });
       if (notify && techCount > 0) {
         await tx.dispatchAssignment.updateMany({
           where: {
@@ -1753,14 +1762,7 @@ export class WorkOrdersService {
           data: { status: DispatchAssignmentStatus.CANCELLED },
         });
       }
-      return this.flow.move(tx, id, 'CANCEL', {
-        by: 'MANAGER',
-        user,
-        reason,
-        expectedStatus: dto.expectedStatus,
-        data: { archivedAt: new Date(), notes: existing.notes ? `${existing.notes}\n${note}` : note },
-        new: notify && techCount > 0 ? { techniciansUnassigned: techCount } : {},
-      });
+      return moved;
     });
 
     // Cancelling changes no timesheet or PO: the choices are recorded on the work order for whoever settles them.
@@ -1777,7 +1779,7 @@ export class WorkOrdersService {
         technicianCount: techCount,
         message:
           notify && techCount > 0
-            ? `${updated.code} CANCELLED. ${technicians(techCount)} UNASSIGNED (NO MESSAGE SENT).`
+            ? `${updated.code} CANCELLED. ${technicians(techCount)} UNASSIGNED (NO PUSH OR TEXT SENT).`
             : `${updated.code} CANCELLED.`,
         banner: `${hoursLabel} LOGGED · TIME: ${timeChoice} NOTED${pos.length ? ` · ${pos.length} PO CHOICE${pos.length === 1 ? '' : 'S'} NOTED` : ''}`,
       },
@@ -1879,9 +1881,9 @@ export class WorkOrdersService {
         formsLabel: 'KEPT ON THE WORK ORDER',
         purchaseOrders,
         technicianCount,
-        // No push / SMS service yet: unassigning sends no message.
+        // No push / SMS service yet: they see it in the app's list.
         notifyLabel: technicianCount
-          ? `UNASSIGN ${technicianCount} DISPATCHED ${technicianCount === 1 ? 'TECHNICIAN' : 'TECHNICIANS'} (NO MESSAGE IS SENT)`
+          ? `UNASSIGN ${technicianCount} DISPATCHED ${technicianCount === 1 ? 'TECHNICIAN' : 'TECHNICIANS'} (NO PUSH OR TEXT IS SENT)`
           : 'NO DISPATCHED TECHNICIANS',
         // No warning when nothing is logged.
         warningLabel: hoursValue

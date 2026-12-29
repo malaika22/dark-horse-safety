@@ -2794,6 +2794,9 @@ model MobileNotification {
   requiresAction Boolean   @default(false)
   resolved       Boolean   @default(false)
   readAt         DateTime?
+  /// For sending push later; nothing is sent today. WAITING: may be sent. SILENT: a notification switch was off, so
+  /// list it only. Null: older than this column, never send. The sender should also skip old WAITING rows.
+  push           String?
   createdAt      DateTime  @default(now())
 
   @@unique([userId, dedupeKey])
