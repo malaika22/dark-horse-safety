@@ -45,6 +45,7 @@ import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
 import { jobOverview } from './job-overview';
+import { jobsMissingPo, parsePoMeta, poState } from './customer-po';
 import {
   AttachPurchaseOrderDto,
   CancelWorkOrderDto,
@@ -348,6 +349,12 @@ export class WorkOrdersService {
       if (exceptions.includes('UNDERBILLED')) exceptionOr.push({ salesTickets: { some: { archivedAt: null, status: SalesTicketStatus.UNDER_REVIEW } } });
       // Same source as the Assigned Tech column: no live dispatch.
       if (exceptions.includes('UNASSIGNED')) exceptionOr.push({ dispatchAssignments: { none: { status: { not: DispatchAssignmentStatus.CANCELLED } } } });
+      const askedOrOn = [DispatchAssignmentStatus.POSTED, DispatchAssignmentStatus.ACCEPTED];
+      if (exceptions.includes('DECLINED'))
+        exceptionOr.push({ dispatchAssignments: { some: { status: DispatchAssignmentStatus.DECLINED }, none: { status: { in: askedOrOn } } } });
+      if (exceptions.includes('NO ANSWER'))
+        exceptionOr.push({ dispatchAssignments: { some: { status: { in: [DispatchAssignmentStatus.POSTED, DispatchAssignmentStatus.NO_RESPONSE] } } } });
+      if (exceptions.includes('MISSING PO')) exceptionOr.push({ id: { in: [...(await jobsMissingPo(this.prisma, REAL_WORK_ORDER))] } });
       if (exceptions.includes('TIME PENDING')) exceptionOr.push({ closeoutReviews: { some: { status: CloseoutStatus.PENDING } } });
       if (exceptions.includes('WO MISMATCH')) exceptionOr.push({ formCorrectionRequests: { some: {} } });
       if (exceptionOr.length) and.push({ OR: exceptionOr });
@@ -379,6 +386,11 @@ export class WorkOrdersService {
       });
     }
     return { AND: and };
+  }
+
+  /** How many rows the list shows with these filters: for numbers elsewhere that open it. */
+  async count(query: WorkOrderListQueryDto) {
+    return this.prisma.workOrder.count({ where: await this.where(query) });
   }
 
   async kpi() {
@@ -1781,7 +1793,7 @@ export class WorkOrdersService {
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
     const loggedBy = timeRows.filter((r) => Number(r.clocked ?? r.billable ?? 0) > 0).length;
 
-    const poMeta = this.parsePoMeta(wo.notes);
+    const poMeta = parsePoMeta(wo.notes);
     // Real POs on this work order; else the PO number noted on it, with nothing invented for vendor or amount.
     const vendorPos = await this.vendorPos(id);
     const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1865,41 +1877,6 @@ export class WorkOrdersService {
     });
   }
 
-  /** The customer PO rule: required when the customer is flagged or the client's form said so; nothing is assumed otherwise. */
-  private poState(
-    wo: { notes: string | null; poNumber: string | null; customer: { requiresPo: boolean }; quote: { hasPo: boolean; poNumber: string | null } | null },
-    extras: { po: string | null; required: string | null } | undefined,
-  ) {
-    const meta = this.parsePoMeta(wo.notes);
-    const clientPo = extras ? pickTicketPo([extras]) : null;
-    const clientAnswer = (extras?.required ?? '').trim().toUpperCase();
-    const poNumber =
-      wo.poNumber?.trim() ||
-      meta.poNumber ||
-      (wo.quote?.hasPo ? wo.quote.poNumber?.trim() : null) ||
-      (clientPo && clientPo !== 'NOT REQUIRED' ? clientPo : null) ||
-      null;
-    const required = wo.customer.requiresPo || clientAnswer === 'YES';
-    return { meta, clientAnswer, poNumber, required, missing: required && !poNumber && !meta.received };
-  }
-
-  private parsePoMeta(notes: string | null | undefined) {
-    const text = notes ?? '';
-    const statusMatch = text.match(/\[PO_STATUS\]\s*([A-Z_]+)/i);
-    const numberMatch = text.match(/\[PO_NUMBER\]\s*([^\n]+)/i);
-    const requestedMatch = text.match(/\[PO_REQUESTED\]\s*([^\n]+)/i);
-    const reminderMatch = text.match(/\[PO_REMINDER\]\s*([^\n]+)/i);
-    const status = (statusMatch?.[1] ?? 'MISSING').toUpperCase();
-    return {
-      status,
-      poNumber: numberMatch?.[1]?.trim() || null,
-      requestedLabel: requestedMatch?.[1]?.trim() || null,
-      reminderLabel: reminderMatch?.[1]?.trim() || null,
-      received: status === 'RECEIVED' || status === 'ATTACHED',
-      requested: status === 'REQUESTED' || status === 'RECEIVED' || status === 'ATTACHED',
-    };
-  }
-
   private writePoMeta(
     notes: string | null | undefined,
     patch: {
@@ -1963,7 +1940,7 @@ export class WorkOrdersService {
           FROM "HandoffRecord" WHERE dataset = 'supp_work_order_extras' AND payload->>'submission_number' = ${wo.submissionNumber}
           LIMIT 1`
       : [];
-    const { meta, clientAnswer, poNumber, required, missing } = this.poState(wo, extras);
+    const { meta, clientAnswer, poNumber, required, missing } = poState(wo, extras);
     const status = poNumber
       ? 'ATTACHED'
       : meta.received
@@ -2303,7 +2280,7 @@ export class WorkOrdersService {
     const endDay = wo.serviceEndDate?.toISOString().slice(0, 10) ?? field('ESTIMATED END DATE')?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$1-$2') ?? null;
     const scheduleStart = fmtSchedule(wo.scheduledStart ?? ([jobDay, field('BE ON LOCATION BY')].filter(Boolean).join(' ') || null));
     const scheduleEnd = fmtSchedule(wo.scheduledEnd ?? ([endDay, field('ESTIMATED END TIME')].filter(Boolean).join(' ') || null));
-    const po = this.poState(wo, { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') });
+    const po = poState(wo, { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') });
     // A PO typed in the app first, then the client's work order form.
     const poAfe = wo.poNumber?.trim() || pickTicketPo([
       { po: field('PO / AFE / COST CODE'), required: field('IS THERE A PO, AFE OR COST CODE REQUIRED?') },

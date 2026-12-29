@@ -74,6 +74,20 @@ export async function allReceivables(
   return balances;
 }
 
+/** What these customers owe together, and who is overdue, the largest amount first. */
+export function owedFigures(balances: Array<[string, Receivable]>) {
+  const total = (value: (b: Receivable) => number, rows: Array<[string, Receivable]>) => rows.reduce((sum, [, b]) => sum + value(b), 0);
+  const owing = balances.filter(([, b]) => b.balance > 0);
+  const late = balances
+    .filter(([, b]) => b.overdue > 0)
+    .sort(([, a], [, b]) => b.overdue - a.overdue || b.daysOverdue - a.daysOverdue);
+  return {
+    owed: { amount: total((b) => b.balance, owing), customers: owing.length },
+    overdue: { amount: total((b) => b.overdue, late), customers: late.length, oldestDays: Math.max(0, ...late.map(([, b]) => b.daysOverdue)) },
+    late,
+  };
+}
+
 /**
  * The balance on file for a customer, matched by NetSuite id; null when there is none. When several live customers
  * carry the same id the balance belongs to one of them (the client's own record, else the oldest); the others get

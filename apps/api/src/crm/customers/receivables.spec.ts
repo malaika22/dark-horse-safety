@@ -1,4 +1,4 @@
-import { customerReceivable, readReceivable } from './receivables';
+import { customerReceivable, owedFigures, readReceivable } from './receivables';
 
 const row = {
   netsuite_id: '77',
@@ -76,4 +76,12 @@ describe('customer receivable', () => {
       heldBy: { id: 'c3' },
     });
   });
+});
+
+it('adds up what is owed and overdue, without credits, the largest overdue amount first', () => {
+  const customer = (id: string, balance: number, overdue: number, days: number): [string, ReturnType<typeof readReceivable>] => [id, readReceivable({ balance, overdue_balance: overdue, days_overdue: days })];
+  const { owed, overdue, late } = owedFigures([customer('a', 100, 40, 90), customer('b', 500, 300, 10), customer('credit', -50, 0, 0), customer('paid', 0, 0, 0)]);
+  expect(owed).toEqual({ amount: 600, customers: 2 });
+  expect(overdue).toEqual({ amount: 340, customers: 2, oldestDays: 90 });
+  expect(late.map(([id]) => id)).toEqual(['b', 'a']);
 });

@@ -6,14 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DashboardToolbarButton,
-  SyncIcon,
 } from "@dark-horse-safety/ui";
-import { crmApi } from "@/lib/crm-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
-import {
-  CRM_SYNC_LABEL_FALLBACK,
-  formatCrmSyncLabel,
-} from "../crm/crm-constants";
 import { AddUserIcon } from "../crm/crm-list-page-shell";
 import { useCanManage } from "./managers-only";
 
@@ -39,77 +32,6 @@ function AddHeaderButton({
         <span className="sm:hidden">{mobile}</span>
       </DashboardToolbarButton>
     </Link>
-  );
-}
-
-/** Figma CRM dashboard header trailing — last synced + Run sync + add customer. */
-export function CrmDashboardHeaderActions() {
-  const canManage = useCanManage();
-  const [syncLabel, setSyncLabel] = React.useState(CRM_SYNC_LABEL_FALLBACK);
-  const [syncing, setSyncing] = React.useState(false);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const overview = await crmApi.dashboardOverview();
-        if (cancelled) return;
-        setSyncLabel(formatCrmSyncLabel(overview.data.syncedAt));
-      } catch {
-        /* keep fallback label */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  async function handleDashboardSync() {
-    setSyncing(true);
-    try {
-      const res = await crmApi.dashboardSync();
-      setSyncLabel(formatCrmSyncLabel(res.data.syncedAt));
-      toastSuccess(
-        res.data.ok
-          ? `Synced · ${formatCrmSyncLabel(res.data.syncedAt)}`
-          : "Sync completed",
-      );
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setSyncing(false);
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-3">
-      <p className="hidden shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:block md:text-[13px]">
-        {syncLabel}
-      </p>
-      {canManage ? (
-        <DashboardToolbarButton
-          leftIcon={<SyncIcon className="shrink-0" />}
-          className="!px-2.5 sm:!px-3"
-          disabled={syncing}
-          onClick={() => void handleDashboardSync()}
-        >
-          <span className="hidden sm:inline">
-            {syncing ? "Syncing…" : "Run sync"}
-          </span>
-          <span className="sm:hidden">Sync</span>
-        </DashboardToolbarButton>
-      ) : null}
-      <Link href="/crm/accounts/new" className="inline-flex shrink-0">
-        <DashboardToolbarButton
-          variant="primary"
-          leftIcon={<AddUserIcon className="shrink-0" />}
-          className="!px-2.5 sm:!px-3"
-        >
-          <span className="hidden sm:inline">Add customer</span>
-          <span className="sm:hidden">Add</span>
-        </DashboardToolbarButton>
-      </Link>
-    </div>
   );
 }
 
@@ -295,76 +217,6 @@ export function CreateWorkOrderHeaderButton() {
   );
 }
 
-/** Main /dashboard header row-2 — last synced + Run sync + Generate payroll. */
-export function DashboardHeaderActions() {
-  const canManage = useCanManage();
-  const [syncLabel, setSyncLabel] = React.useState(CRM_SYNC_LABEL_FALLBACK);
-  const [syncing, setSyncing] = React.useState(false);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const overview = await crmApi.dashboardOverview();
-        if (cancelled) return;
-        setSyncLabel(formatCrmSyncLabel(overview.data.syncedAt));
-      } catch {
-        /* keep fallback */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  async function handleRunSync() {
-    setSyncing(true);
-    try {
-      const res = await crmApi.dashboardSync();
-      setSyncLabel(formatCrmSyncLabel(res.data.syncedAt));
-      toastSuccess(
-        res.data.ok
-          ? `Synced · ${formatCrmSyncLabel(res.data.syncedAt)}`
-          : "Sync completed",
-      );
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setSyncing(false);
-    }
-  }
-
-  return (
-    <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-3">
-      <p className="hidden shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:block md:text-[13px]">
-        {syncLabel}
-      </p>
-      {canManage ? (
-        <DashboardToolbarButton
-          leftIcon={<SyncIcon className="shrink-0" />}
-          className="!px-2.5 sm:!px-3"
-          disabled={syncing}
-          onClick={() => void handleRunSync()}
-        >
-          <span className="hidden sm:inline">
-            {syncing ? "Syncing…" : "Run sync"}
-          </span>
-          <span className="sm:hidden">Sync</span>
-        </DashboardToolbarButton>
-      ) : null}
-      <Link href="/hr/payroll-export" className="inline-flex max-w-full shrink-0">
-        <DashboardToolbarButton
-          variant="primary"
-          className="!px-2.5 sm:!px-3"
-        >
-          <span className="hidden sm:inline">Generate payroll</span>
-          <span className="sm:hidden">Payroll</span>
-        </DashboardToolbarButton>
-      </Link>
-    </div>
-  );
-}
-
 export function LinkExistingContactHeaderButton() {
   return (
     <DashboardToolbarButton
@@ -381,7 +233,6 @@ export function LinkExistingContactHeaderButton() {
 
 /** Listing-page header CTAs keyed by exact path (no trailing slash). */
 export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> = {
-  "/dashboard": DashboardHeaderActions,
   "/crm/accounts": AddCustomerHeaderButton,
   "/crm/contacts": AddContactHeaderButton,
   "/crm/contacts/new": LinkExistingContactHeaderButton,

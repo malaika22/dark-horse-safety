@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { dashboardFigures } from './safety-live.sync';
+import { dashboardFigures, lastRecordable } from './safety-live.sync';
 import {
   SafetyRecordsService,
   applyLiveSafetyRecords,
@@ -309,4 +309,11 @@ describe('dashboardFigures documents', () => {
         .expiring,
     ).toBe(2);
   });
+});
+
+it('counts the days since the newest recordable incident, and makes none up when there is none', () => {
+  const now = new Date('2026-09-10T18:00:00Z');
+  const rows = [incident('OLD', '2026-08-01', { recordable: true }), incident('NEW', '2026-09-03', { recordable: true }), incident('NOT', '2026-09-08')];
+  expect(lastRecordable(rows, now)).toEqual({ id: 'NEW', day: '2026-09-03', days: 7 });
+  expect(lastRecordable([incident('NOT', '2026-09-08')], now)).toBeNull();
 });

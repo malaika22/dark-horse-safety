@@ -590,6 +590,17 @@ export async function oshaFacts(prisma: PrismaService, year: number): Promise<Os
   };
 }
 
+const datedIncidents = (incidents: IncidentRecord[], day: string) =>
+  incidents.map((row) => ({ row, day: eventDay(row.detail.when) })).filter((item): item is { row: IncidentRecord; day: string } => Boolean(item.day && item.day <= day));
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+/** The newest incident marked recordable, and how many days ago it was; null when none is marked. */
+export function lastRecordable(incidents: IncidentRecord[], now = new Date()) {
+  const day = today(now);
+  const last = datedIncidents(incidents, day).filter((item) => item.row.recordable).sort((a, b) => b.day.localeCompare(a.day))[0];
+  return last ? { id: last.row.id, day: last.day, days: daysBetween(last.day, day) } : null;
+}
+
 /** The safety dashboard from the records as they are now; "this cycle" is the pay cycle every screen opens on (dashboardCycle()). */
 export function dashboardFigures(
   incidents: IncidentRecord[],
@@ -602,14 +613,14 @@ export function dashboardFigures(
   const day = today(now);
   const year = day.slice(0, 4);
   const from = yearBefore(day);
-  const dated = incidents.map((row) => ({ row, day: eventDay(row.detail.when) })).filter((item): item is { row: IncidentRecord; day: string } => Boolean(item.day && item.day <= day));
+  const dated = datedIncidents(incidents, day);
   const rolling = dated.filter((item) => item.day > from);
   const recordable = rolling.filter((item) => item.row.recordable).map((item) => item.row);
   // Incidents nobody has classified yet: a rate of 0 would read as a clean record.
   const unclassified = rolling.filter((item) => !item.row.recordable && item.row.detail.osha.recordable !== 'NO').length;
   const dartCases = recordable.filter((row) => row.detail.osha.daysAway > 0 || row.detail.osha.daysRestricted > 0).length;
   const rated = recordable.length > 0 || unclassified === 0;
-  const last = dated.filter((item) => item.row.recordable).sort((a, b) => b.day.localeCompare(a.day))[0];
+  const last = lastRecordable(incidents, now);
   // At-risk cards from the last 30 yard days, by the at-risk items ticked on them.
   const bbsFrom = addDays(day, -29);
   const cards = observations.filter((row) => row.atRisk && row.dateOn && row.dateOn >= bbsFrom && row.dateOn <= day);
@@ -623,8 +634,8 @@ export function dashboardFigures(
   const closed = thisYear.filter((row) => !row.open && row.status === 'CLOSED').length;
   return {
     record: {
-      daysSince: last ? Math.round((Date.parse(day) - Date.parse(last.day)) / 86400000) : null,
-      since: last ? `${dayLabel(last.day)}, ${last.day.slice(0, 4)} · ${last.row.id}` : 'NO INCIDENT MARKED RECORDABLE',
+      daysSince: last?.days ?? null,
+      since: last ? `${dayLabel(last.day)}, ${last.day.slice(0, 4)} · ${last.id}` : 'NO INCIDENT MARKED RECORDABLE',
       trir: rated ? oshaRate(recordable.length, counts.hoursRolling) : null,
       dart: rated ? oshaRate(dartCases, counts.hoursRolling) : null,
       recordables: recordable.length,

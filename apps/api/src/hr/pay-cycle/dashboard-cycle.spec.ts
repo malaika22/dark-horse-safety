@@ -1,7 +1,7 @@
 import { toCycleCheck } from '../payroll-review/cycle-checks';
 import { NotFoundException } from '@nestjs/common';
 import { opsPayCycle } from '../../operations/common/cycle-work-orders';
-import { OpsCockpitService } from '../../operations/dashboard/ops-cockpit.service';
+import { OpsDashboardService } from '../../operations/dashboard/ops-dashboard.service';
 import { HrCockpitService } from '../dashboard/hr-cockpit.service';
 import { PayrollReviewService } from '../payroll-review/payroll-review.service';
 import { dashboardCycle, latestCycleWithData } from './cycle-calendar';
@@ -57,7 +57,7 @@ function fakePrisma(withData: unknown[], extra: Record<string, unknown> = {}) {
   const none: Record<string, unknown> = { count: 0, findMany: [], groupBy: [], findUnique: null, aggregate: { _sum: {}, _min: {}, _max: {} } };
   const known: Record<string, unknown> = {
     // The cycle query; the dashboards' other raw queries read card counts.
-    $queryRaw: jest.fn((sql: TemplateStringsArray) => Promise.resolve(sql.join('').includes('"PayCycle"') ? withData : [])),
+    $queryRaw: jest.fn((sql: TemplateStringsArray | { sql: string }) => Promise.resolve(('sql' in sql ? sql.sql : sql.join('')).includes('"PayCycle"') ? withData : [])),
     payCycle: {
       findFirst: () => Promise.resolve(current),
       findUnique: ({ where }: { where: { id: string } }) =>
@@ -86,15 +86,41 @@ describe('dashboardCycle', () => {
   it('puts the HR and Operations dashboards, payroll and billing on the same older cycle', async () => {
     const prisma = fakePrisma([both('c19')]);
     const hr = await new HrCockpitService(prisma).cockpit({ id: 'u1' } as never);
-    const ops = await new OpsCockpitService(prisma).cockpit();
+    const ops = await new OpsDashboardService(prisma, { count: () => Promise.resolve(0) } as never, {} as never, {} as never).operations();
     expect(hr.data.period).toMatchObject({ id: 'c19', state: 'LOCKED', isCurrent: false });
     expect(ops.data.period).toEqual(hr.data.period);
     expect(hr.data.cycle).toMatchObject({ code: 'c19', lockIn: 'LOCKED' });
-    expect(ops.data.cycle).toMatchObject({ label: 'c19', lockIn: 'LOCKED' });
 
     const review = new PayrollReviewService(prisma) as unknown as { resolveCycle(): Promise<{ id: string }> };
     expect((await review.resolveCycle()).id).toBe('c19');
     expect((await opsPayCycle(prisma)).cycle?.id).toBe('c19');
+  });
+
+  it('gives gross payroll on the main dashboard to admins, and no pay at all to anyone else', async () => {
+    const answer = async (role: string) => {
+      const prisma = fakePrisma([both('c19')], {
+        user: { findUnique: () => Promise.resolve({ role, status: 'ACTIVE' }) },
+        payCycle: {
+          findFirst: () => Promise.resolve(current),
+          findUnique: () => Promise.resolve(c19),
+          updateMany: () => Promise.resolve({ count: 0 }),
+          findMany: () => Promise.resolve([c19]),
+        },
+        handoffRecord: {
+          count: () => Promise.resolve(0),
+          findFirst: () => Promise.resolve({ payload: { check_date: '1999-09-24' } }),
+          findMany: () => Promise.resolve([{ recordKey: 'k1', payload: { employee_name: 'T', regular_hours: 12, gross_pay: 31337 } }]),
+        },
+        restrictedRecord: { findMany: () => Promise.resolve([]) },
+      });
+      return (await new OpsDashboardService(prisma, {} as never, {} as never, {} as never).main({ id: 'u1' })).data;
+    };
+    expect((await answer('ADMIN')).gross).toMatchObject({ value: 31337, source: 'PAY_CHECKS', people: 1 });
+    for (const role of ['SUPERVISOR', 'OPERATOR']) {
+      const data = await answer(role);
+      expect(data).not.toHaveProperty('gross');
+      expect(JSON.stringify(data)).not.toMatch(/31337|gross|PAY_CHECKS/);
+    }
   });
 
   it('payroll says why it opened on an older cycle, and each empty cycle leads to the worked one', async () => {

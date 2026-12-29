@@ -9,7 +9,7 @@ import {
   type Figures,
   type Range,
 } from '../common/customer-book';
-import type { Receivable } from '../customers/receivables';
+import { owedFigures, type Receivable } from '../customers/receivables';
 
 /** A rep is a user id or, with no login, a name in capitals: the same value the lists take in ?rep=. */
 export const repKey = (id: string | null, name: string | null) => id ?? (name?.trim().toUpperCase() || NO_REP);
@@ -35,12 +35,12 @@ export type SummaryInput = {
 };
 
 /** Rows of each short list; "View all" opens the rest. */
-const SHORT = 5;
+export const SHORT = 5;
 const TOP = 10;
 /** Longer than this, the chart shows years. */
 const MONTH_BARS = 24;
 
-const totalOf = (figures: Iterable<Figures>) => {
+export const totalOf = (figures: Iterable<Figures>) => {
   let jobs = 0;
   let billed: number | null = null;
   for (const f of figures) {
@@ -88,10 +88,7 @@ export function buildSummary(input: SummaryInput) {
   const customersBefore = before && info.previous ? count('jobs', before, info.previous) : 0;
 
   const owing = [...balances].filter(([id]) => isMine(id) && customers.has(id));
-  const owed = owing.filter(([, b]) => b.balance > 0);
-  const overdue = owing
-    .filter(([, b]) => b.overdue > 0)
-    .sort(([, a], [, b]) => b.overdue - a.overdue || b.daysOverdue - a.daysOverdue);
+  const { owed, overdue, late } = owedFigures(owing);
 
   const quoteTotals = mine(input.quotes);
   const quotes = sum(quoteTotals, (q) => q.quotes);
@@ -138,10 +135,8 @@ export function buildSummary(input: SummaryInput) {
       },
       quoted: { quotes, amount: sum(quoteTotals, (q) => q.quoted), before: quotesBefore ? sum(quoteTotals, (q) => q.quotedBefore) : null },
       // Null: no balance is on file for these customers, which is not the same as nothing owed.
-      owed: owing.length ? { amount: sum(owed, ([, b]) => b.balance), customers: owed.length } : null,
-      overdue: owing.length
-        ? { amount: sum(overdue, ([, b]) => b.overdue), customers: overdue.length, oldestDays: Math.max(0, ...overdue.map(([, b]) => b.daysOverdue)) }
-        : null,
+      owed: owing.length ? owed : null,
+      overdue: owing.length ? overdue : null,
     },
     chart: {
       unit: chart.unit,
@@ -159,9 +154,9 @@ export function buildSummary(input: SummaryInput) {
         rows: quiet.slice(0, SHORT).map(([id, f]) => ({ id, name: name(id), billed: f.billed, jobs: f.jobs, lastJob: spans.get(id)!.last })),
       },
       overdue: {
-        customers: overdue.length,
-        amount: sum(overdue, ([, b]) => b.overdue),
-        rows: overdue.slice(0, SHORT).map(([id, b]) => ({ id, name: name(id), overdue: b.overdue, days: b.daysOverdue })),
+        customers: overdue.customers,
+        amount: overdue.amount,
+        rows: late.slice(0, SHORT).map(([id, b]) => ({ id, name: name(id), overdue: b.overdue, days: b.daysOverdue })),
       },
       quotes: {
         total: followUps.length,

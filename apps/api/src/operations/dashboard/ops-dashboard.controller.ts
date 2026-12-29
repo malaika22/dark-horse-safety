@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -6,54 +6,58 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { ManagerGuard } from '../../auth/guards/admin.guard';
-import { OpsCockpitService } from './ops-cockpit.service';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { OpsDashboardService } from './ops-dashboard.service';
+
+const CYCLE = {
+  name: 'cycleId',
+  required: false,
+  description:
+    'Pay cycle to report on; default the current one, or the latest with data while it is empty',
+};
 
 @ApiTags('operations-dashboard')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('operations/dashboard')
 export class OpsDashboardController {
-  constructor(
-    private readonly dashboard: OpsDashboardService,
-    private readonly cockpit: OpsCockpitService,
-  ) {}
+  constructor(private readonly dashboard: OpsDashboardService) {}
 
   @Get()
   @ApiOperation({
-    summary: 'Operations dashboard overview (KPIs, review queue, activity)',
+    summary: 'Operations dashboard: the office queues and the work of a cycle',
   })
-  overview() {
-    return this.dashboard.overview();
+  @ApiQuery(CYCLE)
+  operations(@Query('cycleId') cycleId?: string) {
+    return this.dashboard.operations(cycleId || undefined);
   }
 
-  @Get('cockpit')
+  @Get('main')
   @ApiOperation({
     summary:
-      'Operations dashboard cockpit: pay cycle, unbilled, blockers, crew, queues',
+      'Main dashboard: a pay cycle in jobs, hours and money. Gross payroll for admins only',
   })
-  @ApiQuery({
-    name: 'cycleId',
-    required: false,
-    description: 'Pay cycle to report on; default the current one, or the latest with data while it is empty',
+  @ApiQuery(CYCLE)
+  main(@CurrentUser() user: AuthUser, @Query('cycleId') cycleId?: string) {
+    return this.dashboard.main(user, cycleId || undefined);
+  }
+
+  @Get('now')
+  @ApiOperation({
+    summary: 'Main dashboard: equipment that is blocked and safety, as of now',
   })
-  cockpitData(@Query('cycleId') cycleId?: string) {
-    return this.cockpit.cockpit(cycleId || undefined);
+  now(@CurrentUser() user: AuthUser) {
+    return this.dashboard.now(user);
   }
 
   @Get('cycles')
   @ApiOperation({
-    summary: 'Pay cycles for the cockpit cycle picker, newest first',
+    summary: 'Pay cycles for the cycle pickers, newest first',
   })
   cycles() {
-    return this.cockpit.cycles();
-  }
-
-  @Post('sync')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Refresh operations dashboard sync timestamp' })
-  sync() {
-    return this.dashboard.sync();
+    return this.dashboard.cycles();
   }
 }

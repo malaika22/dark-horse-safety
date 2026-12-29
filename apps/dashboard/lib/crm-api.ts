@@ -24,8 +24,6 @@ function q(params?: CrmListParams) {
 /** Thin CRM API surface — all routes need JWT via `api` singleton. */
 export const crmApi = {
   // ── Dashboard overview ───────────────────────────────────────────────────
-  dashboardOverview: () =>
-    api.get<ApiData<CrmDashboardOverview>>("/crm/dashboard"),
   dashboardSummary: (params?: { period?: string; from?: string; to?: string; rep?: string }) =>
     api.get<ApiData<CrmDashboardSummary>>(`/crm/dashboard/summary${q(params)}`),
 
@@ -1156,8 +1154,6 @@ export const crmApi = {
     >(`/crm/work-orders/${id}/request-document`, body),
 
   // ── Dashboard extras ─────────────────────────────────────────────────────
-  dashboardSync: () =>
-    api.post<ApiData<{ syncedAt: string; ok: boolean }>>("/crm/dashboard/sync"),
   dashboardNotifications: () =>
     api.get<
       ApiData<{
@@ -2813,66 +2809,6 @@ export type CrmSavedView = {
   scope: string;
   payload: unknown;
   isDefault?: boolean;
-};
-
-export type CrmDashboardOverview = {
-  customers: {
-    total: number;
-    active: number;
-    openJobs: number;
-    archived: number;
-    needsReview: number;
-  };
-  eod: {
-    today: number;
-    submitted: number;
-    pending: number;
-    activities: number;
-    pipeline: number;
-  };
-  sales: {
-    thisWeek: number;
-    calls: number;
-    visits: number;
-    meetings: number;
-    followUps: number;
-  };
-  quotes: {
-    draft: number;
-    sent: number;
-    approved: number;
-    expired: number;
-    converted: number;
-    openPipeline: number;
-  };
-  recentSales: {
-    id: string;
-    code: string;
-    type: string;
-    subject: string | null;
-    customer: string | null;
-    contact: string | null;
-    rep: string | null;
-    activityAt: string;
-    outcome: string | null;
-    status: string;
-  }[];
-  msaRenewals: {
-    id: string;
-    customer: string;
-    code: string;
-    expiresAt: string;
-    status: string;
-    detail: string;
-  }[];
-  repPerformance: {
-    id: string;
-    name: string;
-    activities: number;
-    calls: number;
-    visits: number;
-  }[];
-  syncedAt: string;
 };
 
 /** GET /crm/dashboard/summary: everything the CRM dashboard shows. Null money is "not known", never $0. */

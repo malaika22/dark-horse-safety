@@ -16,10 +16,10 @@ import {
   paginate,
   parsePage,
 } from '../../common/utils/pagination.util';
-import { yardYmd } from '../../common/utils/yard-time.util';
+import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
 import { poTotal, type PoLine } from '../common/po-total';
 import { clientRecordReason } from '../../common/client-record';
-import { invoicedTotals } from '../../crm/common/job-billing';
+import { billedRowIds, invoicedTotals } from '../../crm/common/job-billing';
 import { jobCharges } from '../../crm/work-orders/work-order-detail';
 import {
   EXCEPTION_STATUSES,
@@ -759,6 +759,12 @@ export class SalesTicketsService {
     }
     if (query.customerId?.trim())
       filters.push({ customerId: query.customerId.trim() });
+    if (query.billed) {
+      const days = { from: query.from?.slice(0, 10) || '1900-01-01', to: query.to?.slice(0, 10) || '2999-12-31' };
+      filters.push({ id: { in: await billedRowIds(this.prisma, days, query.billed) } });
+    } else if (query.from || query.to) {
+      filters.push({ workOrder: yardDayRangeWhere('serviceDate', query.from?.slice(0, 10) || '1900-01-01', query.to?.slice(0, 10) || '2999-12-31') });
+    }
     const q = containsCi(query.q);
     if (q) {
       const person = { OR: [{ firstName: q }, { lastName: q }] };

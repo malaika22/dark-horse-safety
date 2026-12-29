@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -34,6 +35,20 @@ export class SalesTicketListQueryDto {
   @IsOptional()
   @IsString()
   customerId?: string;
+
+  /** Days of work, with `billed`: the rows behind a billed total of the Operations dashboard. */
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  /** What was billed on the row: a sales ticket, or another document (cash sale, field ticket, PO request). */
+  @IsOptional()
+  @IsIn(['ticket', 'other'])
+  billed?: 'ticket' | 'other';
 
   @IsOptional()
   @IsString()

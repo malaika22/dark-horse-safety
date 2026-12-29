@@ -1,648 +1,225 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  AdditionalFormStatus,
   CloseoutStatus,
-  CrmRecordStatus,
-  DispatchAssignmentStatus,
+  FormCorrectionStatus,
   HrGpsFlagDecision,
-  PayCycleStatus,
   SalesTicketStatus,
   TimeEditRequestStatus,
+  type PayCycle,
 } from '@prisma/client';
+import { isAdmin } from '../../auth/guards/admin.guard';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { customerFigures, loadBook, type Range } from '../../crm/common/customer-book';
+import { billedByKind } from '../../crm/common/job-billing';
+import { allReceivables, owedFigures } from '../../crm/customers/receivables';
+import { SHORT, totalOf } from '../../crm/dashboard/crm-summary';
+import { quotesToFollowUp } from '../../crm/quotes/quote-follow-up';
+import { jobsMissingPo } from '../../crm/work-orders/customer-po';
+import { WorkOrdersService } from '../../crm/work-orders/work-orders.service';
+import { AssetsService, checkoutBlocks } from '../../fleet/assets/assets.service';
+import { grossPayroll } from '../../hr/dashboard/gross-payroll';
+import { cycleStatus, cycleStatusLabel, dashboardCycle, paidDates } from '../../hr/pay-cycle/cycle-calendar';
 import { PrismaService } from '../../prisma/prisma.service';
-import { openWorkOrderWhere } from '../../crm/common/open-jobs.util';
+import { lastRecordable } from '../../safety/records/safety-live.sync';
+import { SafetyOpsService } from '../../safety/records/safety-ops.service';
+import { safetyIncidents } from '../../safety/records/safety-records.service';
+import { cycleGaps, cycleJobs, cycleTime, jobsNamed, tally, timeTotals } from './cycle-work';
 
-function shortName(first?: string | null, last?: string | null) {
-  const f = (first ?? '').trim();
-  const l = (last ?? '').trim();
-  if (f && l) return `${f[0]!.toUpperCase()}. ${l.toUpperCase()}`;
-  return (l || f || 'Someone').toUpperCase();
-}
+/** Pay cycles in the chart of the main dashboard: half a year. */
+const CHART_CYCLES = 13;
+const TOP = 10;
 
-function relativeAgo(at: Date, now = new Date()) {
-  const ms = Math.max(0, now.getTime() - at.getTime());
-  const mins = Math.floor(ms / 60_000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 48) return `${hrs} hour${hrs === 1 ? '' : 's'} ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days} day${days === 1 ? '' : 's'} ago`;
-}
+const ymd = (date: Date) => date.toISOString().slice(0, 10);
+const daysOf = (cycle: Pick<PayCycle, 'startDate' | 'endDate'>): Range => ({ from: ymd(cycle.startDate), to: ymd(cycle.endDate) });
 
-function syncLabel(at: Date) {
-  const raw = at.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'America/Chicago',
-  });
-  return `${raw.replace(/\s+/g, '').toUpperCase()} CT`;
-}
-
-function formatMonthDay(d: Date) {
-  return d
-    .toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    })
-    .toUpperCase();
-}
-
-type ReviewCategory =
-  | 'operations'
-  | 'employee'
-  | 'compliance'
-  | 'assets'
-  | 'customer';
-
-type ActivityType = 'time' | 'billing' | 'sync' | 'compliance';
-
+/** The Main and the Operations dashboard. Numbers of the cycle come from cycle-work and the CRM's customer book. */
 @Injectable()
 export class OpsDashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workOrders: WorkOrdersService,
+    private readonly assets: AssetsService,
+    private readonly safety: SafetyOpsService,
+  ) {}
 
-  async overview() {
-    const now = new Date();
-    const base = { archivedAt: null as null };
+  /** Every pay cycle, newest first, for the cycle pickers. */
+  async cycles() {
+    const rows = await this.prisma.payCycle.findMany({
+      orderBy: { startDate: 'desc' },
+      select: { id: true, code: true, startDate: true, endDate: true, status: true, closedAt: true },
+    });
+    const today = yardTodayYmd();
+    const paid = await paidDates(this.prisma);
+    return {
+      data: rows.map((c) => ({
+        id: c.id,
+        code: c.code,
+        startDate: c.startDate.toISOString(),
+        endDate: c.endDate.toISOString(),
+        status: cycleStatusLabel(cycleStatus(c, today, paid.get(c.code)), paid.get(c.code)),
+      })),
+    };
+  }
 
-    const [
-      openWos,
-      openCustomerIds,
-      inProgress,
-      inProgressCrews,
-      readyForReview,
-      needsReviewFlag,
-      dispatched,
-      awaitingAcceptance,
-      multiDayAssignments,
-      missingSt,
-      missingDocs,
-      payrollReady,
-      pendingEdits,
-      openGps,
-      pendingCloseouts,
-      underReviewTickets,
-      recentEdits,
-      recentAdjustments,
-      recentCloseouts,
-      recentDispatch,
-      payCycle,
-      crossedPayCycle,
-    ] = await Promise.all([
-      this.prisma.workOrder.count({
-        where: openWorkOrderWhere(),
-      }),
-      this.prisma.workOrder.findMany({
-        where: openWorkOrderWhere(),
-        distinct: ['customerId'],
-        select: { customerId: true },
-      }),
-      this.prisma.workOrder.count({
-        where: { ...base, status: CrmRecordStatus.IN_PROGRESS },
-      }),
-      this.prisma.dispatchAssignment.findMany({
-        where: {
-          status: {
-            in: [
-              DispatchAssignmentStatus.ACCEPTED,
-              DispatchAssignmentStatus.POSTED,
-            ],
-          },
-          workOrder: { status: CrmRecordStatus.IN_PROGRESS, archivedAt: null },
-          employee: { crew: { not: null } },
-        },
-        distinct: ['employeeId'],
-        select: {
-          employee: { select: { crew: true } },
-        },
-      }),
-      this.prisma.workOrder.count({
-        where: {
-          ...base,
-          OR: [
-            { status: CrmRecordStatus.NEEDS_REVIEW },
-            { status: CrmRecordStatus.PENDING },
-            {
-              closeoutReviews: {
-                some: {
-                  status: {
-                    in: [
-                      CloseoutStatus.PENDING,
-                      CloseoutStatus.RETURNED,
-                      CloseoutStatus.HELD,
-                    ],
-                  },
-                },
-              },
-            },
-            {
-              salesTickets: {
-                some: {
-                  archivedAt: null,
-                  status: {
-                    in: [
-                      SalesTicketStatus.SUBMITTED,
-                      SalesTicketStatus.UNDER_REVIEW,
-                    ],
-                  },
-                },
-              },
-            },
-          ],
-        },
-      }),
-      this.prisma.workOrder.count({
-        where: {
-          ...base,
-          status: CrmRecordStatus.NEEDS_REVIEW,
-        },
-      }),
-      // Active dispatches only: accepted assignments on work orders that are still open.
-      this.prisma.dispatchAssignment.count({
-        where: {
-          status: DispatchAssignmentStatus.ACCEPTED,
-          workOrder: openWorkOrderWhere(),
-        },
-      }),
-      this.prisma.dispatchAssignment.count({
-        where: {
-          status: DispatchAssignmentStatus.POSTED,
-          acceptedAt: null,
-        },
-      }),
-      this.prisma.dispatchAssignment.findMany({
-        where: {
-          status: { not: DispatchAssignmentStatus.CANCELLED },
-        },
-        select: { workOrderId: true, scheduledDate: true },
-      }),
-      this.prisma.workOrder.count({
-        where: openWorkOrderWhere({
-          salesTickets: { none: {} },
-        }),
-      }),
-      this.prisma.workOrder.count({
-        where: openWorkOrderWhere({
-          OR: [
-            { formsCompletedAt: null },
-            {
-              closeoutReviews: {
-                some: {
-                  status: {
-                    in: [
-                      CloseoutStatus.PENDING,
-                      CloseoutStatus.RETURNED,
-                      CloseoutStatus.HELD,
-                    ],
-                  },
-                },
-              },
-            },
-          ],
-        }),
-      }),
-      this.prisma.workOrder.count({
-        where: {
-          ...base,
-          formsCompletedAt: { not: null },
-          status: {
-            in: [CrmRecordStatus.COMPLETE, CrmRecordStatus.IN_PROGRESS],
-          },
-          closeoutReviews: {
-            some: { status: CloseoutStatus.ACCEPTED },
-          },
-          salesTickets: {
-            some: {
-              archivedAt: null,
-              status: {
-                in: [SalesTicketStatus.APPROVED, SalesTicketStatus.ADJUSTED],
-              },
-            },
-          },
-        },
-      }),
-      this.prisma.timeEditRequest.count({
-        where: {
-          status: {
-            in: [
-              TimeEditRequestStatus.PENDING,
-              TimeEditRequestStatus.NEEDS_CLARIFICATION,
-            ],
-          },
-        },
-      }),
-      this.prisma.hrGpsFlag.count({
-        where: {
-          decision: {
-            in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO],
-          },
-        },
-      }),
-      this.prisma.closeoutReview.count({
-        where: {
-          status: {
-            in: [
-              CloseoutStatus.PENDING,
-              CloseoutStatus.RETURNED,
-              CloseoutStatus.HELD,
-            ],
-          },
-        },
-      }),
-      this.prisma.salesTicket.count({
-        where: {
-          archivedAt: null,
-          status: {
-            in: [SalesTicketStatus.SUBMITTED, SalesTicketStatus.UNDER_REVIEW],
-          },
-        },
-      }),
-      this.prisma.timeEditRequest.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 8,
-        include: {
-          employee: { select: { firstName: true, lastName: true } },
-        },
-      }),
-      this.prisma.salesTicket.findMany({
-        where: { archivedAt: null, rateAdjustedAt: { not: null } },
-        orderBy: { rateAdjustedAt: 'desc' },
-        take: 4,
-        include: {
-          customer: { select: { name: true } },
-          workOrder: { select: { code: true } },
-        },
-      }),
-      this.prisma.closeoutReview.findMany({
-        orderBy: { updatedAt: 'desc' },
-        take: 6,
-        include: {
-          workOrder: { select: { code: true } },
-        },
-      }),
-      this.prisma.dispatchAssignment.findMany({
-        orderBy: { updatedAt: 'desc' },
-        take: 6,
-        include: {
-          workOrder: { select: { code: true } },
-          employee: { select: { firstName: true, lastName: true } },
-        },
-      }),
-      this.prisma.payCycle.findFirst({
-        where: { status: PayCycleStatus.OPEN },
-        orderBy: { startDate: 'desc' },
-      }),
-      this.prisma.workOrder.count({
-        where: openWorkOrderWhere({
-          OR: [
-            { status: CrmRecordStatus.ON_HOLD },
-            {
-              dispatchAssignments: {
-                some: {
-                  status: {
-                    in: [
-                      DispatchAssignmentStatus.CONFLICT,
-                      DispatchAssignmentStatus.NO_RESPONSE,
-                    ],
-                  },
-                },
-              },
-            },
-          ],
-        }),
-      }),
+  private async cycleOf(cycleId?: string) {
+    const { cycle, period } = await dashboardCycle(this.prisma, new Date(), cycleId);
+    if (!cycle || !period) throw new NotFoundException('No pay cycle is set up yet');
+    return { cycle, period, days: daysOf(cycle) };
+  }
+
+  /** Main dashboard: how the business did in a pay cycle, and what needs a decision. Gross payroll is in it for admins only. */
+  async main(user: Pick<AuthUser, 'id'>, cycleId?: string) {
+    const { cycle, period, days } = await this.cycleOf(cycleId);
+    const cycles = await this.prisma.payCycle.findMany({ where: { startDate: { lte: cycle.startDate } }, orderBy: { startDate: 'desc' }, take: CHART_CYCLES });
+    const previous = cycles.at(1);
+    const [admin, book, jobs, time, timeBefore, balances, customers] = await Promise.all([
+      isAdmin(this.prisma, user.id),
+      loadBook(this.prisma),
+      cycleJobs(this.prisma, days),
+      cycleTime(this.prisma, days),
+      previous ? cycleTime(this.prisma, daysOf(previous)) : [],
+      allReceivables(this.prisma),
+      this.prisma.customer.findMany({ select: { id: true, name: true } }),
+    ]);
+    const [followUps, gross, grossBefore] = await Promise.all([
+      quotesToFollowUp(this.prisma, book),
+      admin ? grossPayroll(this.prisma, cycle) : null,
+      admin && previous ? grossPayroll(this.prisma, previous) : null,
     ]);
 
-    const crewSet = new Set(
-      inProgressCrews
-        .map((r) => r.employee?.crew?.trim().toUpperCase())
-        .filter(Boolean) as string[],
-    );
-    const daysByWo = new Map<string, Set<string>>();
-    for (const a of multiDayAssignments) {
-      const key = a.scheduledDate.toISOString().slice(0, 10);
-      const set = daysByWo.get(a.workOrderId) ?? new Set<string>();
-      set.add(key);
-      daysByWo.set(a.workOrderId, set);
-    }
-    const multiDayJobs = [...daysByWo.values()].filter((s) => s.size > 1)
-      .length;
-    const customerCount = openCustomerIds.length;
-    const reviewNeedCount = needsReviewFlag + underReviewTickets;
-
-    const stats = {
-      openWorkOrders: {
-        value: openWos,
-        meta: `Across ${customerCount} customer${customerCount === 1 ? '' : 's'}`,
-        action: 'View WOs',
-        href: '/operations/work-orders',
-        icon: 'time' as const,
-      },
-      inProgress: {
-        value: inProgress,
-        meta: `Across ${Math.max(crewSet.size, 1)} crew${crewSet.size === 1 ? '' : 's'}`,
-        action: 'View Jobs',
-        href: '/operations/work-orders?status=IN_PROGRESS',
-        icon: 'edit' as const,
-      },
-      readyForReview: {
-        value: readyForReview,
-        meta: `${reviewNeedCount} need review`,
-        action: 'Review',
-        href: '/operations/sales-tickets',
-        icon: 'gps' as const,
-      },
-      dispatched: {
-        value: dispatched,
-        meta:
-          crossedPayCycle > 0
-            ? `${crossedPayCycle} crossed pay cycles`
-            : 'Active dispatches',
-        action: 'View Dispatch',
-        href: '/operations/dispatch',
-        icon: 'wrench' as const,
-      },
-      awaitingAcceptance: {
-        value: awaitingAcceptance,
-        meta:
-          missingSt > 0 ? 'ST link not found' : 'Posted to mobile',
-        action: 'Notify Techs',
-        href: '/operations/dispatch',
-        icon: 'operations' as const,
-      },
-      multiDayJobs: {
-        value: multiDayJobs,
-        meta:
-          crossedPayCycle > 0
-            ? `${Math.min(crossedPayCycle, multiDayJobs || crossedPayCycle)} crossed pay cycles`
-            : 'Multi-day schedules',
-        action: 'View',
-        href: '/operations/dispatch',
-        icon: 'time' as const,
-      },
-      missingStLink: {
-        value: missingSt,
-        meta: missingSt > 0 ? 'ST link not found' : 'All linked',
-        action: 'Create Ticket',
-        href: '/operations/sales-tickets',
-        icon: 'edit' as const,
-      },
-      missingReqDocs: {
-        value: missingDocs,
-        meta: `Across ${Math.min(missingDocs, openWos)} active WO.`,
-        action: 'Resolve',
-        href: '/hr/closeout-review',
-        icon: 'gps' as const,
-      },
-      payrollReadyWos: {
-        value: payrollReady,
-        meta: 'Time and req docs approved',
-        action: 'Assign',
-        href: '/hr/payroll-review',
-        icon: 'wrench' as const,
-      },
-    };
-
-    const needingReview: Array<{
-      id: string;
-      category: ReviewCategory;
-      categoryLabel: string;
-      title: string;
-      href: string;
-    }> = [];
-
-    if (missingSt > 0) {
-      needingReview.push({
-        id: 'ops-missing-st',
-        category: 'operations',
-        categoryLabel: 'Operations',
-        title: `${missingSt} work order${missingSt === 1 ? '' : 's'} missing sales ticket`,
-        href: '/operations/sales-tickets',
-      });
-    }
-    if (awaitingAcceptance > 0) {
-      needingReview.push({
-        id: 'ops-awaiting',
-        category: 'operations',
-        categoryLabel: 'Operations',
-        title: `${awaitingAcceptance} dispatch${awaitingAcceptance === 1 ? '' : 'es'} awaiting tech acceptance`,
-        href: '/operations/dispatch',
-      });
-    }
-    if (pendingEdits > 0) {
-      needingReview.push({
-        id: 'emp-time-edits',
-        category: 'employee',
-        categoryLabel: 'Employee / HR',
-        title: `${pendingEdits} time edit request${pendingEdits === 1 ? '' : 's'} pending review`,
-        href: '/hr/time-edit-requests',
-      });
-    }
-    if (pendingCloseouts > 0) {
-      needingReview.push({
-        id: 'compliance-closeouts',
-        category: 'compliance',
-        categoryLabel: 'Compliance',
-        title: `${pendingCloseouts} closeout review${pendingCloseouts === 1 ? '' : 's'} pending`,
-        href: '/hr/closeout-review',
-      });
-    }
-    if (missingDocs > 0) {
-      needingReview.push({
-        id: 'compliance-docs',
-        category: 'compliance',
-        categoryLabel: 'Compliance',
-        title: `${missingDocs} work order${missingDocs === 1 ? '' : 's'} missing required docs`,
-        href: '/hr/closeout-review',
-      });
-    }
-    if (openGps > 0) {
-      needingReview.push({
-        id: 'assets-gps',
-        category: 'assets',
-        categoryLabel: 'Assets',
-        title: `${openGps} GPS flag${openGps === 1 ? '' : 's'} need review`,
-        href: '/hr/gps-flag-review',
-      });
-    }
-    if (underReviewTickets > 0) {
-      needingReview.push({
-        id: 'customer-st',
-        category: 'customer',
-        categoryLabel: 'Customer',
-        title: `${underReviewTickets} sales ticket${underReviewTickets === 1 ? '' : 's'} under review`,
-        href: '/operations/sales-tickets',
-      });
-    }
-
-    const activity: Array<{
-      id: string;
-      type: ActivityType;
-      title: string;
-      subtitle: string;
-      status: string;
-      statusVariant: 'warning' | 'review' | 'error' | 'success' | 'gold';
-      href: string;
-      at: string;
-    }> = [];
-
-    for (const row of recentEdits) {
-      const name = shortName(row.employee.firstName, row.employee.lastName);
-      const reason = (row.technicianReason ?? row.type.replace(/_/g, ' '))
-        .toString()
-        .toUpperCase();
-      const day = formatMonthDay(row.workDate);
-      const status =
-        row.status === TimeEditRequestStatus.APPROVED
-          ? 'Approved'
-          : row.status === TimeEditRequestStatus.REJECTED
-            ? 'Rejected'
-            : row.status === TimeEditRequestStatus.NEEDS_CLARIFICATION
-              ? 'Needs Clarification'
-              : 'Pending';
-      activity.push({
-        id: `edit-${row.id}`,
-        type: 'time',
-        title: `${name} submitted a time edit request for ${day} — ${reason}`,
-        subtitle: `${relativeAgo(row.createdAt, now)} · Time edit request`,
-        status,
-        statusVariant:
-          status === 'Pending'
-            ? 'warning'
-            : status === 'Approved'
-              ? 'success'
-              : status === 'Rejected'
-                ? 'error'
-                : 'review',
-        href: '/hr/time-edit-requests',
-        at: row.createdAt.toISOString(),
-      });
-    }
-
-    for (const row of recentAdjustments) {
-      const wo = row.workOrder?.code ?? row.code;
-      const delta = Number(row.rateDifference ?? 0);
-      const tone =
-        delta < 0 ? 'underbilled' : delta > 0 ? 'rate adjusted' : 'reviewed';
-      activity.push({
-        id: `bill-${row.id}`,
-        type: 'billing',
-        title: `Billing discrepancy on ${wo} — ${row.customer.name} ${tone}`,
-        subtitle: `${relativeAgo(row.rateAdjustedAt ?? row.updatedAt, now)} · Billing reconciliation`,
-        status: 'Needs Review',
-        statusVariant: 'review',
-        href: '/reports/rate-adjustments',
-        at: (row.rateAdjustedAt ?? row.updatedAt).toISOString(),
-      });
-    }
-
-    for (const row of recentCloseouts) {
-      const wo = row.workOrder.code;
-      const missing =
-        row.status === CloseoutStatus.PENDING ||
-        row.status === CloseoutStatus.RETURNED ||
-        row.status === CloseoutStatus.HELD;
-      activity.push({
-        id: `close-${row.id}`,
-        type: 'compliance',
-        title: missing
-          ? `JSA missing for ${wo} — required before payroll approval`
-          : `Closeout accepted for ${wo}`,
-        subtitle: `${relativeAgo(row.updatedAt, now)} · Compliance documents`,
-        status: missing ? 'Missing' : 'Resolved',
-        statusVariant: missing ? 'error' : 'success',
-        href: '/hr/closeout-review',
-        at: row.updatedAt.toISOString(),
-      });
-    }
-
-    for (const row of recentDispatch) {
-      const tech = row.employee
-        ? shortName(row.employee.firstName, row.employee.lastName)
-        : 'Unassigned';
-      const wo = row.workOrder.code;
-      activity.push({
-        id: `disp-${row.id}`,
-        type: 'sync',
-        title: `${tech} dispatch ${row.status.replace(/_/g, ' ').toLowerCase()} for ${wo}`,
-        subtitle: `${relativeAgo(row.updatedAt, now)} · Dispatch sync`,
-        status: row.status.replace(/_/g, ' '),
-        statusVariant:
-          row.status === DispatchAssignmentStatus.ACCEPTED
-            ? 'success'
-            : row.status === DispatchAssignmentStatus.POSTED
-              ? 'warning'
-              : row.status === DispatchAssignmentStatus.CONFLICT ||
-                  row.status === DispatchAssignmentStatus.DECLINED
-                ? 'error'
-                : 'review',
-        href: '/operations/dispatch',
-        at: row.updatedAt.toISOString(),
-      });
-    }
-
-    if (payCycle) {
-      activity.push({
-        id: `sync-cycle-${payCycle.id}`,
-        type: 'sync',
-        title: `Pay cycle ${payCycle.code} sync — ${payCycle.label}`,
-        subtitle: `${relativeAgo(payCycle.updatedAt, now)} · Ops sync`,
-        status: 'Synced',
-        statusVariant: 'success',
-        href: '/hr/pay-cycle',
-        at: payCycle.updatedAt.toISOString(),
-      });
-    }
-
-    activity.sort(
-      (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
-    );
-
-    const lastSyncAt = payCycle?.updatedAt ?? now;
-
+    const names = new Map(customers.map((c) => [c.id, c.name]));
+    const name = (id: string) => names.get(id) ?? 'Customer';
+    const bars = cycles.map((c) => ({ id: c.id, ...daysOf(c), ...totalOf(customerFigures(book, daysOf(c)).values()) }));
+    const [now, before] = bars;
+    const hours = timeTotals(time);
+    const { owed, overdue, late } = owedFigures([...balances].filter(([id]) => names.has(id)));
+    const working = [...customerFigures(book, days)].filter(([, f]) => f.jobs).sort(([, a], [, b]) => (b.billed ?? -1) - (a.billed ?? -1) || b.jobs - a.jobs);
     return {
       data: {
-        lastSyncAt: lastSyncAt.toISOString(),
-        lastSyncLabel: `Last sync update ${syncLabel(lastSyncAt)}`,
-        stats,
-        needingReview,
-        activity: activity.slice(0, 12),
-        reviewCategories: [
-          { id: 'all', label: 'All' },
-          { id: 'operations', label: 'Operation' },
-          { id: 'employee', label: 'Employee' },
-          { id: 'compliance', label: 'Compliance' },
-          { id: 'assets', label: 'Assets' },
-          { id: 'customer', label: 'Customer' },
-        ],
-        activityTypes: [
-          { id: 'all', label: 'All' },
-          { id: 'time', label: 'Time' },
-          { id: 'billing', label: 'Billing' },
-          { id: 'sync', label: 'Sync' },
-        ],
+        period,
+        days,
+        previous: previous ? daysOf(previous) : null,
+        tiles: {
+          billed: { value: now.billed, before: before?.billed ?? null },
+          jobs: { value: now.jobs, before: before?.jobs || null },
+          hours: { value: hours.hours, people: hours.people.length, before: timeTotals(timeBefore).hours || null },
+          owed,
+          overdue,
+        },
+        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs } } : {}),
+        chart: [...bars].reverse(),
+        attention: {
+          ...cycleGaps(jobs),
+          overdue: {
+            total: overdue.customers,
+            amount: overdue.amount,
+            rows: late.slice(0, SHORT).map(([id, b]) => ({ id, name: name(id), overdue: b.overdue, days: b.daysOverdue })),
+          },
+          quotes: {
+            total: followUps.length,
+            amount: followUps.reduce((sum, q) => sum + q.amount, 0),
+            rows: followUps.slice(0, SHORT).map((q) => ({ id: q.id, number: q.quoteNumber, amount: q.amount, day: q.day, customer: name(q.customerId) })),
+          },
+        },
+        customers: {
+          total: working.length,
+          rows: working.slice(0, TOP).map(([id, f]) => ({ id, name: name(id), ...f, hours: hours.byCustomer.get(id) ?? null })),
+        },
       },
     };
   }
 
-  async sync() {
-    const cycle = await this.prisma.payCycle.findFirst({
-      where: { status: PayCycleStatus.OPEN },
-      orderBy: { startDate: 'desc' },
+  /** The main dashboard's "Now": what keeps equipment in the yard, and safety. Its own call, so the page doesn't wait for it. */
+  async now(user: Pick<AuthUser, 'id'>) {
+    const [admin, readiness] = await Promise.all([isAdmin(this.prisma, user.id), this.assets.readiness()]);
+    // One row per asset and issue; the Asset Readiness page filters the same rows by issue.
+    const blocked = readiness.data.items.flatMap((item) => checkoutBlocks([item.exception]).map((words) => ({ ...item, words })));
+    const issues = tally(blocked.map((item) => item.exception)).map(({ id, n }) => {
+      const rows = blocked.filter((item) => item.exception === id);
+      return { id, words: rows[0].words, assets: n, names: rows.slice(0, 3).map((item) => ({ code: item.assetCode, name: item.name })) };
     });
-    const at = new Date();
-    if (cycle) {
-      await this.prisma.payCycle.update({
-        where: { id: cycle.id },
-        data: { updatedAt: at },
-      });
-    }
+    const actions = this.safety.actions({ view: 'open' }, admin);
     return {
       data: {
-        syncedAt: at.toISOString(),
-        lastSyncLabel: `Last sync update ${syncLabel(at)}`,
+        fleet: { assets: new Set(blocked.map((item) => item.assetCode)).size, issues },
+        safety: {
+          recordable: lastRecordable(safetyIncidents()),
+          actions: {
+            total: actions.total,
+            overdue: actions.summary.overdue,
+            // Injury text is for admins: for everybody else the row says where the action comes from.
+            rows: actions.items.slice(0, SHORT).map((a) => ({ id: a.id, text: a.restricted && !admin ? null : a.description, from: a.sourceRef, day: a.assignedOn, overdueDays: a.overdueDays })),
+          },
+        },
       },
     };
   }
+
+  /** Operations dashboard: what waits for the office, and the work of a pay cycle. */
+  async operations(cycleId?: string) {
+    const { period, days } = await this.cycleOf(cycleId);
+    const [waiting, dispatch, jobs, time, billed] = await Promise.all([
+      this.waiting(),
+      this.dispatch(),
+      cycleJobs(this.prisma, days),
+      cycleTime(this.prisma, days),
+      billedByKind(this.prisma, days),
+    ]);
+    const { hours, people } = timeTotals(time);
+    const most = people.slice(0, TOP);
+    const [noPo, names] = await Promise.all([
+      jobsMissingPo(this.prisma, { id: { in: jobs.map((job) => job.id) } }),
+      this.prisma.employee.findMany({ where: { id: { in: most.map((p) => p.id) } }, select: { id: true, firstName: true, lastName: true } }),
+    ]);
+    const nameOf = new Map(names.map((p) => [p.id, `${p.firstName} ${p.lastName}`.trim()]));
+    return {
+      data: {
+        period,
+        days,
+        waiting,
+        dispatch,
+        jobs: { total: jobs.length, byStatus: tally(jobs.map((job) => job.state)) },
+        billed,
+        hours: { total: hours, people: people.length },
+        attention: { ...cycleGaps(jobs), noPo: jobsNamed(jobs.filter((job) => noPo.has(job.id))) },
+        perDay: tally(jobs.map((job) => job.day)),
+        people: most.map((p) => ({ ...p, name: nameOf.get(p.id) ?? 'Employee' })),
+        types: tally(jobs.flatMap((job) => [...new Set(job.types)])).slice(0, TOP),
+      },
+    };
+  }
+
+  /** The office's queues, each counted by the rule of the list it opens. Empty ones are left out. */
+  private async waiting() {
+    const queues = {
+      CLOSEOUTS: this.prisma.closeoutReview.count({ where: { status: CloseoutStatus.PENDING } }),
+      CLOSEOUTS_HELD: this.prisma.closeoutReview.count({ where: { status: CloseoutStatus.HELD } }),
+      TICKETS: this.prisma.salesTicket.count({ where: { archivedAt: null, status: SalesTicketStatus.SUBMITTED } }),
+      TICKETS_REVIEW: this.prisma.salesTicket.count({ where: { archivedAt: null, status: SalesTicketStatus.UNDER_REVIEW } }),
+      FORM_CORRECTIONS: this.prisma.formCorrectionRequest.count({ where: { status: FormCorrectionStatus.RESUBMITTED } }),
+      EXTRA_FORMS: this.prisma.additionalFormRequest.count({ where: { status: AdditionalFormStatus.PENDING } }),
+      TIME_EDITS: this.prisma.timeEditRequest.count({ where: { status: { in: [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION] } } }),
+      GPS_FLAGS: this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
+    };
+    return filled(queues);
+  }
+
+  /** Jobs still to be worked, counted by the work order list. Those with nothing in them are left out. */
+  private dispatch() {
+    const count = (query: { status: string; exceptions?: string }) => this.workOrders.count(query);
+    return filled({
+      NEEDS_TECHNICIAN: count({ status: 'OPEN', exceptions: 'UNASSIGNED' }),
+      DECLINED: count({ status: 'OPEN', exceptions: 'DECLINED' }),
+      NO_ANSWER: count({ status: 'OPEN', exceptions: 'NO ANSWER' }),
+      IN_PROGRESS: count({ status: 'IN_PROGRESS' }),
+      ON_HOLD: count({ status: 'ON_HOLD' }),
+    });
+  }
+}
+
+async function filled<K extends string>(counts: Record<K, Promise<number>>) {
+  const rows = await Promise.all((Object.keys(counts) as K[]).map(async (id) => ({ id, count: await counts[id] })));
+  return rows.filter((row) => row.count);
 }

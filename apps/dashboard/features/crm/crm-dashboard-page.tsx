@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import {
   DashboardColumnChart,
   DashboardMenuPopover,
@@ -15,21 +15,14 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, type CrmDashboardSummary } from "@/lib/crm-api";
 import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
-import { AMBER, GREEN, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
+import { AMBER, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
+import { Change, Quiet, ShortList, Tile, TileRow, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
 import { PeriodPicker, dayText, rangeText, type PeriodPick } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 
 type Summary = CrmDashboardSummary;
-
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const shortMoney = (n: number) => (n >= 1e6 ? `$${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`);
-const href = (path: string, params: Record<string, string | undefined | null>) => {
-  const search = new URLSearchParams(Object.entries(params).filter((p): p is [string, string] => Boolean(p[1])));
-  return search.size ? `${path}?${search}` : path;
-};
-const link = "underline decoration-[#52525B] underline-offset-2 hover:decoration-current focus-visible:decoration-current";
 
 /** The lists behind the numbers, each filtered so that it adds up to the number it is opened from. */
 function lists({ period, rep }: Summary) {
@@ -50,43 +43,12 @@ function lists({ period, rep }: Summary) {
   };
 }
 
-/** "8% less than before", coloured by direction; nothing when there is no earlier figure to compare with. */
-function Change({ now, before, short }: { now: number | null; before: number | null; short?: boolean }) {
-  if (now === null || !before) return null;
-  const pct = Math.round(((now - before) / before) * 100);
-  // "84,500% more" says nothing.
-  if (pct >= 1000) return <span style={{ color: GREEN }}>Hardly any before</span>;
-  const text = pct === 0 ? "Same" : `${Math.abs(pct)}% ${pct > 0 ? "more" : "less"}`;
-  return (
-    <span style={{ color: pct > 0 ? GREEN : pct < 0 ? RED : undefined }}>
-      {text}
-      {short ? "" : pct === 0 ? " as before" : " than before"}
-    </span>
-  );
-}
-
-function Tile({ title, value, to, lines, tone }: { title: string; value: string; to: string; lines: React.ReactNode[]; tone?: string }) {
-  return (
-    <DashboardPanel className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5 font-sans">
-      <h3 className="text-[13px] leading-5 text-[#E4E4E7]">{title}</h3>
-      <Link href={to} className="w-fit max-w-full truncate text-[20px] font-[450] leading-7 tracking-[-0.01em] text-[#E4E4E7] underline-offset-4 hover:underline focus-visible:underline" style={{ color: tone }}>
-        {value}
-      </Link>
-      <div className="space-y-0.5 text-[13px] leading-5 text-[#A1A1AA]">
-        {lines.filter(Boolean).map((line, i) => (
-          <p key={i}>{line}</p>
-        ))}
-      </div>
-    </DashboardPanel>
-  );
-}
-
 function Tiles({ data }: { data: Summary }) {
   const { billed, customers, quoted, owed, overdue } = data.tiles;
   const to = lists(data);
   const onFile = "Balance on file, whatever the dates";
   return (
-    <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 max-lg:[&>*:last-child:nth-child(odd)]:col-span-full lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+    <TileRow>
       {billed.billed !== null || billed.jobs ? (
         <Tile
           title="Billed"
@@ -132,7 +94,7 @@ function Tiles({ data }: { data: Summary }) {
           ]}
         />
       ) : null}
-    </div>
+    </TileRow>
   );
 }
 
@@ -173,24 +135,6 @@ function BilledChart({ data, onPick }: { data: Summary; onPick: (pick: PeriodPic
         />
       </DashboardPanel>
     </section>
-  );
-}
-
-function ShortList({ title, about, total, all, children }: { title: string; about: string; total: number; all: string; children: React.ReactNode }) {
-  return (
-    <DashboardPanel className="flex min-w-0 flex-col p-4 font-sans">
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-[14px] leading-5 text-[#E4E4E7]">{title}</h3>
-        {total ? (
-          <Link href={all} className="flex shrink-0 items-center gap-0.5 text-[13px] leading-5 text-[#E4E4E7] hover:text-white">
-            View all {total}
-            <Icon icon={ArrowUpRight01Icon} />
-          </Link>
-        ) : null}
-      </div>
-      <p className="mb-3 mt-1 text-[13px] leading-5 text-[#A1A1AA]">{about}</p>
-      {children}
-    </DashboardPanel>
   );
 }
 
@@ -258,8 +202,6 @@ function Attention({ data }: { data: Summary }) {
     </section>
   );
 }
-
-const Quiet = ({ children }: { children: React.ReactNode }) => <span className="text-[#A1A1AA]">{children}</span>;
 
 function TopCustomers({ data }: { data: Summary }) {
   const to = lists(data);
