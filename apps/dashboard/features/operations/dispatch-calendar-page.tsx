@@ -36,6 +36,7 @@ import {
   ReassignAfterDeclineModal,
   dispatchStatusTone,
   isDispatchEditable,
+  isDispatchRemovable,
 } from "@/features/operations/dispatch-modals";
 import {
   OpsLoadFailedState,
@@ -705,6 +706,7 @@ export function DispatchCalendarPage() {
         open={cardOpen}
         card={selectedCard}
         canEdit={canManage && Boolean(selectedCard && isDispatchEditable(selectedCard))}
+        canRemove={canManage && Boolean(selectedCard && isDispatchRemovable(selectedCard))}
         onClose={() => setCardOpen(false)}
         onOpenWorkOrder={(id) => router.push(`/operations/work-orders/${id}`)}
         onReassign={(card) => {

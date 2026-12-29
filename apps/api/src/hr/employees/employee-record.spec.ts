@@ -220,7 +220,8 @@ function fakePrisma(
         return (sql: TemplateStringsArray, ...values: unknown[]) => {
           calls.push({ model: 'raw', method: 'query', args: {} });
           const text = [
-            sql.join('?'),
+            // A tagged template, or a Prisma.sql object (the job labels).
+            Array.isArray(sql) ? sql.join('?') : ((sql as { sql?: string }).sql ?? ''),
             ...values.map((v) => (v as { sql?: string })?.sql ?? ''),
           ].join(' ');
           if (text.includes('location_name'))
@@ -533,8 +534,9 @@ describe('employee page', () => {
       siteText: null,
       location: { name: 'WELL 1' },
     });
-    // One read each for the page, the count, the typed sites and the hours, however many rows.
-    expect(calls).toHaveLength(4);
+    // One read each for the page, the count, the typed sites and the hours, and two for the status the job's own
+    // page shows (the labels of finished client jobs), however many rows.
+    expect(calls).toHaveLength(6);
     const operator = await dataOf<Jobs>('/jobs', 'OPERATOR');
     for (const row of operator.items) expect(row).not.toHaveProperty('hours');
   });

@@ -1,5 +1,5 @@
 import { assertNotClientRecord, clientRecordReason, isClientRecord } from '../../common/client-record';
-import { JOB_MOVES, JOB_STATUSES, judgeMove, nextStep, shownStatus, shownStatusWhere, type JobMove, type JobStatus } from './job-flow';
+import { JOB_MOVES, JOB_STATUSES, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere, whatIsMissing, type JobMove, type JobStatus } from './job-flow';
 
 /** The agreed table, written out a second time: a column per status, "x" where the move is allowed. */
 const ALLOWED: Record<JobMove, string> = {
@@ -12,6 +12,7 @@ const ALLOWED: Record<JobMove, string> = {
   RELEASE:       '  .      .     .       .          x       .        .',
   CANCEL:        '  x      x     x       x          x       .        .',
   COMPLETE:      '  .      .     x       x          .       .        .',
+  COMPLETE_BY_ITSELF: '.   .     x       x          .       .        .',
 };
 const pairs = (Object.keys(ALLOWED) as JobMove[]).flatMap((move) =>
   ALLOWED[move].trim().split(/\s+/).map((mark, index) => [move, JOB_STATUSES[index], mark === 'x'] as [JobMove, JobStatus, boolean]),
@@ -43,6 +44,7 @@ describe('the moves of a job', () => {
     const where = (test: (move: JobMove) => boolean) => (Object.keys(JOB_MOVES) as JobMove[]).filter(test).sort();
     expect(where((move) => JOB_MOVES[move].reasonRequired)).toEqual(['CANCEL', 'HOLD']);
     expect(where((move) => JOB_MOVES[move].by.includes('TECHNICIAN'))).toEqual(['ACCEPT', 'CLOSEOUT_SENT', 'START']);
+    expect(where((move) => JOB_MOVES[move].by.includes('SYSTEM'))).toEqual(['COMPLETE_BY_ITSELF']);
   });
 });
 
@@ -115,6 +117,45 @@ describe('the next step', () => {
     expect(step({ status: 'COMPLETE' })).toBeNull();
     expect(step({ status: 'ARCHIVED' })).toBeNull();
     expect(step({ status: 'OPEN', clientRecord: true })).toBeNull();
+  });
+});
+
+describe('putting people on a job', () => {
+  const job = (status: string, recordKind: string | null = null) => ({ code: 'WO-1', status, recordKind });
+  it.each(['DRAFT', 'PENDING', 'OPEN', 'IN_PROGRESS'])('a job that is %s takes people', (status) => {
+    expect(dispatchRefusal(job(status))).toBeNull();
+  });
+  it('a held, cancelled, finished or client job does not, and says why', () => {
+    expect(dispatchRefusal(job('ON_HOLD'))).toBe("WO-1 is on hold, so it can't be given to a technician. The office has to release it first.");
+    expect(dispatchRefusal(job('ON_HOLD'), 'posted')).toBe("WO-1 is on hold, so it can't be posted to a phone. The office has to release it first.");
+    expect(dispatchRefusal(job('ARCHIVED'))).toBe("WO-1 is cancelled, so it can't be given to a technician.");
+    expect(dispatchRefusal(job('COMPLETE'))).toBe("WO-1 is complete, so it can't be given to a technician.");
+    expect(dispatchRefusal(job('OPEN', 'work_order'))).toMatch(/^Client history/);
+  });
+});
+
+describe('completing by itself', () => {
+  const approved = [{ status: 'APPROVED' }];
+  it.each([
+    [{ formsDone: true, closeout: 'ACCEPTED', tickets: approved }, []],
+    [{ formsDone: false, closeout: 'ACCEPTED', tickets: approved }, ['FORMS']],
+    [{ formsDone: true, closeout: 'PENDING', tickets: approved }, ['CLOSEOUT']],
+    [{ formsDone: true, closeout: 'RETURNED', tickets: approved }, ['CLOSEOUT']],
+    [{ formsDone: true, closeout: null, tickets: approved }, ['CLOSEOUT']],
+    [{ formsDone: true, closeout: 'ACCEPTED', tickets: [...approved, { status: 'SUBMITTED' }] }, ['TICKET']],
+    [{ formsDone: true, closeout: 'ACCEPTED', tickets: [{ status: 'RETURNED' }] }, ['TICKET']],
+    // No ticket at all is not "approved": such a job is left to the office.
+    [{ formsDone: true, closeout: 'ACCEPTED', tickets: [] }, ['TICKET']],
+    [{ formsDone: false, closeout: null, tickets: [] }, ['FORMS', 'CLOSEOUT', 'TICKET']],
+  ])('%j is missing %j', (facts, missing) => {
+    expect(whatIsMissing(facts)).toEqual(missing);
+  });
+
+  it('the next step names what the job still waits for, and nothing for a held or draft job', () => {
+    const step = (status: string) => nextStep({ status, assignments: ['ACCEPTED'], closeout: 'PENDING', clientRecord: false, closeoutId: 'c1', tickets: [{ id: 't1', status: 'SUBMITTED' }], formsDone: true });
+    expect(step('IN_PROGRESS')?.completesOnce).toEqual(['the closeout is accepted', 'the sales ticket is approved']);
+    expect(step('ON_HOLD')?.completesOnce).toEqual([]);
+    expect(step('DRAFT')?.completesOnce).toEqual([]);
   });
 });
 

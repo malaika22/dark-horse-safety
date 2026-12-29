@@ -120,7 +120,7 @@ describe('DispatchService override history', () => {
       conflictLabel: 'OVERLAP',
       scheduledDate: new Date('2026-09-14T00:00:00.000Z'),
       employee: { id: 'e1', firstName: 'Qa', lastName: 'Tech' },
-      workOrder: { id: 'w1', code: 'QA-1', customer: { name: 'QA' } },
+      workOrder: { id: 'w1', code: 'QA-1', status: 'OPEN', recordKind: null, customer: { name: 'QA' } },
     };
     const tx = {
       dispatchAssignment: {

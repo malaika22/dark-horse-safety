@@ -1,13 +1,20 @@
 import { BadRequestException, ConflictException, Injectable, Module, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { assertNotClientRecord } from '../../common/client-record';
+import { assertNotClientRecord, isClientRecord } from '../../common/client-record';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsModule } from '../../common/record-events.module';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { JOB_MOVES, isJobStatus, judgeMove, type JobActor, type JobMove, type JobStatus } from './job-flow';
+import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
+import { filedFormCounts } from '../../operations/common/filed-forms';
+import { JOB_MOVES, isJobStatus, judgeMove, whatIsMissing, type FinishedBy, type JobActor, type JobMove, type JobStatus } from './job-flow';
 
 type Tx = Prisma.TransactionClient;
+
+/** History actions of a closeout: sent (also "sent again"), added to by another technician, and the office's answers. */
+export const CLOSEOUT_STEPS = ['CLOSEOUT_SENT', 'CLOSEOUT_ADDED', 'CLOSEOUT_ACCEPTED', 'CLOSEOUT_RETURNED', 'CLOSEOUT_HELD'] as const;
+/** A note of up to 1,000 characters, in two history fields: one field keeps 500. */
+export const roundNote = (note?: string | null) => (note?.trim() ? { note: note.trim().slice(0, 499), noteContinued: note.trim().slice(499) || undefined } : {});
 type Fields = Record<string, unknown>;
 
 export type MoveInput = {
@@ -24,6 +31,21 @@ export type MoveInput = {
   new?: Fields;
 };
 export type Moved = { id: string; code: string; from: JobStatus; to: JobStatus };
+
+/**
+ * The forms test of a job, for the office's Approve and for completing by itself: a form is on file (or the closeout's
+ * own list is all sent in, or the office ticked it), and no form a rule asks for is missing.
+ */
+export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; code: string; customerId: string; formsCompletedAt: Date | null }) {
+  const [filed, closeout, missing] = await Promise.all([
+    filedFormCounts(db as PrismaService, [job]),
+    db.closeoutReview.findUnique({ where: { workOrderId: job.id }, select: { forms: true } }),
+    new MobileSettingsLink(db as PrismaService).missingFormNames(job.id, job.customerId),
+  ]);
+  const list = Array.isArray(closeout?.forms) ? (closeout.forms as Array<{ status?: string }>) : [];
+  const onFile = Boolean(job.formsCompletedAt) || (filed.get(job.id) ?? 0) > 0 || (list.length > 0 && list.every((form) => String(form.status ?? '').toUpperCase().includes('SUBMIT')));
+  return onFile && !missing.length;
+}
 
 /** A phone user as the history's author. */
 export const technicianUser = (userId: string): AuthUser => ({ id: userId, email: '', role: 'TECHNICIAN', status: 'ACTIVE' });
@@ -42,6 +64,64 @@ export class JobFlowService {
   /** The move and whatever belongs to it are saved together or not at all. */
   run<T>(work: (tx: Tx) => Promise<T>) {
     return this.prisma.$transaction(work);
+  }
+
+  /**
+   * Call first in the transaction of a step that can finish a job (a closeout decision, a ticket approval, a form).
+   * Two such steps at once then wait for each other, so the later one sees what the earlier one saved.
+   */
+  async lock(tx: Tx, jobId: string) {
+    await tx.$queryRaw`SELECT id FROM "WorkOrder" WHERE id = ${jobId} FOR UPDATE`;
+  }
+
+  /**
+   * Completes the job if nothing is missing any more; otherwise, and for a held, cancelled, finished, draft or client
+   * job, does nothing. Call it in the transaction of the step that may have been the last one, after lock().
+   */
+  async completeIfDone(tx: Tx, jobId: string, finishedBy: FinishedBy, user: AuthUser): Promise<Moved | null> {
+    const job = await tx.workOrder.findUnique({
+      where: { id: jobId },
+      select: {
+        id: true, code: true, status: true, recordKind: true, customerId: true, formsCompletedAt: true,
+        closeoutReviews: { select: { status: true } },
+        salesTickets: { where: { archivedAt: null, status: { not: 'CANCELLED' } }, select: { status: true } },
+      },
+    });
+    if (!job || isClientRecord('JOB', job) || !judgeMove(job.code, job.status, 'COMPLETE_BY_ITSELF').ok) return null;
+    const missing = whatIsMissing({ formsDone: await jobFormsDone(tx, job), closeout: job.closeoutReviews[0]?.status ?? null, tickets: job.salesTickets });
+    if (missing.length) return null;
+    return this.tryMove(tx, jobId, 'COMPLETE_BY_ITSELF', {
+      by: 'SYSTEM',
+      user,
+      data: job.formsCompletedAt ? undefined : { formsCompletedAt: new Date() },
+      new: { finishedBy },
+    });
+  }
+
+  /** A line in the job's history for a step that is not a move of the job itself (a closeout round, its review). */
+  async note(tx: Tx, jobId: string, action: string, user: AuthUser, detail: { reason?: string | null; new?: Fields } = {}) {
+    await this.events.record(tx, { type: 'WORK_ORDER', id: jobId, action, new: detail.new, reason: detail.reason ?? undefined, user });
+  }
+
+  /** The closeout rounds of a job, oldest first: each time it was sent, and each answer of the office with its reason. */
+  async closeoutRounds(db: Tx | PrismaService, jobId: string) {
+    const events = await db.recordEvent.findMany({
+      where: { recordType: 'WORK_ORDER', recordId: jobId, action: { in: [...CLOSEOUT_STEPS] } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, action: true, new: true, reason: true, userName: true, createdAt: true },
+    });
+    return events.map((event) => {
+      const detail = (event.new ?? {}) as { round?: number; note?: string; noteContinued?: string };
+      return {
+        id: event.id,
+        action: event.action,
+        round: detail.round ?? null,
+        // The technician's note of that round, or the office's reason.
+        note: event.reason ?? ([detail.note, detail.noteContinued].filter(Boolean).join('') || null),
+        by: event.userName,
+        at: event.createdAt.toISOString(),
+      };
+    });
   }
 
   /** Makes the move or throws: 404, 409 CLIENT_RECORD, 409 JOB_CHANGED, 409 INVALID_MOVE, 400 REASON_REQUIRED. */

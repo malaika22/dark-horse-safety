@@ -26,7 +26,7 @@ import {
   CrmEmptyTabState,
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
-import { jobLabelBadge } from "@/lib/job-label";
+import { jobStatusBadge } from "@/lib/job-label";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatPhone } from "@/lib/crm-ui";
 import { addDaysYmd, formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
@@ -275,13 +275,6 @@ function quoteStatusVariant(status?: string | null): DashboardBadgeVariant {
   if (["ACCEPTED", "WON", "APPROVED", "COMPLETE"].includes(key)) return "success";
   if (["SENT", "OPEN", "PENDING"].includes(key)) return "info";
   if (["EXPIRED", "LOST", "REJECTED", "CANCELLED"].includes(key)) return "error";
-  return "neutral";
-}
-
-function woStatusVariant(status?: string | null): DashboardBadgeVariant {
-  const key = (status ?? "").toUpperCase();
-  if (["COMPLETE", "COMPLETED", "CLOSED"].includes(key)) return "success";
-  if (["SCHEDULED", "IN_PROGRESS", "OPEN", "ACTIVE"].includes(key)) return "info";
   return "neutral";
 }
 
@@ -1368,8 +1361,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                         {formatFullDate(wo.serviceDate ?? wo.createdAt)}
                       </Cell>
                       <td className="px-3 py-3">
-                        <DashboardBadge variant={jobLabelBadge(wo)?.variant ?? woStatusVariant(wo.status)} pill>
-                          {jobLabelBadge(wo)?.label ?? statusLabel(wo.status)}
+                        <DashboardBadge variant={jobStatusBadge(wo).variant} pill>
+                          {jobStatusBadge(wo).label}
                         </DashboardBadge>
                       </td>
                     </TabRow>

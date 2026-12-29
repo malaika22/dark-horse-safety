@@ -39,6 +39,7 @@ import {
   type AssetEvent,
   type AssetFacts,
 } from './asset-record';
+import { shownStatuses } from '../../crm/work-orders/job-shown';
 import { AssetsService, assetKey, clientRecord, equipmentType, newestPhotos, openRentalCheckouts, VEHICLE_TYPES } from './assets.service';
 
 type PageQuery = { page?: number; pageSize?: number; q?: string };
@@ -742,7 +743,8 @@ export class AssetRecordService {
         workOrder: { select: { id: true, code: true, status: true, serviceDate: true, customer: { select: { id: true, name: true } }, location: { select: { id: true, name: true } } } },
       },
     });
-    return links.map(({ workOrder }) => ({ id: workOrder.id, code: workOrder.code, status: workOrder.status, date: iso(workOrder.serviceDate), customer: workOrder.customer, location: workOrder.location }));
+    const shown = await shownStatuses(this.prisma, links.map((link) => link.workOrder));
+    return links.map(({ workOrder }) => ({ id: workOrder.id, code: workOrder.code, status: workOrder.status, ...shown.get(workOrder.id), date: iso(workOrder.serviceDate), customer: workOrder.customer, location: workOrder.location }));
   }
 
   /** The jobs that used the asset, from the work-order link table, newest first. */

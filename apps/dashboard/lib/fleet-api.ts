@@ -1578,6 +1578,9 @@ export type FleetAssetJob = {
   id: string;
   code: string;
   status: string;
+  /** The status as the job's own page words it, and a client job's label (lib/job-label). */
+  shownStatus?: string | null;
+  jobLabel?: "NO_PAPERWORK" | "SCHEDULED" | null;
   date: string | null;
   customer: { id: string; name: string } | null;
   location: { id: string; name: string } | null;

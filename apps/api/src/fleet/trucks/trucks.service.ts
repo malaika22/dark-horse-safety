@@ -17,6 +17,7 @@ import { repairLines } from '../common/repair-lines';
 import { AssetsService } from '../assets/assets.service';
 import { containsCi, paginate, parsePage } from '../../common/utils/pagination.util';
 import { reportOpenCase } from '../unaccounted/unaccounted.service';
+import { shownStatuses } from '../../crm/work-orders/job-shown';
 
 const fileId = (url: string) => Number(/(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
 
@@ -169,7 +170,8 @@ export class TrucksService {
         },
       }),
     ]);
-    const items = jobs.map(({ serviceDate, assets, ...job }) => ({ ...job, date: serviceDate?.toISOString() ?? null, assets: assets.map((asset) => asset.assetCode) }));
+    const shown = await shownStatuses(this.prisma, jobs);
+    const items = jobs.map(({ serviceDate, assets, ...job }) => ({ ...job, ...shown.get(job.id), date: serviceDate?.toISOString() ?? null, assets: assets.map((asset) => asset.assetCode) }));
     return { data: paginate(items, total, page, pageSize) };
   }
 

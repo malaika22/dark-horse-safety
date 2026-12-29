@@ -21,6 +21,7 @@ import {
   RecurringSeriesListQueryDto,
   UpdateRecurringSeriesDto,
 } from './dto/recurring-series.dto';
+import { withShownStatus } from '../../crm/work-orders/job-shown';
 import {
   dayRuleLabel,
   longDayLabel,
@@ -41,7 +42,7 @@ type SeriesWithCustomer = RecurringWorkOrderSeries & {
   customer: { id: string; name: string; code: string };
 };
 
-type LinkedWorkOrder = { id: string; code: string; status: string };
+type LinkedWorkOrder = { id: string; code: string; status: string; shownStatus: string };
 
 const CUSTOMER_SELECT = {
   select: { id: true, name: true, code: true },
@@ -72,6 +73,8 @@ export class RecurringSeriesService {
       serviceDateLabel: longDayLabel(yardYmd(row.serviceDate)),
       crewLabel: row.crewLabel,
       status: linked?.status ?? row.status,
+      // The linked job's status as its own page words it; null for an occurrence with no job yet.
+      shownStatus: linked?.shownStatus ?? null,
     };
   }
 
@@ -129,10 +132,13 @@ export class RecurringSeriesService {
       .filter((v): v is string => !!v);
     const linked = new Map(
       (ids.length
-        ? await this.prisma.workOrder.findMany({
-            where: { id: { in: ids }, archivedAt: null },
-            select: { id: true, code: true, status: true },
-          })
+        ? await withShownStatus(
+            this.prisma,
+            await this.prisma.workOrder.findMany({
+              where: { id: { in: ids }, archivedAt: null },
+              select: { id: true, code: true, status: true },
+            }),
+          )
         : []
       ).map((w) => [w.id, w]),
     );

@@ -7,7 +7,9 @@ const user = { id: 'u1', email: 'a@x.test', role: 'ADMIN', status: 'ACTIVE' };
 
 function service(prisma: Record<string, unknown> = {}) {
   const link = { requiredFormNames: jest.fn(), missingFormNames: jest.fn() };
-  return new CloseoutsService(prisma as never, link as never);
+  // The decision runs in the job's transaction; the real one is tried on a database in test/job-flow.spec.ts.
+  const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), lock: jest.fn(), note: jest.fn(), closeoutRounds: jest.fn().mockResolvedValue([]), completeIfDone: jest.fn() };
+  return new CloseoutsService(prisma as never, link as never, flow as never);
 }
 
 describe('CloseoutsService.buildPacket', () => {
@@ -84,7 +86,7 @@ describe('CloseoutsService.refreshFlags', () => {
       purchaseOrder,
     };
     const link = { requiredFormNames: jest.fn().mockResolvedValue([]), missingFormNames: jest.fn().mockResolvedValue([]) };
-    await new CloseoutsService(prisma as never, link as never).refreshFlags();
+    await new CloseoutsService(prisma as never, link as never, {} as never).refreshFlags();
     expect(timeEntry.findMany.mock.calls[0][0].where).toEqual({ archivedAt: null, duplicateOfId: null, workOrderCode: 'WO-1' });
     expect(purchaseOrder.findMany.mock.calls[0][0].where).toEqual({ workOrderId: 'w1' });
     const data = update.mock.calls[0][0].data;

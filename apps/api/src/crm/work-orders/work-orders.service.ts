@@ -1635,9 +1635,11 @@ export class WorkOrdersService {
 
   /** Back to the step the job was at when it was held. */
   async release(id: string, dto: ReleaseWorkOrderDto, user: AuthUser) {
-    const moved = await this.flow.run((tx) =>
-      this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus }),
-    );
+    const moved = await this.flow.run(async (tx) => {
+      const released = await this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus });
+      // Everything may have come in while it was held: then it completes now.
+      return (await this.flow.completeIfDone(tx, id, 'RELEASED', user)) ?? released;
+    });
     return { data: { ok: true as const, id: moved.id, code: moved.code, status: moved.to } };
   }
 
