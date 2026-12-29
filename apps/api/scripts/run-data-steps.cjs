@@ -37,6 +37,11 @@ const STEPS = [
   // No pay amount stays plain: sealed, read back, compared, then stripped. Without the key it fails and is tried
   // again at the next start; the screens read the plain copy until then.
   { id: 'pay-sealed', script: 'seal-pay.cjs', needs: ['v8'] },
+  // The contact named on each client work order, as a link beside the client's row (P4-S3). After the contacts are
+  // tied to the customers v8 kept.
+  { id: 'job-contacts', script: 'link-job-contacts.cjs', needs: ['links-after-v8'] },
+  // PO required and PO number of each client work order, from the client's own work order form (P4-S4).
+  { id: 'job-po', script: 'fill-job-po.cjs', needs: ['v8'] },
 ];
 
 const LAST_RUN = 'data-steps';

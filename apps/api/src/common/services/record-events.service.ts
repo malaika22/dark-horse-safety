@@ -19,6 +19,8 @@ const READERS = {
   LOGIN: ['ADMIN'],
   /** A form filed in the app without a job; the review of a job's form is in the job's history. */
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A pay cycle: locked and unlocked. */
+  PAY_CYCLE: ['ADMIN'],
 } satisfies Record<string, UserRole[]>;
 export type RecordType = keyof typeof READERS;
 

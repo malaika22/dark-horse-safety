@@ -108,6 +108,7 @@ describe('WorkOrdersService history', () => {
       },
       workOrderAsset: { count: jest.fn().mockResolvedValue(0) },
       safetyFormSubmission: { count: jest.fn().mockResolvedValue(0) },
+      workOrderRequiredForm: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const prisma = {
       ...tx,
@@ -255,6 +256,7 @@ describe('the job packet pay summary', () => {
     dispatchAssignments: [],
     salesTickets: [],
     closeoutReviews: [],
+    requiredForms: [],
     createdAt: day('2026-01-02'),
     updatedAt: day('2026-01-02'),
   };

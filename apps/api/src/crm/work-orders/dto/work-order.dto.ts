@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
@@ -211,6 +212,18 @@ export class AttachPurchaseOrderDto {
   @IsString()
   @MaxLength(260)
   fileName?: string;
+
+  @ApiPropertyOptional({ description: 'The date on the PO, YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  poDate?: string;
+
+  @ApiPropertyOptional({ description: 'The PO file: the url POST /crm/uploads answered with' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  @Matches(/^(\/uploads\/|https:\/\/)\S+$/, { message: 'fileUrl must come from POST /crm/uploads' })
+  fileUrl?: string;
 }
 
 export class ExportJobPacketDto {
@@ -312,6 +325,35 @@ export class CreateWorkOrderDto {
   @MaxLength(120)
   poNumber?: string;
 
+  @ApiPropertyOptional({ description: "The customer's contact for the job: one of the customer's contacts" })
+  @IsOptional()
+  @IsUUID()
+  contactId?: string;
+
+  @ApiPropertyOptional({ description: 'What is to be done' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  scope?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Forms this job needs besides what the rules ask for; they count as missing until filed' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  requiredForms?: string[];
+
+  @ApiPropertyOptional({ description: 'Does the customer need a PO for this job? A new job takes the customer\'s setting when this is left out' })
+  @IsOptional()
+  @IsBoolean()
+  poRequired?: boolean;
+
+  @ApiPropertyOptional({ description: 'The date on the customer PO, YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  poDate?: string;
+
   @ApiPropertyOptional({
     type: [String],
     description: 'Technicians to put on the dispatch board (to dispatch)',
@@ -394,6 +436,35 @@ export class UpdateWorkOrderDto {
   @IsString()
   @MaxLength(120)
   poNumber?: string;
+
+  @ApiPropertyOptional({ description: "The customer's contact for the job: one of the customer's contacts" })
+  @IsOptional()
+  @IsUUID()
+  contactId?: string;
+
+  @ApiPropertyOptional({ description: 'What is to be done' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  scope?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'More forms this job needs; the ones it has stay' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  requiredForms?: string[];
+
+  @ApiPropertyOptional({ description: 'Does the customer need a PO for this job? A new job takes the customer\'s setting when this is left out' })
+  @IsOptional()
+  @IsBoolean()
+  poRequired?: boolean;
+
+  @ApiPropertyOptional({ description: 'The date on the customer PO, YYYY-MM-DD' })
+  @IsOptional()
+  @IsDateString()
+  poDate?: string;
 
   @ApiPropertyOptional({
     type: [String],

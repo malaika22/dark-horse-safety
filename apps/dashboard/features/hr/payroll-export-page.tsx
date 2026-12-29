@@ -6,6 +6,7 @@ import { DashboardExportMenu, DashboardToolbarButton } from "@dark-horse-safety/
 import { downloadCsv, hrApi } from "@/lib/hr-api";
 import { toastSuccess } from "@/lib/toast";
 import { ConfirmPayrollExportModal, ExportCreatedModal, ExportFailedModal } from "@/features/hr/payroll-export-modals";
+import { LockCycleDialog } from "./cycle-lock-dialogs";
 import { PayrollReady, PayrollScreen, usePayroll } from "./payroll-parts";
 
 const SOURCE = { kpi: hrApi.adpExportKpi, rows: hrApi.listAdpExport };
@@ -27,6 +28,7 @@ function Export() {
   const cycleId = kpi?.cycleId;
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const [answer, setAnswer] = React.useState<Answer | null>(null);
+  const [locking, setLocking] = React.useState<string | null>(null);
   const created = answer?.ok ? answer : null;
   const refused = answer && !answer.ok ? answer : null;
 
@@ -100,14 +102,10 @@ function Export() {
           setAnswer(null);
           filter({ status: "EXPORTED" });
         }}
-        onLockCycle={() =>
-          void run(async () => {
-            const { data } = await hrApi.payrollLockCycle(created?.cycleId ?? cycleId);
-            setAnswer(null);
-            reload();
-            return data.message;
-          })
-        }
+        onLockCycle={() => {
+          setLocking(created?.cycleId ?? null);
+          setAnswer(null);
+        }}
         onDownload={() => {
           if (!created) return;
           downloadCsv(created.csv, created.filename);
@@ -125,6 +123,16 @@ function Export() {
           openPreview();
         }}
       />
+      {locking ? (
+        <LockCycleDialog
+          cycleId={locking}
+          onClose={() => setLocking(null)}
+          onDone={() => {
+            setLocking(null);
+            reload();
+          }}
+        />
+      ) : null}
     </PayrollScreen>
   );
 }
