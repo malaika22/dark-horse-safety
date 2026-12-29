@@ -82,6 +82,9 @@ type RepairExtra = {
   prioritySet?: boolean;
 };
 
+/** Still to be done: open, in repair or awaiting parts. */
+export const NOT_CLOSED = { status: { notIn: ['CLOSED', 'CANCELLED'] } } satisfies Prisma.FleetRepairRequestWhereInput;
+
 export type RepairInfo = {
   reportedBy: string | null;
   priorityUnset: boolean;
@@ -372,7 +375,7 @@ export class RepairRequestsService {
   private async ordered(query: RepairListQueryDto) {
     const where: Prisma.FleetRepairRequestWhereInput = {
       archivedAt: null,
-      ...(query.status ? { status: query.status } : {}),
+      ...(query.status === 'NOT_CLOSED' ? NOT_CLOSED : query.status ? { status: query.status } : {}),
       ...(query.priority ? { priority: query.priority } : {}),
       ...(query.asset?.trim()
         ? {
@@ -467,7 +470,7 @@ export class RepairRequestsService {
         where: {
           archivedAt: null,
           etaAt: { lt: new Date(`${yardTodayYmd()}T00:00:00.000Z`) },
-          status: { notIn: ['CLOSED', 'CANCELLED'] },
+          ...NOT_CLOSED,
         },
       }),
       this.prisma.fleetRepairRequest.findMany({

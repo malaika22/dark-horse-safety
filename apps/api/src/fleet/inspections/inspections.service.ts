@@ -294,7 +294,7 @@ export function inspectionListWhere(
   }
   return {
     archivedAt: null,
-    ...(query.result ? { result: query.result } : {}),
+    ...(query.result ? { result: query.result === 'FAILED_OR_FINDINGS' ? { in: ['FAILED' as const, 'PASS_WITH_FINDINGS' as const] } : query.result } : {}),
     ...(query.type?.trim() ? { type: query.type.trim() } : {}),
     ...(query.inspector?.trim()
       ? { inspectorName: contains(query.inspector.trim()) }

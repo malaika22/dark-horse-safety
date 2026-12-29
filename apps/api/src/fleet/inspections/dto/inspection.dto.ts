@@ -30,10 +30,11 @@ export class InspectionListQueryDto extends ListQueryDto {
   @IsIn(INSPECTION_LIST_STATUSES)
   status?: (typeof INSPECTION_LIST_STATUSES)[number];
 
-  @ApiPropertyOptional({ enum: FleetInspectionResult })
+  /** FAILED_OR_FINDINGS: failed, or passed with findings. */
+  @ApiPropertyOptional({ enum: [...Object.values(FleetInspectionResult), 'FAILED_OR_FINDINGS'] })
   @IsOptional()
-  @IsEnum(FleetInspectionResult)
-  result?: FleetInspectionResult;
+  @IsIn([...Object.values(FleetInspectionResult), 'FAILED_OR_FINDINGS'])
+  result?: FleetInspectionResult | 'FAILED_OR_FINDINGS';
 
   @ApiPropertyOptional()
   @IsOptional()

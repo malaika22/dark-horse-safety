@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { yardDaySql } from '../../crm/common/job-billing';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { calibrationsNow, LATEST_FIRST_SQL } from '../calibration/calibration-now';
@@ -27,7 +28,35 @@ export type FleetPlaceCard = {
   lastAudit: string | null;
   status: CardStatus;
   statusLabel: string;
+  /** Not one of the client's trucks any more: a number only old forms use. Its page still opens. */
+  old: boolean;
 };
+
+/** Not on the client's vehicle list and driven by nobody. With no list to go by, every truck counts. */
+export const isOldTruck = (vehicles: Map<string, unknown>, name: string, drivers: number) => vehicles.size > 0 && !vehicles.has(name) && !drivers;
+
+/** The trucks the client has: on their vehicle list, or driven by somebody. Every screen that counts trucks counts these. */
+export const currentTrucks = <T extends { kind: string; old: boolean }>(cards: T[]) => cards.filter((card) => card.kind === 'TRUCK' && !card.old);
+
+/** The inventory of what is on a truck, and the check of the truck itself (its older name and the app's own form too). */
+const INVENTORY_FORMS = ['TRUCK INVENTORY', 'TRUCK INVENTORY REPORT'];
+const TRUCK_CHECKS = ['TRUCK INSPECTION', 'COMPANY VEHICLE INSPECTION', 'MONTHLY'];
+export type TruckForm = { truck: string; month: string; day: string; id: string };
+
+/** Each truck's latest truck form of every month, newest first. */
+export const loadTruckForms = (prisma: PrismaService) => prisma.$queryRaw<TruckForm[]>`
+  SELECT DISTINCT ON (left(day, 7), truck) truck, left(day, 7) AS month, day, id
+  FROM (
+    SELECT id, ${yardDaySql(Prisma.sql`"inspectedAt"`)} AS day,
+           upper(trim(CASE WHEN type = ANY(${INVENTORY_FORMS}) THEN COALESCE(NULLIF(trim("parentTruck"), ''), "assetCode") ELSE "assetCode" END)) AS truck
+    FROM "FleetInspection"
+    WHERE "archivedAt" IS NULL AND "inspectedAt" IS NOT NULL AND type = ANY(${[...INVENTORY_FORMS, ...TRUCK_CHECKS]})
+  ) forms
+  ORDER BY left(day, 7) DESC, truck, day DESC, id`;
+
+/** No truck form that month. A truck that came later had none to fill in. */
+export const withoutForm = (forms: TruckForm[], month: string, inService: string | null) =>
+  !forms.some((form) => form.month === month) && !(inService && inService.slice(0, 7) > month);
 
 export function slug(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -344,6 +373,7 @@ export async function loadFleetPlaces(prisma: PrismaService) {
       lastAudit: fmtShortDate(latest),
       status,
       statusLabel: status.replace('_', ' '),
+      old: !location && isOldTruck(vehicleByName, name, drivers.length),
     };
   });
 
@@ -353,12 +383,34 @@ export async function loadFleetPlaces(prisma: PrismaService) {
 /** The equipment kept on a truck or in a yard: the Assets list's own rows, so its status is the one the asset page shows. */
 export const equipmentOn = (catalog: FleetAssetRow[], place: string) => catalog.filter((row) => (row.parentTruck ?? row.location) === place);
 
+/** What the Trucks list and the Fleet dashboard say about each truck. `month` (YYYY-MM): did it file a truck form then? */
+export function truckCards(snap: Awaited<ReturnType<typeof loadFleetPlaces>>, catalog: FleetAssetRow[], forms: TruckForm[], month?: string) {
+  return snap.cards
+    .filter((card) => card.kind === 'TRUCK')
+    .map((card) => {
+      const equipment = equipmentOn(catalog, card.name);
+      const own = forms.filter((form) => form.truck === card.name);
+      return {
+        ...card,
+        truck: {
+          ...truckStatus(card, equipment),
+          total: equipment.length,
+          ready: equipment.filter((row) => row.status === 'READY').length,
+          problems: truckProblems(equipment),
+          shortStock: snap.inventoryByName.get(card.name)?.short ?? 0,
+          lastForm: own[0] ? { id: own[0].id, day: own[0].day } : null,
+          noForm: Boolean(month) && withoutForm(own, month!, snap.vehicleByName.get(card.name)?.inService ?? null),
+        },
+      };
+    });
+}
+
 export async function fleetDetail(prisma: PrismaService, id: string, catalog: FleetAssetRow[]) {
   const snap = await loadFleetPlaces(prisma);
   // Typed or shared addresses come in capitals too ("DHS-1025").
   const card = snap.cards.find((row) => row.id === slug(id));
   if (!card) throw new NotFoundException('Truck or location not found');
-  const peers = snap.cards.filter((row) => row.kind === card.kind);
+  const peers = snap.cards.filter((row) => row.kind === card.kind && row.old === card.old);
   const index = peers.findIndex((row) => row.id === card.id);
 
   const equipment = equipmentOn(catalog, card.name);

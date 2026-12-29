@@ -16,6 +16,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -25,6 +26,11 @@ import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { TrucksService } from './trucks.service';
+
+class TrucksQuery {
+  /** YYYY-MM: also say which trucks filed no truck form that month. */
+  @IsOptional() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) noFormIn?: string;
+}
 
 class AssignTruckDto {
   @IsString()
@@ -177,8 +183,8 @@ export class TrucksController {
 
   @Get()
   @ApiOperation({ summary: 'Truck and location cards from live fleet records' })
-  overview() {
-    return this.service.overview();
+  overview(@Query() { noFormIn }: TrucksQuery) {
+    return this.service.overview(noFormIn);
   }
 
   @Get('locations')

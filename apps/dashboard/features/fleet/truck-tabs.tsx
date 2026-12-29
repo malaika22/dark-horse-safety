@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { DashboardBadge, DashboardRowActionMenu, DashboardToolbarButton, nameCase, personCase, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
-import { fleetApi, type FleetAssetOverview, type FleetInventoryItem, type FleetTruckAsset, type FleetTruckDetail } from "@/lib/fleet-api";
+import { fleetApi, type FleetAssetOverview, type FleetInventoryItem, type FleetPlaceCard, type FleetTruckAsset, type FleetTruckDetail } from "@/lib/fleet-api";
 import { jobStatusBadge } from "@/lib/job-label";
 import { useUrlParams } from "@/lib/use-url-search";
 import { dueWords, formatYardDate, formatYardDateTime } from "@/lib/yard-time";
@@ -14,7 +14,7 @@ import { fleetBadgeTone } from "./fleet-ui";
 
 type Tone = "error" | "warning";
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const assetHref = (code: string) => `/fleet/assets/${encodeURIComponent(code)}`;
+export const assetHref = (code: string) => `/fleet/assets/${encodeURIComponent(code)}`;
 /** The client's forms answer YES or NO; anything else reads as it was typed. */
 const yes = (value: string | null | undefined) => value?.trim().toUpperCase() === "YES";
 const no = (value: string | null | undefined) => value?.trim().toUpperCase() === "NO";
@@ -41,6 +41,21 @@ export const shortStockWords = (n: number) => plural(n, "stock item out or low",
 /** The Trucks list and the truck page call a truck's status the same. */
 const TRUCK_STATUS: Record<string, string> = { IN_SHOP: "In the shop", MISSING: "Equipment missing", NEED_REVIEW: "Needs review", READY: "Ready" };
 export const truckStatusBadge = (status: { key: string; label: string; tone: string }) => ({ label: TRUCK_STATUS[status.key] ?? sentenceCase(status.label), variant: fleetBadgeTone(status.tone) });
+
+/** What to look at, in the truck page's words. */
+export const reasonsOf = (card: FleetPlaceCard) => (card.truck ? [...problemWords(card.truck.problems).map(({ title }) => title), ...(card.truck.shortStock ? [shortStockWords(card.truck.shortStock)] : [])] : []);
+
+export const TRUCK_STATUS_RANK: Record<string, number> = { IN_SHOP: 0, MISSING: 1, NEED_REVIEW: 2 };
+const urgency = (card: FleetPlaceCard) => {
+  const problems = card.truck?.problems ?? {};
+  const count = (tone: string) => PROBLEMS.reduce((sum, problem) => sum + (problem.tone === tone ? (problems[problem.key] ?? 0) : 0), 0);
+  return [TRUCK_STATUS_RANK[card.truck?.key ?? card.status] ?? 3, -count("error"), -count("warning")] as const;
+};
+/** Trucks in the shop, then with the most serious problems, first. */
+export const byUrgency = (a: FleetPlaceCard, b: FleetPlaceCard) => {
+  const [left, right] = [urgency(a), urgency(b)];
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+};
 
 /** The name the asset page gives it. */
 export const equipmentName = (row: { name: string }) => sentenceCase(row.name);
