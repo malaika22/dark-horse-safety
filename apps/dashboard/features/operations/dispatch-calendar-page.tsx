@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   DashboardSelect,
@@ -51,12 +52,17 @@ import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-sea
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 
 type Tab = "SCHEDULE" | "ACCEPTANCE";
-type ViewMode = "BOARD" | "TABLE";
+type ViewMode = "BOARD" | "TABLE" | "MAP";
+const VIEW_LABELS: Record<ViewMode, string> = { TABLE: "Table View", BOARD: "Board View", MAP: "Map" };
+
+const DispatchMap = dynamic(() => import("@/features/operations/dispatch-map").then((mod) => mod.DispatchMap), {
+  loading: () => <OpsLoadingListState rows={5} />,
+});
 
 const NOTIFY_OFF = "Push and text notifications aren't connected yet. Techs see posted jobs in the mobile app.";
 
-/** Week, tab, view, filters and page live in the URL, so refresh and Back keep them. `week` "" = this week. */
-const URL_DEFAULTS = { week: "", tab: "SCHEDULE", view: "BOARD", crew: "", customer: "", page: "1", pageSize: "25" };
+/** Week, tab, view, filters and page live in the URL, so refresh and Back keep them. `week` "" = this week; `day` is the map's, "" = `postDate`. */
+const URL_DEFAULTS = { week: "", day: "", tab: "SCHEDULE", view: "BOARD", crew: "", customer: "", page: "1", pageSize: "25" };
 
 /** The Monday of the week holding a "YYYY-MM-DD" day. */
 function mondayOf(ymd: string) {
@@ -103,7 +109,8 @@ export function DispatchCalendarPage() {
   const from = url.week || mondayOf(today);
   const to = addDaysYmd(from, 6);
   const tab = url.tab as Tab;
-  const view = url.view as ViewMode;
+  const view: ViewMode = url.view === "MAP" && !canManage ? "BOARD" : (url.view as ViewMode);
+  const onMap = tab === "SCHEDULE" && view === "MAP";
   const { crew, customer: customerId } = url;
   const page = Math.max(1, Number(url.page) || 1);
   const pageSize = Math.max(1, Number(url.pageSize) || 25);
@@ -144,6 +151,7 @@ export function DispatchCalendarPage() {
 
   // Post defaults to today when today is in the shown week, else the week's Monday; the dialog picks any day.
   const postDate = today >= from && today <= to ? today : from;
+  const mapDay = url.day >= from && url.day <= to ? url.day : postDate;
 
   useSetHeaderActions(
     <div className="flex flex-wrap items-center gap-2">
@@ -207,10 +215,11 @@ export function DispatchCalendarPage() {
     setUrl({ ...patch, page: "1" });
   }
 
-  function jumpTo(ymd: string) {
+  /** `day`: the day the map opens; left out, the one that `postDate` gives. */
+  function jumpTo(ymd: string, day = "") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
     const monday = mondayOf(ymd);
-    setFilter({ week: monday === mondayOf(today) ? "" : monday });
+    setFilter({ week: monday === mondayOf(today) ? "" : monday, day: day === today ? "" : day });
   }
 
   // Table view: the week's jobs by date, then tech.
@@ -482,7 +491,7 @@ export function DispatchCalendarPage() {
             ))}
             {tab === "SCHEDULE" ? (
               <div className="ml-1 flex gap-1">
-                {(["TABLE", "BOARD"] as ViewMode[]).map((v) => (
+                {(["TABLE", "BOARD", ...(canManage ? ["MAP"] : [])] as ViewMode[]).map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -494,7 +503,7 @@ export function DispatchCalendarPage() {
                         : "text-[#71717B]",
                     )}
                   >
-                    {v === "BOARD" ? "Board View" : "Table View"}
+                    {VIEW_LABELS[v]}
                   </button>
                 ))}
               </div>
@@ -524,11 +533,11 @@ export function DispatchCalendarPage() {
             <DashboardDateInput
               aria-label="Go to date"
               required
-              value={from}
-              onChange={(e) => jumpTo(e.target.value)}
+              value={onMap ? mapDay : from}
+              onChange={(e) => jumpTo(e.target.value, onMap ? e.target.value : "")}
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
             />
-            <DashboardToolbarButton disabled={!url.week} onClick={() => jumpTo(today)}>
+            <DashboardToolbarButton disabled={!url.week && !url.day} onClick={() => jumpTo(today)}>
               Today
             </DashboardToolbarButton>
             {canManage ? (
@@ -600,7 +609,16 @@ export function DispatchCalendarPage() {
             onClearAll={() => setFilter({ crew: "", customer: "" })}
           />
 
-          {(scheduleEmpty || acceptanceEmpty) && filtered ? (
+          {onMap ? (
+            <DispatchMap
+              day={mapDay}
+              week={from}
+              onDay={(day) => jumpTo(day, day)}
+              filters={{ crew: crew || undefined, customerId: customerId || undefined, q: searched || undefined }}
+              version={reloadKey}
+              onClearFilters={filtered ? clearFilters : null}
+            />
+          ) : (scheduleEmpty || acceptanceEmpty) && filtered ? (
             <OpsNoWorkOrdersMatchState onClearFilters={clearFilters} />
           ) : scheduleEmpty ? (
             <OpsNothingScheduledState

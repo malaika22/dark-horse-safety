@@ -16,12 +16,14 @@ import {
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
 import { DispatchService } from './dispatch.service';
+import { DispatchPositions } from './positions.service';
 import {
   AssignDispatchJobDto,
   AssignmentTruckDto,
   CancelDispatchDto,
   DispatchChecksQueryDto,
   DispatchAcceptanceQueryDto,
+  DispatchPositionsQueryDto,
   DispatchRangeQueryDto,
   OverrideDispatchDto,
   PostNotifyDispatchDto,
@@ -35,7 +37,10 @@ import {
 @UseGuards(JwtAuthGuard)
 @Controller('operations/dispatch')
 export class DispatchController {
-  constructor(private readonly service: DispatchService) {}
+  constructor(
+    private readonly service: DispatchService,
+    private readonly positions: DispatchPositions,
+  ) {}
 
   @Get('kpi')
   @ApiOperation({ summary: 'Dispatch KPI strip' })
@@ -53,6 +58,13 @@ export class DispatchController {
   @ApiOperation({ summary: 'Tech acceptance table' })
   acceptance(@Query() query: DispatchAcceptanceQueryDto) {
     return this.service.acceptanceList(query);
+  }
+
+  @Get('positions')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Last known positions of the technicians of a day (from clock-ins, clock-outs, photos, forms and check-ins; not live tracking) and its job sites' })
+  lastPositions(@Query() query: DispatchPositionsQueryDto) {
+    return this.positions.ofDay(query);
   }
 
   @Get('options')

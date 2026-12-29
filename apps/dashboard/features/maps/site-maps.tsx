@@ -276,6 +276,9 @@ export type MapPinSpec = {
   lng: number;
   label: string;
   color: string;
+  /** A person is a round pin holding `text` (initials), a site a diamond that is never clustered. Left out: a dot. */
+  shape?: "person" | "site";
+  text?: string;
   /** Draw a real-size geofence circle around the pin. */
   ringMeters?: number;
   ringColor?: string;
@@ -288,8 +291,11 @@ function escapeHtml(text: string) {
 
 function pinHtml(pin: MapPinSpec, selected: boolean) {
   const flag = pin.flagCount ? `<span class="dhs-flag">${Number(pin.flagCount)}</span>` : "";
-  return `<span class="dhs-dot${selected ? " dhs-dot-selected" : ""}" style="background:${escapeHtml(pin.color)}"></span>${flag}`;
+  return `<span class="dhs-${pin.shape ?? "dot"}${selected ? " dhs-dot-selected" : ""}" style="background:${escapeHtml(pin.color)}">${escapeHtml(pin.text ?? "")}</span>${flag}`;
 }
+
+const pinIcon = (L: LeafletLib, pin: MapPinSpec, selected: boolean) =>
+  L.divIcon({ className: "", html: pinHtml(pin, selected), ...(pin.shape === "person" ? { iconSize: [28, 28], iconAnchor: [14, 36] } : { iconSize: [12, 12] }) });
 
 /** Many sites on a real map, optionally clustered. Selection is controlled by the caller. */
 export function PinsMap({
@@ -297,6 +303,7 @@ export function PinsMap({
   selectedId,
   onSelect,
   cluster = false,
+  label = "Sites map",
   className,
   children,
 }: {
@@ -304,6 +311,8 @@ export function PinsMap({
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   cluster?: boolean;
+  /** For screen readers. */
+  label?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -335,6 +344,8 @@ export function PinsMap({
       else rings.remove();
     };
     const colorOf = new Map<Leaflet.Marker, string>();
+    const people = pins.some((pin) => pin.shape === "person");
+    const sites = L.layerGroup();
     const layer: Leaflet.LayerGroup = cluster
       ? L.markerClusterGroup({
           chunkedLoading: true,
@@ -354,6 +365,8 @@ export function PinsMap({
               className: "",
               html: `<span class="dhs-cluster" style="width:${size}px;height:${size}px${tint}">${n}</span>`,
               iconSize: [size, size],
+              // People stand on their point; so does a group of them.
+              ...(people ? { iconAnchor: [size / 2, size + 8] as [number, number] } : {}),
             });
           },
         })
@@ -370,22 +383,23 @@ export function PinsMap({
         }).addTo(rings);
       }
       const marker = L.marker([pin.lat, pin.lng], {
-        icon: L.divIcon({ className: "", html: pinHtml(pin, pin.id === cb.current.selectedId), iconSize: [12, 12] }),
+        icon: pinIcon(L, pin, pin.id === cb.current.selectedId),
         keyboard: true,
         alt: pin.label,
         riseOnHover: true,
       });
       const tip = document.createElement("span");
       tip.textContent = pin.label;
-      marker.bindTooltip(tip, { direction: "top", offset: [0, -8], className: "dhs-tooltip" });
+      marker.bindTooltip(tip, { direction: "top", offset: [0, pin.shape === "person" ? -36 : -8], className: "dhs-tooltip" });
       marker.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
         cb.current.onSelect?.(cb.current.selectedId === pin.id ? null : pin.id);
       });
       colorOf.set(marker, pin.color);
-      marker.addTo(layer);
+      marker.addTo(pin.shape === "site" ? sites : layer);
       markers.current.set(pin.id, { marker, pin });
     }
+    sites.addTo(map);
     layer.addTo(map);
     group.current = layer;
     map.on("zoomend", syncRings);
@@ -405,6 +419,7 @@ export function PinsMap({
     return () => {
       map.off("zoomend", syncRings);
       rings.remove();
+      sites.remove();
       layer.remove();
     };
   }, [ready, pins, cluster, cb]);
@@ -416,9 +431,7 @@ export function PinsMap({
     for (const id of [previous.current, selectedId ?? null]) {
       const hit = id ? markers.current.get(id) : undefined;
       if (hit) {
-        hit.marker.setIcon(
-          ready.L.divIcon({ className: "", html: pinHtml(hit.pin, id === selectedId), iconSize: [12, 12] }),
-        );
+        hit.marker.setIcon(pinIcon(ready.L, hit.pin, id === selectedId));
       }
     }
     previous.current = selectedId ?? null;
@@ -426,7 +439,7 @@ export function PinsMap({
     if (!hit) return;
     const layer = group.current as Leaflet.MarkerClusterGroup | null;
     const center = () => ready.map.panTo(hit.marker.getLatLng());
-    if (layer && "zoomToShowLayer" in layer) {
+    if (layer && "zoomToShowLayer" in layer && layer.hasLayer(hit.marker)) {
       layer.zoomToShowLayer(hit.marker, center);
     } else {
       center();
@@ -435,7 +448,7 @@ export function PinsMap({
 
   return (
     <div className={cn("relative isolate overflow-hidden", className)}>
-      <div ref={ref} className="dhs-map absolute inset-0" role="application" aria-label="Sites map" />
+      <div ref={ref} className="dhs-map absolute inset-0" role="application" aria-label={label} />
       {children}
     </div>
   );
