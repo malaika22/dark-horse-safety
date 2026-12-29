@@ -356,7 +356,7 @@ function Logins() {
             if (url.page !== "1") filter({});
           }}
           placeholder="Search name, employee, email or phone"
-          containerClassName="max-w-sm"
+          containerClassName="min-w-64 max-w-sm"
         />
         <select aria-label="Role" value={url.role} onChange={(e) => filter({ role: e.target.value })} className={INPUT} style={{ width: "auto", height: 32, paddingBlock: 0 }}>
           <option value="">Any role</option>
