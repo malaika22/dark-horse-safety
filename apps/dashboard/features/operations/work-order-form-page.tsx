@@ -659,7 +659,7 @@ export function WorkOrderFormPage() {
                   ))}
                 </ul>
                 {options && !options.requiredForms.length ? (
-                  <p className="font-sans text-[13px] text-[#A1A1AA]">No form is published yet. Publish one in Safety → Form Builder to require it here.</p>
+                  <p className="font-sans text-[13px] text-[#A1A1AA]">No form is published yet. Publish one in Safety → Form templates to require it here.</p>
                 ) : null}
               </div>
 

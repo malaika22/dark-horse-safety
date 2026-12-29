@@ -98,7 +98,7 @@ export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo }: Pr
           more && !more.work.length && { text: "No description of the work" },
           !packet.location && !packet.siteText && { text: "No site recorded" },
           !crewRows(packet) && { text: "No crew or equipment recorded", tab: "crew" },
-          !packet.forms.length && { text: "No forms filed", tab: "forms" },
+          !packet.forms.length && { text: "No safety forms filed", tab: "forms" },
           !packet.charges.documents.length && !billed && { text: isFinished(packet) ? "Not billed" : "Nothing billed yet", tab: "billing" },
           !packet.quote && { text: "No quote attached" },
           !packet.photos.count && { text: "No photos", tab: "photos" },
@@ -147,9 +147,9 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
     { label: "Rig number", value: packet.rigNumber },
     { label: "Approved by", value: known(packet.approvedBy) && personCase(packet.approvedBy) },
     { label: "Office owner", value: known(packet.assignedRep?.name) },
-    { label: "Form number", value: packet.submissionNumber },
+    { label: "Work order form no.", value: packet.submissionNumber },
     {
-      label: "Form filled in at",
+      label: "Work order written at",
       value: packet.formLocation ? <OutLink href={mapUrl(packet.formLocation.lat, packet.formLocation.lng)}>Open map</OutLink> : null,
     },
   ];

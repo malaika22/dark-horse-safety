@@ -280,12 +280,12 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             },
             {
               id: "forms",
-              label: "Forms",
+              label: "Safety forms",
               count: packet.forms.length,
               empty: !packet.forms.length &&
                 !packet.missingForms.length && {
                   icon: "clipboard",
-                  title: "No forms filed for this job",
+                  title: "No safety forms filed for this job",
                   why: packet.imported ? "The client's records have no JSA, permit or inspection with this job number." : null,
                   later: finished ? null : "Forms sent from the phone app for this job show here.",
                   action: canWrite && { label: "Request a form", onClick: () => setRequested("Job safety analysis (JSA)") },

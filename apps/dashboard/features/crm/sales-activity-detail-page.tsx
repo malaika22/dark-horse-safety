@@ -537,7 +537,7 @@ function LogPanel({ activity }: { activity: Activity }) {
   const items = [
     { label: "Place", value: location ? <RecordLink href={`/crm/locations/${location.id}`}>{nameCase(location.name)}</RecordLink> : null },
     { label: "Also there", value: people.length ? people.join(", ") : null },
-    { label: "Form number", value: log?.number },
+    { label: "Activity form no.", value: log?.number },
     {
       label: "Filled in at",
       value: log?.gps ? (

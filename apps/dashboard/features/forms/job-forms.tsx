@@ -90,7 +90,7 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
   return (
     <>
       <RelatedList
-        title="Forms"
+        title="Safety forms"
         icon="clipboard"
         items={wrongFirst(packet.forms, problems)}
         getKey={(form, index) => `${keyOf(form)}-${index}`}

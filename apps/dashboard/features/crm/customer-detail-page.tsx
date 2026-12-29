@@ -246,7 +246,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
             },
             {
               id: "forms",
-              label: "Forms",
+              label: "Safety forms",
               count: counts.forms,
               empty: !counts.forms && {
                 icon: "clipboard",
