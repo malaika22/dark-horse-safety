@@ -42,7 +42,6 @@ import { FleetFilteredEmptyState } from "./fleet-empty-state";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
 } from "@/features/operations/operations-states";
 import {
   useDebouncedValue,
@@ -53,6 +52,7 @@ import {
 } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const SORT_OPTIONS = [
   { id: "priority", label: "Priority Then Age" },
@@ -479,10 +479,10 @@ export function RepairRequestsPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table and the search focus.
   if (!loaded && !error) {
-    return <OpsLoadingListState />;
+    return <CrmListSkeleton kpiCount={5} />;
   }
   if (error && rows.length === 0) {
-    return <OpsLoadFailedState description={error} onRetry={reload} />;
+    return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;
   }
 
   return (

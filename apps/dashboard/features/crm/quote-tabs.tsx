@@ -424,7 +424,7 @@ export function FormTab({ quote }: { quote: Quote }) {
   const columns = [
     { label: "Quantity", value: (l: (typeof form.lines)[number]) => l.quantity },
     { label: "Price", value: (l: (typeof form.lines)[number]) => l.price },
-    { label: "Total", value: (l: (typeof form.lines)[number]) => l.total },
+    { label: "Total", value: (l: (typeof form.lines)[number]) => (l.total && /^[\d,.]+$/.test(l.total) ? `$${l.total}` : l.total) },
   ];
   return (
     <>

@@ -27,7 +27,6 @@ import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import {
   OpsLoadFailedState,
-  OpsLoadingListState,
   OpsNoVariancesState,
 } from "@/features/operations/operations-states";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
@@ -35,6 +34,7 @@ import { cycleDates } from "@/features/dashboard/cycle-heading";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -300,8 +300,8 @@ export function BillingReconciliationPage() {
 
   // No KPI numbers until a load succeeds, so a failed load never shows made-up zeros.
   if (initialLoading || !kpi)
-    return error ? <OpsLoadFailedState description={error} onRetry={load} /> : <OpsLoadingListState />;
-  if (error && items.length === 0) return <OpsLoadFailedState description={error} onRetry={load} />;
+    return error ? <OpsLoadFailedState className="m-5" description={error} onRetry={load} /> : <CrmListSkeleton kpiCount={5} />;
+  if (error && items.length === 0) return <OpsLoadFailedState className="m-5" description={error} onRetry={load} />;
 
   const statusLabel = STATUS_OPTIONS.find((o) => o.id === url.status)?.label ?? url.status;
   const filtered = Boolean(debouncedQ || url.status);

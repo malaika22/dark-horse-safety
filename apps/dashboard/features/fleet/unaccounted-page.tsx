@@ -25,10 +25,11 @@ import { fleetApi, type FleetKpiCell, type UnaccountedAsset } from "@/lib/fleet-
 import { hrApi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { OpsLoadFailedState, OpsLoadingListState } from "@/features/operations/operations-states";
+import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDateTime } from "@/lib/yard-time";
+import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
@@ -319,8 +320,8 @@ export function UnaccountedPage() {
     { id: "actions", header: "", cell: (row) => <DashboardRowActionMenu items={rowActions(row)} /> },
   ];
 
-  if (!loaded) return <OpsLoadingListState />;
-  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState description={error} onRetry={refresh} />;
+  if (!loaded) return <CrmListSkeleton kpiCount={4} />;
+  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState className="m-5" description={error} onRetry={refresh} />;
 
   const statusLabel = STATUS_TABS.find((tab) => tab.id === params.status)?.label ?? "Unaccounted";
 
