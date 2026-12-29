@@ -9,7 +9,12 @@ export function quoteSubject(
   jobInformation: string | null | undefined,
   items: string[],
 ) {
-  if (jobInformation) return jobInformation.replace(/\s+/g, ' ');
+  // "N/A" says nothing, alone or before the real text ("N/a - increase the count").
+  const typed = (jobInformation ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(n\/a|none)(\s*[-,:.]\s*|$)/i, '');
+  if (typed) return typed;
   const byKey = new Map(
     items.map((item) => [
       itemKey(item),

@@ -109,6 +109,9 @@ describe('matchContacts', () => {
 describe('quoteSubject', () => {
   it('uses the job information, else the first items without codes', () => {
     expect(quoteSubject('Two wells,\nnorth', ['X'])).toBe('Two wells, north');
+    expect(quoteSubject('N/A', ['AIR TRUCK'])).toBe('AIR TRUCK');
+    expect(quoteSubject('N/a - more units', ['X'])).toBe('more units');
+    expect(quoteSubject('Nonexplosive tools', ['X'])).toBe('Nonexplosive tools');
     expect(
       quoteSubject(null, [
         '400-0010 ROUND TRIP MILEAGE',
