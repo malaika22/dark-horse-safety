@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/require-await -- the fake prisma methods stand in for async ones */
 import { CustomerOwnedService } from './customer-owned.service';
-import { coStatusOf } from './customer-owned-status';
+import { coStatusOf, ownedByWhere } from './customer-owned-status';
 
 describe('coStatusOf (Texas day, read time)', () => {
   const today = '2026-12-28';
@@ -47,6 +47,21 @@ describe('coStatusOf (Texas day, read time)', () => {
     expect(coStatusOf(row, '2027-01-03')).toBe('EXPIRING');
     expect(coStatusOf(row, '2027-01-04')).toBe('OVERDUE');
     expect(coStatusOf(row, '2026-11-01')).toBe('CURRENT');
+  });
+});
+
+describe('ownedByWhere', () => {
+  it('takes a typed name only from rows linked to no customer', () => {
+    expect(ownedByWhere('c1', ' QA OIL ')).toEqual({
+      OR: [
+        { customerId: 'c1' },
+        {
+          customerId: null,
+          customerName: { equals: 'QA OIL', mode: 'insensitive' },
+        },
+      ],
+    });
+    expect(ownedByWhere('c1', '')).toEqual({ OR: [{ customerId: 'c1' }] });
   });
 });
 

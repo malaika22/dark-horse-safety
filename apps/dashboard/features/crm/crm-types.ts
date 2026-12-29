@@ -226,23 +226,6 @@ export type QuoteRow = {
   approvedOn: string;
 };
 
-export type CustomerDetail = {
-  id: string;
-  name: string;
-  code: string;
-  status: StatusBadge;
-  accountOwner: string;
-  email: string;
-  phone: string;
-  imageUrl: string;
-  industry: string;
-  billingAddress: string;
-  primaryContact: string;
-  customerSince: string;
-  maxClockInRadius: boolean;
-  radiusMiles: string;
-};
-
 export type KpiCell = {
   title: string;
   value: string;
