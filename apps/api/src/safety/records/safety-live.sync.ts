@@ -774,13 +774,19 @@ export function mapObservation(row: Record<string, unknown>, photos: PhotoMap): 
   // The card lists only its at-risk items; safe ones are a count (safe_item_count).
   const safe = Math.max(0, Math.floor(Number(row.safe_item_count) || 0));
   const rows = labels.map((label) => ({ label: label.toUpperCase(), result: 'AT-RISK' as const }));
+  const id = String(row.observation_id || row.id || '');
+  const media = photos.get(id) ?? [];
+  const cards = photoCards(photos, id);
   return {
-    id: String(row.observation_id || row.id || ''),
+    id,
     atRisk,
     // The card names the observer only (employee_name is the observer on every card).
     technician: '',
     truck: '',
     observer: shortName(row.observer || row.employee_name),
+    observerName: plain(row.observer || row.employee_name) || undefined,
+    customer: plain(row.customer_name) || undefined,
+    site: plain(row.location) || undefined,
     date: yearLabel(row.date),
     dateOn: String(row.date || '').slice(0, 10),
     well: String(row.location || row.customer_name || '—'),
@@ -799,7 +805,8 @@ export function mapObservation(row: Record<string, unknown>, photos: PhotoMap): 
     readOnlyReason: BBS_READ_ONLY,
     jobType: row.job_type ? String(row.job_type).toUpperCase() : undefined,
     linked: row.customer_name ? [{ label: String(row.customer_name), meta: String(row.location || ''), badge: 'CUSTOMER' }] : [],
-    photos: photoCards(photos, String(row.observation_id || row.id || '')),
+    photos: cards.filter((_, index) => media[index].kind !== 'signature'),
+    signatures: cards.filter((_, index) => media[index].kind === 'signature'),
     gps: gpsOf(row) ?? '—',
     comment: String(row.comments || ''),
   };

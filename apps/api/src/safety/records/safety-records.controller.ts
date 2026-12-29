@@ -4,12 +4,13 @@ import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard, isAdmin, ManagerGuard } from '../../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { SafetyOpsService } from './safety-ops.service';
-import { SafetyRecordsService, type IncidentReportBody } from './safety-records.service';
+import { SafetyRecordsService, safetyObservations, type IncidentReportBody } from './safety-records.service';
 import { ReportsHubService } from './reports-hub.service';
 import { SafetySaveInterceptor } from './safety-save.interceptor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
+import { BbsDetailsService } from './bbs-details';
 import type { PermitRecord } from './permits.data';
 import { liveDashboard, oshaFacts } from './safety-live.sync';
 
@@ -25,6 +26,7 @@ export class SafetyRecordsController {
     private readonly hub: ReportsHubService,
     private readonly prisma: PrismaService,
     private readonly jsa: JsaDetailsService,
+    private readonly bbsDetails: BbsDetailsService,
   ) {}
 
   /** The signed-in user as the safety screens show people ("R. CRAWFORD"). */
@@ -470,8 +472,9 @@ export class SafetyRecordsController {
   }
 
   @Get('bbs/:id')
-  observation(@Param('id') id: string) {
-    return { data: this.service.observation(id) };
+  async observation(@Param('id') id: string) {
+    const row = this.service.observation(id);
+    return { data: { ...row, links: await this.bbsDetails.links(row, safetyObservations()) } };
   }
 
   @Post('bbs')

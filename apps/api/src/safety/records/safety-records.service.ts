@@ -180,7 +180,7 @@ export function bbsRows(query: Record<string, string | undefined>, rows: BbsReco
       if (query.view === 'at-risk' && !(row.atRisk && (row.dateOn ?? '').startsWith(month))) return false;
       if (query.view === 'retrains' && !row.retrain) return false;
       if (!q) return true;
-      return [row.id, row.observer, row.technician, row.well, row.behavior, row.jobType].some((part) => text(part).includes(q));
+      return [row.id, row.observer, row.observerName, row.technician, row.well, row.customer, row.behavior, row.jobType].some((part) => text(part).includes(q));
     })
     .sort((a, b) => (dir === 'asc' ? 1 : -1) * (key(a).localeCompare(key(b)) || a.id.localeCompare(b.id)));
 }
