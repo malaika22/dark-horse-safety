@@ -68,6 +68,22 @@ npm run dev:dashboard
 npm run dev:api
 ```
 
+## Checks on every pull request
+
+`.github/workflows/pr-checks.yml` runs on each pull request to `main`. To run the same checks locally, from the repo root after `npm ci`:
+
+```bash
+node apps/api/scripts/build-reports-handoff.cjs     # git-ignored reports file
+(cd apps/dashboard && npx next typegen)             # git-ignored route types
+npm run typecheck
+npm test -w @dark-horse-safety/api
+node scripts/lint-ceiling.cjs                       # never changes files
+```
+
+It also runs `npm run prisma:deploy -w @dark-horse-safety/api` against an empty Postgres 17. Locally, point `DATABASE_URL` and `DIRECT_URL` at a new empty database first.
+
+**Lint ceiling:** the lint check fails only if an app has more eslint errors than the number in `scripts/lint-ceiling.json`. Formatting (prettier) errors are not counted. When you fix errors, lower the number to match.
+
 ## Backend auth (NestJS + Postgres)
 
 ```bash
