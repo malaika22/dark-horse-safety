@@ -1,8 +1,8 @@
-import { readCallLog, sameCompany, sameDay, type ActivityLine } from './sales-activity-overview';
+import { linkedFirst, readCallLog, sameCompany, sameDay, type ActivityLine } from './sales-activity-overview';
 
 const line = (id: string, over: Partial<ActivityLine> = {}): ActivityLine => ({
   id, type: 'VISIT', subject: null, outcome: null, notes: null, activityAt: new Date('2026-05-12T17:00:00Z'), customerId: null,
-  company: 'Acme Tools', contact: null, rep: 'PAT EXAMPLE', repName: 'Pat Example', channel: null, ...over,
+  company: 'Acme Tools', contact: null, rep: 'PAT EXAMPLE', repName: 'Pat Example', channel: null, nextAction: null, of5: true, ...over,
 });
 const ids = (lines: ActivityLine[]) => lines.map(({ id }) => id);
 
@@ -15,6 +15,14 @@ describe("the client's call log", () => {
   it('takes a typed place for a place, not for a position', () => {
     expect(readCallLog({ location_raw: 'Main yard' })).toMatchObject({ gps: null, potentialOf5: false });
     expect(readCallLog(null).number).toBeNull();
+  });
+});
+
+describe('quotes and jobs after', () => {
+  it('start with the linked quote and its jobs, whatever their day, and hold each once', () => {
+    const rows = (...names: string[]) => names.map((id) => ({ id }));
+    expect(linkedFirst(rows('earlier', 'later'), rows('first', 'later', 'last'))).toEqual(rows('earlier', 'later', 'first', 'last'));
+    expect(linkedFirst([], rows('first'))).toEqual(rows('first'));
   });
 });
 

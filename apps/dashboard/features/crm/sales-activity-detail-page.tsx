@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardTextAreaField, DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { crmApi, type CrmActivityLine, type CrmSalesActivityOverview, type CrmTask } from "@/lib/crm-api";
+import { crmApi, type CrmActivityLine, type CrmQuoteJob, type CrmSalesActivityOverview, type CrmTask } from "@/lib/crm-api";
 import { activityKind, activityPurpose, activityResult } from "@/lib/sales-activity-words";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
@@ -34,7 +34,6 @@ import { QuoteStatusBadge, count, plainSubject } from "./quote-parts";
 import { TaskDetailsDrawer } from "./task-details-drawer";
 
 type Activity = CrmSalesActivityOverview;
-type Account = NonNullable<Activity["account"]>;
 
 const MUTED = "text-[13px] leading-5 text-[#A1A1AA]";
 const jobHref = (id: string) => `/operations/work-orders/${id}`;
@@ -126,7 +125,7 @@ function ActivityPage({ activityId }: { activityId: string }) {
   // Only a real link is stored on what is made here, never the probable customer.
   const customerId = activity.customer?.id;
   const time = formatYardTime(activity.activityAt);
-  const after = account ? account.quotesAfter.length + account.jobsAfter.total : 0;
+  const after = activity.after.quotes.length + activity.after.jobs.total;
   const title = company ? nameCase(company) : contact ? personCase(contact) : kind;
 
   const openTaskDialog = () => {
@@ -175,7 +174,7 @@ function ActivityPage({ activityId }: { activityId: string }) {
   const go = (id: string, label: string, href: string): DashboardMenuItem => ({ id, label, onSelect: () => router.push(href) });
   const menu: DashboardMenuItem[] = [
     // The client's own log stays as the rep wrote it.
-    ...(callLog ? [] : [go("edit", "Edit activity", `/crm/sales/${activityId}/edit`)]),
+    ...(callLog || activity.automatic ? [] : [go("edit", "Edit activity", `/crm/sales/${activityId}/edit`)]),
     go("log", customerId ? "Log another activity with them" : "Log another activity", `/crm/sales/new${customerId ? `?customerId=${customerId}` : ""}`),
     go("quote", "New quote", customerId && company ? `/crm/quotes/new?customer=${encodeURIComponent(company)}&customerId=${customerId}` : "/crm/quotes/new"),
     ...(customerId ? [{ id: "expense", label: "Log expense", onSelect: () => setDialog("expense") }] : []),
@@ -256,7 +255,7 @@ function ActivityPage({ activityId }: { activityId: string }) {
                   : "Quotes and jobs belong to customers, so there are none to show.",
                 link: account?.jobs ? { label: "Jobs before that day", href: customerHref(account.id, "jobs") } : null,
               },
-              render: () => account && <AfterTab account={account} day={yardYmd(activity.activityAt)} />,
+              render: () => <AfterTab activity={activity} />,
             },
             {
               id: "day",
@@ -346,10 +345,13 @@ function CustomerNote({ activity }: { activity: Activity }) {
 function OverviewTab({ activity, openTab, onSaved }: { activity: Activity; openTab: (id: string) => void; onSaved: () => void }) {
   const { account, companyActivities, sameDay, linkedQuote: quote } = activity;
   const rep = repOf(activity);
+  const linkedJobs = madeFromQuote(activity);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="min-w-0 space-y-4">
-        <RecordPanel title="What the rep wrote" icon="document">
+        {/* A note the app keeps for itself; only an old link or a reminder opens one. */}
+        <RecordPanel title={activity.automatic ? "Written by the app, not by a rep" : "What the rep wrote"} icon="document">
+          {activity.automatic && activity.subject ? <p className={`mb-2 font-sans ${MUTED}`}>{activity.subject}</p> : null}
           {activity.notes?.trim() ? (
             <p className="whitespace-pre-wrap break-words font-sans text-[15px] leading-6 text-[#E4E4E7]">{plainText(activity.notes.trim())}</p>
           ) : (
@@ -357,7 +359,7 @@ function OverviewTab({ activity, openTab, onSaved }: { activity: Activity; openT
           )}
           {activity.callLog ? null : <AddNote activity={activity} onSaved={onSaved} />}
         </RecordPanel>
-        {account ? <AfterPanel account={account} openTab={openTab} /> : null}
+        {account || quote ? <AfterPanel activity={activity} openTab={openTab} /> : null}
         {companyActivities.length ? (
           <RecordPanel title="With this company before and after" icon="activity">
             <CompanyLines activity={activity} first={4} />
@@ -390,6 +392,11 @@ function OverviewTab({ activity, openTab, onSaved }: { activity: Activity; openT
               meta={[quote.status ? <QuoteStatusBadge key="status" status={quote.status} /> : null]}
               trailing={quote.amount ? money(Number(quote.amount)) : null}
             />
+            {linkedJobs.length ? (
+              <div className="mt-3 border-t-[0.5px] border-[#27272A] pt-3">
+                <RecordRows items={linkedJobs} getKey={(job) => job.id} render={(job) => <JobRow job={job} made />} />
+              </div>
+            ) : null}
           </RecordPanel>
         ) : null}
         <LogPanel activity={activity} />
@@ -556,21 +563,42 @@ function LogPanel({ activity }: { activity: Activity }) {
   );
 }
 
-const quotedText = (quote: Account["quotesAfter"][number]) => money(Number(quote.amount) || 0);
+const quotedText = (quote: Activity["after"]["quotes"][number]) => money(Number(quote.amount) || 0);
 const billedText = (billed: number | null) => (billed === null ? <span className={MUTED}>Not billed</span> : money(billed));
 
-/** The first quote and job from that day on. Only the dates are known, not that one led to the other. */
-function AfterPanel({ account, openTab }: { account: Account; openTab: (id: string) => void }) {
-  const { quotesAfter, quotesBefore, jobsAfter, lastJobBefore } = account;
-  const [quote] = quotesAfter;
-  const [job] = jobsAfter.first;
+/** The jobs made from the linked quote: they come first, and all of them are sent. */
+const madeFromQuote = ({ after }: Activity) => after.jobs.first.slice(0, after.linkedJobs.length);
+
+/** `made`: a job of the linked quote. That link is on file; for every other job only the date is known. */
+function JobRow({ job, made }: { job: CrmQuoteJob; made?: boolean }) {
+  return (
+    <RelatedRow
+      title={
+        <>
+          {made ? "Became job " : null}
+          <RecordLink href={jobHref(job.id)}>{job.code}</RecordLink>
+        </>
+      }
+      meta={[job.serviceDate ? formatYardDate(job.serviceDate) : "No date yet", job.jobType ? sentenceCase(job.jobType) : null, job.location ? nameCase(job.location.name) : null]}
+      trailing={billedText(job.billed)}
+    />
+  );
+}
+
+/** The linked quote and what it became; without one, the first quote and job from that day on, by their dates only. */
+function AfterPanel({ activity, openTab }: { activity: Activity; openTab: (id: string) => void }) {
+  const { account, after, linkedQuote } = activity;
+  const [quote] = after.quotes;
+  const [job] = after.jobs.first;
+  const made = after.linkedJobs.length > 0;
+  const lastJobBefore = account?.lastJobBefore;
   return (
     <RecordPanel title="What came after" icon="lightning">
       <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[14px] leading-5 text-[#E4E4E7]">
         <li className="pb-3">
           {quote ? (
             <RelatedRow
-              title={<>First quote: <RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink></>}
+              title={<>{linkedQuote ? "Linked quote" : "First quote"}: <RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink></>}
               meta={[formatYardDate(quote.createdAt), quote.subject ? plainSubject(quote.subject) : null]}
               trailing={quotedText(quote)}
             />
@@ -579,7 +607,9 @@ function AfterPanel({ account, openTab }: { account: Account; openTab: (id: stri
           )}
         </li>
         <li className="pt-3">
-          {job ? (
+          {job && made ? (
+            <JobRow job={job} made />
+          ) : job ? (
             <RelatedRow
               title={<>First job: <RecordLink href={jobHref(job.id)}>{job.code}</RecordLink></>}
               meta={[formatYardDate(job.serviceDate), job.jobType ? sentenceCase(job.jobType) : null]}
@@ -590,36 +620,39 @@ function AfterPanel({ account, openTab }: { account: Account; openTab: (id: stri
           )}
         </li>
       </ul>
-      <p className={`mt-3 font-sans ${MUTED}`}>
+      {account ? <p className={`mt-3 font-sans ${MUTED}`}>
         {lastJobBefore ? (
           <>
             Already a customer: the last job before was <RecordLink href={jobHref(lastJobBefore.id)}>{lastJobBefore.code}</RecordLink> on {formatYardDate(lastJobBefore.serviceDate)}.
           </>
-        ) : quotesBefore ? (
-          `No job before this day, but ${count(quotesBefore, "quote")}.`
+        ) : account.quotesBefore ? (
+          `No job before this day, but ${count(account.quotesBefore, "quote")}.`
         ) : (
           "No quote or job before this day."
         )}
-      </p>
-      {quotesAfter.length + jobsAfter.total > 2 ? (
+      </p> : null}
+      {after.quotes.length + after.jobs.total > 2 ? (
         <DashboardToolbarButton className="mt-3" onClick={() => openTab("after")}>
-          See {[quotesAfter.length ? count(quotesAfter.length, "quote") : null, jobsAfter.total ? count(jobsAfter.total, "job") : null].filter(Boolean).join(" and ")}
+          See {[after.quotes.length ? count(after.quotes.length, "quote") : null, after.jobs.total ? count(after.jobs.total, "job") : null].filter(Boolean).join(" and ")}
         </DashboardToolbarButton>
       ) : null}
     </RecordPanel>
   );
 }
 
-function AfterTab({ account, day }: { account: Account; day: string }) {
-  const { quotesAfter, jobsAfter } = account;
-  const more = jobsAfter.total - jobsAfter.first.length;
+function AfterTab({ activity }: { activity: Activity }) {
+  const { account, after, linkedQuote } = activity;
+  const { quotes, jobs, linkedJobs } = after;
+  const day = yardYmd(activity.activityAt);
   return (
     <>
-      <p className={`font-sans ${MUTED}`}>From {formatYardDate(day)} on, oldest first. Nothing on file says that this activity led to them.</p>
+      <p className={`font-sans ${MUTED}`}>
+        {linkedQuote ? `The linked quote${linkedJobs.length ? ` and ${linkedJobs.length === 1 ? "the job" : "the jobs"} made from it` : ""} first${account ? `, then the customer's others from ${formatYardDate(day)} on` : ""}.` : `From ${formatYardDate(day)} on, oldest first. Nothing on file says that this activity led to them.`}
+      </p>
       <RelatedList
         title="Quotes"
         icon="document"
-        items={quotesAfter}
+        items={quotes}
         getKey={(quote) => quote.id}
         empty="No quote from this day on"
         render={(quote) => (
@@ -630,30 +663,20 @@ function AfterTab({ account, day }: { account: Account; day: string }) {
                 <QuoteStatusBadge status={quote.status} />
               </span>
             }
-            meta={[formatYardDate(quote.createdAt), quote.subject ? plainSubject(quote.subject) : null]}
+            meta={[quote.id === linkedQuote?.id ? "Linked to this activity" : null, formatYardDate(quote.createdAt), quote.subject ? plainSubject(quote.subject) : null]}
             trailing={quotedText(quote)}
           />
         )}
       />
-      <RecordPanel title={`Jobs · ${jobsAfter.total}`} icon="lightning">
-        {jobsAfter.first.length ? (
-          <RecordRows
-            items={jobsAfter.first}
-            getKey={(job) => job.id}
-            render={(job) => (
-              <RelatedRow
-                title={<RecordLink href={jobHref(job.id)}>{job.code}</RecordLink>}
-                meta={[formatYardDate(job.serviceDate), job.jobType ? sentenceCase(job.jobType) : null, job.location ? nameCase(job.location.name) : null]}
-                trailing={billedText(job.billed)}
-              />
-            )}
-          />
+      <RecordPanel title={`Jobs · ${jobs.total}`} icon="lightning">
+        {jobs.first.length ? (
+          <RecordRows items={jobs.first} getKey={(job) => job.id} render={(job) => <JobRow job={job} made={linkedJobs.includes(job.id)} />} />
         ) : (
           <EmptyLine>No job from this day on</EmptyLine>
         )}
-        {more > 0 ? (
-          <RecordLink href={`/operations/work-orders?customerId=${account.id}&from=${day}&to=${jobsAfter.until}&sort=serviceDate&dir=asc`} className="mt-3 inline-block font-sans text-[13px] text-[#D4D4D8]">
-            See all {jobsAfter.total} in the job list
+        {account && jobs.total > jobs.first.length ? (
+          <RecordLink href={`/operations/work-orders?customerId=${account.id}&from=${day}&to=${account.jobsAfter.until}&sort=serviceDate&dir=asc`} className="mt-3 inline-block font-sans text-[13px] text-[#D4D4D8]">
+            See all {account.jobsAfter.total} from this day on in the job list
           </RecordLink>
         ) : null}
       </RecordPanel>

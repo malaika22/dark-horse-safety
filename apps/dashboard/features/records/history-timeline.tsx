@@ -14,6 +14,7 @@ function relative(iso: string) {
 }
 
 const ACTIONS: Record<string, string> = {
+  MADE_FROM_QUOTE: "Made from a quote",
   HOLD: "Put on hold",
   RELEASE: "Released from hold",
   ACCEPT: "Job accepted on the phone",
@@ -60,11 +61,13 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
 }
 
 function eventLabel(event: CrmRecordEvent) {
+  if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   const what = ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
   if (event.action === "STATUS" && typeof event.new?.status === "string") {
     return `Status changed to ${event.new.status.replace(/_/g, " ").toLowerCase()}`;
   }
+  if (event.action === "MADE_FROM_QUOTE" && typeof event.new?.quote === "string") return `Made from quote ${event.new.quote}`;
   if (event.action === "COMPLETED_BY_ITSELF" && typeof event.new?.finishedBy === "string") return `${what}, ${FINISHED_BY[event.new.finishedBy] ?? "when the last step was done"}`;
   if (event.action === "CLOSEOUT_SENT" && Number(event.new?.round) > 1) return `Closeout sent again, round ${Number(event.new?.round)}`;
   if (typeof event.new?.form === "string") return `${what} · ${event.new.form}`;

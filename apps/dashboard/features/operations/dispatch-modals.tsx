@@ -19,7 +19,7 @@ import {
   type DispatchOptions,
   type DispatchReassignData,
 } from "@/lib/operations-api";
-import { isBlocked, notAboutJob, type DispatchCheck } from "@/lib/dispatch-checks";
+import { canOverride, isBlocked, notAboutJob, type DispatchCheck } from "@/lib/dispatch-checks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 import { useDebouncedValue } from "@/lib/use-url-search";
@@ -574,7 +574,7 @@ export function ConfirmRescheduleModal({
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Cancel</SecondaryBtn>
-          <PayrollPrimaryButton disabled={busy || !date || unchanged} onClick={() => void confirm()}>
+          <PayrollPrimaryButton disabled={busy || !date || unchanged || (blocked && !canOverride(preview?.checks ?? []))} onClick={() => void confirm()}>
             {blocked ? "Reschedule Anyway" : "Confirm Reschedule"}
           </PayrollPrimaryButton>
         </div>
@@ -813,7 +813,7 @@ export function AssignJobModal({
           />
         </label>
         <DispatchChecks checks={results[0]} ready={ready} />
-        {blocked ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
+        {canOverride(results[0] ?? []) ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
       </div>
     </DashboardModal>
   );
@@ -973,7 +973,7 @@ export function ReassignModal({
             {data.declineReason ? <p className="mt-1 font-sans text-[12px] text-[#E8A0A0]">Declined: {data.declineReason}</p> : null}
           </div>
           <div className="max-h-72 space-y-4 overflow-y-auto">
-            <CandidateList title="Free that day" people={data.candidates.filter((person) => person.eligible)} selected={selected} onSelect={setSelected} />
+            <CandidateList title="Can take it" people={data.candidates.filter((person) => person.eligible)} selected={selected} onSelect={setSelected} />
             <CandidateList title="Blocked · needs a reason" people={data.candidates.filter((person) => !person.eligible)} selected={selected} onSelect={setSelected} />
             {data.candidates.length ? null : <p className="font-sans text-[13px] text-[#A1A1AA]">There is no other active technician.</p>}
           </div>
@@ -990,7 +990,7 @@ export function ReassignModal({
             <input className={fieldClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add note..." />
           </label>
           <DispatchChecks checks={results[0]} ready={ready} />
-          {blocked ? <OverrideReason value={reason} onChange={setReason} /> : null}
+          {canOverride(results[0] ?? []) ? <OverrideReason value={reason} onChange={setReason} /> : null}
         </div>
       )}
     </DashboardModal>

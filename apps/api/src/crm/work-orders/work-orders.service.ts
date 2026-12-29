@@ -40,6 +40,7 @@ import { MobileSettingsLink, START_ALLOWED } from '../../mobile/mobile-settings-
 import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import type { Check } from '../../operations/dispatch/checks';
 import { DispatchChecks, JOB_FACTS, type Asked } from '../../operations/dispatch/checks.service';
+import { clockTime } from '../../operations/dispatch/job-hours';
 import { poTotal } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
@@ -149,9 +150,6 @@ export function clientTechName(text: string) {
   const [first, ...rest] = text.trim().split(/\s+/);
   return shortEmployeeName({ firstName: first, lastName: rest.join(' ') });
 }
-
-/** "06:00" of a job's planned start or end ("2027-01-04T06:00"). */
-const clockTime = (value: string | null) => /T(\d{2}:\d{2})/.exec(value ?? '')?.[1] ?? null;
 
 function fmtShortDate(d?: Date | null) {
   if (!d) return '—';
@@ -747,6 +745,10 @@ export class WorkOrdersService {
         poReceivedAt: null,
         customer,
         quote: null,
+        serviceDate,
+        serviceEndDate: endDay,
+        scheduledStart: dto.scheduledStart,
+        scheduledEnd: dto.scheduledEnd,
       },
       { serviceDate: serviceDate ?? null, scheduledStart: dto.scheduledStart ?? null, scheduledEnd: dto.scheduledEnd ?? null },
       techIds,
@@ -787,7 +789,7 @@ export class WorkOrdersService {
         },
       });
       if (quote) {
-        await this.closeQuote(tx, quote, { code, jobType: dto.category, site: wo.location?.name, day: dto.serviceDate?.slice(0, 10), user, at: new Date() });
+        await this.closeQuote(tx, quote, { id: wo.id, code, jobType: dto.category, site: wo.location?.name, day: dto.serviceDate?.slice(0, 10), user, at: new Date() });
       }
       await this.addCrew(tx, wo, techIds, truckOf, crew, user);
       return wo;
@@ -857,18 +859,16 @@ export class WorkOrdersService {
     truckOf: Map<string, string | null>,
     overrideReason: string | undefined,
   ) {
-    const blocks = await this.checks.allow(
-      techIds.map((employeeId) => ({
-        job,
-        employeeId,
-        day: when.serviceDate && when.serviceDate.toISOString().slice(0, 10),
-        startTime: clockTime(when.scheduledStart),
-        endTime: clockTime(when.scheduledEnd),
-        truck: truckOf.get(employeeId) ?? null,
-      })),
-      overrideReason,
-    );
-    return { overridden: new Map(techIds.map((id, index) => [id, blocks[index]] as const)), reason: overrideReason };
+    const asked: Asked[] = techIds.map((employeeId) => ({
+      job,
+      employeeId,
+      day: when.serviceDate && when.serviceDate.toISOString().slice(0, 10),
+      startTime: clockTime(when.scheduledStart),
+      endTime: clockTime(when.scheduledEnd),
+      truck: truckOf.get(employeeId) ?? null,
+    }));
+    const blocks = await this.checks.allow(asked, overrideReason);
+    return { asked, overridden: new Map(techIds.map((id, index) => [id, blocks[index]] as const)), reason: overrideReason };
   }
 
   /**
@@ -880,10 +880,11 @@ export class WorkOrdersService {
     wo: { id: string; serviceDate: Date | null; scheduledStart: string | null; scheduledEnd: string | null },
     techIds: string[],
     truckOf: Map<string, string | null>,
-    crew: { overridden: Map<string, Check[]>; reason: string | undefined },
+    crew: { asked: Asked[]; overridden: Map<string, Check[]>; reason: string | undefined },
     user: AuthUser,
   ) {
     if (techIds.length && wo.serviceDate) {
+      await this.checks.lockPeople(tx, crew.asked, [...crew.overridden.values()]);
       const have = new Set(
         (await tx.dispatchAssignment.findMany({ where: { workOrderId: wo.id, employeeId: { in: techIds } }, select: { employeeId: true } })).map((d) => d.employeeId),
       );
@@ -1250,7 +1251,7 @@ export class WorkOrdersService {
           },
         },
       });
-      await this.closeQuote(tx, quote, { code, jobType, site: location.name, day: serviceDateRaw, user, at: convertedAt });
+      await this.closeQuote(tx, quote, { id: created.id, code, jobType, site: location.name, day: serviceDateRaw, user, at: convertedAt });
       return created;
     });
 
@@ -1309,7 +1310,7 @@ export class WorkOrdersService {
   private async closeQuote(
     tx: Prisma.TransactionClient,
     quote: { id: string; quoteNumber: string; customerId: string; overrideReason?: string },
-    job: { code: string; jobType?: string; site?: string; day?: string; user?: AuthUser; at: Date },
+    job: { id: string; code: string; jobType?: string; site?: string; day?: string; user?: AuthUser; at: Date },
   ) {
     const { count } = await tx.quote.updateMany({
       where: { id: quote.id, convertedAt: null, status: { not: CrmRecordStatus.CONVERTED } },
@@ -1326,6 +1327,7 @@ export class WorkOrdersService {
     await tx.salesActivity.create({
       data: {
         activityCode: await this.codes.next('salesActivity'),
+        automatic: true,
         type: SalesActivityType.OTHER,
         subject: quote.overrideReason ? `Conversion override · ${quote.quoteNumber}` : `Converted ${quote.quoteNumber} to ${job.code}`,
         outcome: quote.overrideReason ? 'OVERRIDE' : 'WON',
@@ -1337,6 +1339,9 @@ export class WorkOrdersService {
         linkedQuoteId: quote.id,
       },
     });
+    if (job.user) {
+      await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'MADE_FROM_QUOTE', new: { quote: quote.quoteNumber }, reason: quote.overrideReason, user: job.user });
+    }
   }
 
   private async ensureExists(id: string) {
@@ -1811,6 +1816,7 @@ export class WorkOrdersService {
     const by = blocks.some((list) => list.length) ? await actorName(this.prisma, user) : '';
     const moved = await this.flow.run(async (tx) => {
       const released = await this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus });
+      await this.checks.lockPeople(tx, asked, blocks);
       for (const [index, row] of rows.entries()) {
         if (!blocks[index].length) continue;
         await tx.dispatchAssignment.update({ where: { id: row.id }, data: this.checks.overrideColumns(blocks[index], dto.overrideReason, by) });

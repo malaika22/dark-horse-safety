@@ -103,12 +103,26 @@ function noJobText(quote: Quote) {
   );
 }
 
+/** When and by whom it was turned into a job, and why when a manager went past a check that stopped it. */
+function Conversion({ quote }: { quote: Quote }) {
+  const { convertedAt, convertedBy: user, conversionOverrideReason: reason } = quote;
+  if (!convertedAt) return null;
+  const who = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email : null;
+  return (
+    <div className={cn("mb-3 font-sans", MUTED)}>
+      <p>Turned into a job on {formatYardDate(convertedAt)}{who ? ` by ${personCase(who)}` : ""}.</p>
+      {reason ? <p className="mt-1 text-[#D4D4D8] [overflow-wrap:anywhere]">A check stopped it and a manager went ahead. Reason: {reason}</p> : null}
+    </div>
+  );
+}
+
 /** The client's files hold no link between a quote and its job, so for their quotes the reason is said. */
 export function JobOutcome({ quote, taxRate, openTab }: { quote: Quote; taxRate: number; openTab: (id: string) => void }) {
   const { workOrders, possibleJobs } = quote;
   const list = workOrders.length ? workOrders : possibleJobs;
   return (
     <RecordPanel title="Did it become a job?" icon="lightning">
+      <Conversion quote={quote} />
       {workOrders.length ? <QuotedAndBilled quote={quote} taxRate={taxRate} /> : null}
       <p className={cn("font-sans", MUTED, list.length && !workOrders.length && "mb-3")}>
         {workOrders.length
@@ -282,6 +296,7 @@ export function JobsTab({ quote, taxRate }: { quote: Quote; taxRate: number }) {
   if (quote.workOrders.length) {
     return (
       <RecordPanel title={`Jobs from this quote · ${quote.workOrders.length}`} icon="lightning" trailing={link}>
+        <Conversion quote={quote} />
         <QuotedAndBilled quote={quote} taxRate={taxRate} />
         <Rows items={quote.workOrders} first={25} getKey={(job) => job.id} render={(job) => <LinkedJobRow job={job} />} />
       </RecordPanel>

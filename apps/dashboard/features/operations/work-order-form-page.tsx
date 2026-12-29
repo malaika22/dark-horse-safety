@@ -27,7 +27,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
-import { isBlocked, notAboutJob } from "@/lib/dispatch-checks";
+import { canOverride, isBlocked, notAboutJob } from "@/lib/dispatch-checks";
 import { DispatchChecks, OverrideReason, readDispatchChecks, useDispatchChecks } from "./dispatch-checks";
 import { TruckSelect, useTruckChoices } from "./truck-select";
 
@@ -301,6 +301,7 @@ export function WorkOrderFormPage() {
         poRequired: poRequired === null ? undefined : poRequired ? ("true" as const) : ("false" as const),
         poNumber: poAfe.trim() || undefined,
         date: startDay || undefined,
+        endDate: estimatedEnd.slice(0, 10) || undefined,
         startTime: jobStart.slice(11, 16) || undefined,
         endTime: estimatedEnd.slice(11, 16) || undefined,
       }))
@@ -608,7 +609,7 @@ export function WorkOrderFormPage() {
                     <DispatchChecks checks={checked.results[0]} ready={checked.ready} />
                   </div>
                 ) : null}
-                {blocked || quoteStopped ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
+                {canOverride(checked.results.flat()) || quoteStopped ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
               </div>
             ),
           },

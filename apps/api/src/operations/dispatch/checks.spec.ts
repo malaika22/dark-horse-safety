@@ -1,10 +1,13 @@
-import { blocksOf, expiredCertificates, jobChecks, personChecks, personName, type PersonFacts } from './checks';
+import { blocksOf, expiredCertificates, jobChecks, otherJobs, personChecks, personName, type PersonFacts } from './checks';
+import { spanOf } from './job-hours';
 import { blockedBy, DispatchChecks, type Asked } from './checks.service';
 
 const day = '2030-03-10';
 const date = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
-const person: PersonFacts = { id: 'p1', name: 'Q. Tech', archived: false, active: true, onLeave: false, timeOff: [], certificates: [], otherJobs: [] };
-const seen = (more: Partial<PersonFacts> = {}) => Object.fromEntries(personChecks({ ...person, ...more }, day).map((check) => [check.key, check.outcome]));
+/** 06:00 to 10:00 that day. */
+const span = spanOf({ day, startTime: '06:00', endTime: '10:00', job: {} });
+const person: PersonFacts = { id: 'p1', name: 'Q. Tech', gone: false, active: true, onLeave: false, timeOff: [], certificates: [], otherJobs: [] };
+const seen = (more: Partial<PersonFacts> = {}) => Object.fromEntries(personChecks({ ...person, ...more }, day, span).map((check) => [check.key, check.outcome]));
 const certificate = (id: string, given: string | null, expires: string | null, expired = false, label = 'QA H2S') => ({ id, label, given, expires, expired });
 
 describe('dispatch checks of a person', () => {
@@ -15,7 +18,7 @@ describe('dispatch checks of a person', () => {
   });
 
   it('blocks someone who left, is not active, or is on leave', () => {
-    expect(seen({ archived: true }).PERSON).toBe('BLOCK');
+    expect(personChecks({ ...person, gone: true }, day, span)[0]).toMatchObject({ outcome: 'BLOCK', final: true });
     expect(seen({ active: false }).PERSON).toBe('BLOCK');
     expect(seen({ onLeave: true })).toMatchObject({ PERSON: 'OK', ON_LEAVE: 'BLOCK' });
   });
@@ -25,12 +28,18 @@ describe('dispatch checks of a person', () => {
     expect([off(day, day), off('2030-03-01', day), off(day, '2030-03-20'), off('2030-03-01', '2030-03-09')]).toEqual(['BLOCK', 'BLOCK', 'BLOCK', 'OK']);
   });
 
-  it('blocks each other job of that day, with the link to it', () => {
-    const job = (id: string) => ({ assignmentId: id, workOrderId: `w-${id}`, code: `QA-${id}`, startTime: '06:00', endTime: '10:00' });
-    expect(blocksOf(personChecks({ ...person, otherJobs: [job('1'), job('2')] }, day))).toMatchObject([
-      { key: 'OTHER_JOB', ref: '1', text: 'Q. Tech is already on QA-1 that day, 06:00 to 10:00.', href: '/operations/work-orders/w-1' },
-      { key: 'OTHER_JOB', ref: '2' },
+  it('blocks hours that overlap, says the ones that do not, and warns when a time is missing', () => {
+    const job = (code: string, startTime: string | null, endTime: string | null, on = day, dates = {}) => ({ assignmentId: code, workOrderId: `w-${code}`, code, span: spanOf({ day: on, startTime, endTime, job: dates }) });
+    const said = (...jobs: ReturnType<typeof job>[]) => otherJobs({ ...person, otherJobs: jobs }, span).map((check) => [check.outcome, check.text]);
+    expect(said(job('QA-1', '09:59', '12:00'), job('QA-2', '10:00', '12:00'), job('QA-3', '11:00', null))).toEqual([
+      ['BLOCK', 'Q. Tech is already on QA-1 at that time, 09:59 to 12:00.'],
+      ['OK', 'Q. Tech is also on QA-2, 10:00 to 12:00, which does not overlap.'],
+      ['WARNING', "Q. Tech is also on QA-3, from 11:00, no end time. Make sure the two don't overlap."],
     ]);
+    // The night before, past midnight into this day; and one that ended before midnight says nothing.
+    expect(said(job('QA-4', '22:00', '06:30', '2030-03-09'))).toEqual([['BLOCK', 'Q. Tech is already on QA-4 at that time, Mar 9 22:00 to Mar 10 06:30.']]);
+    expect(said(job('QA-5', '14:00', '18:00', '2030-03-09'))).toEqual([['OK', 'Q. Tech has no other job that day.']]);
+    expect(otherJobs({ ...person, otherJobs: [job('QA-6', '06:00', '10:00')] }, spanOf({ day, job: {} }))[0].text).toBe("Q. Tech is also on QA-6, 06:00 to 10:00. This job has no start or no end time. Make sure the two don't overlap.");
   });
 
   it('counts a certificate as expired only when no renewal is good on that day', () => {
@@ -70,13 +79,13 @@ describe('dispatch checks of a job', () => {
 
 describe('refusing and overriding', () => {
   const [ok, off, job] = [
-    ...personChecks(person, day).slice(0, 1),
-    ...personChecks({ ...person, timeOff: [{ id: 't1', startDate: date(day), endDate: date(day) }] }, day).slice(1, 2),
-    ...personChecks({ ...person, otherJobs: [{ assignmentId: 'b', workOrderId: 'w2', code: 'QA-2', startTime: null, endTime: null }] }, day).slice(2, 3),
+    ...personChecks(person, day, span).slice(0, 1),
+    ...personChecks({ ...person, timeOff: [{ id: 't1', startDate: date(day), endDate: date(day) }] }, day, span).slice(1, 2),
+    ...personChecks({ ...person, otherJobs: [{ assignmentId: 'b', workOrderId: 'w2', code: 'QA-2', span }] }, day, span).slice(2, 3),
   ];
   const asked = (assignmentId: string) => ({ job: { id: 'w1' }, assignmentId, day, employeeId: 'p1' }) as unknown as Asked;
   const make = (events: object[] = []) => {
-    const prisma = { recordEvent: { findMany: jest.fn().mockResolvedValue(events.map((event) => ({ new: event }))) }, dispatchAssignment: { findMany: jest.fn().mockResolvedValue([{ workOrderId: 'w2' }]) } };
+    const prisma = { recordEvent: { findMany: jest.fn().mockResolvedValue(events.map((event) => ({ new: event }))) }, dispatchAssignment: { findMany: jest.fn().mockResolvedValue([{ id: 'b', workOrderId: 'w2', scheduledDate: date('2030-03-09') }]) } };
     const service = new DispatchChecks(prisma as never, {} as never, {} as never);
     jest.spyOn(service, 'check').mockResolvedValue([[off, job, ok]]);
     return service;
@@ -91,6 +100,8 @@ describe('refusing and overriding', () => {
     expect(() => service.refuse([[ok, off]], '   ')).toThrow('approved time off');
     expect(service.refuse([[ok, off]], 'QA reason')).toEqual([[off]]);
     expect(service.refuse([[ok]])).toEqual([[]]);
+    // Somebody who no longer works here: no reason gets past that.
+    expect(() => service.refuse([[{ ...off, final: true }]], 'QA reason')).toThrow('approved time off');
   });
 
   it('does not ask again about what was overridden for the same assignment and day', async () => {
@@ -99,6 +110,6 @@ describe('refusing and overriding', () => {
     expect(await left([{ assignmentId: 'a', day: '2030-03-11', blocks: ['TIME_OFF:t1'] }])).toEqual(['TIME_OFF', 'OTHER_JOB']);
     expect(await left([{ assignmentId: 'x', day, blocks: ['TIME_OFF:t1'] }])).toEqual(['TIME_OFF', 'OTHER_JOB']);
     // Two jobs on one day stand in each other's way: letting one through settles it for both.
-    expect(await left([{ assignmentId: 'b', day, blocks: ['OTHER_JOB:a'] }])).toEqual(['TIME_OFF']);
+    expect(await left([{ assignmentId: 'b', day: '2030-03-09', blocks: ['OTHER_JOB:a'] }])).toEqual(['TIME_OFF']);
   });
 });

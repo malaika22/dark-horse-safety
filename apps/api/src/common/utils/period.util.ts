@@ -43,7 +43,8 @@ export function addMonths(ymd: string, months: number) {
 const REGULAR_JOBS = 5;
 const WEEK = 7;
 
-export function periodCalendar(days: DayCount[], today: string): PeriodCalendar {
+/** `regular`: how many in a week count as work going on. 1 for records nobody dates by mistake: one of them is news. */
+export function periodCalendar(days: DayCount[], today: string, regular = REGULAR_JOBS): PeriodCalendar {
   const filled = days.filter((d) => d.n > 0).sort((a, b) => a.day.localeCompare(b.day));
   const past = filled.filter((d) => d.day <= today);
   let latestDay = past.at(-1)?.day ?? null;
@@ -51,7 +52,7 @@ export function periodCalendar(days: DayCount[], today: string): PeriodCalendar 
     const weekStart = addDays(past[i].day, 1 - WEEK);
     let inWeek = 0;
     for (let j = i; j >= 0 && past[j].day >= weekStart; j -= 1) inWeek += past[j].n;
-    if (inWeek >= REGULAR_JOBS) {
+    if (inWeek >= regular) {
       latestDay = past[i].day;
       break;
     }

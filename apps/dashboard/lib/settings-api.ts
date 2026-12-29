@@ -1,5 +1,18 @@
 import { api } from "@/lib/api";
+import type { ApiList, CrmRecordEvent } from "@/lib/crm-api";
 import type { HrLoginRole, HrTemporaryPassword } from "@/lib/hr-api";
+
+export type DispatchCheckLevel = "OFF" | "WARNING" | "BLOCK";
+
+/** One check made before somebody is put on a job, and what it does when something is wrong. */
+export type DispatchCheckSetting = {
+  id: string;
+  label: string;
+  note: string | null;
+  level: DispatchCheckLevel;
+  standard: DispatchCheckLevel;
+  levels: DispatchCheckLevel[];
+};
 
 export type CompanyProfile = {
   id: string;
@@ -126,6 +139,10 @@ export const settingsApi = {
     ),
   updateBusinessRule: (id: string, body: Partial<Pick<BusinessRule, "status" | "statusLabel" | "owner" | "enforcement">>) =>
     api.patch<{ data: BusinessRule }>(`/settings/business-rules/${id}`, body),
+  dispatchCheckSettings: () => api.get<{ data: { items: DispatchCheckSetting[] } }>("/settings/dispatch-checks"),
+  setDispatchCheck: (body: { id: string; level: DispatchCheckLevel }) =>
+    api.patch<{ data: { items: DispatchCheckSetting[] } }>("/settings/dispatch-checks", body),
+  dispatchCheckHistory: () => api.get<ApiList<CrmRecordEvent>>("/history/SETTING/dispatch-checks?pageSize=20"),
   overrides: (params: { q?: string; domain?: string; days?: string }) =>
     api.get<{ data: { items: RuleOverride[]; domains: string[] } }>(
       `/settings/overrides${query(params)}`,

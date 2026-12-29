@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DashboardMenuPopover,
@@ -54,7 +55,6 @@ type CalEvent = {
   kindLabel: string;
   timeLabel: string;
   conflict: boolean;
-  external: boolean;
   href: string;
   customer: string;
   subject: string;
@@ -216,7 +216,6 @@ function mapActivity(a: CrmSalesActivity): CalEvent | null {
     kindLabel: KIND_STYLE[kind].label.toUpperCase(),
     timeLabel: time,
     conflict: false,
-    external: false,
     href: `/crm/sales/${a.id}`,
     customer,
     subject: (a.subject ?? a.notes ?? "—").toUpperCase(),
@@ -255,7 +254,6 @@ function mapTask(t: CrmTask): CalEvent | null {
     kindLabel: "TASK",
     timeLabel: time ? `DUE ${time}` : "DUE",
     conflict: false,
-    external: false,
     href: `/crm/tasks/${t.id}`,
     customer: (t.customer?.name ?? title).toUpperCase(),
     subject: (t.notes ?? t.taskType ?? "—").toUpperCase(),
@@ -359,28 +357,6 @@ function TaskCheckIcon() {
   );
 }
 
-function LockIcon() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect
-        x="5"
-        y="11"
-        width="14"
-        height="10"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-      <path
-        d="M8 11V8a4 4 0 0 1 8 0v3"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 function EventCard({
   ev,
   onOpen,
@@ -392,7 +368,6 @@ function EventCard({
 }) {
   const style = KIND_STYLE[ev.kind];
   const isTask = ev.kind === "TASK";
-  const isExternal = ev.external;
   const isConflict = ev.conflict;
 
   return (
@@ -405,21 +380,18 @@ function EventCard({
       className={cn(
         "group relative block w-full rounded-lg px-2.5 py-2 text-left transition-opacity hover:opacity-95",
         isTask && !isConflict && "border-[0.5px] border-dashed",
-        isExternal && "border-[0.5px] border-dashed border-[#E4E4E7]/70 bg-[#18181B]",
         isConflict && "border-[0.5px] border-[#EF4444] shadow-[0_0_0_1px_rgba(239,68,68,0.45)]",
       )}
       style={
-        isExternal
-          ? undefined
-          : isConflict
-            ? {
-                backgroundColor: style.solid ? style.bg : "#2A1515",
-                borderColor: "#EF4444",
-              }
-            : {
-                backgroundColor: style.bg,
-                borderColor: style.border,
-              }
+        isConflict
+          ? {
+              backgroundColor: style.solid ? style.bg : "#2A1515",
+              borderColor: "#EF4444",
+            }
+          : {
+              backgroundColor: style.bg,
+              borderColor: style.border,
+            }
       }
     >
       <div className="flex items-start justify-between gap-2">
@@ -442,34 +414,27 @@ function EventCard({
             {ev.timeLabel ? ` · ${ev.timeLabel}` : ""}
             {isConflict ? " · CONFLICT" : ""}
           </p>
-          {isExternal ? (
-            <p className="mt-1 inline-flex items-center gap-1 font-sans text-[12px] uppercase text-[#71717B]">
-              <LockIcon /> External · Outlook
-            </p>
-          ) : null}
         </div>
-        {!isExternal ? (
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label="Reschedule"
-            title="Reschedule"
-            onClick={(e) => {
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label="Reschedule"
+          title="Reschedule"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDragStart();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
               e.stopPropagation();
               onDragStart();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                e.stopPropagation();
-                onDragStart();
-              }
-            }}
-            className="mt-0.5 shrink-0 text-[#E4E4E7]/55 hover:text-[#E4E4E7]"
-          >
-            <DragHandleIcon />
-          </span>
-        ) : null}
+            }
+          }}
+          className="mt-0.5 shrink-0 text-[#E4E4E7]/55 hover:text-[#E4E4E7]"
+        >
+          <DragHandleIcon />
+        </span>
       </div>
     </button>
   );
@@ -655,6 +620,31 @@ export function SalesCalendarPage() {
     return events.filter((e) => selectedReps.includes(e.repId));
   }, [events, selectedReps]);
 
+  // Nothing in these dates: find the last day before them with something, for the chosen reps.
+  const empty = !loading && visibleEvents.length === 0;
+  const [last, setLast] = React.useState<{ key: string; day: string } | null>(null);
+  const lastKey = [rangeFrom, ...selectedReps].join("|");
+  React.useEffect(() => {
+    if (!empty) return;
+    let live = true;
+    const [before = "", ...chosen] = lastKey.split("|");
+    Promise.all(
+      (chosen.length ? chosen : [undefined]).map((repId) =>
+        crmApi.listSalesActivities({ repId, to: addDaysYmd(before, -1), pageSize: 1, sort: "activityAt", direction: "desc" }),
+      ),
+    )
+      .then((found) => {
+        const day = found.flatMap(({ data }) => data.items.map((a) => yardYmd(a.activityAt))).sort().pop();
+        if (live && day) setLast({ key: lastKey, day });
+      })
+      // Without it the page still says what belongs here.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [empty, lastKey]);
+  const lastDay = last?.key === lastKey ? last.day : null;
+
   const weekCountByRep = React.useMemo(() => {
     const map = new Map<string, number>();
     for (const e of visibleEvents) {
@@ -693,11 +683,7 @@ export function SalesCalendarPage() {
       subtitle: `${style.label.toUpperCase()} · ${ev.subject}`,
       when: formatWhenRange(ev.activityAt, ev.duration),
       rep: ev.repName,
-      status: ev.external
-        ? "EXTERNAL"
-        : ev.conflict
-          ? `${ev.status} · CONFLICT`
-          : ev.status,
+      status: ev.conflict ? `${ev.status} · CONFLICT` : ev.status,
       href: ev.href,
       kindLabel: style.label,
       fromLabel: formatMoveLabel(ev.activityAt),
@@ -731,7 +717,6 @@ export function SalesCalendarPage() {
   }
 
   function startReschedule(ev: CalEvent) {
-    if (ev.external) return;
     if (ev.source === "task") {
       toastApiError(new Error("Open the task to change its due date"));
       return;
@@ -933,12 +918,6 @@ export function SalesCalendarPage() {
       dashed: true,
     },
     { key: "conflict", label: "Conflict", border: "#EF4444" },
-    {
-      key: "external",
-      label: "External (Read-Only)",
-      border: "#E4E4E7",
-      dashed: true,
-    },
   ];
 
   return (
@@ -1094,6 +1073,23 @@ export function SalesCalendarPage() {
           </button>
         ))}
       </div>
+
+      {empty && tab === "calendar" ? (
+        <div data-readable className="flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+          <span>
+            Nothing on these dates. Calls, visits, meetings, emails and tasks of the sales reps show here; jobs are on the{" "}
+            <Link href="/operations/dispatch" className="text-[#E4E4E7] underline">
+              Dispatch Calendar
+            </Link>
+            .
+          </span>
+          {lastDay ? (
+            <DashboardToolbarButton onClick={() => setAnchor(anchorFor(view, lastDay))}>
+              Show the last {view} with activity ({formatYardDate(lastDay)})
+            </DashboardToolbarButton>
+          ) : null}
+        </div>
+      ) : null}
 
       {loading ? (
         <PageLoader className="min-h-[50vh]" label="Loading calendar" />

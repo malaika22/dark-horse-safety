@@ -306,6 +306,7 @@ export class LookupsService {
           opt('NONE', 'No Follow-up'),
           opt('OPEN', 'Open'),
           opt('OVERDUE', 'Overdue'),
+          opt('DUE', 'Due by tomorrow'),
           opt('DONE', 'Done'),
         ],
         activityDurations: [
@@ -675,7 +676,7 @@ export class LookupsService {
   async repNames() {
     const rows = await this.prisma.$queryRaw<{ name: string }[]>`
       SELECT min(trim(n)) AS name FROM (
-        SELECT "repName" n FROM "SalesActivity" WHERE "repId" IS NULL AND "archivedAt" IS NULL
+        SELECT "repName" n FROM "SalesActivity" WHERE "repId" IS NULL AND "archivedAt" IS NULL AND NOT "automatic"
         UNION ALL SELECT "repName" FROM "EodReport" WHERE "repId" IS NULL
         UNION ALL SELECT "repName" FROM "Expense" WHERE "repId" IS NULL AND "archivedAt" IS NULL
         UNION ALL SELECT "ownerName" FROM "Quote" WHERE "ownerId" IS NULL AND "archivedAt" IS NULL

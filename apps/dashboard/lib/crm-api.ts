@@ -657,10 +657,10 @@ export const crmApi = {
   // ── Sales activities ─────────────────────────────────────────────────────
   listSalesActivities: (params?: CrmListParams) =>
     api.get<ApiList<CrmSalesActivity>>(`/crm/sales-activities${q(params)}`),
-  salesActivitiesKpi: () =>
-    api.get<ApiData<Record<string, number>>>("/crm/sales-activities/kpi"),
-  salesActivitiesSummary: () =>
-    api.get<ApiData<CrmSalesActivitySummary>>("/crm/sales-activities/summary"),
+  salesActivityFilters: (params?: CrmListParams) =>
+    api.get<ApiData<CrmSalesFilters>>(`/crm/sales-activities/filters${q(params)}`),
+  salesActivitiesSummary: (params?: CrmListParams) =>
+    api.get<ApiData<CrmSalesActivitySummary>>(`/crm/sales-activities/summary${q(params)}`),
   getSalesActivity: (id: string) =>
     api.get<ApiData<CrmSalesActivity>>(`/crm/sales-activities/${id}`),
   getSalesActivityOverview: (id: string) =>
@@ -1756,6 +1756,8 @@ export type CrmSalesActivity = {
   createFollowUpTask?: boolean;
   logExpense?: boolean;
   attendees?: { id: string; label: string; kind?: string }[] | null;
+  /** Written by the app (a quote became a job, a reminder was sent), not by a rep. */
+  automatic?: boolean;
   status: string;
   activityAt: string;
   customer?: { id: string; name: string; code?: string } | null;
@@ -1882,48 +1884,55 @@ export type CrmSalesActivityOverview = CrmSalesActivity & {
     billed: number | null;
     receivable: CrmCustomerOverview["receivable"];
     quotesBefore: number;
-    /** From the day of the activity on, oldest first. */
-    quotesAfter: { id: string; quoteNumber: string; amount: string | number; status: string; createdAt: string; subject: string | null }[];
-    jobsAfter: { total: number; until: string | null; first: CrmQuoteJob[] };
+    /** The customer's jobs from the day of the activity on, as the job list counts them. */
+    jobsAfter: { total: number; until: string | null };
   } | null;
+  /** The linked quote and the jobs made from it, then the customer's others from the day of the activity on, oldest first. */
+  after: {
+    linkedJobs: string[];
+    quotes: { id: string; quoteNumber: string; amount: string | number; status: string; createdAt: string; subject: string | null }[];
+    jobs: { total: number; first: CrmQuoteJob[] };
+  };
   customersWithName: number;
   companyActivities: CrmActivityLine[];
   sameDay: CrmActivityLine[];
 };
 
+/** How the rep was in touch, and what a figure of the page opens; see sales-activity-list.ts in the API. */
+export type CrmSalesWay = "VISIT" | "MEETING" | "CALL" | "EMAIL" | "LINKEDIN" | "TEXT" | "OTHER";
+export type CrmSalesShow = "companies" | "potential" | "callBack" | "open";
+type CrmWayCount = { way: CrmSalesWay; n: number };
+
+export type CrmSalesFilters = {
+  /** Activities with every filter but the figures on top. */
+  all: number;
+  ways: CrmWayCount[];
+  shows: Record<CrmSalesShow, number>;
+  choices: Record<"repId" | "nextAction", CrmChoice[]>;
+  period: PeriodInfo;
+};
+
 export type CrmSalesActivitySummary = {
-  kpi: {
-    thisWeek: number;
-    calls: number;
-    visits: number;
-    meetings: number;
-    followUps: number;
-  };
-  byRep: {
-    repId: string | null;
-    repName: string;
-    calls: number;
-    visits: number;
-    emails: number;
-    meetings: number;
+  total: number;
+  ways: CrmWayCount[];
+  byRep: { id: string; name: string; total: number; ways: CrmWayCount[]; companies: number; potential: number }[];
+  /** What reps wrote as the next step, and how often nothing with that company is on file after it. */
+  nextSteps: { next: string; total: number; open: number }[];
+  callBack: {
     total: number;
-  }[];
-  outcomes: { label: string; count: number; percent: number }[];
-  followUpCompliance: {
-    onTrack: number;
-    total: number;
-    percent: number;
-    overdueCount: number;
-    overdueItems: {
+    rows: {
       id: string;
-      activityCode: string;
-      customerName: string;
-      subject: string;
-      daysOverdue: number;
-      followUpAt?: string | null;
+      day: string;
+      company: { name: string; customerId: string | null } | null;
+      contact: string | null;
+      rep: { name: string } | null;
+      potential: number | null;
+      next: string | null;
+      notes: string | null;
     }[];
   };
-  tasks: CrmTask[];
+  followUps: { id: string; activityCode: string; subject: string | null; customer: string | null; due: string; late: boolean }[];
+  tasks: { id: string; title: string; customer: string | null; due: string | null; late: boolean }[];
 };
 
 export type CrmExpense = {
@@ -2158,6 +2167,10 @@ export type CrmPossibleJob = CrmQuoteJob & {
 };
 
 export type CrmQuoteOverview = Omit<CrmQuote, "workOrders"> & {
+  /** When and by whom it was turned into a job, and why when a manager went past a check. */
+  convertedAt?: string | null;
+  convertedBy?: { firstName: string | null; lastName: string | null; email: string } | null;
+  conversionOverrideReason?: string | null;
   workOrders: CrmQuoteJob[];
   possibleJobs: CrmPossibleJob[];
   /** Every job of the customer; `next` is the first one from the quote's day on. */
