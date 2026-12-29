@@ -169,7 +169,9 @@ describe('pay reveals', () => {
       })
       .compile();
     app = module.createNestApplication();
-    await app.init();
+    // One listening port for the whole file. Without it each request opens its own, and under a busy
+    // test run a request can land on another worker's app.
+    await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => {
     if (savedKey !== undefined) process.env.RESTRICTED_DATA_KEY = savedKey;

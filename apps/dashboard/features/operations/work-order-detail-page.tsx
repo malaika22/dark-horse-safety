@@ -14,6 +14,7 @@ import {
   crmApi,
   type CrmJobPacket,
   type CrmJobPacketExport,
+  type CrmRecordEvent,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
@@ -47,6 +48,21 @@ function relative(iso: string) {
   return `${formatYardDateTime(iso)} · ${ago}`;
 }
 
+const HISTORY_ACTIONS: Record<string, string> = {
+  HOLD: "Put on hold",
+  CANCEL: "Cancelled",
+  COMPLETE: "Approved",
+  OVERRIDE: "Dispatch override",
+};
+
+function historyLabel(event: CrmRecordEvent) {
+  const what = HISTORY_ACTIONS[event.action] ?? event.action.replace(/_/g, " ");
+  if (event.action === "STATUS" && typeof event.new?.status === "string") {
+    return `Status changed to ${event.new.status.replace(/_/g, " ")}`;
+  }
+  return typeof event.new?.technician === "string" ? `${what} · ${event.new.technician}` : what;
+}
+
 const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
@@ -56,6 +72,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [reveal, setReveal] = React.useState(false);
   const [packet, setPacket] = React.useState<CrmJobPacket | null>(null);
+  /** Null when it could not be loaded; the rest of the page still shows. */
+  const [history, setHistory] = React.useState<{ items: CrmRecordEvent[]; total: number } | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [exportOpen, setExportOpen] = React.useState(false);
@@ -97,8 +115,12 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await crmApi.getWorkOrderPacket(workOrderId, reveal);
+      const [res, events] = await Promise.all([
+        crmApi.getWorkOrderPacket(workOrderId, reveal),
+        crmApi.getWorkOrderHistory(workOrderId).catch(() => null),
+      ]);
       setPacket(res.data);
+      setHistory(events?.data ?? null);
     } catch (err) {
       toastApiError(err);
       setPacket(null);
@@ -598,19 +620,46 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
               </DashboardPanel>
 
               <DashboardPanel className="p-4">
-                <DashboardPanelTitle icon="activity" title="Activity · Audit Log" />
+                <DashboardPanelTitle icon="activity" title="History" />
                 <ul className="mt-3 space-y-2">
-                  {packet.audit.map((a) => (
-                    <li key={a.id}>
+                  {history?.items.map((event) => (
+                    <li key={event.id}>
                       <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-                        {a.label}
+                        {historyLabel(event)}
                       </p>
                       <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                        {relative(a.at)}
+                        {event.userName} · {relative(event.createdAt)}
                       </p>
+                      {event.reason ? (
+                        <p className="break-words font-sans text-[12px] uppercase text-[#A1A1AA]">
+                          Reason: {event.reason}
+                        </p>
+                      ) : null}
                     </li>
                   ))}
+                  {/* Client jobs: the dates on the client's own record, under anything changed in the app. */}
+                  {packet.imported
+                    ? packet.audit.map((a) => (
+                        <li key={a.id}>
+                          <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+                            {a.label}
+                          </p>
+                          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                            From the client&apos;s record · {relative(a.at)}
+                          </p>
+                        </li>
+                      ))
+                    : null}
                 </ul>
+                {!history ? (
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">History could not be loaded</p>
+                ) : history.items.length === 0 && !packet.imported ? (
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">No changes recorded yet</p>
+                ) : history.total > history.items.length ? (
+                  <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+                    Latest {history.items.length} of {history.total}
+                  </p>
+                ) : null}
               </DashboardPanel>
 
               <DashboardPanel className="p-4">
