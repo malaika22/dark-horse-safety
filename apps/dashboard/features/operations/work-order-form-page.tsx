@@ -399,7 +399,7 @@ export function WorkOrderFormPage() {
                     disabled={!customer}
                     loading={contactSearch.loading}
                     onSearch={setContactQ}
-                    emptyMessage="No contact matches"
+                    emptyMessage={!customer ? "Choose a customer first" : contactQ ? "No contact matches" : "No contacts for this customer"}
                   />
                   <DashboardSelectField
                     label="Quote"
@@ -413,7 +413,7 @@ export function WorkOrderFormPage() {
                     disabled={!customer}
                     loading={quoteSearch.loading}
                     onSearch={setQuoteQ}
-                    emptyMessage="No open quote matches"
+                    emptyMessage={!customer ? "Choose a customer first" : quoteQ ? "No open quote matches" : "No open quotes for this customer"}
                     hint={quote ? "The job takes the quote's prices, and the quote is closed as converted." : null}
                   />
                   <DashboardTextField label="Customer PO / AFE number" value={poAfe} maxLength={120} onChange={(e) => setPoAfe(e.target.value)} placeholder="PO, AFE or cost code" />
@@ -485,7 +485,12 @@ export function WorkOrderFormPage() {
                   emptyMessage="No technician matches"
                   hint="They go on the dispatch calendar. The phone gets the job when you post it there."
                 />
-                {customer ? <DispatchChecks checks={checked.results[0]} ready={checked.ready} /> : null}
+                {customer && (!checked.ready || checked.results[0]?.length) ? (
+                  <div className="space-y-2">
+                    <p className="font-sans text-[13px] text-[#E4E4E7]">The job itself</p>
+                    <DispatchChecks checks={checked.results[0]} ready={checked.ready} />
+                  </div>
+                ) : null}
                 {blocked || quoteStopped ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
               </div>
             ),
