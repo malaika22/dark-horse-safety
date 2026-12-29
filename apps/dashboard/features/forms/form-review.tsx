@@ -75,7 +75,7 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
         title={`${state === "RETURNED" ? "Returned to the technician" : REVIEW_STATE[state].label}${which}`}
         lines={[
           state !== "WAITING" && now ? said(now) : null,
-          earlier ? `The round before it was ${said(earlier).replace(/^R/, "r")}` : null,
+          earlier ? `Round ${review.round - 1} was ${said(earlier).replace(/^R/, "r")}` : null,
           state === "RETURNED" ? "It counts as not filed until the technician sends it again." : null,
           canManage ? returnBlocked : null,
         ]}
@@ -84,11 +84,11 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
             <>
               {state === "WAITING" && !returnBlocked ? (
                 <DashboardToolbarButton disabled={busy} onClick={() => setReturning(true)}>
-                  Return
+                  Return form
                 </DashboardToolbarButton>
               ) : null}
               <DashboardToolbarButton variant={state === "WAITING" ? "primary" : undefined} disabled={busy} onClick={() => void approve()}>
-                {state === "WAITING" ? "Approve" : "Approve anyway"}
+                {state === "WAITING" ? "Approve form" : "Approve form anyway"}
               </DashboardToolbarButton>
             </>
           ) : null

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardPagination, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
-import { formsApi } from "@/lib/forms-api";
 import { safetyRecordsApi, type PermitRecord, type PermitSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
@@ -72,8 +71,7 @@ export function PermitsPage() {
     setMenu(false);
     safetyRecordsApi.createPermit(kind).then((res) => router.push(`/safety/permits/${encodeURIComponent(res.data.id)}`)).catch((error) => toastApiError(error));
   };
-  // A form from the app is reviewed with the form itself, so the technician and the job hear of it.
-  const approve = (row: PermitRecord) => (row.submissionId && row.round ? formsApi.approve(row.submissionId, row.round) : safetyRecordsApi.approvePermit(row.id)).catch((error) => toastApiError(error)).then(() => load());
+  const approve = (row: PermitRecord) => safetyRecordsApi.approvePermit(row.id).catch((error) => toastApiError(error)).then(() => load());
 
   useSetHeaderActions(
     canManage ? (
@@ -108,16 +106,23 @@ export function PermitsPage() {
     { id: "hazards", header: "Hazards", cell: (row) => row.hazards ? <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3A1C1C] text-xs text-[#F3C7C7]">{row.hazards}</span> : <span className="text-[#71717B]">—</span> },
     { id: "status", header: "Status", cell: (row) => canManage && PENDING.includes(row.status) ? (
       <span className="flex gap-2">
-        <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row); }}>Approve</button>
-        <button type="button" className={`rounded-md border-[0.5px] px-2 py-1 text-[12px] uppercase ${row.submissionId ? "border-[#3F3F46] text-[#E4E4E7]" : "border-[#6B3030] text-[#F3C7C7]"}`} onClick={(event) => { event.stopPropagation(); router.push(open(row) + (row.submissionId ? "" : "?reject=1")); }}>{row.submissionId ? "Read" : "Reject"}</button>
+        {/* Approving a form filed in the app is final, so it is done where its answers are. */}
+        {row.submissionId ? (
+          <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); router.push(open(row)); }}>Review</button>
+        ) : (
+          <>
+            <button type="button" className="rounded-md bg-white px-2 py-1 text-[12px] uppercase text-black" onClick={(event) => { event.stopPropagation(); void approve(row); }}>Approve</button>
+            <button type="button" className="rounded-md border-[0.5px] border-[#6B3030] px-2 py-1 text-[12px] uppercase text-[#F3C7C7]" onClick={(event) => { event.stopPropagation(); router.push(open(row) + "?reject=1"); }}>Reject</button>
+          </>
+        )}
       </span>
     ) : <DashboardBadge pill variant={permitStatusVariant(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(open(row)) },
-        ...(canManage && PENDING.includes(row.status) ? [
+        ...(canManage && PENDING.includes(row.status) && !row.submissionId ? [
           { id: "approve", label: "Approve", onSelect: () => void approve(row) },
-          ...(row.submissionId ? [] : [{ id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") }]),
+          { id: "reject", label: "Reject", onSelect: () => router.push(open(row) + "?reject=1") },
         ] : []),
         ...(row.wo && row.wo !== "—" ? [{ id: "wo", label: "View work order", onSelect: () => router.push(`/operations/work-orders?q=${encodeURIComponent(row.wo)}`) }] : []),
       ]} />

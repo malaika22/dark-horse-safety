@@ -550,8 +550,6 @@ export type PermitRecord = {
   photos?: Array<{ url: string; kind: string; columnName: string; name?: string }>;
   /** A form filed in the app: approved and returned with formsApi. */
   submissionId?: string;
-  /** The round of that form, sent back with a decision on it. */
-  round?: number;
 };
 
 export type PermitDetail = PermitRecord & {
