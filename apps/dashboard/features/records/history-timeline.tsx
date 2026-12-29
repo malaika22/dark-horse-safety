@@ -1,0 +1,73 @@
+"use client";
+
+import * as React from "react";
+import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import type { CrmRecordEvent } from "@/lib/crm-api";
+import { formatYardDateTime } from "@/lib/yard-time";
+import { EmptyLine, RecordPanel } from "./record-parts";
+
+/** "Sep 25, 2026, 1:57 PM CT · 95d ago": the date, then how long ago. */
+function relative(iso: string) {
+  const hrs = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000);
+  const ago = hrs < 1 ? "Just now" : hrs < 48 ? `${hrs}h ago` : `${Math.floor(hrs / 24)}d ago`;
+  return `${formatYardDateTime(iso)} · ${ago}`;
+}
+
+const ACTIONS: Record<string, string> = {
+  HOLD: "Put on hold",
+  CANCEL: "Cancelled",
+  COMPLETE: "Approved",
+  OVERRIDE: "Dispatch override",
+};
+
+function eventLabel(event: CrmRecordEvent) {
+  const what = ACTIONS[event.action] ?? event.action.replace(/_/g, " ");
+  if (event.action === "STATUS" && typeof event.new?.status === "string") {
+    return `Status changed to ${event.new.status.replace(/_/g, " ")}`;
+  }
+  return typeof event.new?.technician === "string" ? `${what} · ${event.new.technician}` : what;
+}
+
+/** Who did what and when, newest first; under it, the dates the record itself carries. */
+export function HistoryTimeline({
+  history,
+  recorded,
+  recordedBy,
+  onRetry,
+}: {
+  /** Null while it could not be loaded; the page around it still works. */
+  history: { items: CrmRecordEvent[]; total: number } | null;
+  recorded: Array<{ id: string; at: string; label: string }>;
+  /** Where those dates come from ("From the client's record"). */
+  recordedBy?: string;
+  onRetry: () => void;
+}) {
+  const entries = [
+    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${e.userName} · ${relative(e.createdAt)}`, reason: e.reason })),
+    ...recorded.map((r) => ({ id: r.id, label: r.label, meta: [recordedBy, relative(r.at)].filter(Boolean).join(" · "), reason: null })),
+  ];
+  return (
+    <RecordPanel title="History" icon="activity">
+      {!history ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3" role="alert">
+          <EmptyLine>Changes made in the app could not be loaded</EmptyLine>
+          <DashboardToolbarButton onClick={onRetry}>Try again</DashboardToolbarButton>
+        </div>
+      ) : null}
+      <ol className="space-y-3 font-sans text-[12px] uppercase leading-5">
+        {entries.map((entry) => (
+          <li key={entry.id} className="border-l-[1px] border-[#27272A] pl-3">
+            <p className="break-words text-[#E4E4E7]">{entry.label}</p>
+            <p className="text-[#71717B]">{entry.meta}</p>
+            {entry.reason ? <p className="break-words text-[#A1A1AA]">Reason: {entry.reason}</p> : null}
+          </li>
+        ))}
+      </ol>
+      {history && history.total > history.items.length ? (
+        <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
+          Latest {history.items.length} of {history.total}
+        </p>
+      ) : null}
+    </RecordPanel>
+  );
+}
