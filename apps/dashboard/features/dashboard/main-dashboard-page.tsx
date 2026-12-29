@@ -134,6 +134,7 @@ export function MainDashboardPage() {
   React.useEffect(() => {
     void load();
   }, [load]);
+  const payrollHref = cycleWords(d?.ops?.period ?? d?.hr?.period).link("/hr/payroll-review");
 
   // Figma header: "Last synced …" · bell (order-1, from the shell) · Run sync · Generate payroll
   useSetHeaderActions(
@@ -152,12 +153,12 @@ export function MainDashboardPage() {
         >
           {syncing ? "Syncing…" : "Run sync"}
         </DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/payroll-review")}>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push(payrollHref)}>
           Generate payroll
         </DashboardToolbarButton>
       </div>
     </>,
-    [syncing, load, router, lastSync],
+    [syncing, load, router, lastSync, payrollHref],
   );
 
   if (!d) {
@@ -167,7 +168,7 @@ export function MainDashboardPage() {
   }
   const { ops, hr, safety, crm, fleet } = d;
   const period = ops?.period ?? hr?.period;
-  const { isCurrent, open, now, inCycle, dates } = cycleWords(period);
+  const { isCurrent, open, now, inCycle, dates, link } = cycleWords(period);
 
   const exceptions: Array<{ text: string; tag: string; tone: "red" | "amber" | "grey"; href: string }> = [];
   if (ops) {
@@ -218,7 +219,7 @@ export function MainDashboardPage() {
           cycleId={cycleId}
           busy={d.cycleId !== cycleId}
           onPick={(id) => setUrl({ cycleId: id })}
-          href="/operations/billing"
+          href={link("/operations/billing")}
           action="View full financials"
         />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -257,7 +258,7 @@ export function MainDashboardPage() {
         <div className="space-y-5">
           {cyc ? (
             <section>
-              <SectionHead title={isCurrent ? "Payroll" : `Payroll · ${dates}`} href="/hr/payroll-review" action="Manage payroll" />
+              <SectionHead title={isCurrent ? "Payroll" : `Payroll · ${dates}`} href={link("/hr/payroll-review")} action="Manage payroll" />
               <DashboardPanel className="flex flex-col gap-3 px-4 py-3.5">
                 <div className="flex items-end justify-between">
                   <div>
@@ -282,7 +283,7 @@ export function MainDashboardPage() {
 
           {ops ? (
             <section>
-              <SectionHead title="Unbilled hours" href="/operations/billing" action="View billing" />
+              <SectionHead title="Unbilled hours" href={link("/operations/billing")} action="View billing" />
               <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
                 {/* No timesheet hours in the cycle: worked and unbilled are unknown, not 0. */}
                 <BarRow label="Worked" value={ops.unbilled.workedHours > 0 ? Math.round(ops.unbilled.workedHours * 10) / 10 : "—"} max={Math.max(1, ops.unbilled.workedHours, ops.unbilled.billedHours)} />

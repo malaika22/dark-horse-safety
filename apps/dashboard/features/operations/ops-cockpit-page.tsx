@@ -213,7 +213,7 @@ export function OpsCockpitPage() {
   }
 
   // `now` marks the cards that always show today, whichever cycle is shown.
-  const { isCurrent, open, now, inCycle, dates } = cycleWords(d.period);
+  const { isCurrent, open, now, inCycle, dates, link } = cycleWords(d.period);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 overflow-x-hidden bg-[#09090B] p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       {/* ---------------- left column ---------------- */}
@@ -224,7 +224,6 @@ export function OpsCockpitPage() {
             cycleId={url.cycleId}
             busy={loading}
             onPick={(cycleId) => setUrl({ cycleId })}
-            suffix={` · ${String(d.cycle.cycleNumber).padStart(2, "0")} of ${d.cycle.cycleCount}`}
             href="/operations/work-orders?exceptions=MISSING%20ST,MISSING%20FORMS"
             action="Review blockers"
           />
@@ -258,7 +257,7 @@ export function OpsCockpitPage() {
         </section>
 
         <section>
-          <SectionHead title={`Unbilled ${inCycle}`} href="/operations/billing" action="View billing" />
+          <SectionHead title={`Unbilled ${inCycle}`} href={link("/operations/billing")} action="View billing" />
           <DashboardPanel className="space-y-3 p-4">
             <div className="flex items-center justify-between gap-3">
               <p className="font-sans text-[20px] leading-7" style={{ color: d.unbilled.value > 0 ? RED : "#E4E4E7" }}>

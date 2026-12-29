@@ -55,6 +55,7 @@ export function HrCockpitPage() {
   const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
   // Company gross payroll is admin-only: the API leaves it out for everyone else.
   const payAccess = Boolean(d?.gross);
+  const payrollHref = cycleWords(d?.period).link("/hr/payroll-review");
 
   useSetHeaderActions(
     <>
@@ -66,7 +67,7 @@ export function HrCockpitPage() {
       <div className="order-2 flex flex-wrap gap-2">
       {/* Short labels on a phone, as the main dashboard's header does, so the buttons fit beside the bell. */}
       {payAccess ? (
-        <DashboardToolbarButton className="!px-2.5 sm:!px-3" onClick={() => router.push("/hr/payroll-review")}>
+        <DashboardToolbarButton className="!px-2.5 sm:!px-3" onClick={() => router.push(payrollHref)}>
           <span className="hidden sm:inline">Open payroll review</span>
           <span className="sm:hidden">Payroll</span>
         </DashboardToolbarButton>
@@ -77,7 +78,7 @@ export function HrCockpitPage() {
       </DashboardToolbarButton>
       </div>
     </>,
-    [router, synced, payAccess],
+    [router, synced, payAccess, payrollHref],
   );
 
   React.useEffect(() => {
@@ -116,7 +117,7 @@ export function HrCockpitPage() {
   }
 
   const k = d.kpis;
-  const { isCurrent, open, now, inCycle, dates } = cycleWords(d.period);
+  const { isCurrent, open, now, inCycle, dates, link } = cycleWords(d.period);
   const dd = d.decisionsDetail;
   const noEntries = d.cycle.latestEntryDay
     ? `No time entries ${dates ? `in ${dates}` : inCycle} · timesheets end ${formatYardDate(d.cycle.latestEntryDay)}`
@@ -131,7 +132,7 @@ export function HrCockpitPage() {
           cycleId={cycleId}
           busy={loading}
           onPick={(id) => setUrl({ cycleId: id })}
-          href={payAccess ? "/hr/payroll-review" : undefined}
+          href={payAccess ? link("/hr/payroll-review") : undefined}
           action="Open payroll review"
         />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -152,7 +153,7 @@ export function HrCockpitPage() {
         <div className="min-w-0 space-y-5">
           {d.gross ? (
             <section>
-              <SectionHead title={`Gross payroll ${inCycle}`} href="/hr/payroll-review" action="Open payroll review" />
+              <SectionHead title={`Gross payroll ${inCycle}`} href={link("/hr/payroll-review")} action="Open payroll review" />
               <DashboardPanel className="space-y-3 p-4">
                 <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
                   {payLabel(d.gross.total)}

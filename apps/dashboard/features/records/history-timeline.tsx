@@ -18,6 +18,11 @@ const ACTIONS: Record<string, string> = {
   CANCEL: "Cancelled",
   COMPLETE: "Approved",
   OVERRIDE: "Dispatch override",
+  CREATE_LOGIN: "App access given",
+  APPROVE_SIGN_UP: "Sign-up approved",
+  RESET_PASSWORD: "Temporary password given",
+  DISABLE: "Login turned off",
+  ENABLE: "Login turned on",
 };
 
 function eventLabel(event: CrmRecordEvent) {
@@ -25,6 +30,7 @@ function eventLabel(event: CrmRecordEvent) {
   if (event.action === "STATUS" && typeof event.new?.status === "string") {
     return `Status changed to ${event.new.status.replace(/_/g, " ")}`;
   }
+  if (event.action === "CHANGE_ROLE" && typeof event.new?.role === "string") return `Role changed to ${event.new.role}`;
   return typeof event.new?.technician === "string" ? `${what} · ${event.new.technician}` : what;
 }
 

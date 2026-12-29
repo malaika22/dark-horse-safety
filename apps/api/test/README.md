@@ -69,4 +69,4 @@ For the live database, only the owner runs it: the steps are at the top of the s
 changes, check the new line, then run `npx jest write-routes -u` and commit the file. It shows guards only, not role checks inside a service.
 
 `history.spec.ts` lists the write routes that must leave a history event (`EVENT_ROUTES`) and calls each one. The routes of an
-employee's login are checked in `employee-access.spec.ts`.
+employee's login are checked in `employee-access.spec.ts`, those of Settings → Users in `src/settings/logins.spec.ts`.

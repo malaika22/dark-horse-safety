@@ -11,7 +11,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
-import { AdminGuard, ManagerGuard, isManager } from '../../auth/guards/admin.guard';
+import { AdminGuard, ManagerGuard, isAdmin, isManager } from '../../auth/guards/admin.guard';
+import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { HidePayInterceptor } from './hide-pay.interceptor';
 import {
   AddNoteDto,
@@ -24,6 +25,7 @@ import {
   UpdateOffboardingDto,
 } from './dto/employee.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EmployeeRecordService } from './employee-record.service';
 import { EmployeesService } from './employees.service';
 import { RestrictedService } from './restricted.service';
 import {
@@ -40,6 +42,7 @@ import {
 export class EmployeesController {
   constructor(
     private readonly service: EmployeesService,
+    private readonly records: EmployeeRecordService,
     private readonly restricted: RestrictedService,
     private readonly prisma: PrismaService,
   ) {}
@@ -69,9 +72,54 @@ export class EmployeesController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Employee detail; leave types for admins and supervisors only' })
+  @ApiOperation({ summary: 'Employee page header and overview; no restricted fields for any role' })
   async getOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.service.getOne(id, await isManager(this.prisma, user.id));
+    const [manager, admin] = await Promise.all([isManager(this.prisma, user.id), isAdmin(this.prisma, user.id)]);
+    return this.service.getOne(id, { manager, admin });
+  }
+
+  @Get(':id/jobs')
+  @ApiOperation({ summary: 'Jobs the person was assigned to, newest first; their hours for admins and supervisors only' })
+  async jobs(@Param('id') id: string, @Query() query: ListQueryDto, @CurrentUser() user: AuthUser) {
+    return this.records.jobs(id, query, await isManager(this.prisma, user.id));
+  }
+
+  @Get(':id/tickets')
+  @ApiOperation({ summary: "What customers were billed on the person's sales tickets, newest first. Not pay." })
+  tickets(@Param('id') id: string, @Query() query: ListQueryDto) {
+    return this.records.tickets(id, query);
+  }
+
+  @Get(':id/time')
+  // Timesheets: admins and supervisors only, as on hr/time-entries.
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Time entries by pay cycle, newest first; a page is a number of cycles' })
+  time(@Param('id') id: string, @Query() query: ListQueryDto) {
+    return this.records.time(id, query);
+  }
+
+  @Get(':id/forms')
+  @ApiOperation({ summary: 'Forms tied to the person; ratings and time corrections for admins and supervisors only' })
+  async forms(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.records.forms(id, await isManager(this.prisma, user.id));
+  }
+
+  @Get(':id/training')
+  @ApiOperation({ summary: 'Training records, newest first; SSE scores for admins and supervisors only' })
+  async training(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.records.training(id, await isManager(this.prisma, user.id));
+  }
+
+  @Get(':id/time-off')
+  @ApiOperation({ summary: 'Time off, newest first; leave types for admins and supervisors only' })
+  async timeOff(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.records.timeOff(id, await isManager(this.prisma, user.id));
+  }
+
+  @Get(':id/equipment')
+  @ApiOperation({ summary: "Assets on the person's truck, and equipment noted as given to them" })
+  equipment(@Param('id') id: string) {
+    return this.records.equipment(id);
   }
 
   @Post()
@@ -128,9 +176,10 @@ export class EmployeesController {
   }
 
   @Get(':id/restricted')
+  @UseGuards(AdminGuard)
   @ApiOperation({
     summary:
-      'Restricted supplement fields, masked; ?reveal=1 shows full values to admins only',
+      'Admins only: restricted fields, masked; ?reveal=1 shows full values and is logged',
   })
   restrictedFields(
     @Param('id') id: string,
@@ -145,6 +194,7 @@ export class EmployeesController {
   }
 
   @Patch(':id/restricted')
+  @UseGuards(AdminGuard)
   @ApiOperation({
     summary:
       'Admins only: change restricted fields; an empty value goes back to the delivered one',
@@ -182,12 +232,6 @@ export class EmployeesController {
       })),
       revealed,
     };
-  }
-
-  @Get(':id/sse')
-  @ApiOperation({ summary: 'SSE / mentor rating forms this person is the SSE or the mentor on' })
-  async sse(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.service.sseForms(id, await isManager(this.prisma, user.id));
   }
 
   @Get(':id/expenses')

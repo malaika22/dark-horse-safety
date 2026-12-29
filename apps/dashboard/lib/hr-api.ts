@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { BillDocument, CrmRecordEvent } from "@/lib/crm-api";
 import type { DashboardPeriod } from "@/lib/operations-api";
 
 export type ApiData<T> = { data: T };
@@ -67,110 +68,167 @@ export type HrPayCheck = {
   payment: string;
 };
 
-/** An SSE / mentor rating form the employee is on. */
-export type HrEmployeeSseForm = { id: string; date: string; role: "SSE" | "MENTOR"; with: string; submitter: string; /** Admins and supervisors only. */ rating?: number | null };
-
 export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
 
-export type HrEmployeeDetail = HrEmployee & {
+type HrPersonLink = { id: string; code: string; name: string };
+
+/** The employee page's header and Overview, and the edit form. Restricted fields are never in it (see employeeRestricted). */
+export type HrEmployeeDetail = {
+  id: string;
+  code: string;
+  firstName: string;
+  lastName: string;
+  name: string;
   /** As stored; for payroll people it is the payroll name (the join key to pay checks), never changed in the app. */
   displayName: string | null;
   /** Other spellings used on job tickets (nicknames, first name only). */
-  otherNames?: string[];
+  otherNames: string[];
+  /** Loaded from the client's files. */
+  imported: boolean;
+  status: "ACTIVE" | "NEED_REVIEW" | "OFFLINE" | string;
+  archivedAt: string | null;
+  roleTitle: string;
+  jobTitle: string | null;
+  email: string | null;
+  crew: string | null;
+  hireDate: string | null;
+  lastDay: string | null;
+  terminatedAt: string | null;
+  offboardingStartedAt: string | null;
+  /** The last day of the approved time off that covers today. */
+  offUntil: string | null;
+  /** An empty id: a name in the payroll file that is not tied to an employee. */
+  supervisor: HrPersonLink | null;
+  reports: HrPersonLink[];
+  assignedTruck: string | null;
+  /** The truck's page in Fleet. */
+  truck: { id: string; name: string } | null;
   /** The client's payroll profile (supp_profile), or null when the person is not in it. */
-  payrollProfile?: { department: string | null; firstPaycheck: string | null; lastPaycheck: string | null; statusNote: string | null; periodNote: string | null } | null;
-  /** Real totals; the lists hold only the latest rows. */
-  totals?: { timeEntries: number; timeOff: number; trainingCerts: number; timeCorrections: number };
-  email?: string | null;
-  /** Restricted fields (phone, homeAddress, dateOfBirth, emergencyContactPhone, cardLast4, payRate): masked values only. */
-  phone?: string | null;
-  homeAddress?: string | null;
-  hireDate?: string | null;
-  employmentType: string;
-  payType: string;
-  directReportsCount: number;
-  maxClockInRadiusEnabled: boolean;
-  maxClockInRadius?: string | null;
-  minBillableBlock?: string | null;
-  autoFlagNoShow?: string | null;
-  dateOfBirth?: string | null;
+  payrollProfile: { department: string | null; firstPaycheck: string | null; lastPaycheck: string | null; statusNote: string | null; periodNote: string | null } | null;
+  /** Outside trainees only. */
+  company: string | null;
+  /** What each tab holds for the signed-in user; 0 when there is nothing or it is not theirs to see. */
+  counts: { jobs: number; tickets: number; time: number; forms: number; training: number; timeOff: number; equipment: number; history: number };
+  // Admins and supervisors only, from here on.
+  notes?: Array<{ id: string; text: string; createdAt: string }>;
+  canEmailResetLink?: boolean;
+  employmentType?: string;
+  payType?: string;
   emergencyContactName?: string | null;
-  emergencyContactPhone?: string | null;
-  jobTitle?: string | null;
-  payRate?: string | null;
   overtimeEligible?: boolean;
   adpEmployeeId?: string | null;
   defaultTimeCategory?: string | null;
-  roleTemplate?: string | null;
-  moduleOverrides?: string | null;
   mobileAppAccess?: boolean;
-  sendInvite?: boolean;
   sseEnabled?: boolean;
   sseMentorId?: string | null;
   ssePeriodDays?: number | null;
   sseEvaluationSchedule?: string | null;
   companyCreditCard?: boolean;
-  cardLast4?: string | null;
   assignedEquipment?: string[];
   ppeIssued?: string[];
+  certificationHeld?: string | null;
   certReminderLeadDays?: number | null;
   certIssuingBody?: string | null;
   certIssueDate?: string | null;
   certExpiryDate?: string | null;
-  payHistory?: Array<{
+  // Admins only.
+  payHistory?: Array<{ id: string; date: string; by?: string; label: string }>;
+  /** Changes noted on the employee itself: created, note added, offboarding. */
+  recorded?: Array<{ id: string; at: string; label: string }>;
+};
+
+export type HrEmployeeJob = {
+  id: string;
+  code: string;
+  status: string;
+  jobType: string | null;
+  date: string | null;
+  endDate: string | null;
+  customer: { id: string; name: string };
+  location: { id: string; name: string } | null;
+  /** The site as typed on the client's form, when it is not in the site list. */
+  siteText: string | null;
+  /** Admins and supervisors only; null when no time is recorded on the job. */
+  hours?: number | null;
+};
+
+/** What a customer was billed on one of the person's tickets. Not pay. */
+export type HrEmployeeTicket = {
+  id: string;
+  code: string;
+  date: string;
+  customer: { id: string; name: string };
+  job: { id: string; code: string } | null;
+  total: number | null;
+  documents: BillDocument[];
+};
+
+export type HrEmployeeTimeCycle = {
+  label: string;
+  start: string | null;
+  end: string | null;
+  hours: number;
+  byType: Array<{ type: string; hours: number }>;
+  entries: Array<{
     id: string;
     date: string;
-    from?: number | null;
-    to?: number | null;
-    by?: string;
-    label: string;
-  }>;
-  /** Admins and supervisors only. */
-  leave?: {
-    pto: { balance: number; annual: number; used: number; scheduled: number };
-    sick: { balance: number; annual: number; used: number };
-    holiday: { balance: number; observed: number; taken: number };
-    /** Hours paid by type on the ADP earnings records (check dates from–to), or null when none */
-    paid?: { pto: number; sick: number; holiday: number; from: string | null; to: string | null } | null;
-  };
-  cycleTotals: { rt: number; ot: number; pto: number; total: number };
-  /** Imported time correction forms not tied to a work order (newest 25) */
-  timeCorrections?: Array<{ submission: string; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null; unmatched: string | null }>;
-  lastDay?: string | null;
-  terminatedAt?: string | null;
-  offboardingStartedAt?: string | null;
-  timeEntries: Array<{
-    id: string;
-    date: string;
-    client: string;
+    category: string;
     hours: number;
+    clockIn: string | null;
+    clockOut: string | null;
     status: string;
+    customerName: string | null;
+    job: { id: string | null; code: string } | null;
+    /** Repeats another entry, so its hours are not counted again. */
+    repeated: boolean;
   }>;
-  trainingCerts: Array<{
+};
+
+export type HrEmployeeForms = {
+  sse: Array<{
     id: string;
-    name: string;
-    expiresAt?: string | null;
-    subtitle?: string | null;
-    status: string;
+    date: string;
+    number: string;
+    role: "SSE" | "MENTOR";
+    with: string;
+    withId: string | null;
+    submitter: string;
+    /** The name the SSE Programme page finds this form by. */
+    find: string;
+    /** Admins and supervisors only. */
+    rating?: number | null;
   }>;
-  equipment: Array<{
-    id: string;
-    label: string;
-    value?: string;
-    action?: string;
-    href?: string;
-    badge?: string;
-    badgeTone?: string;
-  }>;
-  auditHistory: Array<{
-    id: string;
-    when: string;
-    label: string;
-    detail?: string | null;
-  }>;
-  notes: Array<{ id: string; text: string; createdAt: string }>;
-  /** Latest time off requests (detail only). */
-  timeOff?: Array<{ id: string; /** Admins and supervisors only. */ type?: string; status: string; startLabel: string; endLabel: string; dayCount: number }>;
+  sent: Array<{ number: string; name: string; date: string | null; draft: boolean; workOrderCode: string | null; href: string | null }>;
+  closeouts: Array<{ id: string; status: string; submittedAt: string; workOrder: { id: string; code: string } }>;
+  // Empty for operators.
+  timeEdits: Array<{ id: string; date: string; status: string; type: string; workOrderCode: string | null }>;
+  timeCorrections: Array<{ submission: string | null; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null }>;
+};
+
+export type HrEmployeeTraining = {
+  id: string;
+  topic: string;
+  kind: string | null;
+  date: string | null;
+  expiresAt: string | null;
+  instructor: string | null;
+  source: string | null;
+  score: string | null;
+  status: string;
+  submissionNumber: string | null;
+  certificateUrl: string | null;
+};
+
+export type HrEmployeeTimeOff = {
+  items: Array<{ id: string; status: string; start: string; end: string; days: number; /** Admins and supervisors only. */ type?: string }>;
+  /** Admins and supervisors only: hours paid by type on the ADP earnings records (check dates from-to), or null when none. */
+  paid?: { pto: number; sick: number; holiday: number; from: string | null; to: string | null } | null;
+};
+
+export type HrEmployeeEquipment = {
+  assets: Array<{ code: string; label: string; type: string | null; status: string }>;
+  given: string[];
+  ppe: string[];
 };
 
 export type HrOffboardingTask = {
@@ -693,6 +751,8 @@ export type HrPayrollReviewKpi = {
   payrollExportedLabel: string | null;
   payRevealed: boolean;
   banner: string;
+  /** Set while this cycle is empty: the latest cycle that was worked. */
+  latestWithData?: { id: string; dateRange: string } | null;
   regularTimeTotal: string;
   regularTimeMeta: string;
   overTimeTotal: string;
@@ -852,10 +912,23 @@ export const hrApi = {
     api.get<ApiData<HrPayCheck[]> & { revealed: boolean }>(
       `/hr/employees/${id}/pay-checks${reveal ? "?reveal=1" : ""}`,
     ),
-  employeeSse: (id: string) => api.get<ApiData<HrEmployeeSseForm[]>>(`/hr/employees/${id}/sse`),
+  employeeJobs: (id: string, page: number, pageSize = 25) =>
+    api.get<ApiList<HrEmployeeJob>>(`/hr/employees/${id}/jobs${q({ page, pageSize })}`),
+  employeeTickets: (id: string, page: number) =>
+    api.get<ApiList<HrEmployeeTicket>>(`/hr/employees/${id}/tickets${q({ page })}`),
+  /** Admins and supervisors only. A page is 6 pay cycles. */
+  employeeTime: (id: string, page: number) =>
+    api.get<ApiList<HrEmployeeTimeCycle>>(`/hr/employees/${id}/time${q({ page, pageSize: 6 })}`),
+  employeeForms: (id: string) => api.get<ApiData<HrEmployeeForms>>(`/hr/employees/${id}/forms`),
+  employeeTraining: (id: string) => api.get<ApiData<HrEmployeeTraining[]>>(`/hr/employees/${id}/training`),
+  employeeTimeOff: (id: string) => api.get<ApiData<HrEmployeeTimeOff>>(`/hr/employees/${id}/time-off`),
+  employeeEquipment: (id: string) => api.get<ApiData<HrEmployeeEquipment>>(`/hr/employees/${id}/equipment`),
+  /** Admins only: who gave, changed or ended this person's login. */
+  employeeHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/EMPLOYEE_ACCESS/${id}?pageSize=100`),
   /** `shared`: another employee has the same name, so the card expenses can't be told apart. */
   employeeExpenses: (id: string) =>
     api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),
+  /** Admins only. */
   employeeRestricted: (id: string, reveal = false) =>
     api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted${reveal ? "?reveal=1" : ""}`),
   /** Admins only. An empty value goes back to the delivered one. */
@@ -913,8 +986,8 @@ export const hrApi = {
   ) => api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login/approve`, body),
   resetEmployeeAccess: (id: string) =>
     api.post<ApiData<HrTemporaryPassword>>(`/hr/employees/${id}/login/reset`, {}),
-  disableEmployeeAccess: (id: string) =>
-    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/disable`, {}),
+  disableEmployeeAccess: (id: string, reason: string) =>
+    api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/disable`, { reason }),
   enableEmployeeAccess: (id: string, body: { phoneApp?: boolean }) =>
     api.post<ApiData<HrEmployeeAccess>>(`/hr/employees/${id}/login/enable`, body),
   changeEmployeeRole: (id: string, role: HrLoginRole) =>

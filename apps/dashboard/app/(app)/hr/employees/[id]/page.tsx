@@ -9,7 +9,8 @@ export default async function Page({
   const { id } = await params;
   return (
     <Suspense fallback={null}>
-      <EmployeeDetailPage employeeId={id} />
+      {/* A new person starts afresh: nothing of the last one stays on screen while they load. */}
+      <EmployeeDetailPage key={id} employeeId={id} />
     </Suspense>
   );
 }

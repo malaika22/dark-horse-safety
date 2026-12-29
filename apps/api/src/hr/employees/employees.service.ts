@@ -16,11 +16,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks, payAmounts } from '../payroll-review/cycle-checks';
 import { csvCell } from '../payroll-review/payroll-review.service';
 import { currentCycle } from '../pay-cycle/cycle-calendar';
-import { loadSseForms } from '../training/sse-forms';
 import { addDays, today as yardToday, weekStart } from '../../safety/records/safety-input';
 import { canResetPassword } from '../../common/utils/user-lookup.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { EmployeeRecordService, jobsOf, ticketsOf, timeOf, truckOf } from './employee-record.service';
 import { RestrictedService, cleanEdits, profileEdits } from './restricted.service';
 import {
   AddNoteDto,
@@ -33,7 +33,6 @@ import {
   UpdateOffboardingDto,
 } from './dto/employee.dto';
 import { NOT_STAFF } from './staff';
-import { requestDays } from '../time-off/time-off.service';
 
 const SORT_MAP: Record<string, string> = {
   name: 'lastName',
@@ -46,6 +45,9 @@ const SORT_MAP: Record<string, string> = {
 };
 
 type JsonObj = Record<string, unknown>;
+
+/** Who is reading: supervisors and admins are managers. */
+export type Viewer = { manager: boolean; admin: boolean };
 
 /** Shown (and filterable) status for payroll people the client's profile marks "no recent paycheck"; never stored. */
 const NO_RECENT_PAYCHECK = 'NO_RECENT_PAYCHECK';
@@ -70,6 +72,8 @@ export type OutstandingItem = {
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
+
+const ymd = (date: Date | null | undefined) => date?.toISOString().slice(0, 10) ?? null;
 
 function dec(n: Prisma.Decimal | number | null | undefined) {
   return Number(n ?? 0);
@@ -247,6 +251,7 @@ export class EmployeesService {
     private readonly auth: AuthService,
     private readonly assets: AssetsService,
     private readonly restricted: RestrictedService,
+    private readonly records: EmployeeRecordService,
   ) {}
 
   /** What the employee still holds or owes, read live from fleet, expenses and BBS. */
@@ -400,165 +405,6 @@ export class EmployeesService {
         },
       },
     } as const;
-  }
-
-  private mapDetail(row: {
-    id: string;
-    code: string;
-    firstName: string;
-    lastName: string;
-    displayName: string | null;
-    roleTitle: string;
-    status: EmployeeStatus;
-    email: string | null;
-    phone: string | null;
-    homeAddress: string | null;
-    hireDate: Date | null;
-    employmentType: string | null;
-    payType: string | null;
-    assignedTruck: string | null;
-    hoursThisCycle: Prisma.Decimal;
-    certExpiringLabel: string | null;
-    certExpiringTone: string | null;
-    bbsThisWeek: string;
-    crew: string | null;
-    certificationHeld: string | null;
-    hasOpenTimeEdit: boolean;
-    missingBbs: boolean;
-    onLeave: boolean;
-    directReportsCount: number;
-    maxClockInRadiusEnabled: boolean;
-    maxClockInRadius: string | null;
-    minBillableBlock: string | null;
-    autoFlagNoShow: string | null;
-    ptoBalance: Prisma.Decimal;
-    ptoAnnual: Prisma.Decimal;
-    ptoUsed: Prisma.Decimal;
-    ptoScheduled: Prisma.Decimal;
-    sickBalance: Prisma.Decimal;
-    sickAnnual: Prisma.Decimal;
-    sickUsed: Prisma.Decimal;
-    holidayBalance: Prisma.Decimal;
-    holidayObserved: Prisma.Decimal;
-    holidayTaken: Prisma.Decimal;
-    cycleRt: Prisma.Decimal;
-    cycleOt: Prisma.Decimal;
-    cyclePto: Prisma.Decimal;
-    lastDay: Date | null;
-    terminatedAt: Date | null;
-    offboardingStartedAt: Date | null;
-    timeEntries: Prisma.JsonValue;
-    trainingCerts: Prisma.JsonValue;
-    equipment: Prisma.JsonValue;
-    auditHistory: Prisma.JsonValue;
-    notes: Prisma.JsonValue;
-    dateOfBirth?: Date | null;
-    emergencyContactName?: string | null;
-    emergencyContactPhone?: string | null;
-    jobTitle?: string | null;
-    payRate?: Prisma.Decimal | null;
-    overtimeEligible?: boolean;
-    adpEmployeeId?: string | null;
-    defaultTimeCategory?: string | null;
-    roleTemplate?: string | null;
-    moduleOverrides?: string | null;
-    mobileAppAccess?: boolean;
-    sendInvite?: boolean;
-    sseEnabled?: boolean;
-    sseMentorId?: string | null;
-    ssePeriodDays?: number | null;
-    sseEvaluationSchedule?: string | null;
-    companyCreditCard?: boolean;
-    cardLast4?: string | null;
-    ppeIssued?: Prisma.JsonValue;
-    assignedEquipment?: Prisma.JsonValue;
-    certReminderLeadDays?: number | null;
-    certIssuingBody?: string | null;
-    certIssueDate?: Date | null;
-    certExpiryDate?: Date | null;
-    payHistory?: Prisma.JsonValue;
-    supervisor: {
-      id: string;
-      firstName: string;
-      lastName: string;
-      code: string;
-      displayName: string | null;
-    } | null;
-  }) {
-    const cycleRt = dec(row.cycleRt);
-    const cycleOt = dec(row.cycleOt);
-    const cyclePto = dec(row.cyclePto);
-    return {
-      ...this.mapListRow(row),
-      // As stored: the payroll name is the join key to pay checks, so it is never upper-cased or rewritten.
-      displayName: row.displayName,
-      email: row.email,
-      hireDate: row.hireDate ? row.hireDate.toISOString().slice(0, 10) : null,
-      employmentType: (row.employmentType || 'FULL-TIME').toUpperCase(),
-      payType: (row.payType || 'HOURLY').toUpperCase(),
-      directReportsCount: row.directReportsCount,
-      maxClockInRadiusEnabled: row.maxClockInRadiusEnabled,
-      maxClockInRadius: row.maxClockInRadius,
-      minBillableBlock: row.minBillableBlock,
-      autoFlagNoShow: row.autoFlagNoShow,
-      emergencyContactName: row.emergencyContactName ?? null,
-      jobTitle: row.jobTitle ?? null,
-      overtimeEligible: row.overtimeEligible ?? true,
-      adpEmployeeId: row.adpEmployeeId ?? null,
-      defaultTimeCategory: row.defaultTimeCategory ?? 'REGULAR',
-      roleTemplate: row.roleTemplate ?? null,
-      moduleOverrides: row.moduleOverrides ?? null,
-      mobileAppAccess: row.mobileAppAccess ?? true,
-      sendInvite: row.sendInvite ?? true,
-      sseEnabled: row.sseEnabled ?? false,
-      sseMentorId: row.sseMentorId ?? null,
-      ssePeriodDays: row.ssePeriodDays ?? 90,
-      sseEvaluationSchedule: row.sseEvaluationSchedule ?? 'WEEKLY',
-      companyCreditCard: row.companyCreditCard ?? false,
-      assignedEquipment: asArray<string>(row.assignedEquipment),
-      ppeIssued: asArray<string>(row.ppeIssued),
-      certReminderLeadDays: row.certReminderLeadDays ?? 30,
-      certIssuingBody: row.certIssuingBody ?? null,
-      certIssueDate: row.certIssueDate
-        ? row.certIssueDate.toISOString().slice(0, 10)
-        : null,
-      certExpiryDate: row.certExpiryDate
-        ? row.certExpiryDate.toISOString().slice(0, 10)
-        : null,
-      payHistory: asArray<JsonObj>(row.payHistory),
-      leave: {
-        pto: {
-          balance: dec(row.ptoBalance),
-          annual: dec(row.ptoAnnual),
-          used: dec(row.ptoUsed),
-          scheduled: dec(row.ptoScheduled),
-        },
-        sick: {
-          balance: dec(row.sickBalance),
-          annual: dec(row.sickAnnual),
-          used: dec(row.sickUsed),
-        },
-        holiday: {
-          balance: dec(row.holidayBalance),
-          observed: dec(row.holidayObserved),
-          taken: dec(row.holidayTaken),
-        },
-      },
-      cycleTotals: {
-        rt: cycleRt,
-        ot: cycleOt,
-        pto: cyclePto,
-        total: Number((cycleRt + cycleOt + cyclePto).toFixed(1)),
-      },
-      lastDay: row.lastDay ? row.lastDay.toISOString().slice(0, 10) : null,
-      terminatedAt: row.terminatedAt?.toISOString() ?? null,
-      offboardingStartedAt: row.offboardingStartedAt?.toISOString() ?? null,
-      timeEntries: asArray<JsonObj>(row.timeEntries),
-      trainingCerts: asArray<JsonObj>(row.trainingCerts),
-      equipment: asArray<JsonObj>(row.equipment),
-      auditHistory: asArray<JsonObj>(row.auditHistory),
-      notes: asArray<JsonObj>(row.notes),
-    };
   }
 
   /** Payroll names of people whose other spellings (job tickets, nicknames) contain the search text. */
@@ -907,20 +753,6 @@ export class EmployeesService {
     return new Map(rows.map((r) => [r.name, { week: r.week, total: r.total }]));
   }
 
-  /** SSE / mentor rating forms the person is on (matched by payroll name), newest first. */
-  async sseForms(id: string, manager: boolean) {
-    const employee = await this.prisma.employee.findFirst({ where: { id, archivedAt: null }, select: { displayName: true } });
-    if (!employee) throw new NotFoundException('Employee not found');
-    if (!employee.displayName) return { data: [] };
-    const forms = await loadSseForms(this.prisma, employee.displayName);
-    return {
-      data: forms.map((f) => {
-        const asSse = f.sseKey === employee.displayName;
-        return { id: f.id, date: f.date, role: asSse ? 'SSE' : 'MENTOR', with: asSse ? f.mentor : f.sse, submitter: f.submitter, ...(manager ? { rating: f.submitter === 'SSE' ? f.mentorRating : f.sseRating } : {}) };
-      }),
-    };
-  }
-
   /**
    * Card expenses carry a rep name, not a person id. They are shown here only when the rep name is exactly this
    * person's name and no other employee has that name.
@@ -967,8 +799,8 @@ export class EmployeesService {
    * Gross is a pay amount: null unless `reveal` (admins only; it is read from the encrypted copy).
    */
   async payChecks(id: string, reveal = false) {
-    const employee = await this.prisma.employee.findFirst({
-      where: { id, archivedAt: null },
+    const employee = await this.prisma.employee.findUnique({
+      where: { id },
       select: { code: true, displayName: true },
     });
     if (!employee) throw new NotFoundException('Employee not found');
@@ -1000,110 +832,138 @@ export class EmployeesService {
     return { data };
   }
 
-  /** `manager` false leaves out what kind of leave the person took (type per request, sick / PTO totals). */
-  async getOne(id: string, manager = true) {
-    const row = await this.prisma.employee.findFirst({
-      where: { id, archivedAt: null },
+  /**
+   * The employee page's header and Overview, and the edit form. Each tab is its own read (EmployeeRecordService), and
+   * the restricted fields (pay, SSN, birth date, address, phones, card) are never here: only GET :id/restricted has them.
+   * Everyone gets who the person is; `manager` adds the office notes and the edit form's fields.
+   */
+  async getOne(id: string, viewer: Viewer = { manager: true, admin: false }) {
+    const person = { id: true, code: true, firstName: true, lastName: true, displayName: true } as const;
+    const row = await this.prisma.employee.findUnique({
+      where: { id },
       include: {
-        supervisor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            code: true,
-            displayName: true,
-          },
-        },
+        supervisor: { select: person },
+        reports: { where: { archivedAt: null, terminatedAt: null }, select: person, orderBy: [{ lastName: 'asc' }, { id: 'asc' }] },
+        user: { select: { email: true, passwordHash: true, status: true } },
       },
     });
     if (!row) throw new NotFoundException('Employee not found');
-    const timeOffWhere = { employeeId: id, archivedAt: null };
-    const [otherNames, records, trainingTotal, timeOff, timeOffTotal, paid, usual, timeCorrections, timeCorrectionsTotal, masked, totals, noRecent, profile, entries, entriesTotal] = await Promise.all([
+    const { manager, admin } = viewer;
+    const today = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
+    const [otherNames, usual, noRecent, profile, company, off, jobs, tickets, time, forms, training, timeOff, history] = await Promise.all([
       this.otherSpellings(row.displayName, [`${row.firstName} ${row.lastName}`, row.displayName ?? '']),
-      this.prisma.trainingRecord.findMany({
-        where: { employeeId: id },
-        orderBy: { completedAt: 'desc' },
-        take: 25,
-        select: { id: true, topic: true, completedAt: true, expiryAt: true, status: true },
-      }),
-      this.prisma.trainingRecord.count({ where: { employeeId: id } }),
-      this.prisma.timeOffRequest.findMany({
-        where: timeOffWhere,
-        orderBy: { startDate: 'desc' },
-        take: 10,
-        select: { id: true, type: true, status: true, startLabel: true, endLabel: true, dayCount: true, startDate: true, endDate: true },
-      }),
-      this.prisma.timeOffRequest.count({ where: timeOffWhere }),
-      this.paidLeave(row.displayName),
       row.supervisor ? new Map<string, string>() : this.usualSupervisors([row.displayName ?? '']),
-      this.importedTimeCorrections(row.displayName),
-      this.importedTimeCorrectionsCount(row.displayName),
-      this.restricted.maskedProfile(id),
-      this.cycleTotals(),
       this.noRecentPay(),
       this.payrollProfile(row.displayName),
-      this.prisma.timeEntry.findMany({
-        where: { employeeId: id, archivedAt: null },
-        orderBy: [{ workDate: 'desc' }, { id: 'asc' }],
-        take: 10,
-        select: { id: true, workDate: true, hours: true, status: true, customerName: true, workOrderCode: true },
+      this.traineeCompany(row),
+      this.prisma.timeOffRequest.findFirst({
+        where: { employeeId: id, archivedAt: null, status: 'APPROVED', startDate: { lte: today }, endDate: { gte: today } },
+        orderBy: { endDate: 'desc' },
+        select: { endDate: true },
       }),
-      this.prisma.timeEntry.count({ where: { employeeId: id, archivedAt: null } }),
+      this.prisma.workOrder.count({ where: jobsOf(id) }),
+      this.prisma.salesTicket.count({ where: ticketsOf(id) }),
+      manager ? this.prisma.timeEntry.count({ where: timeOf(id) }) : 0,
+      this.records.formCount(id, row.displayName, manager),
+      this.prisma.trainingRecord.count({ where: { employeeId: id } }),
+      this.prisma.timeOffRequest.count({ where: { employeeId: id, archivedAt: null } }),
+      admin ? this.prisma.recordEvent.count({ where: { recordType: 'EMPLOYEE_ACCESS', recordId: id } }) : 0,
     ]);
-    const detail = {
-      ...this.mapDetail(row),
-      status: this.shownStatus(row, new Set(noRecent)),
-    };
-    const cycle = totals.get(id) ?? { rt: 0, ot: 0, pto: 0 };
-    detail.cycleTotals = { ...cycle, total: Number((cycle.rt + cycle.ot + cycle.pto).toFixed(1)) };
+    const link = (p: { id: string; code: string; firstName: string; lastName: string; displayName: string | null }) => ({
+      id: p.id,
+      code: p.code,
+      name: this.displayName(p.firstName, p.lastName, p.displayName),
+    });
     const usualName = usual.get(row.displayName ?? '');
-    if (!detail.supervisor && usualName) detail.supervisor = { id: '', code: '', name: usualName };
-    // Timesheet rows from the time entries table (the JSON column only held app edits, and nothing fills it).
-    let timeEntriesTotal = detail.timeEntries.length;
-    if (!detail.timeEntries.length) {
-      timeEntriesTotal = entriesTotal;
-      detail.timeEntries = entries.map((e) => ({
-        id: e.id,
-        date: e.workDate.toISOString().slice(0, 10),
-        client: e.customerName || e.workOrderCode || '—',
-        hours: Number(e.hours),
-        status: e.status,
-      }));
-    }
-    // The JSON columns are only filled by app edits; imported people have their training rows and truck instead.
-    let trainingCertsTotal = detail.trainingCerts.length;
-    if (!detail.trainingCerts.length) {
-      trainingCertsTotal = trainingTotal;
-      detail.trainingCerts = records.map((r) => ({
-        id: r.id,
-        name: r.topic,
-        subtitle: r.completedAt ? `Completed ${r.completedAt.toISOString().slice(0, 10)}` : null,
-        expiresAt: r.expiryAt?.toISOString().slice(0, 10) ?? null,
-        status: r.status,
-      }));
-    }
-    if (!detail.equipment.length && row.assignedTruck) {
-      detail.equipment = [{ id: 'eq-truck', label: 'Assigned Truck', value: row.assignedTruck.toUpperCase(), action: 'VIEW TRUCK', href: '/fleet/assets' }];
-    }
+    const login = row.user;
+    // Changes noted on the employee itself (created, note added, offboarding): their ids hold the time, "audit-<ms>".
+    const recorded = asArray<JsonObj>(row.auditHistory).map((a) => ({
+      id: String(a.id),
+      at: new Date(Number(String(a.id).split('-')[1]) || row.updatedAt).toISOString(),
+      label: String(a.label),
+    }));
     return {
       data: {
-        ...detail,
-        // Restricted data: masked (last 4 or hidden) for everyone; admins reveal it on the restricted panel.
-        ...masked,
+        id: row.id,
+        code: row.code,
+        firstName: row.firstName,
+        lastName: row.lastName,
+        name: this.displayName(row.firstName, row.lastName, row.displayName),
+        // As stored: the payroll name is the join key to pay checks, so it is never upper-cased or rewritten.
+        displayName: row.displayName,
         otherNames,
+        /** Loaded from the client's files, not added in the app. */
+        imported: /^(PAY|TRN|EXT)-/.test(row.code),
+        status: this.shownStatus(row, new Set(noRecent)),
+        archivedAt: row.archivedAt?.toISOString() ?? null,
+        roleTitle: row.roleTitle.toUpperCase(),
+        jobTitle: row.jobTitle,
+        email: row.email,
+        crew: row.crew,
+        hireDate: ymd(row.hireDate),
+        lastDay: ymd(row.lastDay),
+        terminatedAt: row.terminatedAt?.toISOString() ?? null,
+        offboardingStartedAt: row.offboardingStartedAt?.toISOString() ?? null,
+        offUntil: ymd(off?.endDate),
+        // Not linkable to an employee record: the name the payroll file gives, without an id.
+        supervisor: row.supervisor ? link(row.supervisor) : usualName ? { id: '', code: '', name: usualName } : null,
+        reports: row.reports.map(link),
+        assignedTruck: row.assignedTruck?.toUpperCase() ?? null,
+        truck: truckOf(row.assignedTruck),
         payrollProfile: profile,
-        leave: manager ? { ...detail.leave, paid } : undefined,
-        timeCorrections,
-        timeOff: timeOff.map(({ startDate, endDate, type, ...t }) => ({ ...t, ...(manager ? { type } : {}), dayCount: requestDays(startDate, endDate, t.dayCount) })),
-        // Real totals: the lists above hold only the latest rows.
-        totals: {
-          timeEntries: timeEntriesTotal,
-          timeOff: timeOffTotal,
-          trainingCerts: trainingCertsTotal,
-          timeCorrections: timeCorrectionsTotal,
+        company,
+        /** What each tab holds for this viewer; a tab with nothing is not shown. */
+        counts: {
+          jobs,
+          tickets,
+          time,
+          forms,
+          training: training + asArray(row.trainingCerts).length,
+          timeOff,
+          equipment: (row.assignedTruck?.trim() ? 1 : 0) + asArray(row.assignedEquipment).length + asArray(row.ppeIssued).length,
+          history: admin ? history + recorded.length : 0,
         },
+        ...(manager
+          ? {
+              notes: asArray<JsonObj>(row.notes),
+              // The same checks as resetPassword().
+              canEmailResetLink: Boolean(login?.passwordHash && login.email && canResetPassword(login.status)),
+              employmentType: (row.employmentType || 'FULL-TIME').toUpperCase(),
+              payType: (row.payType || 'HOURLY').toUpperCase(),
+              emergencyContactName: row.emergencyContactName,
+              overtimeEligible: row.overtimeEligible,
+              adpEmployeeId: row.adpEmployeeId,
+              defaultTimeCategory: row.defaultTimeCategory ?? 'REGULAR',
+              mobileAppAccess: row.mobileAppAccess,
+              sseEnabled: row.sseEnabled,
+              sseMentorId: row.sseMentorId,
+              ssePeriodDays: row.ssePeriodDays ?? 90,
+              sseEvaluationSchedule: row.sseEvaluationSchedule ?? 'WEEKLY',
+              companyCreditCard: row.companyCreditCard,
+              assignedEquipment: asArray<string>(row.assignedEquipment),
+              ppeIssued: asArray<string>(row.ppeIssued),
+              certificationHeld: row.certificationHeld,
+              certReminderLeadDays: row.certReminderLeadDays ?? 30,
+              certIssuingBody: row.certIssuingBody,
+              certIssueDate: ymd(row.certIssueDate),
+              certExpiryDate: ymd(row.certExpiryDate),
+            }
+          : {}),
+        // When a pay rate was changed and by whom, never the amounts.
+        ...(admin ? { payHistory: asArray<JsonObj>(row.payHistory), recorded } : {}),
       },
     };
+  }
+
+  /** The companies an outside trainee came from: the loader keeps them on the training records it made. */
+  private async traineeCompany(row: { id: string; code: string }) {
+    if (!row.code.startsWith('EXT-')) return null;
+    const latest = await this.prisma.trainingRecord.findFirst({
+      where: { employeeId: row.id, topicCode: { startsWith: 'HO-' }, notes: { not: null } },
+      orderBy: [{ completedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+      select: { notes: true },
+    });
+    return latest?.notes?.trim() || null;
   }
 
   /** What the client's payroll profile says about the person (supp_profile); null when they are not in it. */
@@ -1122,35 +982,6 @@ export class EmployeesService {
     };
   }
 
-  /**
-   * GoCanvas time correction forms the handoff could not tie to a work order (dhs_unmatched_time_corrections), by the
-   * name spellings the person name map gives this payroll name. Newest first, at most 25.
-   */
-  private async importedTimeCorrectionsCount(name: string | null) {
-    if (!name) return 0;
-    const [row] = await this.prisma.$queryRaw<Array<{ n: number }>>`
-      SELECT count(*)::int n FROM "HandoffRecord"
-      WHERE dataset = 'time_correction' AND lower(payload->>'employee_name') IN (
-        SELECT lower("recordKey") FROM "HandoffRecord"
-        WHERE dataset IN ('person_name_map', 'payroll_name_alias') AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${name})`;
-    return row?.n ?? 0;
-  }
-
-  private async importedTimeCorrections(name: string | null) {
-    if (!name) return [];
-    return this.prisma.$queryRaw<
-      Array<{ submission: string; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null; unmatched: string | null }>
-    >`
-      SELECT payload->>'submission_number' submission, payload->>'date' date, payload->>'requested_clock_in' "clockIn",
-             payload->>'requested_clock_out' "clockOut", payload->>'reason' reason, payload->>'unmatched_reason' unmatched
-      FROM "HandoffRecord"
-      WHERE dataset = 'time_correction' AND lower(payload->>'employee_name') IN (
-        SELECT lower("recordKey") FROM "HandoffRecord"
-        WHERE dataset IN ('person_name_map', 'payroll_name_alias') AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${name})
-      ORDER BY payload->>'date' DESC NULLS LAST
-      LIMIT 25`;
-  }
-
   /** The supervisor the client's profile names most often (supp_profile.usual_supervisor), by payroll name. */
   private async usualSupervisors(names: string[]) {
     const keys = names.filter(Boolean);
@@ -1165,28 +996,6 @@ export class EmployeesService {
           WHERE m.dataset IN ('person_name_map', 'payroll_name_alias') AND lower(m."recordKey") = lower(trim(h.payload->>'usual_supervisor'))
             AND COALESCE(m.payload->>'employee_key', m.payload->>'adp_name') = h.payload->>'person_key')`;
     return new Map(rows.map((r) => [r.k, r.s.trim().toUpperCase()]));
-  }
-
-  /** PTO, sick and holiday hours paid on the ADP earnings records (supp_employee_pto_by_type), or null when none. */
-  private async paidLeave(name: string | null) {
-    if (!name) return null;
-    const rows = await this.prisma.$queryRaw<Array<{ type: string; hours: number; first: string | null; last: string | null }>>`
-      SELECT payload->>'pto_type' AS type, sum((payload->>'hours')::numeric)::float AS hours,
-             min(payload->>'check_date') AS first, max(payload->>'check_date') AS last
-      FROM "HandoffRecord"
-      WHERE dataset = 'supp_employee_pto_by_type' AND payload->>'person_key' = ${name}
-        AND payload->>'row_kind' = 'dated'
-      GROUP BY 1`;
-    if (!rows.length) return null;
-    const sum = (...types: string[]) => Math.round(rows.filter((r) => types.includes(r.type)).reduce((s, r) => s + r.hours, 0) * 10) / 10;
-    // period_total rows repeat the dated rows' sums, so only dated rows are added up.
-    return {
-      pto: sum('vacation', 'personal'),
-      sick: sum('sick'),
-      holiday: sum('holiday'),
-      from: rows.map((r) => r.first).filter(Boolean).sort()[0] ?? null,
-      to: rows.map((r) => r.last).filter(Boolean).sort().pop() ?? null,
-    };
   }
 
   private async nextCode() {
@@ -1323,6 +1132,8 @@ export class EmployeesService {
       throw new BadRequestException(
         'The payroll name links this person to their pay checks and cannot be changed here',
       );
+    // The one field every person has; many of the client's rows have no last name, role or email.
+    if (dto.firstName !== undefined && !dto.firstName?.trim()) throw new BadRequestException('Enter a first name');
     if (dto.supervisorId && dto.supervisorId === id)
       throw new BadRequestException('An employee cannot be their own supervisor');
 
@@ -1488,11 +1299,11 @@ export class EmployeesService {
                 dto.sseEvaluationSchedule?.trim() || null,
             }
           : {}),
-        payHistory: payHistory as unknown as Prisma.InputJsonValue,
+        ...(restricted.pay_rate ? { payHistory: payHistory as unknown as Prisma.InputJsonValue } : {}),
       },
     });
     if (hasRestricted) await this.restricted.update(id, actor, restricted);
-    return this.getOne(id);
+    return this.getOne(id, { manager: true, admin: actor.role === 'ADMIN' });
   }
 
   async bulkAssign(dto: BulkAssignDto) {
@@ -1784,7 +1595,7 @@ export class EmployeesService {
       label: 'Employment terminated',
     });
 
-    const updated = await this.prisma.employee.update({
+    await this.prisma.employee.update({
       where: { id },
       data: {
         status: EmployeeStatus.OFFLINE,
@@ -1793,20 +1604,8 @@ export class EmployeesService {
         assignedTruck: null,
         auditHistory: audit as Prisma.InputJsonValue,
       },
-      include: {
-        supervisor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            code: true,
-            displayName: true,
-          },
-        },
-      },
     });
-
-    return { data: this.mapDetail(updated) };
+    return this.getOne(id);
   }
 
   async filterOptions() {
