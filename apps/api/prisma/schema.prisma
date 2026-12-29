@@ -1473,6 +1473,9 @@ model TimeEntry {
   category             TimeEntryCategory @default(REGULAR)
   clockIn              String?
   clockOut             String?
+  /// The real instants of a mobile clock-in/out. clockIn/clockOut ("HH:mm", Texas time) win when the office edits them.
+  clockInAt            DateTime?
+  clockOutAt           DateTime?
   source               TimeEntrySource   @default(MOBILE)
   hours                Decimal           @default(0) @db.Decimal(10, 2)
   workHours            Decimal?          @db.Decimal(10, 2)
@@ -1840,6 +1843,13 @@ model OnCallAssignment {
   status       OnCallStatus        @default(UNASSIGNED)
   notes        String?
   published    Boolean             @default(false)
+  /// Overrides of the OnCallRules defaults for this shift.
+  startTime    String?
+  endTime      String?
+  responseMinutes Int?
+  /// The job this shift covers, when there is one.
+  dispatchAssignmentId String?
+  dispatchAssignment DispatchAssignment? @relation(fields: [dispatchAssignmentId], references: [id], onDelete: SetNull)
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   swapRequests OnCallSwapRequest[]
@@ -1848,6 +1858,7 @@ model OnCallAssignment {
   @@index([employeeId])
   @@index([status])
   @@index([date])
+  @@index([dispatchAssignmentId])
 }
 
 model OnCallSwapRequest {
@@ -1980,6 +1991,7 @@ model DispatchAssignment {
   overrideByName   String?
   overriddenAt     DateTime?
   notifyTechnician Boolean                  @default(true)
+  onCallShifts     OnCallAssignment[]
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
 
@@ -2586,6 +2598,11 @@ model WorkOrderPhoto {
   kind        String?
   formName    String?
   columnName  String?
+  /// Set on photos taken in the mobile app; storageKey is then under uploads/.
+  capturedAt  DateTime?
+  lat         Float?
+  lng         Float?
+  takenById   String?
   createdAt   DateTime  @default(now())
 
   @@unique([workOrderId, storageKey])
@@ -2797,6 +2814,8 @@ model SupervisorMessage {
   supervisorId String?
   kind         String   @default("MESSAGE")
   subject      String?
+  /// What a JOB_HELP message is about: SAFETY_ISSUE, EQUIPMENT_ISSUE, ...
+  issueType    String?
   body         String
   workOrderId  String?
   createdAt    DateTime @default(now())
@@ -3234,6 +3253,12 @@ model OnCallRules {
   requireBackup      Boolean  @default(false)
   sameZoneSwaps      Boolean  @default(false)
   notifyBeforeShift  Boolean  @default(false)
+  /// Default shift window, "HH:mm" Texas time. An end at or before the start is on the next day.
+  shiftStart         String?
+  shiftEnd           String?
+  responseMinutes    Int?
+  /// { NORTH: { lat, lng, radiusFt }, ... }
+  zoneAreas          Json?
   updatedAt          DateTime @updatedAt
 }
 

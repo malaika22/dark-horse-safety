@@ -37,6 +37,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { seedMobileDevFixture } from './seed-mobile-dev';
 import { createHash, randomBytes } from 'crypto';
 
@@ -48,8 +49,9 @@ function hashToken(token: string) {
 
 /** Calendar date at UTC midnight, matching MobileContext.dateOnly. */
 function localDay(offset = 0) {
-  const n = new Date();
-  return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate() + offset));
+  const d = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d;
 }
 
 function isoDay(d: Date) {

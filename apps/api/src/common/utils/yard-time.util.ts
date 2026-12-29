@@ -68,3 +68,10 @@ export function yardDayRangeWhere(field: string, from: string, to: string) {
     ],
   };
 }
+
+/** The instant the yard clock shows `minutes` past midnight on the day `ymd`. */
+export function yardInstant(ymd: string, minutes: number) {
+  const guess = utcMidnight(ymd).getTime() + minutes * 60000;
+  const first = guess + yardOffsetMinutes(new Date(guess)) * 60000;
+  return new Date(guess + yardOffsetMinutes(new Date(first)) * 60000);
+}
