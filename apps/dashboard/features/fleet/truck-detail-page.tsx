@@ -448,7 +448,7 @@ function TruckHeader({
         )
       }
       status={truckStatusBadge(truck.status)}
-      statusNote={why.length ? <span>{sentenceCase(why.join(", "))}</span> : children.length ? null : <span>No equipment listed on it</span>}
+      statusNote={why.length ? <span>{sentenceCase(why.join(", "))}</span> : children.length || truck.status.key === "NO_EQUIPMENT" ? null : <span>No equipment listed on it</span>}
       problem={own ? mainProblem(own) : null}
       neighbors={
         <RecordNeighbors

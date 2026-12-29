@@ -39,17 +39,17 @@ export const problemWords = (counts: Record<string, number>) =>
 export const shortStockWords = (n: number) => plural(n, "stock item out or low", "stock items out or low");
 
 /** The Trucks list and the truck page call a truck's status the same. */
-const TRUCK_STATUS: Record<string, string> = { IN_SHOP: "In the shop", MISSING: "Equipment missing", NEED_REVIEW: "Needs review", READY: "Ready" };
+const TRUCK_STATUS: Record<string, string> = { IN_SHOP: "In the shop", MISSING: "Equipment missing", NEED_REVIEW: "Needs review", NO_EQUIPMENT: "No equipment listed", READY: "Ready" };
 export const truckStatusBadge = (status: { key: string; label: string; tone: string }) => ({ label: TRUCK_STATUS[status.key] ?? sentenceCase(status.label), variant: fleetBadgeTone(status.tone) });
 
 /** What to look at, in the truck page's words. */
 export const reasonsOf = (card: FleetPlaceCard) => (card.truck ? [...problemWords(card.truck.problems).map(({ title }) => title), ...(card.truck.shortStock ? [shortStockWords(card.truck.shortStock)] : [])] : []);
 
-export const TRUCK_STATUS_RANK: Record<string, number> = { IN_SHOP: 0, MISSING: 1, NEED_REVIEW: 2 };
+export const TRUCK_STATUS_RANK: Record<string, number> = { IN_SHOP: 0, MISSING: 1, NEED_REVIEW: 2, NO_EQUIPMENT: 3, READY: 4 };
 const urgency = (card: FleetPlaceCard) => {
   const problems = card.truck?.problems ?? {};
   const count = (tone: string) => PROBLEMS.reduce((sum, problem) => sum + (problem.tone === tone ? (problems[problem.key] ?? 0) : 0), 0);
-  return [TRUCK_STATUS_RANK[card.truck?.key ?? card.status] ?? 3, -count("error"), -count("warning")] as const;
+  return [TRUCK_STATUS_RANK[card.truck?.key ?? card.status] ?? 5, -count("error"), -count("warning")] as const;
 };
 /** Trucks in the shop, then with the most serious problems, first. */
 export const byUrgency = (a: FleetPlaceCard, b: FleetPlaceCard) => {

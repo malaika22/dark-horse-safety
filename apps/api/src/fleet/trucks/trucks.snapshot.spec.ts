@@ -16,7 +16,12 @@ describe('truckStatus', () => {
   it('says missing before not confirmed, and never calls not confirmed missing', () => {
     expect(truckStatus(review, [{ exceptions: ['UNCONFIRMED'] }, { exceptions: ['MISSING'] }])).toMatchObject({ label: '1 MISSING', tone: 'error' });
     expect(truckStatus(review, [{ exceptions: ['UNCONFIRMED'] }, { exceptions: ['UNCONFIRMED'] }])).toMatchObject({ label: '2 NOT CONFIRMED', tone: 'warning' });
-    expect(truckStatus({ status: 'READY', inShop: false }, [])).toMatchObject({ label: 'READY', tone: 'success' });
+  });
+
+  it('is ready only with equipment on it; an empty truck says so', () => {
+    expect(truckStatus({ status: 'READY', inShop: false }, [{ exceptions: [] }])).toMatchObject({ label: 'READY', tone: 'success' });
+    expect(truckStatus({ status: 'READY', inShop: false }, [])).toEqual({ key: 'NO_EQUIPMENT', label: 'NO EQUIPMENT LISTED', tone: 'neutral' });
+    expect(truckStatus(review, []).key).toBe('NEED_REVIEW');
   });
 
   it('is not ready while anything on it has a problem', () => {
