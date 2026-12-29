@@ -43,6 +43,7 @@ import {
   type RouteViewMode,
 } from "./route-rules-gps-panels";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type RouteFilters = {
   customer: string;
@@ -594,6 +595,7 @@ function sortMapSites(
 }
 
 export function RouteRulesPage() {
+  const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [query, setQuery] = useUrlSearch();
@@ -1148,7 +1150,7 @@ export function RouteRulesPage() {
   }
 
   const ruleActions: RouteRuleActions = {
-    onEdit: (id) => router.push(`/crm/route-rules/${id}/edit`),
+    onEdit: canManage ? (id) => router.push(`/crm/route-rules/${id}/edit`) : undefined,
     onAdjustGeofence: (id) => openGeofenceForRule(id),
     onTestCoordinate: (id) => {
       setTestRuleId(id);
@@ -1321,7 +1323,7 @@ export function RouteRulesPage() {
               sites={mapSites}
               selectedId={selectedLocationId}
               onSelect={setSelectedLocationId}
-              onEditRule={(id) => router.push(`/crm/route-rules/${id}/edit`)}
+              onEditRule={ruleActions.onEdit}
             />
             <RouteRulesHierarchyList
               systemDefault={systemDefault}
@@ -1347,7 +1349,7 @@ export function RouteRulesPage() {
             sites={mapSites}
             selectedId={selectedLocationId}
             onSelect={setSelectedLocationId}
-            onEditRule={(id) => router.push(`/crm/route-rules/${id}/edit`)}
+            onEditRule={ruleActions.onEdit}
             tall
           />
         ) : null}
@@ -1358,7 +1360,7 @@ export function RouteRulesPage() {
           insight={overview?.insight ?? null}
           groupBy={groupBy}
           onGroupByChange={setGroupBy}
-          onAdjustRadius={openGeofenceForRule}
+          onAdjustRadius={canManage ? openGeofenceForRule : undefined}
           onReview={(flagId) => {
             // Review a flag = show that site's flags in the table.
             const site = allFlags.find((f) => f.id === flagId)?.siteId;

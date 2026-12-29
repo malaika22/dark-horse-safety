@@ -86,6 +86,7 @@ export type PricingRuleRow = {
   effective: string;
   expires: string;
   owner: string;
+  ownerId?: string | null;
   approvalStatus?: string | null;
 };
 

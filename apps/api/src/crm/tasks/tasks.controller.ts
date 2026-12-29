@@ -13,7 +13,9 @@ import {
   CurrentUser,
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
+import { ManagerGuard, refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import {
   CreateCrmTaskDto,
   CrmTaskListQueryDto,
@@ -48,7 +50,12 @@ export class TasksController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update task' })
-  update(@Param('id') id: string, @Body() dto: UpdateCrmTaskDto) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateCrmTaskDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    refuseUnlessManager(user, parseCrmRecordStatus(dto.status) === 'ARCHIVED');
     return this.tasks.update(id, dto);
   }
 
@@ -59,6 +66,7 @@ export class TasksController {
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive task' })
   archive(@Param('id') id: string) {
     return this.tasks.archive(id);

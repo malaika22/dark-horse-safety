@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import {
@@ -62,12 +63,14 @@ export class RequirementsController {
   }
 
   @Post('bulk/delete')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive requirements' })
   bulkDelete(@Body() dto: BulkRequirementIdsDto) {
     return this.requirements.bulkDelete(dto.ids);
   }
 
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create requirement' })
   create(@Body() dto: CreateRequirementDto) {
     return this.requirements.create(dto);
@@ -88,6 +91,7 @@ export class RequirementsController {
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update requirement' })
   update(@Param('id') id: string, @Body() dto: UpdateRequirementDto) {
     return this.requirements.update(id, dto);
@@ -100,6 +104,7 @@ export class RequirementsController {
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive requirement' })
   archive(@Param('id') id: string) {
     return this.requirements.archive(id);

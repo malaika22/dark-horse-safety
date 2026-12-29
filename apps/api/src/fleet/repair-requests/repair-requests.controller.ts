@@ -58,6 +58,7 @@ export class RepairRequestsController {
   }
 
   @Post('records')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create a repair request' })
   async create(@Body() dto: CreateRepairDto, @CurrentUser() user: AuthUser) {
     return this.service.create(dto, await this.service.actorName(user));
@@ -120,7 +121,7 @@ export class RepairRequestsController {
   }
 
   @Post(':id/notes')
-  @ApiOperation({ summary: 'Add a note to the repair timeline' })
+  @ApiOperation({ summary: 'Add a note to the repair timeline (any signed-in user)' })
   async addNote(
     @Param('id') id: string,
     @Body() dto: RepairNoteDto,

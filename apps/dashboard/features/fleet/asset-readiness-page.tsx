@@ -64,7 +64,7 @@ export function AssetReadinessPage() {
   const [busyId, setBusyId] = React.useState("");
   const [confirm, confirmDialog] = useConfirm();
   const { user } = useSession();
-  // Moving and editing assets is admins and supervisors only (the API refuses others too).
+  // Moving, editing, calibrating and repairs are admins and supervisors only (the API refuses others too).
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
 
   const load = React.useCallback(async () => {
@@ -129,11 +129,11 @@ export function AssetReadinessPage() {
   }
 
   const activeFilters = [filters.readinessBelow, filters.parent, filters.location, filters.type].filter(Boolean).length;
-  // Move / edit / calibrate are manager actions; no second repair once the asset has an open one.
+  // Move / edit / calibrate / repair are manager actions; no second repair once the asset has an open one.
   const showAction = (row: FleetAsset) => {
     const label = actionLabel(row);
     if (!label) return false;
-    if (!canManage && ["Move asset", "Adjust qty", "Calibrate"].includes(label)) return false;
+    if (!canManage && ["Move asset", "Adjust qty", "Calibrate", "Create repair"].includes(label)) return false;
     return !(label === "Create repair" && row.repairId);
   };
 

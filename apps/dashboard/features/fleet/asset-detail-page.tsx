@@ -40,7 +40,7 @@ export function AssetDetailPage({ code }: { code: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const { user } = useSession();
-  // Edit, move, out of service, missing, retire and calibration are admins and supervisors only (the API refuses others).
+  // Everything but notes is admins and supervisors only (the API refuses others).
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(true);
   const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
@@ -69,6 +69,7 @@ export function AssetDetailPage({ code }: { code: string }) {
 
   React.useEffect(() => {
     const requested = params.get("action");
+    if (!canManage) return;
     if (
       requested === "checkout" ||
       requested === "checkin" ||
@@ -79,7 +80,7 @@ export function AssetDetailPage({ code }: { code: string }) {
     ) {
       setAction(requested);
     }
-  }, [params]);
+  }, [params, canManage]);
 
   if (!loading && !detail) {
     return (
@@ -147,11 +148,15 @@ export function AssetDetailPage({ code }: { code: string }) {
                     { id: "move", label: "Move", onSelect: () => router.push(`/fleet/assets/${codeParam}/move`) },
                   ]
                 : []),
-              ...(!checkedOut && !outOfService ? [{ id: "out", label: "Check out", onSelect: () => setAction("checkout") }] : []),
-              ...(checkedOut ? [{ id: "in", label: "Check in", onSelect: () => setAction("checkin") }] : []),
-              ...(canManage ? [{ id: "cal", label: "Mark calibration complete", onSelect: () => setAction("cal") }] : []),
-              { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${codeParam}`) },
-              { id: "repair", label: "Create repair request", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${codeParam}`) },
+              ...(canManage && !checkedOut && !outOfService ? [{ id: "out", label: "Check out", onSelect: () => setAction("checkout") }] : []),
+              ...(canManage && checkedOut ? [{ id: "in", label: "Check in", onSelect: () => setAction("checkin") }] : []),
+              ...(canManage
+                ? [
+                    { id: "cal", label: "Mark calibration complete", onSelect: () => setAction("cal") },
+                    { id: "insp", label: "Add inspection", onSelect: () => router.push(`/fleet/inspections/new?asset=${codeParam}`) },
+                    { id: "repair", label: "Create repair request", onSelect: () => router.push(`/fleet/repair-requests/new?asset=${codeParam}`) },
+                  ]
+                : []),
               { id: "note", label: "Add note", onSelect: () => setTab("NOTES") },
               ...(detail.from ? [{ id: "truck", label: "View parent truck", onSelect: () => router.push(`/fleet/trucks/${detail.from!.id}`) }] : []),
               ...(canManage && !outOfService ? [{ id: "oos", label: "Mark out of service", destructive: true, onSelect: () => setAction("oos") }] : []),
@@ -310,7 +315,7 @@ export function AssetDetailPage({ code }: { code: string }) {
             ))}
           </div>
           <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Readiness · {record.readinessNote ?? (record.weighted != null ? `${record.weighted}%` : "—")}</p>
-          {checkedOut || !outOfService ? (
+          {!canManage ? null : checkedOut || !outOfService ? (
             <DashboardToolbarButton className="mt-4" onClick={() => setAction(checkedOut ? "checkin" : "checkout")}>
               {checkedOut ? `Check in from ${asset.checkedOutTo}` : "Check out"}
             </DashboardToolbarButton>

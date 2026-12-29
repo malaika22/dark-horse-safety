@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import {
@@ -62,12 +63,14 @@ export class FormRulesController {
   }
 
   @Post('bulk/delete')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive form rules' })
   bulkDelete(@Body() dto: BulkFormRuleIdsDto) {
     return this.formRules.bulkDelete(dto.ids);
   }
 
   @Post()
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Create form rule' })
   create(@Body() dto: CreateFormRuleDto) {
     return this.formRules.create(dto);
@@ -80,24 +83,28 @@ export class FormRulesController {
   }
 
   @Patch(':id')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update form rule' })
   update(@Param('id') id: string, @Body() dto: UpdateFormRuleDto) {
     return this.formRules.update(id, dto);
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive form rule' })
   archive(@Param('id') id: string) {
     return this.formRules.archive(id);
   }
 
   @Post(':id/duplicate')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Duplicate form rule' })
   duplicate(@Param('id') id: string) {
     return this.formRules.duplicate(id);
   }
 
   @Post(':id/copy-to-customer')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Copy form rule to another customer' })
   copyToCustomer(@Param('id') id: string, @Body() dto: CopyFormRuleDto) {
     return this.formRules.copyToCustomer(id, dto.customerId);

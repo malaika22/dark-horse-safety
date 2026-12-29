@@ -362,7 +362,7 @@ export function InspectionsPage() {
             ...(canManage && row.result === "FAILED"
               ? [{ id: "ca", label: "Create Corrective Action", onSelect: () => setCaInspection(row) }]
               : []),
-            ...(canRaiseRepair(row)
+            ...(canManage && canRaiseRepair(row)
               ? [{ id: "repair", label: "Raise Repair", onSelect: () => void raiseRepair(row) }]
               : []),
             ...(canManage && row.status !== "REVIEWED"
@@ -453,12 +453,14 @@ export function InspectionsPage() {
         }
         actions={
           <>
-            <DashboardToolbarButton
-              variant="primary"
-              onClick={() => router.push("/fleet/inspections/new")}
-            >
-              Add Record
-            </DashboardToolbarButton>
+            {canManage ? (
+              <DashboardToolbarButton
+                variant="primary"
+                onClick={() => router.push("/fleet/inspections/new")}
+              >
+                Add Record
+              </DashboardToolbarButton>
+            ) : null}
             <DashboardSortMenu
               options={SORT_OPTIONS}
               field={sortField}

@@ -22,6 +22,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useCrmDialogs } from "./use-crm-dialogs";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 
 type StatusFilter = "" | "MATCHED" | "PENDING" | "UNMATCHED" | "FAILED";
 
@@ -130,6 +131,7 @@ function matchBadgeVariant(
 }
 
 export function NetSuiteItemMappingPage() {
+  const canManage = useCanManage();
   const { askConfirm, askPrompt, dialogs } = useCrmDialogs();
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
@@ -314,6 +316,8 @@ export function NetSuiteItemMappingPage() {
             <span className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
               {row.netsuiteItemId}
             </span>
+          ) : !canManage ? (
+            "—"
           ) : (
             <button
               type="button"
@@ -351,24 +355,25 @@ export function NetSuiteItemMappingPage() {
         id: "actions",
         header: "",
         className: "w-12",
-        cell: (row) => (
-          <button
-            type="button"
-            aria-label="Row actions"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
-            onClick={(e) => {
-              e.stopPropagation();
-              rowMenuRef.current = e.currentTarget;
-              setRowMenuId((id) => (id === row.id ? null : row.id));
-            }}
-          >
-            <KebabIcon />
-          </button>
-        ),
+        cell: (row) =>
+          canManage || row.syncError?.trim() ? (
+            <button
+              type="button"
+              aria-label="Row actions"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
+              onClick={(e) => {
+                e.stopPropagation();
+                rowMenuRef.current = e.currentTarget;
+                setRowMenuId((id) => (id === row.id ? null : row.id));
+              }}
+            >
+              <KebabIcon />
+            </button>
+          ) : null,
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [canManage],
   );
 
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
@@ -478,9 +483,11 @@ export function NetSuiteItemMappingPage() {
               }))}
             />
           </div>
-          <DashboardToolbarButton disabled={busy} onClick={() => void handleAutoMatch()}>
-            Auto-Match by Name
-          </DashboardToolbarButton>
+          {canManage ? (
+            <DashboardToolbarButton disabled={busy} onClick={() => void handleAutoMatch()}>
+              Auto-Match by Name
+            </DashboardToolbarButton>
+          ) : null}
           <DashboardToolbarButton disabled title={NOT_CONNECTED}>
             Sync Now · Not set up
           </DashboardToolbarButton>
@@ -588,7 +595,7 @@ export function NetSuiteItemMappingPage() {
                       },
                     ]
                   : []),
-              ]
+              ].filter((item) => canManage || !["map", "accept", "push", "unmap"].includes(item.id))
             : []
         }
       />

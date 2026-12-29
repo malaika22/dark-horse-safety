@@ -9,8 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ManagerGuard, refuseUnlessManager } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/decorators/current-user.decorator';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
+import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import {
   CreateSalesActivityDto,
   FollowUpDto,
@@ -64,7 +70,12 @@ export class SalesActivitiesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update sales activity' })
-  update(@Param('id') id: string, @Body() dto: UpdateSalesActivityDto) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateSalesActivityDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    refuseUnlessManager(user, parseCrmRecordStatus(dto.status) === 'ARCHIVED');
     return this.salesActivities.update(id, dto);
   }
 
@@ -75,6 +86,7 @@ export class SalesActivitiesController {
   }
 
   @Post(':id/archive')
+  @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive (soft-delete) sales activity' })
   archive(@Param('id') id: string) {
     return this.salesActivities.archive(id);
