@@ -162,7 +162,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       cancelled={cancelled}
       cancelledDescription={reasonFor("CANCEL") ? `Reason: ${reasonFor("CANCEL")}` : "This work order is read-only."}
     >
-      <div className="space-y-4 bg-shell p-3 sm:p-5">
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
         <RecordHeader
           title={packet.code}
           status={STATUS[packet.status] ?? { label: packet.status.replace(/_/g, " "), variant: "warning" }}

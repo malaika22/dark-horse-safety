@@ -628,6 +628,9 @@ export const fleetApi = {
   truckDetail: (id: string) =>
     api.get<ApiData<FleetTruckDetail>>(`/fleet/trucks/${id}`),
 
+  listTruckEquipmentJobs: (id: string, params: { q?: string; page: number; pageSize: number }) =>
+    api.get<ApiList<FleetEquipmentJob>>(`/fleet/trucks/${id}/equipment-jobs${q(params)}`),
+
   addTruckDocument: (id: string, body: { name: string; url: string }) =>
     api.post<ApiData<{ id: string; name: string; url: string }>>(`/fleet/trucks/${id}/documents`, body),
 
@@ -1425,7 +1428,10 @@ export type FleetAssetOverview = {
     moves: number;
     rentals: number;
     jobs: number;
+    /** Pictures of this asset alone, as many as `pictures`. */
     photos: number;
+    /** The other pictures on the forms that name it. */
+    otherPhotos: number;
     notes: number;
   };
 };
@@ -1480,6 +1486,9 @@ export type FleetAssetRepair = {
   cost: number | null;
 };
 
+/** A repair of something on a truck. */
+export type FleetEquipmentRepair = FleetAssetRepair & { asset: string; assetName: string };
+
 export type FleetAssetMaintenance = {
   date: string;
   description: string;
@@ -1520,6 +1529,9 @@ export type FleetAssetRental = {
   customer: FleetNamedLink | null;
 };
 
+/** A job that names equipment kept on a truck; `assets` are the pieces it names. */
+export type FleetEquipmentJob = FleetAssetJob & { assets: string[] };
+
 export type FleetAssetJob = {
   id: string;
   code: string;
@@ -1544,60 +1556,63 @@ export type FleetAssetMoveResult = {
   repairCode: string | null;
 };
 
+/** A piece of equipment on a truck: its row in the Assets list, with its latest forms. */
+export type FleetTruckAsset = FleetAsset & {
+  exceptions: string[];
+  lastInspection: { id: string; form: string; result: string; date: string | null; by: FleetNamedLink | null } | null;
+  registerStatus: string | null;
+  reviewNote: string | null;
+};
+
+export type FleetTruckMove = { id: string; asset: string; from: string; to: string; person: FleetNamedLink | null; when: string; why: string; source: "app" | "client" };
+
 export type FleetTruckDetail = {
   card: FleetPlaceCard;
-  children: Array<FleetAsset & { registerStatus?: string | null; reviewNote?: string | null }>;
+  status: { key: string; label: string; tone: string };
+  children: FleetTruckAsset[];
   trucks: Array<{ id: string; name: string; unit: string }>;
   prevId: string | null;
   nextId: string | null;
   index: number;
   total: number;
   technician: string | null;
+  driver: { id: string; name: string } | null;
   baseLocation: string | null;
   photoUrl?: string | null;
-  lastInspection: string | null;
-  openIssues: string;
-  fleetNo: string | null;
   model: string | null;
-  vin?: string | null;
-  plate?: string | null;
-  recalls?: string | null;
-  inService?: string | null;
-  inspections?: Array<{ id: string; code: string; asset: string; type: string | null; result: string; when: string | null; inspector: string }>;
-  breakdown: {
-    equipment: number;
-    calibration: number;
-    inspections: number;
-    repair: number;
-    inventory: number;
-    weighted: number;
-  };
-  workOrder: { code: string; customer?: string | null; title?: string | null; status?: string | null } | null;
-  services: Array<{ label: string; due: string | null; days: number; tone: string }>;
-  activity: Array<{ asset: string; event: string; when: string | null; place?: string | null; who?: string | null }>;
-  documents?: Array<{ id: string; name: string; url: string; at: string }>;
-  inventory?: FleetInventoryItem[];
-  audit?: Array<{ id: string; field: string; from: string; to: string; who: string; when: string }>;
-  movements?: Array<{ id: string; asset: string; from: string; to: string; who: string; when: string; why: string }>;
+  vin: string | null;
+  plate: string | null;
+  recalls: string | null;
+  inService: string | null;
+  equipmentRepairs: FleetEquipmentRepair[];
+  counts: { equipmentJobs: number };
+  documents: Array<{ id: string; name: string; url: string; at: string }>;
+  inventory: FleetInventoryItem[];
+  audit: Array<{ id: string; field: string; from: string; to: string; who: string; when: string }>;
+  movements: FleetTruckMove[];
   employees: Array<{ id: string; name: string; assignedTruck: string | null }>;
   location: FleetLocationRecord | null;
-  register?: {
+  /** The client's truck register and the latest vehicle inspection form. */
+  register: {
     vehicleInspection: string | null;
+    vehicleInspectionId: string | null;
+    inspectedByLink: FleetNamedLink | null;
     vehicleMileage: string | null;
     lastOilChange: string | null;
     registrationCurrent: string | null;
     maintenanceDone: string | null;
     serviceRecalls: string | null;
     lastInventory: string | null;
-    submittedBy: string | null;
+    lastInventoryId: string | null;
+    submittedByLink: FleetNamedLink | null;
     mileage: number | null;
     assetsConfirmed: number | null;
     assetsUnconfirmed: number | null;
     inventoriesThisYear: number | null;
-    assetsIdentified?: number | null;
-    linesOnLastInventory?: number | null;
-    linesWithoutAsset?: number | null;
-    extraEquipment?: string | null;
+    assetsIdentified: number | null;
+    linesOnLastInventory: number | null;
+    linesWithoutAsset: number | null;
+    extraEquipment: string | null;
     missingEquipment: string | null;
     outOfService: number | null;
     openRepair: string | null;

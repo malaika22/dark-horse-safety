@@ -14,7 +14,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useRecordData } from "@/features/records/record-list";
-import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors } from "@/features/records/record-parts";
+import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors, type RecordEmptyProps } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { AssetActionDialog, type AssetAction } from "./asset-actions";
 import { CalibrationTab, InspectionsTab, JobsTab, MovementTab, NotesTab, OverviewTab, PersonLink, PhotosTab, ReasonsPanel, RepairsTab, mainProblem, pictureCaption } from "./asset-tabs";
@@ -81,6 +81,12 @@ function AssetPage({ code }: { code: string }) {
   const moves = counts.moves + counts.rentals;
   const pictures = counts.photos + (asset.photoUrl ? 1 : 0);
   const written = asset.notes.length + asset.documents.length;
+  const noPictures: RecordEmptyProps = {
+    title: `No picture of ${asset.code} yet`,
+    why: counts.otherPhotos ? "No picture on its forms is marked with its number." : `None of the forms that name ${asset.code} has a picture.`,
+    later: "Pictures taken of it on truck inventories show here.",
+    action: canManage && { label: "Add a photo", href: `/fleet/assets/${codeParam}/edit` },
+  };
 
   return (
     <OpsDetailStateGate>
@@ -171,13 +177,9 @@ function AssetPage({ code }: { code: string }) {
               id: "photos",
               label: "Pictures",
               count: pictures,
-              empty: !pictures && {
-                title: "No pictures yet",
-                why: `None of the forms that name ${asset.code} has a picture.`,
-                later: "Pictures taken on its inspections show here.",
-                action: canManage && { label: "Add a photo", href: `/fleet/assets/${codeParam}/edit` },
-              },
-              render: () => <PhotosTab asset={asset} version={version} />,
+              // With pictures of other assets on its forms, the tab itself says there is none of this one.
+              empty: !pictures && !counts.otherPhotos && noPictures,
+              render: () => <PhotosTab asset={asset} version={version} none={noPictures} />,
             },
             {
               id: "notes",
@@ -224,7 +226,7 @@ const TYPE_ICONS = [
 ] as const;
 const typeIcon = (category: string) => TYPE_ICONS.find(([kind]) => kind.test(category))?.[1] ?? PackageIcon;
 
-function AssetPicture({ asset }: { asset: FleetAssetOverview }) {
+export function AssetPicture({ asset }: { asset: FleetAssetOverview }) {
   const [broken, setBroken] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [own] = asset.pictures;

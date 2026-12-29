@@ -169,7 +169,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
 
   return (
     <OpsDetailStateGate>
-      <div className="space-y-4 bg-shell p-3 sm:p-5">
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
         <RecordHeader
           title={nameCase(customer.name)}
           code={`Customer · ${customer.code}`}

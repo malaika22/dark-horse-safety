@@ -13,18 +13,16 @@ import {
 import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
-import { EmptyLine, Facts, RecordLink, RecordMissing, RecordPanel, RecordRows, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { EmptyLine, Facts, RecordLink, RecordEmpty, RecordMissing, RecordPanel, RecordRows, RelatedList, RelatedRow, money, type RecordEmptyProps } from "@/features/records/record-parts";
 
 /** `version` goes up after a change made on the page, so an open tab loads again. */
 type TabProps = { asset: FleetAssetOverview; version: number };
 
-const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
-const pageOf = (value: string) => Math.max(1, Number(value) || 1);
-const dated = (value: string | null) => (value ? formatYardDate(value) : "No date");
-/** A count and its word: "1 job", "12 jobs". */
-const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
+export const pageOf = (value: string) => Math.max(1, Number(value) || 1);
+export const dated = (value: string | null) => (value ? formatYardDate(value) : "No date");
 /** Days written inside a text ("due 2026-08-01") read like every other date on the page. */
-const withDates = (value: string) => value.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatYardDate(day));
+export const withDates = (value: string) => value.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => formatYardDate(day));
 
 const STATE: Record<FleetCheckState, { label: string; variant: DashboardBadgeVariant }> = {
   pass: { label: "Pass", variant: "success" },
@@ -33,9 +31,9 @@ const STATE: Record<FleetCheckState, { label: string; variant: DashboardBadgeVar
   none: { label: "Not recorded", variant: "neutral" },
 };
 
-const TEXT_BUTTON = "font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]";
+export const TEXT_BUTTON = "font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]";
 
-function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+export function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} className={TEXT_BUTTON}>
       {children}
@@ -57,7 +55,7 @@ export function PersonLink({ person }: { person: FleetNamedLink | null }) {
   return person ? <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>{personCase(person.name)}</RecordLink> : null;
 }
 
-const CustomerLink = ({ customer }: { customer: { id: string | null; name: string } | null }) =>
+export const CustomerLink = ({ customer }: { customer: { id: string | null; name: string } | null }) =>
   customer ? <RecordLink href={customer.id ? `/crm/accounts/${customer.id}` : null}>{nameCase(customer.name)}</RecordLink> : null;
 
 /** What a person can do about a reason; the header's button does it. */
@@ -197,6 +195,10 @@ function Glance({ label, main, lines }: { label: string; main: React.ReactNode; 
   );
 }
 
+/** How many of the asset's inspections one person did: "2 of its 37 inspections". */
+const shareOf = (count: number, total: number) =>
+  total === 1 ? "its only inspection" : count === total ? `all ${total.toLocaleString("en-US")} of its inspections` : `${count.toLocaleString("en-US")} of its ${total.toLocaleString("en-US")} inspections`;
+
 const placeLink = (place: { name: string; href: string }) => <RecordLink href={place.href}>{place.name}</RecordLink>;
 
 /** What somebody in the yard asks first: where is it, and who had it. A part with nothing on file is left out. */
@@ -230,7 +232,7 @@ export function AtAGlance({ asset }: { asset: FleetAssetOverview }) {
         label="Last inspected by"
         main={<PersonLink person={latest.person} />}
         lines={[
-          [latest.date ? formatYardDate(latest.date) : null, `${counted(latest.count, "inspection")} in all`].filter(Boolean).join(", "),
+          [latest.date ? formatYardDate(latest.date) : null, shareOf(latest.count, asset.counts.inspections)].filter(Boolean).join(" · "),
           earlier.length ? (
             <>
               Before:{" "}
@@ -606,11 +608,12 @@ export function MovementTab({ asset, version }: TabProps) {
 
 const JOB_URL = { jobSearch: "", jobPage: "1" };
 
-export function JobsTab({ asset, version }: TabProps) {
+/** `title` where another list of jobs stands next to it. */
+export function JobsTab({ asset, version, title = "Jobs" }: TabProps & { title?: string }) {
   const [url, setUrl] = useUrlParams(JOB_URL);
   return (
     <RecordList
-      title="Jobs"
+      title={title}
       icon="lightning"
       what="jobs"
       listKey={`${asset.code}|${version}|${url.jobSearch}`}
@@ -642,22 +645,23 @@ export function JobsTab({ asset, version }: TabProps) {
   );
 }
 
-const PHOTO_URL = { photoPage: "1" };
-const PHOTOS_SHOWN = 48;
+/** No page: the other pictures are still closed. */
+const PHOTO_URL = { photoPage: "" };
+const PHOTOS_SHOWN = 24;
 
 /** "Truck inventory, Aug 3, 2026": the form a picture was taken on. */
 export const pictureCaption = (picture: { form: string; date: string }) => [sentenceCase(picture.form), picture.date ? formatYardDate(picture.date) : null].filter(Boolean).join(", ");
 
-export function PhotosTab({ asset, version }: TabProps) {
+/** `none`: what to say when no picture is of this asset. */
+export function PhotosTab({ asset, version, none }: TabProps & { none: RecordEmptyProps }) {
   const [url, setUrl] = useUrlParams(PHOTO_URL);
-  const page = pageOf(url.photoPage);
-  const { data, error, busy, reload } = useRecordData(`${asset.code}|${version}|${page}`, () => fleetApi.listAssetPhotos(asset.code, { page, pageSize: PHOTOS_SHOWN }));
+  const others = asset.counts.otherPhotos;
   const own = [...(asset.photoUrl ? [{ url: asset.photoUrl, caption: "Added in the app" }] : []), ...asset.pictures.map((picture) => ({ url: picture.url, caption: pictureCaption(picture) }))];
   return (
     <>
     {own.length ? (
       <RecordPanel title="Pictures of this asset" icon="document">
-        {asset.pictures.length ? <p className="mb-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">The form pictures come from the line with this asset&apos;s number on it.</p> : null}
+        {asset.pictures.length && !asset.truckPage ? <p className="mb-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">The form pictures come from the line with this asset&apos;s number on it.</p> : null}
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {own.map((picture) => (
             <li key={picture.url} className="min-w-0">
@@ -672,15 +676,31 @@ export function PhotosTab({ asset, version }: TabProps) {
           ))}
         </ul>
       </RecordPanel>
-    ) : null}
-    {asset.counts.photos ? (
-    <RecordPanel title={data ? `All pictures on its forms · ${data.total.toLocaleString("en-US")}` : "All pictures on its forms"} icon="document">
+    ) : (
+      <RecordEmpty {...none} />
+    )}
+    {!others ? null : url.photoPage ? (
+      <OtherPhotos asset={asset} version={version} page={pageOf(url.photoPage)} onPage={(page) => setUrl({ photoPage: String(page) })} />
+    ) : (
+      <TextButton onClick={() => setUrl({ photoPage: "1" })}>
+        {`${others.toLocaleString("en-US")} ${own.length ? "more " : ""}${others === 1 ? "picture" : "pictures"} from forms that list this asset`}
+      </TextButton>
+    )}
+    </>
+  );
+}
+
+/** Pictures on the asset's forms that are not marked with its number, loaded when somebody asks for them. */
+function OtherPhotos({ asset, version, page, onPage }: TabProps & { page: number; onPage: (page: number) => void }) {
+  const { data, error, busy, reload } = useRecordData(`${asset.code}|${version}|${page}`, () => fleetApi.listAssetPhotos(asset.code, { page, pageSize: PHOTOS_SHOWN }));
+  return (
+    <RecordPanel title={`Other pictures on its forms · ${asset.counts.otherPhotos.toLocaleString("en-US")}`} icon="document">
       {!data ? (
         <RecordLoad what="photos" error={error} onRetry={reload} />
       ) : (
         <div aria-busy={busy} className={cn(busy && "opacity-60")}>
           <p className="mb-3 font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">
-            From the forms this asset is on, newest first. A form covers several assets, so a picture can show another one.
+            From the forms that list this asset, newest first. Most show the other assets on the same form.
           </p>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
             {data.items.map((photo) => (
@@ -696,12 +716,10 @@ export function PhotosTab({ asset, version }: TabProps) {
             ))}
           </ul>
           {data.items.length ? null : <EmptyLine>Nothing on this page</EmptyLine>}
-          <RecordPager page={page} total={data.total} pageSize={PHOTOS_SHOWN} onPage={(next) => setUrl({ photoPage: String(next) })} />
+          <RecordPager page={page} total={data.total} pageSize={PHOTOS_SHOWN} onPage={onPage} />
         </div>
       )}
     </RecordPanel>
-    ) : null}
-    </>
   );
 }
 

@@ -17,7 +17,7 @@ import { CustomerOwnedService } from '../customer-owned/customer-owned.service';
 import { InspectionsService } from '../inspections/inspections.service';
 import { RepairRequestsService } from '../repair-requests/repair-requests.service';
 import { TrucksService } from '../trucks/trucks.service';
-import { loadFleetPlaces } from '../trucks/trucks.snapshot';
+import { loadFleetPlaces, truckStatus, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { effectiveStatus, isUnconfirmed, locateDaysLeft } from '../unaccounted/unaccounted.service';
 
 function ageLabel(from: Date) {
@@ -410,21 +410,19 @@ export class FleetDashboardService {
     const truckCards = places.cards.filter((card) => card.kind === 'TRUCK');
     type Truck = {
       id: string;
-      status: string;
+      card: FleetPlaceCard;
       name: string;
       assignedTo: string | null;
       total: number;
       ready: number;
-      missing: number;
-      unconfirmed: number;
-      inShop: boolean;
+      items: Array<{ exceptions: string[] }>;
       value: number;
       lastAudit: Date | null;
     };
     const trucks = new Map<string, Truck>(
       truckCards.map((card) => [
         key(card.name),
-        { id: card.id, status: card.status, name: key(card.name), assignedTo: null, total: 0, ready: 0, missing: 0, unconfirmed: 0, inShop: false, value: 0, lastAudit: null },
+        { id: card.id, card, name: key(card.name), assignedTo: null, total: 0, ready: 0, items: [], value: 0, lastAudit: null },
       ]),
     );
     for (const e of crew) {
@@ -436,10 +434,7 @@ export class FleetDashboardService {
       if (!t) continue;
       t.total += 1;
       if (a.status === 'READY') t.ready += 1;
-      if (a.exceptions.includes('MISSING')) t.missing += 1;
-      if (a.exceptions.includes('UNCONFIRMED')) t.unconfirmed += 1;
-      // Not placed is not in the shop.
-      if (a.exceptions.includes('OPEN_REPAIR') && ['OUT_OF_SERVICE', 'FAILED_INSPECTION', 'CALIBRATION_FAILED'].some((key) => a.exceptions.includes(key))) t.inShop = true;
+      t.items.push(a);
       t.value += a.replacementValue ?? 0;
     }
     for (const i of truckAudits) {
@@ -449,16 +444,7 @@ export class FleetDashboardService {
     }
     const audited = (t: Truck) => Boolean(t.lastAudit && yardYmd(t.lastAudit).slice(0, 7) === thisMonth);
     const truckRows = [...trucks.values()].map((t) => {
-      // Same READY / NEED REVIEW as the Trucks page; in shop and missing come first.
-      const status = t.inShop
-        ? { label: 'IN SHOP', tone: 'error' }
-        : t.missing > 0
-          ? { label: `${t.missing} MISSING`, tone: 'error' }
-          : t.unconfirmed > 0
-          ? { label: `${t.unconfirmed} NOT CONFIRMED`, tone: 'warning' }
-          : t.status === 'READY'
-            ? { label: 'READY', tone: 'success' }
-            : { label: t.status.replace(/_/g, ' '), tone: 'warning' };
+      const status = truckStatus(t.card, t.items);
       return {
         id: t.id,
         truck: t.name,

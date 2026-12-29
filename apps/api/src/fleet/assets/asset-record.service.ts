@@ -9,6 +9,7 @@ import { calStatusOf } from '../calibration/calibration-status';
 import { clientMovements } from '../common/client-movements';
 import { asciiSafe, shortName } from '../common/fleet.util';
 import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
+import { repairLines } from '../common/repair-lines';
 import { answersForAsset, flagsOf } from '../inspections/inspections.service';
 import { slug } from '../trucks/trucks.snapshot';
 import { isUnconfirmed } from '../unaccounted/unaccounted.service';
@@ -35,7 +36,7 @@ import {
   type AssetEvent,
   type AssetFacts,
 } from './asset-record';
-import { AssetsService, assetKey, clientRecord, newestPhotos, openRentalCheckouts, VEHICLE_TYPES } from './assets.service';
+import { AssetsService, assetKey, clientRecord, equipmentType, newestPhotos, openRentalCheckouts, VEHICLE_TYPES } from './assets.service';
 
 type PageQuery = { page?: number; pageSize?: number; q?: string };
 
@@ -74,6 +75,11 @@ function rentalLines(profile: Record<string, unknown>): RentalLine[] {
 
 const rentalTitle = (direction: string) =>
   direction === 'CHECKING OUT' ? 'Checked out to a job' : direction === 'CHECKING IN' ? 'Checked in from a job' : 'Rental equipment report';
+
+const othersThan = (own: Array<{ url: string }>, photos: LinkedPhoto[]) => {
+  const urls = new Set(own.map((picture) => picture.url));
+  return photos.filter((photo) => !urls.has(photo.url));
+};
 
 /** Reads for the asset page: the header and Overview together, then each tab when it is opened. */
 @Injectable()
@@ -413,7 +419,7 @@ export class AssetRecordService {
         serial: row.serial,
         model,
         photoUrl: stored.photoUrl,
-        pictures: pictures.slice(0, 12),
+        pictures,
         imported: Boolean(client.asset_number),
         status: assetStatus(facts),
         home: home ? { name: home, href: `/fleet/trucks/${slug(home)}` } : null,
@@ -451,7 +457,7 @@ export class AssetRecordService {
           condition: stored.condition || facts.register?.condition,
           inspections: latestInspections.length,
           jobs: jobCount,
-          photos: photos.length,
+          photos: pictures.length || stored.photoUrl,
           ...(calibrates ? { calibration: calibrations.length, 'calibration due date': calibration?.nextDueAt } : {}),
           manufacturer: stored.manufacturer,
           vendor: stored.vendor || stored.preferredVendor,
@@ -472,7 +478,8 @@ export class AssetRecordService {
           moves: moves.length,
           rentals: rentals.length,
           jobs: jobCount,
-          photos: photos.length,
+          photos: pictures.length,
+          otherPhotos: othersThan(pictures, photos).length,
           notes: stored.noteLog.length,
         },
       },
@@ -618,8 +625,8 @@ export class AssetRecordService {
   /** Repair requests with what was done, a vehicle's maintenance reports, and what was bought for the asset. */
   async repairs(code: string) {
     const key = assetKey(code);
-    const [found, client, bought] = await Promise.all([
-      this.prisma.fleetRepairRequest.findMany({ where: { assetCode: key, archivedAt: null }, orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }] }),
+    const [repairs, client, bought] = await Promise.all([
+      repairLines(this.prisma, { assetCode: key }),
       this.clientProfile(key),
       this.prisma.purchaseOrder.findMany({
         where: { assetNumber: { equals: key, mode: 'insensitive' } },
@@ -627,11 +634,6 @@ export class AssetRecordService {
         select: { id: true, poNumber: true, poDate: true, vendorName: true, itemDescription: true, lineTotal: true },
       }),
     ]);
-    const details = found.length
-      ? await this.prisma.$queryRaw<Array<{ id: string; detail: Record<string, unknown> | null }>>`
-          SELECT "repairId" AS id, detail FROM "FleetRepairDetail" WHERE "repairId" = ANY(${found.map((repair) => repair.id)}::text[])`
-      : [];
-    const detailOf = new Map(details.map((row) => [row.id, row.detail ?? {}]));
     const maintenance = rows(client.maintenance_history)
       .map((line) => ({
         date: str(line.date).slice(0, 10),
@@ -645,19 +647,7 @@ export class AssetRecordService {
     const people = await employeeIdsByName(this.prisma, maintenance.map((line) => line.person));
     return {
       data: {
-        repairs: found.map((repair) => {
-          const detail = detailOf.get(repair.id) ?? {};
-          return {
-            id: repair.id,
-            code: repair.code,
-            issue: repair.issue,
-            status: repair.status,
-            date: repair.reportedAt.toISOString(),
-            vendor: repair.vendorName,
-            done: str(detail.resolution) || null,
-            cost: Number(detail.actualCost) > 0 ? Number(detail.actualCost) : null,
-          };
-        }),
+        repairs,
         maintenance: maintenance.map((line) => ({ ...line, person: linked(people, line.person) })),
         purchases: bought.map((line) => ({
           id: line.id,
@@ -766,9 +756,12 @@ export class AssetRecordService {
     return newestPhotos((await linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', code)).filter(notSignature));
   }
 
+  /** The other pictures on the forms that name the asset: mostly the other assets on the same truck inventory. Its own are in the overview. */
   async photos(code: string, query: PageQuery) {
+    const key = assetKey(code);
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
-    const all = await this.photosOf(assetKey(code));
+    const [photos, stored] = await Promise.all([this.photosOf(key), this.assets.readProfile(key)]);
+    const all = othersThan(await this.ownPictures(key, photos, VEHICLE_TYPES.has(equipmentType(stored.category))), photos);
     return { data: paginate(all.slice(skip, skip + take).map(({ url, formName, columnName }) => ({ url, formName, columnName })), all.length, page, pageSize) };
   }
 }
