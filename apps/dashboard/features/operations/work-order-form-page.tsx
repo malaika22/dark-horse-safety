@@ -129,6 +129,21 @@ export function WorkOrderFormPage() {
   const [endsAfter, setEndsAfter] = React.useState("12");
   const [submitting, setSubmitting] = React.useState(false);
 
+  // The forms the rules already ask of this customer and job type (CRM → Required Forms).
+  const [ruleForms, setRuleForms] = React.useState<string[]>([]);
+  const customerId = customer?.value;
+  React.useEffect(() => {
+    let alive = true;
+    const rules = customerId ? crmApi.listFormRules({ customerId, jobType: jobType || undefined, on: "yes", pageSize: 200 }).then((res) => res.data.items) : Promise.resolve([]);
+    rules
+      // Without a job type yet, only the rules for all types are sure to apply.
+      .then((items) => alive && setRuleForms(items.filter((rule) => jobType || !rule.jobType).flatMap((rule) => rule.form?.id ?? [])))
+      .catch((err) => alive && toastApiError(err));
+    return () => {
+      alive = false;
+    };
+  }, [customerId, jobType]);
+
   const customerSearch = usePickerSearch("customer", customerQ);
   const locationSearch = usePickerSearch("location", locationQ, customer?.value);
   const contactSearch = usePickerSearch("contact", "", customer?.value, Boolean(customer));
@@ -209,7 +224,7 @@ export function WorkOrderFormPage() {
     setSubmitting(true);
     try {
       const serviceDate = startDay || undefined;
-      const requiredForms = (options?.requiredForms ?? []).filter((f) => forms[f.id] ?? false).map((f) => f.label);
+      const requiredForms = (options?.requiredForms ?? []).filter((f) => (forms[f.id] ?? false) && !ruleForms.includes(f.id)).map((f) => f.id);
       // Fields with no column of their own are kept as text on the work order.
       const notesParts = [
         countyState ? `County/State: ${countyState}` : null,
@@ -650,11 +665,13 @@ export function WorkOrderFormPage() {
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-[#E4E4E7]"
-                          checked={forms[f.id] ?? false}
+                          disabled={ruleForms.includes(f.id)}
+                          checked={ruleForms.includes(f.id) || (forms[f.id] ?? false)}
                           onChange={(e) => setForms((prev) => ({ ...prev, [f.id]: e.target.checked }))}
                         />
                         <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{f.label}</span>
                       </label>
+                      {ruleForms.includes(f.id) ? <span className="font-sans text-[12px] text-[#A1A1AA]">Needed by a rule</span> : null}
                     </li>
                   ))}
                 </ul>

@@ -214,7 +214,6 @@ export const settingsApi = {
   formSubmissions: (params: { q?: string; review?: string }) => api.get<{ data: FormSubmissionsPage }>(`/settings/forms/submissions${query(params)}`),
   formDocument: (id: string) => api.get<{ data: FormDocument }>(`/settings/forms/documents/${encodeURIComponent(id)}`),
   markSubmissionsReviewed: () => api.post<{ data: FormSubmissionsPage }>("/settings/forms/submissions/mark-reviewed", {}),
-  formRules: (params: { q?: string; windows?: string }) => api.get<{ data: { items: FormRule[] } }>(`/settings/forms/rules${query(params)}`),
   archivedForms: (params: { q?: string; windows?: string }) => api.get<{ data: { items: ArchivedForm[] } }>(`/settings/forms/archived${query(params)}`),
   restoreArchivedForm: (id: string) => api.post<{ data: { items: ArchivedForm[] } }>(`/settings/forms/archived/${id}/restore`, {}),
   formDraft: () => api.get<{ data: FormDraft | null }>("/settings/forms/builder"),
@@ -536,7 +535,6 @@ export type FormTemplateDetail = {
   autoUpdates: string;
   flow: string;
   whereUsed: string;
-  rules: FormRule[];
   versions: Array<{ version: string; note: string; when: string; current: boolean }>;
   permissions: Array<{ action: string; who: string }>;
   filings: Array<{ id: string; submittedLabel: string; formNumber: string; workOrder: string; customer: string; submittedBy: string; review: string; source: string }>;
@@ -563,17 +561,6 @@ export type FormSubmission = {
   linked: string;
 };
 export type FormSubmissionsPage = { items: FormSubmission[]; rejected: number };
-export type FormRule = {
-  id: string;
-  name: string;
-  appliesTo: string;
-  forms: string;
-  payrollBloc: string;
-  billing: string;
-  active: string;
-  updatedLabel: string;
-  window: string;
-};
 export type ArchivedForm = {
   id: string;
   name: string;

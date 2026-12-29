@@ -466,8 +466,8 @@ export class CloseoutsService {
           orderBy: [{ poDate: 'asc' }, { code: 'asc' }],
           take: 50,
         }),
-        this.link.requiredFormNames(wo.id, row.customerId),
-        this.link.missingFormNames(wo.id, row.customerId),
+        this.link.requiredFormNames(wo.id),
+        this.link.missingFormNames(wo.id),
       ]);
       const packet = this.buildPacket({
         ticket: wo.salesTickets[0] ?? null,

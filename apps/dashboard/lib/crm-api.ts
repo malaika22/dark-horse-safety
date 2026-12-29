@@ -206,7 +206,6 @@ export const crmApi = {
           scheduledBy?: string;
           effective: string;
         }[];
-        permissionGates: { id: string; customer: string; status: string }[];
       }>
     >("/crm/pricing-rules/side-panels"),
   pricingRuleConflict: (params: {
@@ -395,64 +394,16 @@ export const crmApi = {
   // ── Form rules ───────────────────────────────────────────────────────────
   listFormRules: (params?: CrmListParams) =>
     api.get<ApiList<CrmFormRule>>(`/crm/form-rules${q(params)}`),
-  formRulesKpi: () =>
-    api.get<ApiData<Record<string, number>>>("/crm/form-rules/kpi"),
-  formRulesInsights: () =>
-    api.get<
-      ApiData<{
-        coverageGaps: { id: string; name: string }[];
-        coverageGapTotal?: number;
-      }>
-    >("/crm/form-rules/insights"),
-  formRulePreview: (params: {
-    customerId?: string;
-    formTemplate?: string;
-    jobType?: string;
-    required?: boolean;
-    hardGate?: boolean;
-    rolloutMode?: string;
-    excludeId?: string;
-  }) =>
-    api.get<
-      ApiData<{
-        openWorkOrders: number;
-        startedWorkOrders: number;
-        customerName: string;
-        formTemplate: string;
-        showImpact: boolean;
-      }>
-    >(`/crm/form-rules/preview${q(params)}`),
+  /** The forms technicians can open, and the job types a rule can name. */
+  formRuleOptions: () => api.get<ApiData<CrmFormRuleOptions>>("/crm/form-rules/options"),
   getFormRule: (id: string) =>
     api.get<ApiData<CrmFormRule>>(`/crm/form-rules/${id}`),
-  createFormRule: (body: Record<string, unknown>) =>
+  createFormRule: (body: CrmFormRuleBody) =>
     api.post<ApiData<CrmFormRule>>("/crm/form-rules", body),
-  updateFormRule: (id: string, body: Record<string, unknown>) =>
+  updateFormRule: (id: string, body: Partial<CrmFormRuleBody>) =>
     api.patch<ApiData<CrmFormRule>>(`/crm/form-rules/${id}`, body),
   archiveFormRule: (id: string) =>
     api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/archive`),
-  duplicateFormRule: (id: string) =>
-    api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/duplicate`),
-  copyFormRuleToCustomer: (id: string, customerId: string) =>
-    api.post<ApiData<CrmFormRule>>(`/crm/form-rules/${id}/copy-to-customer`, {
-      customerId,
-    }),
-  bulkDeleteFormRules: (ids: string[]) =>
-    api.post<ApiData<{ updated: number }>>("/crm/form-rules/bulk/delete", {
-      ids,
-    }),
-  exportFormRules: (params?: CrmListParams) =>
-    api.get<ApiData<{ csv?: string; pdf?: string; xlsx?: string; filename: string }>>(
-      `/crm/form-rules/export${q(params)}`,
-    ),
-  testFormRule: (id: string, jobType: string) =>
-    api.post<
-      ApiData<{
-        matches: boolean;
-        reason: string;
-        ruleJobType?: string | null;
-        formTemplate?: string;
-      }>
-    >(`/crm/form-rules/${id}/test`, { jobType }),
 
   // ── Route rules ──────────────────────────────────────────────────────────
   listRouteRules: (params?: CrmListParams) =>
@@ -1692,31 +1643,21 @@ export type CrmRequirement = {
   createdAt: string;
 };
 
+/** A required-form rule. `customer` and `jobType` null: all of them. */
 export type CrmFormRule = {
   id: string;
   code: string;
-  jobType?: string | null;
-  formTemplate: string;
-  required?: boolean;
-  hardGate?: boolean;
-  blocksToggle?: boolean;
-  due?: string | null;
-  appliesFrom?: string | null;
-  appliesToEnd?: string | null;
-  trigger?: string | null;
-  appliesTo?: string | null;
-  scope?: string | null;
-  version?: string | null;
-  versionMode?: string | null;
-  overrideRoles?: string[] | null;
-  requireOverrideReason?: boolean;
-  rolloutMode?: string | null;
-  status: string;
-  customerId: string;
-  customer?: { id: string; name: string } | null;
-  owner?: CrmUserRef | null;
-  createdAt: string;
+  customer: { id: string; name: string } | null;
+  jobType: string | null;
+  /** `live`: technicians can open it. */
+  form: { id: string; title: string; live: boolean } | null;
+  formName: string | null;
+  stage: "BEFORE_WORK" | "BEFORE_CLOSEOUT";
+  on: boolean;
+  updatedAt: string;
 };
+export type CrmFormRuleBody = { customerId: string | null; jobType: string | null; formId: string; stage: CrmFormRule["stage"]; on: boolean };
+export type CrmFormRuleOptions = { forms: Array<{ id: string; title: string }>; jobTypes: string[] };
 
 export type CrmRouteRule = {
   id: string;

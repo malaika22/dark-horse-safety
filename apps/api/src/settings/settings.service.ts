@@ -16,7 +16,7 @@ import {
 } from './forms.defaults';
 import { type FormDocument, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
 import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
-import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById, ruleMatchesTemplate } from './form-templates.data';
+import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById } from './form-templates.data';
 import {
   RESET_REASONS,
   SYNC_ERROR_CASES,
@@ -954,12 +954,11 @@ export class SettingsService implements OnModuleInit {
     const title = profile?.title ?? stored!.name;
     const tokens = profile?.tokens ?? [name];
     const names = [...new Set([name, title])];
-    const [submissions, rules, mobile] = await Promise.all([
+    const [submissions, mobile] = await Promise.all([
       this.prisma.formSubmission.findMany({
         where: { OR: names.map((formType) => ({ formType: { equals: formType, mode: 'insensitive' } })) },
         orderBy: { sortOrder: 'asc' },
       }),
-      this.prisma.settingsFormRule.findMany({ where: { active: { not: 'ARCHIVED' } }, orderBy: { sortOrder: 'asc' } }),
       this.prisma.safetyFormSubmission.findMany({
         where: { OR: tokens.map((token) => ({ form: { OR: [{ title: { contains: token, mode: 'insensitive' } }, { code: { contains: token, mode: 'insensitive' } }] } })) },
         include: { form: { select: { title: true, code: true } } },
@@ -1007,7 +1006,6 @@ export class SettingsService implements OnModuleInit {
         autoUpdates: profile?.autoUpdates ?? stored!.category,
         flow: profile?.flow ?? stored!.category,
         whereUsed: `ATTACHED AUTOMATICALLY THROUGH REQUIRED FORM RULES AND SHOWN ON THE TECHNICIAN'S WORK ORDER. SUBMISSIONS FLOW INTO ${profile?.flow ?? stored!.category}.`,
-        rules: profile?.showAllRules ? rules : rules.filter((rule) => ruleMatchesTemplate(rule.forms, tokens)),
         // No version history is recorded; earlier versions lived in GoCanvas.
         versions: [],
         permissions: TEMPLATE_PERMISSIONS,
@@ -1146,15 +1144,6 @@ export class SettingsService implements OnModuleInit {
     await this.ensure();
     await this.prisma.formSubmission.updateMany({ where: { review: 'PENDING REVIEW' }, data: { review: 'APPROVED' } });
     return this.formSubmissions();
-  }
-
-  async formRules(q?: string, windows?: string) {
-    await this.ensure();
-    const selected = (windows ?? 'ACTIVE,CURRENT,FUTURE').split(',').filter(Boolean);
-    const items = await this.prisma.settingsFormRule.findMany({ orderBy: { sortOrder: 'asc' } });
-    const filtered = items.filter((row) => !q?.trim() || `${row.name} ${row.appliesTo}`.toLowerCase().includes(q.trim().toLowerCase()));
-    const windowed = filtered.filter((row) => selected.includes(row.window));
-    return { data: { items: windowed } };
   }
 
   async archivedCanvases(q?: string, windows?: string) {

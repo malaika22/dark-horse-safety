@@ -36,13 +36,6 @@ export const REQUIREMENTS_KPI_SHELL: KpiCell[] = [
   { title: "Missing Docs", value: "—", icon: "lightning" },
 ];
 
-export const FORM_RULES_KPI_SHELL: KpiCell[] = [
-  { title: "Active Rules", value: "—", icon: "document" },
-  { title: "Customers Configured", value: "—", icon: "time" },
-  { title: "Hard-Gate Forms", value: "—", icon: "document" },
-  { title: "Missing Rules", value: "—", icon: "lightning" },
-];
-
 export const ROUTE_RULES_KPI_SHELL: KpiCell[] = [
   { title: "Sites with a Rule", value: "—", icon: "document" },
   { title: "Using System Default", value: "—", icon: "time" },
@@ -110,13 +103,6 @@ export const REQUIREMENTS_SORT_OPTIONS: SortOption[] = [
   { id: "enforcementLevel", label: "Enforcement level" },
   // Sorts by the customer's contact count; nothing counts affected technicians yet.
   { id: "techniciansAffected", label: "Customer contacts" },
-];
-
-export const FORM_RULES_SORT_OPTIONS: SortOption[] = [
-  { id: "customer", label: "Customer" },
-  { id: "formTemplate", label: "Form template" },
-  { id: "status", label: "Status" },
-  { id: "createdAt", label: "Created" },
 ];
 
 export const ROUTE_RULES_SORT_OPTIONS: SortOption[] = [

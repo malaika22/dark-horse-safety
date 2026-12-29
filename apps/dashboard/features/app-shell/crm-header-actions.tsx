@@ -8,6 +8,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { AddUserIcon } from "../crm/crm-list-page-shell";
+import { pushUrl } from "@/lib/use-url-search";
 import { useCanManage } from "./managers-only";
 
 /** Shared Figma header CTA — primary toolbar button. */
@@ -89,11 +90,14 @@ export function AddRequirementHeaderButton() {
 export function AddFormRuleHeaderButton() {
   if (!useCanManage()) return null;
   return (
-    <AddHeaderButton
-      href="/crm/form-rules/new"
-      label="Add Form Rule"
-      shortLabel="Add"
-    />
+    <DashboardToolbarButton
+      variant="primary"
+      leftIcon={<AddUserIcon className="shrink-0" />}
+      className="!px-2.5 sm:!px-3"
+      onClick={() => pushUrl({ rule: "new" })}
+    >
+      Add a rule
+    </DashboardToolbarButton>
   );
 }
 

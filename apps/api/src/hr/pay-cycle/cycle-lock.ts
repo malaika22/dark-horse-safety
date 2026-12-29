@@ -198,11 +198,11 @@ export async function lockCheck(db: Tx, cycle: Days & { id: string }) {
         code: { in: [...new Set(codes)] },
         status: { notIn: [CrmRecordStatus.COMPLETE, CrmRecordStatus.ARCHIVED] },
       },
-      select: { id: true, customerId: true },
+      select: { id: true },
     }),
   ]);
   const forms = await new MobileSettingsLink(db as PrismaService).formProgress(
-    jobs,
+    jobs.map((job) => job.id),
   );
   return {
     problems: lockProblems(cycle.id, entries, {

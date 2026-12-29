@@ -36,11 +36,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: null,
   },
   {
-    path: "/crm/form-rules/new",
-    breadcrumb: "CRM / Customer / Req. Form Rules / Add Form Rule",
-    pageTitle: null,
-  },
-  {
     path: "/crm/route-rules/new",
     breadcrumb: "CRM / Customer / Route & Ops Rules / Add Route Rule",
     pageTitle: "Add Route Rule",
@@ -64,8 +59,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/form-rules",
-    breadcrumb: "CRM / Customer / Req. Form Rules",
-    pageTitle: "Req. Form Rules",
+    breadcrumb: "CRM / Customer / Required Forms",
+    pageTitle: "Required Forms",
   },
   {
     path: "/crm/route-rules",
@@ -347,7 +342,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/settings/access-control/users", breadcrumb: "Settings / Users", pageTitle: "Users" },
   { path: "/settings/access-control/audit", breadcrumb: "Settings / Audit Log", pageTitle: "Audit Log" },
   { path: "/settings/forms/submissions", breadcrumb: "Settings / Form Submissions", pageTitle: "Form Submissions" },
-  { path: "/settings/forms/rules", breadcrumb: "Settings / Required Form Rules", pageTitle: "Required Form Rules" },
   { path: "/settings/forms/archived", breadcrumb: "Settings / Archived Forms", pageTitle: "Archived Forms" },
   { path: "/settings/forms/builder", breadcrumb: "Settings / Form Builder", pageTitle: "Form Builder" },
   { path: "/settings/forms", breadcrumb: "Settings / Form Library", pageTitle: "Form Library" },
@@ -396,9 +390,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
       breadcrumb: "CRM / Customer / Customer Requests / Edit Requirement",
       pageTitle: null,
     };
-  }
-  if (/^\/crm\/form-rules\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "CRM / Customer / Req. Form Rules / Edit Form Rule", pageTitle: null };
   }
   if (/^\/crm\/route-rules\/[^/]+\/edit$/.test(pathname)) {
     return {

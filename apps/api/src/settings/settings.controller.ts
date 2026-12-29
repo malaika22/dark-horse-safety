@@ -345,7 +345,7 @@ export class SettingsController {
   }
 
   @Get('forms/templates/:id')
-  @ApiOperation({ summary: 'Form template detail, with its rules, submissions, and mobile copies' })
+  @ApiOperation({ summary: 'Form template detail, with its submissions and mobile copies' })
   formTemplate(@Param('id') id: string) {
     return this.settings.formTemplate(id);
   }
@@ -367,12 +367,6 @@ export class SettingsController {
   @ApiOperation({ summary: 'Mark pending submissions reviewed' })
   markSubmissionsReviewed() {
     return this.settings.markSubmissionsReviewed();
-  }
-
-  @Get('forms/rules')
-  @ApiOperation({ summary: 'Required form rules' })
-  formRules(@Query('q') q?: string, @Query('windows') windows?: string) {
-    return this.settings.formRules(q, windows);
   }
 
   @Get('forms/archived')

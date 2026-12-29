@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Employee } from '@prisma/client';
-import { returnedForm } from '../operations/common/filed-forms';
+import { requiredFormsOf } from '../forms/required-forms';
 import { PrismaService } from '../prisma/prisma.service';
-import { handoffCoverageForWorkOrder, handoffCoversForm } from '../settings/form-handoff.filings';
 
 const SYNC_FAILED = 'MOBILE SYNC FAILED';
 
@@ -261,77 +260,27 @@ export class MobileSettingsLink {
     };
   }
 
-  /**
-   * Required and still-missing forms of several work orders. Required: CRM customer rules, Settings form rules whose
-   * job or customer matches the work order, forms an admin added to it, and the forms chosen for this one job.
-   */
-  private async formsOf(orders: { id: string; customerId: string }[], withMissing: boolean) {
-    const ids = [...new Set(orders.map((o) => o.id))];
-    const out = new Map<string, { required: string[]; missing: string[] }>();
-    if (!ids.length) return out;
-    const [rows, crmRules, settingsRules, added, own, subs] = await Promise.all([
-      this.prisma.workOrder.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, category: true, title: true, customer: { select: { name: true } } } }),
-      this.prisma.formRule.findMany({ where: { customerId: { in: [...new Set(orders.map((o) => o.customerId))] }, status: 'ACTIVE', required: true } }),
-      this.prisma.settingsFormRule.findMany({ where: { active: 'ACTIVE' } }),
-      // "Approve & Add Form" on an additional form request makes that form required on this job.
-      this.prisma.additionalFormRequest.findMany({ where: { workOrderId: { in: ids }, status: { in: ['FORM_ADDED', 'APPROVED'] } }, select: { workOrderId: true, formRequested: true } }),
-      // Chosen on the create form for this job only (WorkOrderRequiredForm).
-      this.prisma.workOrderRequiredForm.findMany({ where: { workOrderId: { in: ids } }, select: { workOrderId: true, formName: true } }),
-      withMissing
-        ? this.prisma.safetyFormSubmission.findMany({
-            where: { workOrderId: { in: ids }, status: { in: ['SUBMITTED', 'LOCKED'] }, NOT: returnedForm },
-            select: { workOrderId: true, form: { select: { title: true, code: true } } },
-          })
-        : ([] as { workOrderId: string | null; form: { title: string; code: string } }[]),
-    ]);
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    await Promise.all(orders.map(async ({ id, customerId }) => {
-      const wo = byId.get(id);
-      const hay = `${wo?.category ?? ''} ${wo?.title ?? ''} ${wo?.customer.name ?? ''}`.toUpperCase();
-      const matchesJob = (scope?: string | null) => {
-        const text = (scope ?? '').toUpperCase();
-        if (!text || text.includes('ALL')) return true;
-        return hay.includes(text);
-      };
-      const names = crmRules
-        .filter((rule) => rule.customerId === customerId && (matchesJob(rule.appliesTo) || matchesJob(rule.jobType)))
-        .map((rule) => rule.formTemplate);
-      for (const rule of settingsRules) {
-        const token = (rule.appliesTo.split('·').pop() ?? rule.appliesTo).trim().toUpperCase();
-        if (!token || !hay.includes(token)) continue;
-        names.push(...rule.forms.split(',').map((name) => name.trim()).filter(Boolean));
-      }
-      names.push(...added.filter((row) => row.workOrderId === id).map((row) => row.formRequested));
-      names.push(...own.filter((row) => row.workOrderId === id).map((row) => row.formName));
-      const required = [...new Set(names)];
-      const done = subs.filter((row) => row.workOrderId === id).flatMap((row) => [row.form.title.toLowerCase(), row.form.code.toLowerCase()]);
-      let missing = withMissing
-        ? required.filter((name) => {
-            const token = name.toLowerCase();
-            return !done.some((have) => have === token || have.includes(token) || token.includes(have));
-          })
-        : [];
-      // The client's own filings are only read when the app's submissions leave something open.
-      if (missing.length && wo) {
-        const { kinds } = await handoffCoverageForWorkOrder(this.prisma, wo.code);
-        missing = missing.filter((name) => !handoffCoversForm(name, kinds));
-      }
-      out.set(id, { required, missing });
-    }));
-    return out;
+  /** The forms a job needs and whether they are filed (forms/required-forms). */
+  async requiredForms(workOrderId: string) {
+    return (await requiredFormsOf(this.prisma, [workOrderId])).get(workOrderId) ?? [];
   }
 
-  async requiredFormNames(workOrderId: string, customerId: string) {
-    return (await this.formsOf([{ id: workOrderId, customerId }], false)).get(workOrderId)?.required ?? [];
+  async requiredFormNames(workOrderId: string) {
+    return (await this.requiredForms(workOrderId)).map((form) => form.name);
   }
 
-  async missingFormNames(workOrderId: string, customerId: string) {
-    return (await this.formsOf([{ id: workOrderId, customerId }], true)).get(workOrderId)?.missing ?? [];
+  async missingFormNames(workOrderId: string) {
+    return (await this.requiredForms(workOrderId)).filter((form) => !form.filed).map((form) => form.name);
   }
 
   /** Required and submitted form counts per work order, with the names still missing. */
-  async formProgress(orders: { id: string; customerId: string }[]) {
-    const forms = await this.formsOf(orders, true);
-    return new Map([...forms].map(([id, f]) => [id, { required: f.required.length, submitted: f.required.length - f.missing.length, missing: f.missing }]));
+  async formProgress(workOrderIds: string[]) {
+    const forms = await requiredFormsOf(this.prisma, workOrderIds);
+    return new Map(
+      [...forms].map(([id, list]) => {
+        const missing = list.filter((form) => !form.filed).map((form) => form.name);
+        return [id, { required: list.length, submitted: list.length - missing.length, missing }];
+      }),
+    );
   }
 }

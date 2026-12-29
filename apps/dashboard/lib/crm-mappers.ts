@@ -3,7 +3,6 @@ import type {
   CrmContact,
   CrmCustomerListItem,
   CrmEodReport,
-  CrmFormRule,
   CrmLocation,
   CrmPricingRule,
   CrmQuote,
@@ -16,7 +15,6 @@ import type {
   ContactRow,
   CustomerRow,
   EodReportRow,
-  FormRuleRow,
   LocationCard,
   PricingRuleRow,
   RequirementRow,
@@ -321,63 +319,6 @@ function requirementEnforcementBadge(level?: string | null): {
   if (s === "HARD_GATE") return { label: "HARD GATE", variant: "error" };
   if (s === "SOFT_GATE") return { label: "WARNING", variant: "warning" };
   return { label: "INFORMATIONAL", variant: "neutral" };
-}
-
-export function mapFormRuleRow(r: CrmFormRule): FormRuleRow {
-  return {
-    id: r.id,
-    customer: r.customer?.name ?? "—",
-    customerId: r.customerId,
-    code: r.code,
-    formTemplate: (r.formTemplate ?? "—").toUpperCase(),
-    jobType: r.jobType ?? r.appliesTo ?? "—",
-    status: formRuleStatusBadge(r.status),
-    // Trigger / scope / due are stored as codes (ON_DISPATCH); show them as words.
-    trigger: (r.trigger ?? "—").replace(/_/g, " ").toUpperCase(),
-    enforcement: formRuleEnforcementBadge(r.hardGate, r.blocksToggle),
-    appliesTo: (r.appliesTo ?? r.jobType ?? "—").replace(/_/g, " ").toUpperCase(),
-    version: formatFormRuleVersion(r.version),
-    owner: shortUserName(r.owner),
-    dueBy: (r.due ?? "—").replace(/_/g, " ").toUpperCase(),
-    blocksPayroll: formRuleBlocksPayrollBadge(r.blocksToggle),
-  };
-}
-
-function formRuleStatusBadge(status: string): {
-  label: string;
-  variant: DashboardBadgeVariant;
-} {
-  const s = (status ?? "").toUpperCase();
-  if (s === "ACTIVE") return { label: "ACTIVE", variant: "success" };
-  if (s === "INACTIVE") return { label: "INACTIVE", variant: "employee" };
-  if (s === "DRAFT") return { label: "DRAFT", variant: "offline" };
-  return statusBadge(status);
-}
-
-function formRuleEnforcementBadge(
-  hardGate?: boolean,
-  blocksToggle?: boolean,
-): {
-  label: string;
-  variant: DashboardBadgeVariant;
-} {
-  if (hardGate) return { label: "HARD GATE", variant: "billing" };
-  if (blocksToggle) return { label: "WARNING", variant: "warning" };
-  return { label: "INFORMATIONAL", variant: "neutral" };
-}
-
-function formRuleBlocksPayrollBadge(blocks?: boolean): {
-  label: string;
-  variant: DashboardBadgeVariant;
-} {
-  if (blocks) return { label: "YES", variant: "gold" };
-  return { label: "NO", variant: "neutral" };
-}
-
-function formatFormRuleVersion(version?: string | null) {
-  if (!version?.trim()) return "—";
-  const v = version.trim().toUpperCase();
-  return v.startsWith("V") ? v : `V${v}`;
 }
 
 export function mapRouteRuleRow(r: CrmRouteRule): RouteRuleRow {
