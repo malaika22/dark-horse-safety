@@ -12,7 +12,7 @@ import { yardRangeWhere } from './date-range.util';
 // A client (handoff) inspection: no checklist, result taken from the client's form.
 const handoff = {
   id: 'i1',
-  code: 'INS-H-1',
+  code: 'INS-H-0a1b2c3d4e5f',
   assetCode: 'DHS-2294',
   assetLabel: 'AIR HOSE',
   parentTruck: 'DHS-1015',
@@ -51,6 +51,9 @@ type Sent = {
 const sent = (update: jest.Mock) =>
   (update.mock.calls[0] as [{ data: Sent }])[0].data;
 
+/** The same record made in the app: only those can be edited. */
+const appMade = { ...handoff, code: 'INS-0001', source: 'WEB' };
+
 function service(row: Record<string, unknown>) {
   const update = jest
     .fn()
@@ -61,11 +64,11 @@ function service(row: Record<string, unknown>) {
   return { svc: new InspectionsService(prisma as never), update };
 }
 
-describe('InspectionsService.edit keeps the client result', () => {
+describe('InspectionsService.edit keeps the recorded result', () => {
   it.each(['FAILED', 'PASS_WITH_FINDINGS', 'NOT_DONE'])(
-    'a save with no checklist leaves a %s client inspection as it was',
+    'a save with no checklist leaves a %s inspection as it was',
     async (result) => {
-      const { svc, update } = service({ ...handoff, result });
+      const { svc, update } = service({ ...appMade, result });
       // What the edit page sends for a row with no checklist: an empty list and no result pick.
       await svc.edit(
         'i1',
@@ -85,7 +88,7 @@ describe('InspectionsService.edit keeps the client result', () => {
       { label: 'HOSE', detail: 'OK', result: 'PASS' },
       { label: 'FITTING', detail: 'OK', result: 'PASS' },
     ];
-    const row = { ...handoff, result: 'PASS_WITH_FINDINGS', checklistItems };
+    const row = { ...appMade, result: 'PASS_WITH_FINDINGS', checklistItems };
     const same = service(row);
     await same.svc.edit(
       'i1',
@@ -116,13 +119,40 @@ describe('InspectionsService.edit keeps the client result', () => {
   });
 
   it('an explicit result pick wins', async () => {
-    const { svc, update } = service(handoff);
+    const { svc, update } = service(appMade);
     await svc.edit(
       'i1',
       { reason: 'RESULT CORRECTION', details: 'x', result: 'PASS' },
       'A',
     );
     expect(sent(update).result).toBe('PASS');
+  });
+});
+
+describe('client inspections are read-only', () => {
+  const refused = { response: { code: 'CLIENT_RECORD' }, status: 409 };
+  it('refuses an edit and writes nothing', async () => {
+    const { svc, update } = service(handoff);
+    await expect(
+      svc.edit('i1', { reason: 'OTHER', details: 'x', result: 'PASS' }, 'A'),
+    ).rejects.toMatchObject(refused);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses mark reviewed when one of the picked rows is a client record', async () => {
+    const updateMany = jest.fn();
+    const findMany = jest.fn().mockResolvedValue([appMade, handoff]);
+    const svc = new InspectionsService({
+      fleetInspection: { findMany, updateMany },
+    } as never);
+    await expect(
+      svc.bulkMarkReviewed({ ids: ['i0', 'i1'] }, 'A'),
+    ).rejects.toMatchObject(refused);
+    expect(updateMany).not.toHaveBeenCalled();
+
+    findMany.mockResolvedValue([appMade]);
+    await svc.bulkMarkReviewed({ ids: ['i0'] }, 'A');
+    expect(updateMany).toHaveBeenCalledTimes(1);
   });
 });
 

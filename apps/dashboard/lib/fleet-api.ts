@@ -835,11 +835,14 @@ export type FleetFinding = {
 export type FleetInspection = {
   id: string;
   code: string;
+  /** From the client's forms: read-only. */
+  clientRecord?: boolean;
   assetCode: string;
   assetLabel: string;
   parentTruck: string | null;
   inspectorName: string;
   dateLabel: string | null;
+  dueAt?: string | null;
   dueLabel: string | null;
   result: string;
   resultLabel: string;
@@ -918,14 +921,29 @@ export type FleetInspectionDetail = FleetInspection & {
   reInspection: {
     id: string;
     code: string;
+    dueAt: string | null;
     dueLabel: string | null;
     status: string;
     inspectorName: string;
   } | null;
   correctiveActionRaised: boolean;
-  /** What the tech wrote on the handoff form, for an inspection with no checklist. */
-  recordedAnswers?: Array<{ label: string; value: string }>;
-  formPhotos?: Array<{ url: string; caption: string }>;
+  /** What the filed form says about this one item; null when there is no form. */
+  item: {
+    /** FORM: the form is about this item only. ROW: one of its rows is this item's. null: the form does not say which. */
+    match: "FORM" | "ROW" | null;
+    /** How this item's own row names it. */
+    description: string | null;
+    photos: Array<{ url: string; caption: string }>;
+    /** The comment of the whole form. */
+    comment: string | null;
+    formPhotoCount: number;
+  } | null;
+  /** The asset's newest inspection, when this one did not pass and that one is newer. */
+  later: { id: string; inspectedAt: string; result: string } | null;
+  /** The truck the form names; most of the client's forms name none. */
+  truck: { name: string; href: string } | null;
+  person: FleetNamedLink | null;
+  customer: { id: string | null; name: string } | null;
   nextCode?: string;
   nav: {
     index: number;
@@ -941,11 +959,15 @@ export type FleetInspectionDetail = FleetInspection & {
 export type FleetCalibration = {
   id: string;
   code: string;
+  /** From the client's forms: read-only. */
+  clientRecord?: boolean;
   assetCode: string;
   assetLabel: string;
   model: string;
   serial: string | null;
   parentTruck: string | null;
+  lastCalAt: string | null;
+  nextDueAt: string | null;
   dateLabel: string | null;
   dueLabel: string | null;
   result: string;
@@ -966,6 +988,9 @@ export type FleetCalibrationReading = {
 };
 
 export type FleetCalibrationDetail = FleetCalibration & {
+  person: FleetNamedLink | null;
+  customerLink: FleetNamedLink | null;
+  truckHref: string | null;
   daysLeft: number | null;
   frequencyLabel: string;
   method: string;

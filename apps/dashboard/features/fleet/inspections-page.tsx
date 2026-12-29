@@ -365,7 +365,8 @@ export function InspectionsPage() {
             ...(canManage && canRaiseRepair(row)
               ? [{ id: "repair", label: "Raise Repair", onSelect: () => void raiseRepair(row) }]
               : []),
-            ...(canManage && row.status !== "REVIEWED"
+            // The client's forms are read-only (the API refuses them too).
+            ...(canManage && !row.clientRecord && row.status !== "REVIEWED"
               ? [{ id: "reviewed", label: "Mark Reviewed", onSelect: () => void markReviewed([row.id]) }]
               : []),
           ]}
@@ -558,9 +559,9 @@ export function InspectionsPage() {
             getRowId={(row) => row.id}
             onRowClick={(row) => router.push(`/fleet/inspections/${row.id}`)}
             rowHref={(row) => `/fleet/inspections/${row.id}`}
-            selectable={canManage}
+            selectable={canManage && rows.some((row) => !row.clientRecord)}
             selectedIds={selectedIds}
-            onSelectedIdsChange={setSelectedIds}
+            onSelectedIdsChange={(ids) => setSelectedIds(ids.filter((id) => !rows.find((row) => row.id === id)?.clientRecord))}
             emptyMessage="No inspections match your filters"
           />
 

@@ -1,0 +1,60 @@
+import { ConflictException } from '@nestjs/common';
+
+/**
+ * The one rule for "this row came from the client's files": such a record is read, never changed.
+ * It reads the mark each loader already writes, so no column and no data step is needed.
+ */
+type Marks = {
+  /** WorkOrder: only the loader sets recordKind (work_order, sales_fragment, other_revenue_fragment). */
+  JOB: { recordKind: string | null };
+  /** SalesTicket: the loader's NetSuite state. */
+  TICKET: { netsuiteStatus: string | null };
+  /** SafetyFormSubmission: the code of its form (SF-HANDOFF-JSA, SF-HANDOFF-PTW, ...). */
+  FORM: { formCode: string };
+  /** TimeEntry: where it came from. */
+  TIME: { source: string };
+  /** FleetInspection and FleetCalibration: the loader's codes, INS-H-<hash> and CAL-H-<hash>. The app numbers its own. */
+  INSPECTION: { code: string };
+  CALIBRATION: { code: string };
+};
+export type ClientRecordKind = keyof Marks;
+
+const IS_CLIENT: { [K in ClientRecordKind]: (row: Marks[K]) => boolean } = {
+  JOB: (row) => row.recordKind != null,
+  TICKET: (row) => row.netsuiteStatus === 'PRE_PLATFORM',
+  FORM: (row) => row.formCode.startsWith('SF-HANDOFF-'),
+  TIME: (row) => row.source === 'IMPORTED',
+  INSPECTION: (row) => row.code.startsWith('INS-H-'),
+  CALIBRATION: (row) => row.code.startsWith('CAL-H-'),
+};
+
+const WORD: Record<ClientRecordKind, string> = {
+  JOB: 'work order',
+  TICKET: 'ticket',
+  FORM: 'form',
+  TIME: 'time entry',
+  INSPECTION: 'inspection',
+  CALIBRATION: 'calibration',
+};
+
+/** The same marks as filters, for a query that must leave the client's rows out. */
+export const NOT_CLIENT = {
+  JOB: { recordKind: null },
+  TIME: { source: { not: 'IMPORTED' as const } },
+};
+
+export function isClientRecord<K extends ClientRecordKind>(kind: K, row: Marks[K]) {
+  return IS_CLIENT[kind](row);
+}
+
+/** Why it can't be changed, or null. */
+export function clientRecordReason<K extends ClientRecordKind>(kind: K, row: Marks[K]) {
+  return isClientRecord(kind, row)
+    ? `Client history: this ${WORD[kind]} came from the client's records, so it is read-only.`
+    : null;
+}
+
+export function assertNotClientRecord<K extends ClientRecordKind>(kind: K, row: Marks[K]) {
+  const message = clientRecordReason(kind, row);
+  if (message) throw new ConflictException({ code: 'CLIENT_RECORD', message });
+}

@@ -326,31 +326,8 @@ export function CalibrationPage() {
               },
               {
                 id: "cert",
-                label: "Download Certificate",
-                onSelect: () => {
-                  void fleetApi.getCalibration(row.code).then((res) => {
-                    const item = res.data;
-                    const lines = [
-                      `Calibration ${item.code}`,
-                      `Asset ${item.assetLabel} (${item.assetCode})`,
-                      item.serial ? `Serial ${item.serial}` : null,
-                      item.parentTruck ? `Truck ${item.parentTruck}` : null,
-                      `Result ${item.resultLabel}`,
-                      item.dateLabel ? `Calibrated ${item.dateLabel}` : null,
-                      item.dueLabel ? `Next due ${item.dueLabel}` : null,
-                      item.lot ? `Lot ${item.lot}` : null,
-                      item.lotExpiry ? `Lot expiry ${item.lotExpiry}` : null,
-                      item.technician ? `Technician ${item.technician}` : null,
-                    ].filter(Boolean);
-                    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement("a");
-                    link.href = url;
-                    link.download = `${item.code}.txt`;
-                    link.click();
-                    URL.revokeObjectURL(url);
-                  }).catch(toastApiError);
-                },
+                label: "Certificate",
+                onSelect: () => router.push(`/fleet/calibration/${encodeURIComponent(row.code)}/certificate`),
               },
               ...(canManage
                 ? [

@@ -31,6 +31,10 @@ import {
 } from './dto/inspection.dto';
 import { pickSerial, registerSerials } from './serial.util';
 import { linkedRecordPhotos, notSignature, type LinkedPhoto } from '../../common/r2-media';
+import { assertNotClientRecord, isClientRecord } from '../../common/client-record';
+import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
+import { slug } from '../trucks/trucks.snapshot';
+import { nextLine, rowOfAsset, splitRow, type FormRow } from './form-row';
 import { yardRangeWhere } from './date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
@@ -377,6 +381,8 @@ export class InspectionsService {
     return {
       id: row.id,
       code: row.code,
+      /** The client's forms are read-only; only what the app adds beside them can change. */
+      clientRecord: isClientRecord('INSPECTION', row),
       assetCode: row.assetCode,
       assetLabel: row.assetLabel,
       parentTruck: row.parentTruck,
@@ -533,6 +539,11 @@ export class InspectionsService {
 
   async bulkMarkReviewed(dto: BulkReviewDto, reviewer: string) {
     if (!dto.ids?.length) throw new BadRequestException('ids required');
+    const picked = await this.prisma.fleetInspection.findMany({
+      where: { id: { in: dto.ids }, archivedAt: null },
+      select: { code: true },
+    });
+    for (const row of picked) assertNotClientRecord('INSPECTION', row);
     const now = new Date();
     await this.prisma.fleetInspection.updateMany({
       where: { id: { in: dto.ids }, archivedAt: null },
@@ -689,9 +700,23 @@ export class InspectionsService {
 
     const prevId = navPrev?.id ?? null;
     const nextId = navNext?.id ?? null;
-    const { answers: recordedAnswers, photos: formPhotos } = mapped.checklistItems.length
-      ? { answers: [], photos: [] }
-      : await this.recordedForm(row.submissionNumber, row.assetCode, row.assetLabel);
+    const [item, truck, people, customers, job, later] = await Promise.all([
+      row.submissionNumber ? this.itemOnForm(row.submissionNumber, row) : null,
+      mapped.clientRecord && row.submissionNumber ? this.truckOnForm(row.submissionNumber, row.assetCode) : row.parentTruck,
+      employeeIdsByName(this.prisma, [row.inspectorName]),
+      customerIdsByName(this.prisma, [row.customerName]),
+      row.workOrderId
+        ? this.prisma.workOrder.findUnique({ where: { id: row.workOrderId }, select: { customer: { select: { id: true, name: true } } } })
+        : null,
+      // An item that did not pass may have passed since; without this the page would ask for work already done.
+      row.inspectedAt && (row.result === 'FAILED' || row.result === 'PASS_WITH_FINDINGS')
+        ? this.prisma.fleetInspection.findFirst({
+            where: { assetCode: row.assetCode, archivedAt: null, inspectedAt: { gt: row.inspectedAt }, result: { not: 'NOT_DONE' } },
+            orderBy: inspectionOrder('inspected', 'desc'),
+            select: { id: true, inspectedAt: true, result: true },
+          })
+        : null,
+    ]);
 
     return {
       data: {
@@ -703,8 +728,12 @@ export class InspectionsService {
               register.get(row.assetCode.toUpperCase()),
             )
           : {}),
-        recordedAnswers,
-        formPhotos,
+        item,
+        /** The asset's newest inspection, when it is newer than this one. */
+        later,
+        truck: truck ? { name: truck, href: `/fleet/trucks/${slug(truck)}` } : null,
+        person: linked(people, row.inspectorName),
+        customer: job?.customer ?? linked(customers, row.customerName),
         correctiveActions: correctiveActions.map((a) => ({
           id: a.id,
           code: a.code,
@@ -732,6 +761,7 @@ export class InspectionsService {
           ? {
               id: reInspection.id,
               code: reInspection.code,
+              dueAt: reInspection.dueAt,
               dueLabel: buildDueLabel(reInspection.dueAt),
               status: reInspection.status,
               inspectorName: reInspection.inspectorName,
@@ -765,33 +795,58 @@ export class InspectionsService {
   }
 
   /**
-   * What the tech wrote on the handoff form (supplement fleet_inspection_details), for an inspection with no
-   * checklist. A form lists several assets with no asset number per line, so lines are matched by description;
-   * when they still differ the answers can't be tied to this asset and none are shown.
+   * What the filed form says about this one asset: its own row (name and pictures), when the form tells which row that is,
+   * and the comment and picture count of the whole form. The page shows the rest from the form itself.
    */
-  private async recordedForm(submission: string | null, assetCode: string, assetLabel: string) {
-    if (!submission) return { answers: [], photos: [] };
-    // Company vehicle inspections keep their answers (horn, lights, oil change, recalls ...) in supp_vehicle_inspections.
-    const vehicle = await this.prisma.$queryRaw<
-      Array<{ fields: Record<string, unknown> | null }>
-    >`
-      SELECT payload->'fields' AS fields FROM "HandoffRecord"
-      WHERE dataset = 'supp_vehicle_inspections' AND payload->>'submission_number' = ${submission}
-      LIMIT 1`;
-    const lines = vehicle[0]?.fields
-      ? [vehicle[0].fields]
-      : (
-          await this.prisma.$queryRaw<Array<{ fields: Record<string, unknown> | null }>>`
-            SELECT payload->'fields' AS fields FROM "HandoffRecord"
-            WHERE dataset = 'supp_fleet_inspection_details' AND payload->>'submission_number' = ${submission}
-            ORDER BY payload->'source_row'
-            LIMIT 200`
-        ).map((row) => row.fields ?? {});
-    const answers = answersForAsset(lines, assetLabel);
+  private async itemOnForm(submission: string, asset: { assetCode: string; assetLabel: string }) {
+    const [vehicle, stored, numbered, assets] = await Promise.all([
+      // Company vehicle inspections keep their answers (horn, lights, oil change, recalls ...) in their own file.
+      this.prisma.$queryRaw<Array<{ fields: Record<string, unknown> | null }>>`
+        SELECT payload->'fields' AS fields FROM "HandoffRecord"
+        WHERE dataset = 'supp_vehicle_inspections' AND payload->>'submission_number' = ${submission}
+        LIMIT 1`,
+      this.prisma.$queryRaw<Array<{ key: string; fields: Record<string, unknown> | null }>>`
+        SELECT "recordKey" AS key, payload->'fields' AS fields FROM "HandoffRecord"
+        WHERE dataset = 'supp_fleet_inspection_details' AND payload->>'submission_number' = ${submission}
+        ORDER BY payload->'source_row'
+        LIMIT 200`,
+      this.prisma.$queryRaw<Array<{ key: string; asset: string }>>`
+        SELECT "recordKey" AS key, upper(payload->>'asset_number') AS asset FROM "HandoffRecord"
+        WHERE dataset = 'supp_asset_hydro_6yr_dates' AND payload->>'submission_number' = ${submission} AND "recordKey" LIKE '%TRUCK\\_INVENTORY.csv|%'`,
+      this.prisma.fleetInspection.findMany({
+        where: { submissionNumber: submission, archivedAt: null },
+        select: { assetCode: true, assetLabel: true },
+      }),
+    ]);
+    const rows: FormRow[] = vehicle[0]?.fields
+      ? [{ key: '', fields: vehicle[0].fields }]
+      : stored.map(({ key, fields }) => ({ key, fields: fields ?? {} }));
+    const row = rowOfAsset(rows, assets, new Map(numbered.map((line) => [nextLine(line.key), line.asset])), asset);
+    // A form with one row is about this asset only: all of it is the item's.
+    const whole = row !== null && rows.length === 1;
+    const { shared, own } = splitRow(rows, row);
+    const fields = rows.map((line) => line.fields);
     // The form's pictures come from the asset's photo index (the client ties a whole form's pictures to each asset on it).
-    const pictures = lines.some((fields) => Object.values(fields).some(pictureId));
-    const photos = pictures ? formPhotos(lines, await linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', assetCode)) : [];
-    return { answers, photos };
+    const media = fields.some((line) => Object.values(line).some(pictureId))
+      ? await linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', asset.assetCode)
+      : [];
+    const text = (value: unknown) => (typeof value === 'string' && value.trim() ? asciiSafe(value.trim()) : null);
+    return {
+      match: row ? (whole ? 'FORM' : 'ROW') : null,
+      description: text(own['ASSET DESCRIPTION'] ?? own.DESCRIPTION),
+      photos: whole ? formPhotos(fields, media) : formPhotos([own], media),
+      comment: text(shared.COMMENTS),
+      formPhotoCount: formPhotos(fields, media).length,
+    };
+  }
+
+  /** The truck the form names. The stored one falls back to the asset's current truck, and a move rewrites it. */
+  private async truckOnForm(submission: string, assetCode: string) {
+    const [line] = await this.prisma.$queryRaw<Array<{ truck: string | null }>>`
+      SELECT min(upper(trim(e->>'on_truck'))) AS truck FROM "FleetAssetProfile"
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(profile->'inspection_history') = 'array' THEN profile->'inspection_history' ELSE '[]'::jsonb END) e
+      WHERE "assetCode" = ${assetCode} AND e->>'submission_number' = ${submission} AND COALESCE(trim(e->>'on_truck'), '') <> ''`;
+    return line?.truck ?? null;
   }
 
   async reinspect(id: string, dto: ReinspectDto, actor: string) {
@@ -882,6 +937,7 @@ export class InspectionsService {
       throw new BadRequestException('Reason and details are required');
     }
     const row = await this.findInspection(id);
+    assertNotClientRecord('INSPECTION', row);
     const before = this.mapRow(row);
     const next = editedChecklist(before.checklistItems, dto.checklistItems);
     const nextResult = editedResult(row.result, next, dto.result);

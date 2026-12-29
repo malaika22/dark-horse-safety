@@ -3,10 +3,10 @@ import { CalibrationService } from './calibration.service';
 import { calStatusOf, dueDateFor } from './calibration-status';
 
 /** In-memory stand-in for the few Prisma calls the edit path makes. */
-function fakePrisma() {
+function fakePrisma(code = 'CAL-0001') {
   const row = {
     id: 'cal-1',
-    code: 'CAL-H-abc',
+    code,
     assetCode: 'DHS-4000',
     assetLabel: 'Gas Monitor',
     model: 'BW MaxXT II',
@@ -101,11 +101,11 @@ describe('CalibrationService edit keeps the client gas readings', () => {
   it('shows the readings after an edit that saves the technician and lot', async () => {
     const { prisma } = fakePrisma();
     const service = new CalibrationService(prisma as never);
-    const before = await service.getById('CAL-H-abc');
+    const before = await service.getById('CAL-0001');
     expectClientReadings(before.data.readings);
 
     const after = await service.update(
-      'CAL-H-abc',
+      'CAL-0001',
       {
         assetCode: 'DHS-4000',
         technician: 'Z.M.',
@@ -155,6 +155,41 @@ describe('CalibrationService edit keeps the client gas readings', () => {
     const after = await service.addNote('cal-1', 'checked bottle', 'B. SUP');
     expectClientReadings(after.data.readings);
     expect(after.data.edits[0].reason).toBe('NOTE - checked bottle');
+  });
+});
+
+describe('client calibrations are read-only', () => {
+  const client = 'CAL-H-0a1b2c3d4e5f';
+  it('refuses an edit and writes nothing', async () => {
+    const { prisma } = fakePrisma(client);
+    const service = new CalibrationService(prisma as never);
+    await expect(
+      service.update(
+        client,
+        { assetCode: 'DHS-4000', result: 'FAILED', reason: 'x' },
+        'A',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'CLIENT_RECORD' },
+      status: 409,
+    });
+    expect(prisma.fleetCalibration.update).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('still takes a note, a new interval and out of service, and keeps the result the form gives', async () => {
+    const { prisma, row, extras } = fakePrisma(client);
+    const service = new CalibrationService(prisma as never);
+    await service.addNote(client, 'checked bottle', 'A');
+    await service.adjustFrequency(client, { frequencyDays: 60 }, 'A');
+    await service.markOutOfService(client, 'A');
+    expect(row).toMatchObject({
+      result: 'PASS',
+      status: 'OUT_OF_SERVICE',
+      frequencyDays: 60,
+      lastCalAt: new Date('2026-06-01T00:00:00.000Z'),
+    });
+    expect((extras.get('cal-1') as { edits: unknown[] }).edits).toHaveLength(3);
   });
 });
 

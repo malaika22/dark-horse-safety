@@ -16,6 +16,9 @@ import {
   yardYmd,
 } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertNotClientRecord, isClientRecord } from '../../common/client-record';
+import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
+import { slug } from '../trucks/trucks.snapshot';
 import {
   asciiSafe,
   buildDueLabel,
@@ -114,6 +117,8 @@ export class CalibrationService {
     return {
       id: row.id,
       code: row.code,
+      /** The client's form is read-only; only what the app adds beside it can change. */
+      clientRecord: isClientRecord('CALIBRATION', row),
       assetCode: row.assetCode,
       assetLabel: row.assetLabel ?? row.model,
       model: row.model,
@@ -344,13 +349,10 @@ export class CalibrationService {
       return { data: this.mapRow(existing) };
     const row = await this.prisma.fleetCalibration.update({
       where: { id: existing.id },
-      data: { status: 'OUT_OF_SERVICE', result: 'FAILED' },
+      // The result stays what the form says; the status alone takes the asset out of service.
+      data: { status: 'OUT_OF_SERVICE' },
     });
-    await this.logEdit(
-      existing.id,
-      `MARKED OUT OF SERVICE (RESULT WAS ${labelOf(existing.result)})`,
-      by,
-    );
+    await this.logEdit(existing.id, 'MARKED OUT OF SERVICE', by);
     return { data: this.mapRow(row) };
   }
 
@@ -555,6 +557,10 @@ export class CalibrationService {
         // The client's gas form always loads: an edit (technician, lot, date) is never a reason to hide its readings.
         this.clientGasRecord(row),
       ]);
+    const [people, customers] = await Promise.all([
+      employeeIdsByName(this.prisma, [extra.technician]),
+      customerIdsByName(this.prisma, [extra.customer]),
+    ]);
     const previous =
       sameAsset.find(
         (item) =>
@@ -568,12 +574,15 @@ export class CalibrationService {
     const bump = inspections.find((item) =>
       (item.type ?? '').toUpperCase().includes('BUMP'),
     );
-    const linked = inspections.find((item) => item.result === 'FAILED');
+    const failedInspection = inspections.find((item) => item.result === 'FAILED');
     const daysLeft = row.nextDueAt
       ? daysUntil(row.nextDueAt, new Date())
       : null;
     return {
       ...this.mapRow(row),
+      person: linked(people, extra.technician),
+      customerLink: linked(customers, extra.customer),
+      truckHref: row.parentTruck ? `/fleet/trucks/${slug(row.parentTruck)}` : null,
       daysLeft,
       frequencyLabel: this.frequencyLabel(row.frequencyDays),
       method: extra.method ?? '',
@@ -612,15 +621,15 @@ export class CalibrationService {
             resultLabel: labelOf(bump.result),
           }
         : null,
-      linkedInspection: linked
+      linkedInspection: failedInspection
         ? {
-            code: linked.code,
-            dateLabel: fmtShortDate(linked.inspectedAt),
-            resultLabel: labelOf(linked.result),
+            code: failedInspection.code,
+            dateLabel: fmtShortDate(failedInspection.inspectedAt),
+            resultLabel: labelOf(failedInspection.result),
             afterCalibration: Boolean(
-              linked.inspectedAt &&
+              failedInspection.inspectedAt &&
               row.lastCalAt &&
-              linked.inspectedAt >= row.lastCalAt,
+              failedInspection.inspectedAt >= row.lastCalAt,
             ),
           }
         : null,
@@ -752,6 +761,7 @@ export class CalibrationService {
         'A reason is required to edit a calibration record',
       );
     const existing = await this.findRow(id);
+    assertNotClientRecord('CALIBRATION', existing);
     const extra = await this.extraFor(existing.id);
     // Keep the client's gas form with the record before anything (the date) changes, so no edit can lose it.
     const client =

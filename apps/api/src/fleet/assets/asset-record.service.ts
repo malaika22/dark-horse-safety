@@ -9,6 +9,7 @@ import { calStatusOf } from '../calibration/calibration-status';
 import { clientMovements } from '../common/client-movements';
 import { asciiSafe, shortName } from '../common/fleet.util';
 import { customerIdsByName, employeeIdsByName, linked } from '../common/record-links';
+import { nextLine } from '../inspections/form-row';
 import { repairLines } from '../common/repair-lines';
 import { answersForAsset, flagsOf } from '../inspections/inspections.service';
 import { slug } from '../trucks/trucks.snapshot';
@@ -64,8 +65,6 @@ type RentalLine = ReturnType<typeof rentalLine>;
 
 /** The number both the form's link and the stored file carry. */
 const fileNumber = (url: string | null) => /(\d+)(?:\.\w+)?$/.exec(url ?? '')?.[1] ?? '';
-/** "file.csv|12" to "file.csv|13": the inspection file counts its header line, the hydro-date file does not. */
-const nextLine = (key: string) => key.replace(/\d+$/, (row) => String(Number(row) + 1));
 
 /** The client's rental lines, newest first; the file repeats a line word for word. */
 function rentalLines(profile: Record<string, unknown>): RentalLine[] {
