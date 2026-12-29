@@ -1,12 +1,11 @@
-import { NotFoundException } from '@nestjs/common';
-import { PayCycleStatus } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { dashboardCycle } from '../../hr/pay-cycle/cycle-calendar';
 import { workOrdersWithFiledForms } from './filed-forms';
 
 /**
- * The pay cycle the operations dashboard reports on: the asked one, else the one holding today (yard day), else the
- * open one, else the latest, else this yard month so far.
+ * The pay cycle an operations screen reports on: the asked one, else the one every screen opens on (dashboardCycle()),
+ * else this yard month so far.
  */
 export async function opsPayCycle(
   prisma: PrismaService,
@@ -14,17 +13,7 @@ export async function opsPayCycle(
   cycleId?: string,
 ) {
   const today = new Date(`${yardTodayYmd(now)}T00:00:00.000Z`);
-  const cycle = cycleId
-    ? await prisma.payCycle.findUnique({ where: { id: cycleId } })
-    : ((await prisma.payCycle.findFirst({
-        where: { startDate: { lte: today }, endDate: { gte: today } },
-      })) ??
-      (await prisma.payCycle.findFirst({
-        where: { status: PayCycleStatus.OPEN },
-        orderBy: { startDate: 'desc' },
-      })) ??
-      (await prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } })));
-  if (cycleId && !cycle) throw new NotFoundException('Pay cycle not found');
+  const { cycle } = await dashboardCycle(prisma, now, cycleId);
   const start =
     cycle?.startDate ??
     new Date(`${yardTodayYmd(now).slice(0, 8)}01T00:00:00.000Z`);
