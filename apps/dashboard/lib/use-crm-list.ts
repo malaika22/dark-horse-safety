@@ -45,6 +45,7 @@ export function useCrmList<TItem, TRow>(options: {
 
   const [rows, setRows] = React.useState<TRow[]>([]);
   const [total, setTotal] = React.useState(0);
+  const [totals, setTotals] = React.useState<Record<string, number> | null>(null);
   const [kpiData, setKpiData] = React.useState<Record<string, number | string>>(
     {},
   );
@@ -77,6 +78,7 @@ export function useCrmList<TItem, TRow>(options: {
         if (cancelled) return;
         setRows(listRes.data.items.map(mapRow));
         setTotal(listRes.data.total);
+        setTotals((listRes.data as { totals?: Record<string, number> | null }).totals ?? null);
         if (kpiRes) setKpiData(kpiRes.data);
         setHasLoadedOnce(true);
       } catch (err) {
@@ -86,6 +88,7 @@ export function useCrmList<TItem, TRow>(options: {
         setError(message);
         setRows([]);
         setTotal(0);
+        setTotals(null);
         setHasLoadedOnce(true);
         toastApiError(err);
       } finally {
@@ -112,6 +115,8 @@ export function useCrmList<TItem, TRow>(options: {
   return {
     rows,
     total,
+    /** What all matching rows add up to, from lists that send it. */
+    totals,
     kpiData,
     loading,
     /** True until the first list request finishes (success or error). */

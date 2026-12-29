@@ -1,4 +1,5 @@
 import type { DashboardBadgeVariant, StatIconName } from "@dark-horse-safety/ui";
+import type { CrmCustomerFigures } from "@/lib/crm-api";
 
 export type StatusBadge = {
   label: string;
@@ -20,6 +21,8 @@ export type CustomerRow = {
   createdAt: string;
   lastActivity: string;
   msaExpiry: string;
+  /** Only while a work or balance filter is on. */
+  figures: CrmCustomerFigures | null;
 };
 
 export type ContactRow = {

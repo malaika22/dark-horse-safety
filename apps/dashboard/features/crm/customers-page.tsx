@@ -46,6 +46,8 @@ import {
 import type { CustomerRow } from "./crm-types";
 import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { money } from "@/features/dashboard/cockpit-ui";
+import { dayText, rangeText } from "@/features/dashboard/period-picker";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
@@ -57,9 +59,31 @@ type Opts = { value: string; label: string }[];
 const URL_DEFAULTS = {
   status: "", rep: "", field: "", type: "", msa: "", openJobs: "",
   pricing: "any", reqForms: "any", routeRules: "any",
+  work: "", from: "", to: "", quiet: "", balance: "",
   sort: "name", dir: "asc", page: "1", pageSize: "25",
 };
 type CustomerUrlState = typeof URL_DEFAULTS;
+
+/** Filters the CRM dashboard's numbers open the list with; the list then shows the same figures and their total. */
+const NO_FIGURES = { work: "", from: "", to: "", quiet: "", balance: "" };
+type FigureFilters = typeof NO_FIGURES;
+const FIGURE_SORTS = [
+  { id: "billed", label: "Billed" },
+  { id: "jobs", label: "Jobs" },
+  { id: "lastJob", label: "Last job" },
+  { id: "balance", label: "Owed" },
+  { id: "overdue", label: "Overdue" },
+];
+const WORK_LABELS: Record<string, string> = { jobs: "Jobs", new: "First job", returning: "Jobs, not new", billed: "Billed" };
+/** The chips of those filters, with the URL keys each one clears. */
+function figureChips(f: FigureFilters) {
+  const range = f.from && f.to ? rangeText({ from: f.from, to: f.to }) : f.from ? `from ${dayText(f.from)}` : f.to ? `up to ${dayText(f.to)}` : "";
+  return [
+    ...(f.work || range ? [{ id: "work", label: `${WORK_LABELS[f.work] ?? "Jobs"} ${range}`.trim(), clears: { work: "", from: "", to: "" } }] : []),
+    ...(f.quiet ? [{ id: "quiet", label: "Gone quiet: regular work before, no job for 60 days", clears: { quiet: "" } }] : []),
+    ...(f.balance ? [{ id: "balance", label: f.balance === "overdue" ? "Overdue balance" : "Owes us", clears: { balance: "" } }] : []),
+  ];
+}
 
 const radio = (v: string) => (v === "yes" || v === "no" ? v : "any");
 
@@ -128,6 +152,44 @@ function chipsFromFilters(
   return chips;
 }
 
+/** In place of contact, sites and rules while the list answers a question about work or money. */
+function figureColumns(work: boolean, quiet: boolean): DashboardDataTableColumn<CustomerRow>[] {
+  const muted = (text: string) => <span className="text-[#71717B]">{text}</span>;
+  return [
+    ...(work
+      ? ([
+          {
+            id: "billed",
+            header: quiet ? "Billed before" : "Billed",
+            align: "right",
+            cell: ({ figures: f }) => (f?.billed == null ? muted("Not billed") : money(f.billed)),
+          },
+          { id: "work", header: "Jobs", align: "right", cell: ({ figures: f }) => f?.jobs?.toLocaleString("en-US") ?? null },
+        ] satisfies DashboardDataTableColumn<CustomerRow>[])
+      : []),
+    { id: "lastJob", header: "Last job", cell: ({ figures: f }) => (f?.lastJob ? dayText(f.lastJob) : null) },
+    {
+      id: "owed",
+      header: "Owed",
+      align: "right",
+      cell: ({ figures: f }) =>
+        f?.balance == null ? muted("Not on file") : f.balance > 0 ? money(f.balance) : muted(f.balance < 0 ? `${money(-f.balance)} credit` : "Nothing"),
+    },
+    {
+      id: "overdue",
+      header: "Overdue",
+      align: "right",
+      cell: ({ figures: f }) =>
+        f?.overdue ? (
+          <span className="text-[#FFB900]">
+            {money(f.overdue)}
+            {f.daysOverdue ? ` · ${f.daysOverdue} days` : ""}
+          </span>
+        ) : null,
+    },
+  ];
+}
+
 export function CustomersPage() {
   const canManage = useCanManage();
   const router = useRouter();
@@ -171,7 +233,14 @@ export function CustomersPage() {
   );
   const chipOpts = { statuses: statusOptions, msa: msaOptions, reps: repOptions };
   const chips = chipsFromFilters(appliedFilters, chipOpts);
-  const filtersApplied = chips.length > 0;
+  const figureFilters = figureChips(url);
+  const allChips = [...chips, ...figureFilters.map(({ id, label }) => ({ id, label }))];
+  const filtersApplied = allChips.length > 0;
+  const showWork = Boolean(url.work || url.from || url.to || url.quiet);
+  const showFigures = figureFilters.length > 0;
+  // Their sorts mean nothing once the last of them is gone.
+  const sortWithout = (clears: Partial<FigureFilters>) =>
+    !figureChips({ ...url, ...clears }).length && FIGURE_SORTS.some((s) => s.id === url.sort) ? { sort: "name", dir: "asc" } : {};
 
   const extraParams = React.useMemo(() => {
     const f = appliedFilters;
@@ -185,10 +254,11 @@ export function CustomersPage() {
     if (f.pricing !== "any") params.hasPricing = f.pricing;
     if (f.reqForms !== "any") params.hasFormRules = f.reqForms;
     if (f.routeRules !== "any") params.hasRouteRules = f.routeRules;
+    for (const key of Object.keys(NO_FIGURES) as (keyof FigureFilters)[]) if (url[key]) params[key] = url[key];
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters]);
+  }, [appliedFilters, url]);
 
-  const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
+  const { rows, total, totals, kpiData, loading, initialLoading, error, reload } = useCrmList({
     list: (p) => crmApi.listCustomers(p),
     mapRow: mapCustomerRow,
     kpi: () => crmApi.customersKpi(),
@@ -209,7 +279,7 @@ export function CustomersPage() {
   const bulkOpen = selectedIds.length > 0;
 
   function clearListFilters() {
-    setAppliedFilters(CUSTOMERS_DEFAULT_FILTERS);
+    setUrl({ ...filtersToUrl(CUSTOMERS_DEFAULT_FILTERS), ...NO_FIGURES, ...sortWithout(NO_FIGURES) });
     setDraftFilters(CUSTOMERS_DEFAULT_FILTERS);
   }
 
@@ -219,6 +289,7 @@ export function CustomersPage() {
   function currentViewPayload() {
     return {
       filters: appliedFilters,
+      figures: Object.fromEntries(Object.keys(NO_FIGURES).map((key) => [key, url[key as keyof FigureFilters]])),
       sortField,
       sortDirection,
       query,
@@ -229,13 +300,14 @@ export function CustomersPage() {
     if (!payload || typeof payload !== "object") return;
     const p = payload as {
       filters?: DashboardListFiltersState;
+      figures?: Partial<FigureFilters>;
       sortField?: string;
       sortDirection?: DashboardSortDirection;
       query?: string;
     };
     const nextFilters = { ...CUSTOMERS_DEFAULT_FILTERS, ...p.filters };
     setUrl({
-      ...(p.filters ? filtersToUrl(nextFilters) : {}),
+      ...(p.filters ? { ...filtersToUrl(nextFilters), ...NO_FIGURES, ...p.figures } : {}),
       ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
       ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
       page: "1",
@@ -424,6 +496,7 @@ export function CustomersPage() {
           </DashboardBadge>
         ),
       },
+      ...(showFigures ? figureColumns(showWork, Boolean(url.quiet)) : [
       {
         id: "contact",
         header: "Primary Contact",
@@ -485,6 +558,7 @@ export function CustomersPage() {
           </DashboardTableBadgeStack>
           ),
       },
+      ] satisfies DashboardDataTableColumn<CustomerRow>[]),
       {
         id: "actions",
         header: "",
@@ -553,7 +627,7 @@ export function CustomersPage() {
         ),
       },
     ],
-    [router, reload, canManage],
+    [router, reload, canManage, showFigures, showWork, url.quiet],
   );
 
   return (
@@ -644,7 +718,7 @@ export function CustomersPage() {
                 setFiltersOpen(true);
               }}
             >
-              {chips.length > 0 ? `Filters (${chips.length})` : "Filters"}
+              {allChips.length > 0 ? `Filters (${allChips.length})` : "Filters"}
             </DashboardToolbarButton>
           }
           actions={
@@ -677,7 +751,7 @@ export function CustomersPage() {
                 ]}
               />
               <DashboardSortMenu
-                options={CUSTOMERS_SORT_OPTIONS}
+                options={showFigures ? [...FIGURE_SORTS.filter((s) => showWork || !["billed", "jobs"].includes(s.id)), ...CUSTOMERS_SORT_OPTIONS] : CUSTOMERS_SORT_OPTIONS}
                 field={sortField}
                 direction={sortDirection}
                 // "Created (A-Z)" reads wrong; dates and ids say Ascending / Descending.
@@ -688,10 +762,15 @@ export function CustomersPage() {
             </>
           }
           chips={
-            chips.length > 0 ? (
+            allChips.length > 0 ? (
               <DashboardFilterChips
-                chips={chips}
+                chips={allChips}
                 onRemove={(id) => {
+                  const figure = figureFilters.find((f) => f.id === id);
+                  if (figure) {
+                    setUrl({ ...figure.clears, ...sortWithout(figure.clears), page: "1" });
+                    return;
+                  }
                   const next = { ...appliedFilters, ...CHIP_RESET[id] };
                   setAppliedFilters(next);
                   setDraftFilters(next);
@@ -705,6 +784,20 @@ export function CustomersPage() {
         />
       )}
 
+      {totals ? (
+        <p className="font-sans text-[13px] uppercase leading-5 text-[#A1A1AA]">
+          {[
+            `All ${total.toLocaleString("en-US")} together`,
+            showWork ? `${money(totals.billed)} billed${url.quiet ? " in the year before they stopped" : ""}` : null,
+            showWork ? `${totals.jobs.toLocaleString("en-US")} jobs` : null,
+            totals.owed ? `${money(totals.owed)} owed` : null,
+            totals.overdue ? `${money(totals.overdue)} overdue` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      ) : null}
+
       <DashboardDataTable
         columns={columns}
         rows={rows}
@@ -712,7 +805,7 @@ export function CustomersPage() {
         emptyMessage={
           <CrmListEmptyState
             query={query}
-            filtersActive={filtersApplied || chips.length > 0}
+            filtersActive={filtersApplied}
             emptyDescription="Create your first customer to get started."
             createLabel="+ New Customer"
             createHref="/crm/accounts/new"
@@ -743,10 +836,7 @@ export function CustomersPage() {
         value={draftFilters}
         onChange={setDraftFilters}
         onApply={() => setAppliedFilters(draftFilters)}
-        onClearAll={() => {
-          setDraftFilters(CUSTOMERS_DEFAULT_FILTERS);
-          setAppliedFilters(CUSTOMERS_DEFAULT_FILTERS);
-        }}
+        onClearAll={clearListFilters}
         statusOptions={statusOptions}
         msaOptions={msaOptions}
         repOptions={repOptions}
