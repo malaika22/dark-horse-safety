@@ -224,7 +224,7 @@ function Ticket({ ticket }: { ticket: HrEmployeeTicket }) {
     </>
   );
   return ticket.documents.map((doc, index) => (
-    <TicketLines key={`${doc.number}-${index}`} doc={{ ...doc, date: doc.date ?? ticket.date }} open={false} meta={meta} />
+    <TicketLines key={`${doc.number}-${index}`} doc={{ ...doc, date: doc.date ?? ticket.date }} open={false} context={meta} />
   ));
 }
 

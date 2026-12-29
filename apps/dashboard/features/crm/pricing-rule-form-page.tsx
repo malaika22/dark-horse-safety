@@ -20,7 +20,7 @@ import {
   useSession,
 } from "@/features/app-shell/session-context";
 import { useCanEditPrice } from "@/features/app-shell/managers-only";
-import { useDebouncedValue } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, yardYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions } from "./use-customer-options";
@@ -90,6 +90,7 @@ export function PricingRuleFormPage({
   const [conflict, setConflict] = React.useState<CrmPricingRule | null>(null);
 
   const [customerId, setCustomerId] = React.useState("");
+  const [customerFromUrl] = useUrlSearch("customerId");
   const [service, setService] = React.useState("");
   const [rateType, setRateType] = React.useState("");
   const [rate, setRate] = React.useState("");
@@ -217,6 +218,10 @@ export function PricingRuleFormPage({
       cancelled = true;
     };
   }, []);
+
+  React.useEffect(() => {
+    if (!isEdit && customerFromUrl) setCustomerId(customerFromUrl);
+  }, [isEdit, customerFromUrl]);
 
   React.useEffect(() => {
     if (!customerId) {
@@ -566,7 +571,7 @@ export function PricingRuleFormPage({
 
   return (
     <CrmFormPageShell
-      cancelHref="/crm/pricing-rules"
+      cancelHref={!isEdit && customerFromUrl ? `/crm/accounts/${customerFromUrl}` : "/crm/pricing-rules"}
       submitLabel="Save"
       submitting={submitting}
       saveError={saveError}

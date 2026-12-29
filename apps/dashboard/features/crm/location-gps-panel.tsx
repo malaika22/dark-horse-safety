@@ -9,7 +9,7 @@ import {
   parseLatLng,
   parseRadiusMiles,
   type SiteCoords,
-} from "./customer-site-location";
+} from "./site-coords";
 
 type PlaceInfo = {
   county?: string | null;

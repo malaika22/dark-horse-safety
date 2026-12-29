@@ -23,11 +23,18 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import { openWorkOrderWhere } from '../common/open-jobs.util';
+import { CRM_CODE_PREFIX } from '../../common/utils/code.util';
+import { yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.util';
+import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
+import { billedByYear, invoicedTotals } from '../common/job-billing';
+import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
+import { jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
+import { customerReceivable } from './receivables';
 import {
   CreateCustomerDocumentDto,
   CreateCustomerDto,
   CustomerListQueryDto,
+  CustomerTicketsQueryDto,
   UpdateCustomerDocumentDto,
   UpdateCustomerDto,
 } from './dto/customer.dto';
@@ -44,6 +51,26 @@ const SORT_MAP: Record<string, string> = {
   lastActivity: 'lastActivityAt',
   status: 'status',
 };
+
+/** A customer's sales tickets, as billedByYear counts them: test jobs left out, ticket-only rows kept. */
+function billedTickets(customerId: string, year?: number): Prisma.SalesTicketWhereInput {
+  const inYear = year ? { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } : null;
+  return {
+    customerId,
+    archivedAt: null,
+    AND: [
+      { OR: [{ workOrderId: null }, { workOrder: { isTest: false } }] },
+      ...(inYear
+        ? [{
+            OR: [
+              { workOrder: { serviceDate: inYear } },
+              { createdAt: inYear, OR: [{ workOrderId: null }, { workOrder: { serviceDate: null } }] },
+            ],
+          }]
+        : []),
+    ],
+  };
+}
 
 @Injectable()
 export class CustomersService {
@@ -237,6 +264,7 @@ export class CustomersService {
     };
   }
 
+  /** The record itself, its contacts and documents: the edit form and the pickers on other forms. */
   async getById(id: string) {
     const customer = await this.prisma.customer.findUnique({
       where: { id },
@@ -249,55 +277,190 @@ export class CustomersService {
         },
         // Primary first, so it is never cut off by the cap.
         contacts: { where: { archivedAt: null }, take: 50, orderBy: [{ isPrimary: 'desc' }, { fullName: 'asc' }] },
-        locations: { where: { archivedAt: null }, take: 50, orderBy: { name: 'asc' } },
-        pricingRules: { where: { archivedAt: null }, take: 100 },
-        requirements: { where: { archivedAt: null }, take: 20 },
-        formRules: { where: { archivedAt: null }, take: 20 },
-        routeRules: { where: { archivedAt: null }, take: 20 },
         documents: { take: 50, orderBy: { createdAt: 'desc' } },
-        quotes: { where: { archivedAt: null }, take: 20, orderBy: { createdAt: 'desc' } },
-        salesTickets: {
-          where: { archivedAt: null },
-          take: 20,
-          // Most recent jobs first: the work order's service date, not the import time.
-          orderBy: [{ workOrder: { serviceDate: 'desc' } }, { createdAt: 'desc' }],
-          select: { id: true, code: true, jobDateLabel: true, createdAt: true, amount: true, submittedValue: true, status: true, workOrder: { select: { serviceDate: true } } },
-        },
-        activities: { where: { archivedAt: null }, take: 20, orderBy: { activityAt: 'desc' } },
-        // The lists above are capped; these are the real totals.
-        _count: {
-          select: {
-            contacts: { where: { archivedAt: null } },
-            locations: { where: { archivedAt: null } },
-            pricingRules: { where: { archivedAt: null } },
-            requirements: { where: { archivedAt: null } },
-            formRules: { where: { archivedAt: null } },
-            routeRules: { where: { archivedAt: null } },
-            salesTickets: { where: { archivedAt: null } },
-            quotes: { where: { archivedAt: null } },
-            activities: { where: { archivedAt: null } },
-          },
-        },
       },
     });
     if (!customer) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found' });
-    const [openJobs, openJobsInProgress, activeLocations, requirementsToReview, neighbors] = await Promise.all([
+    return { data: customer };
+  }
+
+  /** The customer page's header and Overview, and how much each of its other tabs holds. */
+  async overview(id: string) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id },
+      include: {
+        assignedRep: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
+        parentCompany: {
+          select: { id: true, name: true, code: true },
+        },
+        documents: { take: 50, orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!customer) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found' });
+    const live = { customerId: id, archivedAt: null };
+    // The same rows as the Jobs tab's list.
+    const jobs: Prisma.WorkOrderWhereInput = { AND: [live, REAL_WORK_ORDER] };
+    const contacts: Prisma.ContactWhereInput = {
+      archivedAt: null,
+      OR: [{ primaryCustomerId: id }, { customers: { some: { customerId: id } } }],
+    };
+    const [
+      jobCount, openJobs, jobsOnHold, jobSpan, lastJob, quotes, tickets, contactCount, locations, equipment, activities,
+      tasks, overdueTasks, pricingRules, formRules, routeRules, requirements, callContacts, sites, billed, receivable, neighbors,
+    ] = await Promise.all([
+      this.prisma.workOrder.count({ where: jobs }),
       this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id }) }),
-      this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id, status: CrmRecordStatus.IN_PROGRESS }) }),
-      this.prisma.location.count({
-        where: { customerId: id, archivedAt: null, status: CrmRecordStatus.ACTIVE },
+      this.prisma.workOrder.findMany({
+        where: { AND: [jobs, { status: CrmRecordStatus.ON_HOLD }] },
+        orderBy: { serviceDate: 'desc' },
+        take: 10,
+        select: { id: true, code: true },
       }),
-      this.prisma.customerRequirement.count({
-        where: { customerId: id, archivedAt: null, status: CrmRecordStatus.NEEDS_REVIEW },
+      this.prisma.workOrder.aggregate({ where: jobs, _min: { serviceDate: true } }),
+      this.prisma.workOrder.findFirst({
+        where: { AND: [jobs, yardDayRangeWhere('serviceDate', '1900-01-01', yardTodayYmd())] },
+        orderBy: [{ serviceDate: 'desc' }, { id: 'asc' }],
+        select: { id: true, code: true, serviceDate: true },
       }),
+      this.prisma.quote.count({ where: live }),
+      this.prisma.salesTicket.count({ where: billedTickets(id) }),
+      this.prisma.contact.count({ where: contacts }),
+      this.prisma.location.count({ where: live }),
+      this.prisma.customerOwnedEquipment.count({ where: { AND: [{ archivedAt: null }, ownedByWhere(id, customer.name)] } }),
+      this.prisma.salesActivity.count({ where: live }),
+      this.prisma.crmTask.count({ where: live }),
+      this.prisma.crmTask.count({ where: { ...live, status: CrmRecordStatus.OPEN, dueAt: { lt: new Date() } } }),
+      this.prisma.pricingRule.count({ where: live }),
+      this.prisma.formRule.count({ where: live }),
+      this.prisma.routeRule.count({ where: live }),
+      this.prisma.customerRequirement.count({ where: live }),
+      this.prisma.contact.findMany({
+        where: { AND: [contacts, { OR: [{ isPrimary: true }, { mobile: { not: null } }, { officePhone: { not: null } }] }] },
+        orderBy: [{ isPrimary: 'desc' }, { fullName: 'asc' }, { id: 'asc' }],
+        take: 4,
+        select: {
+          id: true, fullName: true, roleTitle: true, email: true, mobile: true, officePhone: true, isPrimary: true, doNotContact: true,
+        },
+      }),
+      this.recentSites(id),
+      billedByYear(this.prisma, id),
+      customerReceivable(this.prisma, customer),
       this.neighbors(customer.id, customer.name),
     ]);
-    // Imported tickets often have no job date; the linked work order's service date is the job date (not the import date).
-    const salesTickets = customer.salesTickets.map(({ workOrder, ...t }) => ({
-      ...t,
-      jobDateLabel: t.jobDateLabel ?? workOrder?.serviceDate?.toISOString().slice(0, 10) ?? null,
+    return {
+      data: {
+        ...customer,
+        // Codes the app gives out start with CUST; every other customer came from the client's files.
+        imported: !customer.code.startsWith(`${CRM_CODE_PREFIX.customer}-`),
+        counts: {
+          jobs: jobCount, openJobs, quotes, tickets, contacts: contactCount, locations, equipment, activities, tasks,
+          pricingRules, formRules, routeRules, requirements,
+        },
+        firstJobAt: jobSpan._min.serviceDate,
+        lastJob,
+        jobsOnHold,
+        overdueTasks,
+        callContacts,
+        sites,
+        billed,
+        receivable,
+        neighbors,
+      },
+    };
+  }
+
+  /** Five sites, the last ones worked at first; sites with no job follow by name. */
+  private async recentSites(customerId: string) {
+    const take = 5;
+    const select = { id: true, name: true, county: true, state: true };
+    const worked = await this.prisma.workOrder.groupBy({
+      by: ['locationId'],
+      where: { AND: [REAL_WORK_ORDER, { customerId, archivedAt: null, location: { customerId, archivedAt: null } }] },
+      _max: { serviceDate: true },
+      orderBy: [{ _max: { serviceDate: 'desc' } }, { locationId: 'asc' }],
+      take,
+    });
+    const lastJob = new Map(worked.map((w) => [w.locationId, w._max.serviceDate]));
+    const ids = [...lastJob.keys()].filter((id): id is string => Boolean(id));
+    const [found, others] = await Promise.all([
+      this.prisma.location.findMany({ where: { id: { in: ids } }, select }),
+      ids.length < take
+        ? this.prisma.location.findMany({
+            where: { customerId, archivedAt: null, id: { notIn: ids } },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: take - ids.length,
+            select,
+          })
+        : [],
+    ]);
+    const byId = new Map(found.map((l) => [l.id, l]));
+    return [...ids.flatMap((id) => byId.get(id) ?? []), ...others].map((l) => ({
+      ...l,
+      lastJobAt: lastJob.get(l.id) ?? null,
     }));
-    return { data: { ...customer, salesTickets, openJobs, openJobsInProgress, activeLocations, requirementsToReview, neighbors } };
+  }
+
+  /**
+   * Every sales ticket of a customer, a page of jobs at a time, newest job first, each split into its documents with
+   * their lines (the client's jobs can hold several tickets; the app keeps one row per job).
+   */
+  async tickets(id: string, query: CustomerTicketsQueryDto) {
+    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
+    const where = billedTickets(id, query.year);
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.salesTicket.count({ where }),
+      this.prisma.salesTicket.findMany({
+        where,
+        orderBy: [{ workOrder: { serviceDate: 'desc' } }, { createdAt: 'desc' }, { id: 'asc' }],
+        skip,
+        take,
+        select: {
+          id: true, code: true, status: true, submissionNumber: true, submittedValue: true, adjustedValue: true, detailPacket: true, createdAt: true,
+          workOrder: {
+            select: { id: true, code: true, submissionNumber: true, recordKind: true, serviceDate: true, location: { select: { id: true, name: true } } },
+          },
+        },
+      }),
+    ]);
+    const submissions = rows.flatMap((r) => (r.submissionNumber && r.workOrder?.submissionNumber) || []);
+    const clientRows = submissions.length
+      ? await this.prisma.$queryRaw<Array<ClientBilling & { sn: string }>>`
+          SELECT "recordKey" AS sn, payload->'sales_ticket_numbers' AS "ticketNumbers", payload->'sales_ticket_totals' AS "ticketTotals",
+                 payload->'sales_line_items' AS lines, payload->'other_revenue_documents' AS "otherDocuments",
+                 payload->'other_revenue_line_items' AS "otherLines"
+          FROM "HandoffRecord" WHERE dataset = 'work_order' AND "recordKey" = ANY(${submissions})`
+      : [];
+    const invoiced = await invoicedTotals(
+      this.prisma,
+      clientRows.flatMap((r) => (Array.isArray(r.ticketNumbers) ? (r.ticketNumbers as unknown[]) : []).filter((n): n is string => typeof n === 'string')),
+    );
+    const bySubmission = new Map(clientRows.map((r) => [r.sn, r]));
+    const items = rows.map(({ workOrder, ...ticket }) => {
+      const client = ticket.submissionNumber ? (bySubmission.get(workOrder?.submissionNumber ?? '') ?? null) : null;
+      return {
+        id: ticket.id,
+        jobDate: workOrder?.serviceDate ?? ticket.createdAt,
+        // The client's ticket-only rows have no work order behind them.
+        job: workOrder && (!workOrder.recordKind || workOrder.recordKind === 'work_order') ? { id: workOrder.id, code: workOrder.code } : null,
+        site: workOrder?.location ?? null,
+        documents: jobCharges({ client, invoiced, tickets: [ticket], quoteAmount: null, loadedAmount: null }).documents,
+      };
+    });
+    return { data: paginate(items, total, page, pageSize) };
+  }
+
+  /** Every price, form rule, clock-in rule and requirement kept for a customer. */
+  async rules(id: string) {
+    const where = { customerId: id, archivedAt: null };
+    const [pricingRules, formRules, routeRules, requirements] = await Promise.all([
+      this.prisma.pricingRule.findMany({ where, orderBy: [{ serviceItem: 'asc' }, { id: 'asc' }] }),
+      this.prisma.formRule.findMany({ where, orderBy: [{ formTemplate: 'asc' }, { id: 'asc' }] }),
+      this.prisma.routeRule.findMany({ where, orderBy: { code: 'asc' }, include: { location: { select: { id: true, name: true } } } }),
+      this.prisma.customerRequirement.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+    ]);
+    return { data: { pricingRules, formRules, routeRules, requirements } };
   }
 
   /** Previous / next live customer in the list's name order (id breaks ties), for the detail page's pager. */
@@ -341,47 +504,20 @@ export class CustomersService {
     }
   }
 
-  private assertExpiryNotPast(field: string, value?: string | null) {
-    if (!value) return;
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (d < today) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'Validation failed',
-        details: {
-          [field]: ['This date has already passed.'],
-        },
-      });
-    }
-  }
-
-  private assertCreateRequired(dto: CreateCustomerDto) {
-    const details: Record<string, string[]> = {};
-    if (!dto.name?.trim()) details.name = ['Required.'];
-    if (!dto.status?.trim()) details.status = ['Required.'];
-    if (!dto.assignedRepId) details.assignedRepId = ['Required.'];
-    if (!dto.customerType?.trim()) details.customerType = ['Required.'];
-    if (!dto.billingAddress?.trim()) details.billingAddress = ['Required.'];
-    if (!dto.paymentTerms?.trim()) details.paymentTerms = ['Required.'];
-    if (Object.keys(details).length) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'Validation failed',
-        details,
-      });
-    }
+  private assertNamed(name?: string | null) {
+    if (name?.trim()) return;
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: 'Validation failed',
+      details: { name: ['Enter a customer name.'] },
+    });
   }
 
   async create(dto: CreateCustomerDto, user?: AuthUser) {
     // Mapping to NetSuite is for managers, here as on the mapping page.
     refuseUnlessManager(user, Boolean(dto.netsuiteId));
-    this.assertCreateRequired(dto);
+    this.assertNamed(dto.name);
     await this.assertUniqueName(dto.name);
-    this.assertExpiryNotPast('msaExpiry', dto.msaExpiry);
-    this.assertExpiryNotPast('coiExpiry', dto.coiExpiry);
 
     const code = await this.codes.next('customer');
     const customer = await this.prisma.customer.create({
@@ -392,6 +528,7 @@ export class CustomersService {
         status:
           parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
         assignedRepId: dto.assignedRepId,
+        accountOwnerName: dto.assignedRepId ? null : dto.accountOwnerName?.trim(),
         industry: dto.industry,
         website: dto.website,
         phone: dto.phone,
@@ -433,9 +570,10 @@ export class CustomersService {
       dto.netsuiteId !== undefined &&
         (dto.netsuiteId || null) !== (found.netsuiteId || null),
     );
-    if (dto.name?.trim()) await this.assertUniqueName(dto.name, id);
-    this.assertExpiryNotPast('msaExpiry', dto.msaExpiry);
-    this.assertExpiryNotPast('coiExpiry', dto.coiExpiry);
+    if (dto.name !== undefined) this.assertNamed(dto.name);
+    // The client's list holds pairs of customers with one name: only a new name has to be free.
+    if (dto.name && dto.name.trim().toLowerCase() !== found.name.trim().toLowerCase())
+      await this.assertUniqueName(dto.name, id);
 
     const customer = await this.prisma.customer.update({
       where: { id },
@@ -444,7 +582,7 @@ export class CustomersService {
         ...(dto.legalEntityName !== undefined
           ? { legalEntityName: dto.legalEntityName }
           : {}),
-        ...(dto.status !== undefined
+        ...(dto.status
           ? {
               status:
                 parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
@@ -453,9 +591,9 @@ export class CustomersService {
         ...(dto.assignedRepId !== undefined
           ? { assignedRepId: dto.assignedRepId }
           : {}),
-        // A name-only rep picked on the edit form replaces any user rep (the owner shows the user first).
-        ...(dto.accountOwnerName?.trim() && dto.assignedRepId === undefined
-          ? { accountOwnerName: dto.accountOwnerName.trim(), assignedRepId: null }
+        // A name-only rep replaces any user rep (the owner shows the user first); null leaves the customer with no owner.
+        ...(dto.accountOwnerName !== undefined && !dto.assignedRepId
+          ? { accountOwnerName: dto.accountOwnerName?.trim() || null, assignedRepId: null }
           : {}),
         ...(dto.industry !== undefined ? { industry: dto.industry } : {}),
         ...(dto.website !== undefined ? { website: dto.website } : {}),
@@ -484,7 +622,7 @@ export class CustomersService {
         ...(dto.creditLimit !== undefined
           ? { creditLimit: dto.creditLimit }
           : {}),
-        ...(dto.taxExempt !== undefined ? { taxExempt: dto.taxExempt } : {}),
+        ...(typeof dto.taxExempt === 'boolean' ? { taxExempt: dto.taxExempt } : {}),
         ...(dto.taxId !== undefined ? { taxId: dto.taxId } : {}),
         ...(dto.pricingTier !== undefined
           ? { pricingTier: dto.pricingTier }
@@ -494,7 +632,7 @@ export class CustomersService {
         ...(dto.veriforceId !== undefined
           ? { veriforceId: dto.veriforceId }
           : {}),
-        ...(dto.msaOnFile !== undefined ? { msaOnFile: dto.msaOnFile } : {}),
+        ...(typeof dto.msaOnFile === 'boolean' ? { msaOnFile: dto.msaOnFile } : {}),
         ...(dto.msaExpiry !== undefined
           ? { msaExpiry: dto.msaExpiry ? new Date(dto.msaExpiry) : null }
           : {}),
@@ -511,7 +649,7 @@ export class CustomersService {
         ...(dto.autoFlagNoShow !== undefined
           ? { autoFlagNoShow: dto.autoFlagNoShow }
           : {}),
-        ...(dto.requiresPo !== undefined ? { requiresPo: dto.requiresPo } : {}),
+        ...(typeof dto.requiresPo === 'boolean' ? { requiresPo: dto.requiresPo } : {}),
         ...(dto.defaultRequiredForms !== undefined
           ? { defaultRequiredForms: dto.defaultRequiredForms }
           : {}),
@@ -589,12 +727,7 @@ export class CustomersService {
   async updateDocument(
     customerId: string,
     documentId: string,
-    dto: {
-      name?: string;
-      url?: string;
-      kind?: string;
-      expiresAt?: string | null;
-    },
+    dto: UpdateCustomerDocumentDto,
   ) {
     await this.ensureExists(customerId);
     const existing = await this.prisma.crmDocument.findFirst({
@@ -681,6 +814,7 @@ export class CustomersService {
         requiresPo: existing.requiresPo,
         defaultRequiredForms: existing.defaultRequiredForms,
         assignedRepId: existing.assignedRepId,
+        accountOwnerName: existing.accountOwnerName,
       },
     });
     return { data: copy };

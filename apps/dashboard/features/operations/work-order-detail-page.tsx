@@ -17,8 +17,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { HistoryTimeline } from "@/features/records/history-timeline";
-import { MoreMenu } from "@/features/records/more-menu";
-import { EmptyLine, RecordHeader, RecordLink } from "@/features/records/record-parts";
+import { EmptyLine, RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import {
   BillingTab,
@@ -204,7 +203,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                   {main.label}
                 </DashboardToolbarButton>
               ) : null}
-              <MoreMenu items={menu} />
+              <RecordMenu items={menu} />
             </>
           }
         />

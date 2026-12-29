@@ -17,8 +17,7 @@ import { PayTab } from "@/features/hr/employee-pay-tab";
 import { EquipmentTab, FormsTab, HistoryTab, OverviewTab, TicketsTab, TimeOffTab, TimeTab, TrainingTab, WorkTab } from "@/features/hr/employee-tabs";
 import { employeeListParams } from "@/features/hr/employees-page";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { MoreMenu } from "@/features/records/more-menu";
-import { EmptyLine, RecordHeader, RecordLink, RecordPanel, type Fact } from "@/features/records/record-parts";
+import { EmptyLine, RecordHeader, RecordLink, RecordMenu, RecordPanel, type Fact } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 
 /** The list the user came from (its filters and sort), for Previous / Next: up to 200 rows. */
@@ -221,7 +220,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
               <DashboardToolbarButton variant={canManage ? "primary" : "glass"} onClick={main.onSelect}>
                 {main.label}
               </DashboardToolbarButton>
-              <MoreMenu items={menu} />
+              <RecordMenu items={menu} />
             </div>
           }
         />

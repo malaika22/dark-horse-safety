@@ -6,12 +6,14 @@ import {
   IsBoolean,
   IsDateString,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -20,6 +22,9 @@ import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
 const emptyToUndefined = ({ value }: { value: unknown }) =>
   value === '' || value === null ? undefined : value;
+/** An emptied field is cleared; a field that is not sent stays as it is. */
+const emptyToNull = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && !value.trim() ? null : value;
 
 export class CustomerListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -80,6 +85,17 @@ export class CustomerListQueryDto extends ListQueryDto {
   includeArchived?: boolean;
 }
 
+export class CustomerTicketsQueryDto extends ListQueryDto {
+  @ApiPropertyOptional({ description: 'Job year' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1990)
+  @Max(2100)
+  year?: number;
+}
+
+/** Only the name is required; every other field is checked when it is filled in. */
 export class CreateCustomerDto {
   @ApiProperty()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -90,119 +106,126 @@ export class CreateCustomerDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(200)
-  legalEntityName?: string;
+  legalEntityName?: string | null;
 
-  @ApiProperty({ example: 'ACTIVE' })
+  @ApiPropertyOptional({ example: 'ACTIVE', description: 'A new customer is Active unless this says otherwise' })
+  @IsOptional()
   @Transform(emptyToUndefined)
-  @IsString()
-  @IsNotEmpty({ message: 'Select a status.' })
   @IsIn(['ACTIVE', 'INACTIVE', 'NEEDS_REVIEW'], {
     message: 'Status must be Active, Inactive, or Needs review.',
   })
-  status!: string;
+  status?: string;
 
-  @ApiProperty()
-  @Transform(emptyToUndefined)
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(emptyToNull)
   @IsUUID('4', { message: 'Select an assigned rep.' })
-  @IsNotEmpty({ message: 'Select an assigned rep.' })
-  assignedRepId!: string;
+  assignedRepId?: string | null;
 
+  /** A rep known only by name (handoff reps have no login): becomes the account owner, with no user assigned. */
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
-  industry?: string;
+  @MaxLength(120)
+  accountOwnerName?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
+  @IsString()
+  industry?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(emptyToNull)
   @IsString()
   @Matches(/^https?:\/\/([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i, {
     message: 'Enter a valid URL, e.g. https://example.com',
   })
-  website?: string;
+  website?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(40)
-  phone?: string;
+  phone?: string | null;
 
-  // An empty email clears it on update (no emptyToUndefined here).
   @ApiPropertyOptional()
   @IsOptional()
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(254)
-  email?: string;
+  email?: string | null;
 
-  @ApiProperty({ example: 'OPERATOR' })
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  @ApiPropertyOptional({ example: 'OPERATOR' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() || null : value,
   )
   @IsString()
-  @IsNotEmpty({ message: 'Select a customer type.' })
   @MaxLength(80)
-  customerType!: string;
+  customerType?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(80)
-  source?: string;
+  source?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(5000)
-  accountNotes?: string;
+  accountNotes?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(2000)
-  logoUrl?: string;
+  logoUrl?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsUUID('4')
-  parentCompanyId?: string;
-
-  @ApiProperty()
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @IsNotEmpty({ message: 'Enter a billing address.' })
-  @MaxLength(1000)
-  billingAddress!: string;
+  parentCompanyId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(1000)
-  mailingAddress?: string;
+  billingAddress?: string | null;
 
-  @ApiProperty({ example: 'Net 30' })
-  @Transform(emptyToUndefined)
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(emptyToNull)
   @IsString()
-  @IsNotEmpty({ message: 'Select payment terms.' })
+  @MaxLength(1000)
+  mailingAddress?: string | null;
+
+  @ApiPropertyOptional({ example: 'Net 30' })
+  @IsOptional()
+  @Transform(emptyToNull)
+  @IsString()
   @MaxLength(80)
-  paymentTerms!: string;
+  paymentTerms?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(({ value }) => {
-    if (value === '' || value === null || value === undefined) return undefined;
+  // No @Type(Number): it would turn "" into 0 before this runs.
+  @Transform(({ value }: { value: unknown }) => {
     if (typeof value === 'string') {
       const cleaned = value.replace(/[$,\s]/g, '');
-      if (!cleaned) return undefined;
+      if (!cleaned) return null;
       const n = Number(cleaned);
       return Number.isFinite(n) ? n : value;
     }
@@ -210,8 +233,7 @@ export class CreateCustomerDto {
   })
   @IsNumber({}, { message: 'Enter a number.' })
   @Min(0, { message: 'Enter a number.' })
-  @Type(() => Number)
-  creditLimit?: number;
+  creditLimit?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -220,38 +242,38 @@ export class CreateCustomerDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(80)
-  taxId?: string;
+  taxId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(80)
-  pricingTier?: string;
+  pricingTier?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @Matches(/^(?:\d{1,10}|NS-\d{7})$/i, { message: 'Use the numeric NetSuite internal ID.' })
-  netsuiteId?: string;
+  netsuiteId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @Matches(/^ISN-\d{8}$/i, { message: 'Must match format ISN-########.' })
-  isnId?: string;
+  isnId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @Matches(/^VF-\d{7}$/i, { message: 'Must match format VF-#######.' })
-  veriforceId?: string;
+  veriforceId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -260,22 +282,22 @@ export class CreateCustomerDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsDateString({}, { message: 'Enter a valid date.' })
-  msaExpiry?: string;
+  msaExpiry?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsDateString({}, { message: 'Enter a valid date.' })
-  coiExpiry?: string;
+  coiExpiry?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(300)
-  w9OnFile?: string;
+  w9OnFile?: string | null;
 
   @ApiPropertyOptional({ description: 'null or "" clears it (the system default applies)' })
   @IsOptional()
@@ -286,17 +308,17 @@ export class CreateCustomerDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(80)
-  minBillableBlock?: string;
+  minBillableBlock?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(80)
-  autoFlagNoShow?: string;
+  autoFlagNoShow?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -305,21 +327,13 @@ export class CreateCustomerDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Transform(emptyToUndefined)
+  @Transform(emptyToNull)
   @IsString()
   @MaxLength(500)
-  defaultRequiredForms?: string;
+  defaultRequiredForms?: string | null;
 }
 
-export class UpdateCustomerDto extends PartialType(CreateCustomerDto) {
-  /** A rep known only by name (handoff reps have no login): becomes the account owner, with no user assigned. */
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Transform(emptyToUndefined)
-  @IsString()
-  @MaxLength(120)
-  accountOwnerName?: string;
-}
+export class UpdateCustomerDto extends PartialType(CreateCustomerDto) {}
 
 export class BulkCustomerIdsDto {
   @ApiProperty({ type: [String] })

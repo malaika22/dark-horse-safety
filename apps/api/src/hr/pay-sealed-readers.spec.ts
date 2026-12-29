@@ -117,6 +117,7 @@ describe('pay readers in the plain, sealed and half-way states', () => {
         null as never,
         null as never,
         null as never,
+        null as never,
       );
       const gross = async (reveal: boolean) =>
         (await service.payChecks('e1', reveal)).data

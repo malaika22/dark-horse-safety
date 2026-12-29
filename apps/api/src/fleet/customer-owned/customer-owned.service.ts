@@ -20,6 +20,7 @@ import {
   CO_STATUSES,
   coStatusOf,
   coStatusWhere,
+  ownedByWhere,
 } from './customer-owned-status';
 import {
   BulkReviewDto,
@@ -56,6 +57,9 @@ function dayOf(value?: string) {
   const d = new Date(`${ymd}T00:00:00.000Z`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+const siteKey = (row: { customerId: string | null; wellSite: string }) =>
+  `${row.customerId}|${(row.wellSite ?? '').trim().toLowerCase()}`;
 
 @Injectable()
 export class CustomerOwnedService {
@@ -283,21 +287,7 @@ export class CustomerOwnedService {
         ),
       );
     if (query.customerId) {
-      and.push({
-        OR: [
-          { customerId: query.customerId },
-          ...(query.customerName?.trim()
-            ? [
-                {
-                  customerName: {
-                    equals: query.customerName.trim(),
-                    mode: 'insensitive' as const,
-                  },
-                },
-              ]
-            : []),
-        ],
-      });
+      and.push(ownedByWhere(query.customerId, query.customerName));
     }
     if (q) {
       and.push({
@@ -339,15 +329,46 @@ export class CustomerOwnedService {
         include: withCustomer,
       }),
     ]);
-    const extras = await this.extraMap(rows.map((row) => row.id));
+    const [extras, sites] = await Promise.all([
+      this.extraMap(rows.map((row) => row.id)),
+      this.siteIds(rows),
+    ]);
     return {
       data: paginate(
-        rows.map((r) => this.mapRow(r, extras.get(r.id), today)),
+        rows.map((r) => ({
+          ...this.mapRow(r, extras.get(r.id), today),
+          locationId: sites.get(siteKey(r)) ?? null,
+        })),
         total,
         page,
         pageSize,
       ),
     };
+  }
+
+  /** The well or site typed on the form, where it names exactly one site of the same customer. */
+  private async siteIds(
+    rows: Array<{ customerId: string | null; wellSite: string }>,
+  ) {
+    const ids = new Map<string, string | null>();
+    const named = rows.filter((r) => r.customerId && r.wellSite?.trim());
+    if (!named.length) return ids;
+    const found = await this.prisma.location.findMany({
+      where: {
+        archivedAt: null,
+        customerId: { in: [...new Set(named.map((r) => r.customerId!))] },
+        name: {
+          in: [...new Set(named.map((r) => r.wellSite.trim()))],
+          mode: 'insensitive',
+        },
+      },
+      select: { id: true, name: true, customerId: true },
+    });
+    for (const l of found) {
+      const key = siteKey({ customerId: l.customerId, wellSite: l.name });
+      ids.set(key, ids.has(key) ? null : l.id);
+    }
+    return ids;
   }
 
   async kpi() {
