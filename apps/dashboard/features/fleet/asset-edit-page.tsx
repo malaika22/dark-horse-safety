@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import {
   fleetApi,
@@ -309,10 +309,10 @@ export function AssetEditPage({ code }: { code: string }) {
                     <option>NO</option>
                   </DashboardSelect>
                 </Field>
-                <Field label="Calibration date"><input className={control} type="date" value={draft.calibrationDate} onChange={(event) => set("calibrationDate", event.target.value)} /></Field>
+                <Field label="Calibration date"><DashboardDateInput className={control} value={draft.calibrationDate} onChange={(event) => set("calibrationDate", event.target.value)} /></Field>
                 <Field label="Calibration interval *"><input className={control} value={draft.calibrationInterval} placeholder="90 DAYS" onChange={(event) => set("calibrationInterval", event.target.value)} /></Field>
-                <Field label="Next calibration due"><input className={control} type="date" value={draft.nextCalibrationDue} onChange={(event) => set("nextCalibrationDue", event.target.value)} /></Field>
-                <Field label="Bump test date"><input className={control} type="date" value={draft.bumpTestDate} onChange={(event) => set("bumpTestDate", event.target.value)} /></Field>
+                <Field label="Next calibration due"><DashboardDateInput className={control} value={draft.nextCalibrationDue} onChange={(event) => set("nextCalibrationDue", event.target.value)} /></Field>
+                <Field label="Bump test date"><DashboardDateInput className={control} value={draft.bumpTestDate} onChange={(event) => set("bumpTestDate", event.target.value)} /></Field>
               </>
             )}
           </div>
@@ -350,8 +350,8 @@ export function AssetEditPage({ code }: { code: string }) {
           <div className="grid gap-3 md:grid-cols-4">
             <Field label="Rental vendor *"><input className={control} value={draft.rentalVendor} onChange={(event) => set("rentalVendor", event.target.value)} /></Field>
             <Field label="Daily rate *"><input className={control} type="number" min="0" step="0.01" value={draft.dailyRate ?? ""} onChange={(event) => set("dailyRate", event.target.value === "" ? null : Number(event.target.value))} /></Field>
-            <Field label="Rental start *"><input className={control} type="date" value={draft.rentalStart} onChange={(event) => set("rentalStart", event.target.value)} /></Field>
-            <Field label="Contracted return *"><input className={control} type="date" value={draft.contractedReturn} onChange={(event) => set("contractedReturn", event.target.value)} /></Field>
+            <Field label="Rental start *"><DashboardDateInput required className={control} value={draft.rentalStart} onChange={(event) => set("rentalStart", event.target.value)} /></Field>
+            <Field label="Contracted return *"><DashboardDateInput required className={control} value={draft.contractedReturn} onChange={(event) => set("contractedReturn", event.target.value)} /></Field>
           </div>
           {rentalHint(draft) ? <p className="mt-3 font-sans text-[12px] uppercase text-[#E8C547]">{rentalHint(draft)}</p> : null}
         </Panel>
@@ -394,9 +394,9 @@ export function AssetEditPage({ code }: { code: string }) {
                 {draft.clocks.map((clock, index) => (
                   <tr key={clock.test || index} className="border-t-[0.5px] border-[#27272A]">
                     <td className="py-2 text-[#E4E4E7]">{clock.test}</td>
-                    <td><input className={control} type="date" value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
+                    <td><DashboardDateInput className={control} value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
                     <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
-                    <td><input className={control} type="date" value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
+                    <td><DashboardDateInput className={control} value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
                     <td>
                       <DashboardSelect aria-label="Result" className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
                         <option value="">—</option>
@@ -418,7 +418,7 @@ export function AssetEditPage({ code }: { code: string }) {
           ) : (
             <Field label="Replacement value"><input className={control} type="number" min="0" step="0.01" value={draft.replacementValue ?? ""} onChange={(event) => set("replacementValue", event.target.value === "" ? null : Number(event.target.value))} /></Field>
           )}
-          <Field label="Purchase date"><input className={control} type="date" value={draft.purchaseDate} onChange={(event) => set("purchaseDate", event.target.value)} /></Field>
+          <Field label="Purchase date"><DashboardDateInput className={control} value={draft.purchaseDate} onChange={(event) => set("purchaseDate", event.target.value)} /></Field>
           {layout === "RENTAL" ? (
             <Field label="Rental agreement"><input className={control} value={draft.rentalAgreement} onChange={(event) => set("rentalAgreement", event.target.value)} /></Field>
           ) : (
@@ -430,7 +430,7 @@ export function AssetEditPage({ code }: { code: string }) {
             <input className={control} value={layout === "CONSUMABLE" ? draft.preferredVendor : draft.vendor} onChange={(event) => set(layout === "CONSUMABLE" ? "preferredVendor" : "vendor", event.target.value)} />
           </Field>
           {layout === "EXTINGUISHER" || layout === "ASSET" ? (
-            <Field label="Warranty expires"><input className={control} type="date" value={draft.warrantyExpires} onChange={(event) => set("warrantyExpires", event.target.value)} /></Field>
+            <Field label="Warranty expires"><DashboardDateInput className={control} value={draft.warrantyExpires} onChange={(event) => set("warrantyExpires", event.target.value)} /></Field>
           ) : null}
         </div>
         {stockValue != null ? <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Stock value on hand · {money(stockValue)}</p> : null}
@@ -461,7 +461,7 @@ export function AssetEditPage({ code }: { code: string }) {
                 <td className="py-2">{doc.type}</td>
                 <td><a className="text-[#8EB4FF]" href={doc.url} target="_blank" rel="noreferrer">{doc.name}</a></td>
                 <td>
-                  <input className={control} type="date" value={doc.expiry} onChange={(event) => set("documents", draft.documents.map((item) => item.id === doc.id ? { ...item, expiry: event.target.value } : item))} />
+                  <DashboardDateInput className={control} value={doc.expiry} onChange={(event) => set("documents", draft.documents.map((item) => item.id === doc.id ? { ...item, expiry: event.target.value } : item))} />
                 </td>
                 <td className={doc.status === "EXPIRED" ? "text-[#FF8A9A]" : "text-[#7DCEA0]"}>{doc.status || "—"}</td>
               </tr>
@@ -509,9 +509,9 @@ function ClockTable({
           {draft.clocks.map((clock, index) => (
             <tr key={clock.test || index} className="border-t-[0.5px] border-[#27272A]">
               <td className="py-2 text-[#E4E4E7]">{clock.test}</td>
-              <td><input className={control} type="date" value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
+              <td><DashboardDateInput className={control} value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
               <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
-              <td><input className={control} type="date" value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
+              <td><DashboardDateInput className={control} value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
               <td>
                 <DashboardSelect aria-label="Result" className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
                   <option value="">—</option>

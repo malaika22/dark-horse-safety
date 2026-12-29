@@ -8,6 +8,7 @@ import {
   DashboardPanelTitle,
   DashboardToolbarButton,
   cn,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
@@ -333,7 +334,8 @@ export function InspectionAddPage() {
           ) : null}
           <label className="block md:col-span-2">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Date & Time (CT) *</span>
-            <input
+            <DashboardDateInput
+              required
               type="datetime-local"
               className={fieldClass}
               value={inspectedAt}
@@ -532,8 +534,7 @@ export function InspectionAddPage() {
           </div>
           <label className="block">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Due Date</span>
-            <input
-              type="date"
+            <DashboardDateInput
               disabled={!reinspect}
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}

@@ -10,6 +10,7 @@ import {
   DashboardRowActionMenu,
   DashboardToolbarButton,
   useConfirm,
+  DashboardDateInput,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetPlaceCard, type FleetRepairDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -508,7 +509,7 @@ function EditModal({
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<DashboardSelect className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</DashboardSelect></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<DashboardSelect className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</DashboardSelect></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<input type="date" className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<DashboardDateInput className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
           <label className="font-sans text-[12px] uppercase text-[#71717B]">Location<input className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)} /></label>
         </div>

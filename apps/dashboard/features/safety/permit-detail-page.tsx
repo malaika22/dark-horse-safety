@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardBadge, DashboardModal, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardModal, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, DashboardDateInput } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type PermitDetail } from "@/lib/safety-records-api";
@@ -254,7 +254,7 @@ export function PermitDetailPage() {
         <p className="text-[12px] uppercase text-[#71717B]">PTW only · new expiry and reason required</p>
         <p className="mt-3 text-[12px] uppercase text-[#71717B]">Current expiry</p>
         <p className="rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">{row.expiry || "Not on the form"}</p>
-        <label className="mt-3 block text-[12px] uppercase text-[#71717B]">New expiry * · yard (Texas) time<input type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)} className={`${field} mt-1`} /></label>
+        <label className="mt-3 block text-[12px] uppercase text-[#71717B]">New expiry * · yard (Texas) time<DashboardDateInput required type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)} className={`${field} mt-1`} /></label>
         <label className="mt-3 block text-[12px] uppercase text-[#71717B]">Reason *<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · why the permit runs longer" className={`${field} mt-1`} /></label>
         <p className="mt-2 text-[12px] uppercase text-[#71717B]">The extension is logged on the permit with your name and the time. Nothing is sent to anyone.</p>
       </DashboardModal>

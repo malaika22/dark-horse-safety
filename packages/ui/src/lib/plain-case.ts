@@ -1,9 +1,9 @@
 /** Short forms the client writes; they stay in capitals. */
 const SHORT_FORMS = new Set(
-  "ABC AED BBS CBRN CGA CO2 CPR CSA DHS DOT EIN EOD FR GPS H2S HQ HR HSE IADC ID JSA LEL LLC LLP LP MSA NM OSHA PDF PEC PO PPE PSI PTO PTW PVC QA QHSE RAE SCBA SDS SRB SSE ST TBT TX UL US USA VIN WO XL XT".split(" "),
+  "ABC AED ANSI AQR ASAP BBS BOP BW CBRN CGA CO2 CPR CSA DHS DOT EHS EIN EMS EOD ESD FR GFCI GPS H2S HQ HR HSE IADC ID JHA JSA LEL LLC LLP LOTO LP LPG LSR MSA NA NM NORM OL OSHA PDF PEC PIC PID PM PO PPE PPM PSI PTO PTW PVC QA QHSE RAE SCBA SDS SIMOPS SOP SRB SSE ST TBT TWA TX UL US USA VIN VOC WO XL XT XTII".split(" "),
 );
 const LITTLE_WORDS = new Set(["A", "AN", "AND", "AT", "BY", "FOR", "IN", "OF", "ON", "OR", "THE", "TO", "WITH"]);
-const SHORT_WORDS = new Set("ACE AIR ALL BAY BIG BOB CAR CO DAN DAY DR EL GAS INC JIM JOB JOE JR KIM LAB LEE LOS MAX MR MRS NEW NO OAK OIL OLD ONE PAD PIT RAY RED RIG RIO ROB ROY SAM SAN SKY SR SUN TED TIM TOM TOP TWO WAY".split(" "));
+const SHORT_WORDS = new Set("ACE AIR ALL BAY BIG BOB CAR CO DAN DAY DR EL GAS INC JAL JIM JOB JOE JR KIM LAB LEE LOS MAX MR MRS NEW NO OAK OIL OLD ONE PAD PIT RAY RED RIG RIO ROB ROY SAM SAN SKY SR SUN TED TIM TOM TOP TWO WAY".split(" "));
 
 const allCaps = (text: string) => /[A-Z]/.test(text) && !/[a-z]/.test(text);
 const capital = (word: string) => word.charAt(0) + word.slice(1).toLowerCase();
@@ -40,4 +40,40 @@ export function nameCase(text: string): string {
     if (LITTLE_WORDS.has(word)) return start ? capital(word) : word.toLowerCase();
     return word.length <= 3 && !SHORT_WORDS.has(word) ? word : nameWord(word);
   });
+}
+
+/** What the client's forms write in capitals but is read letter by letter: "N/A", "S/N", "07:00 AM", the gas "CO (PPM)", "D" ring. */
+const KEPT = /\b[NS]\/[AN]\b|(?<=\d ?)[AP]M\b|\bCO(?= \((?:\d|PPM))|^CO$|"[A-Z]"/g;
+/**
+ * After ". ", "? " or a new line, and after "1. "; not after a short form ("ETC. ", "NO. "), nor where a long line only
+ * goes on in the next.
+ */
+const STARTS = /(?:^|(?<![^\n]{60}[^.?!:;\s]\s*)\n|(?<!\b(?:ETC|NO|ST|APPROX|INC|VS|MR|MRS|DR))[.?!]\s)[^A-Z0-9\n]*(?:\d+[.)]\s*)?/g;
+
+/**
+ * Longer text in capitals, such as a form's questions and answers: every sentence and every line starts with a capital,
+ * and the names given are written as names ("ASK DARK HORSE SAFETY. I AGREE" to "Ask Dark Horse Safety. I agree").
+ */
+export function plainText(text: string, names: readonly string[] = []): string {
+  if (!allCaps(text)) return text;
+  const starts = new Set([...text.matchAll(STARTS)].map((match) => match.index + match[0].length));
+  const chars = [
+    ...text.replace(/[A-Z0-9]+(?:'[A-Z]+)?/g, (word, at: number) => {
+      if (word === "I" || word.startsWith("I'")) return `I${word.slice(1).toLowerCase()}`;
+      if (/^\d+(?:FT|IN|LBS?|HRS?|MIN|YRS?|TH|ND|RD|ST)$/.test(word)) return word.toLowerCase();
+      return isCode(word) ? word : starts.has(at) ? capital(word) : word.toLowerCase();
+    }),
+  ];
+  // Changing case never changes the length, so a part can be written over its own place.
+  const write = (at: number, part: string) => chars.splice(at, part.length, ...part);
+  for (const match of text.matchAll(KEPT)) write(match.index, match[0]);
+  for (const name of names) {
+    const written = name.trim();
+    const find = written.toUpperCase();
+    if (find.length < 3) continue;
+    for (let at = text.indexOf(find); at >= 0; at = text.indexOf(find, at + find.length)) {
+      if (!/[A-Z0-9]/.test(text.charAt(at - 1)) && !/[A-Z0-9]/.test(text.charAt(at + find.length))) write(at, written);
+    }
+  }
+  return chars.join("");
 }

@@ -27,7 +27,7 @@ export type FormSection = {
 
 /** Where on the form: the section, and the question or the cell of its table (counted from 0). */
 export type FormPlace = { section: number; item?: number; row?: number; column?: number; label: string };
-export type FormProblem = { kind: "GAS" | "SIGNATURE" | "ITEM" | "EMPTY"; text: string; places: FormPlace[] };
+export type FormProblem = { kind: "GAS" | "NO" | "SIGNATURE" | "ITEM" | "EMPTY"; text: string; places: FormPlace[] };
 
 export type FiledForm = {
   id: string;

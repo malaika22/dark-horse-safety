@@ -269,6 +269,7 @@ export type HrTerminationPreview = HrOffboarding & {
 export type HrEmployeeKpi = {
   active: number;
   activeDelta: number;
+  period?: DashboardPeriod | null;
   hoursThisCycle: number;
   hoursAvg: number;
   pendingRequests: number;

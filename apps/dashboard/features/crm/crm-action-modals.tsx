@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  DashboardInput,
 } from "@dark-horse-safety/ui";
 
 export type CrmPickOption = { value: string; label: string; hint?: string };
@@ -276,7 +277,7 @@ export function CrmPromptFieldsModal({
               <span className="font-sans text-[12px] uppercase text-[#71717B] readable:text-[#A1A1AA]">
                 {f.label}
               </span>
-              <input
+              <DashboardInput
                 type={f.type}
                 value={values[f.key] ?? ""}
                 placeholder={f.placeholder}

@@ -21,7 +21,7 @@ import type {
   CrmQuoteConvertResult,
 } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
-import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 
 const textareaClass =
   "min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase readable:normal-case leading-normal text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
@@ -608,6 +608,7 @@ export function ConvertQuoteToWorkOrderModal({
         </div>
         <DashboardTextField
           label="Service Date *"
+          required
           type="date"
           value={serviceDate}
           onChange={(e) => setServiceDate(e.target.value)}
@@ -1113,16 +1114,14 @@ export function MarkAsAcceptedModal({
   onClose,
   onConfirm,
   defaultAcceptedBy = "",
-  defaultDate = "",
 }: {
   open: boolean;
   onClose: () => void;
   onConfirm?: (payload: MarkAcceptedPayload) => void | Promise<void>;
   defaultAcceptedBy?: string;
-  defaultDate?: string;
 }) {
   const [acceptedBy, setAcceptedBy] = React.useState(defaultAcceptedBy);
-  const [dateAccepted, setDateAccepted] = React.useState(defaultDate);
+  const [dateAccepted, setDateAccepted] = React.useState("");
   const [how, setHow] = React.useState<MarkAcceptedPayload["how"]>("EMAIL");
   const [reference, setReference] = React.useState("");
   const [note, setNote] = React.useState("");
@@ -1134,16 +1133,14 @@ export function MarkAsAcceptedModal({
   React.useEffect(() => {
     if (!open) return;
     setAcceptedBy(defaultAcceptedBy);
-    setDateAccepted(
-      defaultDate || formatYardDate(new Date().toISOString()).toUpperCase(),
-    );
+    setDateAccepted(yardTodayYmd());
     setHow("EMAIL");
     setReference("");
     setNote("");
     setFileName(null);
     setFileSize(null);
     setSubmitting(false);
-  }, [open, defaultAcceptedBy, defaultDate]);
+  }, [open, defaultAcceptedBy]);
 
   const howOptions: { id: MarkAcceptedPayload["how"]; label: string }[] = [
     { id: "EMAIL", label: "Email" },
@@ -1170,7 +1167,8 @@ export function MarkAsAcceptedModal({
                 try {
                   await onConfirm?.({
                     acceptedBy: acceptedBy.trim(),
-                    dateAccepted,
+                    // The quote's note keeps the day in words.
+                    dateAccepted: dateAccepted && formatYardDate(dateAccepted).toUpperCase(),
                     how,
                     reference: reference.trim(),
                     note: note.trim(),
@@ -1195,6 +1193,8 @@ export function MarkAsAcceptedModal({
         />
         <DashboardTextField
           label="Date Accepted"
+          type="date"
+          required
           value={dateAccepted}
           onChange={(e) => setDateAccepted(e.target.value)}
         />

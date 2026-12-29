@@ -393,6 +393,7 @@ export function LogActivityFormPage({
                 />
                 <DashboardTextField
                   label="Date & Time (Central) *"
+                  required
                   type="datetime-local"
                   value={activityAt}
                   onChange={(e) => setActivityAt(e.target.value)}

@@ -19,6 +19,7 @@ import {
   cn,
   nameCase,
   personCase,
+  DashboardDateRange,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx, type CrmAfterQuote, type CrmQuote, type CrmQuoteFilters } from "@/lib/crm-api";
@@ -119,7 +120,7 @@ function FilterRow({ label, children }: { label: string; children: React.ReactNo
       <span className="shrink-0 font-sans text-[13px] text-[#E4E4E7]">
         {label}
       </span>
-      <div className="flex min-w-0 max-w-[200px] flex-1 justify-end">{children}</div>
+      <div className="flex min-w-0 max-w-[232px] flex-1 justify-end">{children}</div>
     </div>
   );
 }
@@ -155,11 +156,20 @@ function QuotesFiltersDrawer({
         : null;
 
   // A render function, not a component: a component declared here remounts on every key and the input loses focus.
-  const rangePair = (minKey: keyof MoreFilters, maxKey: keyof MoreFilters, label: string, type = "text") => (
+  const dateRange = (minKey: keyof MoreFilters, maxKey: keyof MoreFilters, label: string) => (
+    <DashboardDateRange
+      label={label}
+      from={value[minKey]}
+      to={value[maxKey]}
+      onChange={({ from, to }) => range(minKey, maxKey, from, to)}
+      className="h-8 w-full rounded-md border-0 text-[13px]"
+    />
+  );
+
+  const rangePair = (minKey: keyof MoreFilters, maxKey: keyof MoreFilters, label: string) => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <input
-        type={type}
-        inputMode={type === "text" ? "decimal" : undefined}
+        inputMode="decimal"
         aria-label={`${label} from`}
         value={value[minKey]}
         onChange={(e) => range(minKey, maxKey, e.target.value, value[maxKey])}
@@ -167,8 +177,7 @@ function QuotesFiltersDrawer({
       />
       <span className="text-[#E4E4E7]" aria-hidden>-</span>
       <input
-        type={type}
-        inputMode={type === "text" ? "decimal" : undefined}
+        inputMode="decimal"
         aria-label={`${label} to`}
         value={value[maxKey]}
         onChange={(e) => range(minKey, maxKey, value[minKey], e.target.value)}
@@ -195,7 +204,7 @@ function QuotesFiltersDrawer({
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-hidden">
           <FilterRow label="Amount">{rangePair("valueMin", "valueMax", "Amount")}</FilterRow>
-          <FilterRow label="Valid until">{rangePair("expiresMin", "expiresMax", "Valid until", "date")}</FilterRow>
+          <FilterRow label="Valid until">{dateRange("expiresMin", "expiresMax", "Valid until")}</FilterRow>
           {rangeError ? (
             <p role="alert" className="font-sans text-[12px] text-[#FF6B6B]">{rangeError}</p>
           ) : null}
