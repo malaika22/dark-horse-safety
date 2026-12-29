@@ -185,10 +185,6 @@ describe('pay reveals', () => {
     ['/hr/payroll-export/kpi', 'PAYROLL EXPORT TOTAL 2099-01'],
     ['/hr/payroll-export/confirm', 'EXPORT PREVIEW TOTAL 2099-01'],
     ['/hr/time-edit-requests/t1', 'TIME EDIT PAY-TEST 2026-01-02'],
-    [
-      '/hr/dashboard/cockpit',
-      'DASHBOARD GROSS PAYROLL AND BONUS DEDUCTIONS 2099-01',
-    ],
   ];
 
   it.each(reveals)(
@@ -221,10 +217,8 @@ describe('pay reveals', () => {
     '%s gets no pay amount from %s, and nothing is logged',
     async (role, path) => {
       const res = await get(path, role);
-      // The dashboard is open to every role and time edits to supervisors; the rest is refused.
-      const open =
-        path.startsWith('/hr/dashboard') ||
-        (role === 'SUPERVISOR' && path.startsWith('/hr/time-edit'));
+      // Time edits are open to supervisors; the rest is refused.
+      const open = role === 'SUPERVISOR' && path.startsWith('/hr/time-edit');
       expect(res.status).toBe(open ? 200 : 403);
       expect(res.text).not.toMatch(AMOUNTS);
       expect(audits).toHaveLength(0);
@@ -247,15 +241,26 @@ describe('pay reveals', () => {
     expect(audits).toHaveLength(0);
   });
 
-  it('keeps the dashboard hours for an admin while the amounts are masked', async () => {
-    const res = await get('/hr/dashboard/cockpit', 'ADMIN');
+  it('shows an admin the HR dashboard amounts straight away, with no audit entry', async () => {
+    const res = await get('/hr/dashboard/cockpit', 'ADMIN').expect(200);
     const { gross, bonus } = (res.body as Body).data;
-    expect(gross).toMatchObject({ payRevealed: false, total: null, hours: 10 });
-    expect(gross.regular).toEqual({ hours: 10, value: null });
-    expect(bonus.deductionTotal).toBeNull();
-    const other = await get('/hr/dashboard/cockpit?reveal=1', 'SUPERVISOR');
-    expect((other.body as Body).data.gross).toBeNull();
+    expect(gross).toMatchObject({ total: 110, hours: 10 });
+    expect(gross.regular).toEqual({ hours: 10, value: 110 });
+    expect(bonus.deductionTotal).toBe(5555);
+    expect(audits).toHaveLength(0);
   });
+
+  it.each(['SUPERVISOR', 'OPERATOR', 'TECHNICIAN'])(
+    'the HR dashboard gives %s no pay amount, whatever they ask for',
+    async (role) => {
+      const res = await get('/hr/dashboard/cockpit?reveal=1', role).expect(200);
+      expect(res.text).not.toMatch(AMOUNTS);
+      const { gross, bonus } = (res.body as Body).data;
+      expect(gross).toBeNull();
+      expect(bonus.deductionTotal).toBeNull();
+      expect(audits).toHaveLength(0);
+    },
+  );
 
   it('logs nothing when a reveal has no amount to show', async () => {
     person.adpEmployeeId = '';

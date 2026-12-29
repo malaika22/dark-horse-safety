@@ -9,8 +9,10 @@ import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { Calendar03Icon, Clock01Icon, FileValidationIcon, Location01Icon, LockIcon, Time04Icon, UserAdd01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { PageLoader } from "@/features/loading/brand-loader";
-import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, payLabel } from "@/features/dashboard/cockpit-ui";
-import { formatYardTime } from "@/lib/yard-time";
+import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money, payLabel } from "@/features/dashboard/cockpit-ui";
+import { CYCLE_URL_DEFAULTS, CycleHeading, cycleWords } from "@/features/dashboard/cycle-heading";
+import { useUrlParams } from "@/lib/use-url-search";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 
 const hoursLabel = (h: number) => `${h.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -44,10 +46,10 @@ function IconRow({ title, sub, badge, tone }: { title: string; sub: string; badg
 
 export function HrCockpitPage() {
   const router = useRouter();
+  const [{ cycleId }, setUrl] = useUrlParams(CYCLE_URL_DEFAULTS);
   const [d, setD] = React.useState<HrCockpit | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [reload, setReload] = React.useState(0);
-  const [payBusy, setPayBusy] = React.useState(false);
 
   // When this page's data was read, in yard time.
   const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
@@ -82,7 +84,7 @@ export function HrCockpitPage() {
     let cancelled = false;
     setLoading(true);
     hrApi
-      .dashboardCockpit()
+      .dashboardCockpit(cycleId || undefined)
       .then((r) => !cancelled && setD(r.data))
       .catch((e) => {
         if (!cancelled) {
@@ -94,18 +96,7 @@ export function HrCockpitPage() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
-
-  const togglePay = async () => {
-    setPayBusy(true);
-    try {
-      setD((await hrApi.dashboardCockpit(!d?.gross?.payRevealed)).data);
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setPayBusy(false);
-    }
-  };
+  }, [reload, cycleId]);
 
   if (loading && !d) {
     return (
@@ -116,33 +107,42 @@ export function HrCockpitPage() {
     return (
       <div className="bg-[#09090B] p-5">
         <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">Failed to load HR dashboard.</p>
-        <DashboardToolbarButton onClick={() => setReload((k) => k + 1)}>Retry</DashboardToolbarButton>
+        <div className="flex gap-2">
+          <DashboardToolbarButton onClick={() => setReload((k) => k + 1)}>Retry</DashboardToolbarButton>
+          {cycleId ? <DashboardToolbarButton onClick={() => setUrl({ cycleId: "" })}>Latest cycle with data</DashboardToolbarButton> : null}
+        </div>
       </div>
     );
   }
 
   const k = d.kpis;
-  const closed = d.cycle.status === "CLOSED";
-  const cycleTitle = d.cycle.label ? `${closed ? "Latest cycle (closed)" : "This cycle"} · ${d.cycle.label}` : "No pay cycle";
+  const { isCurrent, open, now, inCycle, dates } = cycleWords(d.period);
   const dd = d.decisionsDetail;
   const noEntries = d.cycle.latestEntryDay
-    ? `No time entries in cycle ${d.cycle.code ?? ""} · timesheets end ${d.cycle.latestEntryDay}`
-    : "No time entries this cycle";
+    ? `No time entries ${dates ? `in ${dates}` : inCycle} · timesheets end ${formatYardDate(d.cycle.latestEntryDay)}`
+    : `No time entries ${inCycle}`;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {/* KPI strip */}
       <section>
-        <SectionHead title={cycleTitle} href={payAccess ? "/hr/payroll-review" : undefined} action="Open payroll review" />
+        <CycleHeading
+          period={d.period}
+          cycleId={cycleId}
+          busy={loading}
+          onPick={(id) => setUrl({ cycleId: id })}
+          href={payAccess ? "/hr/payroll-review" : undefined}
+          action="Open payroll review"
+        />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title="Technicians" icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
+          <StatCard title={`Technicians${now}`} icon={UserGroupIcon} value={k.technicians} meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
           <StatCard title="Compliance docs" icon={FileValidationIcon} value={k.docsPct == null ? "—" : `${k.docsPct}%`} tone={k.docsPct == null ? undefined : GREEN} meta={`${k.docsSubmitted} of ${k.docsRequired} ${k.docsUnit}`} />
-          <StatCard title="Awaiting your decision" icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${plural(k.queues, "queue", "queues")}`} />
+          <StatCard title={`Awaiting your decision${now}`} icon={LockIcon} value={k.decisions} tone={AMBER} meta={`Across ${plural(k.queues, "queue", "queues")}`} />
           <StatCard
-            title="Payroll locks in"
+            title={open ? "Payroll locks in" : "Cycle status"}
             icon={Clock01Icon}
             value={d.cycle.lockIn}
-            meta={closed ? `Cycle closed · ${k.blocking} blocking` : `Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking`}
+            meta={isCurrent ? `Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking` : `${plural(k.blocking, "time entry", "time entries")} not approved`}
           />
         </div>
       </section>
@@ -152,18 +152,13 @@ export function HrCockpitPage() {
         <div className="min-w-0 space-y-5">
           {d.gross ? (
             <section>
-              <SectionHead title={closed ? "Gross payroll · latest cycle" : "Gross payroll this cycle"} href="/hr/payroll-review" action="Open payroll review" />
+              <SectionHead title={`Gross payroll ${inCycle}`} href="/hr/payroll-review" action="Open payroll review" />
               <DashboardPanel className="space-y-3 p-4">
-                <div className="flex justify-end">
-                  <DashboardToolbarButton disabled={payBusy} onClick={() => void togglePay()}>
-                    {d.gross.payRevealed ? "Hide Pay" : "Reveal Pay"}
-                  </DashboardToolbarButton>
-                </div>
                 <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
                   {payLabel(d.gross.total)}
                   <span className="text-[12px] uppercase text-[#71717B]">
                     {hoursLabel(d.gross.hours)} · {d.gross.techs} techs
-                    {d.gross.cycleCode ? ` · cycle ${d.gross.cycleDates ?? d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks (no timesheets)" : ""}` : ""}
+                    {d.gross.cycleCode ? ` · cycle ${d.gross.cycleDates ?? d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}
                   </span>
                 </p>
                 <SegBar parts={[{ value: d.gross.regular.value ?? 0, color: GREEN }, { value: d.gross.overtime.value ?? 0, color: AMBER }, { value: d.gross.pto.value ?? 0, color: BLUE }]} />
@@ -177,7 +172,7 @@ export function HrCockpitPage() {
           ) : null}
 
           <section>
-            <SectionHead title="Awaiting your decision" href="/hr/time-edit-requests" action="Open inbox" />
+            <SectionHead title={`Awaiting your decision${now}`} href="/hr/time-edit-requests" action="Open inbox" />
             <div className="grid gap-5 sm:grid-cols-2">
               <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={AMBER} meta={`${dd.timeEdits.clarify} need clarification`} href="/hr/time-edit-requests" />
               <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={AMBER} meta={`${plural(dd.timeOff.needsCoverage, "needs", "need")} coverage`} href="/hr/time-off?status=PENDING" />
@@ -192,7 +187,7 @@ export function HrCockpitPage() {
               <table className="w-full min-w-[560px] border-collapse text-left font-sans text-[12px] uppercase">
                 <thead>
                   <tr className="border-b-[0.5px] border-[#27272A] text-[#E4E4E7]">
-                    {["Tech", "Hours", "Docs", "BBS", "Certs", "Bonus track"].map((h) => (
+                    {["Tech", "Hours", "Docs", "BBS", `Certs${now}`, "Bonus track"].map((h) => (
                       <th key={h} className="px-4 py-3 font-normal">{h}</th>
                     ))}
                   </tr>
@@ -220,7 +215,7 @@ export function HrCockpitPage() {
           </section>
 
           <section>
-            <SectionHead title="On-call & weekend rotation" href="/hr/on-call-rotation" action="Open rotation" />
+            <SectionHead title={`On-call & weekend rotation${now}`} href="/hr/on-call-rotation" action="Open rotation" />
             <DashboardPanel className="space-y-3 p-4">
               <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
                 {d.onCall.weekends.length === 0 ? (
@@ -267,8 +262,8 @@ export function HrCockpitPage() {
           <section>
             <SectionHead title={`Quarterly bonus · Q${d.bonus.quarter}`} />
             <DashboardPanel className="p-4">
-              <Bar label="Billing · 25%" pct={d.bonus.billingPct} color={GREEN} />
-              <Bar label="Doc submittal · 25%" pct={d.bonus.docPct} color={AMBER} />
+              <Bar label={`Billing · 25%${isCurrent ? "" : ` · ${inCycle}`}`} pct={d.bonus.billingPct} color={GREEN} />
+              <Bar label={`Doc submittal · 25%${isCurrent ? "" : ` · ${inCycle}`}`} pct={d.bonus.docPct} color={AMBER} />
               {/* Count and latest day on their own rows: one long value cut the label off on a phone. */}
               <Row label="BBS cards this quarter" value={d.bonus.bbsCards ?? 0} />
               {d.bonus.bbsLatest ? <Row label="Latest BBS card" value={d.bonus.bbsLatest} /> : null}
@@ -277,13 +272,13 @@ export function HrCockpitPage() {
                 <Pill tone="grey">Manual entry</Pill>
               </div>
               <div className="mt-2 border-t-[0.5px] border-[#27272A] pt-2">
-                <Row label={`Deductions · ${d.bonus.deductionCount} this quarter`} value={d.gross ? payLabel(d.bonus.deductionTotal) : "—"} />
+                <Row label={`Deductions · ${d.bonus.deductionCount} this quarter`} value={d.bonus.deductionTotal == null ? "Admins only" : money(d.bonus.deductionTotal)} />
               </div>
             </DashboardPanel>
           </section>
 
           <section>
-            <SectionHead title="Certs & fit tests" href="/hr/training" action="View certs" />
+            <SectionHead title={`Certs & fit tests${now}`} href="/hr/training" action="View certs" />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
               {d.certs.expiring.map((c) => (
                 <IconRow key={c.label + c.who} title={`${c.label} · ${c.who}`} sub={`Expires in ${c.days} days`} badge={`${c.days}D`} tone={c.days <= 14 ? "red" : "amber"} />

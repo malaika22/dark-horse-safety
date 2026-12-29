@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   EmployeeStatus,
   HrGpsFlagDecision,
-  PayCycleStatus,
   TimeEditRequestStatus,
   TimeEntryCategory,
   TimeEntryStatus,
@@ -10,12 +9,12 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { auditPay, cycleChecks } from '../payroll-review/cycle-checks';
+import { cycleChecks } from '../payroll-review/cycle-checks';
 import { cycleWorkOrderGaps } from '../../operations/common/cycle-work-orders';
 import { NOT_STAFF } from '../employees/staff';
 import { isAdmin } from '../../auth/guards/admin.guard';
 import { payRatesByCode } from '../employees/restricted.service';
-import { currentCycle } from '../pay-cycle/cycle-calendar';
+import { cycleStatus, cycleStatusLabel, dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 
 const shortDay = (date: Date) =>
@@ -25,8 +24,7 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const DAY = 86_400_000;
 
-function lockLabel(lockAt: Date | null, now: Date, closed: boolean) {
-  if (closed) return 'CLOSED';
+function lockLabel(lockAt: Date | null, now: Date) {
   if (!lockAt) return 'NOT SET';
   const ms = lockAt.getTime() - now.getTime();
   if (ms <= 0) return 'LOCKED';
@@ -43,16 +41,15 @@ const short = (f?: string | null, l?: string | null) =>
 export class HrCockpitService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Company gross payroll and bonus deduction amounts are pay data: only admins who ask (`reveal`, logged) get them (null otherwise). */
-  async cockpit(user: AuthUser, reveal: boolean) {
+  /** Company gross payroll and the bonus deduction total are pay data: admins always get them, everyone else gets null. */
+  async cockpit(user: AuthUser, cycleId?: string) {
     const admin = await isAdmin(this.prisma, user.id);
-    const showPay = admin && reveal;
     const now = new Date();
     // Today, the quarter and the cycle day in yard (Texas) time, as @db.Date values (UTC midnight).
     const today = new Date(`${yardTodayYmd(now)}T00:00:00.000Z`);
-    // Same rule as Pay Cycle and Payroll Review: the cycle holding today (yard day).
-    const cycle = await currentCycle(this.prisma, yardTodayYmd(now));
-    const closed = cycle?.status === PayCycleStatus.CLOSED;
+    // Same rule as the main and Operations dashboards.
+    const { cycle, period } = await dashboardCycle(this.prisma, now, cycleId);
+    const state = cycle ? cycleStatus(cycle, yardTodayYmd(now)) : 'OPEN';
     const start = cycle?.startDate ?? new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
     const end = cycle?.endDate ?? today;
     const endEx = new Date(end.getTime() + DAY);
@@ -136,10 +133,10 @@ export class HrCockpitService {
           select: { id: true, code: true, payRate: true, firstName: true, lastName: true },
         })
       : [];
-    // Pay maths is for a reveal only; rates live encrypted (plain column only until the v8 step moves it).
+    // Pay maths is for admins only; rates live encrypted (plain column only until the v8 step moves it).
     const codes = [...people.map((p) => p.code), ...ptoApproved.map((r) => r.employee.code)];
-    const sealed = showPay ? await payRatesByCode(this.prisma, codes) : new Map<string, number>();
-    const rateFor = (e: { code: string; payRate: unknown }) => (showPay ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
+    const sealed = admin ? await payRatesByCode(this.prisma, codes) : new Map<string, number>();
+    const rateFor = (e: { code: string; payRate: unknown }) => (admin ? (sealed.get(e.code) ?? num(e.payRate)) : 0);
     const rateOf = new Map(people.map((row) => [row.id, rateFor(row)]));
     // ---- gross payroll
     let regH = 0, otH = 0, regV = 0, otV = 0;
@@ -153,8 +150,8 @@ export class HrCockpitService {
     let ptoV = ptoApproved.reduce((a, r) => a + num(r.hoursRequested) * rateFor(r.employee), 0);
     const techIds = new Set(entryGroups.map((e) => e.employeeId));
     let techCount = techIds.size;
-    // No timesheet rows in this cycle (imported timesheets can end before it): use the pay checks issued for it.
-    const checks = admin && !entryGroups.length && cycle ? await cycleChecks(this.prisma, cycle.code) : [];
+    // The pay checks issued for the cycle are what was paid (Payroll Review's rule); hours × rate only without them.
+    const checks = admin && cycle ? await cycleChecks(this.prisma, cycle.code) : [];
     if (checks.length) {
       const sum = (f: (c: (typeof checks)[number]) => number) => checks.reduce((a, c) => a + f(c), 0);
       regH = sum((c) => c.regularHours); regV = sum((c) => c.regularPay);
@@ -162,6 +159,9 @@ export class HrCockpitService {
       ptoH = sum((c) => c.ptoHours); ptoV = sum((c) => c.ptoPay);
       techCount = checks.length;
     }
+    // Hours but no pay found (no rate on file, or no key to read it): not available, never $0.
+    const noPay = regV + otV + ptoV === 0 && regH + otH + ptoH > 0;
+    const pay = (value: number) => (noPay ? null : value);
     const countGroups = (rows: typeof entryGroups) => rows.reduce((sum, row) => sum + row._count._all, 0);
 
     // ---- time entry approval
@@ -248,26 +248,17 @@ export class HrCockpitService {
     const decisions = pendingEdits + timeOffPending + gpsPending + onboarding;
     const queues = [pendingEdits, timeOffPending, gpsPending, onboarding].filter((n) => n > 0).length;
 
-    if (showPay)
-      await auditPay(
-        this.prisma,
-        user,
-        'PAY AMOUNTS REVEALED',
-        `DASHBOARD GROSS PAYROLL AND BONUS DEDUCTIONS ${cycle?.code ?? ''}`.trim(),
-      );
-    const pay = (value: number) => (showPay ? value : null);
-
     return {
       data: {
         syncedAt: now.toISOString(),
+        period,
         cycle: {
           number: cycle?.cycleNumber ?? 0,
           code: cycle?.code ?? null,
-          label: cycle?.label ?? null,
           status: cycle?.status ?? null,
           day,
           totalDays,
-          lockIn: lockLabel(cycle?.lockAt ?? null, now, closed),
+          lockIn: state === 'OPEN' ? lockLabel(cycle?.lockAt ?? null, now) : cycleStatusLabel(state),
           latestEntryDay: lastEntry?._max.workDate?.toISOString().slice(0, 10) ?? null,
         },
         kpis: {
@@ -279,7 +270,6 @@ export class HrCockpitService {
         },
         gross: admin
           ? {
-              payRevealed: showPay,
               total: pay(regV + otV + ptoV), hours: regH + otH, techs: techCount,
               cycleCode: cycle?.code ?? null,
               // The client codes a cycle by the year it ends (2027-01 runs DEC 27 - JAN 9), so screens show its dates.
@@ -298,7 +288,7 @@ export class HrCockpitService {
         bonus: {
           // No worked hours: there is nothing to divide by, so no billing percentage (not 0%).
           quarter, billingPct: workedH > 0 ? pct(billedH, workedH) : null, docPct: docsReq > 0 ? pct(docsSub, docsReq) : null,
-          deductionCount: deductions.length, deductionTotal: pay(deductions.reduce((a, d) => a + num(d.amount), 0)),
+          deductionCount: deductions.length, deductionTotal: admin ? deductions.reduce((a, d) => a + num(d.amount), 0) : null,
           bbsCards: bbsQuarter?.n ?? 0, bbsLatest: bbsQuarter?.latest ?? null,
         },
         certs: {

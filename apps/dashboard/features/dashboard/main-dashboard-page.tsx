@@ -37,6 +37,7 @@ import { hrApi, type HrCockpit } from "@/lib/hr-api";
 import { operationsApi, type OpsCockpit } from "@/lib/operations-api";
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { useUrlParams } from "@/lib/use-url-search";
 import {
   AMBER,
   BLUE,
@@ -54,10 +55,13 @@ import {
   money,
   payLabel,
 } from "./cockpit-ui";
+import { CYCLE_URL_DEFAULTS, CycleHeading, cycleWords } from "./cycle-heading";
 
 /** Main Dashboard (Figma 1765:60229). Aggregates the module cockpits. */
 
 type All = {
+  /** The cycle asked for ("" = the API's pick). */
+  cycleId: string;
   ops: OpsCockpit | null;
   hr: HrCockpit | null;
   safety: SafetyDashboard | null;
@@ -99,12 +103,14 @@ function Avatar({ name, color }: { name: string; color: string }) {
 
 export function MainDashboardPage() {
   const router = useRouter();
+  const [{ cycleId }, setUrl] = useUrlParams(CYCLE_URL_DEFAULTS);
   const [d, setD] = React.useState<All | null>(null);
+  const lastLoad = React.useRef(0);
   const [syncing, setSyncing] = React.useState(false);
   const [lastSync, setLastSync] = React.useState<string | null>(null);
-  const [payBusy, setPayBusy] = React.useState(false);
 
   const load = React.useCallback(async () => {
+    const mine = ++lastLoad.current;
     const pick = async <T,>(p: Promise<unknown>): Promise<T | null> => {
       try {
         return ((await p) as { data: T }).data;
@@ -114,30 +120,20 @@ export function MainDashboardPage() {
       }
     };
     const [ops, hr, safety, crm, fleet] = await Promise.all([
-      pick<OpsCockpit>(operationsApi.dashboardCockpit()),
-      pick<HrCockpit>(hrApi.dashboardCockpit()),
+      pick<OpsCockpit>(operationsApi.dashboardCockpit(cycleId || undefined)),
+      pick<HrCockpit>(hrApi.dashboardCockpit(cycleId || undefined)),
       pick<SafetyDashboard>(safetyRecordsApi.dashboard()),
       pick<CrmDashboardOverview>(crmApi.dashboardOverview()),
       pick<FleetDashboardOverview>(fleetApi.dashboardOverview()),
     ]);
-    setD({ ops, hr, safety, crm, fleet });
+    // A slower answer for the cycle picked before must not replace this one.
+    if (mine !== lastLoad.current) return;
+    setD({ cycleId, ops, hr, safety, crm, fleet });
     operationsApi.dashboardOverview().then((r) => setLastSync(r.data.lastSyncLabel)).catch(() => undefined);
-  }, []);
+  }, [cycleId]);
   React.useEffect(() => {
     void load();
   }, [load]);
-
-  const togglePay = async () => {
-    setPayBusy(true);
-    try {
-      const res = await hrApi.dashboardCockpit(!d?.hr?.gross?.payRevealed);
-      setD((all) => all && { ...all, hr: res.data });
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setPayBusy(false);
-    }
-  };
 
   // Figma header: "Last synced …" · bell (order-1, from the shell) · Run sync · Generate payroll
   useSetHeaderActions(
@@ -170,17 +166,19 @@ export function MainDashboardPage() {
     );
   }
   const { ops, hr, safety, crm, fleet } = d;
+  const period = ops?.period ?? hr?.period;
+  const { isCurrent, open, now, inCycle, dates } = cycleWords(period);
 
   const exceptions: Array<{ text: string; tag: string; tone: "red" | "amber" | "grey"; href: string }> = [];
   if (ops) {
-    if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders this cycle with no forms • blocks payroll`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
-    if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed • site hours not billed`, tag: "Billing", tone: "red", href: "/operations/billing" });
-    if (ops.blockers.missingSalesTicket.workOrders) exceptions.push({ text: `${ops.blockers.missingSalesTicket.workOrders} work orders missing ticket`, tag: "Operations", tone: "grey", href: "/operations/work-orders" });
+    if (ops.blockers.missingRequiredDocs.count) exceptions.push({ text: `${ops.blockers.missingRequiredDocs.count} work orders ${inCycle} with no forms${open ? " • blocks payroll" : ""}`, tag: "Safety", tone: "red", href: "/safety/compliance-documents" });
+    if (ops.ticketMatch.under) exceptions.push({ text: `${ops.ticketMatch.under} tickets under-billed${isCurrent ? "" : ` ${inCycle}`} • site hours not billed`, tag: "Billing", tone: "red", href: "/operations/billing" });
+    if (ops.blockers.missingSalesTicket.workOrders) exceptions.push({ text: `${ops.blockers.missingSalesTicket.workOrders} work orders missing ticket${isCurrent ? "" : ` ${inCycle}`}`, tag: "Operations", tone: "grey", href: "/operations/work-orders" });
   }
   if (fleet) {
     // Same count as the Assets screen (expired, failed or due soon), not the first 5 listed.
     const cal = fleet.calibrationDueCount ?? fleet.calibrationExpiring.length;
-    if (cal) exceptions.push({ text: `${cal} equipment need calibration`, tag: "Fleet", tone: "grey", href: "/fleet/calibration" });
+    if (cal) exceptions.push({ text: `${cal} equipment need calibration${now}`, tag: "Fleet", tone: "grey", href: "/fleet/calibration" });
   }
 
   const cyc = ops?.cycle;
@@ -192,7 +190,8 @@ export function MainDashboardPage() {
         ["Posted", ops.dispatch.posted, Mailbox01Icon, false],
         ["Ready to start", ops.dispatch.readyToStart, Loading03Icon, false],
         ["Declined", ops.dispatch.declined, ViewIcon, false],
-        ["No ticket", ops.blockers.missingSalesTicket.workOrders, Cancel01Icon, true],
+        // The only row that follows the cycle: left out for another cycle, where the rest still shows now.
+        ...(isCurrent ? ([["No ticket", ops.blockers.missingSalesTicket.workOrders, Cancel01Icon, true]] as const) : []),
       ] as const)
     : [];
   const fMax = Math.max(1, ...flow.map((f) => f[1]));
@@ -214,13 +213,20 @@ export function MainDashboardPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <section>
-        <SectionHead title="This cycle" href="/operations/billing" action="View full financials" />
+        <CycleHeading
+          period={period}
+          cycleId={cycleId}
+          busy={d.cycleId !== cycleId}
+          onPick={(id) => setUrl({ cycleId: id })}
+          href="/operations/billing"
+          action="View full financials"
+        />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Unbilled"
             icon={InvoiceIcon}
             value={ops && ops.unbilled.workedHours > 0 ? money(ops.unbilled.value) : "—"}
-            meta={ops ? (ops.unbilled.workedHours > 0 ? `${ops.unbilled.unbilledHours.toFixed(1)}h • ${ops.unbilled.unbilledPct}% of worked${ops.unbilled.valueIsEstimate ? " (est.)" : ""}` : "No timesheet hours this cycle") : undefined}
+            meta={ops ? (ops.unbilled.workedHours > 0 ? `${ops.unbilled.unbilledHours.toFixed(1)}h • ${ops.unbilled.unbilledPct}% of worked${ops.unbilled.valueIsEstimate ? " (est.)" : ""}` : `No timesheet hours ${inCycle}`) : undefined}
           />
           <StatCard
             title="Approved billing"
@@ -233,18 +239,13 @@ export function MainDashboardPage() {
             icon={Wallet01Icon}
             value={hr?.gross ? payLabel(hr.gross.total) : "—"}
             meta={
-              hr?.gross ? (
-                <>
-                  {`${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleDates ?? hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}`}{" "}
-                  <button type="button" disabled={payBusy} onClick={() => void togglePay()} className="uppercase text-[#E4E4E7] underline disabled:opacity-50">
-                    {hr.gross.payRevealed ? "Hide Pay" : "Reveal Pay"}
-                  </button>
-                </>
-              ) : hr ? "Admins only" : undefined
+              hr?.gross
+                ? `${hr.gross.hours.toFixed(1)}h • ${hr.gross.techs} techs${hr.gross.cycleCode ? ` • cycle ${hr.gross.cycleDates ?? hr.gross.cycleCode}${hr.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}`
+                : hr ? "Admins only" : undefined
             }
           />
           <StatCard
-            title="Open pipeline"
+            title={`Open pipeline${now}`}
             icon={FilterIcon}
             value={crm ? k(crm.quotes.openPipeline) : "—"}
             meta={crm ? `${crm.quotes.draft + crm.quotes.sent + crm.quotes.approved} quotes • ${crm.sales.thisWeek} sales this week` : undefined}
@@ -256,17 +257,19 @@ export function MainDashboardPage() {
         <div className="space-y-5">
           {cyc ? (
             <section>
-              <SectionHead title="Payroll" href="/hr/payroll-review" action="Manage payroll" />
+              <SectionHead title={isCurrent ? "Payroll" : `Payroll · ${dates}`} href="/hr/payroll-review" action="Manage payroll" />
               <DashboardPanel className="flex flex-col gap-3 px-4 py-3.5">
                 <div className="flex items-end justify-between">
                   <div>
-                    <p className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">Locks in</p>
+                    <p className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">{open ? "Locks in" : "Cycle status"}</p>
                     <p className="font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em] text-[#E4E4E7]">{cyc.lockIn}</p>
                   </div>
-                  <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
-                    Day {cyc.day}
-                    <span className="text-[#71717B]">/{cyc.totalDays}</span>
-                  </p>
+                  {isCurrent ? (
+                    <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">
+                      Day {cyc.day}
+                      <span className="text-[#71717B]">/{cyc.totalDays}</span>
+                    </p>
+                  ) : null}
                 </div>
                 <TickBar parts={[{ value: cyc.approved, color: GREEN }, { value: cyc.notReady, color: AMBER }, { value: cyc.blocked, color: RED }]} />
                 <div className="flex items-center justify-between">
@@ -289,9 +292,9 @@ export function MainDashboardPage() {
                   {ops.unbilled.workedHours > 0 ? (
                     <Legend items={[{ color: RED, label: `${ops.ticketMatch.under} underbilled` }, { color: AMBER, label: `${ops.ticketMatch.over} overbilled` }]} />
                   ) : (
-                    <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">No timesheet hours this cycle</span>
+                    <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">No timesheet hours {inCycle}</span>
                   )}
-                  <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">Current cycle</span>
+                  <span className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{isCurrent ? "Current cycle" : dates}</span>
                 </div>
               </DashboardPanel>
             </section>
@@ -322,7 +325,7 @@ export function MainDashboardPage() {
 
           {crew ? (
             <section>
-              <SectionHead title="Live crew" href="/operations/dispatch" action={crewMore > 0 ? `View +${crewMore} more` : "View crew"} />
+              <SectionHead title={`Live crew${now}`} href="/operations/dispatch" action={crewMore > 0 ? `View +${crewMore} more` : "View crew"} />
               <DashboardPanel className="overflow-hidden">
                 <div className="flex gap-3.5 px-4 py-3.5">
                   {crewPeople.length ? (
@@ -353,7 +356,7 @@ export function MainDashboardPage() {
         <div className="space-y-5">
           {safety ? (
             <section>
-              <SectionHead title="Safety record" href="/safety" action="View safety" />
+              <SectionHead title={`Safety record${now}`} href="/safety" action="View safety" />
               <RowsCard>
                 <Row icon={Calendar03Icon} label="Days • no recordable" value={safety.record.daysSince ?? "—"} />
                 <Row icon={Shield01Icon} label="TRIR • 12 mo" value={safety.record.trir == null ? "—" : safety.record.trir.toFixed(1)} />
@@ -363,7 +366,7 @@ export function MainDashboardPage() {
 
           {fleet ? (
             <section>
-              <SectionHead title="Fleet" href="/fleet" action="View fleet dash" />
+              <SectionHead title={`Fleet${now}`} href="/fleet" action="View fleet dash" />
               <DashboardPanel className="overflow-hidden">
                 {fleet.truckReadiness.length ? (
                   <div className="flex justify-center gap-3.5 border-b-[0.5px] border-[#27272A] px-4 py-3.5">
@@ -383,7 +386,7 @@ export function MainDashboardPage() {
 
           {sync ? (
             <section>
-              <SectionHead title="Mobile sync" href="/settings/mobile-sync" action="Sync details" />
+              <SectionHead title={`Mobile sync${now}`} href="/settings/mobile-sync" action="Sync details" />
               <DashboardPanel className="overflow-hidden">
                 <div className="flex justify-center gap-3.5 px-4 py-3.5">
                   <RingBadge icon={CheckmarkCircle02Icon} color={GREEN} title={sync.upToDate} caption="Up to date" />
@@ -404,7 +407,7 @@ export function MainDashboardPage() {
 
           {ops ? (
             <section>
-              <SectionHead title="Job flow" href="/operations/work-orders" action="View operations" />
+              <SectionHead title={`Job flow${now}`} href="/operations/work-orders" action="View operations" />
               <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
                 {flow.map(([l, v, icon, danger]) => (
                   <BarRow key={l} label={l} value={v} max={fMax} icon={icon} danger={danger} />
@@ -415,7 +418,7 @@ export function MainDashboardPage() {
 
           {crmQ ? (
             <section>
-              <SectionHead title="Quote pipeline" href="/crm/quotes" action="View CRM" />
+              <SectionHead title={`Quote pipeline${now}`} href="/crm/quotes" action="View CRM" />
               <DashboardPanel className="flex flex-col gap-2 px-4 py-3.5">
                 <BarRow label="Draft" value={crmQ.draft} max={qMax} icon={LicenseDraftIcon} />
                 <BarRow label="Sent" value={crmQ.sent} max={qMax} icon={SentIcon} />
