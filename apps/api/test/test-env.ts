@@ -71,5 +71,7 @@ export function useNoDatabase() {
   process.env.DATABASE_URL = 'postgresql://none@127.0.0.1:1/none';
   process.env.DIRECT_URL = process.env.DATABASE_URL;
   process.env.LOAD_HANDOFF = 'false';
+  // The server refuses to start without these two, and a clean checkout (the PR check) has no .env.
   process.env.JWT_SECRET = 'x'.repeat(32);
+  process.env.ADMIN_EMAIL = 'qa-admin@qa.invalid';
 }
