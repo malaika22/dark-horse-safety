@@ -1,5 +1,6 @@
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import { whole } from "@/lib/whole-answer";
 import type { BillDocument } from "@/lib/crm-api";
 
 type ApiData<T> = { data: T };
@@ -721,9 +722,14 @@ export const operationsApi = {
     >(`/operations/sales-tickets${q(params)}`),
 
   getSalesTicket: (id: string) =>
-    api.get<ApiData<SalesTicketDetail>>(
-      `/operations/sales-tickets/${id}`,
-    ),
+    api
+      .get<ApiData<SalesTicketDetail>>(`/operations/sales-tickets/${id}`)
+      .then(
+        whole<SalesTicketDetail>({
+          corrections: [],
+          detail: { documents: [], clientNumbers: [], crew: [], company: {}, site: {}, techTime: [], vendorPos: { items: [] }, photos: [] },
+        }),
+      ),
 
   saveSalesTicket: (
     id: string,

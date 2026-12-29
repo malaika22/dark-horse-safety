@@ -28,6 +28,7 @@ import { listBackHref } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import { Facts, RecordEmpty, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
+import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { TicketLines } from "@/features/records/ticket-lines";
 
@@ -495,7 +496,8 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                     ))
                   : known(detail.techName),
               },
-              { label: "Total", value: <strong className="font-[590] tabular-nums">{money(d.total)}</strong> },
+              // An older server sends no total (lib/whole-answer).
+              { label: "Total", value: d.total == null ? null : <strong className="font-[590] tabular-nums">{money(d.total)}</strong> },
               { label: "Billing", value: billingState(detail) },
             ]}
           />
@@ -506,6 +508,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               current={detail.workflowStep}
             />
           )}
+          <MissingParts of={detail} onRetry={() => void reload()} />
           <RecordTabs
             label="Sales ticket"
             value={tab}

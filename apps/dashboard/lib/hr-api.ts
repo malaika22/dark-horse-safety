@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import { whole } from "@/lib/whole-answer";
 import type { BillDocument, CrmRecordEvent } from "@/lib/crm-api";
 import type { DashboardPeriod } from "@/lib/operations-api";
 
@@ -922,7 +923,7 @@ export const hrApi = {
   employeeFilterOptions: () =>
     api.get<ApiData<HrEmployeeFilterOptions>>("/hr/employees/filter-options"),
   getEmployee: (id: string) =>
-    api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`),
+    api.get<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}`).then(whole<HrEmployeeDetail>({ otherNames: [], reports: [], counts: {} })),
   /** Admins only (403 for others). */
   employeePayChecks: (id: string) => api.get<ApiData<HrPayCheck[]>>(`/hr/employees/${id}/pay-checks`),
   employeeJobs: (id: string, page: number, pageSize = 25) =>

@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import { whole } from "@/lib/whole-answer";
 import type { JobLabel } from "@/lib/job-label";
 import type { PeriodInfo } from "@/features/dashboard/period-picker";
 
@@ -35,7 +36,9 @@ export const crmApi = {
   getCustomer: (id: string) =>
     api.get<ApiData<CrmCustomerDetail>>(`/crm/customers/${id}`),
   getCustomerOverview: (id: string) =>
-    api.get<ApiData<CrmCustomerOverview>>(`/crm/customers/${id}/overview`),
+    api
+      .get<ApiData<CrmCustomerOverview>>(`/crm/customers/${id}/overview`)
+      .then(whole<CrmCustomerOverview>({ counts: {}, jobsOnHold: [], callContacts: [], sites: [], billed: [], neighbors: {} })),
   listCustomerTickets: (id: string, params?: CrmListParams) =>
     api.get<ApiList<CrmCustomerTicket>>(`/crm/customers/${id}/tickets${q(params)}`),
   getCustomerRules: (id: string) =>
@@ -861,7 +864,10 @@ export const crmApi = {
     api.get<ApiList<CrmQuote>>(`/crm/quotes${q(params)}`),
   quoteFilters: (params?: CrmListParams) => api.get<ApiData<CrmQuoteFilters>>(`/crm/quotes/filters${q(params)}`),
   getQuote: (id: string) => api.get<ApiData<CrmQuote>>(`/crm/quotes/${id}`),
-  getQuoteOverview: (id: string) => api.get<ApiData<CrmQuoteOverview>>(`/crm/quotes/${id}/overview`),
+  getQuoteOverview: (id: string) =>
+    api
+      .get<ApiData<CrmQuoteOverview>>(`/crm/quotes/${id}/overview`)
+      .then(whole<CrmQuoteOverview>({ workOrders: [], possibleJobs: [], customerJobs: {}, otherQuotes: [], contactMatches: [], activities: [], tasks: [], attachments: [] })),
   createQuote: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmQuote>>("/crm/quotes", body),
   updateQuote: (id: string, body: Record<string, unknown>) =>
@@ -1019,7 +1025,17 @@ export const crmApi = {
     api.get<ApiData<CrmWorkOrderPickerOption[]>>(`/crm/work-orders/form-options/search${q(params)}`),
   getWorkOrder: (id: string) =>
     api.get<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`),
-  getWorkOrderPacket: (id: string) => api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet`),
+  getWorkOrderPacket: (id: string) =>
+    api.get<ApiData<CrmJobPacket>>(`/crm/work-orders/${id}/packet`).then(
+      whole<CrmJobPacket>({
+        po: {}, crew: [], timeEntries: [], forms: [], missingForms: [], charges: { documents: [] }, vendorPos: [], openItems: [], customer: {}, lifecycle: [], tags: [],
+        jobInfo: {}, complianceForms: [], photos: {}, signatures: {}, gpsTrail: {}, timeSummary: { rows: [] }, salesTickets: [], technicians: [], billing: {},
+        hoursByPayCycle: { cycles: [] }, audit: [],
+      }),
+    ),
+  /** What the job page's Overview shows besides the packet. */
+  getWorkOrderOverview: (id: string) =>
+    api.get<ApiData<CrmJobOverview>>(`/crm/work-orders/${id}/overview`).then(whole<CrmJobOverview>({ work: [], notes: [], contact: {}, roles: {}, assets: [] })),
   /** Who changed the job, when and why, newest first. */
   getWorkOrderHistory: (id: string) =>
     api.get<ApiList<CrmRecordEvent>>(`/history/WORK_ORDER/${id}?pageSize=100`),
@@ -2595,6 +2611,29 @@ export type CrmJobPacket = {
   stillRequiredBeforeDispatch?: string[];
   approvedBy: string;
   generatedAt: string;
+};
+
+type JobNote = { text: string; formId: string; date: string | null };
+type NearbyJob = { id: string; code: string; date: string | null; jobType: string | null };
+
+export type CrmJobOverview = {
+  /** Job descriptions on the job's JSAs and permits, newest first, each text once. */
+  work: JobNote[];
+  /** Notes on the permits. */
+  notes: JobNote[];
+  closeoutNote: string | null;
+  contact: { role: string | null; phone: string | null; email: string | null; customerPhone: string | null; customerEmail: string | null };
+  site: { county: string | null; city: string | null; state: string | null; latitude: string | number | null; longitude: string | number | null; siteContact: string | null; accessNotes: string | null } | null;
+  /** Job title by employee id. */
+  roles: Record<string, string>;
+  assets: Array<{ code: string; type: string | null; model: string | null }>;
+  /** Live jobs at this site, this one included; 0 when the job has no site. */
+  siteJobs: number;
+  earlier: NearbyJob | null;
+  later: NearbyJob | null;
+  customerJobs: number;
+  /** Null when the client's list has no balance for this customer. */
+  balance: { owed: number; overdue: number; daysOverdue: number } | null;
 };
 
 export type CrmJobPacketExport = {

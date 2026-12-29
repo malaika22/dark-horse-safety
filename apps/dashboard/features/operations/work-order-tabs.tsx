@@ -1,18 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPanel, DashboardToolbarButton, cn, nameCase, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import type { CrmJobPacket } from "@/lib/crm-api";
 import { formText } from "@/features/forms/form-text";
-import { JobFormsSummary, type JobFormProblems } from "@/features/forms/job-forms";
-import { PhoneLink } from "@/features/records/contact-links";
-import { Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { Facts, RecordEmpty, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { formatYardDate } from "@/lib/yard-time";
 
 /** The API's "—" for "nothing on file" reads as empty here, so the fact is left out. */
 const known = (value?: string | null) => (value && value !== "—" ? value : null);
-const named = (value?: string | null) => (known(value) ? personCase(value!) : null);
 const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
 const hours = (n: number) => `${Math.round(n * 100) / 100} h`;
 const employeeHref = (id?: string | null) => (id ? `/hr/employees/${id}` : null);
@@ -25,7 +22,7 @@ export function jobDays(days: CrmJobPacket["jobDays"]) {
 /** Closed jobs have nothing left to chase; the page then says what is missing once, at the top. */
 export const isFinished = (packet: CrmJobPacket) => packet.status === "COMPLETE" || packet.status === "ARCHIVED";
 
-function poLabel(po: CrmJobPacket["po"]) {
+export function poLabel(po: CrmJobPacket["po"]) {
   if (po.number) return po.number;
   if (po.missing) return <span className="text-[#FFB900]">Required, none on file</span>;
   if (po.required) return "Received, number not recorded";
@@ -33,7 +30,7 @@ function poLabel(po: CrmJobPacket["po"]) {
 }
 
 /** Quoted against billed, for a job that came from a quote. */
-function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
+export function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
   const { quoted, billed } = packet.charges;
   const difference = quoted != null && billed != null ? Math.round((billed - quoted) * 100) / 100 : null;
   return (
@@ -48,99 +45,6 @@ function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
         },
       ]}
     />
-  );
-}
-
-export function OverviewTab({ packet, formProblems, openTab }: { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void }) {
-  const { jobInfo, charges } = packet;
-  const contact = named(jobInfo.contact);
-  const subcategory = known(jobInfo.subcategory);
-  // The create form keeps some answers as text; lines starting with "[" are the app's own markers (hold, cancel, PO).
-  const notes = packet.imported ? "" : (packet.notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("[")).join("\n");
-  const billed = charges.billed != null || charges.waiting != null;
-  const facts = [
-            { label: "Subcategory", value: subcategory && sentenceCase(subcategory) },
-            // A client job keeps only its first day here; the header has all its dates.
-            { label: "Start", value: packet.imported ? null : packet.scheduledStart },
-            { label: "End", value: packet.imported ? null : packet.scheduledEnd },
-            { label: "Rig number", value: packet.rigNumber && nameCase(packet.rigNumber) },
-            { label: "PO / AFE", value: poLabel(packet.po) },
-            {
-              label: "Contact",
-              value: contact ? (
-                <>
-                  <RecordLink href={packet.contactId ? `/crm/contacts/${packet.contactId}` : null}>{contact}</RecordLink>
-                  {jobInfo.phone ? <PhoneLink phone={jobInfo.phone} className="block w-fit text-[#A1A1AA]" /> : null}
-                </>
-              ) : null,
-            },
-            { label: "Approved by", value: named(packet.approvedBy) },
-            { label: "Office owner", value: named(packet.assignedRep?.name) },
-            { label: "Form number", value: packet.submissionNumber },
-            {
-              label: "Form filled in at",
-              value: packet.formLocation ? (
-                <a
-                  href={`https://www.google.com/maps?q=${packet.formLocation.lat},${packet.formLocation.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
-                >
-                  Open map
-                </a>
-              ) : null,
-            },
-  ];
-  const beside = Boolean(packet.quote || billed || notes);
-  return (
-    <>
-    <div className={cn("grid grid-cols-1 items-start gap-4", beside && "lg:grid-cols-2")}>
-      {facts.some((fact) => fact.value) ? (
-        <RecordPanel title="Job" icon="lightning">
-          <Facts items={facts} className={beside ? undefined : "sm:grid-cols-3 lg:grid-cols-4"} />
-        </RecordPanel>
-      ) : null}
-      {beside ? (
-      <div className="min-w-0 space-y-4">
-        {packet.quote ? (
-          <RecordPanel title="Quote" icon="document">
-            <QuoteFacts packet={packet} />
-          </RecordPanel>
-        ) : null}
-        {billed ? (
-          <RecordPanel title="Billing" icon="chart">
-            <Facts
-              items={[
-                { label: "Billed", value: charges.billed == null ? null : money(charges.billed) },
-                { label: "Waiting for approval", value: charges.waiting == null ? null : money(charges.waiting) },
-              ]}
-            />
-            <DashboardToolbarButton className="mt-4" onClick={() => openTab("billing")}>
-              See the lines
-            </DashboardToolbarButton>
-          </RecordPanel>
-        ) : null}
-        {notes ? (
-          <RecordPanel title="Notes" icon="clipboard">
-            <p className="whitespace-pre-line break-words font-sans text-[13px] leading-5 text-[#E4E4E7]">{notes}</p>
-          </RecordPanel>
-        ) : null}
-      </div>
-      ) : null}
-    </div>
-    <JobFormsSummary packet={packet} problems={formProblems} />
-    <RecordMissing
-      openTab={openTab}
-      items={[
-        !packet.location && !packet.siteText && { text: "No site recorded" },
-        !crewRows(packet) && { text: "No crew or equipment recorded", tab: "crew" },
-        !packet.forms.length && { text: "No forms filed", tab: "forms" },
-        !packet.charges.documents.length && !billed && { text: isFinished(packet) ? "Not billed" : "Nothing billed yet", tab: "billing" },
-        !packet.quote && { text: "No quote attached" },
-        !packet.photos.count && { text: "No photos", tab: "photos" },
-      ]}
-    />
-    </>
   );
 }
 
