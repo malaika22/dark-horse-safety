@@ -22,7 +22,7 @@ describeWithDatabase('the steps of a job', () => {
   let formId: string;
   const jobIds: string[] = [];
 
-  const call = async (token: string, method: 'get' | 'post' | 'patch', path: string, body?: object): Promise<Answer> => {
+  const call = async (token: string, method: 'get' | 'post' | 'patch' | 'put', path: string, body?: object): Promise<Answer> => {
     const sent = request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
     const answer = await (body ? sent.send(body) : sent);
     return { status: answer.status, body: answer.body as Answer['body'] };
@@ -155,18 +155,34 @@ describeWithDatabase('the steps of a job', () => {
     expect(await listed(job.id, 'IN_PROGRESS')).toBe(true);
     ok(await call(phone.one, 'post', `/mobile/v1/jobs/${job.one}/closeout`, { notes: 'QA FIXED' }));
     ok(await office('post', `/hr/closeouts/${closeoutId}/decision`, { decision: 'ACCEPT' }));
-    expect(await packet(job.id)).toMatchObject({ shownStatus: 'WAITING_REVIEW', nextStep: { by: 'OFFICE', text: 'Approve the sales ticket' } });
+    expect(await packet(job.id)).toMatchObject({ shownStatus: 'WAITING_REVIEW', nextStep: { by: 'OFFICE', text: 'Approve the sales ticket', completesOnce: ['the sales ticket is approved'] } });
 
-    // Approved by the office (completing by itself comes with a later slice). After that nothing moves.
-    ok(await office('patch', `/crm/work-orders/${job.id}`, { status: 'COMPLETE', expectedStatus: 'IN_PROGRESS' }));
+    // The ticket was the last thing missing: approving it completes the job, with nobody pressing Approve.
+    const ticket = await prisma.salesTicket.findFirstOrThrow({ where: { workOrderId: job.id } });
+    ok(await office('post', `/operations/sales-tickets/${ticket.id}/accept`));
     expect(await packet(job.id)).toMatchObject({ status: 'COMPLETE', shownStatus: 'COMPLETE', nextStep: null });
+    refused(await office('patch', `/crm/work-orders/${job.id}`, { status: 'COMPLETE' }), 'WORK_ORDER_READ_ONLY');
     refused(await office('post', `/crm/work-orders/${job.id}/hold`, { reason: 'QA' }), 'INVALID_MOVE', /is complete/);
     refused(await office('post', `/crm/work-orders/${job.id}/release`, {}), 'INVALID_MOVE', /is complete/);
     expect((await office('post', `/crm/work-orders/${job.id}/cancel`, { reason: 'QA' })).status).toBe(409);
     expect((await office('patch', `/crm/work-orders/${job.id}`, { status: 'IN_PROGRESS' })).status).toBe(409);
 
     // One entry per step that happened, in order, and none for a refused one.
-    expect(await actions(job.id)).toEqual(['HOLD', 'RELEASE', 'ACCEPT', 'START', 'ACCEPT', 'HOLD', 'RELEASE', 'CLOSEOUT_SENT', 'CLOSEOUT_SENT', 'COMPLETE']);
+    expect(await actions(job.id)).toEqual([
+      'HOLD', 'RELEASE', 'ACCEPT', 'START', 'ACCEPT', 'HOLD', 'RELEASE',
+      'CLOSEOUT_SENT', 'CLOSEOUT_RETURNED', 'CLOSEOUT_SENT', 'CLOSEOUT_ACCEPTED', 'COMPLETED_BY_ITSELF',
+    ]);
+    const last = await prisma.recordEvent.findFirstOrThrow({ where: { recordId: job.id, action: 'COMPLETED_BY_ITSELF' } });
+    expect(last).toMatchObject({ userName: 'Q. QA-SUPERVISOR', old: { status: 'IN_PROGRESS' }, new: { status: 'COMPLETE', finishedBy: 'TICKET_APPROVED' } });
+
+    // The closeout keeps both rounds: what was sent, why it came back, what was sent again.
+    const review = await office('get', `/hr/closeouts/${closeoutId}`);
+    expect((review.body.data as { rounds: Array<{ action: string; round: number; note: string | null; by: string }> }).rounds.map((step) => [step.action, step.round, step.note, step.by])).toEqual([
+      ['CLOSEOUT_SENT', 1, 'QA DONE', 'Q. QA-TECH-ONE'],
+      ['CLOSEOUT_RETURNED', 1, 'QA ADD THE HOURS', 'Q. QA-SUPERVISOR'],
+      ['CLOSEOUT_SENT', 2, 'QA FIXED', 'Q. QA-TECH-ONE'],
+      ['CLOSEOUT_ACCEPTED', 2, null, 'Q. QA-SUPERVISOR'],
+    ]);
     const events = await prisma.recordEvent.findMany({ where: { recordId: job.id, action: { in: ['HOLD', 'START', 'RELEASE'] } }, orderBy: { createdAt: 'asc' } });
     expect(events.map((event) => [event.action, event.userName, event.reason, (event.old as { status: string }).status, (event.new as { status: string }).status])).toEqual([
       ['HOLD', 'Q. QA-SUPERVISOR', 'QA WAITING FOR THE CUSTOMER', 'OPEN', 'ON_HOLD'],
@@ -176,6 +192,148 @@ describeWithDatabase('the steps of a job', () => {
       ['RELEASE', 'Q. QA-SUPERVISOR', 'QA WEATHER CLEARED', 'ON_HOLD', 'IN_PROGRESS'],
     ]);
   }, 120_000);
+
+  /** A job both technicians accepted, started by the first, with the first one's ticket, and optionally a form and closeout. */
+  const workedJob = async (parts: { form?: boolean; closeout?: boolean } = { form: true, closeout: true }) => {
+    const job = await makeJob();
+    ok(await call(phone.one, 'post', `/mobile/v1/jobs/${job.one}/accept`));
+    ok(await call(phone.two, 'post', `/mobile/v1/jobs/${job.two}/accept`));
+    ok(await call(phone.one, 'post', '/mobile/v1/clock/in', { workOrderId: job.id }));
+    ok(await call(phone.one, 'post', '/mobile/v1/clock/out', {}));
+    if (parts.form) ok(await call(phone.one, 'post', `/mobile/v1/forms/${formId}/submissions`, { workOrderId: job.id, values: { note: 'QA' } }));
+    const ticket = (ok(await call(phone.one, 'post', `/mobile/v1/jobs/${job.one}/sales-ticket`, { lineItems: [{ item: 'QA LABOR', hours: 1, rate: 10 }] })).body.data as { id: string }).id;
+    const closeout = parts.closeout ? (ok(await call(phone.one, 'post', `/mobile/v1/jobs/${job.one}/closeout`, { notes: 'QA FIRST NOTE' })).body.data as { id: string }).id : '';
+    return { ...job, ticket, closeout };
+  };
+  const status = async (id: string) => (await prisma.workOrder.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+  const finishedBy = async (id: string) =>
+    (await prisma.recordEvent.findMany({ where: { recordId: id, action: 'COMPLETED_BY_ITSELF' } })).map((event) => [event.userName, (event.new as { finishedBy: string }).finishedBy]);
+
+  it('completes by itself whichever comes last: here the closeout, after the ticket', async () => {
+    const job = await workedJob();
+    ok(await office('post', `/operations/sales-tickets/${job.ticket}/accept`));
+    expect(await packet(job.id)).toMatchObject({ status: 'IN_PROGRESS', nextStep: { text: 'Review the closeout', completesOnce: ['the closeout is accepted'] } });
+    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' }));
+    expect(await status(job.id)).toBe('COMPLETE');
+    expect(await finishedBy(job.id)).toEqual([['Q. QA-SUPERVISOR', 'CLOSEOUT_ACCEPTED']]);
+  });
+
+  it('completes by itself when the form is the last thing, in the name of the technician who filed it', async () => {
+    const job = await workedJob({ closeout: true });
+    ok(await office('post', `/operations/sales-tickets/${job.ticket}/accept`));
+    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' }));
+    expect(await packet(job.id)).toMatchObject({ status: 'IN_PROGRESS', shownStatus: 'WAITING_REVIEW', nextStep: { by: 'TECHNICIAN', completesOnce: ['the required forms are filed'] } });
+    // A draft is not a filed form.
+    ok(await call(phone.two, 'put', `/mobile/v1/forms/${formId}/draft`, { workOrderId: job.id, values: {} }));
+    expect(await status(job.id)).toBe('IN_PROGRESS');
+    ok(await call(phone.two, 'post', `/mobile/v1/forms/${formId}/submissions`, { workOrderId: job.id, values: { note: 'QA' } }));
+    expect(await status(job.id)).toBe('COMPLETE');
+    expect(await finishedBy(job.id)).toEqual([['Q. QA-TECH-TWO', 'FORM_FILED']]);
+  });
+
+  it('a held job stays held when the last thing arrives, and completes when it is released', async () => {
+    const job = await workedJob();
+    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' }));
+    ok(await office('post', `/crm/work-orders/${job.id}/hold`, { reason: 'QA BILLING QUESTION' }));
+    ok(await office('post', `/operations/sales-tickets/${job.ticket}/accept`));
+    expect(await status(job.id)).toBe('ON_HOLD');
+    expect(await finishedBy(job.id)).toEqual([]);
+    expect(ok(await office('post', `/crm/work-orders/${job.id}/release`, {})).body.data).toMatchObject({ status: 'COMPLETE' });
+    expect(await finishedBy(job.id)).toEqual([['Q. QA-SUPERVISOR', 'RELEASED']]);
+    expect((await actions(job.id)).slice(-3)).toEqual(['HOLD', 'RELEASE', 'COMPLETED_BY_ITSELF']);
+  });
+
+  it('completes once only when the closeout and the ticket are decided at the same moment', async () => {
+    const job = await workedJob();
+    const answers = await Promise.all([
+      office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' }),
+      office('post', `/operations/sales-tickets/${job.ticket}/accept`),
+    ]);
+    expect(answers.map((answer) => answer.status)).toEqual([201, 201]);
+    expect(await status(job.id)).toBe('COMPLETE');
+    expect(await finishedBy(job.id)).toHaveLength(1);
+    // Deciding again changes nothing and adds no entry.
+    expect((await office('post', `/operations/sales-tickets/${job.ticket}/accept`)).status).toBe(409);
+    expect((await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' })).status).toBe(400);
+    expect(await finishedBy(job.id)).toHaveLength(1);
+  });
+
+  it('is left to the office when the rule does not cover the job: work done with no closeout', async () => {
+    const job = await workedJob({ form: true });
+    ok(await office('post', `/operations/sales-tickets/${job.ticket}/accept`));
+    expect(await packet(job.id)).toMatchObject({ status: 'IN_PROGRESS', canApprove: true, nextStep: { completesOnce: ['the closeout is accepted'] } });
+    ok(await office('patch', `/crm/work-orders/${job.id}`, { status: 'COMPLETE' }));
+    expect((await actions(job.id)).slice(-1)).toEqual(['COMPLETE']);
+  });
+
+  it("a second technician's closeout is added to the first one's, not put in its place", async () => {
+    const job = await workedJob();
+    // The phone asks each technician for their own ticket before a closeout.
+    ok(await call(phone.two, 'post', `/mobile/v1/jobs/${job.two}/sales-ticket`, { lineItems: [{ item: 'QA LABOR', hours: 1, rate: 10 }] }));
+    const second = ok(await call(phone.two, 'post', `/mobile/v1/jobs/${job.two}/closeout`, { notes: 'QA SECOND NOTE' }));
+    expect(second.body.data).toEqual({ id: job.closeout, status: 'SUBMITTED' });
+    const row = await prisma.closeoutReview.findUniqueOrThrow({ where: { id: job.closeout } });
+    expect(row).toMatchObject({ status: 'PENDING', submittedById: tech.one.id, salesTicketId: job.ticket, submissionNote: 'QA FIRST NOTE\n\nQA-Tech-Two: QA SECOND NOTE' });
+    expect((await actions(job.id)).slice(-2)).toEqual(['CLOSEOUT_SENT', 'CLOSEOUT_ADDED']);
+    // After a return anyone on the job may send the corrected one; the first round is still in the history.
+    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'RETURN', note: 'QA WRONG DAY' }));
+    ok(await call(phone.two, 'post', `/mobile/v1/jobs/${job.two}/closeout`, { notes: 'QA CORRECTED' }));
+    expect(await prisma.closeoutReview.findUniqueOrThrow({ where: { id: job.closeout } })).toMatchObject({ status: 'PENDING', submittedById: tech.two.id, submissionNote: 'QA CORRECTED', decisionNote: null });
+    const rounds = ((await office('get', `/hr/closeouts/${job.closeout}`)).body.data as { rounds: Array<{ action: string; round: number; note: string | null }> }).rounds;
+    expect(rounds.map((step) => [step.action, step.round, step.note])).toEqual([
+      ['CLOSEOUT_SENT', 1, 'QA FIRST NOTE'],
+      ['CLOSEOUT_ADDED', 1, 'QA SECOND NOTE'],
+      ['CLOSEOUT_RETURNED', 1, 'QA WRONG DAY'],
+      ['CLOSEOUT_SENT', 2, 'QA CORRECTED'],
+    ]);
+  });
+
+  it('nobody is put on, moved to or sent a job that is held, cancelled, finished or the client\'s', async () => {
+    const job = await makeJob(false);
+    const other = (await prisma.employee.create({ data: { code: `${tag}-EXTRA`, firstName: 'QA', lastName: 'Extra', roleTitle: 'QA-Technician' } })).id;
+    try {
+      const assign = (workOrderId: string) => office('post', '/operations/dispatch/assign', { workOrderId, employeeId: other, scheduledDate: today });
+      const card = async () => (await office('get', `/operations/dispatch/${job.one}`)).body.data as { dispatchBlocked: string | null };
+      expect((await card()).dispatchBlocked).toBeNull();
+
+      ok(await office('post', `/crm/work-orders/${job.id}/hold`, { reason: 'QA' }));
+      const held = /is on hold, so it can't be (given to a technician|posted to a phone)\. The office has to release it first\./;
+      refused(await assign(job.id), 'JOB_NOT_OPEN', held);
+      refused(await office('post', '/operations/dispatch/post-to-mobile', { ids: [job.one, job.two], date: today }), 'JOB_NOT_OPEN', held);
+      refused(await office('post', `/operations/dispatch/${job.one}/reassign`, { employeeId: other }), 'JOB_NOT_OPEN', held);
+      refused(await office('post', `/operations/dispatch/${job.one}/reschedule`, { scheduledDate: today, force: true }), 'JOB_NOT_OPEN', held);
+      refused(await office('post', `/operations/dispatch/${job.one}/override`, { reason: 'QA' }), 'JOB_NOT_OPEN', held);
+      expect((await card()).dispatchBlocked).toMatch(held);
+      // Posting the whole day leaves the held job out; taking someone off it still works.
+      const preview = (await office('get', `/operations/dispatch/post-to-mobile/preview?date=${today}`)).body.data as { assignmentIds: string[] };
+      expect(preview.assignmentIds).not.toEqual(expect.arrayContaining([job.one]));
+      const options = (await office('get', '/operations/dispatch/options')).body.data as { workOrders: Array<{ id: string }> };
+      expect(options.workOrders.some((row) => row.id === job.id)).toBe(false);
+      ok(await office('post', `/operations/dispatch/${job.two}/leave-unassigned`));
+      expect((await prisma.dispatchAssignment.findMany({ where: { workOrderId: job.id, status: 'POSTED' } })).length).toBe(0);
+
+      // Released: it can be posted again. Cancelled or the client's: not.
+      ok(await office('post', `/crm/work-orders/${job.id}/release`, {}));
+      ok(await office('post', '/operations/dispatch/post-to-mobile', { ids: [job.one], date: today }));
+      ok(await office('post', `/crm/work-orders/${job.id}/cancel`, { reason: 'QA', notifyTechnicians: false }));
+      refused(await office('post', `/operations/dispatch/${job.one}/reassign`, { employeeId: other }), 'JOB_NOT_OPEN', /is cancelled, so it can't be given to a technician/);
+      const client = await prisma.workOrder.create({ data: { code: `${tag}-CLIENT-DISPATCH`, customerId, status: 'OPEN', recordKind: 'work_order' } });
+      jobIds.push(client.id);
+      refused(await assign(client.id), 'JOB_NOT_OPEN', /Client history/);
+    } finally {
+      await prisma.employee.delete({ where: { id: other } });
+    }
+  });
+
+  it('every list that names the job gives the same status as its own page', async () => {
+    const job = await makeJob();
+    ok(await call(phone.one, 'post', `/mobile/v1/jobs/${job.one}/accept`));
+    expect((await packet(job.id)).shownStatus).toBe('SCHEDULED');
+    const mine = (await office('get', `/hr/employees/${tech.one.id}/jobs?pageSize=100`)).body.data as { items: Array<{ id: string; status: string; shownStatus: string }> };
+    expect(mine.items.find((row) => row.id === job.id)).toMatchObject({ status: 'OPEN', shownStatus: 'SCHEDULED' });
+    const rows = (await office('get', `/crm/work-orders?customerId=${customerId}&pageSize=100`)).body.data as { items: Array<{ id: string; shownStatus: string }> };
+    expect(rows.items.find((row) => row.id === job.id)).toMatchObject({ shownStatus: 'SCHEDULED' });
+  });
 
   it('a cancelled job can be accepted, started, held or released by nobody', async () => {
     const job = await makeJob();

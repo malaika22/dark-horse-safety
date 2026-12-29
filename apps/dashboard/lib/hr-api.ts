@@ -140,6 +140,9 @@ export type HrEmployeeJob = {
   id: string;
   code: string;
   status: string;
+  /** The status as the job's own page words it, and a client job's label (lib/job-label). */
+  shownStatus?: string | null;
+  jobLabel?: "NO_PAPERWORK" | "SCHEDULED" | null;
   jobType: string | null;
   date: string | null;
   endDate: string | null;
@@ -1757,6 +1760,8 @@ export type HrCloseoutDetail = {
   decidedAt?: string | null;
   decidedByName?: string | null;
   actionedAgo?: string | null;
+  /** Every time it was sent and every answer of the office, oldest first; only on the detail. */
+  rounds?: Array<{ id: string; action: string; round: number | null; note: string | null; by: string; at: string }>;
 };
 
 export type HrCloseoutsOverview = {

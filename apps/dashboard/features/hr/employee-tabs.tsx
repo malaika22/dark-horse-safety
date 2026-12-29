@@ -6,6 +6,7 @@ import { hrApi, type HrEmployeeDetail, type HrEmployeeJob, type HrEmployeeTicket
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
+import { jobStatusBadge } from "@/lib/job-label";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 
@@ -71,7 +72,8 @@ function JobRow({ job }: { job: HrEmployeeJob }) {
           job.siteText && nameCase(job.siteText)
         ),
         job.jobType && sentenceCase(job.jobType),
-        job.status === "COMPLETE" ? null : job.status === "ARCHIVED" ? "cancelled" : words(job.status),
+        // A plain "Complete" is not said on every row; anything else is, in the words of the job's own page.
+        !job.jobLabel && (job.shownStatus ?? job.status) === "COMPLETE" ? null : jobStatusBadge(job).label,
       ]}
       trailing={job.hours == null ? null : `${hours(job.hours)} worked`}
     />

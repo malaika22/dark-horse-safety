@@ -16,6 +16,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
+import { withShownStatus } from '../work-orders/job-shown';
 import { yardDayEnd, yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.util';
 import {
   CreateLocationDto,
@@ -402,7 +403,9 @@ export class LocationsService {
       });
     }
     const { _count, ...rest } = location;
-    const [visits, neighbors, clientJobs] = await Promise.all([
+    const [workOrders, visits, neighbors, clientJobs] = await Promise.all([
+      // Each open job with the status its own page shows.
+      withShownStatus(this.prisma, location.workOrders),
       this.lastVisits([location.id]),
       this.neighbors(location.id, location.customer.name, location.name),
       this.clientLastJobs(),
@@ -410,6 +413,7 @@ export class LocationsService {
     return {
       data: {
         ...rest,
+        workOrders,
         openJobs: _count.workOrders,
         lastVisitedAt: visits.get(location.id) ?? null,
         clientLastJobDate: clientJobs.get(location.code) ?? null,

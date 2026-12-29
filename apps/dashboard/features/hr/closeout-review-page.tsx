@@ -9,8 +9,10 @@ import {
   DashboardTextAreaField,
   DashboardToolbarButton,
   cn,
+  personCase,
 } from "@dark-horse-safety/ui";
 import { assetUrl } from "@/lib/api";
+import { formatYardDateTime } from "@/lib/yard-time";
 import { useUrlParams } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
 import {
@@ -132,6 +134,14 @@ function LockIcon() {
     </svg>
   );
 }
+
+const ROUND_WORDS: Record<string, string> = {
+  CLOSEOUT_SENT: "Sent",
+  CLOSEOUT_ADDED: "Added to by another technician",
+  CLOSEOUT_ACCEPTED: "Accepted",
+  CLOSEOUT_RETURNED: "Returned",
+  CLOSEOUT_HELD: "Put on hold",
+};
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -565,6 +575,22 @@ function CloseoutDetailPanel({
               Reviewer Note{detail.decidedByName ? ` · ${detail.decidedByName}` : ""}
             </SectionLabel>
             <p className="whitespace-pre-wrap font-sans text-[12px] text-[#E4E4E7]">{detail.decisionNote}</p>
+          </div>
+        ) : null}
+
+        {/* A corrected closeout keeps what was sent before and why it came back. */}
+        {detail.rounds && detail.rounds.length > 1 ? (
+          <div>
+            <SectionLabel>Rounds</SectionLabel>
+            <ol className="space-y-1.5 font-sans text-[12px] text-[#E4E4E7]">
+              {detail.rounds.map((step) => (
+                <li key={step.id}>
+                  {ROUND_WORDS[step.action] ?? "Changed"}
+                  {step.round ? `, round ${step.round}` : ""} · {personCase(step.by)} · {formatYardDateTime(step.at)}
+                  {step.note ? <span className="block whitespace-pre-wrap text-[#A1A1AA]">{step.note}</span> : null}
+                </li>
+              ))}
+            </ol>
           </div>
         ) : null}
 

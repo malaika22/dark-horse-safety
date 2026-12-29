@@ -18,6 +18,7 @@ import {
   type RecurringSeriesFrequency,
   type RecurringSeriesOccurrence,
 } from "@/lib/operations-api";
+import { jobStatusBadge } from "@/lib/job-label";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -459,7 +460,8 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
                 : "text-[#C8C8C8]",
             )}
           >
-            {row.status}
+            {/* A job made for this visit: its status in the words of its own page. */}
+            {row.shownStatus ? jobStatusBadge({ status: row.status, shownStatus: row.shownStatus }).label : row.status}
           </span>
         ),
       },
