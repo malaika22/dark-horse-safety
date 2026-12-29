@@ -34,6 +34,8 @@ const ACTIONS: Record<string, string> = {
   PO_RECEIVED: "PO marked received",
   PO_ATTACHED: "PO added",
   OVERRIDE: "Dispatch override",
+  PUBLISHED: "Put on the phones",
+  TAKEN_OFF_PHONES: "Taken off the phones",
   CREATE_LOGIN: "App access given",
   APPROVE_SIGN_UP: "Sign-up approved",
   RESET_PASSWORD: "Temporary password given",

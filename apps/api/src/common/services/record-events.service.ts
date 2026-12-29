@@ -21,6 +21,8 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A form template (Safety → Form templates): put on the phones and taken off. */
+  SAFETY_FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** What a technician sent (message, call for help, check-in, location access): answered and handled. */
   TECH_MESSAGE: ['ADMIN', 'SUPERVISOR'],
   /** A new home address a technician asked for: a personal detail. */

@@ -1322,6 +1322,16 @@ Canonical path. `:formId` may be the form id **or** the form code (`SF-MOBILE-JS
 
 Render `definition.sections` in `order`. Post `values` keyed by each field’s `key`. A form whose stored definition is empty returns `sections: []`, not an error. `PHOTO`, `SIGNATURE`, and `DRAWING` set `collectsFile` to true. Send those answers as a FileInput object inside `values`, or use the top-level `signature` field for the form signature.
 
+The office can publish a form at any time (Safety → Form templates). Only published forms are in `GET /forms`; the template of any other form answers `404`. A form taken off the phones answers `404` on `template`, `draft` and `submissions` too; a returned form can still be read and sent again.
+
+The ready-made safety forms use more of this than the forms before them:
+
+- **Conditions.** `visibleWhen` is `{ "field": "<key>", "equals": <value> }`: show the field only while that answer is exactly this value. `equals` is a text such as `"YES"` for a choice, or `true` for a checkbox. A hidden field is never checked, also when it is `required`. Leave hidden answers out of `values`. When every field of a section is hidden, hide the section.
+- **Lines.** There are no repeating groups. People, gas readings and equipment are a fixed number of numbered lines: key `crew__2__name`, label `2. NAME`. Only line 1 can be required. Lines left empty are not shown in the office, so the app may show one line and an "Add another" button for the next.
+- **Checkbox.** Leave a checkbox nobody touched out of `values`. `false` is an answer: the office sees it as "No".
+- **Length.** A form can have about 190 fields (about 90 before the numbered lines). Draw the list lazily and save drafts often.
+- **Files.** One request, all files together, must stay under 12 MB: make pictures and signatures small before sending.
+
 ### `PUT /forms/:formId/draft`
 
 Idempotent. Creates a draft or updates the existing draft for this employee + form + work order.

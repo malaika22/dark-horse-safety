@@ -379,6 +379,8 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /safety/corrective-actions/:id/reassign | manager | office only | JwtAuthGuard+ManagerGuard | SafetyRecordsModule.SafetyRecordsController.reassign",
   "POST /safety/corrective-actions/:id/reject | manager | office only | JwtAuthGuard+ManagerGuard | SafetyRecordsModule.SafetyRecordsController.reject",
   "POST /safety/corrective-actions/:id/verify | manager | office only | JwtAuthGuard+ManagerGuard | SafetyRecordsModule.SafetyRecordsController.verify",
+  "POST /safety/forms/:id/archive | admin | office only | JwtAuthGuard+AdminGuard | SafetyFormsModule.SafetyFormsController.archive",
+  "POST /safety/forms/:id/publish | admin | office only | JwtAuthGuard+AdminGuard | SafetyFormsModule.SafetyFormsController.publish",
   "POST /safety/incidents | signed-in | office only | JwtAuthGuard | SafetyRecordsModule.SafetyRecordsController.report",
   "POST /safety/incidents/:id/close | manager | office only | JwtAuthGuard+ManagerGuard | SafetyRecordsModule.SafetyRecordsController.close",
   "POST /safety/incidents/:id/corrective-actions | manager | office only | JwtAuthGuard+ManagerGuard | SafetyRecordsModule.SafetyRecordsController.action",

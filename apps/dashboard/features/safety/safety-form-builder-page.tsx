@@ -4,13 +4,18 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  DashboardSelect,
   DashboardDataTable,
-  DashboardPagination,
-  DashboardSearchInput,
-  cn,
-  type DashboardDataTableColumn,
   DashboardDateRange,
+  DashboardPagination,
+  DashboardPanel,
+  DashboardSearchInput,
+  DashboardToolbarButton,
+  cn,
+  nameCase,
+  personCase,
+  sentenceCase,
+  useConfirm,
+  type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
 import {
   safetyApi,
@@ -23,12 +28,16 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 import { useDebouncedValue, useUrlParams } from "@/lib/use-url-search";
-import { useSession } from "@/features/app-shell/session-context";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
+import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
+import { useCanManage } from "@/features/app-shell/managers-only";
+import { formText } from "@/features/forms/form-text";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { HistoryTimeline } from "@/features/records/history-timeline";
+import { RecordLoad, useRecordData } from "@/features/records/record-list";
+import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
+import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { useIsAdmin } from "@/features/settings/settings-frame";
+import { FormQuestions, askedWhen, formStatus } from "./safety-form-questions";
 
 function uid(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -37,7 +46,7 @@ function uid(prefix: string) {
 function DragHandle() {
   return (
     <span
-      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#71717B]"
+      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#71717B] readable:text-[#A1A1AA]"
       aria-hidden
     >
       <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
@@ -57,7 +66,7 @@ function TrashBtn({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#71717B] transition hover:bg-[#18181B] hover:text-[#E4E4E7]"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#71717B] readable:text-[#A1A1AA] transition hover:bg-[#18181B] hover:text-[#E4E4E7]"
       aria-label="Delete"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -82,7 +91,7 @@ function RequiredToggle({
 }) {
   return (
     <label className="flex items-center gap-2">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
         Required
       </span>
       <button
@@ -108,171 +117,62 @@ function RequiredToggle({
 
 function FieldRow({
   field,
+  asked,
   selected,
   onSelect,
   onChange,
   onDelete,
 }: {
   field: SafetyFormField;
+  /** When it is asked, if not always. */
+  asked: string | null;
   selected?: boolean;
   onSelect: () => void;
   onChange: (next: SafetyFormField) => void;
   onDelete: () => void;
 }) {
-  if (field.type === "SIGNATURE") {
-    return (
-      <div
-        className={cn(
-          "flex items-start gap-2 rounded-lg p-1",
-          selected && "ring-1 ring-[#3B82F6]",
-        )}
-        onClick={onSelect}
-      >
-        <div className="relative min-h-[160px] flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
-            {field.label || "Signature"}
-          </p>
-          <div className="absolute left-4 top-10 text-[#71717B]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M4 20l4.5-1.5L19 8l-3-3L5.5 15.5 4 20z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="absolute right-4 top-4 font-sans text-[12px] uppercase text-[#71717B]"
-          >
-            Clear
-          </button>
-          <div className="absolute bottom-4 left-4">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-hidden="true"
-              className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
-            >
-              Upload Image
-            </button>
-          </div>
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="absolute bottom-4 right-4 rounded-md bg-[#18181B] px-3 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]"
-          >
-            Submit →
-          </button>
-        </div>
-        <TrashBtn onClick={onDelete} />
-      </div>
-    );
-  }
-
-  if (
-    field.type === "PHOTO" ||
-    field.type === "STATIC_IMAGE" ||
-    field.type === "DRAWING"
-  ) {
-    return (
-      <div
-        className={cn(
-          "flex items-start gap-2 rounded-lg p-1",
-          selected && "ring-1 ring-[#3B82F6]",
-        )}
-        onClick={onSelect}
-      >
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
-            {field.label || "Image"}
-          </p>
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="flex h-14 w-full items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] font-sans text-[13px] uppercase text-[#71717B]"
-          >
-            ↑ Upload Image
-          </button>
-        </div>
-        <TrashBtn onClick={onDelete} />
-      </div>
-    );
-  }
-
-  const isDropdown =
-    field.type === "DROPDOWN" ||
-    field.type === "SINGLE_CHOICE" ||
-    field.type === "MULTIPLE_CHOICES";
-  const isTextArea =
-    field.type === "TEXT" &&
-    /description|notes|info/i.test(field.label + (field.placeholder ?? ""));
-
+  const choices = field.type === "DROPDOWN" || field.type === "SINGLE_CHOICE" || field.type === "MULTIPLE_CHOICES";
   return (
-    <div
-      className={cn(
-        "space-y-1.5 rounded-lg p-1",
-        selected && "ring-1 ring-[#3B82F6]",
-      )}
-      onClick={onSelect}
-    >
-      <input
-        className="w-full bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
-        value={field.label}
-        onChange={(e) => onChange({ ...field, label: e.target.value })}
-        onClick={(e) => e.stopPropagation()}
-      />
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          {isDropdown ? (
-            <DashboardSelect
-              aria-label={field.label}
-              className="h-11 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#71717B] outline-none"
-              defaultValue=""
-              disabled
-            >
-              <option value="">
-                {field.placeholder ?? "SELECT OPTION"}
-              </option>
-              {(field.options ?? []).map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </DashboardSelect>
-          ) : isTextArea ? (
-            <textarea
-              className="min-h-[72px] w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
-              placeholder={field.placeholder ?? "WRITE DESCRIPTION"}
-              readOnly
-            />
-          ) : (
-            <input
-              className="h-11 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
-              placeholder={field.placeholder ?? "WRITE INFO"}
-              readOnly
-            />
-          )}
-        </div>
-        <TrashBtn onClick={onDelete} />
+    <div className={cn("flex items-start gap-2 rounded-lg p-2", selected && "ring-1 ring-[#3B82F6]")} onClick={onSelect}>
+      <div className="min-w-0 flex-1 space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+        <LabelBox label="Question" value={field.label} onChange={(label) => onChange({ ...field, label })} onFocus={onSelect} />
+        <p>
+          {sentenceCase(field.type.replace(/_/g, " "))}
+          {field.required ? " · Required" : ""}
+          {choices ? ` · ${(field.options ?? []).join(", ") || "No choices yet"}` : ""}
+        </p>
+        {asked ? <p>{asked}</p> : null}
       </div>
+      <TrashBtn onClick={onDelete} />
     </div>
+  );
+}
+
+/** A question can be long: the box grows with it. */
+function LabelBox({ label, value, onChange, onFocus }: { label: string; value: string; onChange: (value: string) => void; onFocus?: () => void }) {
+  return (
+    <textarea
+      aria-label={label}
+      // For a browser that does not size the box to its text.
+      rows={Math.max(1, Math.ceil(value.length / 70))}
+      className="field-sizing-content w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[14px] leading-5 text-[#E4E4E7] outline-none focus:border-[#3B82F6]"
+      value={value}
+      onFocus={onFocus}
+      onChange={(event) => onChange(event.target.value.replace(/\n/g, " "))}
+    />
   );
 }
 
 function SectionCard({
   section,
+  allFields,
   selectedFieldId,
   onSelectField,
   onChange,
   onDelete,
 }: {
   section: SafetyFormSection;
+  allFields: SafetyFormField[];
   selectedFieldId: string | null;
   onSelectField: (id: string) => void;
   onChange: (next: SafetyFormSection) => void;
@@ -314,7 +214,7 @@ function SectionCard({
       <div className="min-w-0 flex-1 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <input
-            className="w-full bg-transparent font-sans text-[13px] font-medium uppercase text-[#E4E4E7] outline-none"
+            className="w-full bg-transparent font-sans text-[13px] font-medium uppercase readable:normal-case text-[#E4E4E7] outline-none"
             value={section.title}
             onChange={(e) => onChange({ ...section, title: e.target.value })}
           />
@@ -332,6 +232,7 @@ function SectionCard({
             <FieldRow
               key={field.id}
               field={field}
+              asked={askedWhen(field, allFields)}
               selected={selectedFieldId === field.id}
               onSelect={() => onSelectField(field.id)}
               onChange={(next) => updateField(idx, next)}
@@ -343,9 +244,9 @@ function SectionCard({
         <button
           type="button"
           onClick={addField}
-          className="font-sans text-[12px] uppercase text-[#3B82F6] hover:text-[#60A5FA]"
+          className="font-sans text-[12px] uppercase readable:normal-case text-[#3B82F6] hover:text-[#60A5FA]"
         >
-          + Add Another Field
+          + Add a question
         </button>
       </div>
     </div>
@@ -355,15 +256,17 @@ function SectionCard({
 function FieldLibraryPanel({
   library,
   selectedField,
+  asked,
   onAdd,
   onUpdateField,
 }: {
   library: SafetyFieldLibraryCategory[];
   selectedField: SafetyFormField | null;
+  asked: string | null;
   onAdd: (type: string, label: string) => void;
   onUpdateField: (next: SafetyFormField) => void;
 }) {
-  const [tab, setTab] = React.useState<"library" | "field" | "screen">(
+  const [tab, setTab] = React.useState<"library" | "field">(
     "library",
   );
 
@@ -376,9 +279,8 @@ function FieldLibraryPanel({
       <div className="flex border-b-[0.5px] border-[#18181B]">
         {(
           [
-            ["library", "Field Library"],
-            ["field", "Field Setting"],
-            ["screen", "Screen Setting"],
+            ["library", "Add a question"],
+            ["field", "Question settings"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -386,10 +288,10 @@ function FieldLibraryPanel({
             type="button"
             onClick={() => setTab(id)}
             className={cn(
-              "flex-1 px-2 py-3 font-sans text-[12px] uppercase",
+              "flex-1 px-2 py-3 font-sans text-[12px] uppercase readable:normal-case",
               tab === id
                 ? "border-b-2 border-[#3B82F6] text-[#E4E4E7]"
-                : "text-[#71717B]",
+                : "text-[#71717B] readable:text-[#A1A1AA]",
             )}
           >
             {label}
@@ -401,7 +303,7 @@ function FieldLibraryPanel({
         <div className="max-h-[70vh] space-y-5 overflow-y-auto p-4">
           {library.map((cat) => (
             <div key={cat.category}>
-              <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                 {cat.category}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -410,7 +312,7 @@ function FieldLibraryPanel({
                     key={item.type}
                     type="button"
                     onClick={() => onAdd(item.type, item.label)}
-                    className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-2 py-2.5 text-left font-sans text-[12px] uppercase text-[#E4E4E7] transition hover:border-[#3B82F6]"
+                    className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-2 py-2.5 text-left font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] transition hover:border-[#3B82F6]"
                   >
                     {item.label}
                   </button>
@@ -419,28 +321,25 @@ function FieldLibraryPanel({
             </div>
           ))}
         </div>
-      ) : tab === "field" ? (
+      ) : (
         <div className="space-y-3 p-4">
           {selectedField ? (
             <>
+              <LabelBox label="Question" value={selectedField.label} onChange={(label) => onUpdateField({ ...selectedField, label })} />
+              {asked ? (
+                <div className="space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+                  <p>{asked}</p>
+                  <button type="button" onClick={() => onUpdateField({ ...selectedField, visibleWhen: undefined })} className="text-[#E4E4E7] underline underline-offset-2">
+                    Always ask it
+                  </button>
+                </div>
+              ) : null}
               <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                  Label
-                </span>
-                <input
-                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
-                  value={selectedField.label}
-                  onChange={(e) =>
-                    onUpdateField({ ...selectedField, label: e.target.value })
-                  }
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   Placeholder
                 </span>
                 <input
-                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
                   value={selectedField.placeholder ?? ""}
                   onChange={(e) =>
                     onUpdateField({
@@ -451,10 +350,10 @@ function FieldLibraryPanel({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                   Type
                 </span>
-                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
+                <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
                   {selectedField.type}
                 </p>
               </label>
@@ -468,11 +367,11 @@ function FieldLibraryPanel({
                 selectedField.type === "SINGLE_CHOICE" ||
                 selectedField.type === "MULTIPLE_CHOICES") && (
                 <label className="block space-y-1">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
                     Options (one per line)
                   </span>
                   <textarea
-                    className="min-h-[100px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+                    className="min-h-[100px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
                     value={(selectedField.options ?? []).join("\n")}
                     onChange={(e) =>
                       onUpdateField({
@@ -488,24 +387,17 @@ function FieldLibraryPanel({
               )}
             </>
           ) : (
-            <p className="font-sans text-[13px] text-[#71717B]">
-              Select a field on the canvas to edit its settings.
+            <p className="font-sans text-[13px] text-[#71717B] readable:text-[#A1A1AA]">
+              Choose a question to change its settings.
             </p>
           )}
-        </div>
-      ) : (
-        <div className="space-y-3 p-4 font-sans text-[13px] text-[#71717B]">
-          <p>Screen layout settings</p>
-          <p className="text-[12px] uppercase">
-            Single column canvas · Dark theme · Mobile-ready
-          </p>
         </div>
       )}
     </aside>
   );
 }
 
-const typeLabel = (type: string | null) => (type ? type.replace(/_/g, " ") : "Not recorded");
+const typeLabel = (type: string | null) => (type ? sentenceCase(type.replace(/_/g, " ")) : "Not recorded");
 
 const SUBMISSION_DEFAULTS = { q: "", type: "", from: "", to: "", dir: "desc", page: "1", size: "25" };
 
@@ -534,28 +426,28 @@ function FormSubmissions({ formId }: { formId: string }) {
         setCounts(res.data.typeCounts);
       })
       .catch((err: unknown) => {
-        if (mine === request.current) setError(err instanceof Error ? err.message : "Failed to load submissions");
+        if (mine === request.current) setError(err instanceof Error ? err.message : "Could not load the filed forms");
       });
   }, [formId, q, params.type, params.from, params.to, params.dir, page, pageSize]);
 
   const href = (row: SafetyFormSubmissionRow) => `/forms/${row.id}`;
   const columns: DashboardDataTableColumn<SafetyFormSubmissionRow>[] = [
-    { id: "number", header: "Submission", cell: (row) => <span className="text-[#E4E4E7]">{row.submissionNumber ?? row.code}</span> },
+    { id: "number", header: "Number", cell: (row) => <span className="text-[#E4E4E7]">{row.submissionNumber ?? row.code}</span> },
     { id: "type", header: "Form", cell: (row) => typeLabel(row.type) },
     {
       id: "wo",
-      header: "Work Order",
+      header: "Work order",
       cell: (row) =>
         row.workOrderId ? (
           <Link href={`/operations/work-orders/${row.workOrderId}`} className="text-[#E4E4E7] hover:text-[#3B82F6]">{row.workOrderCode}</Link>
-        ) : (row.workOrderCode ?? "—"),
+        ) : (row.workOrderCode ?? ""),
     },
-    { id: "tech", header: "Technician", cell: (row) => row.submittedByName ?? "Not recorded" },
-    { id: "location", header: "Location", wrap: true, cell: (row) => row.locationLabel ?? "Not recorded" },
+    { id: "tech", header: "Technician", cell: (row) => (row.submittedByName ? personCase(row.submittedByName) : "Not recorded") },
+    { id: "location", header: "Location", wrap: true, cell: (row) => (row.locationLabel ? nameCase(row.locationLabel) : "Not recorded") },
     {
       id: "date",
       header: (
-        <button type="button" onClick={() => setParams({ dir: params.dir === "desc" ? "asc" : "desc", page: "1" })} className="uppercase">
+        <button type="button" onClick={() => setParams({ dir: params.dir === "desc" ? "asc" : "desc", page: "1" })} className="uppercase readable:normal-case">
           Date {params.dir === "desc" ? "↓" : "↑"}
         </button>
       ),
@@ -566,13 +458,12 @@ function FormSubmissions({ formId }: { formId: string }) {
   const all = counts.reduce((sum, c) => sum + c.count, 0);
   const chip = (active: boolean) =>
     cn(
-      "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase",
-      active ? "border-[#3B82F6] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B] hover:text-[#E4E4E7]",
+      "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase readable:normal-case",
+      active ? "border-[#3B82F6] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7]",
     );
 
   return (
     <div className="space-y-3">
-      <p className="font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">Submissions</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={chip(!params.type)} onClick={() => setParams({ type: "", page: "1" })}>
           All · {all.toLocaleString("en-US")}
@@ -593,9 +484,9 @@ function FormSubmissions({ formId }: { formId: string }) {
         <DashboardDateRange label="Submitted" from={params.from} to={params.to} onChange={(range) => setParams({ ...range, page: "1" })} className="h-8" />
       </div>
       {error ? (
-        <p className="font-sans text-[13px] uppercase text-[#E31C23]">{error}</p>
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E31C23]">{error}</p>
       ) : rows === null ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading submissions…</p>
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">Loading filed forms…</p>
       ) : (
         <>
           <DashboardDataTable
@@ -604,7 +495,7 @@ function FormSubmissions({ formId }: { formId: string }) {
             getRowId={(row) => row.id}
             rowHref={href}
             onRowClick={(row) => router.push(href(row))}
-            emptyMessage={filtered ? "No submissions match these filters" : "No submissions yet"}
+            emptyMessage={filtered ? "No forms match these filters" : "No forms filed yet"}
           />
           <DashboardPagination
             page={page}
@@ -619,309 +510,293 @@ function FormSubmissions({ formId }: { formId: string }) {
   );
 }
 
+/** Who published it or took it off the phones, and when. */
+function FormHistory({ form }: { form: SafetyFormDetail }) {
+  const { data, error, busy, reload } = useRecordData(`${form.id}|${form.updatedAt}`, () => safetyApi.formHistory(form.id));
+  if (!data && busy) return <RecordLoad what="the history" error={null} onRetry={reload} />;
+  return <HistoryTimeline history={error ? null : data} recorded={[{ id: "created", at: form.createdAt, label: "Form added" }]} onRetry={reload} />;
+}
+
+/** What needs the form, so that it can't come off the phones yet. */
+function NeededBy({ of }: { of: NonNullable<SafetyFormDetail["neededBy"]> }) {
+  return (
+    <DashboardPanel className="space-y-2 p-4 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+      <p>This form is needed, so it stays on the phones for now.</p>
+      {of.rules.length ? (
+        <p>
+          <span className="text-[#A1A1AA]">Required by {of.rules.length === 1 ? "a rule" : `${of.rules.length} rules`} (</span>
+          <RecordLink href="/crm/form-rules">CRM → Required Forms</RecordLink>
+          <span className="text-[#A1A1AA]">):</span> {of.rules.map((rule) => nameCase(rule)).join("; ")}
+        </p>
+      ) : null}
+      {of.jobs.length ? (
+        <p>
+          <span className="text-[#A1A1AA]">Not filed yet on {of.jobs.length === 1 ? "an open job" : `${of.jobs.length} open jobs`}:</span>{" "}
+          {of.jobs.slice(0, 10).map((job, index) => (
+            <React.Fragment key={job.id}>
+              {index ? ", " : null}
+              <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code}</RecordLink>
+            </React.Fragment>
+          ))}
+          {of.jobs.length > 10 ? ` and ${of.jobs.length - 10} more` : null}
+        </p>
+      ) : null}
+    </DashboardPanel>
+  );
+}
+
+const newField = (type: string, label: string): SafetyFormField => {
+  const choices = ["DROPDOWN", "SINGLE_CHOICE", "MULTIPLE_CHOICES"].includes(type);
+  return { id: uid("f"), type, label, options: choices ? ["OPTION 1", "OPTION 2", "OPTION 3"] : undefined };
+};
+const newSection = (field: SafetyFormField): SafetyFormSection => ({ id: uid("sec"), title: "NEW SECTION", required: false, fields: [field] });
+
+/** One form for technicians: its questions as they get them, editing, publishing, the filed forms and the history. */
 export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const router = useRouter();
-  const { user } = useSession();
-  // Saving is for admins and supervisors (the API refuses everyone else).
-  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  // The API refuses everyone else: managers change a form, admins put it on the phones and take it off.
+  const canManage = useCanManage();
+  const isAdmin = useIsAdmin();
+  const [tab, setTab] = useRecordTab();
+  const [confirm, confirmDialog] = useConfirm();
 
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [form, setForm] = React.useState<SafetyFormDetail | null>(null);
   const [title, setTitle] = React.useState("");
   const [sections, setSections] = React.useState<SafetyFormSection[]>([]);
-  const [advanced, setAdvanced] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
+  const [editing, setEditing] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
   const [dirty, setDirty] = React.useState(false);
-  const [selectedFieldId, setSelectedFieldId] = React.useState<string | null>(
-    null,
-  );
+  const [selectedFieldId, setSelectedFieldId] = React.useState<string | null>(null);
 
-  useSetHeaderBreadcrumb(
-    form?.title
-      ? `Safety & Comp. / Forms / ${form.title}`
-      : "Safety & Comp. / Forms",
-  );
-
+  useSetHeaderBreadcrumb(form?.title ? `Safety & Comp. / Forms / ${form.title}` : "Safety & Comp. / Forms");
   useSetHeaderActions(null, [formId]);
+
+  const show = React.useCallback((next: SafetyFormDetail) => {
+    setForm(next);
+    setTitle(next.title);
+    setSections(next.sections);
+    setDirty(false);
+  }, []);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await safetyApi.getForm(formId);
-      setForm(res.data);
-      setTitle(res.data.title);
-      setSections(res.data.sections);
-      setDirty(false);
+      show((await safetyApi.getForm(formId)).data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load form");
     } finally {
       setLoading(false);
     }
-  }, [formId]);
+  }, [formId, show]);
 
   React.useEffect(() => {
     void load();
   }, [load]);
 
-  async function save() {
-    if (!form) return;
-    setSaving(true);
+  async function act(step: () => Promise<{ data: SafetyFormDetail }>, said: string) {
+    setBusy(true);
     try {
-      const res = await safetyApi.updateForm(form.id, {
-        title: title.trim() || form.title,
-        sections,
-      });
-      setForm(res.data);
-      setTitle(res.data.title);
-      setSections(res.data.sections);
-      setDirty(false);
-      toastSuccess("Form saved");
+      show((await step()).data);
+      toastSuccess(said);
+      return true;
     } catch (err) {
       toastApiError(err);
+      return false;
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
 
-  function updateSection(idx: number, next: SafetyFormSection) {
-    setSections((prev) => {
-      const copy = prev.slice();
-      copy[idx] = next;
-      return copy;
-    });
-    setDirty(true);
+  async function save() {
+    if (!form) return;
+    if (await act(() => safetyApi.updateForm(form.id, { title: title.trim() || form.title, sections }), "Form saved")) setEditing(false);
   }
 
-  function deleteSection(idx: number) {
-    setSections((prev) => prev.filter((_, i) => i !== idx));
-    setDirty(true);
+  async function stopEditing() {
+    if (!form) return;
+    if (dirty && !(await confirm("Leave without saving? Your changes to this form are lost.", { confirmLabel: "Leave without saving", destructive: true }))) return;
+    show(form);
+    setEditing(false);
   }
 
-  function addSection() {
-    setSections((prev) => [
-      ...prev,
-      {
-        id: uid("sec"),
-        title: "NEW SECTION",
-        required: false,
-        fields: [
-          {
-            id: uid("f"),
-            type: "TEXT",
-            label: "NEW FIELD",
-            placeholder: "WRITE INFO",
-          },
-        ],
-      },
-    ]);
-    setDirty(true);
+  async function publish() {
+    if (!form) return;
+    const again = form.status === "ARCHIVED";
+    const name = formText(form.title);
+    if (
+      !(await confirm(`Put “${name}” ${again ? "back " : ""}on the phones? From then on every technician can open it and send it in, and it can be required on jobs.`, {
+        confirmLabel: again ? "Put back on the phones" : "Publish",
+      }))
+    )
+      return;
+    await act(() => safetyApi.publishForm(form.id), "It is on the phones now");
   }
+
+  async function archive() {
+    if (!form) return;
+    if (
+      !(await confirm(
+        `Take “${formText(form.title)}” off the phones? Technicians can't open it any more, and one that is started but not sent can't be sent until it is back. Forms already filed stay as they are.`,
+        { confirmLabel: "Take off the phones", destructive: true },
+      ))
+    )
+      return;
+    await act(() => safetyApi.archiveForm(form.id), "It is off the phones now");
+  }
+
+  const change = (next: (sections: SafetyFormSection[]) => SafetyFormSection[]) => {
+    setSections(next);
+    setDirty(true);
+  };
 
   function addLibraryField(type: string, label: string) {
-    const id = uid("f");
-    setSections((prev) => {
-      if (prev.length === 0) {
-        return [
-          {
-            id: uid("sec"),
-            title: "NEW SECTION",
-            required: false,
-            fields: [
-              {
-                id,
-                type,
-                label,
-                placeholder:
-                  type === "DROPDOWN" ? "SELECT OPTION" : "WRITE INFO",
-                options:
-                  type === "DROPDOWN"
-                    ? ["OPTION 1", "OPTION 2", "OPTION 3"]
-                    : undefined,
-              },
-            ],
-          },
-        ];
-      }
-      const copy = prev.slice();
-      const last = { ...copy[copy.length - 1]! };
-      last.fields = [
-        ...last.fields,
-        {
-          id,
-          type,
-          label,
-          placeholder: type === "DROPDOWN" ? "SELECT OPTION" : "WRITE INFO",
-          options:
-            type === "DROPDOWN"
-              ? ["OPTION 1", "OPTION 2", "OPTION 3"]
-              : undefined,
-        },
-      ];
-      copy[copy.length - 1] = last;
-      return copy;
-    });
-    setSelectedFieldId(id);
-    setDirty(true);
+    const field = newField(type, label);
+    change((prev) => (prev.length ? prev.map((section, index) => (index === prev.length - 1 ? { ...section, fields: [...section.fields, field] } : section)) : [newSection(field)]));
+    setSelectedFieldId(field.id);
   }
 
-  function updateSelectedField(next: SafetyFormField) {
-    setSections((prev) =>
-      prev.map((sec) => ({
-        ...sec,
-        fields: sec.fields.map((f) => (f.id === next.id ? next : f)),
-      })),
-    );
-    setDirty(true);
-  }
-
-  const selectedField =
-    sections
-      .flatMap((s) => s.fields)
-      .find((f) => f.id === selectedFieldId) ?? null;
+  const allFields = sections.flatMap((section) => section.fields);
+  const selectedField = allFields.find((field) => field.id === selectedFieldId) ?? null;
   const client = Boolean(form?.clientHistory);
-  const editable = canManage && !client;
+  const live = form?.status === "ACTIVE";
+  const needed = form?.neededBy && (form.neededBy.rules.length || form.neededBy.jobs.length) ? form.neededBy : null;
+  const unsaved = editing ? "Save or leave your changes first" : undefined;
 
   return (
-    <OpsDetailStateGate
-      loading={loading}
-      error={error}
-      onRetry={() => void load()}
-    >
+    <OpsDetailStateGate loading={loading} error={error} onRetry={() => void load()}>
       {form ? (
-        <div className="bg-shell p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            {editable ? (
-              <button
-                type="button"
-                disabled={!dirty || saving}
-                onClick={() => void save()}
-                className={cn(
-                  "font-sans text-[13px] font-medium uppercase",
-                  dirty && !saving
-                    ? "text-[#E4E4E7] hover:text-[#3B82F6]"
-                    : "text-[#71717B]",
-                )}
-              >
-                {saving ? "Saving…" : "Save"}
-              </button>
-            ) : (
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                {client ? "Read-only" : "Only admins and supervisors can edit forms"}
-              </span>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href={`/safety/forms/${formId}/preview`}
-                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
-              >
-                Print Preview
-              </Link>
-              {editable ? (
-              <button
-                type="button"
-                onClick={() => setAdvanced((v) => !v)}
-                className={cn(
-                  "rounded-lg px-3 py-2 font-sans text-[12px] uppercase",
-                  advanced
-                    ? "bg-[#18181B] text-[#E4E4E7]"
-                    : "border-[0.5px] border-[#27272A] text-[#E4E4E7] hover:bg-[#18181B]",
-                )}
-              >
-                {advanced ? "Simple Edit" : "Advance Edit"}
-              </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => router.push("/safety/forms")}
-                className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[12px] uppercase text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
-              >
-                Back
-              </button>
-            </div>
-          </div>
+        <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+          <RecordHeader
+            title={formText(form.title)}
+            code={form.code}
+            status={client ? undefined : formStatus(form.status)}
+            clientRecord={client}
+            facts={
+              client
+                ? []
+                : [
+                    { label: "Questions", value: allFields.length.toLocaleString("en-US") },
+                    { label: "Required", value: allFields.filter((field) => field.required).length.toLocaleString("en-US") },
+                    { label: "Last changed", value: formatYardDate(form.updatedAt) },
+                    { label: "Last saved by", value: form.updatedByName ? personCase(form.updatedByName) : null },
+                  ]
+            }
+            actions={
+              <>
+                {canManage && !client && !editing ? (
+                  <DashboardToolbarButton
+                    onClick={() => {
+                      setTab("");
+                      setEditing(true);
+                    }}
+                  >
+                    Edit
+                  </DashboardToolbarButton>
+                ) : null}
+                {isAdmin && !client ? (
+                  live ? (
+                    <DashboardToolbarButton disabled={busy || editing || Boolean(needed)} disabledReason={unsaved ?? (needed ? "A rule or an open job needs it" : undefined)} onClick={() => void archive()}>
+                      Take off the phones
+                    </DashboardToolbarButton>
+                  ) : (
+                    <DashboardToolbarButton variant="primary" disabled={busy || editing} disabledReason={unsaved} onClick={() => void publish()}>
+                      {form.status === "ARCHIVED" ? "Put back on the phones" : "Publish"}
+                    </DashboardToolbarButton>
+                  )
+                ) : null}
+                <RecordMenu
+                  items={[
+                    ...(form.submissionCount ? [{ id: "print", label: "Print the newest filed form", onSelect: () => router.push(`/safety/forms/${formId}/preview`) }] : []),
+                    { id: "all", label: "All form templates", onSelect: () => router.push("/safety/forms") },
+                  ]}
+                />
+              </>
+            }
+          />
+
+          {!client && form.status === "DRAFT" && !isAdmin ? <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">An admin puts a draft on the phones.</p> : null}
+          {needed && isAdmin ? <NeededBy of={needed} /> : null}
 
           {client ? (
-            <div className="space-y-4">
-              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
-                <p className="break-words font-sans text-[16px] font-medium uppercase text-[#E4E4E7]">{form.title}</p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                  {form.code} · {form.status} · {form.readOnlyReason}
-                </p>
-              </div>
+            <>
+              <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">{form.readOnlyReason}</p>
               <FormSubmissions formId={form.id} />
+            </>
+          ) : editing ? (
+            <div className="space-y-4">
+              <DashboardPanel className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <p className="max-w-2xl font-sans text-[14px] leading-5 text-[#A1A1AA]">
+                  {live ? "This form is on the phones: technicians get what you save at once. Forms already filed keep the questions they were filled in with." : "Technicians see nothing of this until the form is published."}
+                </p>
+                <div className="flex gap-2">
+                  <DashboardToolbarButton disabled={busy} onClick={() => void stopEditing()}>
+                    Cancel
+                  </DashboardToolbarButton>
+                  <DashboardToolbarButton variant="primary" disabled={!dirty || busy} disabledReason={dirty ? undefined : "Nothing changed yet"} onClick={() => void save()}>
+                    {busy ? "Saving…" : "Save"}
+                  </DashboardToolbarButton>
+                </div>
+              </DashboardPanel>
+              <div className="flex min-w-0 flex-col-reverse gap-4 lg:flex-row">
+                <div className="min-w-0 flex-1 space-y-4">
+                  <LabelBox
+                    label="Name of the form"
+                    value={title}
+                    onChange={(value) => {
+                      setTitle(value);
+                      setDirty(true);
+                    }}
+                  />
+                  {sections.map((section, idx) => (
+                    <SectionCard
+                      key={section.id}
+                      section={section}
+                      allFields={allFields}
+                      selectedFieldId={selectedFieldId}
+                      onSelectField={setSelectedFieldId}
+                      onChange={(next) => change((prev) => prev.map((one, i) => (i === idx ? next : one)))}
+                      onDelete={() => change((prev) => prev.filter((_, i) => i !== idx))}
+                    />
+                  ))}
+                  <DashboardToolbarButton onClick={() => change((prev) => [...prev, newSection(newField("TEXT", "NEW FIELD"))])}>Add a section</DashboardToolbarButton>
+                </div>
+                <FieldLibraryPanel
+                  library={form.fieldLibrary}
+                  selectedField={selectedField}
+                  asked={selectedField && askedWhen(selectedField, allFields)}
+                  onAdd={addLibraryField}
+                  onUpdateField={(next) => change((prev) => prev.map((section) => ({ ...section, fields: section.fields.map((field) => (field.id === next.id ? next : field)) })))}
+                />
+              </div>
             </div>
           ) : (
-          <fieldset disabled={!editable} className="flex min-w-0 flex-col gap-4 lg:flex-row">
-            <div className="min-w-0 flex-1 space-y-4">
-              <div className="flex items-center gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-4 py-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#18181B] text-[#71717B]">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    />
-                    <path
-                      d="M14 3v5h5"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    />
-                  </svg>
-                </span>
-                <input
-                  className="w-full bg-transparent font-sans text-[16px] font-medium uppercase text-[#E4E4E7] outline-none"
-                  value={title}
-                  onChange={(e) => {
-                    setTitle(e.target.value);
-                    setDirty(true);
-                  }}
-                />
-              </div>
-
-              {sections.map((section, idx) => (
-                <SectionCard
-                  key={section.id}
-                  section={section}
-                  selectedFieldId={selectedFieldId}
-                  onSelectField={setSelectedFieldId}
-                  onChange={(next) => updateSection(idx, next)}
-                  onDelete={() => deleteSection(idx)}
-                />
-              ))}
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={addSection}
-                  className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#18181B]"
-                >
-                  + Add Section
-                </button>
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
-                  {form.code} · {form.version ?? "Version not recorded"} · {form.status}
-                  {form.updatedByName ? ` · Last saved by ${form.updatedByName} on ${formatYardDate(form.updatedAt)}` : ""}
-                  {dirty ? " · Unsaved" : ""}
-                </span>
-              </div>
-            </div>
-
-            {advanced ? (
-              <FieldLibraryPanel
-                library={form.fieldLibrary}
-                selectedField={selectedField}
-                onAdd={addLibraryField}
-                onUpdateField={updateSelectedField}
-              />
-            ) : null}
-          </fieldset>
+            <RecordTabs
+              label={formText(form.title)}
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                {
+                  id: "questions",
+                  label: "Questions",
+                  count: allFields.length,
+                  empty: !allFields.length && { title: "No questions yet", why: "A form without questions can't be published." },
+                  render: () => <FormQuestions sections={form.sections} />,
+                },
+                {
+                  id: "filed",
+                  label: "Filed forms",
+                  count: form.submissionCount,
+                  empty: !form.submissionCount && { title: "None filed yet", later: "Each one a technician sends shows here, newest first." },
+                  render: () => <FormSubmissions formId={form.id} />,
+                },
+                { id: "history", label: "History", render: () => <FormHistory form={form} /> },
+              ]}
+            />
           )}
-          {!client ? (
-            <div className="mt-6">
-              <FormSubmissions formId={form.id} />
-            </div>
-          ) : null}
+          {confirmDialog}
         </div>
       ) : null}
     </OpsDetailStateGate>

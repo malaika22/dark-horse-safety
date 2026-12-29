@@ -135,7 +135,9 @@ describe('a No that is a problem', () => {
   it('has each question in one list only, and only questions that are on a form', () => {
     const lists = [...Object.keys(NO_IS_BAD), ...NO_IS_FINE, ...NO_IS_UNCLEAR];
     expect(new Set(lists).size).toBe(lists.length);
-    const labels = questions.map(({ label }) => label);
+    // The ready-made forms ask some of them with the client's typing mistakes put right.
+    const { READY_FORMS } = jest.requireActual<{ READY_FORMS: Array<{ sections: Array<{ fields: Array<{ label: string }> }> }> }>('../../scripts/ready-forms.cjs');
+    const labels = [...questions, ...READY_FORMS.flatMap(({ sections }) => sections.flatMap(({ fields }) => fields))].map(({ label }) => label);
     expect(lists.filter((one) => !(one.endsWith('…') ? labels.some((label) => label.startsWith(one.slice(0, -1).trim())) : labels.includes(one)))).toEqual([]);
     expect(isSorted('IS THE NEW QUESTION SORTED?')).toBe(false);
   });

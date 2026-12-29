@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AdditionalFormStatus,
   CrmRecordStatus,
   Prisma,
   SafetyFormStatus,
@@ -14,6 +15,9 @@ import {
   WOULD_EMPTY,
   wouldEmpty,
 } from '../../mobile/mobile-form-schema';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { RecordEventsService } from '../../common/services/record-events.service';
+import { isRequiredForm, requiredFormsOf } from '../../forms/required-forms';
 import { PrismaService } from '../../prisma/prisma.service';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
@@ -23,6 +27,7 @@ import {
   SafetySubmissionListQueryDto,
   UpdateSafetyFormDto,
 } from './dto/safety-form.dto';
+import { neverAsked, notPublishable } from './form-publishing';
 
 export type SafetyFieldType =
   | 'TEXT'
@@ -52,6 +57,7 @@ export type SafetyFormField = {
   placeholder?: string;
   required?: boolean;
   options?: string[];
+  visibleWhen?: { field: string; equals: unknown } | null;
 };
 
 export type SafetyFormSection = {
@@ -326,7 +332,10 @@ function appDetail(
 
 @Injectable()
 export class SafetyFormsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: RecordEventsService,
+  ) {}
 
   async list(query: SafetyFormListQueryDto) {
     const where: Prisma.SafetyFormWhereInput = {};
@@ -375,19 +384,6 @@ export class SafetyFormsService {
     };
   }
 
-  private detail(form: SafetyForm) {
-    const definition = asDefinition(form.definition);
-    return {
-      data: {
-        ...this.formHead(form),
-        sections: definition.sections,
-        definition,
-        fieldLibrary: FIELD_LIBRARY,
-        createdAt: form.createdAt.toISOString(),
-      },
-    };
-  }
-
   private async findForm(id: string) {
     const form = await this.prisma.safetyForm.findFirst({
       where: { OR: [{ id }, { code: id }] },
@@ -397,60 +393,202 @@ export class SafetyFormsService {
   }
 
   async getOne(id: string) {
-    return this.detail(await this.findForm(id));
+    const form = await this.findForm(id);
+    const definition = asDefinition(form.definition);
+    // Only a form on the phones can be needed there.
+    const live = form.status === SafetyFormStatus.ACTIVE;
+    const [submissionCount, neededBy] = await Promise.all([
+      this.prisma.safetyFormSubmission.count({ where: { formId: form.id } }),
+      live ? this.neededBy(form) : null,
+    ]);
+    return {
+      data: {
+        ...this.formHead(form),
+        sections: definition.sections,
+        definition,
+        fieldLibrary: FIELD_LIBRARY,
+        createdAt: form.createdAt.toISOString(),
+        submissionCount,
+        neededBy,
+      },
+    };
   }
 
   /** `actor`: the signed-in user who saves it. The client's GoCanvas forms are history and stay as loaded. */
   async update(id: string, dto: UpdateSafetyFormDto, actor: string) {
     const form = await this.findForm(id);
     if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
-    if (dto.status && dto.status !== SafetyFormStatus.ACTIVE)
-      await this.refuseIfRequired(form);
 
     const sections =
       dto.sections ??
       (dto.definition ? storedSections(dto.definition) : undefined);
     if (sections && wouldEmpty(form.definition, sections))
       throw new ConflictException(WOULD_EMPTY);
+    const lost = sections && neverAsked(sections);
+    if (lost)
+      throw new ConflictException({ code: 'NEVER_ASKED', message: lost });
 
-    const updated = await this.prisma.safetyForm.update({
+    await this.prisma.safetyForm.update({
       where: { id: form.id },
       data: {
         ...(dto.title != null ? { title: dto.title.trim() } : {}),
         ...(dto.version != null ? { version: dto.version } : {}),
-        ...(dto.status != null ? { status: dto.status } : {}),
         ...(sections
           ? { definition: sections as unknown as Prisma.InputJsonValue }
           : {}),
         updatedByName: actor,
       },
     });
-    return this.detail(updated);
+    return this.getOne(form.id);
   }
 
-  /** A form that rules ask for can't be taken from technicians: their jobs would wait for something nobody can file. */
-  private async refuseIfRequired(form: SafetyForm) {
-    const rules = await this.prisma.formRule.findMany({
-      where: {
-        formId: form.id,
-        archivedAt: null,
-        status: CrmRecordStatus.ACTIVE,
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { jobType: true, customer: { select: { name: true } } },
+  /** Puts a draft on the phones, or an archived form back on them. */
+  async publish(id: string, user: AuthUser) {
+    const form = await this.findForm(id);
+    if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
+    if (form.status === SafetyFormStatus.ACTIVE)
+      throw new ConflictException({
+        code: 'ALREADY_PUBLISHED',
+        message: `${form.title} is already on the phones.`,
+      });
+    const wrong = notPublishable(form.definition);
+    if (wrong)
+      throw new ConflictException({ code: 'NOT_PUBLISHABLE', message: wrong });
+    return this.setStatus(form, SafetyFormStatus.ACTIVE, 'PUBLISHED', user);
+  }
+
+  /** Takes a form off the phones. Forms already filed stay as they are, and a returned one can still be corrected. */
+  async archive(id: string, user: AuthUser) {
+    const form = await this.findForm(id);
+    if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
+    if (form.status !== SafetyFormStatus.ACTIVE)
+      throw new ConflictException({
+        code: 'NOT_PUBLISHED',
+        message: `${form.title} is not on the phones.`,
+      });
+    const { rules, jobs } = await this.neededBy(form);
+    if (rules.length || jobs.length) {
+      const first = (items: string[], join: string) =>
+        items.slice(0, 3).join(join) + (items.length > 3 ? `${join}…` : '');
+      const [one, single] = [rules.length === 1, jobs.length === 1];
+      throw new ConflictException({
+        code: 'FORM_IN_USE',
+        message: [
+          rules.length &&
+            `${one ? 'A rule requires' : `${rules.length} rules require`} ${form.title} (${first(rules, '; ')}). Turn ${one ? 'it' : 'them'} off in CRM → Required Forms first.`,
+          jobs.length &&
+            `${single ? 'An open job still needs' : `${jobs.length} open jobs still need`} ${form.title} (${first(
+              jobs.map((job) => job.code),
+              ', ',
+            )}). ${single ? 'It' : 'They'} could never be completed without it, so it stays on the phones until it is filed there.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    }
+    return this.setStatus(
+      form,
+      SafetyFormStatus.ARCHIVED,
+      'TAKEN_OFF_PHONES',
+      user,
+    );
+  }
+
+  private async setStatus(
+    form: SafetyForm,
+    status: SafetyFormStatus,
+    action: string,
+    user: AuthUser,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      // As it was read and checked: a save or a second click in between is refused.
+      const { count } = await tx.safetyForm.updateMany({
+        where: {
+          id: form.id,
+          status: form.status,
+          updatedAt: form.updatedAt,
+        },
+        data: { status },
+      });
+      if (!count)
+        throw new ConflictException({
+          code: 'CHANGED_MEANWHILE',
+          message: 'Someone changed this form just now. Look at it again first.',
+        });
+      await this.events.record(tx, {
+        type: 'SAFETY_FORM',
+        id: form.id,
+        action,
+        old: { status: form.status },
+        new: { status },
+        user,
+      });
     });
-    if (!rules.length) return;
-    const who = rules
-      .slice(0, 3)
-      .map(
+    return this.getOne(form.id);
+  }
+
+  /**
+   * What would wait for a form nobody can file any more: the rules that are on, and the open jobs it was asked of on
+   * their own and that do not have it yet.
+   */
+  private async neededBy(form: SafetyForm) {
+    const open: Prisma.WorkOrderWhereInput = {
+      archivedAt: null,
+      status: { notIn: [CrmRecordStatus.COMPLETE, CrmRecordStatus.ARCHIVED] },
+    };
+    const [rules, own, asked] = await Promise.all([
+      this.prisma.formRule.findMany({
+        where: {
+          formId: form.id,
+          archivedAt: null,
+          status: CrmRecordStatus.ACTIVE,
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { jobType: true, customer: { select: { name: true } } },
+      }),
+      this.prisma.workOrder.findMany({
+        where: { ...open, requiredForms: { some: { formId: form.id } } },
+        select: { id: true, code: true },
+      }),
+      // Asked for in words on an additional form request (required-forms requiredFormsOf).
+      this.prisma.additionalFormRequest.findMany({
+        where: {
+          status: {
+            in: [
+              AdditionalFormStatus.FORM_ADDED,
+              AdditionalFormStatus.APPROVED,
+            ],
+          },
+          workOrder: open,
+        },
+        select: {
+          formRequested: true,
+          workOrder: { select: { id: true, code: true } },
+        },
+      }),
+    ]);
+    const jobs = new Map(own.map((job) => [job.id, job.code]));
+    for (const { formRequested, workOrder } of asked)
+      if (
+        workOrder &&
+        isRequiredForm({ formId: null, name: formRequested }, form)
+      )
+        jobs.set(workOrder.id, workOrder.code);
+    const needs = await requiredFormsOf(this.prisma, [...jobs.keys()]);
+    return {
+      rules: rules.map(
         (rule) =>
           `${rule.customer?.name ?? 'all customers'}, ${rule.jobType ?? 'all job types'}`,
-      )
-      .join('; ');
-    throw new ConflictException({
-      code: 'FORM_IN_USE',
-      message: `${rules.length === 1 ? 'A rule requires' : `${rules.length} rules require`} ${form.title} (${who}${rules.length > 3 ? '; …' : ''}). Turn ${rules.length === 1 ? 'it' : 'them'} off in CRM → Required Forms first.`,
-    });
+      ),
+      jobs: [...jobs]
+        .filter(([id]) =>
+          needs
+            .get(id)
+            ?.some((need) => !need.filed && isRequiredForm(need, form)),
+        )
+        .map(([id, code]) => ({ id, code }))
+        .sort((a, b) => a.code.localeCompare(b.code)),
+    };
   }
 
   /**
