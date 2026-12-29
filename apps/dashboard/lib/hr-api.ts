@@ -731,6 +731,8 @@ export type HrPayCycleRow = {
   status: string;
   locked: boolean;
   canLock: boolean;
+  /** Locked and not paid. */
+  canUnlock: boolean;
   hours: number | null;
   /** Null when not known. */
   amount: number | null;
@@ -770,6 +772,8 @@ export type HrPayCycleOverview = {
     status: string;
     locked: boolean;
     canLock: boolean;
+    /** Locked and not paid. */
+    canUnlock: boolean;
     activeEmployees: number;
     daysRemaining: number;
     totalHours: number;
@@ -804,7 +808,6 @@ export type HrPayrollException = {
     | "gps"
     | "docs"
     | "form"
-    | "locked"
     | string;
   targetId?: string;
   href?: string;
@@ -1354,14 +1357,6 @@ export const hrApi = {
     api.get<ApiData<HrPayCycleOverview>>(
       `/hr/pay-cycle${q({ year })}`,
     ),
-  closePayCycle: (id: string) =>
-    api.post<ApiData<{ id: string; status: string }>>(
-      `/hr/pay-cycle/${id}/close`,
-    ),
-  reopenPayCycle: (id: string) =>
-    api.post<ApiData<{ id: string; status: string }>>(
-      `/hr/pay-cycle/${id}/reopen`,
-    ),
   updatePayCycleOvertime: (body: Partial<HrPayCycleOverview["overtime"]>) =>
     api.patch<ApiData<unknown>>(`/hr/pay-cycle/settings/overtime`, body),
   updatePayCyclePto: (body: Partial<HrPayCycleOverview["ptoRules"]>) =>
@@ -1436,48 +1431,45 @@ export const hrApi = {
       `/hr/payroll-review/resolve/gps/${id}`,
       { action },
     ),
-  payrollLockPreview: (cycleId?: string) =>
+  payrollLockPreview: (cycleId: string) =>
     api.get<
       ApiData<{
         cycleId: string;
         cycle: string;
-        locked: boolean;
-        dateRange: string;
+        startDate: string;
+        endDate: string;
+        canLock: boolean;
         employees: string;
         totalHours: string;
         grossTotal: string;
-        unresolved: Array<{
-          id: string;
-          label: string;
-          count: number;
-          tone: string;
-        }>;
-        warning: string;
+        /** Each one stops the lock; `href` is where it is solved. */
+        problems: Array<{ id: string; count: number; label: string; href: string }>;
+        /** Approved entries made in the app that the lock closes. */
+        toLock: number;
+        timeOffWaiting: number;
       }>
     >(`/hr/payroll-review/lock-preview${q({ cycleId })}`),
-  payrollLockCycle: (cycleId?: string) =>
+  payrollLockCycle: (cycleId: string) =>
     api.post<ApiData<{ id: string; status: string; message: string }>>(
-      `/hr/payroll-review/lock${q(cycleId ? { cycleId } : undefined)}`,
+      `/hr/payroll-review/lock${q({ cycleId })}`,
       {},
     ),
-  payrollUnlockPreview: (cycleId?: string) =>
+  payrollUnlockPreview: (cycleId: string) =>
     api.get<
       ApiData<{
         cycleId: string;
-        metaLine: string;
-        exportedBadge: string;
-        entry: {
-          lockedOn: string;
-          lockedBy: string;
-          payrollExported: string;
-        };
+        cycle: string;
+        startDate: string;
+        endDate: string;
+        /** Null for a cycle that arrived closed in the client's files. */
+        lockedAt: string | null;
+        lockedBy: string | null;
+        exportedAt: string | null;
       }>
-    >(
-      `/hr/payroll-review/unlock-preview${q(cycleId ? { cycleId } : undefined)}`,
-    ),
-  payrollUnlockRequest: (reason: string, cycleId?: string) =>
-    api.post<ApiData<{ message: string; cycleId: string }>>(
-      `/hr/payroll-review/unlock-request${q(cycleId ? { cycleId } : undefined)}`,
+    >(`/hr/payroll-review/unlock-preview${q({ cycleId })}`),
+  payrollUnlockCycle: (cycleId: string, reason: string) =>
+    api.post<ApiData<{ id: string; message: string }>>(
+      `/hr/payroll-review/unlock${q({ cycleId })}`,
       { reason },
     ),
   offCycleKpi: () =>

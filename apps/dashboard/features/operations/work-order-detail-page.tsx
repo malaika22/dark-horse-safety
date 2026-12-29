@@ -37,6 +37,7 @@ import {
   jobDays,
 } from "@/features/operations/work-order-tabs";
 import { WorkOrderOverview } from "@/features/operations/work-order-overview";
+import { AddPoModal } from "@/features/operations/work-order-po";
 import {
   CancelWorkOrderModal,
   CloseRuleModal,
@@ -59,7 +60,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   /** Null when it could not be loaded; the rest of the page still shows. */
   const [history, setHistory] = React.useState<History | null>(null);
   const [version, setVersion] = React.useState(0);
-  const [modal, setModal] = React.useState<"export" | "hold" | "cancel" | null>(null);
+  const [modal, setModal] = React.useState<"export" | "hold" | "cancel" | "po" | null>(null);
   const [preview, setPreview] = React.useState<CrmJobPacketExport | null>(null);
   const [requested, setRequested] = React.useState<string | null>(null);
   const formProblems = useJobFormProblems(workOrderId, version);
@@ -146,6 +147,9 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const exportAction: DashboardMenuItem = { id: "export", label: "Export packet", onSelect: () => setModal("export") };
   const releaseAction: DashboardMenuItem = { id: "release", label: "Release", onSelect: () => void release() };
   const readyAction: DashboardMenuItem = { id: "ready", label: "Ready to dispatch", onSelect: () => void ready() };
+  // A customer PO can still come in after the job is complete; never on a client or cancelled job.
+  const canAddPo = canManage && !packet.imported && !cancelled;
+  const addPo = () => setModal("po");
   const draft = packet.status === "DRAFT" || packet.status === "PENDING";
   const nobodyAssigned = !packet.crew.some((person) => person.dispatches.length);
   // One main action for the step the job is at; while the technician acts next, there is none.
@@ -153,6 +157,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const menu = [
     ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
     ...(canWrite && !onHold ? [assignAction] : []),
+    ...(canAddPo ? [{ id: "po", label: packet.po.number ? "Change PO" : "Add PO", onSelect: addPo }] : []),
     exportAction,
     { id: "refresh", label: "Refresh", onSelect: reload },
     ...(canWrite && !onHold ? [{ id: "hold", label: "Put on hold", onSelect: () => setModal("hold") }] : []),
@@ -259,7 +264,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} /> },
+            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} onAddPo={canAddPo && addPo} /> },
             {
               id: "crew",
               label: "Crew & equipment",
@@ -275,12 +280,12 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             },
             {
               id: "forms",
-              label: "Forms",
+              label: "Safety forms",
               count: packet.forms.length,
               empty: !packet.forms.length &&
                 !packet.missingForms.length && {
                   icon: "clipboard",
-                  title: "No forms filed for this job",
+                  title: "No safety forms filed for this job",
                   why: packet.imported ? "The client's records have no JSA, permit or inspection with this job number." : null,
                   later: finished ? null : "Forms sent from the phone app for this job show here.",
                   action: canWrite && { label: "Request a form", onClick: () => setRequested("Job safety analysis (JSA)") },
@@ -335,6 +340,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
         onPreview={setPreview}
       />
       <JobPacketPrintPreview open={preview !== null} payload={preview} onClose={() => setPreview(null)} />
+      {modal === "po" ? <AddPoModal packet={packet} onClose={() => setModal(null)} onDone={reload} /> : null}
       <CloseRuleModal open={modal === "hold"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
       <CancelWorkOrderModal open={modal === "cancel"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
       <RequestDocumentModal

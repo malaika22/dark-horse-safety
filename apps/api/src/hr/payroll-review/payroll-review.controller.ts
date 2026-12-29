@@ -67,7 +67,7 @@ export class PayrollReviewController {
   }
 
   @Get('unlock-preview')
-  @ApiOperation({ summary: 'Request cycle unlock preview' })
+  @ApiOperation({ summary: 'Who locked the cycle, and when' })
   unlockPreview(@Query('cycleId') cycleId?: string) {
     return this.service.unlockPreview(cycleId);
   }
@@ -118,18 +118,22 @@ export class PayrollReviewController {
   }
 
   @Post('lock')
-  @ApiOperation({ summary: 'Lock pay cycle' })
-  lock(@Query('cycleId') cycleId?: string) {
-    return this.service.lockCycle(cycleId);
+  @ApiOperation({ summary: 'Lock a pay cycle and its approved app time' })
+  lock(
+    @CurrentUser() user: AuthUser,
+    @Query('cycleId') cycleId?: string,
+  ) {
+    return this.service.lockCycle(cycleId, user);
   }
 
-  @Post('unlock-request')
-  @ApiOperation({ summary: 'Submit cycle unlock request' })
-  unlockRequest(
+  @Post('unlock')
+  @ApiOperation({ summary: 'Unlock a locked pay cycle, with a reason' })
+  unlock(
     @Query('cycleId') cycleId: string | undefined,
     @Body() dto: UnlockCycleDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.requestUnlock(cycleId, dto.reason);
+    return this.service.unlockCycle(cycleId, dto.reason, user);
   }
 
   @Post('off-cycle/process')

@@ -90,7 +90,7 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
   return (
     <>
       <RelatedList
-        title="Forms"
+        title="Safety forms"
         icon="clipboard"
         items={wrongFirst(packet.forms, problems)}
         getKey={(form, index) => `${keyOf(form)}-${index}`}
@@ -101,7 +101,7 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
                 {formName(form.name)}
               </FormLink>
             }
-            meta={[whoAndWhen(form), form.draft ? "Draft, not sent yet" : null, problemText(problemsOf(form, problems), "Problem: ")]}
+            meta={[whoAndWhen(form), form.draft ? "Draft, not sent yet" : form.returned ? "Returned to the technician" : null, problemText(problemsOf(form, problems), "Problem: ")]}
           />
         )}
       />
@@ -162,7 +162,7 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                {form.draft ? <DashboardBadge className="mt-1">Draft</DashboardBadge> : null}
+                {form.draft || form.returned ? <DashboardBadge className="mt-1">{form.draft ? "Draft" : "Returned"}</DashboardBadge> : null}
                 <span className="block text-[13px]">{problemText(problemsOf(form, problems))}</span>
               </FormLink>
             </li>
@@ -305,7 +305,7 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
             {/* On the number's line, so that the status that comes with the answers moves nothing. */}
             <p className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 break-words text-[13px] leading-5 text-[#A1A1AA]">
               {form.number}
-              {form.draft ? <DashboardBadge>Draft</DashboardBadge> : status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
+              {form.draft || form.returned ? <DashboardBadge>{form.draft ? "Draft" : "Returned"}</DashboardBadge> : status ? <DashboardBadge variant={status.variant}>{status.label}</DashboardBadge> : null}
             </p>
             <h2 id={PANE} tabIndex={-1} className="scroll-mt-4 break-words text-[18px] font-[590] leading-6 text-[#E4E4E7] outline-offset-4">
               {formName(form.name)}

@@ -1,8 +1,9 @@
 /**
  * Dynamic form definitions for the mobile app.
  *
- * The admin form builder stores SafetyForm.definition as
+ * SafetyForm.definition is a list of sections:
  *   [{ id, title, required, fields: [{ id, type, label, placeholder?, required?, options? }] }]
+ * Forms the Safety builder saved earlier hold the same list as { sections: [...] }. Both are read; new saves write the list.
  * This file turns that into one stable, documented shape (schemaVersion 1) and validates
  * submitted values against it, reporting errors per field key.
  */
@@ -29,6 +30,19 @@ type RawField = {
 };
 type RawSection = { id?: string; title?: string; required?: boolean; fields?: RawField[] };
 
+/** The sections of a stored definition, in either shape. */
+export function storedSections(raw: unknown): unknown[] {
+  const list = Array.isArray(raw) ? raw : (raw as { sections?: unknown } | null)?.sections;
+  return Array.isArray(list) ? list : [];
+}
+
+/** A save that would leave a form that has questions without any. */
+export function wouldEmpty(stored: unknown, next: unknown) {
+  const asks = (raw: unknown) => (storedSections(raw) as RawSection[]).some((section) => section.fields?.length);
+  return asks(stored) && !asks(next);
+}
+export const WOULD_EMPTY = 'This would remove every question from the form, so it was not saved. Archive the form instead.';
+
 export type MobileField = {
   key: string; label: string; type: string; required: boolean; order: number;
   placeholder: string | null; options: string[]; displayOnly: boolean; collectsFile: boolean;
@@ -39,7 +53,7 @@ export type MobileSection = { key: string; title: string; required: boolean; ord
 export type MobileDefinition = { schemaVersion: 1; sections: MobileSection[] };
 
 export function normalizeDefinition(raw: unknown): MobileDefinition {
-  const sections = Array.isArray(raw) ? (raw as RawSection[]) : [];
+  const sections = storedSections(raw) as RawSection[];
   let fieldOrder = 0;
   return {
     schemaVersion: 1,

@@ -245,6 +245,8 @@ export function openItems(job: {
   crew: number;
   formsDone: boolean;
   missingForms: string[];
+  /** Sent back to the technician and not sent again yet. */
+  returnedForms: string[];
   closeout: { id: string; status: string } | null;
   tickets: Array<{ id: string; code: string; status: string }>;
   poMissing: boolean;
@@ -263,7 +265,9 @@ export function openItems(job: {
       'forms',
       job.missingForms.length
         ? `Missing forms: ${job.missingForms.join(', ')}`
-        : 'No JSA, permit or site form filed yet',
+        : job.returnedForms.length
+          ? `Returned to the technician: ${job.returnedForms.join(', ')}`
+          : 'No JSA, permit or site form filed yet',
       null,
       true,
     );
@@ -310,6 +314,8 @@ export type FiledForm = {
   date: string | null;
   by: string | null;
   draft: boolean;
+  /** Sent back by the office and not sent again yet: it does not count as filed. */
+  returned?: boolean;
   /** Null when the app has no page for this form. */
   href: string | null;
   /** Asset inspections: one page per asset on the form. */

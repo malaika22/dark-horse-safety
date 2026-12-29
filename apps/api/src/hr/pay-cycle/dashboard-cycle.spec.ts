@@ -108,8 +108,8 @@ describe('dashboardCycle', () => {
     const review = new PayrollReviewService(fakePrisma([both('c19')]));
     const actor = { id: 'u1' } as never;
     await expect(review.approve(undefined, actor)).rejects.toThrow('Choose a pay cycle first');
-    await expect(review.lockCycle()).rejects.toThrow('Choose a pay cycle first');
-    await expect(review.requestUnlock(undefined, 'a reason')).rejects.toThrow('Choose a pay cycle first');
+    await expect(review.lockCycle(undefined, actor)).rejects.toThrow('Choose a pay cycle first');
+    await expect(review.unlockCycle(undefined, 'a reason', actor)).rejects.toThrow('Choose a pay cycle first');
     await expect(review.adpExportNow(undefined, actor)).rejects.toThrow('Choose a pay cycle first');
   });
 

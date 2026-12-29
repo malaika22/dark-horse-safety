@@ -24,7 +24,7 @@ import { useDebouncedValue } from "@/lib/use-url-search";
 import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 
-type PickerKind = "customer" | "location" | "quote" | "technician";
+type PickerKind = "customer" | "location" | "contact" | "quote" | "technician";
 
 // The recurring-series API takes these frequencies.
 const FREQUENCIES = [
@@ -112,7 +112,9 @@ export function WorkOrderFormPage() {
   const [techQ, setTechQ] = React.useState("");
   const [poAfe, setPoAfe] = React.useState("");
   const [countyState, setCountyState] = React.useState("");
-  const [contact, setContact] = React.useState("");
+  const [contact, setContact] = React.useState<CrmWorkOrderPickerOption | null>(null);
+  /** Null until the office says otherwise: the customer's own setting is the default. */
+  const [poRequired, setPoRequired] = React.useState<boolean | null>(null);
   const [pricingRule, setPricingRule] = React.useState("");
   const [jobType, setJobType] = React.useState("");
   const [subcategory, setSubcategory] = React.useState("");
@@ -129,6 +131,7 @@ export function WorkOrderFormPage() {
 
   const customerSearch = usePickerSearch("customer", customerQ);
   const locationSearch = usePickerSearch("location", locationQ, customer?.value);
+  const contactSearch = usePickerSearch("contact", "", customer?.value, Boolean(customer));
   const quoteSearch = usePickerSearch("quote", "", customer?.value, Boolean(customer));
   const techSearch = usePickerSearch("technician", techQ);
 
@@ -206,24 +209,26 @@ export function WorkOrderFormPage() {
     setSubmitting(true);
     try {
       const serviceDate = startDay || undefined;
-      const formLabels = (options?.requiredForms ?? [])
-        .filter((f) => forms[f.id] ?? f.defaultChecked)
-        .map((f) => f.label)
-        .join(", ");
+      const requiredForms = (options?.requiredForms ?? []).filter((f) => forms[f.id] ?? false).map((f) => f.label);
       // Fields with no column of their own are kept as text on the work order.
       const notesParts = [
         countyState ? `County/State: ${countyState}` : null,
-        contact ? `Contact: ${contact}` : null,
         pricingRule ? `Pricing: ${pricingRule}` : null,
         assetPackage ? `Asset package: ${assetPackage}` : null,
-        formLabels ? `Required forms: ${formLabels}` : null,
-        scope || null,
       ].filter(Boolean);
       const crew = {
         poNumber: poAfe.trim() || undefined,
         technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
         truck: truck || undefined,
       };
+      // Contact, scope, extra forms and the PO answer are the job's own fields.
+      const details = {
+        contactId: contact?.value,
+        scope: scope.trim() || undefined,
+        requiredForms: requiredForms.length ? requiredForms : undefined,
+        poRequired: poRequired ?? undefined,
+      };
+      const hasDetails = Object.values(details).some((value) => value !== undefined);
 
       let woId: string | undefined;
       if (quote && jobType && location && serviceDate) {
@@ -235,8 +240,8 @@ export function WorkOrderFormPage() {
           });
           woId = converted.data?.id;
           // The convert call takes only the job basics; the rest goes on right after.
-          if (woId && (crew.poNumber || crew.technicianIds || crew.truck || notesParts.length)) {
-            await crmApi.updateWorkOrder(woId, { ...crew, ...(notesParts.length ? { notes: notesParts.join("\n") } : {}) });
+          if (woId && (crew.poNumber || crew.technicianIds || crew.truck || notesParts.length || hasDetails)) {
+            await crmApi.updateWorkOrder(woId, { ...crew, ...details, ...(notesParts.length ? { notes: notesParts.join("\n") } : {}) });
           }
         } catch (err) {
           if (err instanceof ApiError && err.code === "CONVERT_BLOCKED") {
@@ -261,6 +266,7 @@ export function WorkOrderFormPage() {
           notes: notesParts.join("\n") || undefined,
           quoteId: quote?.value,
           ...crew,
+          ...details,
         });
         woId = created.data?.id;
       }
@@ -301,6 +307,7 @@ export function WorkOrderFormPage() {
   const customerOptions = withChosen(customerSearch.options, customer);
   const locationOptions = withChosen(locationSearch.options, location);
   const quoteOptions = withChosen(quoteSearch.options, quote);
+  const contactOptions = withChosen(contactSearch.options, contact);
 
   return (
     <CrmFormPageShell
@@ -329,8 +336,11 @@ export function WorkOrderFormPage() {
                 value={customer?.value ?? ""}
                 onChange={(e) => {
                   setCustomer(customerOptions.find((c) => c.value === e.target.value) ?? null);
+                  // Site, contact and quote belong to one customer.
                   setLocation(null);
+                  setContact(null);
                   setQuote(null);
+                  setPoRequired(null);
                 }}
                 options={customerOptions.map((c) => ({ value: c.value, label: c.label }))}
                 placeholder="Select customer…"
@@ -350,6 +360,13 @@ export function WorkOrderFormPage() {
                   const loc = locationOptions.find((l) => l.value === e.target.value) ?? null;
                   setLocation(loc);
                   if (loc?.meta) setCountyState(loc.meta.toUpperCase());
+                  // A site picked first brings its customer: the API refuses a site of another customer.
+                  if (loc?.customerId && !customer) {
+                    crmApi
+                      .workOrderFormSearch({ kind: "customer", id: loc.customerId })
+                      .then((res) => setCustomer((chosen) => chosen ?? res.data?.[0] ?? null))
+                      .catch(toastApiError);
+                  }
                 }}
                 options={locationOptions.map((l) => ({ value: l.value, label: l.meta ? `${l.label} · ${l.meta}` : l.label }))}
                 placeholder={customer ? "Select location…" : "Select location (any customer)…"}
@@ -368,11 +385,24 @@ export function WorkOrderFormPage() {
                 onChange={(e) => setCountyState(e.target.value)}
                 placeholder="County, state"
               />
-              <DashboardTextField
+              <DashboardSelectField
+                label="Customer PO Required"
+                value={(poRequired ?? customer?.requiresPo ?? false) ? "yes" : "no"}
+                onChange={(e) => setPoRequired(e.target.value === "yes")}
+                options={[
+                  { value: "no", label: "No" },
+                  { value: "yes", label: "Yes" },
+                ]}
+              />
+              <DashboardSelectField
                 label="Contact"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                placeholder="Name and phone"
+                value={contact?.value ?? ""}
+                onChange={(e) => setContact(contactOptions.find((c) => c.value === e.target.value) ?? null)}
+                options={[
+                  { value: "", label: customer ? "No contact" : "Select a customer first" },
+                  ...contactOptions.map((c) => ({ value: c.value, label: c.role ? `${c.label} · ${c.role}` : c.label })),
+                ]}
+                loading={contactSearch.loading}
               />
               <DashboardSelectField
                 label="Pricing Rule"
@@ -608,7 +638,7 @@ export function WorkOrderFormPage() {
               <div>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">Required Forms</p>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">Noted on the work order</p>
+                  <p className="font-sans text-[12px] uppercase text-[#71717B]">The job completes once these are filed</p>
                 </div>
                 <ul className="space-y-2">
                   {(options?.requiredForms ?? []).map((f) => (
@@ -620,15 +650,17 @@ export function WorkOrderFormPage() {
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-[#E4E4E7]"
-                          checked={forms[f.id] ?? f.defaultChecked}
+                          checked={forms[f.id] ?? false}
                           onChange={(e) => setForms((prev) => ({ ...prev, [f.id]: e.target.checked }))}
                         />
                         <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{f.label}</span>
                       </label>
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">{f.gate}</span>
                     </li>
                   ))}
                 </ul>
+                {options && !options.requiredForms.length ? (
+                  <p className="font-sans text-[13px] text-[#A1A1AA]">No form is published yet. Publish one in Safety → Form templates to require it here.</p>
+                ) : null}
               </div>
 
               <div>

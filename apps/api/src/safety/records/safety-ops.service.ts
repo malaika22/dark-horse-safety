@@ -31,10 +31,6 @@ export function applyLiveSafetyOps(next: {
   if (next.talks) talks = next.talks;
 }
 
-/** Permits as the safety dashboard counts them. */
-export function safetyPermits() {
-  return permits;
-}
 let acks: AckRow[] = [];
 const roots: Record<string, RootCause> = {};
 // Older notes were saved as plain text, without who or when.
@@ -83,15 +79,43 @@ const PERMIT_PENDING = ['IN QUEUE', 'PENDING'];
 export const CLIENT_PERMIT = "This is the client's GoCanvas record, so it is read-only here. Whether client history may be edited is a client question.";
 
 /**
+ * The permits with the app's own forms as they are now (safety-live.sync appPermits): who approved or returned one is
+ * saved with the form (forms/form-review), not here. Only what this page adds to a form, an extension or an override, is kept.
+ */
+export function withForms(forms: PermitRecord[], rows = permits) {
+  const live = new Map(forms.map((form) => [form.id, form]));
+  const known = new Set(rows.map((row) => row.id));
+  return [
+    ...forms.filter((form) => !known.has(form.id)),
+    ...rows.map((row) => {
+      const form = live.get(row.id);
+      if (!form) return row;
+      const { expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history } = full(row);
+      const own = history.filter((line) => !form.history.some((other) => other.title === line.title && other.meta === line.meta));
+      return { ...form, expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history: [...own, ...form.history] };
+    }),
+  ];
+}
+
+/**
  * The stored permit, made whole for an edit (its detail is packed while it is only listed). Client records and a
  * permit in the wrong state are refused (409) before anything changes.
  */
-function editablePermit(id: string, from: string[], action: string) {
-  const row = permits.find((item) => item.id === id);
+function editablePermit(id: string, from: string[], action: string, forms: PermitRecord[] = []) {
+  const at = permits.findIndex((item) => item.id === id);
+  const form = forms.some((item) => item.id === id) ? withForms(forms).find((item) => item.id === id) : undefined;
+  const row = form ?? permits[at];
   if (!row) throw new NotFoundException('Permit not found');
   if (row.source === 'handoff') throw new ConflictException(CLIENT_PERMIT);
   if (!from.includes(row.status)) throw new ConflictException(`A ${row.status.toLowerCase()} permit can't be ${action}.`);
+  // A form changed here is stored with the change; its review is still read from the form.
+  if (form) permits = at < 0 ? [form, ...permits] : permits.map((item, i) => (i === at ? form : item));
   return whole(row);
+}
+
+/** Forms from the app are approved and returned with the form itself, so the technician and the job hear of it. */
+function notForm(id: string, forms: PermitRecord[]) {
+  if (forms.some((form) => form.id === id)) throw new ConflictException('Approve or return this one on the form itself.');
 }
 
 function blankRootCause(incidentId: string): RootCause {
@@ -618,7 +642,8 @@ export class SafetyOpsService {
     return this.audit(id);
   }
 
-  permitsList(query: Record<string, string | undefined>) {
+  permitsList(query: Record<string, string | undefined>, forms: PermitRecord[] = []) {
+    const permits = withForms(forms);
     const now = Date.now();
     const q = text(query.q).trim();
     const chip = query.chip ?? '';
@@ -682,7 +707,8 @@ export class SafetyOpsService {
     };
   }
 
-  permit(id: string) {
+  permit(id: string, forms: PermitRecord[] = []) {
+    const permits = withForms(forms);
     const row = permits.find((item) => item.id === id);
     if (!row) throw new NotFoundException('Permit not found');
     // Oldest first, the order the queue is worked in.
@@ -706,7 +732,8 @@ export class SafetyOpsService {
     };
   }
 
-  approvePermit(id: string, actor: string) {
+  approvePermit(id: string, actor: string, forms: PermitRecord[] = []) {
+    notForm(id, forms);
     const row = editablePermit(id, PERMIT_PENDING, 'approved');
     row.status = 'APPROVED';
     row.hardGate = false;
@@ -716,7 +743,8 @@ export class SafetyOpsService {
     return this.permit(id);
   }
 
-  rejectPermit(id: string, reason: string, actor: string) {
+  rejectPermit(id: string, reason: string, actor: string, forms: PermitRecord[] = []) {
+    notForm(id, forms);
     const why = required(reason, 'A reason', 1000);
     const row = editablePermit(id, PERMIT_PENDING, 'rejected');
     row.status = 'REJECTED';
@@ -726,7 +754,8 @@ export class SafetyOpsService {
     return this.permit(id);
   }
 
-  returnPermit(id: string, reason: string, actor: string) {
+  returnPermit(id: string, reason: string, actor: string, forms: PermitRecord[] = []) {
+    notForm(id, forms);
     const why = required(reason, 'What needs correcting', 1000);
     const row = editablePermit(id, PERMIT_PENDING, 'returned');
     // Each return is a new version; no version on file counts as V1.
@@ -737,30 +766,29 @@ export class SafetyOpsService {
   }
 
   /** `expiry` is a yard date-time, "YYYY-MM-DDTHH:mm"; it must be later than now and than the current expiry. */
-  extendPermit(id: string, expiry: string, reason: string, actor: string) {
-    if (permits.find((item) => item.id === id)?.type === 'JSA') throw new BadRequestException('Only a permit to work can be extended');
+  extendPermit(id: string, expiry: string, reason: string, actor: string, forms: PermitRecord[] = []) {
+    if (withForms(forms).find((item) => item.id === id)?.type === 'JSA') throw new BadRequestException('Only a permit to work can be extended');
     const why = required(reason, 'A reason', 1000);
     const m = String(expiry ?? '').trim().match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/);
     const at = m ? permitExpiresAt(m[1], '', m[2]) : '';
     if (!at) throw new BadRequestException('The new expiry must be a date and time (YYYY-MM-DDTHH:mm, yard time).');
-    const row = editablePermit(id, ['APPROVED', 'EXTEND'], 'extended');
+    const row = editablePermit(id, ['APPROVED', 'EXTEND'], 'extended', forms);
     if (Date.parse(at) <= Math.max(Date.now(), row.expiresAt ? Date.parse(row.expiresAt) : 0)) {
       throw new ConflictException('The new expiry must be later than now and than the current expiry.');
     }
     row.expiresAt = at;
     row.expiry = yardStamp(at);
     row.history.unshift({ title: 'PERMIT EXTENDED', meta: `${actor} · ${stamp()} · UNTIL ${row.expiry} · ${why}`, badge: 'EXTENDED' });
-    return this.permit(id);
+    return this.permit(id, forms);
   }
 
-  overridePermit(id: string, reason: string, role: string, actor: string) {
-    const row = permits.find((item) => item.id === id);
-    if (!row) throw new NotFoundException('Permit not found');
+  overridePermit(id: string, reason: string, role: string, actor: string, forms: PermitRecord[] = []) {
+    const shown = this.permit(id, forms);
     if (!['ADMIN', 'SUPERVISOR'].includes(role)) {
-      return { ...this.permit(id), denied: true as const };
+      return { ...shown, denied: true as const };
     }
     const why = required(reason, 'A reason', 1000);
-    editablePermit(id, PERMIT_PENDING, 'overridden');
+    const row = editablePermit(id, PERMIT_PENDING, 'overridden', forms);
     if (!row.hardGate || row.overridden) throw new ConflictException('This permit has no hard gate to override.');
     row.overridden = true;
     row.nonCompliant = true;
@@ -770,7 +798,7 @@ export class SafetyOpsService {
       { title: 'GATE OVERRIDDEN', meta: `${actor} · ${stamp()} · REASON: ${why}`, badge: 'OVERRIDE' },
       { title: 'MARKED NON-COMPLIANT', meta: 'ON THIS PERMIT ONLY', badge: 'NON-COMPLIANT' },
     );
-    return { ...this.permit(id), denied: false as const };
+    return { ...this.permit(id, forms), denied: false as const };
   }
 
   /** A new review record holds only who created it and when (yard day); its number is the next JSA-APP- / PTW-APP- one. */

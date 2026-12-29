@@ -23,9 +23,15 @@ const ACTIONS: Record<string, string> = {
   CLOSEOUT_ACCEPTED: "Closeout accepted",
   CLOSEOUT_RETURNED: "Closeout returned to the technician",
   CLOSEOUT_HELD: "Closeout put on hold",
+  FORM_APPROVED: "Form approved",
+  FORM_RETURNED: "Form returned to the technician",
+  FORM_SENT_AGAIN: "Form sent again",
   COMPLETED_BY_ITSELF: "Completed by itself",
   CANCEL: "Cancelled",
   COMPLETE: "Approved",
+  PO_REQUESTED: "PO requested from the customer",
+  PO_RECEIVED: "PO marked received",
+  PO_ATTACHED: "PO added",
   OVERRIDE: "Dispatch override",
   CREATE_LOGIN: "App access given",
   APPROVE_SIGN_UP: "Sign-up approved",
@@ -37,6 +43,7 @@ const ACTIONS: Record<string, string> = {
 /** The step that came last. */
 const FINISHED_BY: Record<string, string> = {
   FORM_FILED: "when the last form was filed",
+  FORM_APPROVED: "when the last form was approved",
   CLOSEOUT_ACCEPTED: "when the closeout was accepted",
   TICKET_APPROVED: "when the sales ticket was approved",
   RELEASED: "when it was released from hold",
@@ -49,6 +56,7 @@ function eventLabel(event: CrmRecordEvent) {
   }
   if (event.action === "COMPLETED_BY_ITSELF" && typeof event.new?.finishedBy === "string") return `${what}, ${FINISHED_BY[event.new.finishedBy] ?? "when the last step was done"}`;
   if (event.action === "CLOSEOUT_SENT" && Number(event.new?.round) > 1) return `Closeout sent again, round ${Number(event.new?.round)}`;
+  if (typeof event.new?.form === "string") return `${what} · ${event.new.form}`;
   if (event.action === "CHANGE_ROLE" && typeof event.new?.role === "string") return `Role changed to ${event.new.role.replace(/_/g, " ").toLowerCase()}`;
   return typeof event.new?.technician === "string" ? `${what} · ${personCase(event.new.technician)}` : what;
 }

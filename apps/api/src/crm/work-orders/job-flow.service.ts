@@ -7,7 +7,7 @@ import { RecordEventsService } from '../../common/services/record-events.service
 import { PrismaService } from '../../prisma/prisma.service';
 import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { jobStepped } from '../../mobile/notices';
-import { filedFormCounts } from '../../operations/common/filed-forms';
+import { filedFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import { JOB_MOVES, isJobStatus, judgeMove, whatIsMissing, type FinishedBy, type JobActor, type JobMove, type JobStatus } from './job-flow';
 
 type Tx = Prisma.TransactionClient;
@@ -35,17 +35,18 @@ export type Moved = { id: string; code: string; from: JobStatus; to: JobStatus }
 
 /**
  * The forms test of a job, for the office's Approve and for completing by itself: a form is on file (or the closeout's
- * own list is all sent in, or the office ticked it), and no form a rule asks for is missing.
+ * own list is all sent in, or the office ticked it), no form a rule asks for is missing, and none is back with the technician.
  */
 export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; code: string; customerId: string; formsCompletedAt: Date | null }) {
-  const [filed, closeout, missing] = await Promise.all([
+  const [filed, closeout, missing, returned] = await Promise.all([
     filedFormCounts(db as PrismaService, [job]),
     db.closeoutReview.findUnique({ where: { workOrderId: job.id }, select: { forms: true } }),
     new MobileSettingsLink(db as PrismaService).missingFormNames(job.id, job.customerId),
+    db.safetyFormSubmission.count({ where: { workOrderId: job.id, ...returnedForm } }),
   ]);
   const list = Array.isArray(closeout?.forms) ? (closeout.forms as Array<{ status?: string }>) : [];
   const onFile = Boolean(job.formsCompletedAt) || (filed.get(job.id) ?? 0) > 0 || (list.length > 0 && list.every((form) => String(form.status ?? '').toUpperCase().includes('SUBMIT')));
-  return onFile && !missing.length;
+  return onFile && !missing.length && !returned;
 }
 
 /** A phone user as the history's author. */

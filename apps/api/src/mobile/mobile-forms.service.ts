@@ -4,9 +4,12 @@ import { isLinkedPhotoUrl, isStoredUploadUrl, linkedWorkOrderPhotos, photosForFo
 import { correctionHistory, withCorrectionEvent } from '../operations/form-requests/correction-history';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
-import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues } from './mobile-form-schema';
-import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, FormSubmitDto, FormsQuery } from './dto/mobile.dto';
+import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues, type MobileDefinition } from './mobile-form-schema';
+import { AdditionalFormDto, AdditionalFormRespondDto, CorrectionResubmitDto, FormResubmitDto, FormSubmitDto, FormsQuery } from './dto/mobile.dto';
+import { assertNotClientRecord } from '../common/client-record';
 import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
+import { phoneReview, reviewOf } from '../forms/form-review';
+import { FormReviewService, notReturned } from '../forms/form-review.service';
 import { formDescription } from './form-descriptions';
 import { MobileContext, MobileActor, dateOnly } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -34,7 +37,7 @@ async function correctionsOf(prisma: PrismaService, employee: Pick<Employee, 'id
 
 @Injectable()
 export class MobileFormsService {
-  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService) {}
+  constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService, private readonly reviews: FormReviewService) {}
 
   /**
    * The job behind the forms screen: the one asked for, else the one clocked in to, else today's accepted job.
@@ -81,7 +84,7 @@ export class MobileFormsService {
     const found = (f: { title: string; code: string }) => !needle || f.title.toLowerCase().includes(needle) || f.code.toLowerCase().includes(needle);
     const subs = await this.prisma.safetyFormSubmission.findMany({
       where: { submittedById: e.id, ...(q.workOrderId ? { workOrderId: q.workOrderId } : {}) },
-      include: { form: { select: { title: true, code: true } } },
+      include: { form: { select: { title: true, code: true } }, reviews: { omit: { values: true, meta: true } } },
       orderBy: { updatedAt: 'desc' },
       take: 200,
     });
@@ -118,7 +121,7 @@ export class MobileFormsService {
     if (tab === 'SUBMITTED' || tab === 'DRAFT') {
       const matches = (s: { code: string; title: string; formCode?: string }) => found(s) || found({ title: s.title, code: s.formCode ?? '' });
       const want = subs.filter((s) => (tab === 'DRAFT' ? s.status === 'DRAFT' : s.status !== 'DRAFT'));
-      const mine = want.map((s) => ({ submissionId: s.id, code: s.code, title: s.form.title, formCode: s.form.code as string | undefined, formId: s.formId, status: s.status, workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, updatedAt: s.updatedAt, source: 'MOBILE' }));
+      const mine = want.map((s) => ({ submissionId: s.id, code: s.code, title: s.form.title, formCode: s.form.code as string | undefined, formId: s.formId, status: s.status, workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, updatedAt: s.updatedAt, source: 'MOBILE', review: s.status === 'DRAFT' ? null : phoneReview(s.reviews) }));
       const filed = tab === 'SUBMITTED'
         ? handoff.filings
             .filter((row) => !mine.some((item) => item.code === row.code))
@@ -133,6 +136,7 @@ export class MobileFormsService {
               submittedAt: row.submittedAt,
               updatedAt: row.submittedAt,
               source: 'HANDOFF',
+              review: null,
             }))
         : [];
       return { data: { ...job, items: [...mine, ...filed].filter(matches) } };
@@ -224,6 +228,43 @@ export class MobileFormsService {
     return this.ctx.idempotent(userId, dto.clientRequestId, () => this.persist(a, formId, dto, 'SUBMITTED'));
   }
 
+  /** FM-8. A returned form with corrected answers, checked against the form as it was when it was first filled in. */
+  async sendAgain(userId: string, id: string, dto: FormResubmitDto) {
+    const { employee } = await this.ctx.actor(userId);
+    return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      const s = await this.ctx.mustFind(
+        this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true, reviews: { omit: { values: true, meta: true } } } }),
+        'Submission',
+      );
+      assertNotClientRecord('FORM', { formCode: s.form.code });
+      // Asked again under the lock; here first, so nothing is uploaded for a form that is not waiting.
+      if (reviewOf(s.reviews).state !== 'RETURNED') throw notReturned();
+      const meta = (s.meta ?? {}) as { definition?: MobileDefinition; formVersion?: string; signatureUrl?: string | null; gps?: unknown };
+      const definition = Array.isArray(meta.definition?.sections) ? meta.definition : normalizeDefinition(s.form.definition);
+      const files = fileFieldKeys(definition);
+      const earlier = (s.values ?? {}) as Record<string, unknown>;
+      const answers = { ...dto.values };
+      // The phone is not given the address of a stored file (submission below), so one it leaves out stays; "" takes it off.
+      for (const key of files) if (answers[key] == null && earlier[key] != null) answers[key] = earlier[key];
+      const errors = validateValues(definition, answers, { draft: false });
+      if (Object.keys(errors).length) {
+        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Some answers need attention.', details: errors });
+      }
+      const values = await this.storeFiles(answers, files);
+      const signatureUrl = (await this.ctx.fileUrl('forms', undefined, dto.signature)) ?? meta.signatureUrl ?? null;
+      const review = await this.reviews.sendAgain(s, userId, {
+        values: values as Prisma.InputJsonValue,
+        meta: {
+          ...meta,
+          signatureUrl,
+          capturedAt: dto.capturedAt ?? new Date().toISOString(),
+          gps: dto.lat != null ? { lat: dto.lat, lng: dto.lng } : (meta.gps ?? null),
+        } as unknown as Prisma.InputJsonValue,
+      });
+      return { data: { submissionId: s.id, code: s.code, status: s.status, formVersion: meta.formVersion ?? s.form.version, review } };
+    });
+  }
+
   /**
    * FM-5. Submitted forms return the definition as it was at submission time.
    * An open draft is kept when the form's version changes: it comes back with the current
@@ -232,7 +273,7 @@ export class MobileFormsService {
   async submission(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
     if (id.startsWith('hf-')) return this.handoffSubmission(employee, id);
-    const s = await this.ctx.mustFind(this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true } }), 'Submission');
+    const s = await this.ctx.mustFind(this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true, reviews: { omit: { values: true, meta: true } } } }), 'Submission');
     const meta = (s.meta ?? {}) as { definition?: unknown; formVersion?: string };
     const current = normalizeDefinition(s.form.definition);
     const isDraft = s.status === 'DRAFT';
@@ -252,10 +293,12 @@ export class MobileFormsService {
         ? snapshotSections.flatMap((section) => (section.fields ?? []).filter((field) => field.type === 'PHOTO' || field.type === 'SIGNATURE' || field.type === 'DRAWING').map((field) => field.key).filter((key): key is string => !!key))
         : fileFieldKeys(normalizeDefinition(snapshot)),
     );
+    const keptFiles: string[] = [];
     for (const key of Object.keys(values)) {
       const value = values[key];
       if (fileKeys.has(key) && typeof value === 'string' && !isLinkedPhotoUrl(value) && !isStoredUploadUrl(value) && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
         values[key] = null;
+        keptFiles.push(key);
       }
     }
     const jobPhotos = s.workOrderCode ? await linkedWorkOrderPhotos(this.prisma, s.workOrderCode) : [];
@@ -267,6 +310,8 @@ export class MobileFormsService {
         droppedKeys,
         values, meta: { ...rawMeta, hasSignature }, submittedAt: s.submittedAt,
         photos: photosForForm(jobPhotos, s.form.title),
+        review: isDraft ? null : phoneReview(s.reviews),
+        keptFiles,
       },
     };
   }
@@ -342,6 +387,8 @@ export class MobileFormsService {
         meta: { employee: row.submittedBy, hasSignature: false, source: 'HANDOFF', customer: row.customer, location: row.location },
         submittedAt: row.submittedAt,
         photos: [],
+        review: null,
+        keptFiles: [],
       },
     };
   }

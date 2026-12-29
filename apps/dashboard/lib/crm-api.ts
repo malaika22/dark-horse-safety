@@ -1017,7 +1017,7 @@ export const crmApi = {
     api.get<ApiData<CrmWorkOrderFormOptions>>("/crm/work-orders/form-options"),
   /** Create form pickers searched on the server: up to 25 matches for q, or the one record id. */
   workOrderFormSearch: (params: {
-    kind: "customer" | "location" | "quote" | "technician";
+    kind: "customer" | "location" | "contact" | "quote" | "technician";
     q?: string;
     id?: string;
     customerId?: string;
@@ -1128,7 +1128,7 @@ export const crmApi = {
     ),
   attachWorkOrderPo: (
     id: string,
-    body?: { poNumber?: string; fileName?: string },
+    body?: { poNumber?: string; fileName?: string; poDate?: string; fileUrl?: string },
   ) =>
     api.post<
       ApiData<WorkOrderPoStatus & { attached?: boolean; fileName?: string; message?: string }>
@@ -2324,6 +2324,11 @@ export type WorkOrderPoStatus = {
   };
   requestedLabel?: string | null;
   reminderLabel?: string | null;
+  /** YYYY-MM-DD. */
+  poDate?: string | null;
+  fileName?: string | null;
+  fileUrl?: string | null;
+  receivedAt?: string | null;
 };
 
 export type WorkOrderCancelPreview = {
@@ -2472,6 +2477,8 @@ export type FiledForm = {
   date: string | null;
   by: string | null;
   draft: boolean;
+  /** Sent back by the office and not sent again yet: it does not count as filed. */
+  returned?: boolean;
   /** Null when the app has no page for this form. */
   href: string | null;
   /** Asset inspections: one page per asset on the form. */
@@ -2489,9 +2496,27 @@ export type CrmJobPacket = {
   rigNumber: string | null;
   /** The client's site text, for a job that matched no site in the list. */
   siteText: string | null;
+  /** The job's contact: chosen when the job was made, or the client's contact name matched to one contact. */
   contactId: string | null;
-  /** `notRequired`: the client's form said no PO is needed. */
-  po: { number: string | null; required: boolean; notRequired: boolean; missing: boolean };
+  /** What is to be done, typed when the job was made. */
+  scope?: string | null;
+  /** Forms this one job needs besides the rules' forms. */
+  requiredForms?: string[];
+  /**
+   * The customer PO. `missing` is something to do; a client job that needed a PO and has no number is only `required`.
+   * `date` is YYYY-MM-DD.
+   */
+  po: {
+    number: string | null;
+    required: boolean;
+    notRequired: boolean;
+    missing: boolean;
+    received?: boolean;
+    date?: string | null;
+    fileName?: string | null;
+    fileUrl?: string | null;
+    requestedAt?: string | null;
+  };
   /** Where the work order form was filled in. */
   formLocation: { lat: number; lng: number } | null;
   /** `id` is null for the client's own name text that matched no employee. */
@@ -2671,10 +2696,12 @@ export type CrmJobPacketExport = {
   };
 };
 
-/** One match from workOrderFormSearch (customers, locations, quotes, technicians). */
+/** One match from workOrderFormSearch (customers, locations, contacts, quotes, technicians). */
 export type CrmWorkOrderPickerOption = {
   value: string;
   label: string;
+  /** Customers: a new job for this customer needs a PO unless the form says otherwise. */
+  requiresPo?: boolean;
   customerId?: string;
   meta?: string;
   status?: string;
@@ -2695,12 +2722,8 @@ export type CrmWorkOrderFormOptions = {
     tone: "success" | "warning" | "review" | string;
   }>;
   pricingRules?: Array<{ value: string; label: string; customerId?: string | null }>;
-  requiredForms: Array<{
-    id: string;
-    label: string;
-    gate: string;
-    defaultChecked: boolean;
-  }>;
+  /** The published forms a technician can fill in on the phone. */
+  requiredForms: Array<{ id: string; label: string }>;
 };
 
 export type CrmQuoteConvertEligibilityCheck = {

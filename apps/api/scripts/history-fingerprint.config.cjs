@@ -255,10 +255,12 @@ const tables = {
   },
   WorkOrder: {
     history: `"recordKind" IS NOT NULL`,
+    // The loaders never wrote these on a client row. The data steps job-contacts and job-po fill contactId, poRequired
+    // and poNumber from the client's own form (which stays hashed in HandoffRecord); the rest is the app's.
+    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope',
     columns: `id code title category status serviceDate scheduledStart scheduledEnd notes amount lineItemsSnapshot
       crewAssignedAt equipmentAssignedAt formsCompletedAt eligibilityVerifiedAt customerId locationId quoteId
-      assignedRepId archivedAt createdAt revenueSource submissionNumber isTest jobType recordKind serviceEndDate
-      poNumber`,
+      assignedRepId archivedAt createdAt revenueSource submissionNumber isTest jobType recordKind serviceEndDate`,
   },
   WorkOrderAsset: {
     history: `EXISTS (SELECT 1 FROM "WorkOrder" p WHERE p.id = t."workOrderId" AND p."recordKind" IS NOT NULL)`,
@@ -300,7 +302,7 @@ const appTables = `
   RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SavedView SettingsFormRule SsePairing
   SupervisorMessage SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem
   SyncIncidentStep TimeCategory TimeEditRequest TimeEntryPause TrainingAssignment User WeeklyReport
-  _prisma_migrations`;
+  WorkOrderRequiredForm _prisma_migrations`;
 
 /**
  * Where pay sits in plain rows until scripts/seal-pay.cjs seals it and removes it. These tables and datasets are
