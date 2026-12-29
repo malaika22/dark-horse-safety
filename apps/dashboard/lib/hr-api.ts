@@ -693,6 +693,8 @@ export type HrPayrollReviewKpi = {
   payrollExportedLabel: string | null;
   payRevealed: boolean;
   banner: string;
+  /** Set while this cycle is empty: the latest cycle that was worked. */
+  latestWithData?: { id: string; dateRange: string } | null;
   regularTimeTotal: string;
   regularTimeMeta: string;
   overTimeTotal: string;
