@@ -79,8 +79,8 @@ export function CorrectionFormList({
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput
           containerClassName="w-full flex-none sm:w-[300px]"
-          aria-label="Search person, reason or submission number"
-          placeholder="Search person, reason or submission number"
+          aria-label="Search person, reason or number"
+          placeholder="Search person, reason or number"
           value={typed}
           onChange={(event) => {
             setTyped(event.target.value);
