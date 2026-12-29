@@ -29,6 +29,7 @@ import {
   type CrmOpsWorkOrderRow,
   type CrmWorkOrderOpsKpi,
 } from "@/lib/crm-api";
+import { jobLabelBadge } from "@/lib/job-label";
 import { toastApiError } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -54,6 +55,8 @@ const STATUS_API: Record<string, string> = {
   "IN PROGRESS": "IN_PROGRESS",
   "ON HOLD": "ON_HOLD",
   COMPLETE: "COMPLETE",
+  "NO PAPERWORK ON FILE": "NO_PAPERWORK",
+  SCHEDULED: "SCHEDULED",
   CANCELLED: "ARCHIVED",
 };
 const DATE_CHIPS = ["TODAY", "THIS WEEK", "FUTURE", "MULTI-DAY", "ROLLED OVER"];
@@ -78,11 +81,13 @@ const SORT_OPTIONS = [
   { id: "customer", label: "Customer" },
 ];
 
-function statusBadge(status?: string | null): {
+function statusBadge(row: Pick<CrmOpsWorkOrderRow, "status" | "jobLabel">): {
   label: string;
   variant: DashboardBadgeVariant;
 } {
-  const s = (status ?? "DRAFT").toUpperCase();
+  const label = jobLabelBadge(row);
+  if (label) return label;
+  const s = (row.status ?? "DRAFT").toUpperCase();
   if (s === "COMPLETE") return { label: "Complete", variant: "success" };
   if (s === "IN_PROGRESS") return { label: "In Progress", variant: "offline" };
   if (s === "ON_HOLD") return { label: "On Hold", variant: "review" };
@@ -414,9 +419,9 @@ export function WorkOrdersPage() {
       {
         id: "status",
         header: "Status",
-        className: "min-w-[100px] max-w-[120px]",
+        className: "min-w-[100px] max-w-[190px]",
         cell: (row) => {
-          const b = statusBadge(row.status);
+          const b = statusBadge(row);
           return (
             <DashboardBadge variant={b.variant} pill>
               {b.label}
@@ -610,7 +615,7 @@ export function WorkOrdersPage() {
                           r.jobType,
                           r.jobDateLabel,
                           r.assignedTech,
-                          statusBadge(r.status).label,
+                          statusBadge(r).label,
                         ]
                           .map((v) => `"${String(v).replace(/"/g, '""')}"`)
                           .join(","),

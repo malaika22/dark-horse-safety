@@ -1,6 +1,7 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
+import type { JobLabel } from "@/lib/job-label";
 import type { PeriodInfo } from "@/features/dashboard/period-picker";
 
 export type ApiData<T> = { data: T };
@@ -1435,6 +1436,8 @@ export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
   imported: boolean;
   counts: {
     jobs: number;
+    /** JSAs and permits filed on this customer's jobs. */
+    forms: number;
     openJobs: number;
     quotes: number;
     tickets: number;
@@ -2150,6 +2153,8 @@ export type CrmQuoteOverview = Omit<CrmQuote, "workOrders"> & {
 };
 
 export type CrmWorkOrder = {
+  /** Shown instead of the status (lib/job-label). */
+  jobLabel?: JobLabel | null;
   /** List rows only: what the job was billed (null: not billed) and how many forms were filed on it. */
   billed?: number | null;
   formsFiled?: number;
@@ -2272,6 +2277,8 @@ export type CrmWorkOrderOpsKpi = {
 };
 
 export type CrmOpsWorkOrderRow = {
+  /** Shown instead of the status (lib/job-label). */
+  jobLabel?: JobLabel | null;
   /** Timesheet hours booked to this work order (list rows only). */
   hoursWorked?: number | null;
   id: string;
@@ -2363,6 +2370,8 @@ export type BillDocument = {
 };
 
 export type FiledForm = {
+  /** Opens the form (formsApi.get); null for a draft. */
+  id: string | null;
   kind: "JSA" | "PERMIT" | "AIR" | "SITE" | "ASSET" | "SUBMITTAL" | "CALIBRATION" | "AUDIT" | "OTHER";
   name: string;
   number: string | null;
@@ -2377,6 +2386,8 @@ export type FiledForm = {
 };
 
 export type CrmJobPacket = {
+  /** Shown instead of the status (lib/job-label). */
+  jobLabel?: JobLabel | null;
   id: string;
   code: string;
   /** First to last day of the job. */

@@ -8,10 +8,19 @@ import type {
 
 /** A picture on the form. No url: the form names a picture the client's files don't hold. */
 export type FormPhoto = { url: string | null };
-export type FormAnswer = { text: string | null; photos: FormPhoto[] };
+export type FormAnswer = {
+  text: string | null;
+  photos: FormPhoto[];
+  /** This answer is one of the form's problems (form-checks). */
+  problem?: true;
+  /** The page of the thing the answer names. */
+  href?: string;
+};
 export type FormItem = FormAnswer & {
   question: string;
   kind: QuestionKind;
+  /** A No in a list of hazards, folded behind one line (form-checks foldsNo). */
+  folded?: true;
   /** Signatures: who signed, when the form says so. */
   signer?: string | null;
 };
@@ -130,7 +139,7 @@ export function answersFromPermit(
 }
 
 /** The text of an answer, and its pictures by the client's value number. */
-function answerOf(value: string | undefined, pictures: Map<string, string>): FormAnswer {
+export function answerOf(value: string | undefined, pictures: Map<string, string>): FormAnswer {
   if (!value) return { text: null, photos: [] };
   const photos = [...value.matchAll(PICTURE)].map((match) => ({ url: pictures.get(match[1]) ?? null }));
   return { text: (photos.length ? value.replace(PICTURE, '').trim() : value) || null, photos };

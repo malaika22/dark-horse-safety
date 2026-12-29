@@ -49,7 +49,7 @@ export function Facts({ items, className }: { items: Fact[]; className?: string 
     <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-4 font-sans uppercase min-[420px]:grid-cols-2", className)}>
       {filled.map(({ label, value }) => (
         <div key={label} className="min-w-0">
-          <dt className="text-[12px] leading-4 text-[#71717B] readable:text-[#A1A1AA]">{label}</dt>
+          <dt className="text-[12px] leading-4 text-[#71717B] readable:text-[13px] readable:normal-case readable:text-[#A1A1AA]">{label}</dt>
           <dd className="mt-1 break-words text-[13px] leading-5 text-[#E4E4E7] readable:text-[14px] readable:normal-case">{value}</dd>
         </div>
       ))}
@@ -70,7 +70,7 @@ export function RecordPanel({
 }) {
   return (
     <DashboardPanel className="min-w-0 p-4">
-      <DashboardPanelTitle icon={icon} title={title} trailing={trailing} />
+      <DashboardPanelTitle icon={icon} title={title} trailing={trailing} titleClassName="readable:normal-case" />
       <div className="mt-4">{children}</div>
     </DashboardPanel>
   );
@@ -162,7 +162,7 @@ const ARROW = "inline-flex h-7 w-7 items-center justify-center rounded-md text-[
 /** The records before and after this one in its list: "‹ 803 of 867 ›". */
 export function RecordNeighbors({ what, position, total, onPrevious, onNext }: { /** "asset": for screen readers. */ what: string; position?: number; total?: number; onPrevious?: (() => void) | null | false; onNext?: (() => void) | null | false }) {
   return (
-    <nav aria-label={`Other ${what}s in the list`} className="flex items-center gap-1 font-sans text-[13px] tabular-nums text-[#A1A1AA]" data-print-hide>
+    <nav aria-label={`Other ${what}s in the list`} className="flex shrink-0 items-center gap-1 whitespace-nowrap font-sans text-[13px] tabular-nums text-[#A1A1AA]" data-print-hide>
       <button type="button" aria-label={`Previous ${what}`} title={`Previous ${what}`} disabled={!onPrevious} onClick={() => onPrevious && onPrevious()} className={ARROW}>
         ‹
       </button>

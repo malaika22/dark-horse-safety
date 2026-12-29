@@ -1,0 +1,22 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`the No answers that fold into one line are plain hazard names on the two hot work lists, over every form we have; a question never folds 1`] = `
+[
+  "BELTS, CONVEYORS & FEEDERS",
+  "BELTS, CONVEYORS OR FEEDERS",
+  "COMBUSTIBLES",
+  "COMBUSTIBLES (OIL, GAS, GREASE, ETC.)",
+  "COOLING TOWERS",
+  "EXPLOSIVE STORAGE TANKS",
+  "FLOTATION CELLS",
+  "FUEL IN PIPES OR STORAGE AREAS",
+  "FUEL, OIL LPG STORAGE AREAS & PIPES",
+  "LIQUID OXYGEN STORAGE",
+  "LIQUID OXYGEN STORAGE AREAS & PIPES",
+  "REAGENT STORAGE AREAS",
+  "REAGENT STORAGE AREAS & PIPES",
+  "RUBBER LINE HOPPERS & PIPES",
+  "SERVICE TRUCKS",
+  "TANK TOPS",
+]
+`;
