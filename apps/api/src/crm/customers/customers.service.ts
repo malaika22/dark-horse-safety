@@ -29,6 +29,7 @@ import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
 import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
+import { countCustomerForms } from '../../forms/forms.service';
 import { figuresFilter, figureTotals, isFigureSort, sortByFigure, type ListFigures } from './figures-filter';
 import { customerReceivable } from './receivables';
 import {
@@ -327,10 +328,11 @@ export class CustomersService {
       OR: [{ primaryCustomerId: id }, { customers: { some: { customerId: id } } }],
     };
     const [
-      jobCount, openJobs, jobsOnHold, jobSpan, lastJob, quotes, tickets, contactCount, locations, equipment, activities,
+      jobCount, forms, openJobs, jobsOnHold, jobSpan, lastJob, quotes, tickets, contactCount, locations, equipment, activities,
       tasks, overdueTasks, pricingRules, formRules, routeRules, requirements, callContacts, sites, billed, receivable, neighbors,
     ] = await Promise.all([
       this.prisma.workOrder.count({ where: jobs }),
+      countCustomerForms(this.prisma, id),
       this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id }) }),
       this.prisma.workOrder.findMany({
         where: { AND: [jobs, { status: CrmRecordStatus.ON_HOLD }] },
@@ -375,7 +377,7 @@ export class CustomersService {
         // Codes the app gives out start with CUST; every other customer came from the client's files.
         imported: !customer.code.startsWith(`${CRM_CODE_PREFIX.customer}-`),
         counts: {
-          jobs: jobCount, openJobs, quotes, tickets, contacts: contactCount, locations, equipment, activities, tasks,
+          jobs: jobCount, forms, openJobs, quotes, tickets, contacts: contactCount, locations, equipment, activities, tasks,
           pricingRules, formRules, routeRules, requirements,
         },
         firstJobAt: jobSpan._min.serviceDate,

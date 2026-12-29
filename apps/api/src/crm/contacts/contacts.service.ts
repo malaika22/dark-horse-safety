@@ -16,6 +16,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { yardDayRangeWhere } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { jobLabels } from '../common/job-label';
 import {
   ContactListQueryDto,
   CreateContactDto,
@@ -371,12 +372,13 @@ export class ContactsService {
         location: { select: { id: true, name: true, code: true } },
       },
     });
+    const labels = await jobLabels(this.prisma, items.map((job) => job.id));
     // Lifetime value: the tickets on these work orders, valued as on the customer page (amount, else submitted value).
     const [value] = await this.prisma.$queryRaw<{ total: Prisma.Decimal | null }[]>`
       SELECT sum(COALESCE(t.amount, t."submittedValue")) AS total FROM "SalesTicket" t
       WHERE t."archivedAt" IS NULL AND t."workOrderId" IN (${Prisma.join(ids)})`;
     return {
-      data: { items, total: ids.length, lifetimeValue: value?.total == null ? null : Number(value.total) },
+      data: { items: items.map((job) => ({ ...job, jobLabel: labels.get(job.id) ?? null })), total: ids.length, lifetimeValue: value?.total == null ? null : Number(value.total) },
     };
   }
 

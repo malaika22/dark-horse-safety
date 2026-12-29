@@ -22,6 +22,12 @@ export class FormsController {
     return this.service.find(query);
   }
 
+  @Get('problems')
+  @ApiOperation({ summary: "What is wrong on a job's forms, by form id; forms without a problem are left out" })
+  problems(@Query('workOrderId') workOrderId: string) {
+    return this.service.problemsOfJob(workOrderId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'One filed form as it was filled in: its sections, questions in order, answers, pictures and signatures' })
   one(@Param('id') id: string) {

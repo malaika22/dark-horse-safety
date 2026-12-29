@@ -26,6 +26,7 @@ import {
   CrmEmptyTabState,
   CrmTabLoadingState,
 } from "@/features/crm/crm-states";
+import { jobLabelBadge } from "@/lib/job-label";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatPhone } from "@/lib/crm-ui";
 import { addDaysYmd, formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
@@ -1367,8 +1368,8 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
                         {formatFullDate(wo.serviceDate ?? wo.createdAt)}
                       </Cell>
                       <td className="px-3 py-3">
-                        <DashboardBadge variant={woStatusVariant(wo.status)} pill>
-                          {statusLabel(wo.status)}
+                        <DashboardBadge variant={jobLabelBadge(wo)?.variant ?? woStatusVariant(wo.status)} pill>
+                          {jobLabelBadge(wo)?.label ?? statusLabel(wo.status)}
                         </DashboardBadge>
                       </td>
                     </TabRow>

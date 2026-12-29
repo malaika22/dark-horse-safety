@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SafetyFormSubmission } from '@prisma/client';
-import { linkedWorkOrderPhotos } from '../common/r2-media';
+import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedPhoto } from '../common/r2-media';
 import { normalizeDefinition, type MobileDefinition } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
+import { formProblems, formSummary, markForm } from './form-checks';
 import { formLayout, type FormLayout } from './form-layouts';
+import {
+  airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, submittalBody, type ClientRecord, type RecordKind,
+} from './form-records';
 import { answersFromPermit, answersFromRows, appFormBody, formBody, type FormAnswers, type FormBody } from './form-view';
 
 const JSA = 'SF-HANDOFF-JSA';
@@ -20,10 +24,39 @@ const CLIENT_FORMS: Record<string, [layout: string, name: string]> = {
 const REVIEWED = /JSA|JOB SAFETY|PERMIT|PTW/i;
 
 type Row = { source_row?: number; fields?: Record<string, unknown> };
+/** The client's rows behind JSAs and permits to work, by dataset. */
+type DetailRow = { dataset: string; payload: Row & Record<string, unknown> };
 type Submission = SafetyFormSubmission & { form: { code: string; title: string; definition: Prisma.JsonValue } };
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+/** Pictures belong to an answer by the client's value number, the name of the stored file. */
+const byNumber = (photos: LinkedPhoto[]) => new Map(photos.map((photo): [string, string] => [photo.url.match(/\/(\d+)\.\w+$/)?.[1] ?? '', photo.url]));
+const day = (value: unknown) => {
+  const at = text(value) ? new Date(text(value)) : null;
+  return at && !Number.isNaN(at.getTime()) ? at : null;
+};
+/** The forms a permit's "valid from / until" is about; a JSA has the times of the job. */
+const isPermit = (name: string) => /PERMIT/i.test(name);
+
+/** What a form opens with: its facts, and what is wrong on it. */
+function checked(body: FormBody, permit: boolean) {
+  const problems = formProblems(body.sections);
+  markForm(body.sections, problems);
+  return { summary: formSummary(body.sections, permit), problems, ...body };
+}
 const isClient = (code: string) => code === JSA || code === PERMITS;
+/** Where the client's answers are; the other permits carry theirs on the submission. */
+const DETAILS: Record<string, string | undefined> = { JSA: 'supp_jsa_details', PERMIT_TO_WORK: 'supp_permit_to_work_details' };
+const kindOf = (row: Submission) =>
+  row.form.code === JSA ? 'JSA' : (row.formName ?? text((row.values as Record<string, unknown> | null)?.source_form));
+const numberOf = (row: Submission) => row.submissionNumber ?? text((row.values as Record<string, unknown> | null)?.submission_number);
+const inspected = { id: true, assetCode: true, assetLabel: true, result: true, flags: true } satisfies Prisma.FleetInspectionSelect;
+type ReadRecord = {
+  number: string; name: string; wo: string; technician: string; filedAt: Date | null; location: string | null; customer: string | null;
+  /** The page this record already has in the app. */
+  pageHref: string | null;
+  body: FormBody;
+};
 const formName = (form: { code: string; title: string }, name: string | null) =>
   form.code === JSA ? CLIENT_FORMS.JSA[1] : ((form.code === PERMITS && name && CLIENT_FORMS[name]?.[1]) || form.title);
 /** JSAs and permits, the client's and the phone app's. */
@@ -40,6 +73,15 @@ const listed = {
   id: true, code: true, submissionNumber: true, formName: true, status: true, submittedAt: true, submittedByName: true,
   workOrderId: true, workOrderCode: true, customerName: true, form: { select: { code: true, title: true } },
 } satisfies Prisma.SafetyFormSubmissionSelect;
+
+/** A form carries its job's id; the customer is the job's. */
+async function customerForms(prisma: PrismaService, customerId: string): Promise<Prisma.SafetyFormSubmissionWhereInput> {
+  const jobs = await prisma.workOrder.findMany({ where: { customerId }, select: { id: true } });
+  return { AND: [jsaOrPermit, { workOrderId: { in: jobs.map((job) => job.id) } }] };
+}
+/** How many forms the customer's Forms tab lists. */
+export const countCustomerForms = async (prisma: PrismaService, customerId: string) =>
+  prisma.safetyFormSubmission.count({ where: await customerForms(prisma, customerId) });
 
 function line(row: Prisma.SafetyFormSubmissionGetPayload<{ select: typeof listed }>) {
   const { form, formName: name, code, submissionNumber, submittedAt, submittedByName, ...rest } = row;
@@ -61,12 +103,7 @@ export class FormsService {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
     const q = query.q?.trim();
-    const and: Prisma.SafetyFormSubmissionWhereInput[] = [jsaOrPermit];
-    if (query.customerId) {
-      // A form carries its job's id; the customer is the job's.
-      const jobs = await this.prisma.workOrder.findMany({ where: { customerId: query.customerId }, select: { id: true } });
-      and.push({ workOrderId: { in: jobs.map((job) => job.id) } });
-    }
+    const and = [query.customerId ? await customerForms(this.prisma, query.customerId) : jsaOrPermit];
     if (q) {
       and.push({
         OR: (['submissionNumber', 'code', 'workOrderCode', 'submittedByName', 'locationLabel'] as const).map((field) => ({
@@ -103,6 +140,8 @@ export class FormsService {
   }
 
   async one(id: string) {
+    const record = parseRecordId(id);
+    if (record) return this.record(record.kind, record.ref);
     const row = await this.prisma.safetyFormSubmission.findUnique({
       where: { id },
       include: { form: { select: { code: true, title: true, definition: true } } },
@@ -138,20 +177,173 @@ export class FormsService {
           !client && row.status !== 'DRAFT' && REVIEWED.test(`${row.form.title} ${row.form.code}`)
             ? `/safety/permits/${encodeURIComponent(row.code)}`
             : null,
-        ...body,
+        pageHref: null as string | null,
+        ...checked(body, isPermit(formName(row.form, row.formName))),
       },
     };
   }
 
-  private async clientForm(row: Submission, values: Record<string, unknown>): Promise<FormBody> {
-    const kind = row.form.code === JSA ? 'JSA' : (row.formName ?? text(values.source_form));
-    const layout: FormLayout = (await formLayout(CLIENT_FORMS[kind]?.[0] ?? kind)) ?? { sections: [] };
-    const [answers, photos] = await Promise.all([
-      this.answers(kind, layout, row, values),
-      row.workOrderCode ? linkedWorkOrderPhotos(this.prisma, row.workOrderCode) : [],
+  /** The problems of every form on a job, by the form's id; a form without any is left out. */
+  async problemsOfJob(workOrderId: string) {
+    const job = await this.prisma.workOrder.findUnique({ where: { id: workOrderId }, select: { code: true } });
+    if (!job) throw new NotFoundException('Work order not found');
+    const [rows, records, assets] = await Promise.all([
+      this.prisma.safetyFormSubmission.findMany({
+        where: { workOrderId, status: { not: 'DRAFT' } },
+        include: { form: { select: { code: true, title: true, definition: true } } },
+      }),
+      this.prisma.$queryRaw<Array<{ dataset: string; key: string; payload: ClientRecord }>>`
+        SELECT dataset, "recordKey" AS key, payload FROM "HandoffRecord"
+        WHERE dataset IN ('air_report', 'equipment_inspection', 'audit', 'supp_calibration_gas_readings') AND payload->>'wo_number' = ${job.code}`,
+      this.prisma.fleetInspection.findMany({ where: { workOrderId, archivedAt: null }, select: { submissionNumber: true, ...inspected } }),
     ]);
-    // Pictures belong to an answer by the client's value number, the name of the stored file.
-    const pictures = new Map(photos.map((photo): [string, string] => [photo.url.match(/\/(\d+)\.\w+$/)?.[1] ?? '', photo.url]));
+    const details = await this.details(rows.filter((row) => isClient(row.form.code)));
+    const found: Record<string, string[]> = {};
+    const add = (id: string, body: FormBody) => {
+      const problems = formProblems(body.sections);
+      if (problems.length) found[id] = problems.map((problem) => problem.text);
+    };
+    for (const row of rows) {
+      const values = (row.values ?? {}) as Record<string, unknown>;
+      add(row.id, isClient(row.form.code) ? await this.clientForm(row, values, details, new Map()) : this.appForm(row, values));
+    }
+    const groups = new Map<string, ClientRecord[]>();
+    for (const { dataset, key, payload } of records) {
+      if (dataset === 'supp_calibration_gas_readings') {
+        const number = text(payload.submission_number);
+        groups.set(number, [...(groups.get(number) ?? []), payload]);
+      } else {
+        const [kind, read] = ({ air_report: ['air', airBody], equipment_inspection: ['site', siteBody], audit: ['audit', auditBody] } as const)[dataset as 'audit'];
+        add(recordFormId(kind, key), read(payload, new Map()));
+      }
+    }
+    for (const [number, lines] of groups) add(recordFormId('calibration', number), calibrationBody(lines));
+    const inspections = new Map<string, typeof assets>();
+    for (const asset of assets)
+      if (asset.submissionNumber) inspections.set(asset.submissionNumber, [...(inspections.get(asset.submissionNumber) ?? []), asset]);
+    for (const [number, list] of inspections) add(recordFormId('asset', number), assetBody(list, []));
+    return { data: found };
+  }
+
+  /** A client form kept as the client's own record: air reports, inspections, audits, submittals, calibration reports. */
+  private async record(kind: RecordKind, ref: string) {
+    const found = await this.readRecord(kind, ref);
+    if (!found) throw new NotFoundException('Form not found');
+    const { wo, technician, body, ...form } = found;
+    const [job, people] = await Promise.all([
+      wo ? this.prisma.workOrder.findFirst({ where: { code: wo }, select: { id: true, code: true, customer: { select: { id: true, name: true } } } }) : null,
+      technician
+        ? this.prisma.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "Employee" WHERE upper(trim("firstName") || ' ' || trim("lastName")) = upper(${technician}) LIMIT 2`
+        : [],
+    ]);
+    return {
+      data: {
+        id: recordFormId(kind, ref),
+        source: 'CLIENT_HISTORY' as const,
+        status: null as string | null,
+        filedTime: null as string | null,
+        // Two people of one name: the form does not say which.
+        filedBy: technician ? { name: technician, employeeId: people.length === 1 ? people[0].id : null } : null,
+        links: {
+          workOrder: job ? { id: job.id, code: job.code } : wo ? { id: null, code: wo } : null,
+          customer: job?.customer ?? (form.customer ? { id: null, name: form.customer } : null),
+        },
+        reviewHref: null as string | null,
+        number: form.number, name: form.name, filedAt: form.filedAt, location: form.location, pageHref: form.pageHref,
+        ...checked(body, false),
+      },
+    };
+  }
+
+  private async readRecord(kind: RecordKind, ref: string): Promise<ReadRecord | null> {
+    const page = (path: string) => `${path}/${encodeURIComponent(ref)}`;
+    const base = (row: ClientRecord) => ({
+      number: ref, wo: text(row.wo_number), technician: text(row.technician) || text(row.auditor) || text(row.employee_name),
+      filedAt: day(row.date) ?? day(row.submission_date), location: text(row.location) || null, customer: text(row.customer) || text(row.company) || null,
+    });
+    if (kind === 'air' || kind === 'site' || kind === 'audit') {
+      const [dataset, read, table] = ({
+        air: ['air_report', airBody, 'dhs_jobsite_compliance_seed'],
+        site: ['equipment_inspection', siteBody, 'dhs_jobsite_compliance_seed'],
+        audit: ['audit', auditBody, 'dhs_safety_seed'],
+      } as const)[kind];
+      const [found, photos] = await Promise.all([
+        this.prisma.handoffRecord.findUnique({ where: { dataset_recordKey: { dataset, recordKey: ref } }, select: { payload: true } }),
+        linkedRecordPhotosFor(this.prisma, table, [ref]),
+      ]);
+      if (!found) return null;
+      const row = found.payload as ClientRecord;
+      const name = (text(row.monitoring_type) || text(row.inspection_category) || text(row.source_form)).replace(/_/g, ' ');
+      return { ...base(row), name, pageHref: page(kind === 'audit' ? '/safety/audits' : '/safety/compliance-documents'), body: read(row, byNumber(photos.get(ref) ?? [])) };
+    }
+    if (kind === 'submittal') {
+      // The number the job page and the compliance documents know it by: "-2", "-3" ... for the later rows of one paper form.
+      const [found] = await this.prisma.$queryRaw<Array<{ payload: ClientRecord }>>`
+        SELECT payload FROM (
+          SELECT payload, CASE WHEN payload->>'form_name' ILIKE 'PAPER%' THEN 'PDS ' ELSE '' END || trim(payload->>'submission_number') AS number,
+                 row_number() OVER (PARTITION BY payload->>'form_name' ILIKE 'PAPER%', trim(payload->>'submission_number')
+                   ORDER BY payload->>'submission_date' DESC, payload->>'form_name', (payload->>'source_row')::int) AS n
+          FROM "HandoffRecord" WHERE dataset = 'supp_document_submittals'
+        ) s WHERE number || CASE WHEN n > 1 THEN '-' || n ELSE '' END = ${ref} LIMIT 1`;
+      if (!found) return null;
+      const keys = Array.isArray(found.payload.photo_storage_keys) ? found.payload.photo_storage_keys : [];
+      const pages = keys.map((key) => r2ObjectUrl(text(key))).filter((url): url is string => Boolean(url));
+      return { ...base(found.payload), name: 'Documentation submittal', pageHref: page('/safety/compliance-documents'), body: submittalBody(found.payload, pages) };
+    }
+    if (kind === 'calibration') {
+      const lines = await this.prisma.$queryRaw<Array<{ payload: ClientRecord }>>`
+        SELECT payload FROM "HandoffRecord" WHERE dataset = 'supp_calibration_gas_readings' AND payload->>'submission_number' = ${ref}
+        ORDER BY (payload->>'source_row')::int`;
+      if (!lines.length) return null;
+      return { ...base(lines[0].payload), name: 'Calibration report', pageHref: null, body: calibrationBody(lines.map((line) => line.payload)) };
+    }
+    const assets = await this.prisma.fleetInspection.findMany({
+      where: { submissionNumber: ref, archivedAt: null },
+      orderBy: { assetCode: 'asc' },
+      select: { ...inspected, formName: true, type: true, inspectorName: true, inspectedAt: true, workOrderCode: true, customerName: true, locationLabel: true },
+    });
+    const rows = await this.prisma.$queryRaw<Array<{ payload: Row & ClientRecord }>>`
+      SELECT payload FROM "HandoffRecord"
+      WHERE dataset IN ('supp_fleet_inspection_details', 'supp_vehicle_inspections', 'supp_truck_consumables') AND payload->>'submission_number' = ${ref}`;
+    const [first] = assets;
+    // Rentals, and inspections of assets that are not in our list, have only the form's own rows.
+    const row = rows[0]?.payload;
+    if (!first && !row) return null;
+    const name = first?.formName ?? first?.type ?? (text(row?.form_name) || 'Asset inspection');
+    // The client's asset records name the forms an asset was on, a rental's too.
+    const codes = first
+      ? [...new Set(assets.map((asset) => asset.assetCode))]
+      : (
+          await this.prisma.$queryRaw<Array<{ code: string }>>`
+            SELECT "recordKey" AS code FROM "HandoffRecord" WHERE dataset = 'fleet_asset' AND strpos(payload::text, ${`"${ref}"`}) > 0`
+        ).map((asset) => asset.code);
+    const [layout, photos] = await Promise.all([
+      formLayout(name),
+      // The client ties a whole form's pictures to each asset on it.
+      linkedRecordPhotosFor(this.prisma, 'dhs_fleet_seed', codes),
+    ]);
+    const known = layout ?? { sections: [] };
+    const answers = formBody(known, answersFromRows(known, rows.map((row) => row.payload)), null, byNumber([...photos.values()].flat()));
+    return {
+      ...base(row ?? {}),
+      name,
+      ...(first
+        ? { wo: first.workOrderCode ?? '', technician: first.inspectorName, filedAt: first.inspectedAt, location: first.locationLabel, customer: first.customerName }
+        : {}),
+      pageHref: assets.length === 1 ? `/fleet/inspections/${first.id}` : null,
+      body: assetBody(assets, answers.sections),
+    };
+  }
+
+  private async clientForm(row: Submission, values: Record<string, unknown>, details?: DetailRow[], known?: Map<string, string>): Promise<FormBody> {
+    const kind = kindOf(row);
+    const layout: FormLayout = (await formLayout(CLIENT_FORMS[kind]?.[0] ?? kind)) ?? { sections: [] };
+    const [rows, pictures] = await Promise.all([
+      details ?? this.details([row]),
+      known ?? (row.workOrderCode ? linkedWorkOrderPhotos(this.prisma, row.workOrderCode).then(byNumber) : new Map<string, string>()),
+    ]);
+    const answers = this.answers(kind, layout, row, values, rows);
     const { header } = answers;
     return formBody(layout, answers, row.submittedAt?.toISOString().slice(0, 10) ?? null, pictures, (question) => {
       if (question === 'TECHNICIAN SIGNATURE') return header['TECHNICIAN NAME'] || row.submittedByName;
@@ -160,15 +352,26 @@ export class FormsService {
     });
   }
 
-  private async answers(kind: string, layout: FormLayout, row: Submission, values: Record<string, unknown>): Promise<FormAnswers> {
-    if (kind !== 'JSA' && kind !== 'PERMIT_TO_WORK') return answersFromPermit(layout, values);
-    const number = row.submissionNumber ?? text(values.submission_number);
-    const dataset = kind === 'JSA' ? 'supp_jsa_details' : 'supp_permit_to_work_details';
-    // Short numbers ("00013") repeat across forms: their rows must also carry this work order.
-    const rows = await this.prisma.$queryRaw<Array<{ dataset: string; payload: Row & Record<string, unknown> }>>`
+  /** The client's rows of these JSAs and permits to work, in one read. */
+  private async details(forms: Submission[]): Promise<DetailRow[]> {
+    const numbers = forms.filter((row) => DETAILS[kindOf(row)]).map(numberOf);
+    if (!numbers.length) return [];
+    return this.prisma.$queryRaw<DetailRow[]>`
       SELECT dataset, payload FROM "HandoffRecord"
-      WHERE dataset IN (${dataset}, ${kind === 'JSA' ? 'supp_jsa_calibration_due_dates' : dataset}) AND payload->>'submission_number' = ${number}
-        AND (${number.includes('-')} OR payload->>'wo_number' = ${row.workOrderCode ?? ''})`;
+      WHERE dataset IN ('supp_jsa_details', 'supp_jsa_calibration_due_dates', 'supp_permit_to_work_details') AND payload->>'submission_number' = ANY(${numbers})`;
+  }
+
+  private answers(kind: string, layout: FormLayout, row: Submission, values: Record<string, unknown>, details: DetailRow[]): FormAnswers {
+    const dataset = DETAILS[kind];
+    if (!dataset) return answersFromPermit(layout, values);
+    const number = numberOf(row);
+    // Short numbers ("00013") repeat across forms: their rows must also carry this work order.
+    const rows = details.filter(
+      ({ dataset: from, payload }) =>
+        (from === dataset || (kind === 'JSA' && from === 'supp_jsa_calibration_due_dates')) &&
+        payload.submission_number === number &&
+        (number.includes('-') || payload.wo_number === (row.workOrderCode ?? '')),
+    );
     const answers = answersFromRows(layout, rows.filter((r) => r.dataset === dataset).map((r) => r.payload));
     // Answers the client keeps apart from the form's own rows.
     const apart: Record<string, unknown> = {};

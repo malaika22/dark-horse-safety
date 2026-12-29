@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardToolbarButton, sentenceCase } from "@dark-horse-safety/ui";
+import { DashboardToolbarButton, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import type { CrmRecordEvent } from "@/lib/crm-api";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, RecordEmpty, RecordPanel } from "./record-parts";
@@ -31,7 +31,7 @@ function eventLabel(event: CrmRecordEvent) {
     return `Status changed to ${event.new.status.replace(/_/g, " ").toLowerCase()}`;
   }
   if (event.action === "CHANGE_ROLE" && typeof event.new?.role === "string") return `Role changed to ${event.new.role.replace(/_/g, " ").toLowerCase()}`;
-  return typeof event.new?.technician === "string" ? `${what} · ${event.new.technician}` : what;
+  return typeof event.new?.technician === "string" ? `${what} · ${personCase(event.new.technician)}` : what;
 }
 
 /** Who did what and when, newest first; under it, the dates the record itself carries. */
@@ -49,7 +49,7 @@ export function HistoryTimeline({
   onRetry: () => void;
 }) {
   const entries = [
-    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${e.userName} · ${relative(e.createdAt)}`, reason: e.reason })),
+    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${personCase(e.userName)} · ${relative(e.createdAt)}`, reason: e.reason })),
     ...recorded.map((r) => ({ id: r.id, label: r.label, meta: [recordedBy, relative(r.at)].filter(Boolean).join(" · "), reason: null })),
   ];
   if (history && !entries.length) {
@@ -63,12 +63,12 @@ export function HistoryTimeline({
           <DashboardToolbarButton onClick={onRetry}>Try again</DashboardToolbarButton>
         </div>
       ) : null}
-      <ol className="space-y-3 font-sans text-[12px] uppercase readable:normal-case leading-5">
+      <ol className="space-y-3 font-sans text-[12px] uppercase readable:text-[14px] readable:normal-case leading-5">
         {entries.map((entry) => (
           <li key={entry.id} className="border-l-[1px] border-[#27272A] pl-3">
             <p className="break-words text-[#E4E4E7]">{entry.label}</p>
             <p className="text-[#71717B] readable:text-[#A1A1AA]">{entry.meta}</p>
-            {entry.reason ? <p className="break-words text-[#A1A1AA]">Reason: {entry.reason}</p> : null}
+            {entry.reason ? <p className="break-words text-[#A1A1AA]">Reason: {plainText(entry.reason)}</p> : null}
           </li>
         ))}
       </ol>
