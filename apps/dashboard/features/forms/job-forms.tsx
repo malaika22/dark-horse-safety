@@ -322,6 +322,9 @@ function FormPane({ form, neighbors }: { form: JobForm; neighbors: React.ReactNo
             <RecordLink href={`/forms/${encodeURIComponent(filed.id)}`} className="font-sans text-[14px] text-[#D4D4D8]">
               Open full page
             </RecordLink>
+            <RecordLink href={`/forms/${encodeURIComponent(filed.id)}?print=1`} className="font-sans text-[14px] text-[#D4D4D8]">
+              Print
+            </RecordLink>
             <RecordPageLink form={filed} />
             {filed.reviewHref && canManage ? (
               <RecordLink href={filed.reviewHref} className="font-sans text-[14px] text-[#D4D4D8]">

@@ -18,7 +18,6 @@ import {
   type CrmCustomerOverview,
   type CrmCustomerRules,
   type CrmPricingRule,
-  type CrmQuote,
   type CrmSalesActivity,
   type CrmTask,
   type CrmWorkOrder,
@@ -347,58 +346,6 @@ export function FormsTab({ customer }: { customer: Customer }) {
     >
       <RecordSearch label="Search number, job or person" value={url.formSearch} onSearch={(formSearch) => setUrl({ formSearch, formPage: "1" })} />
     </RecordList>
-  );
-}
-
-const QUOTE_URL = { quotePage: "1" };
-
-export function QuotesTab({ customer }: { customer: Customer }) {
-  const [url, setUrl] = useUrlParams(QUOTE_URL);
-  return (
-    <RecordList<CrmQuote>
-      title="Quotes"
-      icon="document"
-      what="quotes"
-      listKey={customer.id}
-      load={(paging) => crmApi.listQuotes({ customerId: customer.id, sort: "createdAt", direction: "desc", ...paging })}
-      page={pageOf(url.quotePage)}
-      onPage={(page) => setUrl({ quotePage: String(page) })}
-      getKey={(quote) => quote.id}
-      render={(quote) => (
-        <RelatedRow
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              <RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink>
-              <StatusBadge status={quote.status} />
-            </span>
-          }
-          meta={[
-            formatYardDate(quote.sentAt ?? quote.createdAt),
-            personName(quote.owner) ?? (quote.ownerName ? personCase(quote.ownerName) : null),
-            quote.workOrders?.length ? (
-              <>
-                {quote.workOrders.length === 1 ? "Work order " : "Work orders "}
-                {quote.workOrders.map((job, index) => (
-                  <React.Fragment key={job.id}>
-                    {index ? ", " : null}
-                    <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code ?? "Open"}</RecordLink>
-                  </React.Fragment>
-                ))}
-              </>
-            ) : (
-              "No work order attached"
-            ),
-          ]}
-          trailing={Number(quote.amount) ? money(Number(quote.amount)) : <span className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">No amount</span>}
-        />
-      )}
-      empty="No quotes"
-      trailing={
-        <RecordLink href={`/crm/quotes?customerId=${customer.id}`} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-          Open in Quotes
-        </RecordLink>
-      }
-    />
   );
 }
 
