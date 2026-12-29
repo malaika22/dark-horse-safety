@@ -49,6 +49,25 @@ export class DispatchRangeQueryDto {
   pageSize?: number;
 }
 
+export class DispatchPositionsQueryDto {
+  /** Left out: today. */
+  @IsOptional()
+  @IsDateString()
+  day?: string;
+
+  @IsOptional()
+  @IsString()
+  crew?: string;
+
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
+  @IsOptional()
+  @IsString()
+  q?: string;
+}
+
 export class AssignDispatchJobDto {
   @IsUUID()
   workOrderId!: string;

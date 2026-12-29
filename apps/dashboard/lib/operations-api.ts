@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
 import type { BillDocument } from "@/lib/crm-api";
 import type { DispatchCheck } from "@/lib/dispatch-checks";
+import type { LastPositions } from "@/lib/last-positions";
 import type { JobTruck } from "@/lib/job-trucks";
 
 type ApiData<T> = { data: T };
@@ -342,6 +343,10 @@ export const operationsApi = {
     api.get<ApiList<DispatchCard>>(
       `/operations/dispatch/acceptance${q(params)}`,
     ),
+
+  /** Managers only. */
+  dispatchPositions: (params: { day: string; crew?: string; customerId?: string; q?: string }) =>
+    api.get<ApiData<LastPositions>>(`/operations/dispatch/positions${q(params)}`),
 
   dispatchOptions: (params?: { woQ?: string }) =>
     api.get<ApiData<DispatchOptions>>(`/operations/dispatch/options${q(params)}`),
