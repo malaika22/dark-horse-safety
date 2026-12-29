@@ -201,6 +201,11 @@ describeWithDatabase('the forms of one job', () => {
     const asked = [expect.objectContaining({ formId: before, stage: 'BEFORE_WORK', rules: [{ id: rule, customer: tag, jobType: null }] })];
     expect(await test(`customerId=${customerId}&jobType=ANYTHING`)).toEqual({ job: null, forms: asked });
     expect((await test('')).forms.filter((form) => form.formId === before)).toEqual([]);
+    // A job of several types is asked for the forms of each of them.
+    ok(await office('patch', `/crm/form-rules/${rule}`, { jobType: `${tag} HOT WORK` }));
+    const types = (text: string) => test(`customerId=${customerId}&jobType=${encodeURIComponent(text)}`);
+    expect([(await types(`QA OTHER; ${tag} HOT WORK`)).forms.length, (await types(`${tag} HOT`)).forms.length]).toEqual([1, 0]);
+    ok(await office('patch', `/crm/form-rules/${rule}`, { jobType: null }));
 
     const job = await makeJob();
     const { code } = await prisma.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { code: true } });
