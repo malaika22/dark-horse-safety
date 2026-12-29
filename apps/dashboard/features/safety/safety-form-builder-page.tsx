@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardDataTable,
   DashboardPagination,
   DashboardSearchInput,
@@ -228,8 +229,9 @@ function FieldRow({
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           {isDropdown ? (
-            <select
-              className="h-11 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#71717B] outline-none"
+            <DashboardSelect
+              aria-label={field.label}
+              className="h-11 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#71717B] outline-none"
               defaultValue=""
               disabled
             >
@@ -241,7 +243,7 @@ function FieldRow({
                   {o}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           ) : isTextArea ? (
             <textarea
               className="min-h-[72px] w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"

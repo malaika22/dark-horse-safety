@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardBulkSelectBar,
   DashboardDataTable,
@@ -356,7 +357,7 @@ export function AssetsPage() {
         <div className="flex items-center gap-2">
           <label>
             Page size
-            <select
+            <DashboardSelect
               value={pageSize}
               onChange={(event) => setParams({ pageSize: event.target.value, page: "1" })}
               className="ml-2 rounded border-[0.5px] border-[#27272A] bg-[#18181B] px-2 py-1 text-[#E4E4E7]"
@@ -364,7 +365,7 @@ export function AssetsPage() {
               {[10, 25, 50].map((size) => (
                 <option key={size} value={size}>{size}</option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="rounded border-[0.5px] border-[#27272A] px-2 py-1 disabled:opacity-40">Prev</button>
           <span>{safePage} / {pages}</span>
@@ -384,12 +385,12 @@ export function AssetsPage() {
           </button>
         }
       >
-        <select value={destination} onChange={(event) => setDestination(event.target.value)} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
+        <DashboardSelect value={destination} onChange={(event) => setDestination(event.target.value)} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]">
           <option value="">Select</option>
           {places.filter((place) => (bulk === "ASSIGN" ? place.kind === "TRUCK" : place.kind === "LOCATION")).map((place) => (
             <option key={place.id} value={place.name}>{place.name}</option>
           ))}
-        </select>
+        </DashboardSelect>
       </DashboardModal>
       <AssetFiltersDrawer
         open={filtersOpen}

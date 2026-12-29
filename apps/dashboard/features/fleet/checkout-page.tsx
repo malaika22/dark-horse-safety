@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardFilterTabs,
   DashboardModal,
@@ -440,7 +441,7 @@ export function CheckoutPage() {
           {picking ? (
             <label className="block space-y-1">
               <span className="font-sans text-[12px] uppercase text-[#71717B]">Asset</span>
-              <select
+              <DashboardSelect
                 className={field}
                 value={target?.assetCode ?? ""}
                 onChange={(e) => setTarget(available.find((row) => row.assetCode === e.target.value) ?? null)}
@@ -451,7 +452,7 @@ export function CheckoutPage() {
                     {row.assetCode} · {row.assetLabel}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
           ) : (
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">

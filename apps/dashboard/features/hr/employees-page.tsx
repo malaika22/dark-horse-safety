@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBulkSelectBar,
   DashboardDataTable,
   DashboardDrawer,
@@ -324,17 +325,17 @@ function FieldSelect({
       <span className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
         {label}
       </span>
-      <select
+      <DashboardSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 min-w-[140px] max-w-[180px] appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+        className="h-9 min-w-[140px] max-w-[180px] rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
       >
         {options.map((o) => (
           <option key={o.value || o.label} value={o.value}>
             {o.label}
           </option>
         ))}
-      </select>
+      </DashboardSelect>
     </label>
   );
 }

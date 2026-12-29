@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardToolbarButton,
   Dialog,
   DialogContent,
@@ -49,10 +50,10 @@ export function CrmPickModal({
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             {label}
           </span>
-          <select
+          <DashboardSelect
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="h-10 w-full appearance-none rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
+            className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none"
           >
             <option value="">
               {options.length === 0 ? "No options" : "Select…"}
@@ -62,7 +63,7 @@ export function CrmPickModal({
                 {o.hint ? `${o.label} · ${o.hint}` : o.label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         </label>
         <div className="mt-5 flex justify-end gap-2">
           <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>

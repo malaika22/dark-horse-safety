@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardModal,
   DashboardStatCell,
   DashboardStatGrid,
@@ -538,29 +539,29 @@ export function SupervisorRoutingPage() {
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Manager Tier
             </span>
-            <select
+            <DashboardSelect
               value={form.managerTier}
               onChange={(e) =>
                 setForm((f) => ({ ...f, managerTier: e.target.value as ManagerTier }))
               }
-              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="OPS_MGR">Ops Mgr</option>
               <option value="HSE_MGR">Hse Mgr</option>
-            </select>
+            </DashboardSelect>
           </label>
           <label className="block min-w-0">
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Supervisor
             </span>
-            <select
+            <DashboardSelect
               value={form.supervisorEmployeeId}
               onChange={(e) => {
                 const id = e.target.value;
                 const label = supervisorOptions.find((s) => s.value === id)?.label ?? "";
                 setForm((f) => ({ ...f, supervisorEmployeeId: id, name: f.name || label }));
               }}
-              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="">No supervisor (unrouted)</option>
               {supervisorOptions.map((s) => (
@@ -568,7 +569,7 @@ export function SupervisorRoutingPage() {
                   {s.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </label>
           <FieldInput
             label="Name"
@@ -636,16 +637,16 @@ export function SupervisorRoutingPage() {
             <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
               Status
             </span>
-            <select
+            <DashboardSelect
               value={form.status}
               onChange={(e) =>
                 setForm((f) => ({ ...f, status: e.target.value }))
               }
-              className="h-10 w-full appearance-none rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+              className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
             >
               <option value="ACTIVE">Active</option>
               <option value="UNROUTED">Unrouted</option>
-            </select>
+            </DashboardSelect>
           </label>
           <label className="flex items-center gap-2 sm:col-span-2">
             <input

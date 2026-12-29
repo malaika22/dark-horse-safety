@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Dialog, DialogTitle, SheetContent } from "@dark-horse-safety/ui";
+import { DashboardSelect, Dialog, DialogTitle, SheetContent } from "@dark-horse-safety/ui";
 
 export type AssetFilterState = {
   readinessBelow: string;
@@ -72,7 +72,7 @@ export function AssetFiltersDrawer({
             />
           </Field>
           <Field label="Issue type">
-            <select
+            <DashboardSelect
               value={draft.issue}
               onChange={(event) => setDraft({ ...draft, issue: event.target.value })}
               className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
@@ -82,10 +82,10 @@ export function AssetFiltersDrawer({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Parent truck">
-            <select
+            <DashboardSelect
               value={draft.parent}
               onChange={(event) => setDraft({ ...draft, parent: event.target.value })}
               className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
@@ -96,10 +96,10 @@ export function AssetFiltersDrawer({
                   {name}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Location">
-            <select
+            <DashboardSelect
               value={draft.location}
               onChange={(event) => setDraft({ ...draft, location: event.target.value })}
               className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
@@ -110,10 +110,10 @@ export function AssetFiltersDrawer({
                   {name}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
           <Field label="Asset type">
-            <select
+            <DashboardSelect
               value={draft.type}
               onChange={(event) => setDraft({ ...draft, type: event.target.value })}
               className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
@@ -124,7 +124,7 @@ export function AssetFiltersDrawer({
                   {name}
                 </option>
               ))}
-            </select>
+            </DashboardSelect>
           </Field>
         </div>
         <div className="mt-auto flex gap-2 pt-6">

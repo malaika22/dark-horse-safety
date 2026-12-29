@@ -140,6 +140,7 @@ export function mapCustomerRow(c: CrmCustomerListItem): CustomerRow {
     createdAt: fmtDate(c.createdAt),
     lastActivity: fmtDate(c.lastActivityAt),
     msaExpiry: fmtDate(c.msaExpiry),
+    figures: c.figures ?? null,
   };
 }
 

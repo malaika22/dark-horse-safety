@@ -16,6 +16,7 @@ import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
+import { WAITING_FOR_DECISION } from '../time-off/time-off-status';
 import { MASKED, actorName, auditPay, cycleChecks } from './cycle-checks';
 import { NOT_STAFF } from '../employees/staff';
 import { payRatesByCode } from '../employees/restricted.service';
@@ -1262,7 +1263,7 @@ export class PayrollReviewService {
     ).length;
     const pendingTo = await this.prisma.timeOffRequest.count({
       where: {
-        status: TimeOffStatus.PENDING,
+        ...WAITING_FOR_DECISION,
         startDate: { lte: cycle.endDate },
         endDate: { gte: cycle.startDate },
       },

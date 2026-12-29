@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardTableTruncatedText,
   DashboardBulkSelectBar,
@@ -119,20 +120,6 @@ function filtersAreActive(f: SalesFilters) {
   );
 }
 
-function FilterChevronIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M6 9l6 6 6-6"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function FilterSelectRow({
   label,
   value,
@@ -155,21 +142,19 @@ function FilterSelectRow({
           {label}
         </p>
         <div className="relative min-w-0 max-w-[200px] flex-1">
-          <select
+          <DashboardSelect
+            aria-label={label}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="h-8 w-full appearance-none rounded-md border-0 bg-[#18181B] py-0 pl-2.5 pr-8 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
+            className="h-8 w-full rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
           >
-            <option value="">{placeholder ?? ""}</option>
+            <option value="">{placeholder || "Any"}</option>
             {options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
             ))}
-          </select>
-          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
-            <FilterChevronIcon />
-          </span>
+          </DashboardSelect>
         </div>
       </div>
       {hint ? (

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardSelect,
   DashboardBadge,
   DashboardDataTable,
   DashboardDrawer,
@@ -30,6 +31,7 @@ import {
   ApproveTimeOffModal,
   DenyTimeOffModal,
   TimeOffDetailModal,
+  timeOffStatusLabel,
 } from "@/features/hr/time-off-modals";
 import { TimeOffCalendarView } from "@/features/hr/time-off-calendar";
 import {
@@ -407,7 +409,7 @@ export function TimeOffPage() {
         header: "Status",
         cell: (row) => (
           <DashboardBadge variant={statusVariant(row.status)} pill>
-            {row.status}
+            {timeOffStatusLabel(row.status)}
           </DashboardBadge>
         ),
       },
@@ -650,7 +652,7 @@ export function TimeOffPage() {
               columns={columns}
               rows={rows}
               getRowId={(r) => r.id}
-              emptyMessage="No time off requests"
+              emptyMessage={filters.status === "PENDING" ? "Nothing is waiting for a decision" : "No time off requests"}
               onRowClick={(row) => openRequest(row.id, row.status)}
             />
             <DashboardPagination
@@ -693,7 +695,7 @@ export function TimeOffPage() {
         <div className="space-y-4">
           {(
             [
-              ["status", "Status", ["ANY", "PENDING", "APPROVED", "DENIED"]],
+              ["status", "Status", ["ANY", "PENDING", "APPROVED", "DENIED", "NO_APPROVAL_RECORDED"]],
               [
                 "type",
                 "Type",
@@ -706,7 +708,7 @@ export function TimeOffPage() {
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
                 {label}
               </span>
-              <select
+              <DashboardSelect
                 value={draftFilters[key]}
                 onChange={(e) =>
                   setDraftFilters((f) => ({ ...f, [key]: e.target.value }))
@@ -715,10 +717,10 @@ export function TimeOffPage() {
               >
                 {options.map((o) => (
                   <option key={o} value={o}>
-                    {o}
+                    {timeOffStatusLabel(o)}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </label>
           ))}
         </div>

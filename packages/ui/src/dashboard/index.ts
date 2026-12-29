@@ -106,6 +106,9 @@ export {
   type DashboardChartLegendItem,
   DashboardUnbilledHoursChart,
   DashboardHorizontalBarChart,
+  DashboardColumnChart,
+  type DashboardColumn,
+  type DashboardColumnChartProps,
   type DashboardUnbilledHoursChartProps,
   type DashboardHorizontalBarChartProps,
   type DashboardHorizontalBarItem,
@@ -224,3 +227,5 @@ export {
   type DashboardMetricGridProps,
   type DashboardPageHeaderProps,
 } from "./meta-list";
+export { DashboardSelect, type DashboardSelectProps } from "./select";
+export { DashboardDateInput, type DashboardDateInputProps } from "./date-input";

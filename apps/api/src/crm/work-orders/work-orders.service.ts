@@ -27,6 +27,7 @@ import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { billedByJob, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
+import { accountOwnerWhere } from '../common/rep.util';
 import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-work-orders';
 import { pickTicketPo } from '../../operations/common/ticket-hours';
 import { poTotal } from '../../operations/common/po-total';
@@ -276,6 +277,9 @@ export class WorkOrdersService {
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.locationId) and.push({ locationId: query.locationId });
     if (query.quoteId) and.push({ quoteId: query.quoteId });
+    if (query.rep) and.push({ customer: accountOwnerWhere(query.rep) });
+    if (query.from || query.to)
+      and.push(yardDayRangeWhere('serviceDate', query.from?.slice(0, 10) || '1900-01-01', query.to?.slice(0, 10) || '2999-12-31'));
     if (statuses.length === 1) and.push({ status: statuses[0] });
     if (statuses.length > 1) and.push({ status: { in: statuses } });
     const dates = (query.dates ?? '').split(',').map((value) => value.trim()).filter(Boolean);

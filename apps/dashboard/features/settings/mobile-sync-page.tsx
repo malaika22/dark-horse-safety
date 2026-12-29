@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem, StatIcon, type StatIconName } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem, StatIcon, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   settingsApi,
@@ -422,10 +422,10 @@ export function MobileSyncPage() {
           </div>
           <label className="mt-4 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
             Reason (required)
-            <select className={`${fieldClass} mt-2`} value={reason} onChange={(event) => setReason(event.target.value)}>
+            <DashboardSelect className={`${fieldClass} mt-2`} value={reason} onChange={(event) => setReason(event.target.value)}>
               <option value="">Choose a reason</option>
               {(data?.resetReasons ?? []).map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
           <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Logged with your name, the reason and the device ID</p>
           <div className="mt-5 flex justify-end gap-2">
@@ -582,9 +582,9 @@ function FilterSelect({ label, hint, value, options, onChange }: { label: string
   return (
     <label className="mb-4 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
       {label}
-      <select className={`${fieldClass} mt-2`} value={value} onChange={(event) => onChange(event.target.value)}>
+      <DashboardSelect className={`${fieldClass} mt-2`} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
+      </DashboardSelect>
       {hint ? <span className="mt-1 block text-[#6E6E73]">{hint}</span> : null}
     </label>
   );

@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  DashboardSelect,
   DashboardDataTable,
   DashboardSearchInput,
   DashboardStatCell,
@@ -81,16 +82,16 @@ export function BusinessRulesPage() {
           placeholder="Search rules, customers or workflows"
           containerClassName="min-w-0 flex-1"
         />
-        <select value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
+        <DashboardSelect aria-label="Domain" value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           {domains.map((item) => (
             <option key={item} value={item}>{item === "ALL" ? "All domains" : item}</option>
           ))}
-        </select>
-        <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
+        </DashboardSelect>
+        <DashboardSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           <option value="ACTIVE">Active</option>
           <option value="REVIEW">Review</option>
           <option value="ALL">All statuses</option>
-        </select>
+        </DashboardSelect>
       </div>
       <SettingsPanel className="p-4">
         <p className="mb-3 font-sans text-[12px] font-normal uppercase tracking-[0.12em] text-[#E4E4E7]">Rule registry</p>
@@ -123,10 +124,10 @@ export function BusinessRulesPage() {
             </label>
             <label className="block">
               <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">Status</span>
-              <select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
+              <DashboardSelect value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))} className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
                 <option value="ACTIVE">Active</option>
                 <option value="REVIEW">Review</option>
-              </select>
+              </DashboardSelect>
             </label>
           </div>
           <div className="mt-4 flex gap-2">

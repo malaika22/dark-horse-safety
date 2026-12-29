@@ -6,6 +6,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { DashboardSelect } from "@dark-horse-safety/ui";
 
 const NAICS = [
   "213112 - SUPPORT ACTIVITIES FOR OIL AND GAS OPERATIONS",
@@ -62,14 +63,14 @@ export function CompanyProfilePage() {
           <label className={labelClass}>EIN<input className={fieldClass} value={form.ein} onChange={(event) => set("ein", event.target.value)} /></label>
           <p className="md:col-span-2 -mb-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">Industry classification</p>
           <label className={labelClass}>NAICS code
-            <select className={fieldClass} value={form.naicsCode} onChange={(event) => set("naicsCode", event.target.value)}>
+            <DashboardSelect className={fieldClass} value={form.naicsCode} onChange={(event) => set("naicsCode", event.target.value)}>
               {[form.naicsCode, ...NAICS.filter((item) => item !== form.naicsCode)].map((item) => <option key={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
           <label className={labelClass}>SIC code
-            <select className={fieldClass} value={form.sicCode} onChange={(event) => set("sicCode", event.target.value)}>
+            <DashboardSelect className={fieldClass} value={form.sicCode} onChange={(event) => set("sicCode", event.target.value)}>
               {[form.sicCode, ...SIC.filter((item) => item !== form.sicCode)].map((item) => <option key={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
           <p className="md:col-span-2 -mb-2 font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">OSHA recordkeeping</p>
           <label className={labelClass}>Annual average employees<input className={fieldClass} value={form.annualAverageEmployees} onChange={(event) => set("annualAverageEmployees", event.target.value)} /></label>

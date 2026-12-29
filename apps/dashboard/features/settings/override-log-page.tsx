@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardDataTable, DashboardSearchInput, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardDataTable, DashboardSearchInput, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { settingsApi, type RuleOverride } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
 import { SettingsFrame, SettingsPanel } from "./settings-frame";
@@ -56,15 +56,15 @@ export function OverrideLogPage() {
     <SettingsFrame>
       <div className="flex flex-col gap-3 sm:flex-row">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search record, rule or approver" containerClassName="min-w-0 flex-1" />
-        <select value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
+        <DashboardSelect aria-label="Domain" value={domain} onChange={(event) => setDomain(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           {domains.map((item) => <option key={item} value={item}>{item === "ALL" ? "All domains" : item}</option>)}
-        </select>
-        <select value={days} onChange={(event) => setDays(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
+        </DashboardSelect>
+        <DashboardSelect aria-label="Period" value={days} onChange={(event) => setDays(event.target.value)} className="h-10 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[12px] uppercase text-[#E4E4E7]">
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
           <option value="90">Last 90 days</option>
           <option value="3650">All time</option>
-        </select>
+        </DashboardSelect>
       </div>
       <SettingsPanel className="p-4">
         <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} packed embedded onRowClick={(row) => setSelectedId(row.id)} emptyMessage="No overrides in this window." />

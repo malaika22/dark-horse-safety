@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { fleetApi, type FleetAssetDraft, type FleetAssetKind, type FleetAssetPlace } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -201,19 +201,19 @@ export function AssetAddPage() {
           </label>
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Category</span>
-            <select className={control} value={form.category} onChange={(event) => set("category", event.target.value)}>
+            <DashboardSelect className={control} value={form.category} onChange={(event) => set("category", event.target.value)}>
               <option value="">Not set</option>
               {ASSET_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Type</span>
-            <select className={control} value={form.kind} onChange={(event) => set("kind", event.target.value as FleetAssetKind)}>
+            <DashboardSelect className={control} value={form.kind} onChange={(event) => set("kind", event.target.value as FleetAssetKind)}>
               <option value="ASSET">Asset</option>
               <option value="RENTAL">Rental</option>
               <option value="CONSUMABLE">Consumable</option>
               <option value="EXTINGUISHER">Extinguisher</option>
-            </select>
+            </DashboardSelect>
           </label>
           {form.kind !== "CONSUMABLE" ? (
             <label className="flex flex-col gap-2">
@@ -231,23 +231,23 @@ export function AssetAddPage() {
         <div className="grid gap-3 md:grid-cols-3">
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Home *</span>
-            <select className={`${control} ${errors.home ? "border-[#E5484D]" : ""}`} value={form.home} onChange={(event) => set("home", event.target.value)}>
+            <DashboardSelect className={`${control} ${errors.home ? "border-[#E5484D]" : ""}`} value={form.home} onChange={(event) => set("home", event.target.value)}>
               <option value="">Select truck or location</option>
               {places.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Assigned technician</span>
-            <select className={control} value={form.technician} onChange={(event) => set("technician", event.target.value)}>
+            <DashboardSelect className={control} value={form.technician} onChange={(event) => set("technician", event.target.value)}>
               <option value="">Auto from home truck</option>
               {employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
           <label className="flex flex-col gap-2">
             <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
-            <select className={control} value={form.status} onChange={(event) => set("status", event.target.value)}>
+            <DashboardSelect className={control} value={form.status} onChange={(event) => set("status", event.target.value)}>
               {["READY", "OUT OF SERVICE"].map((item) => <option key={item}>{item}</option>)}
-            </select>
+            </DashboardSelect>
           </label>
         </div>
       </section>

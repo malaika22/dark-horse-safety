@@ -11,6 +11,7 @@ import {
   DashboardModal,
   type DashboardMenuItem,
 } from "./overlay";
+import { DashboardSelect } from "./select";
 import { DashboardToolbarButton } from "./toolbar";
 
 export type DashboardFilterRadioValue = "yes" | "no" | "any";
@@ -119,6 +120,7 @@ export function DashboardFiltersDrawer({
         )}
         <FilterRow label="Status">
           <FilterSelect
+            label="Status"
             value={value.status}
             onChange={(status) => patch({ status })}
             options={statusOptions}
@@ -126,6 +128,7 @@ export function DashboardFiltersDrawer({
         </FilterRow>
         <FilterRow label="Msa status">
           <FilterSelect
+            label="Msa status"
             value={value.msaStatus}
             onChange={(msaStatus) => patch({ msaStatus })}
             options={msaOptions}
@@ -154,6 +157,7 @@ export function DashboardFiltersDrawer({
         />
         <FilterRow label="Assigned reps">
           <FilterSelect
+            label="Assigned reps"
             value={value.assignedReps}
             onChange={(assignedReps) => patch({ assignedReps })}
             options={repOptions}
@@ -167,48 +171,32 @@ export function DashboardFiltersDrawer({
 const filterControlClass =
   "h-8 w-full max-w-[200px] rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] font-normal uppercase leading-none text-[#E4E4E7] outline-none";
 
-function FilterChevronIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M6 9l6 6 6-6"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function FilterSelect({
+  label,
   value,
   onChange,
   options,
 }: {
+  label: string;
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="relative w-full max-w-[200px]">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(filterControlClass, "max-w-none appearance-none pr-8")}
-      >
-        {/* Lists without a blank entry still need a way back to "Any". */}
-        {options.some((opt) => opt.value === "") ? null : <option value="">Any</option>}
-        {options.map((opt) => (
-          <option key={opt.value || "__blank"} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[#E4E4E7]">
-        <FilterChevronIcon />
-      </span>
-    </div>
+    <DashboardSelect
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={filterControlClass}
+    >
+      {/* Lists without a blank entry still need a way back to "Any". */}
+      {options.some((opt) => opt.value === "") ? null : <option value="">Any</option>}
+      {options.map((opt) => (
+        <option key={opt.value || "__blank"} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </DashboardSelect>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  DashboardSelect,
   DashboardModal,
   cn,
 } from "@dark-horse-safety/ui";
@@ -393,7 +394,8 @@ export function ReturnTicketForCorrectionModal({
             ) : null}
             <div>
               <p className={labelClass}>Field</p>
-              <select
+              <DashboardSelect
+                aria-label="Field"
                 className={cn(fieldClass, "mt-1")}
                 value={c.field}
                 onChange={(e) => updateCorrection(c.key, { field: e.target.value })}
@@ -406,7 +408,7 @@ export function ReturnTicketForCorrectionModal({
                     {f.label}
                   </option>
                 ))}
-              </select>
+              </DashboardSelect>
             </div>
             <div>
               <p className={labelClass}>Issue</p>
