@@ -37,7 +37,7 @@ const sender = (message: TechMessage) => personCase(message.employee.name ?? "")
 const isRequest = (message: TechMessage) => message.kind === "HOME_ADDRESS" || message.kind === "LOCATION_ACCESS";
 const shiftHref = (date: string) => `/hr/on-call-rotation?month=${date.slice(0, 7)}`;
 
-/** Operations → From technicians: what they send from the phone, to read and to answer. */
+/** Operations → Technician messages: what they send from the phone, to read and to answer. */
 export function TechMessagesPage() {
   // On a link from another page the first render still reads the old address.
   return useUrlReady() ? <TechMessages /> : null;
@@ -109,7 +109,7 @@ function TechMessages() {
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
       <div className="font-sans">
-        <h1 className="text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">From technicians{data?.open ? ` · ${data.open.toLocaleString("en-US")} open` : ""}</h1>
+        <h1 className="text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Technician messages{data?.open ? ` · ${data.open.toLocaleString("en-US")} open` : ""}</h1>
         <p className="mt-1 max-w-3xl text-[14px] leading-5 text-[#A1A1AA]">What technicians send from the phone. Nobody gets a text or a call about it, so look here often: open calls about safety are on top.</p>
       </div>
 

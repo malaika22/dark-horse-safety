@@ -230,7 +230,7 @@ export const APP_NAV: NavItem[] = [
       },
       {
         id: "ops-tech-messages",
-        label: "From technicians",
+        label: "Technician messages",
         href: "/operations/tech-messages",
         managerOnly: true,
       },
