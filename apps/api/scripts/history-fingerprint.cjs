@@ -14,6 +14,11 @@
  *   unset DATABASE_URL
  *
  * --compare exits with 1 when a table differs. Compare runs of one database only: row ids differ between databases.
+ *
+ * Pay: scripts/seal-pay.cjs removes the pay fields from the plain rows, so those tables do change. Each is hashed
+ * twice, as it is and "without pay" (config: withoutPay). A table whose only difference is its pay is listed under
+ * PAY SEALED and is not a fault: without the pay fields its rows are identical before and after. For that proof the
+ * "before" file must come from this version of the script.
  */
 const { createHash } = require('crypto');
 const fs = require('fs');
@@ -38,13 +43,13 @@ function readOnlyUrl(url) {
  * Count and checksum of the rows `history` accepts. Each row's md5 gives two 60-bit numbers; their sums do not depend
  * on the order of the rows.
  */
-async function hashRows(db, { table, key, columns, history, where = 'true', params = [] }) {
+async function hashRows(db, { table, key, columns, history, where = 'true', params = [], hashed = columns.map((c) => `t."${c}"`) }) {
   const page = (operator) => `
     SELECT count(*)::int AS scanned, max(k) AS last, count(*) FILTER (WHERE h)::int AS rows,
       COALESCE(sum(('x' || substr(m, 1, 15))::bit(60)::bigint) FILTER (WHERE h), 0)::text AS a,
       COALESCE(sum(('x' || substr(m, 16, 15))::bit(60)::bigint) FILTER (WHERE h), 0)::text AS b
     FROM (
-      SELECT t."${key}" AS k, (${history}) AS h, md5(row_to_json(ROW(${columns.map((c) => `t."${c}"`).join(', ')}))::text) AS m
+      SELECT t."${key}" AS k, (${history}) AS h, md5(row_to_json(ROW(${hashed.join(', ')}))::text) AS m
       FROM (SELECT * FROM "${table}" WHERE ${where} AND "${key}" ${operator} $1 ORDER BY "${key}" LIMIT ${BATCH}) t
     ) hashed`;
   let [last, scanned, rows, a, b] = ['', 0, 0, 0n, 0n];
@@ -63,15 +68,40 @@ async function hashRows(db, { table, key, columns, history, where = 'true', para
 
 const hashTable = (db, name, table = config.tables[name]) => hashRows(db, { table: name, ...table });
 
-const hashDataset = (db, dataset) =>
+/** `payload`: the SQL hashed in place of the payload column. */
+const hashDataset = (db, dataset, payload = 't."payload"') =>
   hashRows(db, {
     table: 'HandoffRecord',
     key: 'recordKey',
     columns: ['dataset', 'recordKey', 'payload'], // a rebuilt row gets a new id and createdAt
+    hashed: ['t."dataset"', 't."recordKey"', payload],
     history: `t."recordKey" !~ '^QA-'`,
     where: 'dataset = $2',
     params: [dataset],
   });
+
+/** The payload with its pay fields taken out, in SQL. The names come from the config, never from a row. */
+function payloadWithoutPay({ object, fields }) {
+  const names = `ARRAY[${fields.map((field) => `'${field.replace(/[^A-Za-z0-9_]/g, '')}'`).join(', ')}]`;
+  if (!object) return `t."payload" - ${names}`;
+  const inner = `t."payload"->'${object.replace(/[^A-Za-z0-9_]/g, '')}'`;
+  return `CASE WHEN jsonb_typeof(${inner}) = 'object' THEN jsonb_set(t."payload", '{${object.replace(/[^A-Za-z0-9_]/g, '')}}', (${inner}) - ${names}) ELSE t."payload" END`;
+}
+
+/** The tables and datasets that can hold pay, hashed without it: { name: { rows, checksum } }. */
+async function hashWithoutPay(db) {
+  const out = {};
+  for (const [name, pay] of Object.entries(config.withoutPay.tables)) {
+    const table = config.tables[name];
+    const { rows, checksum } = await hashRows(db, { table: name, ...table, columns: table.columns.filter((column) => !pay.includes(column)) });
+    out[name] = { rows, checksum };
+  }
+  for (const [dataset, pay] of Object.entries(config.withoutPay.datasets)) {
+    const { rows, checksum } = await hashDataset(db, dataset, payloadWithoutPay(pay));
+    out[`HandoffRecord ${dataset}`] = { rows, checksum };
+  }
+  return out;
+}
 
 /** What the database has that the config does not name, and the other way round. */
 async function checkConfig(db) {
@@ -103,14 +133,25 @@ async function fingerprint(db, onRow = () => {}) {
   };
   for (const name of Object.keys(config.tables)) add('tables', name, await hashTable(db, name));
   for (const name of config.datasets) add('datasets', name, await hashDataset(db, name));
+  result.withoutPay = await hashWithoutPay(db);
+  for (const [name, hash] of Object.entries(result.withoutPay)) onRow('withoutPay', name, hash);
   return result;
 }
 
-/** One line for each table or dataset that is not the same in both. */
-function differences(before, after) {
+/** True when both fingerprints hashed this table or dataset without its pay, and those hashes are the same. */
+const samePayAside = (before, after, label) =>
+  Boolean(before.withoutPay?.[label]) && before.withoutPay[label].checksum === after.withoutPay?.[label]?.checksum;
+const labelOf = (group, name) => (group === 'tables' ? name : `HandoffRecord ${name}`);
+
+/**
+ * One line for each table or dataset that is not the same in both. `payOnly` picks the other half instead: those
+ * that differ only by the pay fields scripts/seal-pay.cjs removed (see the top of this file).
+ */
+function differences(before, after, payOnly = false) {
   return ['tables', 'datasets'].flatMap((group) =>
     [...new Set([...Object.keys(before[group]), ...Object.keys(after[group])])]
       .filter((name) => before[group][name]?.checksum !== after[group][name]?.checksum)
+      .filter((name) => samePayAside(before, after, labelOf(group, name)) === payOnly)
       .map((name) => {
         const [was, is] = [before, after].map((side) => side[group][name]?.rows ?? 'not taken');
         const living = config.tables[name]?.living && group === 'tables' ? ' (the office may edit these rows)' : '';
@@ -136,7 +177,7 @@ async function main() {
     const [mode] = await db.$queryRawUnsafe(`SELECT current_setting('default_transaction_read_only') AS readonly`);
     if (mode.readonly !== 'on') throw new Error('The connection is not read-only, so nothing was read.');
     const after = await fingerprint(db, (group, name, { rows, checksum, other }) =>
-      console.log(`${group === 'tables' ? name : `HandoffRecord ${name}`}: ${rows} rows ${checksum}${other ? ` (${other} other rows are not client history)` : ''}`),
+      console.log(`${group === 'datasets' ? `HandoffRecord ${name}` : name}${group === 'withoutPay' ? ' without pay' : ''}: ${rows} rows ${checksum}${other ? ` (${other} other rows are not client history)` : ''}`),
     );
     for (const [kind, names] of Object.entries(after.notInConfig)) if (names.length) console.log(`NOT IN CONFIG, not hashed (${kind}): ${names.join(', ')}`);
     // On macOS and Linux maxRSS is in KB.
@@ -144,7 +185,9 @@ async function main() {
     if (out) fs.writeFileSync(out, `${JSON.stringify(after, null, 1)}\n`);
     if (before) {
       const changed = differences(before, after);
-      console.log(changed.length ? `DIFFERENT (${changed.length}):\n  ${changed.join('\n  ')}` : 'SAME: every client row is unchanged');
+      const sealed = differences(before, after, true);
+      if (sealed.length) console.log(`PAY SEALED (${sealed.length}), expected: these differ only by the pay fields that were removed; without them every row is identical:\n  ${sealed.join('\n  ')}`);
+      console.log(changed.length ? `DIFFERENT (${changed.length}):\n  ${changed.join('\n  ')}` : `SAME: every client row is unchanged${sealed.length ? ' apart from the sealed pay' : ''}`);
       if (changed.length) process.exitCode = 1;
     }
   } finally {

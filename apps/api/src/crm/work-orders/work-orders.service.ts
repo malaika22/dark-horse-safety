@@ -31,7 +31,7 @@ import { pickTicketPo } from '../../operations/common/ticket-hours';
 import { poTotal, type PoLine } from '../../operations/common/po-total';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd } from '../../common/utils/yard-time.util';
-import { auditPay } from '../../hr/payroll-review/cycle-checks';
+import { auditPay, revealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import {
@@ -2245,10 +2245,10 @@ export class WorkOrdersService {
         Array<{
           name: string | null; phone: string | null; otherRevenue: unknown; payroll: unknown; corrections: unknown;
           jobDate: string | null; woDate: string | null; netsuite: string | null; derived: string | null; approvedBy: string | null;
-          tech: string | null;
+          tech: string | null; recordKey: string;
         }>
       >`
-        SELECT payload->>'contact_name' AS name, payload->>'contact_phone' AS phone, payload->>'approved_by' AS "approvedBy",
+        SELECT "recordKey", payload->>'contact_name' AS name, payload->>'contact_phone' AS phone, payload->>'approved_by' AS "approvedBy",
                NULLIF(trim(payload->>'tech_name'), '') AS tech,
                payload->'other_revenue_documents' AS "otherRevenue",
                payload->'payroll_summary' AS payroll, payload->'time_corrections' AS corrections,
@@ -2287,6 +2287,11 @@ export class WorkOrdersService {
     const fleetAssets = assetLinks.map((link) => link.assetCode);
     const payrollRaw = (handoff?.payroll ?? null) as Record<string, unknown> | null;
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+    // Gross pay is sealed (scripts/seal-pay.cjs) and read only on reveal; the plain key is there until that step has run.
+    const grossPay =
+      reveal && payrollRaw?.matched && handoff
+        ? await revealedAmount(this.prisma, 'work_order', handoff.recordKey, 'gross_pay', payrollRaw.gross_pay)
+        : undefined;
     // The handoff warns these totals are not additive: one paycheck can fall inside several jobs' date windows.
     const payrollSummary = payrollRaw?.matched
       ? {
@@ -2302,7 +2307,9 @@ export class WorkOrdersService {
             .map((g) => ({ type: g.category.replace(/_/g, ' '), hours: Math.round(Number(g._sum.hours ?? 0) * 10) / 10 }))
             .filter((g) => g.hours > 0),
           // Restricted pay: hidden unless an admin reveals it.
-          grossPay: reveal ? num(payrollRaw.gross_pay) : null,
+          grossPay: grossPay ?? null,
+          // Revealed, but this server cannot read it (sealed, and the key is not set): not available, never $0.
+          grossPayUnavailable: reveal && grossPay === undefined,
           viaAlias: Boolean(payrollRaw.matched_via_alias),
         }
       : null;

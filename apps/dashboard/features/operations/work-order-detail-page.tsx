@@ -373,7 +373,9 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     <Row
                       label="Gross pay"
                       value={
-                        packet.payrollSummary.grossPay === null
+                        packet.payrollSummary.grossPayUnavailable
+                          ? "Not available"
+                          : packet.payrollSummary.grossPay === null
                           ? packet.canReveal
                             ? "•••••• · Reveal Restricted"
                             : "•••••• · admins only"

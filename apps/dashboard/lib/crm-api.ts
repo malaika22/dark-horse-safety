@@ -2272,6 +2272,8 @@ export type CrmJobPacket = {
     jobHours?: Array<{ type: string; hours: number }>;
     /** Null unless an admin revealed it. */
     grossPay: number | null;
+    /** Revealed, but the server could not read it. */
+    grossPayUnavailable?: boolean;
     viaAlias: boolean;
   } | null;
   timeCorrections?: Array<{ submission: string | null; date: string | null; clockIn: string | null; clockOut: string | null; reason: string | null }>;
