@@ -283,18 +283,25 @@ export class MobileSettingsLink {
       .map(({ formId, name, state, submissionId }) => ({ formId, name, state, submissionId }));
   }
 
+  /** The setting is on, and no manager let this job start without its forms. */
+  private async refusing(workOrderId: string) {
+    const settings = await this.prisma.globalDefaults.findUnique({ where: { id: 'default' }, select: { startNeedsForms: true } });
+    if (!settings?.startNeedsForms) return false;
+    return !(await this.prisma.recordEvent.count({ where: { recordType: 'WORK_ORDER', recordId: workOrderId, action: START_ALLOWED } }));
+  }
+
+  /** Whether the phone would be refused to start this job now, for the job page. */
+  async startRefused(workOrderId: string) {
+    return (await this.refusing(workOrderId)) && (await this.missingBeforeWork(workOrderId)).length > 0;
+  }
+
   /**
    * The same list, for a step that starts the work. It only warns, unless an admin turned the refusal on (CRM →
    * Required Forms); a manager can still let this one job start, with a reason (work-orders allowStart).
    */
   async checkBeforeWork(job: { id: string; code: string }) {
     const missing = await this.missingBeforeWork(job.id);
-    if (!missing.length) return missing;
-    const [settings, allowed] = await Promise.all([
-      this.prisma.globalDefaults.findUnique({ where: { id: 'default' }, select: { startNeedsForms: true } }),
-      this.prisma.recordEvent.count({ where: { recordType: 'WORK_ORDER', recordId: job.id, action: START_ALLOWED } }),
-    ]);
-    if (!settings?.startNeedsForms || allowed) return missing;
+    if (!missing.length || !(await this.refusing(job.id))) return missing;
     const names = new Intl.ListFormat('en').format(missing.map((form) => form.name));
     throw new ConflictException({
       code: 'FORMS_MISSING_BEFORE_WORK',

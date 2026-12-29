@@ -1004,6 +1004,8 @@ export const crmApi = {
   /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
   releaseWorkOrder: (id: string, body: { note?: string; expectedStatus?: string } = {}) =>
     api.post<ApiData<{ ok: boolean; id: string; code: string; status: string }>>(`/crm/work-orders/${id}/release`, body),
+  /** Lets this one job start without its before-work forms. */
+  allowWorkOrderStart: (id: string, reason: string) => api.post<ApiData<{ ok: boolean }>>(`/crm/work-orders/${id}/allow-start`, { reason }),
   holdWorkOrder: (
     id: string,
     body: { reason: string; note?: string; expectedStatus?: string },
@@ -2498,6 +2500,8 @@ export type CrmJobPacket = {
   forms: FiledForm[];
   /** Every form the job needs, by a rule or chosen for this job, and where it stands. */
   formsNeeded: CrmRequiredForm[];
+  /** The phone can't start the job until its before-work forms are in, or a manager allows it. */
+  startRefused: boolean;
   /** Required forms nobody sent yet, then what else the closeout lists as missing while nothing is filed. */
   missingForms: string[];
   charges: { documents: BillDocument[]; billed: number | null; waiting: number | null; quoted: number | null };

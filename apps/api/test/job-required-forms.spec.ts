@@ -8,7 +8,7 @@ import { signInAs, type QaName } from './test-users';
 
 type Answer = { status: number; body: { error?: { code?: string; message?: string; details?: Record<string, unknown> }; data?: Record<string, unknown> } };
 type Need = { formId: string; stage: string; state: string; submissionId: string | null; rules: Array<{ id: string; customer: string | null; jobType: string | null }> };
-type Packet = { status: string; canApprove: boolean; missingForms: string[]; formsNeeded: Need[]; openItems: Array<{ key: string; label: string }> };
+type Packet = { status: string; startRefused: boolean; canApprove: boolean; missingForms: string[]; formsNeeded: Need[]; openItems: Array<{ key: string; label: string }> };
 
 /** Which forms a job needs, where each stands, and starting work without them (P4-S6). Every name is invented. */
 describeWithDatabase('the forms of one job', () => {
@@ -170,6 +170,7 @@ describeWithDatabase('the forms of one job', () => {
     expect(log[0]).toMatchObject({ action: 'CHANGED', old: { missingBeforeWork: 'Only a warning' }, new: { missingBeforeWork: 'Work is refused' } });
     expect(log.filter((event) => (event.new as { missingBeforeWork?: string }).missingBeforeWork === 'Work is refused')).toHaveLength(1);
 
+    expect((await packet(job.id)).startRefused).toBe(true);
     const start = () => phone('post', `/jobs/${job.assignmentId}/start`, {});
     const clockIn = () => phone('post', '/clock/in', { workOrderId: job.id });
     for (const answer of [await start(), await clockIn()]) {
@@ -190,6 +191,7 @@ describeWithDatabase('the forms of one job', () => {
     expect((await call('OPERATOR', 'post', `/crm/work-orders/${job.id}/allow-start`, { reason: 'QA' })).status).toBe(403);
     ok(await office('post', `/crm/work-orders/${job.id}/allow-start`, { reason: 'QA PAPER COPY SEEN' }));
     expect(await events(job.id, 'START_ALLOWED')).toMatchObject([{ reason: 'QA PAPER COPY SEEN', new: { forms: `${tag} FIRST` } }]);
+    expect((await packet(job.id)).startRefused).toBe(false);
     expect(ok(await start())).toMatchObject({ jobStatus: 'IN_PROGRESS', formsMissingBeforeWork: [{ formId: before }] });
     await file(before, offline.id);
     refused(await office('post', `/crm/work-orders/${offline.id}/allow-start`, { reason: 'QA' }), 409, 'NOTHING_MISSING');

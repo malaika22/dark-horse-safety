@@ -1729,7 +1729,6 @@ export class WorkOrdersService {
     };
   }
 
-  /** Back to the step the job was at when it was held. */
   /** This one job may start without its before-work forms, while the setting refuses that (mobile-settings-link). */
   async allowStart(id: string, dto: AllowStartDto, user: AuthUser) {
     const reason = dto.reason?.trim();
@@ -1743,6 +1742,7 @@ export class WorkOrdersService {
     return { data: { ok: true as const, id, code: job.code, forms: missing } };
   }
 
+  /** Back to the step the job was at when it was held. */
   async release(id: string, dto: ReleaseWorkOrderDto, user: AuthUser) {
     const moved = await this.flow.run(async (tx) => {
       const released = await this.flow.move(tx, id, 'RELEASE', { by: 'MANAGER', user, reason: dto.note, expectedStatus: dto.expectedStatus });
@@ -2274,8 +2274,10 @@ export class WorkOrdersService {
     const handoff = handoffRows[0];
     const [gps] = gpsRows;
     const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
-    const [formsNeeded, invoiced] = await Promise.all([
-      new MobileSettingsLink(this.prisma).requiredForms(wo.id),
+    const link = new MobileSettingsLink(this.prisma);
+    const [formsNeeded, startRefused, invoiced] = await Promise.all([
+      link.requiredForms(wo.id),
+      wo.status === CrmRecordStatus.COMPLETE || wo.status === CrmRecordStatus.ARCHIVED || isClientRecord('JOB', wo) ? false : link.startRefused(wo.id),
       // The client's own invoiced figure per ticket (R3).
       invoicedTotals(this.prisma, ticketNumbers),
     ]);
@@ -2556,6 +2558,8 @@ export class WorkOrdersService {
         scope: wo.scope,
         /** The forms this one job needs besides the rules' forms. */
         requiredForms: wo.requiredForms.map((form) => form.formName),
+        /** The phone is refused to start this job until these forms are in; a manager can allow it (allowStart). */
+        startRefused,
         /** Every form the job needs, by a rule or by itself, and where it stands. `submissionId` opens it. */
         formsNeeded: formsNeeded.map(({ formId, name, stage, state, submissionId }) => ({ formId, name, stage, state, submissionId })),
         po: {

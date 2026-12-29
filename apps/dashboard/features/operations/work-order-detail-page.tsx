@@ -24,6 +24,7 @@ import { formText } from "@/features/forms/form-text";
 import { JobFormsTab, useJobFormProblems } from "@/features/forms/job-forms";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
+import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
@@ -64,6 +65,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const [modal, setModal] = React.useState<"export" | "hold" | "cancel" | "po" | null>(null);
   const [preview, setPreview] = React.useState<CrmJobPacketExport | null>(null);
   const [requested, setRequested] = React.useState<string | null>(null);
+  const { askPrompt, dialogs } = useCrmDialogs();
   const formProblems = useJobFormProblems(workOrderId, version);
 
   useSetHeaderBreadcrumb(packet?.code ? `Operations / Work Order / ${packet.code}` : "Operations / Work Order");
@@ -135,6 +137,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     reload();
   };
   const release = () => move(() => crmApi.releaseWorkOrder(workOrderId, { expectedStatus: packet.status }), "Work order released");
+  const allowStart = async () => {
+    const reason = (await askPrompt({ title: "Allow the start without the forms", label: "Reason, kept in the job's history", confirmLabel: "Allow the start" }))?.trim();
+    if (reason) await move(() => crmApi.allowWorkOrderStart(workOrderId, reason), "The technician can start this job");
+  };
   const ready = () => move(() => crmApi.updateWorkOrder(workOrderId, { status: "OPEN", expectedStatus: packet.status }), "Work order ready to dispatch");
 
   // The API checks the forms are filed (and stamps crew / equipment only when they are on the job).
@@ -308,7 +314,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
                     ? { label: "Other jobs at this site", href: `/operations/work-orders?locationId=${packet.location.id}` }
                     : { label: `Other jobs for ${nameCase(packet.customer.name)}`, href: `/crm/accounts/${packet.customer.id}?tab=jobs` },
                 },
-              render: () => <JobFormsTab packet={packet} problems={formProblems} onRequest={canWrite ? setRequested : undefined} onDecided={reload} />,
+              render: () => <JobFormsTab packet={packet} problems={formProblems} onRequest={canWrite ? setRequested : undefined} onAllowStart={canWrite ? () => void allowStart() : undefined} onDecided={reload} />,
             },
             {
               id: "billing",
@@ -355,6 +361,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
         onPreview={setPreview}
       />
       <JobPacketPrintPreview open={preview !== null} payload={preview} onClose={() => setPreview(null)} />
+      {dialogs}
       {modal === "po" ? <AddPoModal packet={packet} onClose={() => setModal(null)} onDone={reload} /> : null}
       <CloseRuleModal open={modal === "hold"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
       <CancelWorkOrderModal open={modal === "cancel"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
