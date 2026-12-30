@@ -54,6 +54,7 @@ const LINKED: Record<string, string> = {
   UNASSIGNED: "nobody assigned",
   DECLINED: "declined by the technician",
   "NO ANSWER": "sent, no answer yet",
+  "NOT ANSWERED IN TIME": "not answered in time",
   "MISSING PO": "customer PO missing",
   UNDERBILLED: "ticket under review",
   "TIME PENDING": "close-out not reviewed",

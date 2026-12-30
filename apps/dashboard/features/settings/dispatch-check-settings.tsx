@@ -11,6 +11,17 @@ import { AdminOnlyNote, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 const LEVELS: Record<DispatchCheckLevel, string> = { OFF: "Off", WARNING: "Warn", BLOCK: "Block" };
 
+/** How long a technician has to answer a posted job, in minutes. */
+const RESPONSE_TIMES = [
+  [30, "30 minutes"],
+  [60, "1 hour"],
+  [120, "2 hours"],
+  [240, "4 hours"],
+  [480, "8 hours"],
+  [1440, "24 hours"],
+  [0, "No limit"],
+] as const;
+
 /** What each check does when somebody is put on a job. An admin changes it here, and every change stays in the history. */
 export function DispatchCheckSettings() {
   const isAdmin = useIsAdmin();
@@ -18,6 +29,8 @@ export function DispatchCheckSettings() {
   const [items, setItems] = React.useState<DispatchCheckSetting[]>([]);
   const [history, setHistory] = React.useState<{ items: CrmRecordEvent[]; total: number } | null>(null);
   const [busy, setBusy] = React.useState(false);
+  /** Null until it is loaded, or from a server without the setting. */
+  const [responseMinutes, setResponseMinutes] = React.useState<number | null>(null);
 
   const loadHistory = React.useCallback(
     () =>
@@ -30,7 +43,10 @@ export function DispatchCheckSettings() {
   React.useEffect(() => {
     settingsApi
       .dispatchCheckSettings()
-      .then((res) => setItems(res.data.items))
+      .then((res) => {
+        setItems(res.data.items);
+        setResponseMinutes(res.data.responseMinutes ?? null);
+      })
       .catch(toastApiError);
     void loadHistory();
   }, [loadHistory]);
@@ -48,6 +64,20 @@ export function DispatchCheckSettings() {
     try {
       setItems((await settingsApi.setDispatchCheck({ id: item.id, level })).data.items);
       toastSuccess(`${item.label}: ${LEVELS[level].toLowerCase()}`);
+      await loadHistory();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeTime(minutes: number) {
+    setBusy(true);
+    try {
+      const { data } = await settingsApi.setResponseTime(minutes);
+      setResponseMinutes(data.responseMinutes ?? null);
+      toastSuccess("Time to answer saved");
       await loadHistory();
     } catch (err) {
       toastApiError(err);
@@ -90,6 +120,28 @@ export function DispatchCheckSettings() {
             </li>
           ))}
         </ul>
+        {responseMinutes !== null ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#27272A] py-2.5 font-sans text-[13px]">
+            <div className="min-w-0 flex-1 basis-60">
+              <p className="text-[#E4E4E7]">Time to answer a posted job</p>
+              <p className="text-[12px] text-[#A1A1AA]">After it the technician can’t accept the job any more and it shows as No response. For jobs posted from now on.</p>
+            </div>
+            <DashboardSelect
+              aria-label="Time to answer a posted job"
+              disabled={!isAdmin || busy}
+              value={String(responseMinutes)}
+              onChange={(event) => void changeTime(Number(event.target.value))}
+              className="h-10 w-36 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 text-[13px] text-[#E4E4E7]"
+            >
+              {RESPONSE_TIMES.some(([minutes]) => minutes === responseMinutes) ? null : <option value={responseMinutes}>{responseMinutes} minutes</option>}
+              {RESPONSE_TIMES.map(([minutes, words]) => (
+                <option key={minutes} value={minutes}>
+                  {words}
+                </option>
+              ))}
+            </DashboardSelect>
+          </div>
+        ) : null}
         <details className="mt-3 font-sans text-[13px] text-[#A1A1AA]">
           <summary className="mb-2 cursor-pointer">Who changed what</summary>
           <HistoryTimeline history={history} recorded={[]} onRetry={() => void loadHistory()} />

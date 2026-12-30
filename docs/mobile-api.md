@@ -903,9 +903,9 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
 
 | Tab | What it returns |
 |---|---|
-| `ASSIGNED` (default) | Posted jobs waiting for accept or decline. Status on the card is `POSTED` |
+| `ASSIGNED` (default) | Posted jobs waiting for accept or decline. Status on the card is `POSTED`. A job that was not answered in time is not here any more |
 | `ACCEPTED` | Accepted jobs scheduled today or later |
-| `RECENT` | Last 7 days, status `ACCEPTED`, `DECLINED`, `REASSIGNED`, or `CANCELLED` |
+| `RECENT` | Last 7 days, status `ACCEPTED`, `DECLINED`, `REASSIGNED`, or `CANCELLED`. Also jobs for a later day that were declined, reassigned, cancelled or not answered in time (`outcome` `EXPIRED`) |
 | `COMPLETED` | Accepted jobs that have a closeout review |
 
 ```json
@@ -923,6 +923,9 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
         "startTime": "08:00",
         "endTime": "16:00",
         "status": "POSTED",
+        "outcome": null,
+        "respondBy": "2026-11-07T16:22:00.000Z",
+        "priority": "HIGH",
         "jobType": "VISIT",
         "jobTruck": "DHS-1025",
         "serviceType": "FALL PROTECTION",
@@ -980,6 +983,13 @@ Card fields above, plus:
     "formsRequired": 5,
     "formsSubmitted": 3,
     "outcome": null,
+    "respondBy": "2026-11-07T16:22:00.000Z",
+    "priority": "HIGH",
+    "assignedAt": "2026-11-07T14:22:00.000Z",
+    "responseWindowMinutes": 120,
+    "decline": null,
+    "reassigned": null,
+    "dispatchContact": { "name": "Grace Hopper", "phone": "15550108888" },
     "notes": "Gate code 1234",
     "scope": "Purge and test the line",
     "site": {
@@ -999,7 +1009,6 @@ Card fields above, plus:
     "certificationWarning": null,
     "distanceFromHomeMeters": 84000,
     "supervisor": { "name": "Grace Hopper", "phone": "15550108888" },
-    "respondBy": "2026-11-08",
     "photos": [
       {
         "url": "https://pub-d677afd744524026bd18943715cd39ed.r2.dev/media/9335812228.jpg",
@@ -1012,9 +1021,13 @@ Card fields above, plus:
 }
 ```
 
-`outcome`: `null` while the job is still open and not past its date. Otherwise `EXPIRED` (still `POSTED` but the scheduled date is before today), `ACCEPTED`, `DECLINED`, or `REASSIGNED`.
+`outcome`: `null` while the job waits for an answer. Otherwise `EXPIRED` (still `POSTED`, but `respondBy` or the day of the job has passed), `ACCEPTED`, `DECLINED`, or `REASSIGNED`. Choose the screen by `outcome`, not by `status`.
 
-`h2sRequired` is true when the work-order title, scope or notes, or the assignment notes contain “h2s”. `scope` is what the office wrote about the work, or `null`; when the assignment has no notes of its own, `notes` starts with it too, for older app versions. `formsRequired` counts the extra forms chosen for this one job. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `respondBy` is the scheduled date while status is `POSTED`, otherwise `null`. `site` and `supervisor` may be `null`.
+`respondBy` is the moment the time to answer ends, while status is `POSTED`; otherwise `null`. It is the time the office posted the job plus the time it allows (2 hours unless an admin changes it), and starts again when the office posts the job again. Without a limit it is the day of the job. `responseWindowMinutes` is that time in minutes, or `null` without a limit. No notice is sent when it ends: count down to `respondBy` in the app, then load the job again.
+
+`priority` is `HIGH` or `NORMAL`, set by the office. `assignedAt` is when the job was sent to this technician. `decline` is `{ reason, notes, declinedAt }` on a declined job. `reassigned` is `{ reassignedAt, newTechnician }` on a job given to someone else; `newTechnician` may be `null`. `dispatchContact` is who to call about the assignment: the supervisor, else the company’s number; its `phone` may be `null`, then offer `POST /jobs/:id/request-help`.
+
+`h2sRequired` is true when the work-order title, scope or notes, or the assignment notes contain “h2s”. `scope` is what the office wrote about the work, or `null`; when the assignment has no notes of its own, `notes` starts with it too, for older app versions. `formsRequired` counts the extra forms chosen for this one job. `certificationWarning` is a string when dispatch flagged a cert conflict, otherwise `null`. `site` and `supervisor` may be `null`.
 
 `photos` is the same list on the job list, job detail, and closeout. Each `url` is a standard file in the `dhs-gocanvas-media` bucket, or a photo added with `POST /jobs/:id/photos`. A `url` that starts with `/` is on the API’s own host. `id`, `capturedAt`, `lat` and `lng` are missing or `null` on photos imported from GoCanvas. Restricted files are not included. A job with no indexed photos returns `photos: []`. A form submission returns only the photos whose form name matches that form.
 
@@ -1022,7 +1035,7 @@ Card fields above, plus:
 
 ### `POST /jobs/:id/accept`
 
-Idempotent. Only when status is `POSTED`. Otherwise `409 INVALID_STATE`. `409 INVALID_MOVE` if the job is on hold, cancelled or finished: show the `message`.
+Idempotent. Only when status is `POSTED`. Otherwise `409 INVALID_STATE`. `409 ASSIGNMENT_EXPIRED` when the time to answer has passed: show the expired screen. `409 INVALID_MOVE` if the job is on hold, cancelled or finished: show the `message`.
 
 ```json
 { "clientRequestId": "uuid" }
@@ -1034,7 +1047,7 @@ Idempotent. Only when status is `POSTED`. Otherwise `409 INVALID_STATE`. `409 IN
 
 ### `POST /jobs/:id/decline`
 
-Idempotent. Only when status is `POSTED`.
+Idempotent. Only when status is `POSTED` and the time to answer has not passed (`409 ASSIGNMENT_EXPIRED`). The office sees the reason on the dispatch board, in the job’s history and in its notifications.
 
 ```json
 {

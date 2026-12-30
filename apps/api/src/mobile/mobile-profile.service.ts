@@ -6,6 +6,7 @@ import { normalizePhone } from '../common/utils/phone.util';
 import { RestrictedService } from '../hr/employees/restricted.service';
 import { YARD_TZ, yardInstant } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { unanswered } from '../operations/dispatch/response-window';
 import {
   ChangePasswordDto, DeviceDto, HomeLocationChangeDto, HomeLocationDto, NoteDto, PageQuery,
   SettingsDto, SupervisorMessageDto, UpdateProfileDto,
@@ -281,7 +282,7 @@ export class MobileProfileService {
     const [open, assignments, pendingEdits, unread, attention, oncall, pause, sync] = await Promise.all([
       this.prisma.timeEntry.findFirst({ where: { employeeId: e.id, clockOut: null, archivedAt: null }, orderBy: { createdAt: 'desc' } }),
       this.prisma.dispatchAssignment.findMany({
-        where: { employeeId: e.id, scheduledDate: day, status: { in: ['POSTED', 'ACCEPTED'] } },
+        where: { employeeId: e.id, scheduledDate: day, status: { in: ['POSTED', 'ACCEPTED'] }, NOT: unanswered() },
         include: { workOrder: { include: { ...CARD_JOB, closeoutReviews: { select: { status: true } } } } },
         orderBy: { startTime: 'asc' },
       }),
@@ -358,7 +359,7 @@ export class MobileProfileService {
   private async nextShift(employeeId: string, day: Date, rules: OnCallRules | null) {
     const [job, shift] = await Promise.all([
       this.prisma.dispatchAssignment.findFirst({
-        where: { employeeId, scheduledDate: { gt: day }, status: { in: ['POSTED', 'ACCEPTED'] }, workOrder: { archivedAt: null, status: { not: 'COMPLETE' } } },
+        where: { employeeId, scheduledDate: { gt: day }, status: { in: ['POSTED', 'ACCEPTED'] }, NOT: unanswered(), workOrder: { archivedAt: null, status: { not: 'COMPLETE' } } },
         orderBy: [{ scheduledDate: 'asc' }, { startTime: 'asc' }],
         include: { workOrder: { select: { code: true, title: true, jobType: true, category: true, location: { select: { name: true } } } } },
       }),

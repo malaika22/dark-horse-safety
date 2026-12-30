@@ -67,6 +67,9 @@ const jobCard = {
   startTime: '08:00',
   endTime: '16:00',
   status: 'POSTED',
+  outcome: null,
+  respondBy: '2026-11-07T16:22:00.000Z',
+  priority: 'HIGH',
   jobStatus: 'OPEN',
   jobType: 'VISIT',
   jobTruck: 'DHS-1025',
@@ -370,14 +373,17 @@ export class MobileJobsController {
   @Get(':id')
   @MobileOp('JB-2 Job detail', {
     ...jobCard,
-    outcome: null,
     notes: 'Gate code 1234',
     site: { name: 'Well 4', city: null, county: 'Midland', state: 'TX', lat: 31.99, lng: -102.07, geofenceRadiusFeet: 500, geofenceRadiusMeters: 152.4, accessNotes: 'North gate', musterPoint: 'Parking pad', siteContact: 'Pat 555-0100' },
     h2sRequired: false,
     certificationWarning: null,
     distanceFromHomeMeters: 84000,
     supervisor: { name: 'Grace Hopper', phone: '15550108888' },
-    respondBy: '2026-11-08',
+    dispatchContact: { name: 'Grace Hopper', phone: '15550108888' },
+    assignedAt: '2026-11-07T14:22:00.000Z',
+    responseWindowMinutes: 120,
+    decline: null,
+    reassigned: null,
   })
   one(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.detail(u.id, id); }
 

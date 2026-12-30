@@ -229,7 +229,7 @@ export async function mustHavePhone(tx: Tx, employeeId: string) {
 
 /** An assignment in these states is on the technician's phone, so they know about the job. */
 const ON_PHONE: string[] = ['POSTED', 'ACCEPTED'];
-type Card = { id: string; employeeId: string | null; status: string; scheduledDate: Date; startTime?: string | null; endTime?: string | null; workOrder: { code: string; recordKind: string | null } };
+type Card = { id: string; employeeId: string | null; status: string; scheduledDate: Date; startTime?: string | null; endTime?: string | null; workOrder: { code: string; recordKind: string | null; highPriority?: boolean } };
 
 export const postedThread = (assignmentId: string) => `job:${assignmentId}:POSTED`;
 const day = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -245,7 +245,7 @@ export function jobPosted(tx: Tx, by: string, cards: Card[]) {
       .map((card) => ({
         to: card.employeeId, thread: postedThread(card.id), at, type: 'NEW_JOB_ASSIGNED', title: 'New job assigned', reference: jobRef(card.id),
         // Given to someone new when it was already accepted, there is nothing left to answer.
-        ...(card.status === 'ACCEPTED' ? { body: `${card.workOrder.code} on ${day(card.scheduledDate)} is now yours.` } : { body: `${card.workOrder.code} needs your response.`, actionLabel: 'Respond' }),
+        ...(card.status === 'ACCEPTED' ? { body: `${card.workOrder.code} on ${day(card.scheduledDate)} is now yours.` } : { body: `${card.workOrder.code} needs your response.${card.workOrder.highPriority ? ' High priority.' : ''}`, actionLabel: 'Respond' }),
       })),
   );
 }
