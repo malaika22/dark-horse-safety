@@ -6,7 +6,8 @@
  *    job, and an entry without a code, stay empty and are counted.
  *  - Only empty links are filled, 500 entries at a time, so a second run changes nothing. The row's other columns,
  *    updatedAt included, are not touched; workOrderCode stays what the client or the phone wrote.
- *  - App-made entries of a job with exactly one ticket get that ticket (the rule of src/hr/time-entries/job-time.ts).
+ *  - App-made entries without a ticket get the one their technician filed for the job, else the job's only one
+ *    (the rule of src/hr/time-entries/job-time.ts).
  *    The client's rows keep the ticket the client gave them, or none.
  * `run(prisma)` returns counts.
  *
@@ -47,10 +48,14 @@ async function run(prisma) {
   // shortcut: one statement, not batched: only app-made entries (a few, never the client's 3,013); batch it when the app holds thousands.
   counts.ticketsTiedNow = await prisma.$executeRawUnsafe(
     `UPDATE "TimeEntry" t SET "salesTicketId" = s.id
-     FROM (SELECT "workOrderId", min(id) AS id FROM "SalesTicket"
-           WHERE "workOrderId" IS NOT NULL AND "archivedAt" IS NULL AND status <> 'CANCELLED'
-           GROUP BY "workOrderId" HAVING count(*) = 1) s
-     WHERE t."workOrderId" = s."workOrderId" AND t."salesTicketId" IS NULL AND t."importKey" IS NULL AND t.source <> 'IMPORTED'`,
+     FROM (SELECT e.id AS entry,
+             CASE WHEN count(*) FILTER (WHERE k."employeeId" = e."employeeId") = 1 THEN min(k.id) FILTER (WHERE k."employeeId" = e."employeeId")
+               WHEN count(*) = 1 THEN min(k.id) END AS id
+           FROM "TimeEntry" e JOIN "SalesTicket" k ON k."workOrderId" = e."workOrderId"
+           WHERE k."archivedAt" IS NULL AND k.status <> 'CANCELLED'
+             AND e."salesTicketId" IS NULL AND e."importKey" IS NULL AND e.source <> 'IMPORTED'
+           GROUP BY e.id) s
+     WHERE t.id = s.entry AND s.id IS NOT NULL AND t."salesTicketId" IS NULL`,
   );
   return counts;
 }

@@ -186,7 +186,7 @@ describeWithDatabase('time tied to the job and the ticket', () => {
     await app?.close();
   });
 
-  it('ties a clock-in to its job, and to the ticket while the job has exactly one', async () => {
+  it("ties a clock-in to its job, and to the technician's own ticket or the job's only one", async () => {
     const job = await makeJob();
     // Before any ticket: the job only.
     const first = (
@@ -313,16 +313,16 @@ describeWithDatabase('time tied to the job and the ticket', () => {
       (await call(operator, 'get', '/hr/time-entries')).status,
     ]).toEqual([403, 403]);
 
-    // A second ticket on the job: nothing says whose time is on which, so no entry keeps a ticket, also not a new one.
-    await ticket(phone.two, job.two);
+    // The second technician files a ticket too: each one's time is on their own, also time made later.
+    const ticketTwo = await ticket(phone.two, job.two);
     expect(
       (await entriesOf(job.code)).map((row) => [
         row.workOrderId,
         row.salesTicketId,
       ]),
     ).toEqual([
-      [job.id, null],
-      [job.id, null],
+      [job.id, ticketOne],
+      [job.id, ticketTwo],
     ]);
     ok(
       await call(phone.one, 'post', '/mobile/v1/clock/in', {
@@ -335,15 +335,11 @@ describeWithDatabase('time tied to the job and the ticket', () => {
         row.workOrderId,
         row.salesTicketId,
       ]),
-    ).toEqual(Array(3).fill([job.id, null]));
-    expect(
-      (
-        ok(await office('get', `/hr/time-entries/${first}`)).body.data as {
-          ticket: unknown;
-          jobTickets: number;
-        }
-      ).jobTickets,
-    ).toBe(2);
+    ).toEqual([
+      [job.id, ticketOne],
+      [job.id, ticketTwo],
+      [job.id, ticketOne],
+    ]);
   });
 
   it('keeps imported time read-only with its link beside it (G-14)', async () => {
@@ -457,6 +453,10 @@ describeWithDatabase('time tied to the job and the ticket', () => {
           await made(oneTicket.id, 3, { archivedAt: new Date() });
           await made(twoTickets.id, 4);
           await made(twoTickets.id, 5);
+          // Two technicians, a ticket each.
+          const crew = await job(`${tag}-E`);
+          await made(crew.id, 7, { employeeId: tech.one.id });
+          const ofTwo = await made(crew.id, 8, { employeeId: tech.two.id });
           const clientTicket = await made(plain.id, 6);
 
           let n = 0;
@@ -501,6 +501,11 @@ describeWithDatabase('time tied to the job and the ticket', () => {
             appOneTicket: await entry(oneTicket.code, {}, false),
             appTwoTickets: await entry(twoTickets.code, {}, false),
             appNoTicket: await entry(noTicket.code, {}, false),
+            appOwnTicket: await entry(
+              crew.code,
+              { employeeId: tech.two.id },
+              false,
+            ),
           };
           const ids = Object.values(rows).map((row) => row.id);
           const state = async () => {
@@ -551,6 +556,7 @@ describeWithDatabase('time tied to the job and the ticket', () => {
             appOneTicket: [oneTicket.id, only.id],
             appTwoTickets: [twoTickets.id, null],
             appNoTicket: [noTicket.id, null],
+            appOwnTicket: [crew.id, ofTwo.id],
           });
           expect({
             rest: once.rest,
