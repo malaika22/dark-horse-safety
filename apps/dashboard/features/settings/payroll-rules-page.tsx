@@ -3,8 +3,13 @@
 import * as React from "react";
 import { DashboardSelect, cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { openListTab, useUrlReady, useUrlValue } from "@/lib/use-url-search";
+import { PayCycleSettingsPage } from "@/features/hr/pay-cycle-settings-page";
+import { useRecordData } from "@/features/records/record-list";
+import { RecordTabs } from "@/features/records/record-tabs";
 import { settingsApi, type PayrollRules, type PayrollRulesInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { TimeCategoriesPage } from "./time-categories-page";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -32,7 +37,34 @@ function inputOf(rules: PayrollRules): PayrollRulesInput {
   };
 }
 
+/** Settings → Payroll Rules: the rules, the pay cycles with their holidays, and the kinds of time. */
 export function PayrollRulesPage() {
+  // The first render may still read the previous page's URL.
+  return useUrlReady() ? <PayrollTabs /> : null;
+}
+
+function PayrollTabs() {
+  const isAdmin = useIsAdmin();
+  const tab = useUrlValue("tab");
+  const categories = useRecordData("categories", () => settingsApi.timeCategories());
+  return (
+    <div className={settingsPageClass}>
+      <RecordTabs
+        label="Payroll rules"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "rules", label: "Rules", render: () => <PayrollRulesForm /> },
+          // Hours and amounts of every cycle: admins only, as the API has it.
+          { id: "pay-cycles", label: "Pay cycles", show: isAdmin, render: () => <PayCycleSettingsPage /> },
+          { id: "time-categories", label: "Time categories", count: categories.data?.items.length, render: () => <TimeCategoriesPage onChanged={categories.reload} /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+function PayrollRulesForm() {
   const isAdmin = useIsAdmin();
   const [saved, setSaved] = React.useState<PayrollRules | null>(null);
   const [form, setForm] = React.useState<PayrollRulesInput | null>(null);
@@ -76,7 +108,7 @@ export function PayrollRulesPage() {
   if (!form || !saved) return null;
 
   return (
-    <LockedFields locked={!isAdmin} className={`${settingsPageClass} pb-24`}>
+    <LockedFields locked={!isAdmin} className="space-y-5 pb-24">
       <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Pay cycle & overtime</h3>

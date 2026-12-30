@@ -134,7 +134,7 @@ export function SettingsIndexPage() {
             </DashboardPanel>
           </section>
           <section>
-            <SectionHead title={`Time categories · ${categories?.length ?? 0} configured`} href="/settings/time-categories" action={isAdmin ? "Edit categories" : "View"} />
+            <SectionHead title={`Time categories · ${categories?.length ?? 0} configured`} href="/settings/payroll-rules?tab=time-categories" action={isAdmin ? "Edit categories" : "View"} />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A]">
               {(categories ?? []).slice(0, 5).map((c) => (
                 <div key={c.id} className="flex items-center justify-between gap-3 p-4">

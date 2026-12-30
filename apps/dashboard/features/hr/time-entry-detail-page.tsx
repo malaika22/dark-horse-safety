@@ -223,7 +223,7 @@ function needsAttention(entry: Entry) {
     !entry.job && !entry.customerName && needsJob(entry) && (typed ? `Work order ${typed} is not in the work order list.` : "Regular time without a work order."),
     !isClientEntry(entry) && entry.gpsFlagged && (
       <>
-        {gpsProblem(entry.gpsFlags)} <RecordLink href="/hr/gps-flag-review">Open the GPS flags</RecordLink>
+        {gpsProblem(entry.gpsFlags)} <RecordLink href={`/hr/time-entries?tab=gps-flags${entry.gpsFlags[0] ? `&id=${entry.gpsFlags[0].id}` : ""}`}>Open the GPS flag</RecordLink>
       </>
     ),
     !isClientEntry(entry) && (entry.editRequest ? <TimeChange request={entry.editRequest} /> : entry.correctionRequested && "Waiting for a correction from the technician."),
@@ -245,7 +245,7 @@ function TimeChange({ request }: { request: NonNullable<Entry["editRequest"]> })
   return (
     <>
       {request.status === "PENDING" ? "Time change waiting for your decision." : "Time change waiting for the technician's answer."}{" "}
-      <RecordLink href={`/hr/time-edit-requests?status=OPEN&id=${request.id}`}>Open the request</RecordLink>
+      <RecordLink href={`/hr/time-entries?tab=edit-requests&status=OPEN&id=${request.id}`}>Open the request</RecordLink>
     </>
   );
 }

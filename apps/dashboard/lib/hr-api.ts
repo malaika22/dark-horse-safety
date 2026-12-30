@@ -548,7 +548,6 @@ export type HrTimeEntryKpi = {
   jobMissing: number;
   gpsFlagged: number;
   repeated: number;
-  editRequests: number;
   /** null when dates or all time are shown. */
   period: DashboardPeriod | null;
 };
@@ -1809,7 +1808,10 @@ export const hrApi = {
 
 export type HrGpsFlagListItem = {
   id: string;
+  employeeId: string;
   employee: string;
+  at: "CLOCK_IN" | "CLOCK_OUT";
+  eventAt: string;
   eventAtLabel: string;
   ageLabel: string;
   distanceLabel: string;
@@ -1822,6 +1824,8 @@ export type HrGpsFlagListItem = {
 };
 
 export type HrGpsFlagDetail = HrGpsFlagListItem & {
+  /** The time entry it was raised on, while that still exists. */
+  timeEntryId: string | null;
   title: string;
   alertBanner: string;
   timeOfEvent: string;
@@ -1829,6 +1833,7 @@ export type HrGpsFlagDetail = HrGpsFlagListItem & {
   customer?: string | null;
   flagAge: string;
   explanation?: string | null;
+  explainedAt?: string | null;
   explainedAtLabel?: string | null;
   photoLabel?: string | null;
   photoMeta?: string | null;

@@ -27,8 +27,8 @@ const WAITING: Record<OperationsDashboard["waiting"][number]["id"], Queue> = {
   CLOSEOUTS_HELD: { words: "Closeouts on hold", to: "/operations/review?type=closeout&state=held" },
   TICKETS: { words: "Sales tickets to review", to: "/operations/review?type=ticket" },
   EXTRA_FORMS: { words: "Requests for an extra form", to: "/operations/review?type=request" },
-  TIME_EDITS: { words: "Time edits to approve", to: "/hr/time-edit-requests", managersOnly: true },
-  GPS_FLAGS: { words: "GPS flags to review", to: "/hr/gps-flag-review", managersOnly: true },
+  TIME_EDITS: { words: "Time edits to approve", to: "/hr/time-entries?tab=edit-requests", managersOnly: true },
+  GPS_FLAGS: { words: "GPS flags to review", to: "/hr/time-entries?tab=gps-flags", managersOnly: true },
 };
 const DISPATCH: Record<OperationsDashboard["dispatch"][number]["id"], Queue> = {
   NEEDS_TECHNICIAN: { words: "Open jobs with nobody assigned", to: href(JOBS, { status: "OPEN", exceptions: "UNASSIGNED" }) },

@@ -11,7 +11,7 @@ import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { Facts, RecordLink } from "@/features/records/record-parts";
 import { PayrollPrimaryButton } from "./payroll-resolve-modals";
 
-// Payroll Review, Payroll Export and Pay Cycle Setting lock and unlock a cycle here, so all three follow one rule.
+// Payroll Review, Payroll Export and the pay cycles in Payroll Rules lock and unlock a cycle here, so all three follow one rule.
 
 type DialogProps = {
   cycleId: string;

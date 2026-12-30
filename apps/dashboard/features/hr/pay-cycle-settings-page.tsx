@@ -17,10 +17,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useRouter } from "next/navigation";
 import { useUrlParams } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
 
@@ -254,6 +251,7 @@ function parseNum(raw: string): number | undefined {
 // No year in the URL: the API answers with the year of the current cycle (yard time).
 const URL_DEFAULTS = { year: "" };
 
+/** Payroll Rules, Pay cycles. */
 export function PayCycleSettingsPage() {
   const router = useRouter();
   const { askPrompt, dialogs } = useCrmDialogs();
@@ -309,8 +307,6 @@ export function PayCycleSettingsPage() {
       cancelled = true;
     };
   }, [reloadKey, pickedYear]);
-
-  useSetHeaderBreadcrumb("Employees & HR / Pay Cycle Setting");
 
   const addNote = React.useCallback(() => {
     void (async () => {
@@ -433,14 +429,14 @@ export function PayCycleSettingsPage() {
 
   if (adminOnly)
     return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <div>
         <p className="font-sans text-[13px] uppercase text-[#71717B]">Only admins can see pay cycle settings.</p>
       </div>
     );
 
   if (loading && !data) {
     return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <div>
         <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>
       </div>
     );
@@ -448,7 +444,7 @@ export function PayCycleSettingsPage() {
 
   if (!data) {
     return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <div>
         <p className="font-sans text-[13px] uppercase text-[#71717B]">
           Failed to load pay cycle settings.
         </p>
@@ -460,7 +456,7 @@ export function PayCycleSettingsPage() {
 
   return (
     <>
-      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
             {data.headerSubtitle}
@@ -583,6 +579,7 @@ export function PayCycleSettingsPage() {
           title="Time & Overtime Rules"
           meta="Applies to current & upcoming cycles"
         >
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">Payroll review counts overtime from the weekly threshold here. The phone shows the threshold under Rules.</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <FieldInput
               label="Daily Overtime Threshold"

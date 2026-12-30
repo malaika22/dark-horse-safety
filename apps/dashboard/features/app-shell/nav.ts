@@ -111,12 +111,6 @@ export const APP_NAV: NavItem[] = [
       { id: "hr-dashboard", label: "HR Dashboard", href: "/hr" },
       { id: "hr-employees", label: "Employees", href: "/hr/employees" },
       { id: "hr-time-entries", label: "Time Entries", href: "/hr/time-entries", managerOnly: true },
-      {
-        id: "hr-time-edit-requests",
-        label: "Time Edit Requests",
-        href: "/hr/time-edit-requests",
-        managerOnly: true,
-      },
       { id: "hr-time-off", label: "Time Off", href: "/hr/time-off" },
       {
         id: "hr-payroll-review",
@@ -138,16 +132,9 @@ export const APP_NAV: NavItem[] = [
       },
       {
         id: "hr-on-call",
-        label: "On-Call Rotation",
+        label: "On-Call",
         href: "/hr/on-call-rotation",
       },
-      {
-        id: "hr-gps-flags",
-        label: "GPS Flag Review",
-        href: "/hr/gps-flag-review",
-        managerOnly: true,
-      },
-      { id: "hr-pay-cycle", label: "Pay Cycle Setting", href: "/hr/pay-cycle", adminOnly: true },
     ],
   },
   {
@@ -273,11 +260,9 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-hub", label: "Settings", href: "/settings" },
       { id: "settings-company", label: "Company Profile", href: "/settings/company-profile" },
       { id: "settings-payroll", label: "Payroll Rules", href: "/settings/payroll-rules" },
-      { id: "settings-time", label: "Time Categories", href: "/settings/time-categories" },
       { id: "settings-overrides", label: "Override Log", href: "/settings/override-log" },
       { id: "settings-mobile-sync", label: "Mobile Sync", href: "/settings/mobile-sync" },
       { id: "settings-users", label: "Users", href: "/settings/access-control/users", adminOnly: true },
-      { id: "settings-on-call", label: "On-Call Rules", href: "/settings/on-call-rules" },
       { id: "settings-form-builder", label: "Form Builder", href: "/settings/forms/builder" },
       { id: "settings-forms", label: "Form Library", href: "/settings/forms" },
       { id: "settings-notifications", label: "Notifications", href: "/settings/notifications" },

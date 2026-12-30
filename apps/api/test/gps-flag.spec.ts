@@ -114,7 +114,7 @@ describeWithDatabase('GPS flag', () => {
     expect((await prisma.mobileNotification.findFirstOrThrow({ where: { userId, dedupeKey: { startsWith: `gps:${second}` } } })).body).toContain('clock-out');
 
     const entry = async () => (await call('get', `/hr/time-entries/${clock.timeEntryId}`, undefined, office)).data;
-    expect((await call('get', `/hr/gps-flags/${second}`, undefined, office)).data.alertBanner).toBe('GPS SIGNAL UNAVAILABLE AT CLOCK-OUT');
+    expect((await call('get', `/hr/gps-flags/${second}`, undefined, office)).data).toMatchObject({ alertBanner: 'GPS SIGNAL UNAVAILABLE AT CLOCK-OUT', at: 'CLOCK_OUT', timeEntryId: clock.timeEntryId, employeeId });
     expect(await entry()).toMatchObject({ gpsFlagged: true, gpsFlags: [{ id: first, noGps: false, at: 'CLOCK_IN' }, { id: second, noGps: true, at: 'CLOCK_OUT' }] });
 
     await decide(second, 'ACCEPTED');

@@ -59,6 +59,13 @@ const nextConfig: NextConfig = {
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
         ["/crm/calendar-settings", "/crm/sales-calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],
+        // The status, person, year and record id of these keep their names on the new page.
+        ["/hr/time-edit-requests", "/hr/time-entries?tab=edit-requests"],
+        ["/hr/time-edit-requests/forms/:id", "/hr/time-entries/forms/:id"],
+        ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"],
+        ["/hr/pay-cycle", "/settings/payroll-rules?tab=pay-cycles"],
+        ["/settings/time-categories", "/settings/payroll-rules?tab=time-categories"],
+        ["/settings/on-call-rules", "/hr/on-call-rotation?tab=rules"],
         ["/reports/catalogue", "/reports"],
         ["/settings/forms/rules", "/crm/form-rules"],
         ["/crm/form-rules/new", "/crm/form-rules?rule=new"],

@@ -18,8 +18,9 @@ import {
 } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi, type HrTimeEntry, type HrTimeEntryKpi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { openListTab, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { ManagersOnly } from "@/features/app-shell/managers-only";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CurrentCycleNote } from "@/features/dashboard/current-cycle-note";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
@@ -29,6 +30,9 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { GpsFlagList } from "./gps-flag-list";
+import { TimeEditRequests } from "./time-edit-requests-page";
 import { FLAG_WORDS, categoryWords, clockRange, hours, insteadOfJob, isClientEntry, statusWords, typedJob } from "./time-words";
 
 // Filters, sort and page live in the URL, so refresh, Back and shared links keep them. `cycle` empty: the current pay
@@ -141,10 +145,40 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   },
 ];
 
+/** HR → Time Entries: the hours, the requests to change them, and the clock-ins with a GPS problem. */
 export function TimeEntriesPage() {
-  useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <EntryList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  const ready = useUrlReady();
+  return <ManagersOnly>{ready ? <TimeTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>}</ManagersOnly>;
+}
+
+function TimeTabs() {
+  const tab = useUrlValue("tab");
+  // The whole lists, whatever the filters under the tabs.
+  const entries = useRecordData("entries", () => hrApi.listTimeEntries({ cycle: "all", page: 1, pageSize: 1 }));
+  const requests = useRecordData("requests", () => hrApi.listTimeEditRequests({ status: "ALL", page: 1, pageSize: 1 }));
+  const forms = useRecordData("forms", () => hrApi.correctionForms({ pageSize: 1 }));
+  const gps = useRecordData("gps", () => hrApi.gpsFlagsOverview());
+  return (
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Time entries</h1>
+      <RecordTabs
+        label="Time entries"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "entries", label: "Time entries", count: entries.data?.total, render: () => <EntryList /> },
+          {
+            id: "edit-requests",
+            label: "Edit requests",
+            count: requests.data && forms.data ? requests.data.total + forms.data.all : undefined,
+            render: () => <TimeEditRequests sent={requests.data?.total} forms={forms.data?.all} onChanged={requests.reload} />,
+          },
+          { id: "gps-flags", label: "GPS flags", count: gps.data?.flags.length, render: () => <GpsFlagList overview={gps.data} error={gps.error} onChanged={gps.reload} /> },
+        ]}
+      />
+    </div>
+  );
 }
 
 function EntryList() {
@@ -152,6 +186,7 @@ function EntryList() {
   const { askPrompt, dialogs } = useCrmDialogs();
   const [raw, setUrl] = useUrlParams(URL_DEFAULTS);
   const [typed, setTyped] = useUrlSearch();
+  useRememberListUrl();
   const q = useDebouncedValue(typed.trim());
   const [picked, setPicked] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
@@ -264,25 +299,14 @@ function EntryList() {
     : COLUMNS;
 
   return (
-    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Time entries</h1>
-          {period && !period.isCurrent ? (
-            <CurrentCycleNote
-              cycle={{ id: period.current.id, dateRange: cycleDates(period.current) }}
-              isEmpty={currentEmpty && period.id === period.latestId}
-              onShow={(cycle) => filter({ ...DAYS, cycle })}
-            />
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <DashboardExportMenu items={[{ id: "csv", label: `Export ${plural(total, "entry", "entries")} (CSV)`, onSelect: () => void exportAll() }]} />
-          <DashboardToolbarButton onClick={() => router.push("/hr/time-edit-requests")}>
-            Time edit requests{kpi.editRequests ? ` (${count(kpi.editRequests)})` : ""}
-          </DashboardToolbarButton>
-        </div>
-      </div>
+    <div className="space-y-4">
+      {period && !period.isCurrent ? (
+        <CurrentCycleNote
+          cycle={{ id: period.current.id, dateRange: cycleDates(period.current) }}
+          isEmpty={currentEmpty && period.id === period.latestId}
+          onShow={(cycle) => filter({ ...DAYS, cycle })}
+        />
+      ) : null}
 
       <MissingParts of={choices} onRetry={refresh} />
       <Figures kpi={kpi} url={url} onPick={(patch) => filter({ ...NO_FIGURE, ...patch })} onPeople={(sort) => filter(sort)} />
@@ -340,6 +364,9 @@ function EntryList() {
           }}
         />
         {filtered ? <DashboardToolbarButton onClick={clear}>Clear filters</DashboardToolbarButton> : null}
+        <div className="sm:ml-auto">
+          <DashboardExportMenu items={[{ id: "csv", label: `Export ${plural(total, "entry", "entries")} (CSV)`, onSelect: () => void exportAll() }]} />
+        </div>
       </div>
 
       <DashboardBulkSelectBar

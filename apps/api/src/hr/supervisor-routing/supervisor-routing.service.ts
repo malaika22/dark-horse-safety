@@ -18,7 +18,7 @@ const STRUCTURE_DRIVES = [
   {
     id: 'time-edit',
     label: 'Time Edit Approval Routing',
-    href: '/hr/time-edit-requests',
+    href: '/hr/time-entries?tab=edit-requests',
     description: "Time correction requests are reviewed by admins and supervisors. Automatic escalation is not set up.",
   },
   {
@@ -36,7 +36,7 @@ const STRUCTURE_DRIVES = [
   {
     id: 'gps',
     label: 'GPS Flag Escalation',
-    href: '/hr/gps-flag-review',
+    href: '/hr/time-entries?tab=gps-flags',
     description: 'GPS flags are reviewed by admins and supervisors. Escalation to the manager tier is not set up.',
   },
   {
