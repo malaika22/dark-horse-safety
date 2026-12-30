@@ -110,7 +110,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /crm/expenses | signed-in | office only | JwtAuthGuard | ExpensesModule.ExpensesController.create",
   "POST /crm/expenses/:id/approve | manager | office only | JwtAuthGuard+ManagerGuard | ExpensesModule.ExpensesController.approve",
   "POST /crm/expenses/:id/archive | manager | office only | JwtAuthGuard+ManagerGuard | ExpensesModule.ExpensesController.archive",
-  "POST /crm/expenses/:id/flag-for-review | manager | office only | JwtAuthGuard+ManagerGuard | ExpensesModule.ExpensesController.flagForReview",
+  "POST /crm/expenses/:id/return | manager | office only | JwtAuthGuard+ManagerGuard | ExpensesModule.ExpensesController.sendBack",
   "POST /crm/form-rules | manager | office only | JwtAuthGuard+ManagerGuard | FormRulesModule.FormRulesController.create",
   "POST /crm/form-rules/:id/archive | manager | office only | JwtAuthGuard+ManagerGuard | FormRulesModule.FormRulesController.archive",
   "POST /crm/locations | signed-in | office only | JwtAuthGuard | LocationsModule.LocationsController.create",

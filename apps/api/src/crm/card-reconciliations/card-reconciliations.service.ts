@@ -16,7 +16,9 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EXPENSE_EVENT } from '../expenses/expenses.service';
 import {
   AddChargeDto,
   EnsureReconciliationDto,
@@ -111,6 +113,7 @@ export class CardReconciliationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly codes: CodeGeneratorService,
+    private readonly events: RecordEventsService,
   ) {}
 
   private serialize(
@@ -618,7 +621,7 @@ export class CardReconciliationsService {
     return { data: this.serialize(await this.load(reconId)) };
   }
 
-  async markPersonal(reconId: string, exceptionId: string) {
+  async markPersonal(reconId: string, exceptionId: string, user: AuthUser) {
     const ex = await this.getOpenException(reconId, exceptionId);
     if (ex.kind !== CardExceptionKind.UNMATCHED_EXPENSE) {
       throw new BadRequestException({
@@ -633,14 +636,25 @@ export class CardReconciliationsService {
         resolution: CardExceptionResolution.PERSONAL,
       },
     });
-    if (ex.expenseId) {
-      await this.prisma.expense.update({
-        where: { id: ex.expenseId },
-        data: {
-          reimbursable: true,
-          paymentMethod: 'Personal Card',
-          status: ExpenseStatus.APPROVED,
-        },
+    const expenseId = ex.expenseId;
+    if (expenseId) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.expense.update({
+          where: { id: expenseId },
+          data: {
+            reimbursable: true,
+            paymentMethod: 'Personal Card',
+            status: ExpenseStatus.APPROVED,
+            approvedAt: new Date(),
+          },
+        });
+        await this.events.record(tx, {
+          type: 'EXPENSE',
+          id: expenseId,
+          action: EXPENSE_EVENT.approved,
+          reason: 'Marked as a personal expense in Card Reconciliation',
+          user,
+        });
       });
     }
     return { data: this.serialize(await this.load(reconId)) };

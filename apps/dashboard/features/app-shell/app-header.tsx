@@ -124,7 +124,6 @@ function UnfoldMoreIcon({ className }: { className?: string }) {
  */
 const PARENT_PAGES = [
   "crm/accounts/[id]",
-  "crm/accounts/[id]/expenses",
   "crm/contacts/[id]",
   "crm/locations/[id]",
   "crm/quotes/[id]",

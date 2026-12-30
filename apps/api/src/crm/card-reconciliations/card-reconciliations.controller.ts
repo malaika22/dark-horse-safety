@@ -108,8 +108,9 @@ export class CardReconciliationsController {
   markPersonal(
     @Param('id') id: string,
     @Param('exceptionId') exceptionId: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.reconciliations.markPersonal(id, exceptionId);
+    return this.reconciliations.markPersonal(id, exceptionId, user);
   }
 
   @UseGuards(ManagerGuard)
