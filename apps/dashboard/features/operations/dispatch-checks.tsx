@@ -8,16 +8,16 @@ import { operationsApi, type DispatchChecksAsked } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
 
-export const readDispatchChecks = (asked: DispatchChecksAsked[]) => Promise.all(asked.map((one) => operationsApi.dispatchChecks(one).then((res) => res.data.checks)));
+const readDispatchChecks = (asked: DispatchChecksAsked[]) => Promise.all(asked.map((one) => operationsApi.dispatchChecks(one).then((res) => res.data.checks)));
 
 /**
  * The checks of each choice asked about, in the same order. `ready` is false while the choice on screen has no answer
- * yet. When they can't be read it says so and lets the choice be saved: the API checks again and refuses by itself.
+ * yet. When they can't be read it says so (`failed`) and lets the choice be saved: the API checks again and refuses by itself.
  */
 export function useDispatchChecks(asked: DispatchChecksAsked[]) {
   const key = JSON.stringify(asked);
   const wanted = useDebouncedValue(key);
-  const [found, setFound] = React.useState<{ key: string; results: DispatchCheck[][] }>({ key: "[]", results: [] });
+  const [found, setFound] = React.useState<{ key: string; results: DispatchCheck[][]; failed?: boolean }>({ key: "[]", results: [] });
   React.useEffect(() => {
     let cancelled = false;
     readDispatchChecks(JSON.parse(wanted) as DispatchChecksAsked[])
@@ -25,14 +25,14 @@ export function useDispatchChecks(asked: DispatchChecksAsked[]) {
       .catch((err) => {
         if (cancelled) return;
         toastApiError(err);
-        setFound({ key: wanted, results: [] });
+        setFound({ key: wanted, results: [], failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, [wanted]);
   const ready = found.key === key;
-  return { ready, results: ready ? found.results : [] };
+  return { ready, results: ready ? found.results : [], failed: ready && Boolean(found.failed) };
 }
 
 function Sentences({ checks, className }: { checks: DispatchCheck[]; className?: string }) {

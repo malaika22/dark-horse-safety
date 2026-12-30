@@ -17,6 +17,11 @@ function relative(iso: string) {
 const ACTIONS: Record<string, string> = {
   CREATED: "Work order created",
   MADE_FROM_QUOTE: "Made from a quote",
+  QUOTE_LINKED: "Linked to quote",
+  QUOTE_UNLINKED: "Unlinked from quote",
+  BECAME_JOB: "Work order made from this quote:",
+  JOB_LINKED: "Work order linked:",
+  JOB_UNLINKED: "Work order unlinked:",
   POSTED: "Posted to the phone",
   JOB_NOTE: "Note from the phone",
   HOLD: "Put on hold",
@@ -107,6 +112,9 @@ function eventLabel(event: CrmRecordEvent) {
     return `Status changed to ${event.new.status.replace(/_/g, " ").toLowerCase()}`;
   }
   if (event.action === "MADE_FROM_QUOTE" && typeof event.new?.quote === "string") return `Made from quote ${event.new.quote}`;
+  // The link as it is now, or as it was before it was taken off.
+  if (["QUOTE_LINKED", "QUOTE_UNLINKED"].includes(event.action)) return `${what} ${String(event.new?.quote ?? event.old?.quote)}`;
+  if (["BECAME_JOB", "JOB_LINKED", "JOB_UNLINKED"].includes(event.action)) return `${what} ${String(event.new?.job ?? event.old?.job)}`;
   if (event.action === "COMPLETED_BY_ITSELF" && typeof event.new?.finishedBy === "string") return `${what}, ${FINISHED_BY[event.new.finishedBy] ?? "when the last step was done"}`;
   if (event.action === "CLOSEOUT_SENT" && Number(event.new?.round) > 1) return `Closeout sent again, round ${Number(event.new?.round)}`;
   if (typeof event.new?.equipment === "string") return `${what} · ${event.new.equipment}`;

@@ -243,7 +243,7 @@ function AfterCell({ quote }: { quote: CrmQuote }) {
     return (
       <>
         <RecordLink href={`/crm/quotes/${quote.id}?tab=jobs`} className={plainLink}>{count(possible, "possible job")}</RecordLink>
-        {quote.after === "SAME_ITEMS" ? <span className={cn("block", quiet)}>Same items billed</span> : null}
+        <span className={cn("block", quiet)}>Same item and price</span>
       </>
     );
   }
@@ -609,7 +609,9 @@ function QuoteList() {
       { id: "send", label: quote.sentAt ? "Send again" : "Send to customer", onSelect: () => void openSendQuote(quote) },
       { id: "versions", label: "Version history", onSelect: () => void openVersionHistory(quote) },
       { id: "pdf", label: "Download PDF", onSelect: () => void handleDownloadPdf(quote.id) },
-      ...(quote.status === "CONVERTED" ? [] : [{ id: "convert", label: "Turn into a work order", onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quote.id)}`) }]),
+      quote.status === "CONVERTED"
+        ? { id: "convert", label: "Make another work order", onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quote.id)}&another=1`) }
+        : { id: "convert", label: "Turn into a work order", onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quote.id)}`) },
       { id: "won", label: "Mark as won", onSelect: () => void handleMarkWon(quote.id) },
       { id: "lost", label: "Mark as lost", onSelect: () => void handleMarkLost(quote.id) },
       // Only drafts can be deleted; the API refuses the rest.
@@ -887,9 +889,8 @@ function QuoteList() {
 
 const AFTER_FIGURES: Array<{ value: CrmAfterQuote; title: string; meta: string }> = [
   { value: "JOB", title: "Became a job", meta: "Work order made" },
-  { value: "SAME_ITEMS", title: "Likely job found", meta: "Same items billed" },
-  { value: "POSSIBLE", title: "Possible job", meta: "Within 60 days" },
-  { value: "LATER", title: "Job later on", meta: "After 60 days" },
+  { value: "SAME_ITEMS", title: "Likely job found", meta: "Same item and price" },
+  { value: "LATER", title: "Other job since", meta: "No item in common" },
   { value: "NONE", title: "No job since", meta: "Customer had none" },
 ];
 

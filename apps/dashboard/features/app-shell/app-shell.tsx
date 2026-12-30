@@ -384,6 +384,9 @@ function headerMetaForPath(pathname: string): HeaderMeta {
       pageTitle: null,
     };
   }
+  if (/^\/operations\/work-orders\/[^/]+\/edit$/.test(pathname)) {
+    return { breadcrumb: "Operations / Work Order", pageTitle: "Edit Work Order" };
+  }
   if (
     /^\/operations\/work-orders\/[^/]+$/.test(pathname) &&
     pathname !== "/operations/work-orders/new"

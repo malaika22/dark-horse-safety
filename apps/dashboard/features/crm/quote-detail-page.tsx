@@ -15,6 +15,10 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMenu, money } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { HistoryTimeline } from "@/features/records/history-timeline";
+import { RecordLoad, useRecordData } from "@/features/records/record-list";
+import { LinkPicker, useQuoteLink } from "./quote-link";
+import { useCrmDialogs } from "./use-crm-dialogs";
 import { SendQuoteModal, type SendQuotePayload } from "./send-quote-modal";
 import {
   MarkAsAcceptedModal,
@@ -57,7 +61,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
   const [error, setError] = React.useState<{ message: string; missing: boolean } | null>(null);
   const [version, setVersion] = React.useState(0);
 
-  const [dialog, setDialog] = React.useState<"send" | "sent" | "sendFailed" | "accept" | "preview" | "history" | "compare" | null>(null);
+  const [dialog, setDialog] = React.useState<"send" | "sent" | "sendFailed" | "accept" | "preview" | "history" | "compare" | "link" | null>(null);
   const close = () => setDialog(null);
   const [failReason, setFailReason] = React.useState("");
   const [lastSend, setLastSend] = React.useState<{ recipient: string; versionLabel: string; supersedeWarning: string | null } | null>(null);
@@ -71,6 +75,10 @@ function QuotePage({ quoteId }: { quoteId: string }) {
     setError(null);
     setVersion((v) => v + 1);
   };
+
+  const { askPrompt, dialogs } = useCrmDialogs();
+  const { link, unlink } = useQuoteLink(askPrompt, reload);
+  const history = useRecordData(`${quoteId}@${version}`, () => crmApi.getQuoteHistory(quoteId));
 
   // A reload keeps the page (and the open tab) on screen until the new data is in.
   React.useEffect(() => {
@@ -112,6 +120,9 @@ function QuotePage({ quoteId }: { quoteId: string }) {
   const contactEmail = quote.contact?.email ?? quote.sourceContact?.email ?? quote.customer?.email ?? null;
   const recipient = [contactEmail ? contactName : null, contactEmail].filter(Boolean).join(" · ");
   const firstJob = quote.workOrders[0];
+  // Managers only, as on the server. A draft was not sent, so no job can have come from it.
+  const links = canManage && status !== "DRAFT" ? { link: (job: { id: string }) => void link(quoteId, job.id), unlink: (job: { id: string; code: string }) => void unlink(quoteId, job), pick: () => setDialog("link") } : undefined;
+  const becameJob = Boolean(firstJob) || status === "CONVERTED";
 
   /** Runs one action, says how it went, and loads the quote again. */
   const run = async (action: () => Promise<unknown>, done: string) => {
@@ -297,7 +308,12 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           ...(status === "WON" ? {} : { won: { id: "won", label: "Mark as won", onSelect: () => setDialog("accept") } }),
           ...(status === "LOST" ? {} : { lost: { id: "lost", label: "Mark as lost", onSelect: () => void run(() => crmApi.markQuoteLost(quoteId), "Quote marked as lost") } }),
           // The work order form takes it from here: it is filled in from the quote.
-          ...(firstJob || status === "CONVERTED" ? {} : { convert: { id: "convert", label: "Turn into a work order", onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quoteId)}`) } }),
+          convert: {
+            id: "convert",
+            label: becameJob ? "Make another work order" : "Turn into a work order",
+            onSelect: () => router.push(`/operations/work-orders/new?quoteId=${encodeURIComponent(quoteId)}${becameJob ? "&another=1" : ""}`),
+          },
+          ...(links ? { link: { id: "link", label: firstJob ? "Link another work order" : "Link a work order", onSelect: links.pick } } : {}),
           // Only drafts can be deleted; the server refuses the rest.
           ...(status === "DRAFT" ? { delete: { id: "delete", label: "Delete draft", destructive: true, onSelect: () => void deleteDraft() } } : {}),
         }
@@ -327,6 +343,10 @@ function QuotePage({ quoteId }: { quoteId: string }) {
   };
 
   const dates = [quote.sentAt ?? quote.createdAt, quote.sentAt ? "Sent" : "Written"] as const;
+  const recorded = [
+    ...(quote.sentAt && quote.sentAt !== quote.createdAt ? [{ id: "sent", at: quote.sentAt, label: "Quote sent" }] : []),
+    { id: "written", at: quote.createdAt, label: "Quote written" },
+  ];
   const preview = previewOf(quote);
   const jobs = quote.workOrders.length || quote.possibleJobs.length;
   const activity = quote.activities.length + quote.tasks.length + quote.attachments.length;
@@ -376,15 +396,29 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Overview", render: () => <OverviewTab quote={quote} taxRate={taxRate} canEditItems={!isClient && status !== "CONVERTED"} onSaveItems={saveItems} openTab={setTab} /> },
-            { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} taxRate={taxRate} /> },
+            { id: "overview", label: "Overview", render: () => <OverviewTab quote={quote} taxRate={taxRate} canEditItems={!isClient && status !== "CONVERTED"} onSaveItems={saveItems} openTab={setTab} links={links} /> },
+            { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} taxRate={taxRate} links={links} /> },
             { id: "quotes", label: "Customer's other quotes", count: quote.otherQuotes.length, render: () => <OtherQuotesTab quote={quote} /> },
             { id: "activity", label: "Activity & files", count: activity, render: () => <ActivityTab quote={quote} /> },
             { id: "form", label: "Client's quote form", count: quote.clientForm ? 1 : 0, render: () => <FormTab quote={quote} /> },
+            {
+              id: "history",
+              label: "History",
+              // Unknown while the changes could not be loaded; the tab says so.
+              count: history.data ? recorded.length + history.data.total : undefined,
+              render: () =>
+                history.busy && !history.data ? (
+                  <RecordLoad what="history" error={null} onRetry={history.reload} />
+                ) : (
+                  <HistoryTimeline history={history.data} recorded={recorded} recordedBy={isClient ? "From the client's record" : undefined} onRetry={history.reload} />
+                ),
+            },
           ]}
         />
       </div>
 
+      {dialogs}
+      {dialog === "link" ? <LinkPicker of={{ quoteId }} onClose={close} onLink={(jobId) => link(quoteId, jobId)} /> : null}
       <SendQuoteModal
         open={dialog === "send"}
         onClose={() => setDialog((d) => (d === "send" ? null : d))}

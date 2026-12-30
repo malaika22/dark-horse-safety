@@ -29,6 +29,7 @@ import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { billedByJob, invoicedTotals, ticketTotals } from '../common/job-billing';
 import { allowCustomer, CUSTOMER_FACTS, customerChecks, customerNotes, customerWords, notePassedCustomer, type CustomerCheck } from '../common/customer-check';
+import { agreedPrices } from '../common/agreed-prices';
 import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
@@ -36,7 +37,7 @@ import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from '.
 import { answerStatus, declinedJobs, unansweredJobs } from '../../operations/dispatch/response-window';
 import { MOVE_TO, SHOWN_ONLY, assignHref, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere, type JobOnCalendar } from './job-flow';
 import { appPosOf, BLOCKING_TICKETS, cancelPos, markTime, openTime, refuseTicket, reopenQuote } from './job-cancel';
-import { JobEditService } from './job-edit.service';
+import { assertWritable, JobEditService } from './job-edit.service';
 import { JobFlowService } from './job-flow.service';
 import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
 import { chosenTrucks } from '../../fleet/trucks/trucks.snapshot';
@@ -167,17 +168,6 @@ export function jobRange(days: Array<Date | null | undefined>) {
   const end = ymds[ymds.length - 1];
   const span = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
   return { start: new Date(`${start}T00:00:00.000Z`), end: new Date(`${end}T00:00:00.000Z`), span };
-}
-
-/** Client records, and completed and cancelled work orders, are read-only. */
-function assertWritable(wo: { code: string; status: CrmRecordStatus; recordKind: string | null }, action: string) {
-  assertNotClientRecord('JOB', wo);
-  if (wo.status === CrmRecordStatus.COMPLETE || wo.status === CrmRecordStatus.ARCHIVED) {
-    throw new ConflictException({
-      code: 'WORK_ORDER_READ_ONLY',
-      message: `${wo.code} is ${wo.status === CrmRecordStatus.COMPLETE ? 'complete' : 'cancelled'}, so it can't be ${action}.`,
-    });
-  }
 }
 
 /** A customer PO can still come in after the job is complete: billing waits for it. Never on a client or cancelled job. */
@@ -3019,16 +3009,7 @@ export class WorkOrdersService {
         take,
         select: { ...CUSTOMER_FACTS, id: true, requiresPo: true },
       });
-      const today = yardDayAt(0);
-      const agreed = await this.prisma.pricingRule.groupBy({
-        by: ['customerId'],
-        where: {
-          customerId: { in: rows.map((c) => c.id) }, status: CrmRecordStatus.ACTIVE, archivedAt: null, approvalStatus: 'APPROVED',
-          AND: [{ OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: today } }] }, { OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }] }],
-        },
-        _count: true,
-      });
-      const prices = new Map(agreed.map((row) => [row.customerId, row._count]));
+      const prices = await agreedPrices(this.prisma, rows.map((c) => c.id));
       // `stop` needs a manager's reason when the job is saved without a quote; `warning` does not. `prices`: agreed with this customer and in force today.
       return { data: rows.map((c) => ({ value: c.id, label: c.name.toUpperCase(), requiresPo: c.requiresPo, prices: prices.get(c.id) ?? 0, ...customerNotes(c) })) };
     }

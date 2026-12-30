@@ -37,13 +37,13 @@ function OutLink({ href, children }: { href: string; children: React.ReactNode }
   );
 }
 
-type Props = { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void; /** Opens "Add PO", for people who may change the job's PO. */ onAddPo?: (() => void) | null | false };
+type Props = { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void; /** Opens "Add PO", for people who may change the job's PO. */ onAddPo?: (() => void) | null | false; /** Picks a quote for a job that has none; managers only. */ onLinkQuote?: () => void };
 
 /**
  * The job at a glance, in the order the office asks: what was done and what was billed, who was there, anything wrong,
  * then where it was and what surrounds it. A block with nothing in it is left out; the last line names what is missing.
  */
-export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo }: Props) {
+export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo, onLinkQuote }: Props) {
   // Read again with the page (a new packet), so the two always tell the same.
   const { data: more, error, reload } = useRecordData(`${packet.id}@${packet.generatedAt}`, () => crmApi.getWorkOrderOverview(packet.id));
   const billed = packet.charges.billed != null || packet.charges.waiting != null;
@@ -100,7 +100,7 @@ export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo }: Pr
           !crewRows(packet) && { text: "No crew or equipment recorded", tab: "crew" },
           !packet.forms.length && { text: "No safety forms filed", tab: "forms" },
           !packet.charges.documents.length && !billed && { text: isFinished(packet) ? "Not billed" : "Nothing billed yet", tab: "billing" },
-          !packet.quote && { text: "No quote attached" },
+          !packet.quote && (onLinkQuote ? { text: "No quote linked: link one", onClick: onLinkQuote } : { text: "No quote linked" }),
           !packet.photos.count && { text: "No photos", tab: "photos" },
         ]}
       />
