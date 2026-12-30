@@ -46,7 +46,7 @@ type Url = typeof URL_DEFAULTS;
 const FIGURES = [
   ["NO_TECHNICIAN", "Assign somebody"],
   ["TO_DISPATCH", "Not on the phone yet"],
-  ["POSTED", "On the phone, no answer yet"],
+  ["POSTED", "For an answer"],
   ["NO_RESPONSE", "Post again or reassign"],
   ["DECLINED", "Assign somebody else"],
   ["ACCEPTED", "Ready to go"],
