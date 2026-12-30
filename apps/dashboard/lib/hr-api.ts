@@ -409,6 +409,8 @@ export type HrTimeEntryHistory = {
 
 export type HrTimeEntry = {
   id: string;
+  /** TE-000001; null on the client's timesheet rows. */
+  code?: string | null;
   date: string;
   dateLabel: string;
   cycleLabel: string;
@@ -1811,6 +1813,8 @@ export type HrGpsFlagListItem = {
   type: string;
   typeLabel: string;
   decision: string;
+  /** The technician has sent an explanation. */
+  explained?: boolean;
 };
 
 export type HrGpsFlagDetail = HrGpsFlagListItem & {
@@ -1821,6 +1825,7 @@ export type HrGpsFlagDetail = HrGpsFlagListItem & {
   customer?: string | null;
   flagAge: string;
   explanation?: string | null;
+  explainedAtLabel?: string | null;
   photoLabel?: string | null;
   photoMeta?: string | null;
   map: {

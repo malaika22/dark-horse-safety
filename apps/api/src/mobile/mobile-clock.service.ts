@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { Prisma, TimeEntry, TimeEntryCategory } from '@prisma/client';
 import { NOT_CLIENT, isClientRecord } from '../common/client-record';
+import { nextCode } from '../common/services/next-code';
 import { JobFlowService, jobOnHold, technicianUser } from '../crm/work-orders/job-flow.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
@@ -47,6 +48,7 @@ export class MobileClockService {
     return {
       status: pause ? 'PAUSED' : 'CLOCKED_IN',
       timeEntryId: entry.id,
+      timeEntryCode: entry.code,
       clockIn: entry.clockIn,
       clockInAt: shiftInstants(entry).clockInAt,
       timeZone: YARD_TZ,
@@ -124,9 +126,11 @@ export class MobileClockService {
       else if (distM !== null && distM * FT_PER_M > r) flagType = 'OUTSIDE_GEOFENCE';
 
       const cycleLabel = await this.ctx.cycleLabelFor(at);
+      const code = await nextCode(this.prisma, 'timeEntry');
       const entry = await this.flow.run(async (tx) => {
         const made = await tx.timeEntry.create({
           data: {
+            code,
             employeeId: e.id,
             workDate: dateOnly(at),
             cycleLabel,
@@ -320,7 +324,15 @@ export class MobileClockService {
     const { employee: e } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const flag = await this.ctx.mustFind(this.prisma.hrGpsFlag.findFirst({ where: { id: dto.gpsFlagId, employeeId: e.id } }), 'GPS flag');
-      await this.prisma.hrGpsFlag.update({ where: { id: flag.id }, data: { explanation: dto.text, photoLabel: (await this.ctx.fileUrl('gps', undefined, dto.attachment)) ?? flag.photoLabel } });
+      const decided = () => new ConflictException({ code: 'GPS_FLAG_RESOLVED', message: 'The office already decided on this GPS flag.' });
+      if (this.flagStatus(flag) === 'RESOLVED') throw decided();
+      const photoLabel = (await this.ctx.fileUrl('gps', undefined, dto.attachment)) ?? flag.photoLabel;
+      // An answer to "more information" puts the flag back in the office's queue. Never over a decision made meanwhile.
+      const { count } = await this.prisma.hrGpsFlag.updateMany({
+        where: { id: flag.id, decision: { in: ['PENDING', 'MORE_INFO'] } },
+        data: { explanation: dto.text, explainedAt: new Date(), decision: 'PENDING', photoLabel },
+      });
+      if (!count) throw decided();
       await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `gps:${flag.id}` }, requiresAction: true }, data: { resolved: true } });
       return { data: { id: flag.id, status: 'EXPLAINED' } };
     });
@@ -328,6 +340,7 @@ export class MobileClockService {
 
   private flagStatus(f: { explanation: string | null; decision: string }) {
     if (f.decision === 'ACCEPTED' || f.decision === 'REJECTED') return 'RESOLVED';
+    if (f.decision === 'MORE_INFO') return 'MORE_INFO';
     return f.explanation ? 'EXPLAINED' : 'OPEN';
   }
 
@@ -349,21 +362,28 @@ export class MobileClockService {
       ? await this.prisma.timeEntry.findFirst({ where: { employeeId: e.id, workOrderCode: f.workOrder, workDate: dateOnly(f.eventAt) } })
       : null;
     const timeline = [{ at: f.createdAt, event: 'FLAG_RAISED', actor: 'SYSTEM' }] as { at: Date | null; event: string; actor: string }[];
-    if (f.explanation) timeline.push({ at: f.updatedAt, event: 'EXPLANATION_SUBMITTED', actor: 'EMPLOYEE' });
+    if (f.explanation) timeline.push({ at: f.explainedAt, event: 'EXPLANATION_SUBMITTED', actor: 'EMPLOYEE' });
     if (f.resolvedAt) timeline.push({ at: f.resolvedAt, event: f.decision, actor: 'HR' });
     return {
       data: {
         id: f.id,
         type: f.eventType === 'CLOCK-IN FROM HOME' ? 'CLOCK_IN_FROM_HOME' : f.type,
         status: this.flagStatus(f),
+        workOrder: f.workOrder,
+        customer: f.customer,
+        jobSiteName: entry?.jobLocation ?? null,
         timeEntryId: entry?.id ?? null,
+        timeEntryCode: entry?.code ?? null,
         eventAt: f.eventAt,
         homeLocation: profile?.homeLat != null ? { lat: profile.homeLat, lng: profile.homeLng, address: profile.homeAddress } : null,
         jobLocation: f.jobLat != null ? { lat: f.jobLat, lng: f.jobLng } : null,
         clockLocation: f.clockLat != null ? { lat: f.clockLat, lng: f.clockLng } : null,
-        distanceFromJobMeters: Math.round(num(f.distanceMi) / MILES_PER_METER),
+        distanceFromJobMeters: f.type === 'GPS_UNAVAILABLE' ? null : Math.round(num(f.distanceMi) / MILES_PER_METER),
         explanation: f.explanation,
+        // Older rows hold a plain label instead of the file.
+        photoUrl: f.photoLabel && /^(https?:\/\/|\/)/i.test(f.photoLabel) ? f.photoLabel : null,
         decisionNotes: f.decisionNotes,
+        rejectReason: f.rejectReason,
         timeline,
       },
     };

@@ -1518,6 +1518,8 @@ model SupervisorRoute {
 
 model TimeEntry {
   id                   String            @id @default(uuid())
+  /// TE-000001. Null on the client's own timesheet rows.
+  code                 String?           @unique
   employeeId           String
   employee             Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   workDate             DateTime          @db.Date
@@ -1970,6 +1972,7 @@ model HrGpsFlag {
   customer      String?
   eventType     String             @default("CLOCK-IN")
   explanation   String?
+  explainedAt   DateTime?
   photoLabel    String?
   photoMeta     String?
   jobLat        Float?
