@@ -304,13 +304,13 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
       <div className="grid gap-4 border-y-[0.5px] border-[#27272A] py-4 sm:grid-cols-3">
         {locked ? (
           <>
-            {figure("Hours now", hoursLabel(request.originalHours), request.payrollCycleLabel)}
+            {figure(open ? "Hours now" : "Hours before", hoursLabel(request.originalHours), request.payrollCycleLabel)}
             {figure("Hours asked for", hoursLabel(request.requestedHours), request.cycleClosedLabel)}
             {figure("Difference", request.deltaLabel, request.dollarDeltaLabel)}
           </>
         ) : (
           <>
-            {figure("Time now", formatRange(request.originalClockIn, request.originalClockOut), request.originalHours == null ? null : hoursLabel(request.originalHours))}
+            {figure(open ? "Time now" : "Time before", formatRange(request.originalClockIn, request.originalClockOut), request.originalHours == null ? null : hoursLabel(request.originalHours))}
             {figure("Asked for", formatRange(request.requestedClockIn, request.requestedClockOut), request.requestedHours == null ? null : hoursLabel(request.requestedHours))}
             {figure("Difference", request.deltaLabel, sentenceCase(request.differenceKind))}
           </>

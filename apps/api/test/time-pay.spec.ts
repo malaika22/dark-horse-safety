@@ -219,6 +219,9 @@ describeWithDatabase('time and payroll', () => {
     const asked = await makeRequest(one, { lockedCycle: true, status: 'NEEDS_CLARIFICATION' });
     const preview = await ok(call('ADMIN', 'get', '/hr/payroll-review/off-cycle/preview'));
     expect((preview.ready as Json[]).find((r) => r.id === ready.id)).toMatchObject({ hours: 1.5, pay: 15 });
+    // The list gives the same amount as the question before the run.
+    const list = await ok(call('ADMIN', 'get', `/hr/payroll-review/off-cycle?q=${tag}`));
+    expect((list.items as Json[]).find((r) => r.id === ready.id)).toMatchObject({ dollarImpact: '$15.00' });
     expect((preview.notReady as Json[]).map((r) => r.id)).toContain(asked.id);
 
     const process = (body: object) => call('ADMIN', 'post', '/hr/payroll-review/off-cycle/process', body);

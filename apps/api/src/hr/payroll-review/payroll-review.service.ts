@@ -6,8 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  type Employee,
   type PayCycle,
   Prisma,
+  type TimeEditRequest,
   TimeEntryStatus,
   TimeEditRequestStatus,
   TimeOffStatus,
@@ -82,7 +84,7 @@ const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 export function moneyLabel(n: number) {
-  return `$${n.toLocaleString('en-US', {
+  return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -1300,6 +1302,7 @@ export class PayrollReviewService {
   async offCycleKpi() {
     const rows = await this.prisma.timeEditRequest.findMany({
       where: OFF_CYCLE,
+      include: { employee: { select: { code: true, payRate: true } } },
     });
     const pending = rows.filter(
       (r) =>
@@ -1309,9 +1312,9 @@ export class PayrollReviewService {
     const processed = rows.filter(
       (r) => r.status === TimeEditRequestStatus.APPROVED,
     );
-    const hasDollars = rows.some((r) => r.dollarDelta != null);
+    const amounts = [...(await this.offCyclePay(rows)).values()].flatMap((n) => n ?? []);
     const deltaHours = rows.reduce((s, r) => s + dec(r.deltaHours), 0);
-    const deltaDollars = rows.reduce((s, r) => s + dec(r.dollarDelta), 0);
+    const deltaDollars = addPay(amounts);
     const approvedBy =
       processed.find((r) => r.overrideByName)?.overrideByName || '—';
     // Off-cycle check runs the client already paid in ADP (supp_off_cycle_runs); amounts left out.
@@ -1339,7 +1342,7 @@ export class PayrollReviewService {
           deltaHours >= 0
             ? `+${deltaHours.toFixed(1)}H`
             : `${deltaHours.toFixed(1)}H`,
-        totalDeltaDollars: !hasDollars
+        totalDeltaDollars: !amounts.length
           ? rows.length
             ? NOT_AVAILABLE
             : 'None'
@@ -1357,6 +1360,20 @@ export class PayrollReviewService {
         processedCount: processed.length,
       },
     };
+  }
+
+  /** What each change is worth: the amount on the request, else its hours at the person's normal rate; null when not known. */
+  private async offCyclePay(
+    rows: Array<Pick<TimeEditRequest, 'id' | 'deltaHours' | 'dollarDelta'> & { employee: Pick<Employee, 'code' | 'payRate'> }>,
+  ) {
+    const rates = await payRatesByCode(this.prisma, rows.map((r) => r.employee.code));
+    return new Map(
+      rows.map(({ id, deltaHours, dollarDelta, employee: { code, payRate } }) => {
+        const rate = rates.get(code) ?? (payRate == null ? null : Number(payRate));
+        const pay = dollarDelta != null ? dec(dollarDelta) : payFromHours({ rt: dec(deltaHours), ot: 0, leave: 0 }, rate, 1)?.total;
+        return [id, pay ?? null];
+      }),
+    );
   }
 
   private offCycleWhere(query: PayrollReviewQueryDto) {
@@ -1404,12 +1421,14 @@ export class PayrollReviewService {
             firstName: true,
             lastName: true,
             displayName: true,
+            payRate: true,
           },
         },
       },
       orderBy: { createdAt: 'desc' },
       ...window,
     });
+    const pay = await this.offCyclePay(rows);
     return rows.map((r) => ({
       id: r.id,
       employeeId: r.employeeId,
@@ -1425,10 +1444,7 @@ export class PayrollReviewService {
       updated: `${r.requestedClockIn ?? '—'} → ${r.requestedClockOut ?? '—'}`,
       delta: r.deltaLabel || `${dec(r.deltaHours).toFixed(1)}H`,
       dollarImpact:
-        r.dollarDeltaLabel ||
-        (r.dollarDelta == null
-          ? NOT_AVAILABLE
-          : moneyLabel(dec(r.dollarDelta))),
+        r.dollarDeltaLabel || payLabel(pay.get(r.id) ?? null),
       status:
         r.status === TimeEditRequestStatus.APPROVED ? 'PROCESSED' : 'PENDING',
     }));
@@ -1517,23 +1533,17 @@ export class PayrollReviewService {
       },
       orderBy: { createdAt: 'asc' },
     });
-    const rates = await payRatesByCode(this.prisma, rows.map((r) => r.employee.code));
+    const pay = await this.offCyclePay(rows);
     const all = rows.map((r) => {
-      const { code, firstName, lastName, displayName, payRate } = r.employee;
-      const hours = dec(r.deltaHours);
-      const rate = rates.get(code) ?? (payRate == null ? null : Number(payRate));
+      const { code, firstName, lastName, displayName } = r.employee;
       return {
         id: r.id,
         employeeId: r.employeeId,
         name: shortName(firstName, lastName, displayName),
         code,
         cycle: r.payrollCycleLabel || r.cycleLabel,
-        hours,
-        /** The amount on the request, else the hours at the person's normal rate. */
-        pay:
-          r.dollarDelta != null
-            ? dec(r.dollarDelta)
-            : (payFromHours({ rt: hours, ot: 0, leave: 0 }, rate, 1)?.total ?? null),
+        hours: dec(r.deltaHours),
+        pay: pay.get(r.id) ?? null,
         waiting: r.status === TimeEditRequestStatus.NEEDS_CLARIFICATION,
       };
     });
