@@ -4,8 +4,8 @@ import { join } from "path";
 // Reads the files as text: no page needs to run for this.
 const DASHBOARD = join(__dirname, "../../../apps/dashboard");
 const config = readFileSync(join(DASHBOARD, "next.config.ts"), "utf8");
-/** The pages merged into another one: ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"]. */
-const moved = [...config.matchAll(/\["(\/[\w/:-]+)", "(\/[^"]+\?tab=([\w-]+))"\]/g)].map((match) => ({ from: match[1]!, to: match[2]!.split("?")[0]!, tab: match[3]! }));
+/** The pages merged into another one, as a tab or as the problem filter of Assets: ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"]. */
+const moved = [...config.matchAll(/\["(\/[\w/:-]+)", "(\/[^"]+\?(?:tab|issue)=([\w-]+))"\]/g)].map((match) => ({ from: match[1]!, to: match[2]!.split("?")[0]!, tab: match[3]! }));
 const files = readdirSync(join(DASHBOARD, "features"), { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
 const texts = files.map((file) => ({ file, text: readFileSync(join(DASHBOARD, "features", file), "utf8") }));
 // The API sends links too: what stops a lock, checks on a crew, waiting requests.
@@ -31,6 +31,10 @@ describe("pages that became a tab of another page", () => {
         { from: "/safety/certifications", to: "/hr/training", tab: "records" },
       ]),
     );
+  });
+
+  it("include the two that are Assets now", () => {
+    expect(moved.filter(({ to }) => to === "/fleet/assets").map(({ from, tab }) => [from, tab])).toEqual([["/fleet/asset-readiness", "ANY"], ["/fleet/unaccounted", "missing"]]);
   });
 
   it("have no link or menu entry left", () => {

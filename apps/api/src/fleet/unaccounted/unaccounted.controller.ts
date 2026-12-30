@@ -22,9 +22,16 @@ import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { UnaccountedService } from './unaccounted.service';
 
-class UnaccountedListQueryDto extends ListQueryDto {
+export class UnaccountedListQueryDto extends ListQueryDto {
   @IsOptional()
-  @IsIn(['ALL', 'OPEN', 'CHARGE_PENDING', 'WRITTEN_OFF', 'RECOVERED'])
+  @IsIn([
+    'ALL',
+    'UNCONFIRMED',
+    'OPEN',
+    'CHARGE_PENDING',
+    'WRITTEN_OFF',
+    'RECOVERED',
+  ])
   status?: string;
 }
 

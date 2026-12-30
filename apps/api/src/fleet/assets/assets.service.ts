@@ -55,6 +55,9 @@ export type FleetAssetRow = {
   calibrationId: string | null;
   repairId: string | null;
   unaccountedId: string | null;
+  /** Not confirmed: the day it was last seen. Missing: the day it was reported. */
+  markedOn: string | null;
+  lastSeenBy: string | null;
   checkoutDue: string | null;
   checkedOutAt: string | null;
   checkoutRef: string | null;
@@ -110,7 +113,7 @@ const exceptionWords = (key: string) => (key === 'UNCONFIRMED' ? 'LOCATION NOT C
 /** The client's vehicles (asset type Truck / Trucks & Trailers): trucks, not equipment, so not counted as assets. */
 export const VEHICLE_TYPES = new Set(['TRUCK', 'TRUCKS & TRAILERS']);
 
-/** The one asset readiness rule: the Assets list, Asset Readiness and asset detail all read it. */
+/** The one asset readiness rule: the Assets list and asset detail read it. */
 export function assetReadiness(input: { calibration: string; failed: boolean; open: boolean; out: boolean }) {
   // A failed latest calibration counts like an expired one.
   const calibration =
@@ -271,6 +274,8 @@ export class AssetsService {
           calibrationId: null,
           repairId: null,
           unaccountedId: null,
+          markedOn: null,
+          lastSeenBy: null,
           checkoutDue: null,
           checkedOutAt: null,
           checkoutRef: null,
@@ -331,6 +336,8 @@ export class AssetsService {
     for (const item of missing) {
       const row = touch(item.assetCode, item.assetLabel);
       row.unaccountedId = item.id;
+      row.markedOn = fmtShortDate(item.markedMissingAt);
+      row.lastSeenBy = item.lastSeenBy;
       // No value on file stays "—", not $0.
       row.replacementValue = item.replacementValue == null ? null : Number(item.replacementValue);
       row.valueLabel = money(row.replacementValue);
@@ -458,62 +465,7 @@ export class AssetsService {
   }
 
   async list() {
-    const items = await this.catalog();
-    const ready = items.filter((row) => row.status === 'READY').length;
-    const review = items.filter((row) => row.status === 'NEEDS_REVIEW').length;
-    const out = items.filter((row) => row.status === 'OUT_OF_SERVICE').length;
-    const checked = items.filter((row) => row.status === 'CHECKED_OUT').length;
-    return {
-      data: {
-        cells: [
-          { title: 'Total Assets', value: String(items.length), meta: 'ALL ASSETS' },
-          { title: 'Ready', value: String(ready), meta: `OF ${items.length} SHOWN` },
-          { title: 'Needs Review', value: String(review), meta: `OF ${items.length} SHOWN` },
-          { title: 'Out of Service', value: String(out), meta: `OF ${items.length} SHOWN` },
-          { title: 'Checked Out', value: String(checked), meta: `OF ${items.length} SHOWN` },
-        ],
-        items,
-      },
-    };
-  }
-
-  async readiness() {
-    const catalog = await this.catalog();
-    const items = catalog.flatMap((row) =>
-      row.exceptions.map((key) => ({
-        ...row,
-        id: `${row.id}-${key.toLowerCase()}`,
-        exception: key,
-        exceptionLabel: exceptionWords(key),
-        // Same tones as the Assets list.
-        exceptionTone: AMBER.has(key) ? 'warning' : 'danger',
-      })),
-    );
-    const count = (key: string) => items.filter((row) => row.exception === key).length;
-    const trucks = new Set(
-      items.map((row) => row.parentTruck).filter((name): name is string => Boolean(name)),
-    );
-    return {
-      data: {
-        cells: [
-          {
-            title: 'Assets Ready',
-            value: String(catalog.filter((row) => row.status === 'READY').length),
-            meta: 'NO EXCEPTION',
-          },
-          { title: 'Expired Calib', value: String(count('CALIBRATION_EXPIRED')), filterKey: 'CALIBRATION_EXPIRED' },
-          { title: 'Failed Calib', value: String(count('CALIBRATION_FAILED')), filterKey: 'CALIBRATION_FAILED' },
-          { title: 'Failed Insp', value: String(count('FAILED_INSPECTION')), filterKey: 'FAILED_INSPECTION' },
-          { title: 'Open Repair', value: String(count('OPEN_REPAIR')), filterKey: 'OPEN_REPAIR' },
-          { title: 'Out of Service', value: String(count('OUT_OF_SERVICE')), filterKey: 'OUT_OF_SERVICE' },
-          { title: 'Not confirmed', value: String(count('UNCONFIRMED')), filterKey: 'UNCONFIRMED' },
-          { title: 'Missing', value: String(count('MISSING')), filterKey: 'MISSING' },
-          { title: 'Low Stock', value: String(count('LOW_STOCK')), filterKey: 'LOW_STOCK' },
-          { title: 'Trucks w/ Issues', value: String(trucks.size), meta: 'PARENT TRUCKS' },
-        ],
-        items,
-      },
-    };
+    return { data: { items: await this.catalog() } };
   }
 
   labelDate(date: Date | null) {

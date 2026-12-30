@@ -17,6 +17,8 @@ import {
   DashboardStatGrid,
   DashboardStatRow,
   DashboardToolbarButton,
+  personCase,
+  sentenceCase,
   useConfirm,
   type DashboardDataTableColumn,
   type DashboardMenuItem,
@@ -28,8 +30,8 @@ import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import { assetHref } from "./truck-tabs";
 import { RecordLink } from "@/features/records/record-parts";
 import { OpsLoadFailedState } from "@/features/operations/operations-states";
-import { useSession } from "@/features/app-shell/session-context";
-import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
@@ -39,11 +41,11 @@ const fieldClass =
 const LIST_DEFAULTS = { status: "", page: "1", size: "25" };
 
 const STATUS_TABS = [
-  { id: "", label: "Unaccounted" },
+  { id: "", label: "Not recovered" },
   { id: "UNCONFIRMED", label: "Not confirmed" },
   { id: "OPEN", label: "Reported missing" },
-  { id: "CHARGE_PENDING", label: "Charge Pending" },
-  { id: "WRITTEN_OFF", label: "Written Off" },
+  { id: "CHARGE_PENDING", label: "Charge pending" },
+  { id: "WRITTEN_OFF", label: "Written off" },
   { id: "RECOVERED", label: "Recovered" },
   { id: "ALL", label: "All" },
 ];
@@ -53,11 +55,12 @@ const EMPTY_REPORT = { assetCode: "", assetLabel: "", replacementValue: "", last
 /** Reported missing and still being looked for. A row that is only not confirmed was reported by nobody. */
 const isOpen = (row: UnaccountedAsset) => !row.unconfirmed && row.status === "LOCATING" || row.status === "OVERDUE";
 
-export function UnaccountedPage() {
+/** Assets, "Missing or not confirmed": where each item was last seen, and what was done about it until it is found, charged or written off. */
+export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
   const router = useRouter();
-  const { user } = useSession();
-  // Same as the API's ManagerGuard on extend / recover / write off / charge.
-  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  // Same as the API's ManagerGuard on report / extend / recover / write off / charge.
+  const canManage = useCanManage();
+  useRememberListUrl();
   const [confirm, confirmDialog] = useConfirm();
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -83,9 +86,12 @@ export function UnaccountedPage() {
   const [reportOpen, setReportOpen] = React.useState(false);
   const [report, setReport] = React.useState(EMPTY_REPORT);
 
-  // Bumped after every action so the list and the KPIs load again.
+  // Bumped after every action so the list and the KPIs load again; the asset list and the tab counts follow.
   const [version, setVersion] = React.useState(0);
-  const refresh = () => setVersion((v) => v + 1);
+  const refresh = () => {
+    setVersion((v) => v + 1);
+    onChanged();
+  };
 
   React.useEffect(() => {
     let alive = true;
@@ -98,7 +104,7 @@ export function UnaccountedPage() {
         setError(null);
       })
       .catch((err) => {
-        if (alive) setError(err instanceof Error ? err.message : "Could not load unaccounted equipment");
+        if (alive) setError(err instanceof Error ? err.message : "Could not load missing equipment");
       })
       .finally(() => {
         if (alive) setLoaded(true);
@@ -233,7 +239,7 @@ export function UnaccountedPage() {
         label: "Mark Recovered",
         onSelect: () =>
           void (async () => {
-            if (!(await confirm(`Mark ${row.assetCode} recovered? It leaves the unaccounted list.`, { confirmLabel: "Mark recovered" }))) return;
+            if (!(await confirm(`Mark ${row.assetCode} recovered? It leaves this list.`, { confirmLabel: "Mark recovered" }))) return;
             await run(() => fleetApi.markRecovered(row.id), `${row.assetCode} marked recovered`);
           })(),
       });
@@ -271,15 +277,15 @@ export function UnaccountedPage() {
     return items;
   }
 
-  const cellText = "font-sans text-[12px] uppercase text-[#C8C8C8]";
+  const cellText = "text-[13px] text-[#C8C8C8]";
   const columns: DashboardDataTableColumn<UnaccountedAsset>[] = [
     {
       id: "asset",
       header: "Asset",
       cell: (row) => (
         <div>
-          <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
-          <div className="font-sans text-[12px] uppercase text-[#8EB4FF]"><RecordLink href={assetHref(row.assetCode)}>{row.assetCode}</RecordLink></div>
+          <div>{sentenceCase(row.assetLabel)}</div>
+          <div className="text-[12px] text-[#8EB4FF]"><RecordLink href={assetHref(row.assetCode)}>{row.assetCode}</RecordLink></div>
         </div>
       ),
     },
@@ -293,47 +299,47 @@ export function UnaccountedPage() {
       cell: (row) => (
         <div>
           <div className={cellText}>{row.lastTruck ?? "Not recorded"}</div>
-          {row.lastSeenBy ? <div className="font-sans text-[12px] uppercase text-[#71717B]">Seen by {row.lastSeenBy}</div> : null}
+          {row.lastSeenBy ? <div className="text-[12px] text-[#A1A1AA]">Seen by {personCase(row.lastSeenBy)}</div> : null}
         </div>
       ),
     },
     ...(rows.some((row) => row.lastHolder)
-      ? [{ id: "holder", header: "Last Holder", cell: (row: UnaccountedAsset) => <span className={cellText}>{row.lastHolder ?? "Not recorded"}</span> }]
+      ? [{ id: "holder", header: "Last Holder", cell: (row: UnaccountedAsset) => <span className={cellText}>{row.lastHolder ? personCase(row.lastHolder) : "Not recorded"}</span> }]
       : []),
     {
       id: "marked",
       header: "Since",
-      cell: (row) => <span className={cellText}>{row.markedOn ? `${row.unconfirmed ? "Last seen" : "Reported"} ${row.markedOn}` : "No date"}</span>,
+      cell: (row) => <span className={cellText}>{row.markedOn ? `${row.unconfirmed ? "Last seen" : "Reported"} ${sentenceCase(row.markedOn)}` : "No date"}</span>,
     },
     {
       id: "window",
       header: "Locate Window",
       cell: (row) => (
-        <span className={`font-sans text-[12px] uppercase ${!isOpen(row) ? "text-[#A1A1AA]" : row.daysLeft < 0 ? "text-[#FF8A9A]" : "text-[#E8C547]"}`}>
-          {row.unconfirmed || isOpen(row) ? row.locateLabel : "Closed"}
+        <span className={`text-[13px] ${!isOpen(row) ? "text-[#A1A1AA]" : row.daysLeft < 0 ? "text-[#FF8A9A]" : "text-[#E8C547]"}`}>
+          {row.unconfirmed || isOpen(row) ? sentenceCase(row.locateLabel) : "Closed"}
         </span>
       ),
     },
     {
       id: "status",
       header: "Status",
-      cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
+      cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>,
     },
     { id: "actions", header: "", cell: (row) => <DashboardRowActionMenu items={rowActions(row)} /> },
   ];
 
   if (!loaded) return <CrmListSkeleton kpiCount={4} />;
-  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState className="m-5" description={error} onRetry={refresh} />;
+  if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState description={error} onRetry={refresh} />;
 
-  const statusLabel = STATUS_TABS.find((tab) => tab.id === params.status)?.label ?? "Unaccounted";
+  const statusLabel = STATUS_TABS.find((tab) => tab.id === params.status)?.label ?? "Not recovered";
 
   return (
-    <div className="space-y-5 bg-[#09090B] p-5">
+    <div className="space-y-4">
       {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">
-          Unaccounted Equipment
-        </h1>
+        <p className="max-w-[80ch] font-sans text-[13px] leading-5 text-[#A1A1AA]">
+          Not confirmed: the asset wasn&apos;t on its truck&apos;s last inventory, so nobody knows for sure where it is. Reported missing: a person said so.
+        </p>
         {canManage ? (
           <DashboardToolbarButton variant="primary" onClick={() => setReportOpen(true)}>
             Report Missing
@@ -344,14 +350,10 @@ export function UnaccountedPage() {
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpi.map((cell) => (
-            <DashboardStatCell key={cell.title} title={cell.title} value={cell.value} meta={cell.meta} />
+            <DashboardStatCell key={cell.title} title={cell.title} value={cell.value} meta={cell.meta && sentenceCase(cell.meta)} />
           ))}
         </DashboardStatRow>
       </DashboardStatGrid>
-
-      <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
-        Not confirmed: the asset wasn&apos;t on its truck&apos;s last inventory, so nobody knows for sure where it is. Reported missing: a person said so.
-      </p>
 
       <DashboardFilterTabs tabs={STATUS_TABS} value={params.status} onChange={(status) => setParams({ status, page: "1" })} />
 
@@ -389,8 +391,8 @@ export function UnaccountedPage() {
       {rows.length ? (
         <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} />
       ) : (
-        <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-10 text-center font-sans text-[12px] uppercase text-[#71717B]">
-          {query ? `No match for "${query}" in ${statusLabel}` : params.status ? `Nothing in ${statusLabel}` : "No unaccounted equipment"}
+        <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-10 text-center font-sans text-[13px] text-[#A1A1AA]">
+          {query ? `No match for "${query}" in ${statusLabel}` : params.status ? `Nothing in ${statusLabel}` : "All equipment is accounted for"}
         </div>
       )}
 

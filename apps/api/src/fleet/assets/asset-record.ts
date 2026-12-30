@@ -91,7 +91,7 @@ const day = (value: string | null | undefined) => (value ?? '').slice(0, 10);
 const words = (value: string) => value.replace(/_/g, ' ').toLowerCase();
 const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const isOut = (condition: string | null | undefined) => (condition ?? '').trim().toUpperCase() === 'OUT OF SERVICE';
-export const missingHref = (code: string) => `/fleet/unaccounted?q=${encodeURIComponent(code)}`;
+export const missingHref = (code: string) => `/fleet/assets?tab=missing&q=${encodeURIComponent(code)}`;
 export const inspectionHref = (id: string) => `/fleet/inspections/${id}`;
 export const calibrationHref = (code: string) => `/fleet/calibration/${encodeURIComponent(code)}`;
 export const repairHref = (id: string) => `/fleet/repair-requests/${id}`;
@@ -335,7 +335,7 @@ export function assetChecks(facts: AssetFacts, now = new Date()): AssetCheck[] {
 
   const place = { key: 'checkout', label: 'Checkout', person: null };
   if (missing) {
-    checks.push({ ...place, state: missing.unconfirmed ? 'warn' : 'fail', answer: missing.unconfirmed ? 'Location not confirmed' : 'Missing', detail: missing.truck ? `Last seen on ${missing.truck}` : null, date: missing.date, person: missing.person, source: missing.unconfirmed ? REGISTER : 'Unaccounted equipment', href: missingHref(facts.code) });
+    checks.push({ ...place, state: missing.unconfirmed ? 'warn' : 'fail', answer: missing.unconfirmed ? 'Location not confirmed' : 'Missing', detail: missing.truck ? `Last seen on ${missing.truck}` : null, date: missing.date, person: missing.person, source: missing.unconfirmed ? REGISTER : 'Missing or not confirmed', href: missingHref(facts.code) });
   } else if (checkout.to) {
     checks.push({ ...place, state: 'warn', answer: 'Checked out', detail: null, date: checkout.since || null, person: checkout.to, source: 'Check-out in the app', href: '/fleet/checkout' });
   } else if (rentalOut) {

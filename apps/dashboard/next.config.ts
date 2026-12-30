@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
         destination: `/hr/training?tab=records&${missing.map((key) => (key === "people" ? "people=all" : "result=certified")).join("&")}`,
         permanent: false,
       })),
+      // A problem in the address (?issue=) stays; without one, everything with a problem shows, as on the old page.
+      { source: "/fleet/asset-readiness", has: [{ type: "query" as const, key: "issue" }], destination: "/fleet/assets", permanent: false },
       // The mapping pages' status filter, by its new name. An empty status takes the old one off the address.
       ...[
         ["/crm/netsuite-item-mapping", "UNMATCHED", "/crm/price-list?netsuite=no"],
@@ -88,6 +90,8 @@ const nextConfig: NextConfig = {
         ["/settings/global-defaults", "/settings"],
         ["/settings/record-statuses", "/settings"],
         ["/settings/notification-recipients", "/settings/notifications"],
+        ["/fleet/asset-readiness", "/fleet/assets?issue=ANY"],
+        ["/fleet/unaccounted", "/fleet/assets?tab=missing"],
         // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],

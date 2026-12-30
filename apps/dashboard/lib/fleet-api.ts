@@ -680,10 +680,7 @@ export const fleetApi = {
       : api.post<ApiData<FleetLocationRecord>>(`/fleet/trucks/locations`, body),
 
   listAssets: () =>
-    api.get<ApiData<{ cells: FleetKpiCell[]; items: FleetAsset[] }>>(`/fleet/assets`),
-
-  assetReadiness: () =>
-    api.get<ApiData<{ cells: FleetKpiCell[]; items: FleetAsset[] }>>(`/fleet/assets/readiness`),
+    api.get<ApiData<{ items: FleetAsset[] }>>(`/fleet/assets`),
 
   getAsset: (code: string) =>
     api.get<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}`),
@@ -1236,6 +1233,9 @@ export type FleetAsset = {
   checkoutDue?: string | null;
   checkedOutAt?: string | null;
   unaccountedId?: string | null;
+  /** Not confirmed: the day it was last seen. Missing: the day it was reported. */
+  markedOn?: string | null;
+  lastSeenBy?: string | null;
   checkoutRef?: string | null;
   lastCheckInAt?: string | null;
   dailyRate?: number | null;
