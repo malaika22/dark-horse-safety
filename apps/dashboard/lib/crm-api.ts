@@ -823,7 +823,7 @@ export const crmApi = {
   getQuoteOverview: (id: string) =>
     api
       .get<ApiData<CrmQuoteOverview>>(`/crm/quotes/${id}/overview`)
-      .then(whole<CrmQuoteOverview>({ workOrders: [], possibleJobs: [], customerJobs: {}, otherQuotes: [], contactMatches: [], activities: [], tasks: [], attachments: [] })),
+      .then(whole<CrmQuoteOverview>({ workOrders: [], possibleJobs: [], cancelledJobs: [], customerJobs: {}, otherQuotes: [], contactMatches: [], activities: [], tasks: [], attachments: [] })),
   createQuote: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmQuote>>("/crm/quotes", body),
   updateQuote: (id: string, body: Record<string, unknown>) =>
@@ -986,6 +986,8 @@ export const crmApi = {
     api.get<ApiData<CrmHoursByPayCycle>>(
       `/crm/work-orders/${id}/hours-by-pay-cycle`,
     ),
+  /** What "Edit work order" starts from. */
+  getWorkOrderEdit: (id: string) => api.get<ApiData<CrmWorkOrderEdit>>(`/crm/work-orders/${id}/edit`),
   updateWorkOrder: (id: string, body: Record<string, unknown>) =>
     api.patch<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`, body),
   /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
@@ -1017,7 +1019,7 @@ export const crmApi = {
     id: string,
     body: {
       reason: string;
-      timeHandling?: "KEEP_BILLABLE" | "KEEP_NON_BILLABLE" | "VOID";
+      timeHandling?: "KEEP_BILLABLE" | "KEEP_NON_BILLABLE";
       poActions?: Record<string, "KEEP" | "CANCEL">;
       notifyTechnicians?: boolean;
       note?: string;
@@ -2088,6 +2090,8 @@ export type CrmQuoteOverview = Omit<CrmQuote, "workOrders"> & {
   convertedBy?: { firstName: string | null; lastName: string | null; email: string } | null;
   conversionOverrideReason?: string | null;
   workOrders: CrmQuoteJob[];
+  /** Jobs made from it that were cancelled, newest first. */
+  cancelledJobs: { id: string; code: string }[];
   possibleJobs: CrmPossibleJob[];
   /** Every job of the customer; `next` is the first one from the quote's day on. */
   customerJobs: { total: number; next: CrmJobRef | null; last: CrmJobRef | null };
@@ -2218,15 +2222,20 @@ export type WorkOrderCancelPreview = {
   reasonOptions: string[];
   hoursLogged: number;
   hoursLabel: string;
-  hoursRowLabel: string;
-  formsLabel: string;
+  /** Time entries the billable choice marks, their hours, and the hours it leaves as they are. */
+  entriesOpen: number;
+  hoursOpen: number;
+  hoursFixed: number;
   purchaseOrders: Array<{
     code: string;
     vendor: string;
     amountLabel: string;
+    /** Made in the app. The client's own can't be cancelled here. */
+    canCancel: boolean;
   }>;
   technicianCount: number;
-  notifyLabel: string;
+  /** The quote that can be used again once this job is cancelled. */
+  quoteNumber: string | null;
   /** Null when no time is logged. */
   warningLabel: string | null;
   ruleLabel: string;
@@ -2586,9 +2595,36 @@ export type CrmJobPacketExport = {
 };
 
 /** One match from workOrderFormSearch (customers, locations, contacts, quotes, technicians). */
+/** The job as "Edit work order" starts from it. Days are "YYYY-MM-DD", times "HH:mm", empty when there is none. */
+export type CrmWorkOrderEdit = {
+  id: string;
+  code: string;
+  updatedAt: string;
+  customer: CrmWorkOrderPickerOption;
+  location: CrmWorkOrderPickerOption | null;
+  contact: CrmWorkOrderPickerOption | null;
+  firstDay: string;
+  startTime: string;
+  lastDay: string;
+  endTime: string;
+  title: string;
+  category: string;
+  scope: string;
+  poRequired: boolean;
+  poNumber: string;
+  poDate: string;
+  forms: Array<{ formName: string; formId: string | null }>;
+  /** Why these can't be changed any more, or null. */
+  customerFixed: string | null;
+  dateFixed: string | null;
+};
+
 export type CrmWorkOrderPickerOption = {
   value: string;
   label: string;
+  /** Customers: what needs a manager's reason before a job is made for them (an expired MSA), and what is only worth knowing. */
+  stop?: string | null;
+  warning?: string | null;
   /** Customers: a new job for this customer needs a PO unless the form says otherwise. */
   requiresPo?: boolean;
   customerId?: string;

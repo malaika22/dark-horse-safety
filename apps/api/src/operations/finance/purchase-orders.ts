@@ -188,7 +188,7 @@ const appTicketInclude = {
   workOrder: { select: { id: true, code: true } },
 } satisfies Prisma.SalesTicketInclude;
 
-function appPos(packet: unknown): AppPo[] {
+export function appPos(packet: unknown): AppPo[] {
   const items = (packet as { vendorPos?: { items?: unknown } } | null)
     ?.vendorPos?.items;
   return Array.isArray(items) ? (items as AppPo[]) : [];
@@ -277,10 +277,12 @@ export async function listPurchaseOrders(
 ) {
   const all = [...(await appRows(prisma)), ...(await clientRows(prisma))];
 
-  const over = all.filter((p) => p.overThreshold);
-  const app = all.filter((p) => p.source === 'APP');
-  const billed = all.filter((p) => p.billBack);
-  const totalAmount = all.reduce((s, p) => s + p.amount, 0);
+  // One cancelled with its job stays in the list, and in no figure: nobody waits for it or pays it.
+  const live = all.filter((p) => p.status !== 'CANCELLED');
+  const over = live.filter((p) => p.overThreshold);
+  const app = live.filter((p) => p.source === 'APP');
+  const billed = live.filter((p) => p.billBack);
+  const totalAmount = live.reduce((s, p) => s + p.amount, 0);
   const counts = new Map<
     string,
     { id: string; label: string; count: number }
@@ -296,7 +298,7 @@ export async function listPurchaseOrders(
   }
   const needApproval = over.filter((p) => !p.approvedBy).length;
   const kpis = {
-    total: all.length,
+    total: live.length,
     totalAmount: Math.round(totalAmount * 100) / 100,
     totalAmountLabel: moneyLabel(totalAmount),
     // Only app-made POs have a receipt or invoice-check status; the client forms have neither (null shows "—").

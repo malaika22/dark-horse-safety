@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardToolbarButton, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import type { CrmRecordEvent } from "@/lib/crm-api";
+import { cancelledWords, editedWords, movedWords } from "@/lib/job-history";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, RecordEmpty, RecordPanel } from "./record-parts";
 
@@ -35,6 +36,7 @@ const ACTIONS: Record<string, string> = {
   FORM_RETURNED: "Form returned to the technician",
   FORM_SENT_AGAIN: "Form sent again",
   COMPLETED_BY_ITSELF: "Completed by itself",
+  EDITED: "Work order edited",
   CANCEL: "Cancelled",
   COMPLETE: "Approved",
   PO_REQUESTED: "PO requested from the customer",
@@ -88,14 +90,12 @@ function itemLabel({ old, new: next }: CrmRecordEvent) {
   return changes.join(" · ") || "Item changed";
 }
 
-/** "Mar 5, 2027", or the first and the last day. */
-const daysOf = (dates: CrmRecordEvent["old"]) => [...new Set([dates?.start, dates?.end].filter((day) => typeof day === "string"))].map((day) => formatYardDate(day)).join(" to ");
-
 function eventLabel(event: CrmRecordEvent) {
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   if (event.action === "ITEM_CHANGED") return itemLabel(event);
-  if (event.action === "DATE_CHANGED") return `Job moved from ${daysOf(event.old)} to ${daysOf(event.new)}`;
+  if (event.action === "DATE_CHANGED") return movedWords(event.old, event.new);
+  if (event.action === "OVERRIDE" && event.new?.customerId) return `Went ahead for this customer anyway: ${String(event.old?.conflict ?? "")}`;
   // In the person's own history: what was let past, and for which job.
   if (event.action === "OVERRIDE" && typeof event.new?.job === "string") return `Put on ${event.new.job} for ${formatYardDate(String(event.new.day))} anyway: ${String(event.old?.conflict ?? "")}`;
   // An override of a job that was still waiting sends it to the phone in the same step.
@@ -112,6 +112,15 @@ function eventLabel(event: CrmRecordEvent) {
   return typeof event.new?.technician === "string" ? `${what} · ${personCase(event.new.technician)}` : what;
 }
 
+const eventDetail = (event: CrmRecordEvent) =>
+  [
+    event.reason ? `Reason: ${plainText(event.reason)}` : null,
+    event.action === "JOB_NOTE" && typeof event.new?.note === "string" ? event.new.note : null,
+    ...(event.action === "EDITED" ? editedWords(event.old, event.new) : event.action === "CANCEL" ? cancelledWords(event.new) : []),
+  ]
+    .filter(Boolean)
+    .join("\n") || null;
+
 /** Who did what and when, newest first; under it, the dates the record itself carries. */
 export function HistoryTimeline({
   history,
@@ -127,7 +136,7 @@ export function HistoryTimeline({
   onRetry: () => void;
 }) {
   const entries = [
-    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${personCase(e.userName)} · ${relative(e.createdAt)}`, detail: e.reason ? `Reason: ${plainText(e.reason)}` : e.action === "JOB_NOTE" && typeof e.new?.note === "string" ? e.new.note : null })),
+    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${personCase(e.userName)} · ${relative(e.createdAt)}`, detail: eventDetail(e) })),
     ...recorded.map((r) => ({ id: r.id, label: r.label, meta: [recordedBy, relative(r.at)].filter(Boolean).join(" · "), detail: null })),
   ];
   if (history && !entries.length) {
@@ -146,7 +155,7 @@ export function HistoryTimeline({
           <li key={entry.id} className="border-l-[1px] border-[#27272A] pl-3">
             <p className="break-words text-[#E4E4E7]">{entry.label}</p>
             <p className="text-[#71717B] readable:text-[#A1A1AA]">{entry.meta}</p>
-            {entry.detail ? <p className="break-words text-[#A1A1AA]">{entry.detail}</p> : null}
+            {entry.detail ? <p className="whitespace-pre-line break-words text-[#A1A1AA]">{entry.detail}</p> : null}
           </li>
         ))}
       </ol>
