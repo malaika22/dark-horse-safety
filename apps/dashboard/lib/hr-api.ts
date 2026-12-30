@@ -483,7 +483,9 @@ export type HrTimeEntryDetail = HrTimeEntry & {
   /** Tickets on the job, when the entry is on a job and tied to none of them. */
   jobTickets?: number | null;
   /** The entry's GPS flags without a decision yet. */
-  gpsFlags: Array<{ id: string; noGps: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
+  gpsFlags: Array<{ id: string; noGps: boolean; notAssigned: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
+  /** Who approved or rejected an entry made in the app, and when; null while it waits, and for the client's rows. */
+  decided?: { by: string | null; at: string } | null;
   /** Everybody else with time on the job, one line per person and day. */
   crew: Array<{
     id: string;
@@ -629,6 +631,9 @@ export type HrTimeEditRequest = {
   dollarDeltaLabel?: string | null;
   auditWarning?: string | null;
   offCycleRunLabel?: string | null;
+  decidedByName?: string | null;
+  /** Files the technician sent with an answer. */
+  attachments?: Array<{ url: string; at: string }>;
   overrideByName?: string | null;
   overrideAt?: string | null;
   resolvedAt?: string | null;
@@ -782,6 +787,10 @@ export type HrPayCycleRow = {
   canLock: boolean;
   /** Locked and not paid. */
   canUnlock: boolean;
+  /** The day on the client's pay checks; null until the cycle is paid. */
+  checkDate: string | null;
+  /** With a pay check, or before that the people on the Payroll page; null for a cycle that has not started. */
+  people: number | null;
   hours: number | null;
   /** Null when not known. */
   amount: number | null;
@@ -851,14 +860,10 @@ export type HrPayrollException = {
   id: string;
   label: string;
   tone: "warn" | "danger" | "info";
-  kind?:
-    | "clock-out"
-    | "edit"
-    | "gps"
-    | "docs"
-    | "form"
-    | string;
+  kind?: string;
+  /** The time entry of a missing clock-out, which is entered on the Payroll page itself. */
   targetId?: string;
+  /** Where every other one is solved. */
   href?: string;
 };
 
@@ -895,6 +900,36 @@ export type HrPayrollRow = {
   exceptions: HrPayrollException[];
   /** PAID, NO_CHECK, READY, REVIEW, BLOCK or EXPORTED. */
   status: string;
+  /** The export file this person is in. */
+  exportNumber: number | null;
+};
+
+/** Somebody who is not in the next file for ADP, and why. */
+export type HrExportPerson = { employeeId: string; name: string; code: string; reason: string };
+
+export type HrPayrollExport = {
+  id: string;
+  number: number;
+  at: string;
+  exportedByName: string | null;
+  filename: string;
+  /** The file can be downloaded again. */
+  kept: boolean;
+  people: Array<{ employeeId: string; name: string; code: string; hours: number }>;
+};
+
+/** One request in an off-cycle run. */
+export type HrOffCycleRequest = {
+  id: string;
+  employeeId: string;
+  name: string;
+  code: string;
+  cycle: string;
+  hours: number;
+  /** Null when not known. */
+  pay: number | null;
+  /** Waiting for the technician's answer. */
+  waiting: boolean;
 };
 
 export type HrPayCycleOption = {
@@ -924,6 +959,8 @@ export type HrPayrollKpi = {
   payrollApprovedAt: string | null;
   payrollApprovedBy: string | null;
   payrollExportedAt: string | null;
+  /** The last day of the cycle is not over, so it can't be exported yet. */
+  running: boolean;
   /** Set while this cycle is empty: the latest cycle that was worked. */
   latestWithData?: { id: string; dateRange: string } | null;
   /** Set while another cycle than the current one is shown. */
@@ -1083,6 +1120,8 @@ export type HrCockpit = {
     other: number | null;
     /** Cycle shown; source PAY_CHECKS = totals are the pay checks issued for the cycle. */
     cycleCode: string | null; cycleDates?: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
+    /** People with hours whose pay is not known: not in the total. */
+    withoutPay: number;
     regular: { hours: number; value: number | null }; overtime: { hours: number; value: number | null }; pto: { hours: number; value: number | null };
   };
   timeEntry: { pct: number; approved: number; total: number; pending: number; gps: number; blocked: number };
@@ -1471,21 +1510,6 @@ export const hrApi = {
       `/hr/payroll-review/resolve/ask/${id}`,
       { message },
     ),
-  payrollResolveDocs: (employeeId: string) =>
-    api.post<ApiData<{ message: string }>>(
-      `/hr/payroll-review/resolve/docs/${employeeId}`,
-      {},
-    ),
-  payrollResolveForm: (id: string) =>
-    api.post<ApiData<{ message: string }>>(
-      `/hr/payroll-review/resolve/form/${id}`,
-      {},
-    ),
-  payrollResolveGps: (id: string, action: "confirm" | "error") =>
-    api.post<ApiData<{ message: string }>>(
-      `/hr/payroll-review/resolve/gps/${id}`,
-      { action },
-    ),
   payrollLockPreview: (cycleId: string) =>
     api.get<
       ApiData<{
@@ -1560,10 +1584,23 @@ export const hrApi = {
   /** Every entry matching the search, as CSV. Logged: it holds pay. */
   offCycleCsv: (params?: HrListParams) =>
     api.get<ApiData<{ csv: string; filename: string }>>(`/hr/payroll-review/off-cycle/export${q(params)}`),
-  processOffCycleRun: () =>
+  /** What a run would do; changes nothing. */
+  offCyclePreview: () =>
+    api.get<
+      ApiData<{
+        ready: HrOffCycleRequest[];
+        notReady: HrOffCycleRequest[];
+        people: number;
+        hours: number;
+        pay: number | null;
+        withoutPay: number;
+      }>
+    >(`/hr/payroll-review/off-cycle/preview`),
+  /** Approves the requests that were shown, after the confirmation. */
+  processOffCycleRun: (ids: string[]) =>
     api.post<
       ApiData<{ processed: number; runLabel: string; message: string }>
-    >(`/hr/payroll-review/off-cycle/process`, {}),
+    >(`/hr/payroll-review/off-cycle/process`, { ids, confirm: true }),
 
   /** Every row matching the search and filter, as CSV. Logged: it holds pay. */
   adpExportTable: (params?: HrListParams) =>
@@ -1573,41 +1610,44 @@ export const hrApi = {
       ApiData<{
         cycleId: string;
         payCycle: string;
+        cyclePeople: number;
         employeeCount: string;
         exportableCount: number;
+        /** In an earlier file of this cycle. */
+        already: Array<HrExportPerson & { number: number }>;
+        leftOut: HrExportPerson[];
         totalHours: string;
         grossTotal: string;
         fileFormat: string;
         destination: string;
-        exceptionsRemaining: number;
         cycleLocked: boolean;
         warning: string | null;
       }>
     >(`/hr/payroll-export/confirm${q({ cycleId })}`),
   adpExportNow: (cycleId?: string) =>
     api.post<
-      ApiData<
-        | {
-            ok: false;
-            errorReason: string;
-            missingCount: number;
-            log: string;
-          }
-        | {
-            ok: true;
-            csv: string;
-            filename: string;
-            file: string;
-            payCycle: string;
-            employees: number;
-            grossTotal: string;
-            timestamp: string;
-            cycleLocked: boolean;
-            cycleId: string;
-            warning: string | null;
-          }
-      >
+      ApiData<{
+        id: string;
+        number: number;
+        csv: string;
+        filename: string;
+        file: string;
+        payCycle: string;
+        employees: number;
+        /** Everybody else in the cycle. */
+        others: number;
+        grossTotal: string;
+        timestamp: string;
+        cycleLocked: boolean;
+        cycleId: string;
+        warning: string | null;
+      }>
     >(`/hr/payroll-export/export${q(cycleId ? { cycleId } : undefined)}`, {}),
+  adpExports: (cycleId?: string) =>
+    api.get<ApiData<HrPayrollExport[]>>(`/hr/payroll-export/exports${q({ cycleId })}`),
+  /** An earlier file as it was made. Logged: it holds pay. */
+  adpExportFile: (id: string) =>
+    api.get<ApiData<{ csv: string; filename: string }>>(`/hr/payroll-export/exports/${id}/file`),
 
   supervisorRoutingKpi: () =>
     api.get<
@@ -1821,6 +1861,9 @@ export type HrGpsFlagListItem = {
   decision: string;
   /** The technician has sent an explanation. */
   explained?: boolean;
+  /** Who accepted or rejected it, and when. */
+  decidedBy: string | null;
+  decidedAt: string | null;
 };
 
 export type HrGpsFlagDetail = HrGpsFlagListItem & {
@@ -1857,6 +1900,9 @@ export type HrGpsFlagsOverview = {
     oldestMeta: string;
   };
   flags: HrGpsFlagListItem[];
+  /** Accepted and rejected, the last decided first; the newest only. */
+  decided: HrGpsFlagListItem[];
+  decidedCount: number;
 };
 
 export type HrCloseoutDetail = {

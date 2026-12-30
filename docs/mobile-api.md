@@ -696,6 +696,8 @@ When a flag is raised:
 
 `gpsFlag.type`: `OUTSIDE_GEOFENCE` | `GPS_UNAVAILABLE` | `CLOCK_IN_FROM_HOME`.
 
+New field `assignmentFlag`, same shape as `gpsFlag`: `raised` is `true` with `type` `NOT_ASSIGNED` when `workOrderId` is a job this person has no open assignment on. The clock-in still succeeds. It is a second flag beside `gpsFlag`, with its own notification (type `GPS_FLAG_NEEDS_EXPLANATION`) and its own explanation. An app that does not read the field can leave it: the notification leads to the same flag.
+
 `GPS_UNAVAILABLE` means lat/lng were missing. `CLOCK_IN_FROM_HOME` means the point is inside the home fence and outside the job fence. A flag also creates a notification of type `GPS_FLAG_NEEDS_EXPLANATION`. The clock-in still succeeds. Send the user to the explanation screen with `gpsFlag.id`.
 
 A clock-in with a `workOrderId` is kept as that job's time (also when it arrives through `POST /clock/sync`). It also goes on the sales ticket the technician filed for the job, or on the job's only ticket when they filed none: at clock-in if the ticket exists already, else when `POST /jobs/:id/sales-ticket` makes it. The phone sends and reads nothing new for this: no request or response field changed.
@@ -862,6 +864,8 @@ Newest first, max 100.
   }
 }
 ```
+
+`type`: as `gpsFlag.type`, and `NOT_ASSIGNED` (clocked in on a job without an assignment to it; `distanceFromJobMeters` can still be set). Show a type the app does not know as a flag without a special text.
 
 `status`: `OPEN` (needs an explanation) | `EXPLAINED` (waiting on HR) | `RESOLVED` (HR accepted or rejected).
 

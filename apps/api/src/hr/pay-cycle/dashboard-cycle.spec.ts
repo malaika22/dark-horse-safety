@@ -111,6 +111,7 @@ describe('dashboardCycle', () => {
           findFirst: () => Promise.resolve({ payload: { check_date: '1999-09-24' } }),
           findMany: () => Promise.resolve([{ recordKey: 'k1', payload: { employee_name: 'T', regular_hours: 12, gross_pay: 31337 } }]),
         },
+        employee: { count: () => Promise.resolve(1), findMany: () => Promise.resolve([{ id: 'e1', code: 'PAY-T', displayName: 'T' }]) },
         restrictedRecord: { findMany: () => Promise.resolve([]) },
       });
       return (await new OpsDashboardService(prisma, {} as never, {} as never, {} as never, {} as never).main({ id: 'u1' })).data;
@@ -145,9 +146,10 @@ describe('dashboardCycle', () => {
       user: { findUnique: () => Promise.resolve({ role: 'ADMIN', status: 'ACTIVE' }) },
       timeEntry: {
         groupBy: () => Promise.resolve([{ employeeId: 'e1', category: 'REGULAR', status: 'LOCKED', billable: true, _sum: { hours: 10 }, _count: { _all: 1 } }]),
+        findMany: () => Promise.resolve([{ id: 't1', employeeId: 'e1', category: 'REGULAR', status: 'LOCKED', billable: true, hours: 10, workDate: c19.startDate }]),
         aggregate: () => Promise.resolve({ _min: {}, _max: {} }),
       },
-      employee: { count: () => Promise.resolve(1), findMany: () => Promise.resolve([{ id: 'e1', code: 'PAY-T', payRate: null, firstName: 'Test', lastName: 'Person' }]) },
+      employee: { count: () => Promise.resolve(1), findMany: () => Promise.resolve([{ id: 'e1', code: 'PAY-T', displayName: 'T', payRate: null, firstName: 'Test', lastName: 'Person' }]) },
     };
     const cockpit = async (more = {}) =>
       (await new HrCockpitService(fakePrisma([both('c19')], { ...extra, ...more })).cockpit({ id: 'u1' } as never)).data.gross;

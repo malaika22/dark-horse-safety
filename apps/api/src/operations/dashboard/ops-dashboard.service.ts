@@ -107,7 +107,7 @@ export class OpsDashboardService {
           owed,
           overdue,
         },
-        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs } } : {}),
+        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs, withoutPay: gross.withoutPay } } : {}),
         chart: [...bars].reverse(),
         attention: {
           ...cycleGaps(jobs),

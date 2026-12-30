@@ -20,31 +20,11 @@ import { ApiError } from "@dark-horse-safety/api-client";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
+import { formatDay } from "./time-off-modals";
 
-const ROUND_TO_OPTIONS = [
-  { value: "5 MIN", label: "5 MIN" },
-  { value: "10 MIN", label: "10 MIN" },
-  { value: "15 MIN", label: "15 MIN" },
-  { value: "30 MIN", label: "30 MIN" },
-];
+type OtDraft = { weeklyOtThresholdHrs: string; otMultiplier: string };
 
-type OtDraft = {
-  dailyOtThresholdHrs: string;
-  weeklyOtThresholdHrs: string;
-  otMultiplier: string;
-  doubleTimeAfterHrs: string;
-  minBillableBlock: string;
-  roundTo: string;
-};
-
-const EMPTY_OT: OtDraft = {
-  dailyOtThresholdHrs: "",
-  weeklyOtThresholdHrs: "",
-  otMultiplier: "",
-  doubleTimeAfterHrs: "",
-  minBillableBlock: "",
-  roundTo: "",
-};
+const EMPTY_OT: OtDraft = { weeklyOtThresholdHrs: "", otMultiplier: "" };
 
 type PtoDraft = {
   annualPtoDays: string;
@@ -177,42 +157,6 @@ function FieldInput({
   );
 }
 
-function FieldSelect({
-  label,
-  value,
-  onChange,
-  options,
-  placeholder,
-  className,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  placeholder?: string;
-  className?: string;
-}) {
-  return (
-    <label className={cn("relative block min-w-0", className)}>
-      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
-        {label}
-      </span>
-      <DashboardSelect
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-      >
-        <option value="">{placeholder ?? "Select…"}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </DashboardSelect>
-    </label>
-  );
-}
-
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
@@ -289,12 +233,8 @@ export function PayCycleSettingsPage() {
         setData(res.data);
         const ot = res.data.overtime;
         setOtDraft({
-          dailyOtThresholdHrs: str(ot.dailyOtThresholdHrs),
           weeklyOtThresholdHrs: str(ot.weeklyOtThresholdHrs),
           otMultiplier: str(ot.otMultiplier),
-          doubleTimeAfterHrs: str(ot.doubleTimeAfterHrs),
-          minBillableBlock: ot.minBillableBlock ?? "",
-          roundTo: ot.roundTo ?? "",
         });
       } catch (err) {
         if (err instanceof ApiError && err.status === 403) setAdminOnly(true);
@@ -330,20 +270,10 @@ export function PayCycleSettingsPage() {
   const saveOvertime = React.useCallback(() => {
     void (async () => {
       const body: Partial<HrPayCycleOverview["overtime"]> = {};
-      const daily = parseNum(otDraft.dailyOtThresholdHrs);
       const weekly = parseNum(otDraft.weeklyOtThresholdHrs);
       const mult = parseNum(otDraft.otMultiplier);
-      const dbl = parseNum(otDraft.doubleTimeAfterHrs);
-      if (daily != null) body.dailyOtThresholdHrs = daily;
       if (weekly != null) body.weeklyOtThresholdHrs = weekly;
       if (mult != null) body.otMultiplier = mult;
-      if (dbl != null) body.doubleTimeAfterHrs = dbl;
-      if (otDraft.minBillableBlock.trim()) {
-        body.minBillableBlock = otDraft.minBillableBlock.trim().toUpperCase();
-      }
-      if (otDraft.roundTo.trim()) {
-        body.roundTo = otDraft.roundTo.trim().toUpperCase();
-      }
       if (Object.keys(body).length === 0) {
         toastApiError(new Error("Enter at least one overtime rule to save"));
         return;
@@ -485,7 +415,7 @@ export function PayCycleSettingsPage() {
           meta={`${data.year} — ${data.cycleCount} Cycle${data.cycleCount === 1 ? "" : "s"}`}
         >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse">
+            <table className="w-full min-w-[920px] border-collapse">
               <thead>
                 <tr className="border-b-[0.5px] border-[#18181B] text-left">
                   {[
@@ -493,6 +423,8 @@ export function PayCycleSettingsPage() {
                     "Date Range",
                     "Lock Time",
                     "Status",
+                    "Check Date",
+                    "People",
                     "Hours",
                     "Amount",
                     "Action",
@@ -510,7 +442,7 @@ export function PayCycleSettingsPage() {
                 {data.cycles.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={9}
                       className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]"
                     >
                       No pay cycles found
@@ -536,6 +468,12 @@ export function PayCycleSettingsPage() {
                       </td>
                       <td className="px-2 py-3">
                         <StatusPill status={row.status} />
+                      </td>
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                        {row.checkDate ? formatDay(row.checkDate) : "Not paid yet"}
+                      </td>
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                        {row.people ?? "Not started"}
                       </td>
                       <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
                         {hoursLabel(row.hours)}
@@ -577,18 +515,11 @@ export function PayCycleSettingsPage() {
 
         <SectionCard
           title="Time & Overtime Rules"
-          meta="Applies to current & upcoming cycles"
         >
-          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">The Payroll page and the phone both use the weekly threshold here.</p>
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
+            Payroll and the phone both use the weekly limit to show overtime. The rate is paid on time entries marked as overtime.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <FieldInput
-              label="Daily Overtime Threshold"
-              value={otDraft.dailyOtThresholdHrs}
-              placeholder="8 HRS"
-              onChange={(v) =>
-                setOtDraft((d) => ({ ...d, dailyOtThresholdHrs: v }))
-              }
-            />
             <FieldInput
               label="Weekly Overtime Threshold"
               value={otDraft.weeklyOtThresholdHrs}
@@ -603,37 +534,18 @@ export function PayCycleSettingsPage() {
               placeholder="1.5X"
               onChange={(v) => setOtDraft((d) => ({ ...d, otMultiplier: v }))}
             />
-            <FieldInput
-              label="Double-Time After"
-              value={otDraft.doubleTimeAfterHrs}
-              placeholder="12 HRS"
-              onChange={(v) =>
-                setOtDraft((d) => ({ ...d, doubleTimeAfterHrs: v }))
-              }
-            />
-            <FieldInput
-              label="Min Billable Block"
-              value={otDraft.minBillableBlock}
-              placeholder="15 MIN"
-              onChange={(v) =>
-                setOtDraft((d) => ({ ...d, minBillableBlock: v }))
-              }
-            />
-            <FieldSelect
-              label="Round To"
-              value={otDraft.roundTo}
-              placeholder="Select…"
-              options={ROUND_TO_OPTIONS}
-              onChange={(v) => setOtDraft((d) => ({ ...d, roundTo: v }))}
-            />
           </div>
+          <p className="mt-3 font-sans text-[12px] uppercase text-[#F5C26B]">
+            Not applied to anybody’s pay: daily overtime ({data.overtime.dailyOtThresholdHrs} h), double time (after {data.overtime.doubleTimeAfterHrs} h), smallest billable block ({data.overtime.minBillableBlock}) and rounding ({data.overtime.roundTo}).
+          </p>
         </SectionCard>
 
         <SectionCard
           title={`Observed Holidays — ${data.year}`}
           meta={data.holidaysMeta}
         >
-          <div className="mb-2 flex justify-end">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="font-sans text-[12px] uppercase text-[#71717B]">A calendar only: the hours are not added to anybody’s pay.</p>
             <DashboardToolbarButton onClick={openHolidayAdd}>+ Add Holiday</DashboardToolbarButton>
           </div>
           <div className="overflow-x-auto">
@@ -750,7 +662,7 @@ export function PayCycleSettingsPage() {
             )}
           </SectionCard>
 
-          <SectionCard title="PTO / Sick Rules">
+          <SectionCard title="PTO / Sick Rules" meta="Written down, not applied">
             <div className="space-y-0.5">
               <MetaRow
                 label="Annual PTO"
@@ -785,7 +697,7 @@ export function PayCycleSettingsPage() {
           </SectionCard>
         </div>
 
-        <SectionCard title="Cycle Cadence & Approval">
+        <SectionCard title="Cycle Cadence & Approval" meta="Written down, not applied">
           <div className="space-y-0.5">
             <MetaRow label="Cadence" value={data.cadence.cadence} />
             <MetaRow

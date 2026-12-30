@@ -303,7 +303,7 @@ const appTables = `
   FormCorrectionRequest FormDraft FormLibraryStat FormReview FormRule FormSubmission FormTemplate GlobalDefaults GpsFlag
   HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite LocationAccessRequest MobileDevice MobileNotification
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
-  OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollRules
+  OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollExport PayrollExportPerson PayrollRules
   QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringWorkOrderSeries
   RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SalesTicketOfficeLine SalesTicketVersion SavedView SettingsFormRule SsePairing
   SupervisorMessage SupervisorMessageReply SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem

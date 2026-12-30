@@ -3,12 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type PayCycle } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NOT_STAFF } from '../employees/staff';
 import { NOT_AVAILABLE, payAmounts } from '../payroll-review/cycle-checks';
+import { PayrollReviewService } from '../payroll-review/payroll-review.service';
 import {
   canLock,
   cycleStatus,
@@ -122,6 +123,36 @@ export class PayCycleService {
     return byCode;
   }
 
+  /**
+   * How many people each cycle holds: with a pay check once it is paid, before that the people Payroll lists.
+   * shortcut: one Payroll read per started cycle without checks, a count of its own once there are many of those.
+   */
+  private async peopleIn(
+    cycles: PayCycle[],
+    paid: Map<string, string>,
+    today: string,
+  ) {
+    const checked = new Map(
+      (
+        await this.prisma.$queryRaw<{ day: string; people: number }[]>`
+          SELECT payload->>'check_date' AS day, count(DISTINCT payload->>'employee_name')::int AS people
+          FROM "HandoffRecord" WHERE dataset = 'payroll_check' GROUP BY 1`
+      ).map((r) => [r.day, r.people]),
+    );
+    const payroll = new PayrollReviewService(this.prisma);
+    const people = new Map<string, number>();
+    for (const c of cycles) {
+      const day = paid.get(c.code);
+      if (day) people.set(c.id, checked.get(day) ?? 0);
+      else if (c.startDate.toISOString().slice(0, 10) <= today)
+        people.set(
+          c.id,
+          (await payroll.buildRows({ ...c, paidOn: null })).length,
+        );
+    }
+    return people;
+  }
+
   private mapSettings(
     row: Awaited<ReturnType<PayCycleService['ensureSettings']>>,
   ) {
@@ -181,6 +212,7 @@ export class PayCycleService {
       this.cycleAmounts(cycles),
       paidDates(this.prisma),
     ]);
+    const people = await this.peopleIn(cycles, paid, today);
 
     const mappedCycles = cycles.map((c) => {
       const paidOn = paid.get(c.code);
@@ -202,6 +234,9 @@ export class PayCycleService {
         locked,
         canLock: canLock(status),
         canUnlock: status === 'LOCKED',
+        /** The day on the client's pay checks; null until the cycle is paid. */
+        checkDate: paidOn ?? null,
+        people: people.get(c.id) ?? null,
         hours: isUpcoming || c.totalHours == null ? null : dec(c.totalHours),
         amount: amount ?? null,
         amountLabel:

@@ -4,7 +4,6 @@ import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
 import { WOULD_EMPTY, wouldEmpty } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
-import { refusePaid } from '../hr/pay-cycle/cycle-calendar';
 import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
 import {
@@ -443,15 +442,6 @@ export class SettingsService implements OnModuleInit {
     await this.ensure();
     const row = await this.prisma.payrollRules.update({ where: { id: 'default' }, data: dto });
     return { data: await this.withPayrollReadouts(row) };
-  }
-
-  /** Records the export on the latest pay cycle, the same stamp /hr/payroll-export sets. */
-  async exportPayroll() {
-    await this.ensure();
-    const latest = await this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' }, select: { id: true, code: true } });
-    if (latest) await refusePaid(this.prisma, latest, 'exported');
-    if (latest) await this.prisma.payCycle.update({ where: { id: latest.id }, data: { payrollReportAt: new Date() } });
-    return this.payrollRules();
   }
 
   /** Current cycle start, last export and next close come from the pay cycles; the stored text was sample data. */

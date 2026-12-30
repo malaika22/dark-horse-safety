@@ -17,6 +17,7 @@ import {
   sentenceCase,
 } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi, type HrTimeEditRequest, type HrTimeEditRequestKpi } from "@/lib/hr-api";
+import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
@@ -318,14 +319,29 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
 
       {block("Reason from the technician", request.technicianReason ?? "No reason was given")}
       {locked ? block("Before you change a locked cycle", request.auditWarning, "border-[#7F1D1D] bg-[#2A1212] text-[#FCA5A5]") : block("Phone position", request.gpsContext)}
+      {request.attachments?.length ? (
+        <div>
+          <h3 className={cn("mb-1", muted)}>Files from the technician</h3>
+          <ul className="space-y-1 text-[14px] leading-5">
+            {request.attachments.map((file, index) => (
+              <li key={file.url}>
+                <a href={assetUrl(file.url)} target="_blank" rel="noreferrer" className="text-[#60A5FA] underline">
+                  Open file {index + 1}
+                </a>{" "}
+                <span className={muted}>sent {formatYardDateTime(file.at)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {open ? (
-        <DashboardTextAreaField label="Office note (optional)" rows={3} placeholder="Only the office sees this" value={note} onChange={(event) => setNote(event.target.value)} />
+        <DashboardTextAreaField label={locked ? "Reason for changing a locked cycle (required)" : "Office note (optional)"} rows={3} placeholder="Only the office sees this" value={note} onChange={(event) => setNote(event.target.value)} />
       ) : (
         block("Office note", request.adminNote)
       )}
       {open ? null : (
         <p className={muted}>
-          {[request.resolvedAt ? `Decided ${formatYardDateTime(request.resolvedAt)}` : null, request.overrideByName ? `by ${personCase(request.overrideByName)}` : null].filter(Boolean).join(" ")}
+          {[request.resolvedAt ? `Decided ${formatYardDateTime(request.resolvedAt)}` : null, request.decidedByName ? `by ${personCase(request.decidedByName)}` : null].filter(Boolean).join(" ")}
         </p>
       )}
 
@@ -342,8 +358,8 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
           {locked ? (
             <button
               type="button"
-              disabled={busy || !isAdmin}
-              title={isAdmin ? undefined : "Only an admin can override a locked cycle"}
+              disabled={busy || !isAdmin || !note.trim()}
+              title={!isAdmin ? "Only an admin can override a locked cycle" : note.trim() ? undefined : "Write down the reason first"}
               onClick={() => setModal("override")}
               className="inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-4 text-[13px] leading-none text-white disabled:opacity-50"
             >
@@ -384,7 +400,7 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
         busy={busy}
         onClose={() => setModal(null)}
         // The API records the signed-in admin as the approver.
-        onConfirm={() => void run(() => hrApi.adminOverrideTimeEditRequest(request.id, { adminNote: note || undefined }), "Override confirmed")}
+        onConfirm={() => void run(() => hrApi.adminOverrideTimeEditRequest(request.id, { adminNote: note.trim() }), "Override confirmed")}
       />
       {dialogs}
     </DashboardPanel>

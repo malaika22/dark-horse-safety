@@ -4,7 +4,7 @@ import { TimeOffService } from '../hr/time-off/time-off.service';
 import { isImported } from '../hr/time-off/time-off-status';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { EditRequestDto, EditRespondDto, EntryNoteDto, EntryNotesDto, TimeOffCreateDto, TimeOffPreviewDto, TimesheetQuery } from './dto/mobile.dto';
-import { shiftInstants } from './shift-instants';
+import { changedTime, shiftInstants } from './shift-instants';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 import { hoursAnswered, settle } from './notices';
@@ -18,7 +18,6 @@ const EDIT_REASONS = [
   { code: 'OTHER', label: 'Other' },
 ];
 const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const mins = (hm?: string | null) => (hm ? Number(hm.split(':')[0]) * 60 + Number(hm.split(':')[1]) : 0);
 type Note = { id: string; text: string; at?: string; createdAt?: string; by?: string; kind?: string };
 /** The app writes `what`; an office edit rewrites the list with `label`. */
 type HistoryItem = { at?: string; what?: string; label?: string; actor?: string };
@@ -186,9 +185,9 @@ export class MobileTimeService {
       if (open) throw new ConflictException({ code: 'EDIT_ALREADY_PENDING', message: 'An edit request is already pending for this entry.' });
       if (!dto.requestedClockIn && !dto.requestedClockOut) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Provide a new clock-in or clock-out time.' });
       const reason = EDIT_REASONS.find((r) => r.code === dto.reasonCode)?.label ?? dto.reasonCode;
-      const inT = dto.requestedClockIn ?? t.clockIn;
-      const outT = dto.requestedClockOut ?? t.clockOut;
-      const reqHours = outT && inT ? +(((mins(outT) - mins(inT) + 1440) % 1440) / 60).toFixed(1) : null;
+      const pauses = await this.prisma.timeEntryPause.findMany({ where: { timeEntryId: t.id } });
+      const changed = changedTime(t, { clockIn: dto.requestedClockIn, clockOut: dto.requestedClockOut }, pauses);
+      const reqHours = changed && +changed.hours.toFixed(1);
       const delta = reqHours != null ? +(reqHours - num(t.hours)).toFixed(1) : 0;
       const row = await this.prisma.timeEditRequest.create({
         data: {
@@ -227,7 +226,10 @@ export class MobileTimeService {
       await this.prisma.$transaction(async (tx) => {
         await tx.timeEditRequest.update({
           where: { id },
-          data: { status: 'PENDING', needsClarification: false, technicianReason: `${r.technicianReason ?? ''}\nReply: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`.trim() },
+          data: {
+            status: 'PENDING', needsClarification: false, technicianReason: `${r.technicianReason ?? ''}\nReply: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`.trim(),
+            attachments: attachmentUrl ? [...((r.attachments as object[] | null) ?? []), { url: attachmentUrl, at: new Date().toISOString() }] : undefined,
+          },
         });
         await settle(tx, [employee.id], [`tecl:${id}`]);
       });

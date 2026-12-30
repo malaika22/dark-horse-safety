@@ -120,7 +120,7 @@ export function SettingsIndexPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
         <div className="space-y-5">
           <section>
-            <SectionHead title="Calculation rules · these change payroll and billing" href="/settings/payroll-rules" action={isAdmin ? "Edit rules" : "View"} />
+            <SectionHead title="Payroll rules" href="/settings/payroll-rules" action={isAdmin ? "Edit rules" : "View"} />
             <DashboardPanel className="divide-y-[0.5px] divide-[#27272A] px-4 py-2">
               <Row icon={Clock01Icon} label="Clock rounding" value={payroll?.roundClockEntries ?? "—"} />
               <Row icon={Calendar03Icon} label="Pay cycle" value={payroll?.payCycleLength ?? "—"} />
@@ -129,7 +129,7 @@ export function SettingsIndexPage() {
               <Row icon={File02Icon} label="Admin note on edits" value={payroll ? (payroll.requireAdminNote ? "Required" : "Optional") : "—"} tone={payroll?.requireAdminNote ? "#05DF72" : undefined} />
               <p className="flex items-center gap-2 py-2 text-[12px] uppercase text-[#FFB900]">
                 <Icon icon={Alert02Icon} size={14} />
-                Changing rounding or OT recalculates open cycles · admin only
+                Only the overtime threshold is used by Payroll · the others are written down, not applied
               </p>
             </DashboardPanel>
           </section>

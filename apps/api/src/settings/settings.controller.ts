@@ -208,13 +208,6 @@ export class SettingsController {
     return this.settings.savePayrollRules(dto);
   }
 
-  @UseGuards(AdminGuard)
-  @Post('payroll-rules/export')
-  @ApiOperation({ summary: 'Record an ADP payroll export' })
-  exportPayroll() {
-    return this.settings.exportPayroll();
-  }
-
   @Get('mobile-sync')
   @ApiOperation({ summary: 'Field device sync status' })
   mobileSync(

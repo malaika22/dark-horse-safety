@@ -192,7 +192,6 @@ export const settingsApi = {
     api.put<{ data: { items: TimeCategory[] } }>("/settings/time-categories/order", { ids }),
   payrollRules: () => api.get<{ data: PayrollRules }>("/settings/payroll-rules"),
   savePayrollRules: (body: PayrollRulesInput) => api.put<{ data: PayrollRules }>("/settings/payroll-rules", body),
-  exportPayroll: () => api.post<{ data: PayrollRules }>("/settings/payroll-rules/export", {}),
   mobileSync: (params: { q?: string; status?: string; page?: string; sort?: string; pageSize?: string; crew?: string; version?: string }) =>
     api.get<{ data: MobileSyncPage }>(`/settings/mobile-sync${query(params)}`),
   forceSyncAll: (ids?: string[]) =>
