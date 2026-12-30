@@ -1190,6 +1190,8 @@ model WorkOrder {
   contact                Contact?                @relation(fields: [contactId], references: [id], onDelete: SetNull)
   /// What is to be done, typed on the create form.
   scope                  String?
+  /// Marked urgent by the office; the phone shows it on the card.
+  highPriority           Boolean                 @default(false)
   requiredForms          WorkOrderRequiredForm[]
   scheduledStart         String?
   scheduledEnd           String?
@@ -2044,6 +2046,11 @@ model DispatchAssignment {
   postedAt         DateTime?
   acceptedAt       DateTime?
   declinedAt       DateTime?
+  /// Until when the technician has to answer (operations/dispatch/response-window). Null: no limit.
+  respondBy        DateTime?
+  /// On a REASSIGNED row: when, and the assignment that took its place.
+  reassignedAt     DateTime?
+  replacedById     String?
   responseMinutes  Int?
   overrideReason   String?
   overrideByName   String?
@@ -3135,6 +3142,8 @@ model GlobalDefaults {
   startNeedsForms       Boolean  @default(false)
   /// Off, warn or block per dispatch check (operations/dispatch/check-levels), where it is not the standard one.
   dispatchChecks        Json?
+  /// Minutes a technician has to answer a posted job. 0: no limit.
+  dispatchResponseMinutes Int    @default(120)
   updatedAt             DateTime @updatedAt
 }
 

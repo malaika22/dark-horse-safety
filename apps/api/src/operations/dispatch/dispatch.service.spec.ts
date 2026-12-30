@@ -82,6 +82,7 @@ describe('DispatchService override history', () => {
       },
       employee: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUnique: jest.fn().mockResolvedValue(null) },
+      globalDefaults: { findUnique: jest.fn().mockResolvedValue(null) },
       workOrder: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'w1', code: 'QA-1' }) },
     };
     const prisma = {

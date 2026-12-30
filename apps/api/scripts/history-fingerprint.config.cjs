@@ -47,7 +47,7 @@ const tables = {
   DispatchAssignment: {
     history: `EXISTS (SELECT 1 FROM "WorkOrder" p WHERE p.id = t."workOrderId" AND p."recordKind" IS NOT NULL)`,
     // Set in the app only, and refused on a client job (P4-S7).
-    ignored: 'truckName mileage extraCosts',
+    ignored: 'truckName mileage extraCosts respondBy reassignedAt replacedById',
     columns: `id workOrderId employeeId scheduledDate startTime endTime jobType status conflictKind conflictLabel
       declineReason notes postedAt acceptedAt declinedAt responseMinutes overrideReason overrideByName
       overriddenAt notifyTechnician createdAt`,
@@ -261,7 +261,7 @@ const tables = {
     history: `"recordKind" IS NOT NULL`,
     // The loaders never wrote these on a client row. The data steps job-contacts and job-po fill contactId, poRequired
     // and poNumber from the client's own form (which stays hashed in HandoffRecord); the rest is the app's.
-    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope',
+    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope highPriority',
     columns: `id code title category status serviceDate scheduledStart scheduledEnd notes amount lineItemsSnapshot
       crewAssignedAt equipmentAssignedAt formsCompletedAt eligibilityVerifiedAt customerId locationId quoteId
       assignedRepId archivedAt createdAt revenueSource submissionNumber isTest jobType recordKind serviceEndDate`,

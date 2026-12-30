@@ -3,6 +3,7 @@ import { DispatchAssignmentStatus, Prisma } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { assignmentChanged } from '../../mobile/notices';
+import { postedNow } from './response-window';
 
 /** An assignment with what its card and its notices need. */
 export const CARD_INCLUDE = {
@@ -41,6 +42,13 @@ export function appendNote(notes: string | null, tag: string, actor: string, rea
   return notes ? `${notes}\n${line}` : line;
 }
 
+/** The change sends the job to a phone, or gives a sent one to someone else or another day: the time to answer starts now. */
+function asksAgain(row: AssignmentRow, data: Prisma.DispatchAssignmentUncheckedUpdateManyInput) {
+  if ((data.status ?? row.status) !== DispatchAssignmentStatus.POSTED) return false;
+  const day = data.scheduledDate instanceof Date ? data.scheduledDate.getTime() : row.scheduledDate.getTime();
+  return row.status !== DispatchAssignmentStatus.POSTED || (data.employeeId !== undefined && data.employeeId !== row.employeeId) || day !== row.scheduledDate.getTime();
+}
+
 /**
  * Changes one assignment and tells the technician, both or neither. Only if it is still as it was read: when two
  * people decide at once the second is refused, so nobody is told twice. `also`: one more sentence for the notice.
@@ -54,7 +62,7 @@ export async function changeAssignment(tx: Prisma.TransactionClient, row: Assign
       scheduledDate: row.scheduledDate,
       truckName: row.truckName,
     },
-    data,
+    data: { ...data, ...(asksAgain(row, data) ? await postedNow(tx) : {}) },
   });
   if (!count) throw new ConflictException('This assignment was just changed by someone else. Open it again.');
   const saved = await tx.dispatchAssignment.findUniqueOrThrow({ where: { id: row.id }, include: CARD_INCLUDE });

@@ -91,7 +91,7 @@ const EMPTY_KPI: DispatchKpi = {
   needsReassign: 0,
   needsReassignMeta: "Declined · No response",
   noResponse: 0,
-  noResponseMeta: "Over 2 hrs",
+  noResponseMeta: "Not answered in time",
   conflicts: 0,
   conflictsMeta: "Cert · Asset · Overlap",
   rangeLabel: "—",
@@ -771,6 +771,12 @@ export function DispatchCalendarPage() {
           setCardOpen(false);
           refresh();
           return [];
+        }}
+        onPostAgain={async (card) => {
+          await operationsApi.postDispatchAgain(card.id);
+          toastSuccess("Posted to the phone again");
+          setCardOpen(false);
+          refresh();
         }}
         onTruck={async (card, truck, overrideReason) => {
           const { data } = await operationsApi.setDispatchTruck(card.id, truck, overrideReason);

@@ -59,6 +59,9 @@ export type DispatchCard = {
   declineReason?: string | null;
   notes?: string | null;
   postedAt?: string | null;
+  /** Until when the technician has to answer; null when answered, or without a limit. */
+  respondBy?: string | null;
+  highPriority?: boolean;
   acceptedAt?: string | null;
   responseMinutes?: number | null;
   employeeId?: string | null;
@@ -407,6 +410,9 @@ export const operationsApi = {
       `/operations/dispatch/post-to-mobile`,
       body ?? {},
     ),
+
+  /** Asks the same technician again after the time to answer has passed. */
+  postDispatchAgain: (id: string) => api.post<ApiData<DispatchCard>>(`/operations/dispatch/${id}/post-again`, {}),
 
   rescheduleDispatch: (
     id: string,

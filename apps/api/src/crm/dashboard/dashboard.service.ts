@@ -9,6 +9,7 @@ import { yardDaySql } from '../common/job-billing';
 import { allReceivables } from '../customers/receivables';
 import { quotesToFollowUp } from '../quotes/quote-follow-up';
 import { SalesActivitiesService } from '../sales-activities/sales-activities.service';
+import { WorkOrdersService } from '../work-orders/work-orders.service';
 import {
   buildSummary,
   NO_REP,
@@ -24,6 +25,7 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly activities: SalesActivitiesService,
+    private readonly workOrders: WorkOrdersService,
   ) {}
 
   /** The CRM dashboard page. Everything is summed from the customer book, so its numbers and the lists agree. */
@@ -107,7 +109,7 @@ export class DashboardService {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls] =
+    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, declined, unanswered] =
       await Promise.all([
       this.prisma.eodReport.count({
         where: {
@@ -142,6 +144,9 @@ export class DashboardService {
       }),
       manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null } }) : 0,
       manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null, issueType: 'SAFETY_ISSUE' } }) : 0,
+      // As the work order list counts them, so the link opens the same jobs.
+      manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'DECLINED' }) : 0,
+      manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'NOT ANSWERED IN TIME' }) : 0,
     ]);
 
     const items = [
@@ -150,6 +155,20 @@ export class DashboardService {
             id: 'help-calls',
             title: `${helpCalls} open call${helpCalls === 1 ? '' : 's'} for help from technicians${safetyCalls ? `, ${safetyCalls} about safety` : ''}`,
             href: '/operations/tech-messages?state=open&kind=HELP',
+          }
+        : null,
+      declined > 0
+        ? {
+            id: 'jobs-declined',
+            title: `${declined} job${declined === 1 ? '' : 's'} declined by the technician: assign someone else`,
+            href: '/operations/work-orders?status=OPEN&exceptions=DECLINED',
+          }
+        : null,
+      unanswered > 0
+        ? {
+            id: 'jobs-not-answered',
+            title: `${unanswered} job${unanswered === 1 ? '' : 's'} not answered in time by the technician`,
+            href: '/operations/work-orders?status=OPEN&exceptions=NOT%20ANSWERED%20IN%20TIME',
           }
         : null,
       pendingEod > 0

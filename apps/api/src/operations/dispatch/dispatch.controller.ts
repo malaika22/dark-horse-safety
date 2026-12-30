@@ -134,6 +134,13 @@ export class DispatchController {
     return this.service.notifyTechs();
   }
 
+  @Post(':id/post-again')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Ask the technician again after the time to answer has passed' })
+  postAgain(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.postAgain(id, user);
+  }
+
   @Post(':id/reschedule')
   @UseGuards(ManagerGuard)
   @ApiOperation({

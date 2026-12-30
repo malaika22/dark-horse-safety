@@ -189,6 +189,19 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     ...(canManage ? [{ id: "copy", label: "Create another like this", onSelect: () => router.push(`/operations/work-orders/new?from=${packet.id}`) }] : []),
     exportAction,
     { id: "refresh", label: "Refresh", onSelect: reload },
+    ...(canWrite && !packet.imported
+      ? [
+          {
+            id: "priority",
+            label: packet.highPriority ? "Remove high priority" : "Mark as high priority",
+            onSelect: () =>
+              void move(
+                () => crmApi.updateWorkOrder(workOrderId, { highPriority: !packet.highPriority }),
+                packet.highPriority ? "No longer high priority" : "Marked as high priority",
+              ),
+          },
+        ]
+      : []),
     ...(canWrite && !onHold ? [{ id: "hold", label: "Put on hold", onSelect: () => setModal("hold") }] : []),
     ...(canWrite ? [{ id: "cancel", label: "Cancel work order", destructive: true, onSelect: () => setModal("cancel") }] : []),
   ].filter((item) => item.id !== main?.id);
@@ -243,6 +256,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
               ),
             },
             { label: packet.jobDays && packet.jobDays.span > 1 ? "Dates" : "Date", value: jobDays(packet.jobDays) },
+            { label: "Priority", value: packet.highPriority ? "High" : null },
             { label: "Job type", value: packet.jobInfo.jobType === "—" ? null : sentenceCase(packet.jobInfo.jobType) },
             {
               label: packet.crew.length > 1 ? "Technicians" : "Technician",

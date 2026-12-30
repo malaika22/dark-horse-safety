@@ -143,9 +143,12 @@ export const settingsApi = {
     ),
   updateBusinessRule: (id: string, body: Partial<Pick<BusinessRule, "status" | "statusLabel" | "owner" | "enforcement">>) =>
     api.patch<{ data: BusinessRule }>(`/settings/business-rules/${id}`, body),
-  dispatchCheckSettings: () => api.get<{ data: { items: DispatchCheckSetting[] } }>("/settings/dispatch-checks"),
+  dispatchCheckSettings: () => api.get<{ data: { items: DispatchCheckSetting[]; responseMinutes?: number } }>("/settings/dispatch-checks"),
   setDispatchCheck: (body: { id: string; level: DispatchCheckLevel }) =>
     api.patch<{ data: { items: DispatchCheckSetting[] } }>("/settings/dispatch-checks", body),
+  /** Minutes a technician has to answer a posted job; 0 for no limit. */
+  setResponseTime: (minutes: number) =>
+    api.patch<{ data: { items: DispatchCheckSetting[]; responseMinutes?: number } }>("/settings/dispatch-checks/response-time", { minutes }),
   dispatchCheckHistory: () => api.get<ApiList<CrmRecordEvent>>("/history/SETTING/dispatch-checks?pageSize=20"),
   overrides: (params: { q?: string; kind?: string; days?: string; page?: string; pageSize?: string }) =>
     api.get<{ data: OverrideLog }>(`/settings/overrides${query(params)}`),

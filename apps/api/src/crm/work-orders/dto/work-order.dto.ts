@@ -381,6 +381,11 @@ export class CreateWorkOrderDto {
   @MaxLength(120, { each: true })
   requiredForms?: string[];
 
+  @ApiPropertyOptional({ description: 'Urgent: the phone shows "High priority" on the job' })
+  @IsOptional()
+  @IsBoolean()
+  highPriority?: boolean;
+
   @ApiPropertyOptional({ description: 'Does the customer need a PO for this job? A new job takes the customer\'s setting when this is left out' })
   @IsOptional()
   @IsBoolean()
@@ -512,6 +517,11 @@ export class UpdateWorkOrderDto {
   @IsString({ each: true })
   @MaxLength(120, { each: true })
   requiredForms?: string[];
+
+  @ApiPropertyOptional({ description: 'Urgent: the phone shows "High priority" on the job' })
+  @IsOptional()
+  @IsBoolean()
+  highPriority?: boolean;
 
   @ApiPropertyOptional({ description: 'Does the customer need a PO for this job? A new job takes the customer\'s setting when this is left out' })
   @IsOptional()
