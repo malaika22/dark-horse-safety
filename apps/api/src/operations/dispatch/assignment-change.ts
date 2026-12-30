@@ -43,9 +43,9 @@ export function appendNote(notes: string | null, tag: string, actor: string, rea
 
 /**
  * Changes one assignment and tells the technician, both or neither. Only if it is still as it was read: when two
- * people decide at once the second is refused, so nobody is told twice.
+ * people decide at once the second is refused, so nobody is told twice. `also`: one more sentence for the notice.
  */
-export async function changeAssignment(tx: Prisma.TransactionClient, row: AssignmentRow, user: AuthUser, data: Prisma.DispatchAssignmentUncheckedUpdateManyInput) {
+export async function changeAssignment(tx: Prisma.TransactionClient, row: AssignmentRow, user: AuthUser, data: Prisma.DispatchAssignmentUncheckedUpdateManyInput, also?: string) {
   const { count } = await tx.dispatchAssignment.updateMany({
     where: {
       id: row.id,
@@ -58,7 +58,7 @@ export async function changeAssignment(tx: Prisma.TransactionClient, row: Assign
   });
   if (!count) throw new ConflictException('This assignment was just changed by someone else. Open it again.');
   const saved = await tx.dispatchAssignment.findUniqueOrThrow({ where: { id: row.id }, include: CARD_INCLUDE });
-  await assignmentChanged(tx, user.id, row, saved);
+  await assignmentChanged(tx, user.id, row, saved, also);
   return saved;
 }
 

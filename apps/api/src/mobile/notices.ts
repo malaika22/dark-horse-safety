@@ -229,7 +229,7 @@ export async function mustHavePhone(tx: Tx, employeeId: string) {
 
 /** An assignment in these states is on the technician's phone, so they know about the job. */
 const ON_PHONE: string[] = ['POSTED', 'ACCEPTED'];
-type Card = { id: string; employeeId: string | null; status: string; scheduledDate: Date; workOrder: { code: string; recordKind: string | null } };
+type Card = { id: string; employeeId: string | null; status: string; scheduledDate: Date; startTime?: string | null; endTime?: string | null; workOrder: { code: string; recordKind: string | null } };
 
 export const postedThread = (assignmentId: string) => `job:${assignmentId}:POSTED`;
 const day = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -253,8 +253,9 @@ export function jobPosted(tx: Tx, by: string, cards: Card[]) {
 /**
  * One assignment, before and after the office changed it on the dispatch board. Says the one thing that happened to
  * each person: a job they never had on their phone, or one of the client's old jobs, is not mentioned.
+ * `also`: what else changed on the job in the same save (its site).
  */
-export async function assignmentChanged(tx: Tx, by: string, before: Card, after: Card) {
+export async function assignmentChanged(tx: Tx, by: string, before: Card, after: Card, also?: string) {
   if (isClientRecord('JOB', before.workOrder)) return;
   const at = new Date();
   const { code } = before.workOrder;
@@ -275,12 +276,41 @@ export async function assignmentChanged(tx: Tx, by: string, before: Card, after:
   }
   if (off && samePerson) return;
   if (ON_PHONE.includes(after.status) && (!samePerson || !knew)) return jobPosted(tx, by, [after]);
-  if (knew && before.scheduledDate.getTime() !== after.scheduledDate.getTime()) {
-    const waits = ON_PHONE.includes(after.status) ? '' : ' The office still has to confirm it.';
+  const moved = before.scheduledDate.getTime() !== after.scheduledDate.getTime();
+  const newHours = (before.startTime ?? null) !== (after.startTime ?? null) || (before.endTime ?? null) !== (after.endTime ?? null);
+  if (knew && (moved || newHours || also)) {
+    const said = [
+      moved ? `${code} moved from ${day(before.scheduledDate)} to ${day(after.scheduledDate)}.` : null,
+      newHours ? `${moved ? 'It' : `${code} on ${day(after.scheduledDate)}`} ${hoursWords(after)}.` : null,
+      also,
+      ON_PHONE.includes(after.status) ? null : 'The office still has to confirm it.',
+    ];
     await tell(tx, by, [
-      { to: after.employeeId, thread: `job:${after.id}:MOVED`, at, type: 'JOB_RESCHEDULED', title: 'Job moved', body: `${code} moved from ${day(before.scheduledDate)} to ${day(after.scheduledDate)}.${waits}`, reference: jobRef(after.id) },
+      { to: after.employeeId, thread: `job:${after.id}:MOVED`, at, type: 'JOB_RESCHEDULED', title: moved ? 'Job moved' : 'Job changed', body: said.filter(Boolean).join(' '), reference: jobRef(after.id) },
     ]);
   }
+}
+
+/** "now runs from 8:00 AM to 4:00 PM" */
+function hoursWords({ startTime, endTime }: Card) {
+  if (startTime && endTime) return `now runs from ${clock(startTime)} to ${clock(endTime)}`;
+  return startTime ? `now starts at ${clock(startTime)}` : endTime ? `now ends at ${clock(endTime)}` : 'has no set hours any more';
+}
+
+/** Who has the job on their phone, newest day first. */
+const cardsOnPhone = (tx: Tx, workOrderId: string) =>
+  tx.dispatchAssignment.findMany({
+    where: { workOrderId, employeeId: { not: null }, status: { in: ['POSTED', 'ACCEPTED'] } },
+    orderBy: { scheduledDate: 'desc' },
+    select: { id: true, employeeId: true },
+  });
+/** Someone with several days on the job is told once. */
+const onePerPerson = (cards: Awaited<ReturnType<typeof cardsOnPhone>>) => cards.filter((card, index) => cards.findIndex((other) => other.employeeId === card.employeeId) === index);
+
+/** The customer or the site of the job changed and its days did not. */
+export async function jobChanged(tx: Tx, by: string, workOrderId: string, body: string) {
+  const at = new Date();
+  await tell(tx, by, onePerPerson(await cardsOnPhone(tx, workOrderId)).map((card) => ({ to: card.employeeId, thread: `job:${card.id}:MOVED`, at, type: 'JOB_RESCHEDULED', title: 'Job changed', body, reference: jobRef(card.id) })));
 }
 
 const JOB_STEP: Partial<Record<string, (code: string, reason?: string) => Pick<NoticeText, 'type' | 'title' | 'body'>>> = {
@@ -293,14 +323,8 @@ const JOB_STEP: Partial<Record<string, (code: string, reason?: string) => Pick<N
 export async function jobStepped(tx: Tx, by: string, job: { id: string; code: string }, move: string, reason?: string) {
   const text = JOB_STEP[move]?.(job.code, reason);
   if (!text) return;
-  const cards = await tx.dispatchAssignment.findMany({
-    where: { workOrderId: job.id, employeeId: { not: null }, status: { in: ['POSTED', 'ACCEPTED'] } },
-    orderBy: { scheduledDate: 'desc' },
-    select: { id: true, employeeId: true },
-  });
+  const cards = await cardsOnPhone(tx, job.id);
   if (move === 'CANCEL') await settle(tx, cards.map((card) => card.employeeId), cards.map((card) => postedThread(card.id)));
   const at = new Date();
-  // Someone with several days on the job is told once.
-  const newest = cards.filter((card, index) => cards.findIndex((other) => other.employeeId === card.employeeId) === index);
-  await tell(tx, by, newest.map((card) => ({ to: card.employeeId, thread: `job:${card.id}:${move}`, at, ...text, reference: jobRef(card.id) })));
+  await tell(tx, by, onePerPerson(cards).map((card) => ({ to: card.employeeId, thread: `job:${card.id}:${move}`, at, ...text, reference: jobRef(card.id) })));
 }

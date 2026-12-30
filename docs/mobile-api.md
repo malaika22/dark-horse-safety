@@ -2076,7 +2076,7 @@ A notification is saved at the moment the office decides something, together wit
 | `NEW_JOB_ASSIGNED` | Open the job (`reference.id` is the assignment id) and accept or decline |
 | `JOB_REASSIGNED` | Informational. The job was given to someone else |
 | `JOB_REMOVED` | Informational. Taken off the job, and nobody else was put on it by this step |
-| `JOB_RESCHEDULED` | Informational. `body` gives the old and the new date. Reload the job |
+| `JOB_RESCHEDULED` | Informational. The date, the hours, the customer or the site changed; `body` says what, with the old and the new date when the job moved. Reload the job |
 | `JOB_ON_HOLD` | Informational. `body` gives the reason. Accepting and clocking in are refused until it is released |
 | `JOB_RELEASED` | Informational. The job is no longer on hold |
 | `JOB_CANCELLED` | Informational. `body` gives the reason |
