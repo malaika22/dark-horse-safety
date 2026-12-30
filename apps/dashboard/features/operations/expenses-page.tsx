@@ -33,15 +33,18 @@ const choicesOf = (choices: CrmExpenseChoice[]): CrmChoice[] => choices.flatMap(
 const COLUMNS: RecordColumn<CrmExpense>[] = [
   {
     id: "vendor",
-    header: "Vendor",
+    header: "Vendor or reason",
     cell: (row) => {
+      // Many card statement lines name no vendor: what it was for leads then.
+      const reason = row.category && sentenceCase(row.category);
       const about = [row.workOrder?.code, row.customer && nameCase(row.customer.name)].filter(Boolean).join(" · ");
       return (
         <>
           {/* The whole row opens too; the button is for the keyboard and for screen readers. */}
-          <button type="button" onClick={() => pushUrl({ open: row.id })} className={cn("text-left underline decoration-[#52525B] underline-offset-2 hover:decoration-current", row.merchant ? "font-[510]" : "text-[#A1A1AA]")}>
-            {row.merchant ? nameCase(row.merchant) : "No vendor given"}
+          <button type="button" onClick={() => pushUrl({ open: row.id })} className="text-left font-[510] underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+            {row.merchant ? nameCase(row.merchant) : (reason ?? "No vendor given")}
           </button>
+          {row.merchant && reason ? <div className="text-[13px] text-[#A1A1AA]">{reason}</div> : null}
           {about ? <div className="text-[13px] text-[#A1A1AA]">{about}</div> : null}
           {row.notes ? (
             <div title={row.notes} className="line-clamp-2 text-[13px] text-[#A1A1AA]">
@@ -54,8 +57,7 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
   },
   { id: "date", header: "Date", className: "w-[115px]", cell: (row) => formatYardDate(row.day) },
   { id: "person", header: "Who", className: "w-[170px]", cell: (row) => <RecordLink href={row.person.id && `/hr/employees/${row.person.id}`}>{personCase(row.person.name)}</RecordLink> },
-  { id: "category", header: "Category", className: "w-[170px]", cell: (row) => row.category && sentenceCase(row.category) },
-  { id: "receipt", header: "Receipt", className: "w-[110px]", cell: (row) => RECEIPT[row.receipt] },
+  { id: "receipt", header: "Receipt", className: "w-[190px]", cell: (row) => RECEIPT[row.receipt] },
   {
     id: "status",
     header: "Status",
@@ -157,6 +159,8 @@ function Expenses() {
   const all = period.id === "all";
   const filtered = Object.keys(FILTERS).some((name) => asked[name]);
   const everything = choices.state.reduce((sum, one) => ({ n: sum.n + one.n, amount: sum.amount + one.amount }), { n: 0, amount: 0 });
+  /** With the client's records alone, every figure would be a zero or the same total again. */
+  const ownOnes = Boolean(status) || choices.state.some((one) => one.value !== "client");
   const figure = (state: CrmExpenseState, title: string) => {
     const one = choices.state.find((choice) => choice.value === state);
     return { title, value: count(one?.n ?? 0), meta: one ? money(one.amount) : "None", on: status === state, onPick: () => filter({ status: status === state ? "" : state }) };
@@ -175,7 +179,7 @@ function Expenses() {
         <PeriodPicker what="expenses" period={period} onPick={(pick) => filter(pick)} onAll={() => filter({ ...DATES, period: "all" })} />
       </div>
 
-      <FilterFigures
+      {ownOnes ? <FilterFigures
         figures={[
           { title: "All expenses", value: count(everything.n), meta: money(everything.amount), on: !status, onPick: () => filter({ status: "" }) },
           figure("waiting", "Waiting for approval"),
@@ -184,7 +188,7 @@ function Expenses() {
           figure("draft", "Drafts"),
           figure("client", "Client records"),
         ]}
-      />
+      /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <RecordSearch label="Search vendor, person, category, notes or job" value={url.q} onSearch={(q) => filter({ q })} />
