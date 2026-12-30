@@ -237,7 +237,7 @@ export class MobileProfileService {
         items: rows.map((r) => {
           const checkIn = r.kind === 'ONCALL_CHECKIN';
           return {
-            id: r.id, kind: r.kind, issueType: r.issueType, subject: checkIn ? null : r.subject, body: r.body, sentAt: r.createdAt,
+            id: r.id, code: r.code, kind: r.kind, issueType: r.issueType, photoUrl: r.photoUrl, subject: checkIn ? null : r.subject, body: r.body, sentAt: r.createdAt,
             shiftId: checkIn ? r.subject : null,
             workOrderId: r.workOrderId,
             workOrderCode: jobs.find((job) => job.id === r.workOrderId)?.code ?? null,

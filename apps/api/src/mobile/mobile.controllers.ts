@@ -6,6 +6,7 @@ import * as D from './dto/mobile.dto';
 import { MobileClockService } from './mobile-clock.service';
 import { MobileGeoService } from './mobile-geo.service';
 import { MobileFormsService } from './mobile-forms.service';
+import { MobileJobTabsService } from './mobile-job-tabs.service';
 import { MobileJobsService } from './mobile-jobs.service';
 import { MobileNotificationsService } from './mobile-notifications.service';
 import { MobileProfileService } from './mobile-profile.service';
@@ -66,11 +67,13 @@ const jobCard = {
   startTime: '08:00',
   endTime: '16:00',
   status: 'POSTED',
+  jobStatus: 'OPEN',
   jobType: 'VISIT',
   jobTruck: 'DHS-1025',
   serviceType: 'FALL PROTECTION',
   timeZone: 'America/Chicago',
   contactName: 'Linda M.',
+  contactPhone: '15550107777',
   formsRequired: 5,
   formsSubmitted: 3,
   formsMissingBeforeWork: [missingForm],
@@ -358,7 +361,7 @@ export class MobileClockController {
 @UseGuards(JwtAuthGuard)
 @Controller('mobile/v1/jobs')
 export class MobileJobsController {
-  constructor(private readonly s: MobileJobsService) {}
+  constructor(private readonly s: MobileJobsService, private readonly tabs: MobileJobTabsService) {}
 
   @Get()
   @MobileOp('JB-1 Jobs list. :id on job routes is the assignment id.', { items: [jobCard], page: 1, pageSize: 25, total: 1 })
@@ -369,7 +372,7 @@ export class MobileJobsController {
     ...jobCard,
     outcome: null,
     notes: 'Gate code 1234',
-    site: { name: 'Well 4', county: 'Midland', state: 'TX', lat: 31.99, lng: -102.07, geofenceRadiusFeet: 500, geofenceRadiusMeters: 152.4, accessNotes: 'North gate', musterPoint: 'Parking pad', siteContact: 'Pat 555-0100' },
+    site: { name: 'Well 4', city: null, county: 'Midland', state: 'TX', lat: 31.99, lng: -102.07, geofenceRadiusFeet: 500, geofenceRadiusMeters: 152.4, accessNotes: 'North gate', musterPoint: 'Parking pad', siteContact: 'Pat 555-0100' },
     h2sRequired: false,
     certificationWarning: null,
     distanceFromHomeMeters: 84000,
@@ -396,7 +399,9 @@ export class MobileJobsController {
   start(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.start(u.id, id); }
 
   @Post(':id/request-help')
-  @MobileOp('JB-7 Request help or report an issue', { id: 'uuid', issueType: 'SAFETY_ISSUE', sentAt: '2026-11-07T14:22:00.000Z' })
+  @MobileOp('JB-7 Request help or report an issue', {
+    id: 'uuid', code: 'ISS-000012', workOrderCode: 'WO-100', issueType: 'SAFETY_ISSUE', note: 'Gas alarm at the wellhead', photoUrl: null, status: 'OPEN', sentAt: '2026-11-07T14:22:00.000Z',
+  })
   help(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.RequestHelpDto) { return this.s.requestHelp(u.id, id, d); }
 
   @Post(':id/photos')
@@ -410,6 +415,32 @@ export class MobileJobsController {
   @Post(':id/notes')
   @MobileOp('JB-11 Save a note on the job, also before a clock-in. Returns the note.', jobNote)
   addNote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.EntryNoteDto) { return this.s.addNote(u.id, id, d); }
+
+  @Get(':id/forms')
+  @MobileOp('JB-12 Documents tab: every form of the job with where it stands', {
+    required: 2, submitted: 1, missing: 1, canStart: true,
+    items: [{ formId: 'uuid', title: 'Job Safety Analysis', required: true, stage: 'BEFORE_WORK', state: 'DRAFT', submissionId: 'uuid', mine: true, submittedAt: null, submittedBy: null, lastEditedAt: '2026-11-07T14:22:00.000Z', returnReason: null }],
+    requests: [{ id: 'uuid', code: 'AFR-M-100', formRequested: 'Hot Work Permit', urgency: 'MEDIUM', status: 'PENDING', createdAt: '2026-11-07T14:22:00.000Z' }],
+  })
+  forms(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.tabs.forms(u.id, id); }
+
+  @Get(':id/equipment')
+  @MobileOp('JB-13 Equipment tab: the truck and items on the job, each with the fleet’s answer', {
+    items: [{ code: 'GM-0001', kind: 'ITEM', name: 'Gas monitor', type: 'GAS MONITOR', serial: 'SN-1001', calibration: 'EXPIRED', calibrationDueOn: '2026-11-01', state: 'NEEDS_ATTENTION', problems: ['The calibration of GM-0001 is overdue.'] }],
+  })
+  equipment(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.tabs.equipment(u.id, id); }
+
+  @Get(':id/time')
+  @MobileOp('JB-14 Time tab: this technician’s time on the job, newest first', {
+    timeZone: 'America/Chicago',
+    totals: { hoursWorked: 8.5, totalMinutes: 540, billableMinutes: 510, nonBillableMinutes: 30 },
+    items: [{ id: 'uuid', code: 'TE-000421', workDate: '2026-11-07', clockIn: '07:05', clockOut: '16:05', clockInAt: '2026-11-07T13:05:00.000Z', clockOutAt: '2026-11-07T22:05:00.000Z', inProgress: false, hours: 8.5, category: 'REGULAR', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null }],
+  })
+  time(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.tabs.time(u.id, id); }
+
+  @Put(':id/travel')
+  @MobileOp('JB-15 Miles driven and extra costs of this technician for the job', { mileage: 42.5, mileageUnit: 'MI', extraCosts: [{ item: 'Parking', amount: 25.5 }], extraCostsTotal: 25.5 })
+  travel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.JobTravelDto) { return this.s.saveTravel(u.id, id, d); }
 
   @Get(':id/closeout')
   @MobileOp('CO-1 Closeout summary', {
@@ -425,9 +456,10 @@ export class MobileJobsController {
     nonBillableMinutes: 77,
     truck: 'TRK-42',
     jobTruck: 'DHS-1025',
-    mileage: null,
+    mileage: 42.5,
     mileageUnit: 'MI',
-    extraCosts: null,
+    extraCosts: [{ item: 'Parking', amount: 25.5 }],
+    extraCostsTotal: 25.5,
     purchaseOrder: { code: 'PO-2026-0847', amount: 1240 },
     purchaseOrders: [{ code: 'PO-2026-0847', amount: 1240 }],
     salesTicket: { id: 'uuid', code: 'ST-100', status: 'SUBMITTED', amount: 850, verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z' },
@@ -447,8 +479,19 @@ export class MobileJobsController {
   sub(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.CloseoutDto) { return this.s.submitCloseout(u.id, id, d); }
 
   @Get(':id/closeout/status')
-  @MobileOp('CO-3 Closeout status', { status: 'SUBMITTED', decisionNote: null, flaggedItems: [] })
+  @MobileOp('CO-3 Closeout status', {
+    status: 'NEEDS_REVIEW', workOrderCode: 'WO-100', decisionNote: 'Add the pressure readings.', flaggedItems: [], submittedAt: '2026-11-07T22:50:00.000Z', submittedBy: 'Ada Lovelace',
+    notes: 'Job complete.', onHold: false, decidedAt: '2026-11-08T14:00:00.000Z', decidedBy: 'Grace Hopper',
+  })
   cos(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.closeoutStatus(u.id, id); }
+
+  @Get(':id/sales-ticket')
+  @MobileOp('ST-3 The sales ticket with its lines and, when it was returned, what to correct. 404 before there is one.', {
+    id: 'uuid', code: 'ST-M-100', status: 'RETURNED', workOrderCode: 'WO-100', customer: 'Acme', lineItems: [{ item: 'Technician labor', hours: 8, rate: 95, amount: 760 }], notes: null, amount: 760,
+    verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z', canCorrect: true,
+    returned: { at: '2026-11-08T14:00:00.000Z', by: 'Grace Hopper', note: 'Hours do not match', dueBackBy: null, corrections: [{ field: 'Hours', issue: 'Too many', expected: '7' }] },
+  })
+  ticket(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.ticket(u.id, id); }
 
   @Post(':id/sales-ticket')
   @MobileOp('ST-1 Create sales ticket', { id: 'uuid', code: 'ST-M-100', status: 'SUBMITTED', amount: 760, verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z' })

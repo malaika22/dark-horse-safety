@@ -5,12 +5,13 @@ import {
 } from '@nestjs/common';
 import { CloseoutStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { travelOf } from '../../mobile/travel';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { isClientRecord } from '../../common/client-record';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { assignmentOf, tell } from '../../mobile/notices';
 import { CloseoutDecisionDto } from './dto/closeout.dto';
-import { isLive, livePackets, money, type FlagItem, type FormItem, type LivePacket, type PhotoItem, type PoItem, type SalesLine, type TimeRow } from './closeout-packet';
+import { isLive, livePackets, money, shortName, type FlagItem, type FormItem, type LivePacket, type PhotoItem, type PoItem, type SalesLine, type TimeRow } from './closeout-packet';
 
 function displayUser(user: {
   firstName?: string | null;
@@ -144,8 +145,18 @@ export class CloseoutsService {
     });
     if (!row) throw new NotFoundException('Closeout not found');
     // Every time it was sent and every answer, with the reason: a corrected closeout keeps what was returned and why.
-    const current = await this.current(row);
-    return { data: { ...this.mapDetail(current), rounds: await this.flow.closeoutRounds(this.prisma, row.workOrderId) } };
+    const [current, rounds, people] = await Promise.all([
+      this.current(row),
+      this.flow.closeoutRounds(this.prisma, row.workOrderId),
+      this.prisma.dispatchAssignment.findMany({
+        where: { workOrderId: row.workOrderId, OR: [{ mileage: { not: null } }, { extraCosts: { not: Prisma.DbNull } }] },
+        orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
+        select: { id: true, mileage: true, extraCosts: true, employee: { select: { firstName: true, lastName: true } } },
+      }),
+    ]);
+    // Entered on the phone by each technician. Closed for changes once the closeout is accepted, so it needs no copy of its own.
+    const travel = people.map((person) => ({ id: person.id, technician: shortName(person.employee?.firstName, person.employee?.lastName), ...travelOf(person) }));
+    return { data: { ...this.mapDetail(current), rounds, travel } };
   }
 
   async decide(id: string, dto: CloseoutDecisionDto, user: AuthUser) {
