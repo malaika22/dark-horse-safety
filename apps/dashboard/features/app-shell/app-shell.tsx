@@ -136,11 +136,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Customer-Owned Equipment",
   },
   {
-    path: "/fleet/unaccounted",
-    breadcrumb: "Fleet & Assets",
-    pageTitle: null,
-  },
-  {
     path: "/fleet/trucks/locations/new",
     breadcrumb: "Fleet & Assets / Trucks & Locations / Add Location",
     pageTitle: null,
@@ -475,9 +470,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/fleet\/repair-requests\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Fleet & Assets / Repair Requests", pageTitle: null };
-  }
-  if (pathname === "/fleet/asset-readiness") {
-    return { breadcrumb: "Fleet & Assets / Asset Readiness", pageTitle: null };
   }
   if (pathname === "/fleet/inspections/new") {
     return { breadcrumb: "Fleet & Assets / Inspections / Add Record", pageTitle: null };

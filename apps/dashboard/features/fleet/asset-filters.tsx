@@ -2,14 +2,8 @@
 
 import * as React from "react";
 import { DashboardSelect, Dialog, DialogTitle, SheetContent } from "@dark-horse-safety/ui";
-
-export type AssetFilterState = {
-  readinessBelow: string;
-  issue: string;
-  parent: string;
-  location: string;
-  type: string;
-};
+import { ANY_PROBLEM, NO_TYPE, type AssetFilterState } from "./asset-list";
+import { PROBLEMS } from "./truck-tabs";
 
 export const EMPTY_ASSET_FILTERS: AssetFilterState = {
   readinessBelow: "",
@@ -19,22 +13,12 @@ export const EMPTY_ASSET_FILTERS: AssetFilterState = {
   type: "",
 };
 
-/** Out of service, or failed the latest inspection or calibration: what the Fleet dashboard lists as not to be used. */
-export const UNUSABLE = ["OUT_OF_SERVICE", "FAILED_INSPECTION", "CALIBRATION_FAILED"];
-/** The type filter for assets the client gave no type. */
-export const NO_TYPE = "NONE";
-
+/** The same words as the problems in the list. */
 const ISSUES = [
-  { value: "", label: "All issue types" },
+  { value: "", label: "With or without a problem" },
+  { value: ANY_PROBLEM, label: "Any problem" },
   { value: "UNUSABLE", label: "Out of service or failed" },
-  { value: "FAILED_INSPECTION", label: "Failed inspection" },
-  { value: "CALIBRATION_EXPIRED", label: "Expired calibration" },
-  { value: "CALIBRATION_FAILED", label: "Failed calibration" },
-  { value: "OPEN_REPAIR", label: "Open repair" },
-  { value: "OUT_OF_SERVICE", label: "Out of service" },
-  { value: "UNCONFIRMED", label: "Location not confirmed" },
-  { value: "MISSING", label: "Missing" },
-  { value: "LOW_STOCK", label: "Low stock" },
+  ...PROBLEMS.map(({ key, label }) => ({ value: key, label })),
 ];
 
 export function AssetFiltersDrawer({
@@ -78,7 +62,7 @@ export function AssetFiltersDrawer({
               className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7]"
             />
           </Field>
-          <Field label="Issue type">
+          <Field label="Problem">
             <DashboardSelect
               value={draft.issue}
               onChange={(event) => setDraft({ ...draft, issue: event.target.value })}

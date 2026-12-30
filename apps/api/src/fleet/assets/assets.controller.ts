@@ -115,12 +115,6 @@ export class AssetsController {
     return this.service.list();
   }
 
-  @Get('readiness')
-  @ApiOperation({ summary: 'Assets with an open exception' })
-  readiness() {
-    return this.service.readiness();
-  }
-
   @Get('rental-reports')
   @ApiOperation({ summary: 'Client rental check in/out reports: assets still out per the last report, latest check-ins' })
   rentalReports(@Query('q') q?: string) {
