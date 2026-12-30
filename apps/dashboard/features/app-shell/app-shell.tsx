@@ -259,9 +259,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Ticket Adjustments",
   },
   { path: "/reports/build", breadcrumb: "Reports / All Reports / Build Custom Report", pageTitle: "Build Custom Report" },
-  { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
   { path: "/reports", breadcrumb: "Reports / All Reports", pageTitle: "All Reports" },
-  { path: "/settings/mobile-sync", breadcrumb: "Settings / Mobile Sync", pageTitle: "Mobile Sync" },
   { path: "/settings/access-control/users", breadcrumb: "Settings / Users", pageTitle: "Users" },
   { path: "/settings/access-control/audit", breadcrumb: "Settings / Audit Log", pageTitle: "Audit Log" },
   { path: "/settings/forms/submissions", breadcrumb: "Settings / Form Submissions", pageTitle: "Form Submissions" },
@@ -501,7 +499,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Settings / Users", pageTitle: "Login" };
   }
   if (/^\/settings\/mobile-sync\/errors\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Settings", pageTitle: "Sync Error" };
+    return { breadcrumb: "Settings / Integrations", pageTitle: "Sync Error" };
   }
 
   const rootCause = pathname.match(/^\/safety\/incidents\/([^/]+)\/root-cause$/);

@@ -117,6 +117,10 @@ const nextConfig: NextConfig = {
         ["/hr/pay-cycle", "/settings/payroll-rules?tab=pay-cycles"],
         ["/settings/time-categories", "/settings/payroll-rules?tab=time-categories"],
         ["/settings/on-call-rules", "/hr/on-call-rotation?tab=rules"],
+        // ?open= (one device) and ?q= carry over; a sync error keeps its own page.
+        ["/settings/mobile-sync", "/settings/integrations?tab=mobile-sync"],
+        // ?report= and ?q= carry over; a failed run keeps its own page.
+        ["/reports/runs", "/reports?tab=runs"],
         ["/reports/catalogue", "/reports"],
         ["/settings/forms/rules", "/crm/form-rules"],
         ["/crm/form-rules/new", "/crm/form-rules?rule=new"],
