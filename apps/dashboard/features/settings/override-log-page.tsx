@@ -16,7 +16,7 @@ import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { settingsApi, type OverrideLog, type OverrideRow } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 import { DispatchCheckSettings } from "./dispatch-check-settings";
 import { SettingsPanel, settingsPageClass } from "./settings-frame";
 
@@ -25,11 +25,11 @@ const TEXT = "font-sans text-[13px] normal-case leading-5";
 const same = (label: string) => label;
 
 const columns: DashboardDataTableColumn<OverrideRow>[] = [
-  { id: "when", header: "When", width: "170px", wrap: true, cell: (row) => formatYardDateTime(row.at) },
+  { id: "when", header: "When", width: "130px", wrap: true, cell: (row) => <span>{formatYardDate(row.at)}<span className="block text-[12px] text-[#A1A1AA]">{formatYardTime(row.at)} CT</span></span> },
   {
     id: "passed",
     header: "What was passed",
-    width: "320px",
+    width: "290px",
     wrap: true,
     cell: (row) => (
       <span className={TEXT}>
@@ -41,7 +41,7 @@ const columns: DashboardDataTableColumn<OverrideRow>[] = [
   {
     id: "record",
     header: "Record",
-    width: "150px",
+    width: "130px",
     wrap: true,
     cell: (row) => (
       <span>
@@ -57,7 +57,7 @@ const columns: DashboardDataTableColumn<OverrideRow>[] = [
   {
     id: "about",
     header: "About",
-    width: "170px",
+    width: "150px",
     wrap: true,
     // The job without its forms is about nobody but the job.
     cell: (row) => (
@@ -67,8 +67,8 @@ const columns: DashboardDataTableColumn<OverrideRow>[] = [
       </span>
     ),
   },
-  { id: "reason", header: "Reason", width: "260px", wrap: true, cell: (row) => <span className={TEXT}>{plainText(row.reason)}</span> },
-  { id: "by", header: "By", width: "140px", cell: (row) => personCase(row.by) },
+  { id: "reason", header: "Reason", width: "230px", wrap: true, cell: (row) => <span className={TEXT}>{plainText(row.reason)}</span> },
+  { id: "by", header: "By", width: "130px", cell: (row) => personCase(row.by) },
 ];
 
 /** Every rule a manager let something past: read from the history, so nothing here can be changed. */
@@ -106,7 +106,6 @@ export function OverrideLogPage() {
 
   return (
     <div className={settingsPageClass}>
-      <DispatchCheckSettings />
       {data && !data.any && !failed ? (
         <SettingsPanel className="p-5">
           <RecordEmpty
@@ -169,6 +168,7 @@ export function OverrideLogPage() {
           </SettingsPanel>
         </>
       )}
+      <DispatchCheckSettings />
     </div>
   );
 }

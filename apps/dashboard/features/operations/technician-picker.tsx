@@ -31,7 +31,7 @@ export function TechnicianPicker({
 }) {
   const [search, setSearch] = React.useState("");
   const q = useDebouncedValue(search.trim());
-  const [found, setFound] = React.useState<DispatchTechnicians>({ items: [], total: 0 });
+  const [found, setFound] = React.useState<DispatchTechnicians & { q?: string }>({ items: [], total: 0 });
   const [picked, setPicked] = React.useState<{ value: string; label: string } | null>(null);
   // Closed: the next one starts without the last search.
   if (!open && (search || picked)) {
@@ -44,8 +44,13 @@ export function TechnicianPicker({
     let cancelled = false;
     void operationsApi
       .dispatchTechnicians(q || undefined)
-      .then((res) => !cancelled && setFound(res.data))
-      .catch((err) => !cancelled && toastApiError(err));
+      .then((res) => !cancelled && setFound({ ...res.data, q }))
+      .catch((err) => {
+        if (cancelled) return;
+        // The last list stays, and is no longer "searching".
+        setFound((last) => ({ ...last, q }));
+        toastApiError(err);
+      });
     return () => {
       cancelled = true;
     };
@@ -57,17 +62,19 @@ export function TechnicianPicker({
   return (
     <div className="flex flex-col gap-2">
       <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
-      <input className={fieldClass} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name" aria-label="Search technicians" autoComplete="off" />
       <DashboardSelect
         aria-label="Technician"
         className={fieldClass}
         value={value}
+        onSearch={setSearch}
+        loading={found.q !== search.trim()}
+        emptyMessage="Nobody who works here has that name"
         onChange={(event) => {
           setPicked(list.find((item) => item.value === event.target.value) ?? null);
           onChange(event.target.value);
         }}
       >
-        <option value="">{list.length || !q ? "Select technician" : "Nobody who works here has that name"}</option>
+        <option value="">Select technician</option>
         {list.map((item) => (
           <option key={item.value} value={item.value}>
             {item.label}

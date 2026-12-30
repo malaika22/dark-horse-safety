@@ -675,7 +675,7 @@ export function DispatchCalendarPage() {
                     {row.cells.map((cell) => (
                       <div
                         key={`${row.employeeId}-${cell.date}`}
-                        className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
+                        className="min-h-[52px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
                         onDoubleClick={() => {
                           if (!canManage) return;
                           setAssignDefaults({
@@ -700,7 +700,7 @@ export function DispatchCalendarPage() {
                     {board.days.map((d) => (
                       <div
                         key={`unassigned-${d.date}`}
-                        className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
+                        className="min-h-[52px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
                       >
                         {renderCards(board.unassigned.filter((c) => c.scheduledDate === d.date))}
                       </div>

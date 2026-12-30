@@ -719,7 +719,7 @@ export function AssignJobModal({
   const [notOpen, setNotOpen] = React.useState(false);
   const [woSearch, setWoSearch] = React.useState("");
   const woQ = useDebouncedValue(woSearch.trim());
-  const [workOrders, setWorkOrders] = React.useState<DispatchOptions["workOrders"] | null>(null);
+  const [workOrders, setWorkOrders] = React.useState<{ q: string; rows: DispatchOptions["workOrders"] } | null>(null);
   const [notes, setNotes] = React.useState("");
   const [truck, setTruck] = React.useState("");
   const truckChoices = useTruckChoices(open);
@@ -770,8 +770,13 @@ export function AssignJobModal({
     let cancelled = false;
     void operationsApi
       .dispatchOptions({ woQ: woQ || undefined })
-      .then((res) => !cancelled && setWorkOrders(res.data.workOrders))
-      .catch((err) => !cancelled && toastApiError(err));
+      .then((res) => !cancelled && setWorkOrders({ q: woQ, rows: res.data.workOrders }))
+      .catch((err) => {
+        if (cancelled) return;
+        // The last list stays, and is no longer "searching".
+        setWorkOrders((last) => ({ q: woQ, rows: last?.rows ?? [] }));
+        toastApiError(err);
+      });
     return () => {
       cancelled = true;
     };
@@ -803,7 +808,7 @@ export function AssignJobModal({
     }
   }
 
-  const found = workOrders ?? options?.workOrders ?? [];
+  const found = workOrders?.rows ?? options?.workOrders ?? [];
   // The chosen job stays in the list while another one is searched.
   const woList = job && !found.some((row) => row.value === job.value) ? [job, ...found] : found;
   const dateNote = otherDayNote(scheduledDate, job);
@@ -866,21 +871,17 @@ export function AssignJobModal({
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Work Order
           </span>
-          <input
-            className={fieldClass}
-            value={woSearch}
-            onChange={(e) => setWoSearch(e.target.value)}
-            placeholder="Search WO #, customer, location"
-            aria-label="Search work orders"
-          />
           <DashboardSelect
             aria-label="Work order"
             className={fieldClass}
             value={workOrderId}
+            onSearch={setWoSearch}
+            loading={workOrders?.q !== woSearch.trim()}
+            emptyMessage="No open work orders match"
             onChange={(e) => choose(woList.find((row) => row.value === e.target.value) ?? null)}
           >
             <option value="">
-              {woList.length ? "Select work order" : woQ ? "No open work orders match" : "No open work orders"}
+              {woList.length || workOrders?.q !== "" ? "Select work order" : "No open work orders"}
             </option>
             {woList.map((w) => (
               <option key={w.value} value={w.value}>
