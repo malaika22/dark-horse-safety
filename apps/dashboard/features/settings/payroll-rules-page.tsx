@@ -14,7 +14,6 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const CYCLE = ["WEEKLY", "BIWEEKLY", "SEMIMONTHLY"];
-const OT = ["AFTER 8H / DAY", "AFTER 40H / WEEK"];
 const LONG = ["OVER 12H / SHIFT", "OVER 10H / SHIFT"];
 const ROUND = ["5 MIN", "6 MIN", "15 MIN"];
 const GRACE = ["1H", "2H", "4H"];
@@ -25,7 +24,6 @@ function inputOf(rules: PayrollRules): PayrollRulesInput {
   return {
     payCycleLength: rules.payCycleLength,
     currentCycleStart: rules.currentCycleStart,
-    overtimeThreshold: rules.overtimeThreshold,
     longShiftFlag: rules.longShiftFlag,
     seventhDayRule: rules.seventhDayRule,
     autoApproveClean: rules.autoApproveClean,
@@ -119,7 +117,14 @@ function PayrollRulesForm() {
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Select label="Pay cycle length" value={form.payCycleLength} options={CYCLE} onChange={(value) => set("payCycleLength", value)} />
           <Field label="Current cycle start" value={saved.currentCycleStart} />
-          <Select label="Overtime threshold" value={form.overtimeThreshold} options={OT} onChange={(value) => set("overtimeThreshold", value)} />
+          <div>
+            <Field label="Overtime threshold" value={saved.overtimeThreshold} />
+            {isAdmin ? (
+              <button type="button" onClick={() => openListTab("pay-cycles")} className="mt-1 font-sans text-[12px] uppercase text-[#60A5FA] underline">
+                Change it under Pay cycles
+              </button>
+            ) : null}
+          </div>
           <Select label="Long-shift flag" value={form.longShiftFlag} options={LONG} onChange={(value) => set("longShiftFlag", value)} />
         </div>
         <div className="mt-4 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-4">
@@ -198,7 +203,7 @@ function PayrollRulesForm() {
   );
 }
 
-/** Read-only: the current cycle comes from the pay cycles (HR), not from this form. */
+/** Read-only: the current cycle and the overtime threshold come from the Pay cycles tab, not from this form. */
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <label className={labelClass}>
