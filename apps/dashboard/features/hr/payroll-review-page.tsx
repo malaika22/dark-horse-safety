@@ -51,7 +51,7 @@ export function PayrollReview({ payroll }: { payroll: Payroll }) {
   const approve = async (cycle: HrPayrollKpi) => {
     const ok = await askConfirm({
       title: "Approve payroll total",
-      description: `Cycle ${cycle.cycleCode} (${cycleDates(cycle)}): ${cycle.people} people, ${hours(cycle.checks ? cycle.hours.paid : cycle.basisHours)} paid, gross ${cycle.gross}. This is recorded with the time and cannot be undone here.`,
+      description: `Cycle ${cycle.cycleCode} (${cycleDates(cycle)}): ${cycle.people} people, ${hours(cycle.checks ? cycle.hours.paid : cycle.basisHours)}. Gross: ${cycle.gross}. This is recorded with the time and cannot be undone here.`,
       confirmLabel: "Approve",
     });
     if (ok)
