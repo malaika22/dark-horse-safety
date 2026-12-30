@@ -51,6 +51,10 @@ describe("pages that became a tab of another page", () => {
     expect(existsSync(join(DASHBOARD, "app/(app)/reports/runs/[id]/page.tsx"))).toBe(true);
   });
 
+  it("include Sales Calendar, the calendar view of Sales", () => {
+    expect(moved.filter(({ to }) => to === "/crm/sales").map(({ from, tab }) => [from, tab])).toEqual([["/crm/calendar-settings", "calendar"], ["/crm/sales-calendar", "calendar"]]);
+  });
+
   it("have no link or menu entry left", () => {
     const gone = [...moved.map(({ from }) => from), ...merged];
     const left = [...texts, ...apiTexts].flatMap(({ file, text }) => gone.filter((from) => new RegExp(`["'\`]${from}["'\`?]`).test(text)).map((from) => `${file}: ${from}`));

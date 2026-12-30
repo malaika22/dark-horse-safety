@@ -102,7 +102,9 @@ const nextConfig: NextConfig = {
         ["/crm/rep-dashboard", "/crm"],
         ["/crm/sales-summary", "/crm"],
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
-        ["/crm/calendar-settings", "/crm/sales-calendar"],
+        ["/crm/calendar-settings", "/crm/sales?tab=calendar"],
+        // ?view=, ?date= and ?rep= keep their names.
+        ["/crm/sales-calendar", "/crm/sales?tab=calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],
         // The status, person, year and record id of these keep their names on the new page.
         ["/hr/time-edit-requests", "/hr/time-entries?tab=edit-requests"],

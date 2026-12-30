@@ -152,7 +152,7 @@ describeWithDatabase('sales activity', () => {
     await prisma.quote.create({ data: { quoteNumber: `${tag}-Q${(n += 1)}`, customerId: sold, status: 'SENT', amount: 100, createdAt: at('2026-02-11') } });
 
     const mine = `period=all&repId=${tag}`;
-    for (const base of ['period=all', mine, `${mine}&nextAction=qa%20call%20back`, `from=2026-02-10&to=2026-02-11&repId=${tag}`]) {
+    for (const base of ['period=all', mine, `${mine},unassigned`, `${mine}&nextAction=qa%20call%20back`, `from=2026-02-10&to=2026-02-11&repId=${tag}`]) {
       const counted = await get<Counted>(`/crm/sales-activities/filters?${base}`);
       const summary = await get<Summary>(`/crm/sales-activities/summary?${base}`);
       expect(await total(base)).toBe(counted.all);

@@ -96,11 +96,6 @@ export const APP_NAV: NavItem[] = [
       },
       // Pages not in the Figma sidebar — kept reachable.
       { id: "sales-quotes", label: "Quotes", href: "/crm/quotes" },
-      {
-        id: "sales-calendar",
-        label: "Sales Calendar",
-        href: "/crm/sales-calendar",
-      },
     ],
   },
   {
