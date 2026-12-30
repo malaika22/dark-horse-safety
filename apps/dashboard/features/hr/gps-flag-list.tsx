@@ -92,7 +92,7 @@ function FlagMap({ flag }: { flag: HrGpsFlagDetail }) {
         {pathD ? (
           <svg
             className="absolute inset-0 h-full w-full"
-            viewBox="0 0 400 240"
+            viewBox="0 0 400 240" preserveAspectRatio="none"
             fill="none"
             aria-hidden
           >
