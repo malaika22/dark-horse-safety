@@ -31,6 +31,7 @@ import {
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { ticketHref } from "./billing-list";
 
 function exportTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -63,7 +64,7 @@ const URL_DEFAULTS = { status: "", sort: "date", dir: "desc", page: "1", pageSiz
 
 /** Where a row's review goes: a recorded send failure to its error page, an hours gap to the billing detail. */
 const reviewHref = (r: NetsuiteHandoffItem) =>
-  r.failed ? `/operations/netsuite/${r.id}/error` : `/operations/billing/${r.id}`;
+  r.failed ? `/operations/netsuite/${r.id}/error` : ticketHref(r.id);
 
 export function NetsuiteHandoffPage() {
   const router = useRouter();

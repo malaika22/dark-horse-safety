@@ -134,6 +134,9 @@ const nextConfig: NextConfig = {
         ["/settings/notification-recipients", "/settings/notifications"],
         ["/fleet/asset-readiness", "/fleet/assets?issue=ANY"],
         ["/fleet/unaccounted", "/fleet/assets?tab=missing"],
+        // A ticket's id, or its job's: the job's opens its ticket when it has one. ?q=, ?status=, ?sort=, ?dir= and ?cycle= of the billing list carry over, so Next stays in it.
+        ["/operations/billing/:id", "/operations/sales-tickets/:id?tab=billing"],
+        ["/operations/invoices/:id", "/operations/sales-tickets/:id?tab=billing"],
         // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],
