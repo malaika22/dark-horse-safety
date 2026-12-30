@@ -64,7 +64,7 @@ const COLUMNS: RecordColumn<FiledSafetyForm>[] = [
   {
     id: "form",
     header: "Form",
-    className: "w-[220px]",
+    className: "w-[190px]",
     cell: (form) => (
       <>
         <RecordLink href={form.href} className="font-[510]">
@@ -77,7 +77,7 @@ const COLUMNS: RecordColumn<FiledSafetyForm>[] = [
   {
     id: "job",
     header: "Job",
-    className: "w-[160px]",
+    className: "w-[145px]",
     cell: ({ workOrder, problems, location }) => (
       <>
         {workOrder ? <RecordLink href={workOrder.id && `/operations/work-orders/${workOrder.id}`}>{workOrder.code}</RecordLink> : null}
@@ -86,8 +86,8 @@ const COLUMNS: RecordColumn<FiledSafetyForm>[] = [
       </>
     ),
   },
-  { id: "customer", header: "Customer", className: "w-[160px]", cell: ({ customer }) => customer && <RecordLink href={customer.id && `/crm/accounts/${customer.id}`}>{nameCase(customer.name)}</RecordLink> },
-  { id: "person", header: "Technician", className: "w-[140px]", cell: ({ person }) => person && <RecordLink href={person.id && `/hr/employees/${person.id}`}>{personCase(person.name)}</RecordLink> },
+  { id: "customer", header: "Customer", className: "w-[145px]", cell: ({ customer }) => customer && <RecordLink href={customer.id && `/crm/accounts/${customer.id}`}>{nameCase(customer.name)}</RecordLink> },
+  { id: "person", header: "Technician", className: "w-[125px]", cell: ({ person }) => person && <RecordLink href={person.id && `/hr/employees/${person.id}`}>{personCase(person.name)}</RecordLink> },
   {
     id: "date",
     header: "Date",
@@ -113,7 +113,7 @@ const COLUMNS: RecordColumn<FiledSafetyForm>[] = [
         : null;
     },
   },
-  { id: "status", header: "Status", className: "w-[150px]", cell: (form) => <DashboardBadge variant={STATUS[form.status]?.variant ?? "neutral"}>{statusWords(form.status)}</DashboardBadge> },
+  { id: "status", header: "Status", className: "w-[125px]", cell: (form) => <DashboardBadge variant={STATUS[form.status]?.variant ?? "neutral"}>{statusWords(form.status)}</DashboardBadge> },
 ];
 
 /** Safety & Compliance → Safety Forms: every filed form as one list. Each row opens the form. */
@@ -197,10 +197,10 @@ function FiledForms() {
         figures={[
           { title: "All forms", value: count(summary.all), meta: "Client's records and phone", on: !filtered, onPick: () => only("") },
           { title: "Waiting for review", value: count(summary.waiting), meta: "Sent from the phone", on: problem === "waiting", onPick: () => only("waiting") },
-          { title: "Action needed", value: count(summary.action), meta: "An item is out of service, needs work or failed", on: problem === "action", onPick: () => only("action") },
-          { title: "Expired or due", value: count(summary.expired + summary.dueSoon), meta: `${count(summary.expired)} expired, ${count(summary.dueSoon)} due in 30 days`, on: problem === "expiring", onPick: () => only("expiring") },
-          { title: "No matching job", value: count(summary.noJob + summary.unknownJob), meta: `${count(summary.noJob)} without a number, ${count(summary.unknownJob)} not in the job list`, on: problem === "mismatch", onPick: () => only("mismatch") },
-          { title: "Not completed", value: count(summary.notCompleted), meta: "JSAs, as the client marked them", on: problem === "not-completed", onPick: () => only("not-completed") },
+          { title: "Action needed", value: count(summary.action), meta: "Failed or needs work", on: problem === "action", onPick: () => only("action") },
+          { title: "Expired or due", value: count(summary.expired + summary.dueSoon), meta: `${count(summary.expired)} expired, ${count(summary.dueSoon)} soon`, on: problem === "expiring", onPick: () => only("expiring") },
+          { title: "No matching job", value: count(summary.noJob + summary.unknownJob), meta: `${count(summary.noJob)} blank, ${count(summary.unknownJob)} unknown`, on: problem === "mismatch", onPick: () => only("mismatch") },
+          { title: "Not completed", value: count(summary.notCompleted), meta: "JSAs marked so", on: problem === "not-completed", onPick: () => only("not-completed") },
         ]}
       />
 
