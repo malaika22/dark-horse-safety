@@ -1154,7 +1154,9 @@ export class SettingsService implements OnModuleInit {
 
   async dataIntegrations() {
     await this.ensure();
-    const items = await this.prisma.dataIntegration.findMany({ orderBy: { sortOrder: 'asc' } });
+    const rows = await this.prisma.dataIntegration.findMany({ orderBy: { sortOrder: 'asc' } });
+    // A stored row keeps the address of the day it was made; its page can have moved since.
+    const items = rows.map((row) => ({ ...row, href: DATA_INTEGRATIONS.find(({ code }) => code === row.code)?.href ?? row.href }));
     return { data: { items } };
   }
 

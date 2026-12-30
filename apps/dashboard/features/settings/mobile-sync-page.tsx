@@ -10,7 +10,7 @@ import {
   type FieldDevice,
   type MobileSyncPage,
 } from "@/lib/settings-api";
-import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { useRouter } from "next/navigation";
 import { useUrlSearch } from "@/lib/use-url-search";
 
@@ -41,7 +41,8 @@ function deviceVariant(status: string): DashboardBadgeVariant {
 
 const emptyFilters = { status: "ALL", crew: "ALL", version: "ALL" };
 
-export function MobileSyncPage() {
+/** The Mobile sync tab of Integrations: every phone and tablet with the field app, its queue and its errors. */
+export function MobileSync() {
   const isAdmin = useIsAdmin();
   const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
@@ -189,7 +190,7 @@ export function MobileSyncPage() {
   }
 
   return (
-    <div className={settingsPageClass}>
+    <div className="space-y-5">
       <AdminOnlyNote />
       {banner && summary && !allClear ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#6B5420] bg-[#2A2416] px-4 py-3">
@@ -219,7 +220,7 @@ export function MobileSyncPage() {
         </div>
       ) : null}
 
-      {banner && summary && allClear ? (
+      {banner && summary && summary.devices > 0 && allClear ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#032E15] bg-[#102318] px-4 py-3">
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#05DF72]">All devices synced · last sync just now</p>
@@ -331,11 +332,11 @@ export function MobileSyncPage() {
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
           onRowClick={(row) => setOpenId((current) => current === row.id ? null : row.id)}
-          emptyMessage="No devices match these filters."
+          emptyMessage={summary?.devices === 0 ? "No device yet. When a technician signs in to the field app, their phone or tablet shows here with its status, queue, errors and last sync." : "No devices match these filters."}
         />
         {openRow ? <DeviceQueue row={openRow} /> : null}
         <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
-          Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h · set in settings › integrations
+          Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h
         </p>
         <div className="flex justify-end gap-2 px-4 pb-4">
           <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Previous</button>

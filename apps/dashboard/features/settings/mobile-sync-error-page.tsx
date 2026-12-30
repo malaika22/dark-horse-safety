@@ -164,7 +164,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Related records</h3>
             <Detail label="Work order" value={`${incident.workOrder}${incident.workOrderNote ? ` · ${incident.workOrderNote}` : ""}`} href="/operations/work-orders" />
             <Detail label="Queued with it" value={incident.queuedWith} />
-            <Detail label="Device" value={`${device.deviceId} · view queue`} href={`/settings/mobile-sync?open=${device.id}`} />
+            <Detail label="Device" value={`${device.deviceId} · view queue`} href={`/settings/integrations?tab=mobile-sync&open=${device.id}`} />
             <Detail label="Technician" value={`${device.technician} · contact`} onClick={() => setContactOpen(true)} />
           </SettingsPanel>
 
