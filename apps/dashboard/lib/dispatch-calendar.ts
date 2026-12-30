@@ -1,3 +1,4 @@
+import { personCase } from "@dark-horse-safety/ui";
 import { addDaysYmd, formatYardDate, formatYardDateTime } from "./yard-time";
 
 /** The Monday of the week holding a "YYYY-MM-DD" day. */
@@ -91,3 +92,15 @@ export function jobDateQuestion(job: DispatchJobDates | null | undefined) {
     alone: `The job stays on ${daysText(job.start, job.end)}.${people.length ? " So do the others on it." : ""}`,
   };
 }
+
+/** The hours of the Assign dialog: the chosen job's own, until somebody types others. */
+export type AssignHours = { startTime: string; endTime: string; typed: boolean };
+export const hoursForJob = (now: AssignHours, job: { startTime?: string | null; endTime?: string | null } | null): AssignHours =>
+  now.typed ? now : { startTime: job?.startTime ?? "", endTime: job?.endTime ?? "", typed: false };
+
+/** The notes of an assignment. The lines the app adds ("[CANCELLED · 2026-09-14 · R. SMITH] rig is late") in plain words. */
+export const plainNotes = (notes: string) =>
+  notes.replace(/^\[([A-Z]+)(?: (\d{4}-\d{2}-\d{2}))?(?: → (\d{4}-\d{2}-\d{2}))? · (\d{4}-\d{2}-\d{2}) · (.+?)\] /gm, (_line, tag: string, from: string | undefined, to: string | undefined, on: string, who: string) => {
+    const what = tag === "RESCHEDULED" && from && to ? `Moved from ${formatYardDate(from)} to ${formatYardDate(to)}` : tag.charAt(0) + tag.slice(1).toLowerCase();
+    return `${what} by ${personCase(who)} on ${formatYardDate(on)}: `;
+  });

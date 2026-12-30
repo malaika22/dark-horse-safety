@@ -1,4 +1,6 @@
-import { answerLine, askedWeek, cardHours, dateForJob, jobDateQuestion, otherDayNote, shownView, stateWords } from "../../../apps/dashboard/lib/dispatch-calendar";
+import { answerLine, askedWeek, cardHours, dateForJob, hoursForJob, jobDateQuestion, otherDayNote, plainNotes, shownView, stateWords } from "../../../apps/dashboard/lib/dispatch-calendar";
+
+jest.mock("@dark-horse-safety/ui", () => jest.requireActual("../src/lib/plain-case"));
 
 const oneDay = { serviceDate: "2026-09-24", serviceEndDate: null };
 const other = { serviceDate: "2026-10-02", serviceEndDate: null };
@@ -75,4 +77,22 @@ describe("the question when a card leaves its job's date", () => {
   it("is not asked when the date still fits or the job can't move", () => {
     expect([jobDateQuestion(null), jobDateQuestion(undefined), jobDateQuestion({ ...job, ask: false, why: "Work has started." })]).toEqual([null, null, null]);
   });
+});
+
+it("fills in the hours of the chosen job until others are typed", () => {
+  const first = hoursForJob({ startTime: "", endTime: "", typed: false }, { startTime: "07:00", endTime: "15:00" });
+  expect(first).toEqual({ startTime: "07:00", endTime: "15:00", typed: false });
+  expect(hoursForJob(first, { startTime: null, endTime: null })).toEqual({ startTime: "", endTime: "", typed: false });
+  const typed = { startTime: "09:00", endTime: "", typed: true };
+  expect(hoursForJob(typed, { startTime: "07:00" })).toBe(typed);
+});
+
+it("says the lines the app adds to the notes in plain words, and leaves the rest", () => {
+  const notes = "Bring the long hose [blue]\n[RESCHEDULED 2026-09-14 → 2026-09-15 · 2026-09-13 · R. SMITH] rig is late\n[CANCELLED · 2026-09-14 · R. SMITH] rain\n[CHANGED 2026-09-15 · 2026-09-14 · R. SMITH] starts early";
+  expect(plainNotes(notes).split("\n")).toEqual([
+    "Bring the long hose [blue]",
+    "Moved from Sep 14, 2026 to Sep 15, 2026 by R. Smith on Sep 13, 2026: rig is late",
+    "Cancelled by R. Smith on Sep 14, 2026: rain",
+    "Changed by R. Smith on Sep 14, 2026: starts early",
+  ]);
 });

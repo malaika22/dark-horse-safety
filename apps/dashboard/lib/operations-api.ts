@@ -51,6 +51,8 @@ export type DispatchCard = {
   workOrderType?: string | null;
   /** The same, one by one. */
   jobTypes: string[];
+  /** VISIT, CALL or TASK. */
+  visitType?: string | null;
   customerId: string;
   customerName: string;
   /** Null when the site is only a typed name. */
@@ -152,24 +154,8 @@ export type DispatchEligibility = {
 };
 
 export type DispatchReassignData = {
-  assignmentId: string;
-  workOrderId: string;
-  workOrderCode: string;
-  customerName: string;
-  locationName: string;
-  scheduledDate: string;
-  dateLabel?: string;
-  jobTypeLabel?: string;
-  summaryLine?: string;
-  scheduleLine?: string;
-  /** The truck the assignment has now. */
-  truck?: string | null;
-  originally: string;
-  currentBanner?: string;
   /** Null when the technician did not decline it. */
   declineReason: string | null;
-  eligibleCount?: number;
-  blockedCount?: number;
   /** More than there are candidates: the list is cut, and a search finds the others. */
   total: number;
   /** Checked for that day. The truck is picked in the dialog, so nothing here is about a truck. */
@@ -184,13 +170,12 @@ export type DispatchReassignData = {
 };
 
 export type DispatchReassignResult = {
-  workOrderId: string;
-  workOrderCode: string;
-  message: string;
-  banner: string;
-  newTechnicianName?: string;
-  oldTechnicianName?: string;
-  notifiedNew?: boolean;
+  /** Null: nobody was on it. */
+  from: string | null;
+  to: string;
+  /** Sent to the new technician's phone. */
+  posted: boolean;
+  overridden: boolean;
 };
 
 /** People for a technician field; `total` is more when the list is cut. */
@@ -204,6 +189,9 @@ export type DispatchOptions = {
     serviceDate?: string | null;
     /** The last day of a job that runs over several. */
     serviceEndDate?: string | null;
+    /** The hours the technician gets unless others are given. */
+    startTime?: string | null;
+    endTime?: string | null;
   }>;
   crews: Array<{ value: string; label: string }>;
 };
@@ -215,44 +203,39 @@ export type DispatchLeftOut = {
   workOrderCode: string;
   technician: string;
   reasons: Array<{ text: string; href: string | null }>;
+  /** Empty on a held job: that is not something to override. */
+  checks: DispatchCheck[];
+};
+
+/** A job of the day that can be posted. The warnings stop nothing. */
+export type DispatchReady = {
+  assignmentId: string;
+  workOrderId: string;
+  workOrderCode: string;
+  employeeId: string;
+  technician: string;
+  /** The site, else the job's title or customer. */
+  place: string;
+  startTime: string | null;
+  endTime: string | null;
+  truck: string | null;
+  highPriority: boolean;
+  warnings: Array<{ text: string; href: string | null }>;
 };
 
 export type DispatchDeliveryPreview = {
-  kind: "post";
-  jobs: number;
-  technicianCount: number;
-  dateLabel: string;
   scheduleDate: string;
-  summaryLine: string;
-  technicians: Array<{
-    employeeId: string;
-    name: string;
-    assignmentIds: string[];
-  }>;
+  ready: DispatchReady[];
   assignmentIds: string[];
   leftOut: DispatchLeftOut[];
 };
 
 /** Posting writes POSTED (the mobile app lists those jobs); no push or text is sent. */
 export type DispatchDeliveryResult = {
-  ok: boolean;
-  outcome: "success";
   jobs: number;
-  technicianCount: number;
-  deliveredCount: number;
-  dateLabel: string;
-  message: string;
-  banner: string;
-  title?: string;
-  summaryLine?: string;
+  scheduleDate: string;
+  posted: DispatchReady[];
   leftOut: DispatchLeftOut[];
-  technicians: Array<{
-    employeeId: string;
-    name: string;
-    status: "POSTED";
-    assignmentIds?: string[];
-  }>;
-  updated?: number;
 };
 
 /** The pay cycle a dashboard shows. latestId: the one it picks by itself (the current one, or the latest with data while that is empty). */
@@ -386,6 +369,9 @@ export const operationsApi = {
     body: {
       employeeId?: string;
       scheduledDate?: string;
+      /** This technician's own hours. Left out: as they are. Empty: none. */
+      startTime?: string;
+      endTime?: string;
       force?: boolean;
       reason?: string;
       overrideReason?: string;
@@ -400,9 +386,6 @@ export const operationsApi = {
         job?: DispatchJobDates | null;
         /** After a confirmed move of the whole job. */
         movedJob?: { start: string; end: string; cards: number } | null;
-        jobLabel?: string;
-        fromLabel?: string;
-        toLabel?: string;
         checks?: DispatchCheck[];
         assignment?: DispatchCard;
       }>

@@ -108,8 +108,7 @@ function DispatchWeek() {
   const [eligibilityOpen, setEligibilityOpen] = React.useState(false);
   const [overrideOpen, setOverrideOpen] = React.useState(false);
   const [overrideCtx, setOverrideCtx] = React.useState<{ assignmentId: string; techName: string; requirement: string } | null>(null);
-  const [reassignId, setReassignId] = React.useState<string | null>(null);
-  const [reassignOpen, setReassignOpen] = React.useState(false);
+  const [reassignCard, setReassignCard] = React.useState<DispatchCard | null>(null);
   const [postOpen, setPostOpen] = React.useState(false);
   const [rescheduleCard, setRescheduleCard] = React.useState<DispatchCard | null>(null);
   const linkedJob = canManage ? url.assign : "";
@@ -163,8 +162,7 @@ function DispatchWeek() {
   };
   const reassign = (card: DispatchCard) => {
     setCardOpen(false);
-    setReassignId(card.id);
-    setReassignOpen(true);
+    setReassignCard(card);
   };
   const reschedule = (card: DispatchCard) => {
     setCardOpen(false);
@@ -327,6 +325,12 @@ function DispatchWeek() {
           refresh();
           return [];
         }}
+        onPostAnyway={async (card, reason) => {
+          await operationsApi.overrideDispatch(card.id, { reason });
+          toastSuccess("Posted to the phone, with your reason in the job's history");
+          setCardOpen(false);
+          refresh();
+        }}
         onPostAgain={async (card) => {
           await operationsApi.postDispatchAgain(card.id);
           toastSuccess("Posted to the phone again");
@@ -361,7 +365,7 @@ function DispatchWeek() {
       <EligibilityCheckModal
         open={eligibilityOpen}
         workOrderId={eligibilityWoId}
-        canOverride={canManage}
+        manager={canManage}
         onClose={() => setEligibilityOpen(false)}
         onResolve={(data) => {
           setEligibilityOpen(false);
@@ -391,7 +395,7 @@ function DispatchWeek() {
         }}
       />
 
-      <ReassignModal open={reassignOpen} assignmentId={reassignId} onClose={() => setReassignOpen(false)} onDone={refresh} />
+      <ReassignModal card={reassignCard} onClose={() => setReassignCard(null)} onDone={refresh} />
       <PostScheduleModal open={postOpen} scheduleDate={postDate} onClose={() => setPostOpen(false)} onDone={refresh} />
       <ConfirmRescheduleModal card={rescheduleCard} onClose={() => setRescheduleCard(null)} onDone={refresh} />
     </div>

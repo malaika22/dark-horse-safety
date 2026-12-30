@@ -77,7 +77,7 @@ export function DispatchChecks({ checks, ready = true }: { checks: DispatchCheck
 export function OverrideReason({ label = "Reason to go ahead anyway", value, onChange }: { label?: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="flex flex-col gap-2">
-      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label} *</span>
+      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">{label} *</span>
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}

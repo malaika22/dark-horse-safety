@@ -78,17 +78,6 @@ function fmtMd(d: Date) {
   });
 }
 
-function fmtDayLabel(d: Date) {
-  return d
-    .toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    })
-    .toUpperCase();
-}
-
 /** The jobs a search finds by themselves: number, title, site or customer. */
 const jobsLike = (like: { contains: string; mode: 'insensitive' }): Prisma.WorkOrderWhereInput => ({
   OR: [{ code: like }, { title: like }, { location: { name: like } }, { customer: { name: like } }],
@@ -194,6 +183,8 @@ export class DispatchService {
       // The client's job type (job_type); wo_type when the job has none.
       workOrderType: wo.jobType ?? wo.category ?? null,
       jobTypes: jobTypesOf(wo),
+      /** VISIT, CALL or TASK, as the phone shows it. */
+      visitType: row.jobType ?? null,
       customerId: wo.customer.id,
       customerName: wo.customer.name,
       locationId: loc?.id ?? null,
@@ -281,7 +272,7 @@ export class DispatchService {
   /** A saved assignment as the checks read it; `next` is what it is about to become. */
   private async askedOf(
     row: Pick<AssignmentRow, 'id' | 'workOrderId' | 'employeeId' | 'scheduledDate' | 'startTime' | 'endTime' | 'truckName'>,
-    next: { employeeId?: string; date?: Date; truck?: string | null } = {},
+    next: { employeeId?: string; date?: Date; truck?: string | null; startTime?: string | null; endTime?: string | null } = {},
   ): Promise<Asked> {
     const job = await this.prisma.workOrder.findUniqueOrThrow({ where: { id: row.workOrderId }, select: JOB_FACTS });
     return {
@@ -289,8 +280,8 @@ export class DispatchService {
       assignmentId: row.id,
       employeeId: next.employeeId ?? row.employeeId,
       day: dayKey(next.date ?? row.scheduledDate),
-      startTime: row.startTime,
-      endTime: row.endTime,
+      startTime: next.startTime === undefined ? row.startTime : next.startTime,
+      endTime: next.endTime === undefined ? row.endTime : next.endTime,
       truck: next.truck === undefined ? row.truckName : next.truck,
     };
   }
@@ -683,9 +674,9 @@ export class DispatchService {
       },
       include: {
         employee: { select: { id: true, firstName: true, lastName: true } },
-        workOrder: { select: JOB_FACTS },
+        workOrder: { select: { ...JOB_FACTS, title: true, highPriority: true, customer: { select: { ...JOB_FACTS.customer.select, name: true } }, location: { select: { name: true } } } },
       },
-      orderBy: { id: 'asc' },
+      orderBy: [{ employee: { lastName: 'asc' } }, { startTime: 'asc' }, { id: 'asc' }],
     });
     const checks = await this.checks.standing(
       waiting.map((row) => ({
@@ -714,39 +705,27 @@ export class DispatchService {
       ];
     });
     const out = new Set(leftOut.map((row) => row.assignmentId));
-    const rows = waiting.filter((row) => !out.has(row.id));
-
-    const techMap = new Map<
-      string,
-      { employeeId: string; name: string; assignmentIds: string[] }
-    >();
-    for (const row of rows) {
-      if (!row.employeeId || !row.employee) continue;
-      const existing = techMap.get(row.employeeId);
-      if (existing) existing.assignmentIds.push(row.id);
-      else
-        techMap.set(row.employeeId, {
-          employeeId: row.employeeId,
-          name: shortName(row.employee.firstName, row.employee.lastName),
-          assignmentIds: [row.id],
-        });
-    }
-
-    const technicians = [...techMap.values()];
-    const dateLabel = fmtMd(day).toUpperCase();
-    return {
-      data: {
-        kind: 'post' as const,
-        jobs: rows.length,
-        technicianCount: technicians.length,
-        dateLabel,
-        scheduleDate: dayKey(day),
-        summaryLine: `${rows.length} JOBS · ${technicians.length} TECHNICIANS · ${dateLabel}`,
-        technicians,
-        assignmentIds: rows.map((r) => r.id),
-        leftOut,
-      },
-    };
+    const ready = waiting.flatMap((row, index) =>
+      out.has(row.id)
+        ? []
+        : [
+            {
+              assignmentId: row.id,
+              workOrderId: row.workOrderId,
+              workOrderCode: row.workOrder.code,
+              employeeId: row.employeeId,
+              technician: personName(row.employee!.firstName, row.employee!.lastName),
+              place: row.workOrder.location?.name ?? row.workOrder.title ?? row.workOrder.customer.name,
+              startTime: row.startTime,
+              endTime: row.endTime,
+              truck: row.truckName,
+              highPriority: row.workOrder.highPriority,
+              /** They stop nothing: the day can be posted with them. */
+              warnings: checks[index].filter((check) => check.outcome === 'WARNING').map(({ text, href }) => ({ text, href })),
+            },
+          ],
+    );
+    return { data: { scheduleDate: dayKey(day), ready, assignmentIds: ready.map((row) => row.assignmentId), leftOut } };
   }
 
   /** Posts the day's assigned jobs: the mobile app lists POSTED jobs. No push or text message is sent. */
@@ -768,7 +747,7 @@ export class DispatchService {
       const blocked = preview.leftOut.filter((row) => !dto?.ids?.length || dto.ids.includes(row.assignmentId)).flatMap((row) => row.checks);
       if (blocksOf(blocked).length) throw blockedBy(blocked);
       throw new ConflictException(
-        `No assigned jobs are waiting to post on ${preview.dateLabel}.`,
+        `No assigned jobs are waiting to post on ${fmtMd(parseDay(preview.scheduleDate)!)}.`,
       );
     }
 
@@ -786,25 +765,12 @@ export class DispatchService {
       await this.notePosted(tx, user, rows);
       return rows.length;
     });
-    const technicians = preview.technicians
-      .filter((t) => t.assignmentIds.some((id) => ids.includes(id)))
-      .map((t) => ({ ...t, status: 'POSTED' as const }));
-
     return {
       data: {
-        ok: true as const,
-        outcome: 'success' as const,
         jobs: posted,
-        technicianCount: technicians.length,
-        deliveredCount: technicians.length,
-        dateLabel: preview.dateLabel,
-        title: `SCHEDULE POSTED — ${posted} JOBS TO ${technicians.length} TECHNICIANS`,
-        message:
-          'TECHNICIANS SEE THESE JOBS IN THE MOBILE APP JOB LIST. NO PUSH NOTIFICATION OR TEXT IS SENT.',
-        banner: `${posted} JOBS POSTED · ${preview.dateLabel}`,
-        summaryLine: preview.summaryLine,
-        technicians,
-        updated: posted,
+        scheduleDate: preview.scheduleDate,
+        /** Who got what. */
+        posted: preview.ready.filter((row) => ids.includes(row.assignmentId)),
         /** Of that day: what was not posted, and why. */
         leftOut: preview.leftOut,
       },
@@ -848,21 +814,22 @@ export class DispatchService {
     const nextDate = parseDay(dto.scheduledDate) ?? row.scheduledDate;
     if (!nextEmpId) throw new BadRequestException('Technician is required');
 
-    const tech = await this.findTech(nextEmpId);
+    await this.findTech(nextEmpId);
+    const hours = {
+      startTime: dto.startTime === undefined ? row.startTime : dto.startTime || null,
+      endTime: dto.endTime === undefined ? row.endTime : dto.endTime || null,
+    };
     const to = dayKey(nextDate);
     const job = await this.jobDates(row, to);
     // Left out, or nothing to move the job by: only this card moves.
-    const plan = dto.moveJob && job?.days ? await this.jobDate.plan(row.workOrderId, job.days, { id, day: to, employeeId: nextEmpId }) : null;
-    const asked = plan?.asked ?? [await this.askedOf(row, { employeeId: nextEmpId, date: nextDate })];
+    const plan = dto.moveJob && job?.days ? await this.jobDate.plan(row.workOrderId, job.days, { id, day: to, employeeId: nextEmpId, ...hours }) : null;
+    const asked = plan?.asked ?? [await this.askedOf(row, { employeeId: nextEmpId, date: nextDate, ...hours })];
 
     // Without force this only previews; the move is written only on the confirmed call.
     if (!dto.force) {
       return {
         data: {
           preview: true,
-          jobLabel: `${row.workOrder.location?.name ?? row.workOrder.title ?? 'Job'} · ${row.workOrder.code}`,
-          fromLabel: `${row.employee ? shortName(row.employee.firstName, row.employee.lastName) : 'Unassigned'} · ${fmtDayLabel(row.scheduledDate)}`,
-          toLabel: `${tech.name} · ${fmtDayLabel(nextDate)}`,
           job,
           checks: byOutcome([...new Map((await this.checks.check(asked)).flat().map((check) => [checkId(check), check])).values()]),
         },
@@ -882,6 +849,7 @@ export class DispatchService {
       const saved = await changeAssignment(tx, row, user, {
         ...movedTo(row, nextDate, actor, reason),
         employeeId: nextEmpId,
+        ...hours,
         ...this.checks.overrideColumns(blocks[0], dto.overrideReason, actor),
       });
       await this.noteOverride(tx, user, saved, blocks[0], dto.overrideReason);
@@ -961,36 +929,9 @@ export class DispatchService {
       };
     });
 
-    const eligible = candidates.filter((c) => c.eligible);
-    const originally = row.employee
-      ? shortName(row.employee.firstName, row.employee.lastName)
-      : '—';
-    const dateLabel = fmtDayLabel(row.scheduledDate);
-    const jobType = (row.jobType || 'VISIT').replace(/_/g, ' ').toUpperCase();
-    const customer = row.workOrder.customer.name.toUpperCase();
-    const location = (row.workOrder.location?.name ?? '—').toUpperCase();
-
     return {
       data: {
-        assignmentId: row.id,
-        workOrderId: row.workOrderId,
-        workOrderCode: row.workOrder.code,
-        customerName: customer,
-        locationName: location,
-        scheduledDate: dayKey(row.scheduledDate),
-        dateLabel,
-        jobTypeLabel: jobType,
-        summaryLine: `${row.workOrder.code} · ${customer} · ${location}`,
-        scheduleLine: `${dateLabel} · ${jobType}`,
-        truck: row.truckName,
-        originally,
-        currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${answerStatus(row).replace(/_/g, ' ')}`,
-        declineReason:
-          row.status === 'DECLINED'
-            ? (declineOf(row.declineReason)?.text ?? 'No reason given').toUpperCase()
-            : null,
-        eligibleCount: eligible.length,
-        blockedCount: candidates.length - eligible.length,
+        declineReason: row.status === 'DECLINED' ? (declineOf(row.declineReason)?.text ?? 'No reason given') : null,
         /** More than the list holds: searching finds the others. */
         total,
         candidates,
@@ -1002,9 +943,6 @@ export class DispatchService {
     const row = await this.findRow(id);
     this.assertActive(row, true);
 
-    const originalName = row.employee
-      ? shortName(row.employee.firstName, row.employee.lastName)
-      : '—';
     const posted = dto.notifyTechnician !== false;
     const next: AssignDispatchJobDto = {
       workOrderId: row.workOrderId,
@@ -1019,8 +957,6 @@ export class DispatchService {
     };
     const truck = await this.pickTruck(dto.truck, row.truckName);
     const plan = await this.checkAssign(next, truck, id);
-    const newName = plan.tech.name;
-    const checked = plan.blocks.length ? 'OVERRIDE RECORDED' : 'CHECKS PASSED';
     // One leaves and the other comes, both or neither.
     await this.prisma.$transaction(async (tx) => {
       await this.checks.lockPeople(tx, [plan.asked], [plan.blocks]);
@@ -1037,16 +973,10 @@ export class DispatchService {
 
     return {
       data: {
-        ok: true as const,
-        workOrderId: row.workOrderId,
-        workOrderCode: row.workOrder.code,
-        newTechnicianName: newName.toUpperCase(),
-        oldTechnicianName: originalName.toUpperCase(),
-        message: `${newName.toUpperCase()} ASSIGNED TO ${row.workOrder.code}. ${originalName.toUpperCase()} REMOVED.`,
-        banner: posted
-          ? `${checked} · POSTED TO THE NEW TECHNICIAN IN THE MOBILE APP`
-          : `${checked} · NOT POSTED YET`,
-        notifiedNew: posted,
+        from: row.employee ? shortName(row.employee.firstName, row.employee.lastName) : null,
+        to: plan.tech.name,
+        posted,
+        overridden: plan.blocks.length > 0,
       },
     };
   }
@@ -1141,6 +1071,8 @@ export class DispatchService {
       code: true,
       serviceDate: true,
       serviceEndDate: true,
+      scheduledStart: true,
+      scheduledEnd: true,
       customer: { select: { name: true } },
       location: { select: { name: true } },
     } satisfies Prisma.WorkOrderSelect;
@@ -1185,6 +1117,9 @@ export class DispatchService {
           serviceDate: w.serviceDate ? yardYmd(w.serviceDate) : null,
           /** The last day of a job that runs over several. */
           serviceEndDate: w.serviceEndDate ? yardYmd(w.serviceEndDate) : null,
+          /** The hours the technician gets unless others are given. */
+          startTime: clockTime(w.scheduledStart),
+          endTime: clockTime(w.scheduledEnd),
         })),
         crews: crews
           .map((c) => c.crew)

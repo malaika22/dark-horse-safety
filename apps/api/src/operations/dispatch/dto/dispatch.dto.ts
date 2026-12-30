@@ -7,10 +7,13 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
 import { DispatchJobType } from '@prisma/client';
+
+const CLOCK = /^(([01]\d|2[0-3]):[0-5]\d)?$/;
 
 export class DispatchScheduleQueryDto {
   /** Left out: the week the page opens on. */
@@ -150,6 +153,15 @@ export class RescheduleDispatchDto {
   @IsOptional()
   @IsDateString()
   scheduledDate?: string;
+
+  /** This technician's own hours, "07:00". Left out: as they are. Empty: none. */
+  @IsOptional()
+  @Matches(CLOCK, { message: 'The start is a time like 07:00' })
+  startTime?: string;
+
+  @IsOptional()
+  @Matches(CLOCK, { message: 'The end is a time like 15:00' })
+  endTime?: string;
 
   @IsOptional()
   @IsBoolean()
