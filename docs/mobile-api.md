@@ -698,6 +698,8 @@ When a flag is raised:
 
 `GPS_UNAVAILABLE` means lat/lng were missing. `CLOCK_IN_FROM_HOME` means the point is inside the home fence and outside the job fence. A flag also creates a notification of type `GPS_FLAG_NEEDS_EXPLANATION`. The clock-in still succeeds. Send the user to the explanation screen with `gpsFlag.id`.
 
+A clock-in with a `workOrderId` is kept as that job's time (also when it arrives through `POST /clock/sync`). When the job has exactly one sales ticket, the time is on that ticket too: at clock-in if the ticket exists already, else when `POST /jobs/:id/sales-ticket` makes it. A job with several tickets keeps its time on the job only. The phone sends and reads nothing new for this: no request or response field changed.
+
 ### `POST /clock/out`
 
 Idempotent. Closes any open pause first. `409 NOT_CLOCKED_IN` if nothing is open.

@@ -319,6 +319,7 @@ export class EmployeeRecordService {
           status: true,
           customerName: true,
           workOrderCode: true,
+          workOrderId: true,
           duplicateOfId: true,
         },
       }),
@@ -365,7 +366,7 @@ export class EmployeeRecordService {
               customerName: e.customerName,
               job: e.workOrderCode
                 ? {
-                    id: jobId.get(e.workOrderCode) ?? null,
+                    id: e.workOrderId ?? jobId.get(e.workOrderCode) ?? null,
                     code: e.workOrderCode,
                   }
                 : null,
