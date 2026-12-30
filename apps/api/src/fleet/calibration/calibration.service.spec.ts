@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/require-await -- the fake prisma methods stand in for async ones */
-import { CalibrationService, sortCalibrations } from './calibration.service';
+import { CalibrationService, passedAnyway, sortCalibrations } from './calibration.service';
 import { nowAfter } from './calibration-now';
 import { calStatusOf, dueDateFor } from './calibration-status';
 
@@ -335,5 +335,16 @@ describe('calStatusOf (Texas day, read time)', () => {
     expect(dueDateFor(new Date('2026-12-29T02:00:00Z'), 31).toISOString()).toBe(
       '2027-01-28T00:00:00.000Z',
     );
+  });
+});
+
+describe('a result a manager set by hand', () => {
+  const by = (more: object) => passedAnyway({ result: 'PASS', overrideReason: 'QA', readings: [{ gas: 'CO', result: 'PASS' }], ...more });
+  it('is an override only when it lets something past', () => {
+    expect(by({ readings: [{ gas: 'CO', result: 'PASS' }, { gas: 'H2S', result: 'FAIL' }] })).toBe('1 of 2 sensors failed the calibration (H2S).');
+    expect(by({ readings: [], bumpResult: 'FAIL' })).toBe('The bump test failed.');
+    expect(by({ readings: [] })).toBe('No readings were entered.');
+    // Nothing was wrong, it was failed on purpose, or no reason was written.
+    for (const more of [{}, { result: 'FAILED', readings: [] }, { overrideReason: ' ', readings: [] }]) expect(by(more)).toBeNull();
   });
 });

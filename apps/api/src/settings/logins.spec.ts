@@ -30,6 +30,7 @@ import { MobileTimeController } from '../mobile/mobile.controllers';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginsController } from './logins.controller';
 import { LoginsService } from './logins.service';
+import { OverrideLogService } from './override-log.service';
 import { SettingsController } from './settings.controller';
 import { SettingsService } from './settings.service';
 
@@ -91,6 +92,10 @@ describe('Settings → Users: the real logins', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: {} },
         { provide: UploadsService, useValue: { root: () => tmpdir() } },
+        {
+          provide: OverrideLogService,
+          useValue: {},
+        },
         {
           provide: SettingsService,
           useFactory: () => {

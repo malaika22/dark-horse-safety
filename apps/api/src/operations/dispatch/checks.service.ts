@@ -178,11 +178,14 @@ export class DispatchChecks {
     return blocks.length ? { overrideReason: reason!.trim(), overrideByName: by, overriddenAt: new Date() } : { overrideReason: null, overrideByName: null, overriddenAt: null };
   }
 
-  /** The line in the job's history: who let what through, and why. Posting and releasing read `blocks` back. */
+  /**
+   * The line in the job's history: who let what through, and why. Posting and releasing read `blocks` back, and the
+   * Override Log is these lines. The person and the truck each get a line of their own, with only what was about them.
+   */
   async noteOverride(
     tx: Prisma.TransactionClient,
     user: AuthUser,
-    row: { id: string; workOrderId: string; status: string; scheduledDate: Date; technician: string | null },
+    row: { id: string; workOrderId: string; status: string; scheduledDate: Date; technician: string | null; employeeId: string | null; truckName: string | null },
     blocks: Check[],
     reason: string | undefined,
     was?: { dispatchStatus: string; conflict: string | null },
@@ -198,12 +201,22 @@ export class DispatchChecks {
         conflict: null,
         assignmentId: row.id,
         technician: row.technician,
+        employeeId: row.employeeId,
         day: ymd(row.scheduledDate),
         ...(blocks.length ? { blocks: blocks.map(checkId) } : {}),
       },
       reason: reason?.trim(),
       user,
     });
+    const about = [
+      { type: 'EMPLOYEE' as const, id: row.employeeId, passed: blocks.filter((check) => check.about === 'PERSON') },
+      { type: 'TRUCK' as const, id: truckKey(row.truckName), passed: blocks.filter((check) => check.about === 'TRUCK') },
+    ].filter(({ id, passed }) => id && passed.length);
+    if (!about.length) return;
+    const { code } = await tx.workOrder.findUniqueOrThrow({ where: { id: row.workOrderId }, select: { code: true } });
+    for (const { type, id, passed } of about) {
+      await this.events.record(tx, { type, id: id!, action: 'OVERRIDE', old: { conflict: sentences(passed) }, new: { job: code, jobId: row.workOrderId, day: ymd(row.scheduledDate) }, reason: reason?.trim(), user });
+    }
   }
 
   /** For the dialogs: why this job takes nobody (held, finished, the client's), or the checks of one choice. */

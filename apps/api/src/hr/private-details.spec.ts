@@ -19,6 +19,7 @@ import {
 } from '../safety/records/safety-ops.service';
 import { SafetyRecordsController } from '../safety/records/safety-records.controller';
 import { SafetyRecordsService } from '../safety/records/safety-records.service';
+import { OverrideLogService } from '../settings/override-log.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
 import { EmployeePhoneService } from './employees/employee-phone.service';
@@ -325,6 +326,7 @@ describe('private details', () => {
         { provide: SafetyRecordsService, useValue: {} },
         { provide: ReportsHubService, useValue: {} },
         { provide: SettingsService, useValue: settings },
+        { provide: OverrideLogService, useValue: {} },
         { provide: PrismaService, useValue: prisma },
       ],
     })

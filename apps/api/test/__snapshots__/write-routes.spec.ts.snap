@@ -336,7 +336,6 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /operations/dispatch/:id/leave-unassigned | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.leaveUnassigned",
   "POST /operations/dispatch/:id/override | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.override",
   "POST /operations/dispatch/:id/reassign | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.reassign",
-  "POST /operations/dispatch/:id/request-override | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.requestOverride",
   "POST /operations/dispatch/:id/reschedule | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.reschedule",
   "POST /operations/dispatch/assign | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.assign",
   "POST /operations/dispatch/notify-techs | manager | office only | JwtAuthGuard+ManagerGuard | DispatchModule.DispatchController.notify",

@@ -2,6 +2,7 @@ import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
 import type { BillDocument } from "@/lib/crm-api";
+import type { DispatchJobDates } from "@/lib/dispatch-calendar";
 import type { DispatchCheck } from "@/lib/dispatch-checks";
 import type { LastPositions } from "@/lib/last-positions";
 import type { JobTruck } from "@/lib/job-trucks";
@@ -172,6 +173,8 @@ export type DispatchReassignData = {
   declineReason: string | null;
   eligibleCount?: number;
   blockedCount?: number;
+  /** More than there are candidates: the list is cut, and a search finds the others. */
+  total: number;
   /** Checked for that day. The truck is picked in the dialog, so nothing here is about a truck. */
   candidates: Array<{
     employeeId: string;
@@ -190,9 +193,11 @@ export type DispatchReassignResult = {
   banner: string;
   newTechnicianName?: string;
   oldTechnicianName?: string;
-  technicianName?: string;
   notifiedNew?: boolean;
 };
+
+/** People for a technician field; `total` is more when the list is cut. */
+export type DispatchTechnicians = { total: number; items: Array<{ value: string; label: string; crew?: string | null }> };
 
 export type DispatchOptions = {
   technicians: Array<{ value: string; label: string; crew?: string | null }>;
@@ -358,6 +363,9 @@ export const operationsApi = {
   dispatchOptions: (params?: { woQ?: string; jobId?: string }) =>
     api.get<ApiData<DispatchOptions>>(`/operations/dispatch/options${q(params)}`),
 
+  /** The field staff; with `q`, everybody who works here with that name. */
+  dispatchTechnicians: (search?: string) => api.get<ApiData<DispatchTechnicians>>(`/operations/dispatch/technicians${q({ q: search })}`),
+
   dispatchEligibility: (workOrderId: string) =>
     api.get<ApiData<DispatchEligibility>>(
       `/operations/dispatch/eligibility/${workOrderId}`,
@@ -407,11 +415,17 @@ export const operationsApi = {
       force?: boolean;
       reason?: string;
       overrideReason?: string;
+      /** true: the job's own date and everybody on it move too. Left out: only this technician. */
+      moveJob?: boolean;
     },
   ) =>
     api.post<
       ApiData<{
         preview?: boolean;
+        /** The job's own date; null when the card stays on its day or the job has no date. */
+        job?: DispatchJobDates | null;
+        /** After a confirmed move of the whole job. */
+        movedJob?: { start: string; end: string; cards: number } | null;
         jobLabel?: string;
         fromLabel?: string;
         toLabel?: string;
@@ -420,9 +434,9 @@ export const operationsApi = {
       }>
     >(`/operations/dispatch/${id}/reschedule`, body),
 
-  reassignCandidates: (id: string) =>
+  reassignCandidates: (id: string, search?: string) =>
     api.get<ApiData<DispatchReassignData>>(
-      `/operations/dispatch/${id}/reassign-candidates`,
+      `/operations/dispatch/${id}/reassign-candidates${q({ q: search })}`,
     ),
 
   reassignDispatch: (

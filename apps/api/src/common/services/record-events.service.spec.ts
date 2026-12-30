@@ -150,7 +150,11 @@ describe('RecordEventsService', () => {
     await expect(
       make('TECHNICIAN').service.list('WORK_ORDER', 'w1', user, {}),
     ).rejects.toThrow('You cannot see');
-    for (const type of ['EMPLOYEE', 'constructor'])
+    // Named time off can be in it.
+    await expect(
+      make('SUPERVISOR').service.list('EMPLOYEE', 'e1', user, {}),
+    ).rejects.toThrow('You cannot see');
+    for (const type of ['NOBODY', 'constructor'])
       await expect(
         make('ADMIN').service.list(type, 'w1', user, {}),
       ).rejects.toThrow('no history');

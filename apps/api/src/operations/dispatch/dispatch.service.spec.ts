@@ -82,7 +82,7 @@ describe('DispatchService override history', () => {
       },
       employee: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUnique: jest.fn().mockResolvedValue(null) },
-      workOrder: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'w1' }) },
+      workOrder: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'w1', code: 'QA-1' }) },
     };
     const prisma = {
       ...tx,
@@ -97,11 +97,11 @@ describe('DispatchService override history', () => {
     return {
       tx,
       record,
-      service: new DispatchService(prisma as never, { record } as never, checks),
+      service: new DispatchService(prisma as never, { record } as never, checks, {} as never),
     };
   };
 
-  it('leaves one event on the job, in the same transaction', async () => {
+  it('leaves one event on the job and one on the person, in the same transaction', async () => {
     const { tx, record, service } = make(DispatchAssignmentStatus.CONFLICT);
     await service.override('d1', { reason: ' CREW SHORT ' }, user);
     expect(record.mock.calls).toEqual([
@@ -111,16 +111,31 @@ describe('DispatchService override history', () => {
           type: 'WORK_ORDER',
           id: 'w1',
           action: 'OVERRIDE',
-          old: { dispatchStatus: 'CONFLICT', conflict: 'OVERLAP' },
+          // The words of what stops it now, not the old label.
+          old: { dispatchStatus: 'CONFLICT', conflict: 'Q. Tech has approved time off.' },
           new: {
             dispatchStatus: 'POSTED',
             conflict: null,
             assignmentId: 'd1',
             technician: 'Q. TECH',
+            employeeId: 'e1',
             day: '2026-09-14',
             // Read back when the job is posted or released, so nobody is asked twice.
             blocks: ['TIME_OFF:t1'],
           },
+          reason: 'CREW SHORT',
+          user,
+        },
+      ],
+      // The person's own history. No truck was on it, so no truck gets a line.
+      [
+        tx,
+        {
+          type: 'EMPLOYEE',
+          id: 'e1',
+          action: 'OVERRIDE',
+          old: { conflict: 'Q. Tech has approved time off.' },
+          new: { job: 'QA-1', jobId: 'w1', day: '2026-09-14' },
           reason: 'CREW SHORT',
           user,
         },

@@ -3,7 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { createDatabaseTestApp, describeWithDatabase } from './test-app';
+import { createDatabaseTestApp, describeWithDatabase, forgetOverrides } from './test-app';
 import { signInAs, type QaName } from './test-users';
 
 type Answer = { status: number; body: { error?: { code?: string; message?: string; details?: Record<string, unknown> }; data?: Record<string, unknown> } };
@@ -88,6 +88,7 @@ describeWithDatabase('the forms of one job', () => {
       if (tech.userId) await prisma.mobileNotification.deleteMany({ where: { userId: tech.userId, createdAt: { gte: started } } });
       await prisma.hrGpsFlag.deleteMany({ where: { timeEntryId: { in: entries } } });
       await prisma.timeEntry.deleteMany({ where: { id: { in: entries } } });
+      await forgetOverrides(prisma, jobIds);
       await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...ruleIds] } } });
       await prisma.recordEvent.deleteMany({ where: { recordType: 'FORM_RULE', recordId: 'start-check', createdAt: { gte: started } } });
       await prisma.formRule.deleteMany({ where: { id: { in: ruleIds } } });

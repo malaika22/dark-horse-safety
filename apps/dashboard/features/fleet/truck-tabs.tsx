@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardRowActionMenu, DashboardToolbarButton, nameCase, personCase, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardRowActionMenu, DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetOverview, type FleetInventoryItem, type FleetPlaceCard, type FleetTruckAsset, type FleetTruckDetail } from "@/lib/fleet-api";
 import { jobStatusBadge } from "@/lib/job-label";
 import { useUrlParams } from "@/lib/use-url-search";
@@ -682,6 +682,29 @@ export function TruckDocumentsTab({ truck, upload }: { truck: FleetTruckDetail; 
 }
 
 export function TruckHistoryTab({ truck }: { truck: FleetTruckDetail }) {
+  return (
+    <div className="space-y-4">
+      {truck.overrides.length ? (
+        <RelatedList
+          title="Put on a job anyway"
+          icon="clipboard"
+          first={25}
+          items={truck.overrides}
+          getKey={(row) => row.id}
+          render={(row) => (
+            <RelatedRow
+              title={row.passed}
+              meta={[<RecordLink key="job" href={`/operations/work-orders/${row.job.id}`}>{row.job.code}</RecordLink>, `For ${formatYardDate(row.day)}`, row.reason && `Reason: ${plainText(row.reason)}`, `${personCase(row.who)}, ${formatYardDateTime(row.when)}`]}
+            />
+          )}
+        />
+      ) : null}
+      {truck.audit.length ? <TruckChanges truck={truck} /> : null}
+    </div>
+  );
+}
+
+function TruckChanges({ truck }: { truck: FleetTruckDetail }) {
   return (
     <RelatedList
       title="Changes made in the app"
