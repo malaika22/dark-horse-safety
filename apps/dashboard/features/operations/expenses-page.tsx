@@ -44,7 +44,7 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
           <button type="button" onClick={() => pushUrl({ open: row.id })} className="text-left font-[510] underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
             {row.merchant ? nameCase(row.merchant) : (reason ?? "No vendor given")}
           </button>
-          {row.merchant && reason ? <div className="text-[13px] text-[#A1A1AA]">{reason}</div> : null}
+          {reason && row.merchant && row.merchant.toLowerCase() !== reason.toLowerCase() ? <div className="text-[13px] text-[#A1A1AA]">{reason}</div> : null}
           {about ? <div className="text-[13px] text-[#A1A1AA]">{about}</div> : null}
           {row.notes ? (
             <div title={row.notes} className="line-clamp-2 text-[13px] text-[#A1A1AA]">
