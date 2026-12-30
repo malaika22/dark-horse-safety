@@ -189,6 +189,13 @@ describeWithDatabase('invoices', () => {
     for (const body of [{}, { reason: '  ' }]) expect((await undo(first.id, body)).status).toBe(400);
     expect(await ok<Invoice>(undo(first.id, { reason: 'QA wrong customer PO' }))).toMatchObject({ state: 'undone', undoneReason: 'QA wrong customer PO', undoneByName: expect.stringMatching(/QA-Supervisor/i) as string, total: 100 });
     expect(await stateOf(one.id)).toBe('ready');
+    // Its number is free again; one that stands is not, whatever the capitals.
+    const reused = await made([(await ticket()).id], { number: 'QA-U1' });
+    const other = await ticket();
+    expect((await make([other.id], { number: 'qa-u1' })).code).toBe('NUMBER_TAKEN');
+    const free = await made([other.id], { number: 'QA-U3' });
+    expect((await call('patch', `/operations/invoices/${free.id}`, { invoiceDate: today, number: 'QA-U1' })).code).toBe('NUMBER_TAKEN');
+    await ok(call('patch', `/operations/invoices/${reused.id}`, { invoiceDate: today, number: 'QA-U1' }));
     expect((await undo(first.id, { reason: 'QA again' })).status).toBe(409);
     expect((await call('post', `/operations/invoices/${first.id}/send`, { recipient: 'QA', sentOn: today })).status).toBe(409);
 

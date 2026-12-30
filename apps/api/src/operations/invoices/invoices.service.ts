@@ -141,6 +141,7 @@ export class InvoicesService {
           code: 'PO_MISSING',
           message: `Customer PO missing on ${jobsWithoutPo.map((job) => job.code).join(', ')}. Add the PO on the job, or write down why the invoice goes out without it.`,
         });
+      await this.numberIsFree(tx, data.number);
       const made = await tx.invoice.create({
         data: { ...data, customerId, total: await ticketsTotal(tx, ids), createdByName: by, tickets: { create: ids.map((id) => ({ salesTicketId: id, liveTicketId: id })) } },
       });
@@ -157,6 +158,7 @@ export class InvoicesService {
     await this.prisma.$transaction(async (tx) => {
       const before = await this.locked(tx, id);
       if (invoiceState(before) !== 'prepared') throw new ConflictException({ code: 'NOT_PREPARED', message: `This invoice ${before.undoneAt ? 'was undone' : 'is marked as sent'}, so it can't be changed.` });
+      await this.numberIsFree(tx, data.number, id);
       const after = await tx.invoice.update({ where: { id }, data });
       const [old, next] = [readable(before), readable(after)];
       if (JSON.stringify(old) !== JSON.stringify(next)) await this.events.record(tx, { type: 'INVOICE', id, action: 'INVOICE_CHANGED', old, new: next, user });
@@ -186,6 +188,14 @@ export class InvoicesService {
       await this.events.record(tx, { type: 'INVOICE', id, action: 'INVOICE_UNDONE', reason, user });
     });
     return this.detail(id);
+  }
+
+  /** A number stands on one invoice only; an undone invoice gives its number free. The lock makes a second person wait. */
+  private async numberIsFree(tx: Prisma.TransactionClient, number: string | null | undefined, id?: string) {
+    if (!number) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${number.toLowerCase()}`}))`;
+    const taken = await tx.invoice.findFirst({ where: { number: { equals: number, mode: 'insensitive' }, undoneAt: null, id: { not: id } }, select: { customer: { select: { name: true } } } });
+    if (taken) throw new ConflictException({ code: 'NUMBER_TAKEN', message: `Invoice number ${number} is already on an invoice for ${taken.customer.name}.` });
   }
 
   /** The invoice, held until the transaction ends: two people never change it at once. */
