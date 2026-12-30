@@ -9,7 +9,7 @@ import { fieldLine, linesTotal, packetOf, withAudit } from '../operations/common
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
-import { CloseoutDto, DeclineDto, FileInput, JobPhotoDto, JobsQuery, RequestHelpDto, SalesTicketDto } from './dto/mobile.dto';
+import { CloseoutDto, DeclineDto, EntryNoteDto, FileInput, JobPhotoDto, JobsQuery, RequestHelpDto, SalesTicketDto } from './dto/mobile.dto';
 import { MobileContext, dateOnly, employeeName, haversineMeters, isoDate, num } from './mobile-context.service';
 import { CARD_JOB, MobileSettingsLink } from './mobile-settings-link.service';
 import { normalizeDefinition } from './mobile-form-schema';
@@ -30,6 +30,12 @@ function imageFile(file: FileInput) {
   }
   return { fileName: `${file.fileName.replace(/\.[a-z0-9]+$/i, '').slice(0, 150) || 'photo'}.${ext}`, contentBase64: file.contentBase64, mimeType: PHOTO_TYPES[ext] };
 }
+
+/** The history line that holds a technician's note on a job. */
+const JOB_NOTE = 'JOB_NOTE';
+const NOTE_FIELDS = { id: true, new: true, userId: true, userName: true, createdAt: true } satisfies Prisma.RecordEventSelect;
+const jobNote = (row: Prisma.RecordEventGetPayload<{ select: typeof NOTE_FIELDS }>, userId: string) =>
+  ({ id: row.id, text: (row.new as { note?: string } | null)?.note ?? '', at: row.createdAt, by: row.userName, mine: row.userId === userId });
 
 const include = { workOrder: { include: CARD_JOB } } satisfies Prisma.DispatchAssignmentInclude;
 type Row = Prisma.DispatchAssignmentGetPayload<{ include: typeof include }>;
@@ -222,6 +228,32 @@ export class MobileJobsService {
         },
       });
       return { data: { id: row.id, url: workOrderPhotoUrl(row.storageKey), kind: row.kind, formName: row.formName, columnName: row.columnName, capturedAt: row.capturedAt, lat: row.lat, lng: row.lng } };
+    });
+  }
+
+  /** JB-10. Notes written on the job from the phone by anyone on it, newest first. */
+  async notes(userId: string, id: string) {
+    const { a } = await this.own(userId, id);
+    const rows = await this.prisma.recordEvent.findMany({
+      where: { recordType: 'WORK_ORDER', recordId: a.workOrderId, action: JOB_NOTE },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+      select: NOTE_FIELDS,
+    });
+    return { data: { items: rows.map((row) => jobNote(row, userId)) } };
+  }
+
+  /** JB-11. Kept in the job's history, where the office reads it. Needs no clock-in. */
+  async addNote(userId: string, id: string, dto: EntryNoteDto) {
+    const { a } = await this.own(userId, id);
+    assertNotClientRecord('JOB', a.workOrder);
+    return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      if (a.status !== 'ACCEPTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Accept the job before adding notes to it.' });
+      const saved = await this.flow.run(async (tx) => {
+        await this.flow.note(tx, a.workOrderId, JOB_NOTE, technicianUser(userId), { new: { note: dto.text.trim() } });
+        return tx.recordEvent.findFirstOrThrow({ where: { recordType: 'WORK_ORDER', recordId: a.workOrderId, action: JOB_NOTE, userId }, orderBy: { createdAt: 'desc' }, select: NOTE_FIELDS });
+      });
+      return { data: jobNote(saved, userId) };
     });
   }
 

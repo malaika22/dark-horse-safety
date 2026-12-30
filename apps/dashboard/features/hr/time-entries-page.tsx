@@ -438,7 +438,7 @@ function Figures({
     { title: "To approve", n: kpi.toApprove, meta: "Sent from the phone", patch: { status: "TO_APPROVE" } },
     { title: "Missing clock-out", n: kpi.missingClockOut, meta: "Clocked in, never out", patch: { mco: "1" } },
     { title: "No work order", n: kpi.jobMissing, meta: "Regular time without a job", patch: { wo: "missing" } },
-    { title: "Outside the job site", n: kpi.gpsFlagged, meta: "By the phone's position", patch: { gps: "1" } },
+    { title: "GPS flags", n: kpi.gpsFlagged, meta: "Outside the job site or no GPS", patch: { gps: "1" } },
     { title: "Repeated rows", n: kpi.repeated, meta: "Not counted in the hours", patch: { flag: "repeated" } },
   ];
   return (

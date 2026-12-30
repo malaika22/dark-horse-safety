@@ -1046,21 +1046,35 @@ export class PayrollReviewService {
       }
 
       if (kind === 'gps') {
+        const noGpsOut = Boolean(entry.clockOut) && entry.clockOutLat == null;
         return {
           data: {
             kind,
             targetId,
-            metaLine: [name, 'CLOCK-IN', dateLabel, entry.clockIn || '']
+            metaLine: [
+              name,
+              noGpsOut ? 'CLOCK-IN AND CLOCK-OUT' : 'CLOCK-IN',
+              dateLabel,
+              [entry.clockIn, noGpsOut && entry.clockOut]
+                .filter(Boolean)
+                .join(' – '),
+            ]
               .filter(Boolean)
               .join(' · '),
             location: '',
             jobSite: '',
             flagReason: '',
             entry: {
-              location:
-                entry.clockInDistanceMi != null
-                  ? `${entry.clockInDistanceMi.toFixed(1)} MI FROM JOB SITE`
-                  : entry.gpsLabel || '',
+              location: [
+                entry.clockInLat == null
+                  ? 'NO GPS AT CLOCK-IN'
+                  : entry.clockInDistanceMi != null
+                    ? `${entry.clockInDistanceMi.toFixed(1)} MI FROM JOB SITE`
+                    : entry.gpsLabel,
+                noGpsOut && 'NO GPS AT CLOCK-OUT',
+              ]
+                .filter(Boolean)
+                .join(' · '),
               jobSite: [wo, entry.customerName].filter(Boolean).join(' · '),
               flagReason:
                 entry.gpsStatusLabel ||

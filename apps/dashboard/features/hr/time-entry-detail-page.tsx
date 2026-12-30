@@ -202,6 +202,12 @@ function EntryPage({ entryId }: { entryId: string }) {
   );
 }
 
+/** "No GPS at clock-out.": what each open flag is about. An entry flagged without one, by an older version, says it in general. */
+function gpsProblem(flags: Entry["gpsFlags"]) {
+  if (!flags.length) return "The phone's position needs a review.";
+  return flags.map((flag) => `${flag.noGps ? "The phone had no GPS" : "The phone was outside the job site"} at ${flag.at === "CLOCK_OUT" ? "clock-out" : "clock-in"}.`).join(" ");
+}
+
 /** What is wrong with the entry, only when something is. */
 function needsAttention(entry: Entry) {
   const typed = typedJob(entry.workOrderCode);
@@ -217,7 +223,7 @@ function needsAttention(entry: Entry) {
     !entry.job && !entry.customerName && needsJob(entry) && (typed ? `Work order ${typed} is not in the work order list.` : "Regular time without a work order."),
     !isClientEntry(entry) && entry.gpsFlagged && (
       <>
-        The phone was outside the job site. <RecordLink href="/hr/gps-flag-review">Open the GPS flags</RecordLink>
+        {gpsProblem(entry.gpsFlags)} <RecordLink href="/hr/gps-flag-review">Open the GPS flags</RecordLink>
       </>
     ),
     !isClientEntry(entry) && (entry.editRequest ? <TimeChange request={entry.editRequest} /> : entry.correctionRequested && "Waiting for a correction from the technician."),

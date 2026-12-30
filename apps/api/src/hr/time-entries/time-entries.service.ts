@@ -862,7 +862,7 @@ export class TimeEntriesService {
   async getOne(id: string) {
     const row = await this.loadRow(id);
     const entry = await this.mapOne(row);
-    const [job, ticket, cycle, sheet, pauses, original, editRequest] = await Promise.all([
+    const [job, ticket, cycle, sheet, pauses, original, editRequest, gpsFlags] = await Promise.all([
       entry.workOrderId
         ? this.prisma.workOrder.findUnique({
             where: { id: entry.workOrderId },
@@ -923,6 +923,14 @@ export class TimeEntriesService {
         orderBy: { createdAt: 'desc' },
         select: { id: true, status: true },
       }),
+      this.prisma.hrGpsFlag.findMany({
+        where: {
+          timeEntryId: id,
+          decision: { in: ['PENDING', 'MORE_INFO'] },
+        },
+        orderBy: { eventAt: 'asc' },
+        select: { id: true, type: true, eventType: true },
+      }),
     ]);
     const [crew, period] = await Promise.all([
       job ? this.crewOf(row, job.code) : [],
@@ -954,6 +962,12 @@ export class TimeEntriesService {
           ...period,
         },
         sheet,
+        /** What the office still has to decide about the phone's position. */
+        gpsFlags: gpsFlags.map((flag) => ({
+          id: flag.id,
+          noGps: flag.type === 'GPS_UNAVAILABLE',
+          at: flag.eventType === 'CLOCK-OUT' ? 'CLOCK_OUT' : 'CLOCK_IN',
+        })),
         pauses: pauses.map((p) => ({
           ...p,
           startedAt: p.startedAt.toISOString(),

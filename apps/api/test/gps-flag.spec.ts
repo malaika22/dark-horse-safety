@@ -37,12 +37,13 @@ describeWithDatabase('GPS flag', () => {
   const listed = async (id: string) => ((await call('get', '/hr/gps-flags', undefined, office)).data.flags as Json[]).find((row) => row.id === id);
   const step = (data: Json, event: string) => (data.timeline as Json[]).find((row) => row.event === event)?.at as string | undefined;
 
-  /** Clocks in and out again; the clock-in raises the flag. */
-  async function clockIn(position: object) {
+  const SITE = { lat: 31.95, lng: -102.1 };
+  /** Clocks in and out again, the last with GPS unless told otherwise: only the clock-in raises a flag then. */
+  async function clockIn(position: object, out: object = SITE) {
     const { data } = await call('post', '/mobile/v1/clock/in', { workOrderId, category: 'REGULAR', ...position });
     entries.push(data.timeEntryId as string);
-    await call('post', '/mobile/v1/clock/out', {});
-    return data;
+    const { data: ended } = await call('post', '/mobile/v1/clock/out', out);
+    return { ...data, ended } as Json;
   }
 
   beforeAll(async () => {
@@ -99,6 +100,27 @@ describeWithDatabase('GPS flag', () => {
   it('has no distance when the phone had no GPS', async () => {
     const clock = await clockIn({});
     expect(await flag(clock.gpsFlag.id as string)).toMatchObject({ type: 'GPS_UNAVAILABLE', clockLocation: null, distanceFromJobMeters: null });
+  });
+
+  it('flags a clock-out without GPS, and keeps the entry flagged until each of its flags is decided', async () => {
+    const clear = await clockIn(SITE);
+    expect([clear.gpsFlag, clear.ended.gpsFlag]).toEqual([{ raised: false }, { raised: false }]);
+
+    const clock = await clockIn({ lat: 31.97, lng: -102.1 }, {});
+    const [first, second] = [clock.gpsFlag.id as string, clock.ended.gpsFlag.id as string];
+    expect(clock.ended).toMatchObject({ status: 'CLOCKED_OUT', gpsFlag: { raised: true, type: 'GPS_UNAVAILABLE', explanationRequired: true } });
+    expect(await flag(first)).toMatchObject({ event: 'CLOCK_IN', type: 'OUTSIDE_GEOFENCE' });
+    expect(await flag(second)).toMatchObject({ event: 'CLOCK_OUT', status: 'OPEN', workOrder: code, timeEntryId: clock.timeEntryId, clockLocation: null, distanceFromJobMeters: null });
+    expect((await prisma.mobileNotification.findFirstOrThrow({ where: { userId, dedupeKey: { startsWith: `gps:${second}` } } })).body).toContain('clock-out');
+
+    const entry = async () => (await call('get', `/hr/time-entries/${clock.timeEntryId}`, undefined, office)).data;
+    expect((await call('get', `/hr/gps-flags/${second}`, undefined, office)).data.alertBanner).toBe('GPS SIGNAL UNAVAILABLE AT CLOCK-OUT');
+    expect(await entry()).toMatchObject({ gpsFlagged: true, gpsFlags: [{ id: first, noGps: false, at: 'CLOCK_IN' }, { id: second, noGps: true, at: 'CLOCK_OUT' }] });
+
+    await decide(second, 'ACCEPTED');
+    expect(await entry()).toMatchObject({ gpsFlagged: true, gpsFlags: [{ id: first }] });
+    await decide(first, 'ACCEPTED');
+    expect(await entry()).toMatchObject({ gpsFlagged: false, gpsLabel: 'ACCEPTED', gpsFlags: [] });
   });
 
   it('keeps the time of the explanation, asks again with MORE_INFO, and goes back to the office once answered', async () => {

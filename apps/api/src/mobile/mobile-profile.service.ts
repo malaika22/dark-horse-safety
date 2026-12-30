@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { OnCallRules, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { NOT_CLIENT } from '../common/client-record';
 import { normalizePhone } from '../common/utils/phone.util';
 import { RestrictedService } from '../hr/employees/restricted.service';
 import { YARD_TZ, yardInstant } from '../common/utils/yard-time.util';
@@ -308,9 +309,10 @@ export class MobileProfileService {
       ...extras(a),
     }));
     const nextJob = schedule.find((job) => job.status !== 'COMPLETED') ?? null;
-    const [refused, nextShift] = await Promise.all([
+    const [refused, nextShift, lastClockOutAt] = await Promise.all([
       !open && nextJob?.formsMissingBeforeWork.length ? this.link.startRefused(nextJob.workOrderId) : false,
       this.nextShift(e.id, day, rules),
+      this.lastClockOut(e.id),
     ]);
     return {
       data: {
@@ -326,6 +328,7 @@ export class MobileProfileService {
           clockIn: open?.clockIn ?? null,
           clockInAt: open ? shiftInstants(open).clockInAt : null,
           workOrderCode: open?.workOrderCode ?? null,
+          lastClockOutAt,
         },
         attentionCount: attention,
         unreadNotifications: unread,
@@ -337,6 +340,18 @@ export class MobileProfileService {
         onCall: oncall ? { id: oncall.id, ...this.shiftWindow(oncall, rules), zone: oncall.zone, status: oncall.status, role: oncall.employeeId === e.id ? 'PRIMARY' : 'BACKUP', ...checkIns(oncall.id) } : null,
       },
     };
+  }
+
+  /** The end of the latest finished shift, also while a new one is running; null before the first one. */
+  private async lastClockOut(employeeId: string) {
+    const recent = await this.prisma.timeEntry.findMany({
+      where: { employeeId, archivedAt: null, clockOut: { not: null }, ...NOT_CLIENT.TIME },
+      orderBy: [{ workDate: 'desc' }, { createdAt: 'desc' }],
+      take: 20,
+      select: { workDate: true, clockIn: true, clockOut: true, clockInAt: true, clockOutAt: true },
+    });
+    const last = Math.max(0, ...recent.map((entry) => shiftInstants(entry).clockOutAt?.getTime() ?? 0));
+    return last ? new Date(last) : null;
   }
 
   /** The first job or published on-call shift after `day`, whichever starts first. */

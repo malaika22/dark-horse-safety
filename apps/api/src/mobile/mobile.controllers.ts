@@ -77,6 +77,8 @@ const jobCard = {
   photos: [photo],
 };
 
+const jobNote = { id: 'uuid', text: 'Customer released at 4 PM', at: '2026-11-07T14:22:00.000Z', by: 'Ada Lovelace', mine: true };
+
 const homeJob = {
   assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-100', title: 'Tubing inspection', serviceType: 'FALL PROTECTION', customer: 'Acme', location: 'Well 4',
   startTime: '08:00', endTime: '16:00', status: 'ACCEPTED', contactName: 'Linda M.', formsRequired: 5, formsSubmitted: 3, formsMissingBeforeWork: [missingForm],
@@ -178,7 +180,7 @@ export class MobileProfileController {
     timeZone: 'America/Chicago',
     mode: 'WORKING',
     blockedReason: null,
-    clock: { status: 'CLOCKED_IN', timeEntryId: 'uuid', clockIn: '07:05', clockInAt: '2026-11-07T13:05:00.000Z', workOrderCode: 'WO-100' },
+    clock: { status: 'CLOCKED_IN', timeEntryId: 'uuid', clockIn: '07:05', clockInAt: '2026-11-07T13:05:00.000Z', workOrderCode: 'WO-100', lastClockOutAt: '2026-11-06T21:45:00.000Z' },
     attentionCount: 1,
     unreadNotifications: 3,
     pendingEditsCount: 0,
@@ -269,7 +271,7 @@ export class MobileClockController {
 
   @Post('clock/out')
   @HttpCode(200)
-  @MobileOp('CL-3 Clock out', {
+  @MobileOp('CL-3 Clock out. Without lat and lng it still succeeds and raises a GPS flag.', {
     status: 'CLOCKED_OUT',
     timeEntryId: 'uuid',
     clockOut: '17:00',
@@ -277,6 +279,7 @@ export class MobileClockController {
     clockOutAt: '2026-11-07T23:00:00.000Z',
     timeZone: 'America/Chicago',
     summary: { workMinutes: 540, breakMinutes: 30, pauseMinutes: 45, totalMinutes: 585 },
+    gpsFlag: { raised: false },
     formsMissing: [],
   })
   out(@CurrentUser() u: AuthUser, @Body() d: D.ClockOutDto) { return this.s.clockOut(u.id, d); }
@@ -307,7 +310,7 @@ export class MobileClockController {
 
   @Post('clock/pause')
   @HttpCode(200)
-  @MobileOp('CL-7 Pause', { pauseId: 'uuid', startedAt: '2026-11-07T16:00:00.000Z' })
+  @MobileOp('CL-7 Pause. note is required for EQUIPMENT_ISSUE and OTHER.', { pauseId: 'uuid', startedAt: '2026-11-07T16:00:00.000Z' })
   pause(@CurrentUser() u: AuthUser, @Body() d: D.PauseDto) { return this.s.pause(u.id, d); }
 
   @Post('clock/resume')
@@ -317,7 +320,7 @@ export class MobileClockController {
 
   @Get('gps-flags')
   @MobileOp('GF-1 My GPS flags', {
-    items: [{ id: 'uuid', type: 'OUTSIDE_GEOFENCE', status: 'OPEN', eventAt: '2026-11-07T12:05:00.000Z', workOrder: 'WO-100' }],
+    items: [{ id: 'uuid', type: 'OUTSIDE_GEOFENCE', event: 'CLOCK_IN', status: 'OPEN', eventAt: '2026-11-07T12:05:00.000Z', workOrder: 'WO-100' }],
   })
   flags(@CurrentUser() u: AuthUser) { return this.s.flags(u.id); }
 
@@ -325,6 +328,7 @@ export class MobileClockController {
   @MobileOp('GF-2 GPS flag detail. status: OPEN, EXPLAINED (in review), MORE_INFO (the office asked: decisionNotes) or RESOLVED', {
     id: 'uuid',
     type: 'CLOCK_IN_FROM_HOME',
+    event: 'CLOCK_IN',
     status: 'OPEN',
     workOrder: 'WO-100',
     customer: 'Acme',
@@ -398,6 +402,14 @@ export class MobileJobsController {
   @Post(':id/photos')
   @MobileOp('JB-8 Save a photo against the job. Returns it as it appears in photos[].', photo)
   photo(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.JobPhotoDto) { return this.s.addPhoto(u.id, id, d); }
+
+  @Get(':id/notes')
+  @MobileOp('JB-10 Notes on the job, newest first. Anyone on the job wrote them.', { items: [jobNote] })
+  notes(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.notes(u.id, id); }
+
+  @Post(':id/notes')
+  @MobileOp('JB-11 Save a note on the job, also before a clock-in. Returns the note.', jobNote)
+  addNote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.EntryNoteDto) { return this.s.addNote(u.id, id, d); }
 
   @Get(':id/closeout')
   @MobileOp('CO-1 Closeout summary', {

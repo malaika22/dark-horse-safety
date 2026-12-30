@@ -17,6 +17,7 @@ const ACTIONS: Record<string, string> = {
   CREATED: "Work order created",
   MADE_FROM_QUOTE: "Made from a quote",
   POSTED: "Posted to the phone",
+  JOB_NOTE: "Note from the phone",
   HOLD: "Put on hold",
   RELEASE: "Released from hold",
   ACCEPT: "Job accepted on the phone",
@@ -99,8 +100,8 @@ export function HistoryTimeline({
   onRetry: () => void;
 }) {
   const entries = [
-    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${personCase(e.userName)} · ${relative(e.createdAt)}`, reason: e.reason })),
-    ...recorded.map((r) => ({ id: r.id, label: r.label, meta: [recordedBy, relative(r.at)].filter(Boolean).join(" · "), reason: null })),
+    ...(history?.items ?? []).map((e) => ({ id: e.id, label: eventLabel(e), meta: `${personCase(e.userName)} · ${relative(e.createdAt)}`, detail: e.reason ? `Reason: ${plainText(e.reason)}` : e.action === "JOB_NOTE" && typeof e.new?.note === "string" ? e.new.note : null })),
+    ...recorded.map((r) => ({ id: r.id, label: r.label, meta: [recordedBy, relative(r.at)].filter(Boolean).join(" · "), detail: null })),
   ];
   if (history && !entries.length) {
     return <RecordEmpty icon="activity" title="No changes recorded yet" later="Who changed what, and when, shows here from the first change on." />;
@@ -118,7 +119,7 @@ export function HistoryTimeline({
           <li key={entry.id} className="border-l-[1px] border-[#27272A] pl-3">
             <p className="break-words text-[#E4E4E7]">{entry.label}</p>
             <p className="text-[#71717B] readable:text-[#A1A1AA]">{entry.meta}</p>
-            {entry.reason ? <p className="break-words text-[#A1A1AA]">Reason: {plainText(entry.reason)}</p> : null}
+            {entry.detail ? <p className="break-words text-[#A1A1AA]">{entry.detail}</p> : null}
           </li>
         ))}
       </ol>
