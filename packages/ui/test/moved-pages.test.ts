@@ -46,6 +46,11 @@ describe("pages that became a tab of another page", () => {
     expect(existsSync(join(DASHBOARD, "app/(app)/settings/mobile-sync/errors/[code]/page.tsx"))).toBe(true);
   });
 
+  it("include Run History; one failed run keeps its page", () => {
+    expect(moved).toContainEqual({ from: "/reports/runs", to: "/reports", tab: "runs" });
+    expect(existsSync(join(DASHBOARD, "app/(app)/reports/runs/[id]/page.tsx"))).toBe(true);
+  });
+
   it("have no link or menu entry left", () => {
     const gone = [...moved.map(({ from }) => from), ...merged];
     const left = [...texts, ...apiTexts].flatMap(({ file, text }) => gone.filter((from) => new RegExp(`["'\`]${from}["'\`?]`).test(text)).map((from) => `${file}: ${from}`));

@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type HubRun } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { pushUrl, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 
 function tone(status: string): DashboardBadgeVariant {
   if (status === "FAILED") return "error";
@@ -14,9 +14,10 @@ function tone(status: string): DashboardBadgeVariant {
   return "success";
 }
 
-export function ReportRunsPage() {
+/** The Run history tab of Reports. ?report= shows the runs of one report. */
+export function ReportRuns() {
   const router = useRouter();
-  const report = useSearchParams().get("report") ?? "";
+  const report = useUrlValue("report");
   const [items, setItems] = React.useState<HubRun[]>([]);
   const [summary, setSummary] = React.useState({ total: 0, delivered: 0, failed: 0, generating: 0 });
   const [query, setQuery] = useUrlSearch();
@@ -45,7 +46,7 @@ export function ReportRunsPage() {
   ];
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+    <div className="space-y-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell icon="lightning" title="Total runs" value={String(summary.total)} meta="All runs" />
@@ -70,10 +71,10 @@ export function ReportRunsPage() {
       {report ? (
         <div className="flex items-center gap-2 text-[12px] uppercase text-[#71717B]">
           <span>Showing runs of {report}</span>
-          <DashboardToolbarButton onClick={() => router.push("/reports/runs")}>Show all runs</DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => pushUrl({ report: "", q: "" })}>Show all runs</DashboardToolbarButton>
         </div>
       ) : null}
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => { if (row.status === "FAILED") router.push("/reports/runs/" + row.id); }} rowHref={(row) => (row.status === "FAILED" ? "/reports/runs/" + row.id : undefined)} emptyMessage="No runs match these filters." />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => { if (row.status === "FAILED") router.push("/reports/runs/" + row.id); }} rowHref={(row) => (row.status === "FAILED" ? "/reports/runs/" + row.id : undefined)} emptyMessage={summary.total === 0 ? "No report has been run yet. Each run shows here with its period, who started it, its format, rows and status." : "No runs match these filters."} />
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setStatus(""); setTriggered(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["READY"].map((value) => ({ value, label: value }))} />
