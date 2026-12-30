@@ -678,9 +678,12 @@ export function RulesTab({ customer, onChanged }: TabProps) {
         </div>
       ) : null}
       <section aria-labelledby="customer-requirements" className="space-y-3">
-        <h2 id="customer-requirements" className="font-sans text-[15px] font-[510] text-[#E4E4E7]">
-          Requirements <span className="tabular-nums text-[#A1A1AA]">{requirements.toLocaleString("en-US")}</span>
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-3 font-sans">
+          <h2 id="customer-requirements" className="text-[15px] font-[510] text-[#E4E4E7]">
+            Requirements <span className="tabular-nums text-[#A1A1AA]">{requirements.toLocaleString("en-US")}</span>
+          </h2>
+          {requirements && canManage ? <RecordLink href={`/crm/requirements/new?customerId=${customer.id}`}>Add requirement</RecordLink> : null}
+        </div>
         {requirements ? (
           <RequirementsPage customerId={customer.id} onChanged={onChanged} />
         ) : (

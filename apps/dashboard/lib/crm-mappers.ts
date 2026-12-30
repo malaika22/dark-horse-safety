@@ -309,9 +309,8 @@ function requirementEvidenceBadge(r: CrmRequirement): {
   if (due && due < yardTodayYmd() && s !== "COMPLETE") {
     return { label: "OVERDUE", variant: "error" };
   }
-  if (!docsNeeded || s === "COMPLETE" || Boolean(r.evidenceUrl?.trim())) {
-    return { label: "ON FILE", variant: "success" };
-  }
+  if (r.evidenceUrl?.trim()) return { label: "ON FILE", variant: "success" };
+  if (!docsNeeded || s === "COMPLETE") return { label: "NOT NEEDED", variant: "neutral" };
   if (s === "PENDING" || s === "NEEDS_REVIEW" || s === "IN_PROGRESS") {
     return { label: "PENDING", variant: "warning" };
   }
