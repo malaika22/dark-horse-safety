@@ -1,5 +1,9 @@
+import type { RecordKind } from '../../forms/form-records';
+
 export type ComplianceDoc = {
   id: string;
+  /** The word its form page has in the address (forms/form-records): /forms/air~<number>. */
+  kind: Extract<RecordKind, 'air' | 'site' | 'submittal'>;
   woNumber: string;
   documentType: string;
   customer: string;

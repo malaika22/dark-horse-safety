@@ -125,7 +125,7 @@ export function PermitDetailPage() {
   );
 
   if (!row) {
-    return <OpsDetailStateGate loading={!error} error={error} errorTitle="Not found" backHref="/safety/permits" onRetry={() => { setError(null); load(); }}>{null}</OpsDetailStateGate>;
+    return <OpsDetailStateGate loading={!error} error={error} errorTitle="Not found" backHref="/safety/filed-forms" onRetry={() => { setError(null); load(); }}>{null}</OpsDetailStateGate>;
   }
 
   const overrideEntry = row.history.find((item) => item.badge === "OVERRIDE");
@@ -169,7 +169,7 @@ export function PermitDetailPage() {
             {row.fields.map((item) => (
               <div key={item.label} className="border-b-[0.5px] border-[#18181B] py-2">
                 {item.label === "JSA DOCUMENT #" ? (
-                  <Link href={`/safety/permits?q=${encodeURIComponent(item.value)}`} className="break-words text-sm text-white underline">{item.value}</Link>
+                  <Link href={`/safety/filed-forms?q=${encodeURIComponent(item.value)}`} className="break-words text-sm text-white underline">{item.value}</Link>
                 ) : <p className="break-words text-sm text-white">{item.value}</p>}
                 <p className="text-[12px] uppercase text-[#71717B]">{item.label}</p>
               </div>

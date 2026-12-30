@@ -130,7 +130,7 @@ export function FormPage({ id }: { id: string }) {
       loading={!result || result.round !== round}
       error={result?.error}
       errorTitle={result?.missing ? "This form does not exist" : undefined}
-      backHref={result?.missing ? "/safety/permits" : undefined}
+      backHref={result?.missing ? "/safety/filed-forms" : undefined}
       onRetry={() => {
         setResult(null);
         setVersion((v) => v + 1);

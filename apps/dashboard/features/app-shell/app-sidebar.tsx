@@ -20,8 +20,8 @@ import { useSession } from "./session-context";
 
 function isActivePath(path: string, href?: string) {
   if (!href) return false;
-  // One EOD report belongs to Accountability, where the list is.
-  const pathname = path.startsWith("/crm/eod-reports/") ? "/crm/accountability" : path;
+  // One EOD report belongs to Accountability, where the list is; a permit's review and a compliance document to Safety Forms.
+  const pathname = path.startsWith("/crm/eod-reports/") ? "/crm/accountability" : /^\/safety\/(permits|compliance-documents)\//.test(path) ? "/safety/filed-forms" : path;
   if (href === "/dashboard") return pathname === "/dashboard";
 
   const matches = (h: string) =>

@@ -22,6 +22,42 @@ const toReview = (
   ] satisfies Array<[string, string, string?, string?]>
 ).map(([source, destination, key, value]) => ({ source, destination, permanent: false, ...(key ? { has: [{ type: "query" as const, key, value }] } : {}) }));
 
+const FILED = "/safety/filed-forms";
+/** The filters of the JSA / PTW Review and Compliance Documents by their new names, picked one from each list; the first redirect that fits wins, so the bare ones come last. */
+type OldFilter = [key: string, value: string, becomes: string];
+const old = (key: string, ...values: Array<[value: string, becomes: string]>): Array<OldFilter | null> => [...values.map(([value, becomes]): OldFilter => [key, value, becomes]), null];
+const toSafetyForms = [
+  {
+    source: "/safety/permits",
+    kinds: "jsa,permit",
+    filters: [
+      old("type", ["JSA", "kind=jsa&type="], ["PTW", "kind=permit&type="]),
+      old("chip", ["pending", "problem=waiting"], ["not-completed", "problem=not-completed"], ["active", "due=active"], ["expiring", "due=ending"], ["rejected", "status=REJECTED"]),
+    ],
+  },
+  {
+    source: "/safety/compliance-documents",
+    kinds: "air,site,submittal",
+    filters: [
+      old("chip", ["action", "problem=action"], ["expiring", "problem=expiring"], ["mismatch", "problem=mismatch"]),
+      old("expiringWithin", ["(?<within>expired|30|60|90)", "due=:within"]),
+    ],
+  },
+].flatMap(({ source, kinds, filters: [first, second] }) =>
+  first!.flatMap((a) =>
+    second!.map((b) => {
+      const found = [a, b].filter((one) => one !== null);
+      const becomes = found.map(([, , one]) => one).join("&");
+      return {
+        source,
+        destination: `${FILED}?${[becomes.includes("kind=") ? "" : `kind=${kinds}`, becomes].filter(Boolean).join("&")}`,
+        permanent: false,
+        ...(found.length ? { has: found.map(([key, value]) => ({ type: "query" as const, key, value })) } : {}),
+      };
+    }),
+  ),
+);
+
 const nextConfig: NextConfig = {
   transpilePackages: [
     "@dark-horse-safety/ui",
@@ -85,6 +121,7 @@ const nextConfig: NextConfig = {
         ["/operations/netsuite/:id/error", "/operations/billing"],
       ].map(([source, destination]) => ({ source: source!, destination: destination!, permanent: false })),
       ...toReview,
+      ...toSafetyForms,
     ]),
 };
 

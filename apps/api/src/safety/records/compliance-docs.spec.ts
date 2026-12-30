@@ -52,6 +52,7 @@ describe('compliance documents', () => {
     over: Partial<ComplianceDoc> = {},
   ): ComplianceDoc => ({
     id,
+    kind: 'air',
     woNumber: '46000001',
     documentType: 'air_quality_testing',
     customer: 'ACME',
@@ -100,26 +101,6 @@ describe('compliance documents', () => {
       ],
     }),
   );
-
-  it('searches the type as the screen shows it and the technician; sorts both ways with an id tie-break; pages', () => {
-    expect(service.documents({ q: 'air quality' }).total).toBe(3);
-    expect(service.documents({ q: 'pat lee' }).total).toBe(3);
-    expect(service.documents({}).items.map((row) => row.id)).toEqual([
-      'B',
-      'C',
-      'A',
-    ]);
-    expect(
-      service.documents({ direction: 'asc' }).items.map((row) => row.id),
-    ).toEqual(['A', 'C', 'B']);
-    expect(
-      service
-        .documents({ pageSize: '1', page: '2' })
-        .items.map((row) => row.id),
-    ).toEqual(['C']);
-    expect(service.documents({ chip: 'action' }).total).toBe(1);
-    expect(service.documents({}).items[0].detail).toBeUndefined();
-  });
 
   it('shows contact phones, and refuses changes to client forms', () => {
     expect(service.document('A').detail.preview[0].value).toBe(

@@ -2962,10 +2962,10 @@ export class WorkOrdersService {
       };
     });
     const kinds: Record<string, { kind: FiledForm['kind']; record: RecordKind; page: string }> = {
-      air_report: { kind: 'AIR', record: 'air', page: '/safety/compliance-documents' },
-      equipment_inspection: { kind: 'SITE', record: 'site', page: '/safety/compliance-documents' },
-      submittal: { kind: 'SUBMITTAL', record: 'submittal', page: '/safety/compliance-documents' },
-      audit: { kind: 'AUDIT', record: 'audit', page: '/safety/audits' },
+      air_report: { kind: 'AIR', record: 'air', page: '/safety/compliance-documents/' },
+      equipment_inspection: { kind: 'SITE', record: 'site', page: '/safety/compliance-documents/' },
+      submittal: { kind: 'SUBMITTAL', record: 'submittal', page: '/safety/compliance-documents/' },
+      audit: { kind: 'AUDIT', record: 'audit', page: '/safety/audits/' },
       supp_fleet_inspection_details: { kind: 'ASSET', record: 'asset', page: '' },
       supp_calibration_gas_readings: { kind: 'CALIBRATION', record: 'calibration', page: '' },
     };
@@ -2982,7 +2982,7 @@ export class WorkOrdersService {
         date: r.at && !Number.isNaN(Date.parse(r.at)) ? r.at : null,
         by: by(r.by),
         draft: false,
-        href: r.ref && page ? `${page}/${encodeURIComponent(r.ref)}` : null,
+        href: r.ref && page ? page + encodeURIComponent(r.ref) : null,
       });
     }
     return [...forms, ...assetForms(inspections.map((i) => ({ ...i, inspectorName: clientTechName(i.inspectorName) })))];
