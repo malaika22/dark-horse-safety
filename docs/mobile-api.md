@@ -491,7 +491,8 @@ Address suggestions for the home address screen. Fewer than 3 characters returns
       "timeEntryId": "uuid-or-null",
       "clockIn": "07:05",
       "clockInAt": "2026-11-07T13:05:00.000Z",
-      "workOrderCode": "WO-100"
+      "workOrderCode": "WO-100",
+      "lastClockOutAt": "2026-11-06T21:45:00.000Z"
     },
     "attentionCount": 1,
     "unreadNotifications": 3,
@@ -519,7 +520,7 @@ Address suggestions for the home address screen. Fewer than 3 characters returns
 
 `mode`: `WORKING` (open time entry) | `ON_CALL` (primary today) | `STANDBY` (backup today) | `OFF_DUTY`.
 
-`clock.status`: `CLOCKED_IN` | `PAUSED` | `CLOCKED_OUT`. When clocked out, `clockIn` and `workOrderCode` are null.
+`clock.status`: `CLOCKED_IN` | `PAUSED` | `CLOCKED_OUT`. When clocked out, `clockIn` and `workOrderCode` are null. `lastClockOutAt` is the end of the latest finished shift, or `null` before the first one; it is also set while a new shift is running.
 
 `nextJob` is the first item of `schedule`, or `null` when the technician has no posted or accepted job **on that day**. A job on a later day is not shown here; use `GET /jobs`. Schedule status is `ASSIGNED` (server status `POSTED`, waiting for accept/decline) or `ACCEPTED`. `onCall` is `null` when the employee is not on the day’s roster.
 
@@ -727,12 +728,15 @@ Idempotent. Closes any open pause first. `409 NOT_CLOCKED_IN` if nothing is open
       "pauseMinutes": 45,
       "totalMinutes": 595
     },
+    "gpsFlag": { "raised": false },
     "formsMissing": []
   }
 }
 ```
 
 `workMinutes` is total minus all pause minutes. `breakMinutes` counts only pauses whose reason is `BREAK`. `pauseMinutes` counts every pause. `formsMissing` lists the job’s required forms that are still open. The minutes are counted from the real instants, so a shift over midnight or longer than 24 hours is right. The clock-in and clock-out notes show in the time entry’s `notes`. A `capturedAt` more than 5 minutes before the clock-in is `400 VALIDATION_ERROR`.
+
+Without `lat` and `lng` the clock-out still succeeds and raises a flag: `gpsFlag` is `{ "raised": true, "id": "uuid", "type": "GPS_UNAVAILABLE", "explanationRequired": true }`, with the same notification as at clock-in. One shift can have two flags, each with its own explanation. A clock-out away from the job raises none.
 
 ### `POST /clock/pause`
 
@@ -741,7 +745,7 @@ Idempotent. `409 NOT_CLOCKED_IN` or `409 ALREADY_PAUSED`.
 ```json
 {
   "reason": "BREAK",
-  "note": "required when reason is OTHER, max 500",
+  "note": "required when reason is EQUIPMENT_ISSUE or OTHER, max 500",
   "photo": { "fileName": "pause.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
   "capturedAt": "2026-11-07T16:00:00.000Z",
   "clientRequestId": "uuid"
@@ -753,6 +757,8 @@ Idempotent. `409 NOT_CLOCKED_IN` or `409 ALREADY_PAUSED`.
 `reason` (required), one of:
 
 `BREAK` · `WAITING_ON_CUSTOMER` · `EQUIPMENT_ISSUE` · `TRAVEL_STANDBY` · `ADMIN_TASK` · `NON_BILLABLE_CUSTOMER_DELAY` · `OTHER`
+
+`EQUIPMENT_ISSUE` and `OTHER` without a `note` are `400 VALIDATION_ERROR`, also in `POST /clock/sync`: ask for the text before the pause is queued.
 
 ```json
 { "data": { "pauseId": "uuid", "startedAt": "2026-11-07T16:00:00.000Z" } }
@@ -849,7 +855,7 @@ Newest first, max 100.
 {
   "data": {
     "items": [
-      { "id": "uuid", "type": "OUTSIDE_GEOFENCE", "status": "OPEN", "eventAt": "2026-11-07T12:05:00.000Z", "workOrder": "WO-100" }
+      { "id": "uuid", "type": "OUTSIDE_GEOFENCE", "event": "CLOCK_IN", "status": "OPEN", "eventAt": "2026-11-07T12:05:00.000Z", "workOrder": "WO-100" }
     ]
   }
 }
@@ -864,6 +870,7 @@ Newest first, max 100.
   "data": {
     "id": "uuid",
     "type": "CLOCK_IN_FROM_HOME",
+    "event": "CLOCK_IN",
     "status": "OPEN",
     "timeEntryId": "uuid-or-null",
     "eventAt": "2026-11-07T12:05:00.000Z",
@@ -880,7 +887,7 @@ Newest first, max 100.
 }
 ```
 
-Any location object is `null` when that point was not captured. Timeline `event` after a decision is the HR decision string (`ACCEPTED` or `REJECTED`). `actor` is `SYSTEM`, `EMPLOYEE`, or `HR`.
+`event` is `CLOCK_IN` or `CLOCK_OUT`: which of the two was flagged. Any location object is `null` when that point was not captured. Timeline `event` after a decision is the HR decision string (`ACCEPTED` or `REJECTED`). `actor` is `SYSTEM`, `EMPLOYEE`, or `HR`.
 
 ---
 
@@ -1104,6 +1111,24 @@ Only `photo` is required. Send `lat` and `lng` together. The answer is the photo
 ```json
 { "data": { "id": "uuid", "url": "https://…/uploads/mobile/jobs/uuid-site.jpg", "kind": "photo", "formName": null, "columnName": null, "capturedAt": "2026-11-07T18:00:00.000Z", "lat": 32.78, "lng": -96.8 } }
 ```
+
+### `GET /jobs/:id/notes`
+
+Notes written on the job from the phone by anyone on it, newest first, max 100. `mine` is true for the technician's own.
+
+```json
+{ "data": { "items": [{ "id": "uuid", "text": "Customer released at 4 PM", "at": "2026-11-07T14:22:00.000Z", "by": "Ada Lovelace", "mine": true }] } }
+```
+
+### `POST /jobs/:id/notes`
+
+Idempotent. "Save note" on the clock-in screen: it needs no clock-in. The job must be `ACCEPTED`, otherwise `409 INVALID_STATE`. The office reads it in the work order's history. Text that was not saved when the technician confirms the clock-in goes in the `note` of `POST /clock/in` instead, not in both.
+
+```json
+{ "text": "required, max 500", "clientRequestId": "uuid" }
+```
+
+The answer is the note as it then appears in `items[]`.
 
 ### `GET /jobs/:id/closeout`
 

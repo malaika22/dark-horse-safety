@@ -19,6 +19,10 @@ export function radiusFt(raw?: string | null) {
 }
 /** Offline events reach the service without DTO checks, so a note is read defensively. */
 const noteText = (note: unknown) => (typeof note === 'string' ? note.trim().slice(0, 500) : '');
+/** Pause reasons the office can only judge with an explanation. */
+const NOTE_REQUIRED = ['OTHER', 'EQUIPMENT_ISSUE'];
+const flagType = (flag: { type: string; eventType: string }) => (flag.eventType === 'CLOCK-IN FROM HOME' ? 'CLOCK_IN_FROM_HOME' : flag.type);
+const flagEvent = (flag: { eventType: string }) => (flag.eventType === 'CLOCK-OUT' ? 'CLOCK_OUT' : 'CLOCK_IN');
 /** A phone clock may run this far behind the server before a clock-out "before the clock-in" is refused. */
 const CLOCK_SKEW_MS = 5 * 60_000;
 
@@ -121,9 +125,9 @@ export class MobileClockService {
         haversineMeters(dto.lat!, dto.lng!, profile.homeLat, profile.homeLng) * FT_PER_M <= r &&
         distM !== null && distM * FT_PER_M > r;
 
-      let flagType: 'OUTSIDE_GEOFENCE' | 'GPS_UNAVAILABLE' | null = null;
-      if (!hasGps) flagType = 'GPS_UNAVAILABLE';
-      else if (distM !== null && distM * FT_PER_M > r) flagType = 'OUTSIDE_GEOFENCE';
+      let type: 'OUTSIDE_GEOFENCE' | 'GPS_UNAVAILABLE' | null = null;
+      if (!hasGps) type = 'GPS_UNAVAILABLE';
+      else if (distM !== null && distM * FT_PER_M > r) type = 'OUTSIDE_GEOFENCE';
 
       const cycleLabel = await this.ctx.cycleLabelFor(at);
       const code = await nextCode(this.prisma, 'timeEntry');
@@ -151,8 +155,8 @@ export class MobileClockService {
             clockInLat: dto.lat,
             clockInLng: dto.lng,
             clockInDistanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : undefined,
-            gpsFlagged: flagType !== null,
-            gpsLabel: flagType ? 'FLAGGED' : 'CLEAR',
+            gpsFlagged: type !== null,
+            gpsLabel: type ? 'FLAGGED' : 'CLEAR',
             status: 'PENDING',
             editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
           },
@@ -163,39 +167,38 @@ export class MobileClockService {
         return made;
       });
 
-      let gpsFlag: { raised: boolean; id?: string; type?: string; explanationRequired?: boolean } = { raised: false };
-      if (flagType) {
-        const type = flagType;
-        const flag = await this.flow.run(async (tx) => {
-          const made = await tx.hrGpsFlag.create({
-            data: {
-              employeeId: e.id,
-              type,
-              eventAt: at,
-              distanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : 0,
-              geofenceFt: Math.round(r),
-              workOrder: wo?.code,
-              customer: wo?.customer.name,
-              eventType: fromHome ? 'CLOCK-IN FROM HOME' : 'CLOCK-IN',
-              jobLat: loc?.latitude,
-              jobLng: loc?.longitude,
-              clockLat: dto.lat,
-              clockLng: dto.lng,
-              timeEntryId: entry.id,
-            },
-          });
-          await this.ctx.notify(tx, userId, {
-            thread: `gps:${made.id}`, type: 'GPS_FLAG_NEEDS_EXPLANATION',
-            title: 'GPS flag needs an explanation', body: 'Your clock-in was flagged. Add an explanation.',
-            actionLabel: 'Explain', reference: { type: 'GPS_FLAG', id: made.id },
-          });
-          return made;
-        });
-        gpsFlag = { raised: true, id: flag.id, type: fromHome ? 'CLOCK_IN_FROM_HOME' : flagType, explanationRequired: true };
-      }
+      const flagged = type;
+      const gpsFlag = flagged
+        ? await this.flow.run((tx) => this.raiseFlag(tx, userId, {
+            employeeId: e.id,
+            type: flagged,
+            eventAt: at,
+            distanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : 0,
+            geofenceFt: Math.round(r),
+            workOrder: wo?.code,
+            customer: wo?.customer.name,
+            eventType: fromHome ? 'CLOCK-IN FROM HOME' : 'CLOCK-IN',
+            jobLat: loc?.latitude,
+            jobLng: loc?.longitude,
+            clockLat: dto.lat,
+            clockLng: dto.lng,
+            timeEntryId: entry.id,
+          }))
+        : { raised: false };
       await this.link.recordHeartbeat(e);
       return { data: { ...(await this.view(entry)), gpsFlag, formsMissingBeforeWork } };
     });
+  }
+
+  /** Saves the flag for the office's review and asks the technician to explain it. */
+  private async raiseFlag(tx: Prisma.TransactionClient, userId: string, data: Prisma.HrGpsFlagUncheckedCreateInput) {
+    const flag = await tx.hrGpsFlag.create({ data });
+    await this.ctx.notify(tx, userId, {
+      thread: `gps:${flag.id}`, type: 'GPS_FLAG_NEEDS_EXPLANATION',
+      title: 'GPS flag needs an explanation', body: `Your ${flagEvent(flag) === 'CLOCK_OUT' ? 'clock-out' : 'clock-in'} was flagged. Add an explanation.`,
+      actionLabel: 'Explain', reference: { type: 'GPS_FLAG', id: flag.id },
+    });
+    return { raised: true, id: flag.id, type: flagType(flag), explanationRequired: true };
   }
 
   private closeOpenPause(entryId: string, at: Date) {
@@ -226,7 +229,13 @@ export class MobileClockService {
       const distM = dto.lat != null && dto.lng != null && entry.jobLat != null && entry.jobLng != null
         ? haversineMeters(dto.lat, dto.lng, entry.jobLat, entry.jobLng) : null;
 
-      await this.prisma.timeEntry.update({
+      const wo = entry.workOrderCode
+        ? await this.prisma.workOrder.findUnique({ where: { code: entry.workOrderCode }, include: { location: true } })
+        : null;
+      const noGps = dto.lat == null || dto.lng == null;
+      const geofenceFt = noGps ? Math.round(await this.siteRadiusFt(wo?.location ?? null)) : 0;
+
+      const update = {
         where: { id: entry.id },
         data: {
           clockOut: out, clockOutAt: at, hours, workHours: hours,
@@ -234,19 +243,36 @@ export class MobileClockService {
           nonBillableHours: entry.billable ? undefined : hours,
           clockOutLat: dto.lat, clockOutLng: dto.lng,
           clockOutDistanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : undefined,
+          // Without a position the office reviews the clock-out, as it does a clock-in without one.
+          ...(noGps ? { gpsFlagged: true, gpsLabel: 'FLAGGED' } : {}),
           notes: noteText(dto.note) ? ([...((entry.notes as unknown[] | null) ?? []), newNote(noteText(dto.note), at, 'CLOCK_OUT')] as Prisma.InputJsonValue) : undefined,
           editHistory: [...((entry.editHistory as unknown[] | null) ?? []), { at: at.toISOString(), what: 'Clocked out (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
         },
+      };
+      const gpsFlag = await this.flow.run(async (tx) => {
+        await tx.timeEntry.update(update);
+        if (!noGps) return { raised: false };
+        return this.raiseFlag(tx, userId, {
+          employeeId: e.id,
+          type: 'GPS_UNAVAILABLE',
+          eventAt: at,
+          distanceMi: 0,
+          geofenceFt,
+          workOrder: entry.workOrderCode,
+          customer: entry.customerName,
+          eventType: 'CLOCK-OUT',
+          jobLat: entry.jobLat,
+          jobLng: entry.jobLng,
+          timeEntryId: entry.id,
+        });
       });
-      const wo = entry.workOrderCode
-        ? await this.prisma.workOrder.findUnique({ where: { code: entry.workOrderCode } })
-        : null;
       const formsMissing = wo ? await this.link.missingFormNames(wo.id) : [];
       await this.link.recordHeartbeat(e);
       return {
         data: {
           status: 'CLOCKED_OUT', timeEntryId: entry.id, clockOut: out, clockInAt: startedAt, clockOutAt: at, timeZone: YARD_TZ,
           summary: { workMinutes: workMin, breakMinutes: breakMin, pauseMinutes: pauseMin, totalMinutes: total },
+          gpsFlag,
           formsMissing,
         },
       };
@@ -259,8 +285,8 @@ export class MobileClockService {
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const entry = await this.openEntry(e.id);
       if (!entry) throw new ConflictException({ code: 'NOT_CLOCKED_IN', message: 'You are not clocked in.' });
-      if (dto.reason === 'OTHER' && !dto.note?.trim()) {
-        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A note is required for OTHER.', details: { note: 'Required' } });
+      if (NOTE_REQUIRED.includes(dto.reason) && !noteText(dto.note)) {
+        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: `A note is required for ${dto.reason}.`, details: { note: 'Required' } });
       }
       if (await this.prisma.timeEntryPause.findFirst({ where: { timeEntryId: entry.id, endedAt: null } })) {
         throw new ConflictException({ code: 'ALREADY_PAUSED', message: 'Already paused.' });
@@ -348,7 +374,7 @@ export class MobileClockService {
   async flags(userId: string) {
     const { employee: e } = await this.ctx.actor(userId);
     const rows = await this.prisma.hrGpsFlag.findMany({ where: { employeeId: e.id }, orderBy: { eventAt: 'desc' }, take: 100 });
-    return { data: { items: rows.map((f) => ({ id: f.id, type: f.eventType === 'CLOCK-IN FROM HOME' ? 'CLOCK_IN_FROM_HOME' : f.type, status: this.flagStatus(f), eventAt: f.eventAt, workOrder: f.workOrder })) } };
+    return { data: { items: rows.map((f) => ({ id: f.id, type: flagType(f), event: flagEvent(f), status: this.flagStatus(f), eventAt: f.eventAt, workOrder: f.workOrder })) } };
   }
 
   /** GF-2 */
@@ -367,7 +393,8 @@ export class MobileClockService {
     return {
       data: {
         id: f.id,
-        type: f.eventType === 'CLOCK-IN FROM HOME' ? 'CLOCK_IN_FROM_HOME' : f.type,
+        type: flagType(f),
+        event: flagEvent(f),
         status: this.flagStatus(f),
         workOrder: f.workOrder,
         customer: f.customer,

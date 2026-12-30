@@ -58,6 +58,9 @@ function ageDays(d: Date) {
   return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86_400_000));
 }
 
+/** eventType of a flag raised at the end of a shift; every other one is about the clock-in. */
+const CLOCK_OUT = 'CLOCK-OUT';
+
 const REJECT_REASON: Record<HrGpsRejectReason, string | null> = {
   INSUFFICIENT_EXPLANATION: 'the explanation was not enough.',
   POLICY_VIOLATION: 'it goes against company policy.',
@@ -127,7 +130,7 @@ export class GpsFlagsService {
       ...list,
       title: `${list.employee} - ${row.eventType} - ${row.eventAt.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }).toUpperCase()}`,
       alertBanner: unavailable
-        ? 'GPS SIGNAL UNAVAILABLE AT CLOCK-IN'
+        ? `GPS SIGNAL UNAVAILABLE AT ${row.eventType === CLOCK_OUT ? 'CLOCK-OUT' : 'CLOCK-IN'}`
         : `${pastFenceLabel(dist, row.geofenceFt)} PAST THE ${row.geofenceFt} FT GEOFENCE (${dist.toFixed(1)} MI FROM SITE)`,
       timeOfEvent: list.eventAtLabel,
       workOrder: row.workOrder,
@@ -220,7 +223,8 @@ export class GpsFlagsService {
     }
 
     const notes = dto.notes?.trim() || null;
-    // A decision ends the review, so the clock-in entry no longer blocks payroll; asking for more info keeps it flagged.
+    // A decision ends the review, so the entry no longer blocks payroll; asking for more info keeps it flagged, and so
+    // does the entry's other flag (one at clock-in, one at clock-out) while it is undecided.
     const updated = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.hrGpsFlag.updateMany({
         // Only as it was read: two people deciding at once never both decide.
@@ -236,7 +240,15 @@ export class GpsFlagsService {
       });
       if (!count) throw new BadRequestException('This flag just changed. Open it again.');
       if (existing.timeEntryId && dto.decision !== HrGpsFlagDecision.MORE_INFO) {
-        await tx.timeEntry.updateMany({
+        // Locked first: of two people deciding on the two flags at once, the second sees what the first decided.
+        await tx.$queryRaw`SELECT id FROM "TimeEntry" WHERE id = ${existing.timeEntryId} FOR UPDATE`;
+        const open = await tx.hrGpsFlag.count({
+          where: {
+            timeEntryId: existing.timeEntryId,
+            decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] },
+          },
+        });
+        if (!open) await tx.timeEntry.updateMany({
           where: { id: existing.timeEntryId, ...APP_ENTRY },
           data: {
             gpsFlagged: false,
@@ -259,16 +271,17 @@ export class GpsFlagsService {
   private async tellTechnician(
     tx: Prisma.TransactionClient,
     userId: string,
-    flag: { id: string; employeeId: string; workOrder: string | null },
+    flag: { id: string; employeeId: string; workOrder: string | null; eventType: string },
     decision: HrGpsFlagDecision,
     notes: string | null,
     rejectReason?: HrGpsRejectReason,
   ) {
     const thread = `gps:${flag.id}`;
-    const clockIn = flag.workOrder ? `Your clock-in on ${flag.workOrder}` : 'Your clock-in';
+    const event = flag.eventType === CLOCK_OUT ? 'Your clock-out' : 'Your clock-in';
+    const clocked = flag.workOrder ? `${event} on ${flag.workOrder}` : event;
     const reference = { type: 'GPS_FLAG', id: flag.id };
     if (decision === HrGpsFlagDecision.MORE_INFO) {
-      await tell(tx, userId, [{ to: flag.employeeId, thread, at: new Date(), type: 'GPS_FLAG_NEEDS_EXPLANATION', title: 'GPS flag needs an explanation', body: `${clockIn}: ${notes}`, actionLabel: 'Explain', reference }]);
+      await tell(tx, userId, [{ to: flag.employeeId, thread, at: new Date(), type: 'GPS_FLAG_NEEDS_EXPLANATION', title: 'GPS flag needs an explanation', body: `${clocked}: ${notes}`, actionLabel: 'Explain', reference }]);
       return;
     }
     if (decision === HrGpsFlagDecision.PENDING) return;
@@ -277,8 +290,8 @@ export class GpsFlagsService {
     const why = notes ?? (rejectReason ? REJECT_REASON[rejectReason] : null);
     await tell(tx, userId, [
       accepted
-        ? { to: flag.employeeId, thread: `${thread}:ACCEPTED`, type: 'GPS_FLAG_ACCEPTED', title: 'GPS flag cleared', body: `${clockIn} was accepted.`, reference }
-        : { to: flag.employeeId, thread: `${thread}:REJECTED`, type: 'GPS_FLAG_REJECTED', title: 'GPS explanation not accepted', body: `${clockIn} was not accepted${why ? `: ${why}` : '.'}`, reference },
+        ? { to: flag.employeeId, thread: `${thread}:ACCEPTED`, type: 'GPS_FLAG_ACCEPTED', title: 'GPS flag cleared', body: `${clocked} was accepted.`, reference }
+        : { to: flag.employeeId, thread: `${thread}:REJECTED`, type: 'GPS_FLAG_REJECTED', title: 'GPS explanation not accepted', body: `${clocked} was not accepted${why ? `: ${why}` : '.'}`, reference },
     ]);
   }
 }

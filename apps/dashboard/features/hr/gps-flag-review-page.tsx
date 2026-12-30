@@ -340,7 +340,7 @@ export function GpsFlagReviewPage() {
     if (!detail) return;
     const ok = await askConfirm({
       title: "Accept explanation?",
-      description: `Accept ${detail.employee}'s explanation. The clock-in stops blocking payroll.`,
+      description: `Accept ${detail.employee}'s explanation. This flag stops blocking payroll.`,
       confirmLabel: "Accept",
     });
     if (!ok) return;

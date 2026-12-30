@@ -482,6 +482,8 @@ export type HrTimeEntryDetail = HrTimeEntry & {
     location: { id: string; name: string } | null;
   } | null;
   ticket: { id: string; number: string; total: number | null } | null;
+  /** The entry's GPS flags without a decision yet. */
+  gpsFlags: Array<{ id: string; noGps: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
   /** Everybody else with time on the job, one line per person and day. */
   crew: Array<{
     id: string;
@@ -530,7 +532,7 @@ export type HrTimeEntryDetail = HrTimeEntry & {
   editRequest?: { id: string; status: "PENDING" | "NEEDS_CLARIFICATION" } | null;
 };
 
-const TIME_ENTRY: Blank<HrTimeEntryDetail> = { technician: {}, crew: [], period: { entries: [] }, pauses: [] };
+const TIME_ENTRY: Blank<HrTimeEntryDetail> = { technician: {}, crew: [], period: { entries: [] }, pauses: [], gpsFlags: [] };
 
 /** The figures of the shown days and filters; a repeated row counts only as repeated. */
 export type HrTimeEntryKpi = {

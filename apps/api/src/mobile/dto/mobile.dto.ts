@@ -168,7 +168,7 @@ export class PauseDto extends Idem {
   })
   @IsIn(['BREAK', 'WAITING_ON_CUSTOMER', 'EQUIPMENT_ISSUE', 'TRAVEL_STANDBY', 'ADMIN_TASK', 'NON_BILLABLE_CUSTOMER_DELAY', 'OTHER'])
   reason!: string;
-  @ApiPropertyOptional({ example: 'Lunch', description: 'Required when reason is OTHER.' })
+  @ApiPropertyOptional({ example: 'Lunch', description: 'Required when reason is EQUIPMENT_ISSUE or OTHER.' })
   @IsOptional() @IsString() @MaxLength(500) note?: string;
   @ApiPropertyOptional({ type: () => FileInput, description: 'Send the photo inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) photo?: FileInput;

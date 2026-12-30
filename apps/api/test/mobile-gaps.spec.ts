@@ -82,6 +82,39 @@ describeWithDatabase('mobile day', () => {
     expect((await mobile('get', '/jobs?tab=ACCEPTED&q=no-such-job')).data.items).toEqual([]);
   });
 
+  it('saves notes on a job before the clock-in, for everybody on it and the office', async () => {
+    expect((await mobile('get', `/jobs/${job.id}/notes`)).data.items).toEqual([]);
+    const body = { text: ' Customer released at 4 PM ', clientRequestId: randomUUID() };
+    const first = await mobile('post', `/jobs/${job.id}/notes`, body);
+    expect(first.data).toMatchObject({ text: 'Customer released at 4 PM', by: 'Q. QA-TECH-ONE', mine: true });
+    expect((await mobile('post', `/jobs/${job.id}/notes`, body)).data.id).toBe(first.data.id);
+    await mobile('post', `/jobs/${job.id}/notes`, { text: 'Gate is open' });
+    const { data } = await mobile('get', `/jobs/${job.id}/notes`);
+    expect(data.items.map((note: Json) => note.text)).toEqual(['Gate is open', 'Customer released at 4 PM']);
+    const history = (await call('get', `/history/WORK_ORDER/${job.workOrderId}`, undefined, office)).data;
+    expect(history.items.filter((event: Json) => event.action === 'JOB_NOTE').map((event: Json) => event.new.note)).toEqual(['Gate is open', 'Customer released at 4 PM']);
+
+    expect((await mobile('post', `/jobs/${job.id}/notes`, { text: '  ' })).status).toBe(400);
+    expect((await mobile('get', `/jobs/${randomUUID()}/notes`)).status).toBe(404);
+    await prisma.dispatchAssignment.update({ where: { id: job.id }, data: { status: 'POSTED' } });
+    expect((await mobile('post', `/jobs/${job.id}/notes`, { text: 'Too early' })).error.code).toBe('INVALID_STATE');
+    await prisma.dispatchAssignment.update({ where: { id: job.id }, data: { status: 'ACCEPTED' } });
+  });
+
+  it('asks for an explanation when the equipment is the reason of a pause, and tells home when the last shift ended', async () => {
+    expect((await mobile('get', '/home')).data.clock).toMatchObject({ status: 'CLOCKED_OUT', lastClockOutAt: null });
+    await mobile('post', '/clock/in', { workOrderId: job.workOrderId });
+    for (const reason of ['EQUIPMENT_ISSUE', 'OTHER']) {
+      const refused = await mobile('post', '/clock/pause', { reason, note: ' ' });
+      expect(refused).toMatchObject({ status: 400, error: { code: 'VALIDATION_ERROR', details: { note: 'Required' } } });
+    }
+    expect((await mobile('get', '/clock/status')).data.status).toBe('CLOCKED_IN');
+    expect((await mobile('post', '/clock/pause', { reason: 'EQUIPMENT_ISSUE', note: 'Pump is down' })).status).toBe(200);
+    const out = await mobile('post', '/clock/out', {});
+    expect((await mobile('get', '/home')).data.clock).toMatchObject({ status: 'CLOCKED_OUT', clockIn: null, lastClockOutAt: out.data.clockOutAt });
+    await prisma.timeEntry.deleteMany({ where: { employeeId } });
+  });
+
   it('keeps notes and real times through a shift longer than a day, and shows who approved it', async () => {
     const start = new Date(Date.now() - 26 * 3_600_000);
     const clockIn = await mobile('post', '/clock/in', { workOrderId: job.workOrderId, capturedAt: start.toISOString(), note: 'At the gate', clientRequestId: randomUUID() });
