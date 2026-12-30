@@ -47,10 +47,13 @@ export function meet(a: Span, b: Span): 'OVERLAP' | 'UNSURE' | 'BESIDE' | 'APART
 
 const dayWords = (day: string) => new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-/** "06:00 to 10:00", with the days when it is not all on `day`; what is missing is said. */
+/** "6:00 AM" */
+const ampm = (time: string) => `${Number(time.slice(0, 2)) % 12 || 12}${time.slice(2, 5)} ${time < '12' ? 'AM' : 'PM'}`;
+
+/** "6:00 AM to 10:00 AM", with the days when it is not all on `day`; what is missing is said. */
 export function hoursWords({ from, to, start, end }: Span, day: string) {
   const plain = from === day && to === day;
-  const at = (moment: string | null, on: string) => [plain ? '' : dayWords(on), moment?.slice(11)].filter(Boolean).join(' ');
+  const at = (moment: string | null, on: string) => [plain ? '' : dayWords(on), moment && ampm(moment.slice(11))].filter(Boolean).join(' ');
   if (start && end) return `${at(start, from)} to ${at(end, to)}`;
   const known = start ? `from ${at(start, from)}, no end time` : end ? `until ${at(end, to)}, no start time` : 'no hours set';
   return start || end || plain ? known : `${from === to ? dayWords(from) : `${dayWords(from)} to ${dayWords(to)}`}, ${known}`;

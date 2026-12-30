@@ -93,13 +93,13 @@ describeWithDatabase('the rules of dispatch', () => {
   it('blocks hours that overlap and nothing else on that day', async () => {
     const [first, second, third] = [await make(), await make(), await make(hours('10:30', '12:00'))];
     await ok(assign(first, who.one, at('06:00', '11:00')));
-    expect(await blocked(assign(second, who.one, at('10:59', '15:00')), 'OTHER_JOB')).toMatch(/already on WO-?\S* at that time, 06:00 to 11:00\./);
+    expect(await blocked(assign(second, who.one, at('10:59', '15:00')), 'OTHER_JOB')).toMatch(/already on WO-?\S* at that time, 6:00 AM to 11:00 AM\./);
     // The job's own hours count when the assignment names none, and are saved as a time.
     await blocked(assign(third, who.one), 'OTHER_JOB');
     await ok(assign(third, who.two));
     expect(await prisma.dispatchAssignment.findFirst({ where: { workOrderId: third } })).toMatchObject({ startTime: '10:30', endTime: '12:00' });
     // Ends at 11:00, starts at 11:00.
-    expect(await otherJob({ workOrderId: second, employeeId: who.one, date: day, ...at('11:00', '15:00') })).toEqual([['OK', expect.stringMatching(/^Q\. One is also on \S+, 06:00 to 11:00, which does not overlap\.$/)]]);
+    expect(await otherJob({ workOrderId: second, employeeId: who.one, date: day, ...at('11:00', '15:00') })).toEqual([['OK', expect.stringMatching(/^Q\. One is also on \S+, 6:00 AM to 11:00 AM, which does not overlap\.$/)]]);
     await ok(assign(second, who.one, at('11:00', '15:00')));
     // A time that is missing warns, and it goes ahead.
     const open = await make();

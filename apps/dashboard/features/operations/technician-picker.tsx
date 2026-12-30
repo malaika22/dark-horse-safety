@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardSelect } from "@dark-horse-safety/ui";
+import { DashboardSelect, personCase } from "@dark-horse-safety/ui";
 import { operationsApi, type DispatchTechnicians } from "@/lib/operations-api";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
@@ -77,7 +77,7 @@ export function TechnicianPicker({
         <option value="">Select technician</option>
         {list.map((item) => (
           <option key={item.value} value={item.value}>
-            {item.label}
+            {personCase(item.label)}
           </option>
         ))}
       </DashboardSelect>

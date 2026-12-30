@@ -46,7 +46,7 @@ type Url = typeof URL_DEFAULTS;
 const FIGURES = [
   ["NO_TECHNICIAN", "Assign somebody"],
   ["TO_DISPATCH", "Not on the phone yet"],
-  ["POSTED", "On the phone"],
+  ["POSTED", "On the phone, no answer yet"],
   ["NO_RESPONSE", "Post again or reassign"],
   ["DECLINED", "Assign somebody else"],
   ["ACCEPTED", "Ready to go"],
@@ -109,7 +109,8 @@ function DispatchWeek() {
   const [overrideOpen, setOverrideOpen] = React.useState(false);
   const [overrideCtx, setOverrideCtx] = React.useState<{ assignmentId: string; techName: string; requirement: string } | null>(null);
   const [reassignCard, setReassignCard] = React.useState<DispatchCard | null>(null);
-  const [postOpen, setPostOpen] = React.useState(false);
+  /** The day the Post dialog was opened for; kept while it is open, also when that day has nothing left to post. */
+  const [postDay, setPostDay] = React.useState<string | null>(null);
   const [rescheduleCard, setRescheduleCard] = React.useState<DispatchCard | null>(null);
   const linkedJob = canManage ? url.assign : "";
 
@@ -124,10 +125,9 @@ function DispatchWeek() {
 
   const { from, to, choices } = week;
   const thisWeek = mondayOf(today);
-  // Post defaults to today when today is in the shown week, else the week's Monday; the dialog picks any day.
-  const postDate = today >= from && today <= to ? today : from;
-  const mapDay = url.day >= from && url.day <= to ? url.day : postDate;
-  /** `day`: the day the map opens; left out, the one that `postDate` gives. */
+  const firstDay = today >= from && today <= to ? today : from;
+  const mapDay = url.day >= from && url.day <= to ? url.day : firstDay;
+  /** `day`: the day the map opens; left out, the one that `firstDay` gives. */
   const jumpTo = (ymd: string, day = "") => {
     const monday = askedWeek(ymd);
     if (monday) setUrl({ week: monday, day });
@@ -136,6 +136,8 @@ function DispatchWeek() {
   const cards = [...week.unassigned, ...week.rows.flatMap((row) => row.cells.flatMap((cell) => cell.cards))].sort(
     (a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || (a.startTime ?? "").localeCompare(b.startTime ?? "") || Number(Boolean(a.employeeId)) - Number(Boolean(b.employeeId)) || a.employeeName.localeCompare(b.employeeName),
   );
+  /** The first day from today on with somebody to post to. The dialog picks any other day. */
+  const dayToPost = cards.find((card) => card.state === "TO_DISPATCH" && card.scheduledDate >= today)?.scheduledDate ?? firstDay;
   const hasJob = (row: (typeof week.rows)[number]) => row.cells.some((cell) => cell.cards.length);
   const withJob = week.rows.filter(hasJob).length;
   const rows = url.people ? week.rows.filter((row) => hasJob(row) === (url.people === "WITH")) : week.rows;
@@ -209,7 +211,7 @@ function DispatchWeek() {
           {canManage ? (
             <>
               <DashboardToolbarButton onClick={() => openAssign({})}>Assign job</DashboardToolbarButton>
-              <DashboardToolbarButton variant="primary" onClick={() => setPostOpen(true)}>Post to phones</DashboardToolbarButton>
+              <DashboardToolbarButton variant="primary" onClick={() => setPostDay(dayToPost)}>Post to phones</DashboardToolbarButton>
             </>
           ) : null}
         </div>
@@ -226,8 +228,8 @@ function DispatchWeek() {
       {view === "MAP" ? null : (
         <FilterFigures
           figures={[
-            { title: "All", value: count(week.all), meta: "Everybody on a job", on: !url.state, onPick: () => setUrl({ state: "" }) },
-            ...FIGURES.map(([state, meta]) => ({ title: stateWords(state), value: count(n(choices.state, state)), meta, on: url.state === state, onPick: () => setUrl({ state: url.state === state ? "" : state }) })),
+            { title: "All", value: count(week.all), meta: "In these days", on: !url.state, onPick: () => setUrl({ state: "" }) },
+            ...FIGURES.map(([state, meta]) => ({ title: state === "POSTED" ? "Waiting" : stateWords(state), value: count(n(choices.state, state)), meta, on: url.state === state, onPick: () => setUrl({ state: url.state === state ? "" : state }) })),
           ]}
         />
       )}
@@ -396,7 +398,7 @@ function DispatchWeek() {
       />
 
       <ReassignModal card={reassignCard} onClose={() => setReassignCard(null)} onDone={refresh} />
-      <PostScheduleModal open={postOpen} scheduleDate={postDate} onClose={() => setPostOpen(false)} onDone={refresh} />
+      <PostScheduleModal open={postDay !== null} scheduleDate={postDay ?? firstDay} onClose={() => setPostDay(null)} onDone={refresh} />
       <ConfirmRescheduleModal card={rescheduleCard} onClose={() => setRescheduleCard(null)} onDone={refresh} />
     </div>
   );

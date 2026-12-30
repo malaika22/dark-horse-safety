@@ -1,4 +1,5 @@
 import { personCase } from "@dark-horse-safety/ui";
+import { clockTime } from "../features/hr/time-words";
 import { addDaysYmd, formatYardDate, formatYardDateTime } from "./yard-time";
 
 /** The Monday of the week holding a "YYYY-MM-DD" day. */
@@ -29,10 +30,10 @@ const STATES: Record<string, string> = {
 };
 export const stateWords = (state: string) => STATES[state] ?? state;
 
-/** "07:00 to 15:00"; what is known when one of the two is missing, null when neither is there. */
+/** "7:00 AM to 3:00 PM"; what is known when one of the two is missing, null when neither is there. */
 export function cardHours({ startTime, endTime }: { startTime?: string | null; endTime?: string | null }) {
-  if (startTime && endTime) return `${startTime} to ${endTime}`;
-  return startTime ? `From ${startTime}` : endTime ? `Until ${endTime}` : null;
+  if (startTime && endTime) return `${clockTime(startTime)} to ${clockTime(endTime)}`;
+  return startTime ? `From ${clockTime(startTime)}` : endTime ? `Until ${clockTime(endTime)}` : null;
 }
 
 /** What is known about the answer besides the state itself, in one line; null when the state says it all. */

@@ -44,7 +44,7 @@ it("opens the list for links to the old Table view and the old Tech Acceptance t
 describe("what a card says", () => {
   it("names every state in words, and only the hours it has", () => {
     expect(["NO_TECHNICIAN", "NO_RESPONSE", "COMPLETED"].map(stateWords)).toEqual(["No technician", "Not answered in time", "Finished"]);
-    expect([cardHours({ startTime: "07:00", endTime: "15:00" }), cardHours({ startTime: "07:00" }), cardHours({ endTime: "15:00" }), cardHours({})]).toEqual(["07:00 to 15:00", "From 07:00", "Until 15:00", null]);
+    expect([cardHours({ startTime: "07:00", endTime: "15:00" }), cardHours({ startTime: "07:00" }), cardHours({ endTime: "15:00" }), cardHours({})]).toEqual(["7:00 AM to 3:00 PM", "From 7:00 AM", "Until 3:00 PM", null]);
   });
 
   it("adds when and why to the answer, and nothing to the client's records", () => {
