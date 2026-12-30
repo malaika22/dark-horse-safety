@@ -1317,10 +1317,26 @@ export class PayrollReviewService {
   }
 
   async resolveDocs(employeeId: string) {
-    await this.prisma.timeEntry.updateMany({
-      where: { employeeId, missingDocs: true, ...APP_ENTRY },
-      data: { missingDocs: false, payrollBlockCount: 0 },
+    // Every mark the list counts, or the person would stay blocked after "resolved".
+    const fields = this.prisma.timeEntry.fields;
+    const marked = await this.prisma.timeEntry.findMany({
+      where: {
+        employeeId,
+        AND: [
+          APP_ENTRY,
+          { OR: [{ missingDocs: true }, { payrollBlockCount: { gt: 0 } }, { docsRequired: { gt: fields.docsSubmitted } }] },
+        ],
+      },
+      select: { id: true, docsRequired: true, docsSubmitted: true },
     });
+    await this.prisma.$transaction(
+      marked.map((entry) =>
+        this.prisma.timeEntry.update({
+          where: { id: entry.id },
+          data: { missingDocs: false, payrollBlockCount: 0, docsSubmitted: Math.max(entry.docsSubmitted, entry.docsRequired) },
+        }),
+      ),
+    );
     return { data: { message: 'Documents marked resolved' } };
   }
 

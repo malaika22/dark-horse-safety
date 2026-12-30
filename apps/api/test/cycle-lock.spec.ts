@@ -393,6 +393,16 @@ describeWithDatabase('locking a pay cycle', () => {
     }
   });
 
+  it('resolving the documents clears every mark the list counts', async () => {
+    const entry = await addEntry({ docsRequired: 2, docsSubmitted: 1, payrollBlockCount: 1 });
+    try {
+      expect((await call('post', `/hr/payroll-review/resolve/docs/${employeeId}`)).status).toBeLessThan(300);
+      expect(await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } })).toMatchObject({ docsSubmitted: 2, payrollBlockCount: 0, missingDocs: false });
+    } finally {
+      await prisma.timeEntry.delete({ where: { id: entry.id } });
+    }
+  });
+
   it('two people locking at the same moment: one does, the other is told, and it is written once', async () => {
     const { id } = await addEntry();
     const answers = await Promise.all(
