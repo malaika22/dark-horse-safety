@@ -2050,6 +2050,10 @@ model DispatchAssignment {
   notifyTechnician Boolean                  @default(true)
   /// The truck this technician takes: its fleet name ("DHS-1025"), as Employee.assignedTruck. No table of trucks exists yet.
   truckName        String?
+  /// Miles driven for this job, entered by the technician at the closeout. Null: not entered.
+  mileage          Decimal?                 @db.Decimal(8, 1)
+  /// [{ item, amount }]; null: not entered, [] : none.
+  extraCosts       Json?
   onCallShifts     OnCallAssignment[]
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
@@ -2911,6 +2915,10 @@ model SupervisorMessage {
   subject      String?
   /// What a JOB_HELP message is about: SAFETY_ISSUE, EQUIPMENT_ISSUE, ...
   issueType    String?
+  /// The number of a JOB_HELP message (ISS-000001).
+  code         String?  @unique
+  /// The photo sent with a JOB_HELP message.
+  photoUrl     String?
   body         String
   workOrderId  String?
   createdAt    DateTime @default(now())

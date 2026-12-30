@@ -5,16 +5,18 @@ import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/wor
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
-import { fieldLine, linesTotal, packetOf, withAudit } from '../operations/common/ticket-packet';
+import { fieldLine, linesTotal, packetOf, ticketLines, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
+import { nextCode } from '../common/services/next-code';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
-import { CloseoutDto, DeclineDto, EntryNoteDto, FileInput, JobPhotoDto, JobsQuery, RequestHelpDto, SalesTicketDto } from './dto/mobile.dto';
+import { CloseoutDto, DeclineDto, EntryNoteDto, FileInput, JobPhotoDto, JobTravelDto, JobsQuery, RequestHelpDto, SalesTicketDto } from './dto/mobile.dto';
 import { MobileContext, dateOnly, employeeName, haversineMeters, isoDate, num } from './mobile-context.service';
 import { CARD_JOB, MobileSettingsLink } from './mobile-settings-link.service';
 import { normalizeDefinition } from './mobile-form-schema';
 import { postedThread, settle } from './notices';
 import { shiftInstants } from './shift-instants';
+import { travelOf } from './travel';
 
 const PHOTO_TYPES: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', gif: 'image/gif',
@@ -36,6 +38,9 @@ const JOB_NOTE = 'JOB_NOTE';
 const NOTE_FIELDS = { id: true, new: true, userId: true, userName: true, createdAt: true } satisfies Prisma.RecordEventSelect;
 const jobNote = (row: Prisma.RecordEventGetPayload<{ select: typeof NOTE_FIELDS }>, userId: string) =>
   ({ id: row.id, text: (row.new as { note?: string } | null)?.note ?? '', at: row.createdAt, by: row.userName, mine: row.userId === userId });
+
+/** The history line for the miles and extra costs of a technician. */
+const TRAVEL = 'TRAVEL_ENTERED';
 
 const include = { workOrder: { include: CARD_JOB } } satisfies Prisma.DispatchAssignmentInclude;
 type Row = Prisma.DispatchAssignmentGetPayload<{ include: typeof include }>;
@@ -59,6 +64,8 @@ export class MobileJobsService {
       startTime: a.startTime,
       endTime: a.endTime,
       status: a.status,
+      // Where the job itself is: OPEN, IN_PROGRESS, ON_HOLD, COMPLETE or ARCHIVED (cancelled); (`status` is this technician's answer).
+      jobStatus: a.workOrder.status,
       jobType: a.jobType,
       // The truck the office gave this technician for this job; null when none was picked.
       jobTruck: a.truckName,
@@ -101,7 +108,7 @@ export class MobileJobsService {
     };
   }
 
-  private async own(userId: string, id: string) {
+  async own(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
     const a = await this.ctx.mustFind(this.prisma.dispatchAssignment.findFirst({ where: { id, employeeId: employee.id }, include }), 'Job');
     return { employee, a };
@@ -130,7 +137,7 @@ export class MobileJobsService {
         // The scope was typed into the work order's notes until it got its own field: the phone still reads it here.
         notes: a.notes ?? ([a.workOrder.scope, a.workOrder.notes].filter(Boolean).join('\n') || null),
         scope: a.workOrder.scope,
-        site: loc ? { name: loc.name, county: loc.county, state: loc.state, lat: loc.latitude, lng: loc.longitude, geofenceRadiusFeet: geoFt, geofenceRadiusMeters: Math.round(geoFt / 3.28084), gpsRequired: loc.gpsRequired, accessNotes: loc.accessNotes, musterPoint: loc.musterPoint, siteContact: loc.siteContact } : null,
+        site: loc ? { name: loc.name, city: loc.city, county: loc.county, state: loc.state, lat: loc.latitude, lng: loc.longitude, geofenceRadiusFeet: geoFt, geofenceRadiusMeters: Math.round(geoFt / 3.28084), gpsRequired: loc.gpsRequired, accessNotes: loc.accessNotes, musterPoint: loc.musterPoint, siteContact: loc.siteContact } : null,
         h2sRequired: /h2s/i.test(`${a.workOrder.title ?? ''} ${a.workOrder.scope ?? ''} ${a.workOrder.notes ?? ''} ${a.notes ?? ''}`),
         certificationWarning: a.conflictKind === 'CERT' ? a.conflictLabel : null,
         distanceFromHomeMeters: dist,
@@ -203,10 +210,14 @@ export class MobileJobsService {
   async requestHelp(userId: string, id: string, dto: RequestHelpDto) {
     const { employee, a } = await this.own(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      const saved = dto.photo ? await this.ctx.saveFile('jobs', imageFile(dto.photo)) : null;
       const row = await this.prisma.supervisorMessage.create({
-        data: { userId, employeeId: employee.id, supervisorId: employee.supervisorId, kind: 'JOB_HELP', issueType: dto.issueType, subject: a.workOrder.code, body: dto.note ?? 'Help requested', workOrderId: a.workOrderId },
+        data: {
+          userId, employeeId: employee.id, supervisorId: employee.supervisorId, kind: 'JOB_HELP', code: await nextCode(this.prisma, 'issue'), issueType: dto.issueType,
+          subject: a.workOrder.code, body: dto.note?.trim() || 'Help requested', workOrderId: a.workOrderId, photoUrl: saved && workOrderPhotoUrl(`uploads/${saved.storagePath}`),
+        },
       });
-      return { data: { id: row.id, issueType: dto.issueType, sentAt: row.createdAt } };
+      return { data: { id: row.id, code: row.code, workOrderCode: a.workOrder.code, issueType: dto.issueType, note: row.body, photoUrl: row.photoUrl, status: 'OPEN', sentAt: row.createdAt } };
     });
   }
 
@@ -257,6 +268,25 @@ export class MobileJobsService {
     });
   }
 
+  /** JB-15. The miles driven and extra costs of this technician for the job. They bill nothing by themselves: the office reads them with the closeout. */
+  async saveTravel(userId: string, id: string, dto: JobTravelDto) {
+    const { employee, a } = await this.own(userId, id);
+    assertNotClientRecord('JOB', a.workOrder);
+    return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      if (a.status !== 'ACCEPTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Accept the job before adding miles or costs to it.' });
+      const extraCosts = dto.extraCosts?.map(({ item, amount }) => ({ item: item.trim(), amount }));
+      return this.flow.run(async (tx) => {
+        await this.flow.lock(tx, a.workOrderId);
+        const review = await tx.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, select: { status: true } });
+        if (review?.status === 'ACCEPTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'This closeout is already accepted, so it can no longer be changed.' });
+        const row = await tx.dispatchAssignment.update({ where: { id }, data: { mileage: dto.mileage, extraCosts } });
+        const now = travelOf(row);
+        await this.flow.note(tx, a.workOrderId, TRAVEL, technicianUser(userId), { new: { technician: employeeName(employee), mileage: now.mileage, extraCostsTotal: now.extraCostsTotal } });
+        return { data: now };
+      });
+    });
+  }
+
   // ── Closeout & sales ticket ──
   private async ticketFor(workOrderId: string, employeeId: string) {
     return this.prisma.salesTicket.findFirst({ where: { workOrderId, employeeId }, orderBy: { createdAt: 'desc' } });
@@ -292,7 +322,7 @@ export class MobileJobsService {
   }
 
   /** Clocked minutes on the job. Pauses count as clocked, non-billable time; an open shift counts once it is closed. */
-  private async labor(employeeId: string, workOrderCode: string) {
+  async labor(employeeId: string, workOrderCode: string) {
     const entries = await this.prisma.timeEntry.findMany({ where: { employeeId, workOrderCode, archivedAt: null, duplicateOfId: null } });
     const pauses = await this.prisma.timeEntryPause.findMany({ where: { timeEntryId: { in: entries.map((t) => t.id) }, endedAt: { not: null } } });
     let worked = 0;
@@ -346,10 +376,8 @@ export class MobileJobsService {
         truck: employee.assignedTruck,
         // `truck` is the technician's usual one; this is the one of this job.
         jobTruck: a.truckName,
-        // Nothing records the miles driven or extra charges for a job yet, so these stay null rather than guessed.
-        mileage: null,
-        mileageUnit: 'MI',
-        extraCosts: null,
+        // What the technician entered (saveTravel); null until then, never guessed. Missing miles do not stop the closeout.
+        ...travelOf(a),
         purchaseOrder: purchaseOrders[0] ?? null,
         purchaseOrders,
         salesTicket,
@@ -440,11 +468,23 @@ export class MobileJobsService {
   /** CO-3 */
   async closeoutStatus(userId: string, id: string) {
     const { a } = await this.own(userId, id);
-    const r = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId } });
-    if (!r) return { data: { status: 'NOT_SUBMITTED', flaggedItems: [] } };
+    const r = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, include: { submittedBy: true } });
+    if (!r) return { data: { status: 'NOT_SUBMITTED', workOrderCode: a.workOrder.code, flaggedItems: [] } };
     const status = r.status === 'ACCEPTED' ? 'APPROVED' : r.status === 'RETURNED' ? 'NEEDS_REVIEW' : 'SUBMITTED';
-    // An accepted closeout keeps the office's own flags; the technician has nothing left to do about them.
-    return { data: { status, decisionNote: r.decisionNote, flaggedItems: r.status === 'ACCEPTED' ? [] : ((r.flags as unknown[]) ?? []) } };
+    // A returned one lists what the job still misses now, next to the office's own words. An accepted one keeps the
+    // office's flags; the technician has nothing left to do about them.
+    const flaggedItems = r.status === 'ACCEPTED' ? [] : ((r.flags as unknown[] | null) ?? (r.status === 'RETURNED' ? (await this.closeout(userId, id)).data.flaggedItems : []));
+    // The row keeps when it was first sent; the last round says when it was sent again.
+    const sent = (await this.flow.closeoutRounds(this.prisma, a.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').at(-1);
+    return {
+      data: {
+        status, workOrderCode: a.workOrder.code, decisionNote: r.decisionNote, flaggedItems,
+        submittedAt: sent?.at ?? r.submittedAt, submittedBy: r.submittedBy && employeeName(r.submittedBy), notes: r.submissionNote,
+        onHold: r.status === 'HELD',
+        // Sent again: the answer to the round before is no longer this one's.
+        decidedAt: r.status === 'PENDING' ? null : r.decidedAt, decidedBy: r.status === 'PENDING' ? null : r.decidedByName,
+      },
+    };
   }
 
   private async writeTicket(userId: string, id: string, dto: SalesTicketDto, mode: 'create' | 'correct') {
@@ -494,6 +534,26 @@ export class MobileJobsService {
       await this.prisma.mobileNotification.updateMany({ where: { userId, type: 'SALES_TICKET_NEEDS_CORRECTION', dedupeKey: { startsWith: `st:${t.id}` } }, data: { resolved: true } });
       return { data: { id: t.id, code: t.code, status: t.status, amount: value, verifiedBy, verifiedAt } };
     });
+  }
+
+  /** ST-3. The ticket with its lines and, when the office sent it back, what to correct. */
+  async ticket(userId: string, id: string) {
+    const { employee, a } = await this.own(userId, id);
+    const t = await this.ctx.mustFind(this.ticketFor(a.workOrderId, employee.id), 'Sales ticket');
+    const packet = packetOf(t);
+    const lines = ticketLines(packet) ?? [];
+    return {
+      data: {
+        id: t.id, code: t.code, status: t.status, workOrderCode: a.workOrder.code, customer: a.workOrder.customer.name,
+        lineItems: lines.map((line) => ({ item: line.item, hours: line.qty, rate: line.rate, amount: line.amount })),
+        notes: typeof packet.notes === 'string' ? packet.notes : null,
+        amount: num(t.submittedValue), verifiedBy: packet.verifiedBy ?? null, verifiedAt: packet.verifiedAt ?? null,
+        canCorrect: !fieldLockReason(t),
+        returned: t.status === 'RETURNED'
+          ? { at: t.returnedAt, by: t.returnedByName, note: t.returnNote, dueBackBy: t.dueBackBy, corrections: Array.isArray(t.corrections) ? t.corrections : [] }
+          : null,
+      },
+    };
   }
 
   /** ST-1 */

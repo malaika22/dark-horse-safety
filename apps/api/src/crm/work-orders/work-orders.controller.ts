@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -17,6 +18,7 @@ import {
   ExportJobPacketDto,
   AllowStartDto,
   HoldCancelWorkOrderDto,
+  JobEquipmentDto,
   ReleaseWorkOrderDto,
   RequestDocumentDto,
   RequestPurchaseOrderDto,
@@ -184,6 +186,20 @@ export class WorkOrdersController {
   @ApiOperation({ summary: 'Add the customer PO to the work order: number, and its date and file when given' })
   attachPo(@Param('id') id: string, @Body() dto: AttachPurchaseOrderDto, @CurrentUser() user: AuthUser) {
     return this.workOrders.attachPurchaseOrder(id, dto, user);
+  }
+
+  @Post(':id/equipment')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Put a fleet item on the job; the technician sees it on the phone' })
+  addEquipment(@Param('id') id: string, @Body() dto: JobEquipmentDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.addEquipment(id, dto.assetCode, user);
+  }
+
+  @Delete(':id/equipment/:assetCode')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Take a fleet item off the job' })
+  removeEquipment(@Param('id') id: string, @Param('assetCode') assetCode: string, @CurrentUser() user: AuthUser) {
+    return this.workOrders.removeEquipment(id, assetCode, user);
   }
 
   @Post(':id/request-document')

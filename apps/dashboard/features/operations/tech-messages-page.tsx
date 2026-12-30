@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { DashboardBadge, DashboardDrawer, DashboardPagination, DashboardPanel, DashboardTextAreaField, DashboardToolbarButton, cn, personCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { assetUrl } from "@/lib/api";
 import { techMessagesApi, type TechMessage, type TechMessageDetail } from "@/lib/tech-messages-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { pushUrl, useUrlParams, useUrlReady, useUrlValue } from "@/lib/use-url-search";
@@ -217,6 +218,7 @@ function MessagePanel({ id, onClose, onChanged }: { id: string; onClose: () => v
               items={[
                 { label: "Technician", value: <RecordLink href={`/hr/employees/${message.employee.id}`}>{sender(message)}</RecordLink> },
                 { label: "Sent", value: formatYardDateTime(message.sentAt) },
+                { label: "Number", value: message.code },
                 { label: "Job", value: message.job && <RecordLink href={`/operations/work-orders/${message.job.id}`}>{message.job.code}</RecordLink> },
                 { label: "On-call shift", value: message.shift && <RecordLink href={shiftHref(message.shift.date)}>{formatYardDate(message.shift.date)}</RecordLink> },
                 { label: "Subject", value: message.subject },
@@ -232,6 +234,12 @@ function MessagePanel({ id, onClose, onChanged }: { id: string; onClose: () => v
               ]}
             />
             {message.text ? <p className="whitespace-pre-line break-words rounded-lg bg-[#18181B] p-3">{message.text}</p> : null}
+            {message.photoUrl ? (
+              <a href={assetUrl(message.photoUrl)} target="_blank" rel="noreferrer" className="block">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={assetUrl(message.photoUrl)} alt="Photo sent with this call for help" className="max-h-80 rounded-lg" />
+              </a>
+            ) : null}
             {message.kind === "HOME_ADDRESS" ? (
               <p className="text-[#A1A1AA]">
                 {open ? "Approved, this becomes the home" : "This is about the home"} that a clock-in from home is checked against. The home address on the employee record is a different field and does not change.
