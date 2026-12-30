@@ -8,7 +8,7 @@ const SYNC_FAILED = 'MOBILE SYNC FAILED';
 export const START_ALLOWED = 'START_ALLOWED';
 /** What a job card needs of its work order. */
 export const CARD_JOB = {
-  customer: true, contact: { select: { fullName: true } }, location: { include: { siteContactRef: { select: { fullName: true } } } },
+  customer: true, contact: { select: { fullName: true, mobile: true, officePhone: true } }, location: { include: { siteContactRef: { select: { fullName: true, mobile: true, officePhone: true } } } },
 } satisfies Prisma.WorkOrderInclude;
 type CardRow = { workOrderId: string; workOrder: Prisma.WorkOrderGetPayload<{ include: typeof CARD_JOB }> };
 type MissingBeforeWork = Pick<RequiredForm, 'formId' | 'name' | 'state' | 'submissionId'>;
@@ -336,16 +336,16 @@ export class MobileSettingsLink {
       this.formProgress(rows.map((a) => a.workOrderId)),
       this.prisma.contact.findMany({
         where: { primaryCustomerId: { in: [...new Set(rows.map((a) => a.workOrder.customerId))] }, isPrimary: true, archivedAt: null },
-        select: { primaryCustomerId: true, fullName: true },
+        select: { primaryCustomerId: true, fullName: true, mobile: true, officePhone: true },
         orderBy: { createdAt: 'asc' },
       }),
     ]);
+    // The contact chosen for this job, then the site's, then the customer's primary one.
+    const contactOf = (a: CardRow) => a.workOrder.contact ?? a.workOrder.location?.siteContactRef ?? contacts.find((c) => c.primaryCustomerId === a.workOrder.customerId);
     return (a: CardRow) => ({
-      // The contact chosen for this job, then the site's, then the customer's primary one.
-      contactName: a.workOrder.contact?.fullName
-        ?? a.workOrder.location?.siteContactRef?.fullName
-        ?? contacts.find((c) => c.primaryCustomerId === a.workOrder.customerId)?.fullName
-        ?? null,
+      contactName: contactOf(a)?.fullName ?? null,
+      // That person's own number, never somebody else's.
+      contactPhone: contactOf(a)?.mobile?.trim() || contactOf(a)?.officePhone?.trim() || null,
       formsRequired: forms.get(a.workOrderId)?.required ?? 0,
       formsSubmitted: forms.get(a.workOrderId)?.submitted ?? 0,
       formsMissingBeforeWork: forms.get(a.workOrderId)?.beforeWork ?? [],

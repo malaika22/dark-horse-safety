@@ -16,6 +16,7 @@ import { MobileContext } from '../mobile/mobile-context.service';
 import { MobileFleetController } from '../mobile/mobile-fleet.controller';
 import { MobileFleetService } from '../mobile/mobile-fleet.service';
 import { MobileFormsService } from '../mobile/mobile-forms.service';
+import { MobileJobTabsService } from '../mobile/mobile-job-tabs.service';
 import { MobileJobsService } from '../mobile/mobile-jobs.service';
 import { MobileNotificationsService } from '../mobile/mobile-notifications.service';
 import { MobileProfileService } from '../mobile/mobile-profile.service';
@@ -113,6 +114,7 @@ describe('ended means ended', () => {
         MobileProfileService,
         MobileClockService,
         MobileJobsService,
+        MobileJobTabsService,
         MobileFormsService,
         MobileTimeService,
         MobileNotificationsService,

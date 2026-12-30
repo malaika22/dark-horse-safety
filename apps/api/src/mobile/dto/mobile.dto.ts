@@ -125,6 +125,8 @@ export const HELP_ISSUE_TYPES = ['SAFETY_ISSUE', 'EQUIPMENT_ISSUE', 'CUSTOMER_IS
 export class RequestHelpDto extends NoteDto {
   @ApiProperty({ enum: HELP_ISSUE_TYPES, example: 'SAFETY_ISSUE' })
   @IsIn(HELP_ISSUE_TYPES) issueType!: (typeof HELP_ISSUE_TYPES)[number];
+  @ApiPropertyOptional({ type: () => FileInput, description: 'One photo: JPEG, PNG, WebP, HEIC or GIF, sent inline.' })
+  @IsOptional() @ValidateNested() @Type(() => FileInput) photo?: FileInput;
 }
 export class SupervisorMessageDto extends Idem {
   @ApiPropertyOptional({ example: 'Gate code' })
@@ -237,6 +239,18 @@ export class CloseoutDto extends Idem {
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
   @ApiPropertyOptional({ type: () => FileInput, description: 'Send the signature inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) signature?: FileInput;
+}
+export class ExtraCostDto {
+  @ApiProperty({ example: 'Parking' })
+  @IsString() @Matches(/\S/, { message: 'item should not be empty' }) @MaxLength(150) item!: string;
+  @ApiProperty({ example: 25.5, minimum: 0 })
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) amount!: number;
+}
+export class JobTravelDto extends Idem {
+  @ApiPropertyOptional({ example: 42.5, minimum: 0, nullable: true, description: 'Miles driven for this job. null clears it; left out, it stays.' })
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 1 }) @Min(0) @Max(10_000) mileage?: number | null;
+  @ApiPropertyOptional({ type: [ExtraCostDto], description: 'The whole list. [] says there were none; left out, it stays.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => ExtraCostDto) extraCosts?: ExtraCostDto[];
 }
 export class SalesLineDto {
   @ApiProperty({ example: 'Technician labor' })

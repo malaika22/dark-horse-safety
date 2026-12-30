@@ -1911,6 +1911,8 @@ export type HrCloseoutDetail = {
     overThreshold: boolean;
   }>;
   salesTicketId?: string | null;
+  /** The miles and extra costs each technician entered on the phone; only on the detail. Null: not entered. */
+  travel?: Array<{ id: string; technician: string; mileage: number | null; extraCosts: Array<{ item: string; amount: number }> | null; extraCostsTotal: number | null }>;
   /** The technician's notes from the mobile app. */
   submissionNote?: string | null;
   decisionNote?: string | null;

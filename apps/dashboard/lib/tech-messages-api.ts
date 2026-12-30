@@ -16,6 +16,9 @@ export type TechMessage = {
   employee: { id: string; name: string | null };
   subject: string | null;
   text: string | null;
+  /** The number of a reported issue ("ISS-000012"), and the photo sent with it. */
+  code: string | null;
+  photoUrl: string | null;
   /** The new home address of a request; admins only. */
   address: string | null;
   lat: number | null;

@@ -409,7 +409,7 @@ New. What this technician sent, newest first, with the answers of the office: me
   "data": {
     "items": [
       {
-        "id": "uuid", "kind": "JOB_HELP", "issueType": "SAFETY_ISSUE", "subject": "WO-100", "body": "Gas alarm at the wellhead",
+        "id": "uuid", "code": "ISS-000012", "kind": "JOB_HELP", "issueType": "SAFETY_ISSUE", "photoUrl": null, "subject": "WO-100", "body": "Gas alarm at the wellhead",
         "sentAt": "2026-11-07T14:22:00.000Z", "shiftId": null,
         "workOrderId": "uuid", "workOrderCode": "WO-100", "assignmentId": "uuid",
         "status": "DONE", "doneAt": "2026-11-07T14:40:00.000Z", "doneBy": "G. HOPPER", "doneNote": null,
@@ -421,7 +421,7 @@ New. What this technician sent, newest first, with the answers of the office: me
 }
 ```
 
-- `kind`: `MESSAGE` | `JOB_HELP` | `ONCALL_CHECKIN`. `issueType` is set for `JOB_HELP` only.
+- `kind`: `MESSAGE` | `JOB_HELP` | `ONCALL_CHECKIN`. `issueType`, `code` and `photoUrl` are set for `JOB_HELP` only.
 - `status`: `OPEN` | `DONE` | `NO_ANSWER_NEEDED` (a check-in). An answer does not close a message, and the office can still answer one that is `DONE`: show every reply, oldest first.
 - `doneNote`: what the office wrote when it marked the message as done, or `null`.
 - `assignmentId` opens the job; `null` when there is no job, or the technician is no longer on it. `shiftId` is set for `ONCALL_CHECKIN` only.
@@ -928,6 +928,7 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
         "serviceType": "FALL PROTECTION",
         "timeZone": "America/Chicago",
         "contactName": "Linda M.",
+        "contactPhone": "15550107777",
         "formsRequired": 5,
         "formsSubmitted": 3,
         "photos": [
@@ -951,7 +952,7 @@ Bearer required. `:id` on these routes is the **assignment id** (`assignmentId`)
 }
 ```
 
-`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `jobTruck` is the truck the office gave this technician for this job, by its fleet name (`DHS-1025`), or `null` when none was picked; it can change until the job is done, and it is not the technician’s usual truck (`assignedTruck` on the profile, which the `/fleet` calls use). `contactName` is the contact chosen for this job, else the site contact, else the customer’s main contact. `location`, `serviceType` and `contactName` may be `null`.
+`jobType` is the visit type: `VISIT` | `CALL` | `TASK`. `serviceType` is the kind of work as the office typed it (for example `FALL PROTECTION`); show that one on the card. `jobTruck` is the truck the office gave this technician for this job, by its fleet name (`DHS-1025`), or `null` when none was picked; it can change until the job is done, and it is not the technician’s usual truck (`assignedTruck` on the profile, which the `/fleet` calls use). `contactName` is the contact chosen for this job, else the site contact, else the customer’s main contact. `contactPhone` is that same person’s number, for the call and message buttons. `jobStatus` is where the job itself is: `OPEN`, `IN_PROGRESS`, `ON_HOLD`, `COMPLETE` or `ARCHIVED` (cancelled), while `status` is this technician’s own answer. `location`, `serviceType`, `contactName` and `contactPhone` may be `null`.
 
 ### `GET /jobs/:id`
 
@@ -975,6 +976,7 @@ Card fields above, plus:
     "serviceType": "FALL PROTECTION",
     "timeZone": "America/Chicago",
     "contactName": "Linda M.",
+    "contactPhone": "15550107777",
     "formsRequired": 5,
     "formsSubmitted": 3,
     "outcome": null,
@@ -1083,12 +1085,21 @@ Idempotent. Sends a message to the supervisor about this job.
 `issueType` is required: `SAFETY_ISSUE` | `EQUIPMENT_ISSUE` | `CUSTOMER_ISSUE` | `SCHEDULE_ISSUE` | `FORM_DOCUMENT_ISSUE` | `OTHER`.
 
 ```json
-{ "issueType": "SAFETY_ISSUE", "note": "optional, max 500", "clientRequestId": "uuid" }
+{
+  "issueType": "SAFETY_ISSUE",
+  "note": "optional, max 500",
+  "photo": { "fileName": "gauge.jpg", "mimeType": "image/jpeg", "contentBase64": "<base64>" },
+  "clientRequestId": "uuid"
+}
 ```
 
+`photo` is optional: one picture, the same kinds and size as `POST /jobs/:id/photos`.
+
 ```json
-{ "data": { "id": "uuid", "issueType": "SAFETY_ISSUE", "sentAt": "2026-11-07T14:22:00.000Z" } }
+{ "data": { "id": "uuid", "code": "ISS-000012", "workOrderCode": "WO-100", "issueType": "SAFETY_ISSUE", "note": "Gas alarm at the wellhead", "photoUrl": null, "status": "OPEN", "sentAt": "2026-11-07T14:22:00.000Z" } }
 ```
+
+`code` is the reference number to show on "Issue submitted"; the office sees and finds the issue by it. Later answers and `DONE` come from `GET /supervisor/messages`.
 
 ### `POST /jobs/:id/photos`
 
@@ -1130,6 +1141,86 @@ Idempotent. "Save note" on the clock-in screen: it needs no clock-in. The job mu
 
 The answer is the note as it then appears in `items[]`.
 
+### `GET /jobs/:id/forms` — Documents tab
+
+Every form of the job in one list with where it stands: the required ones first, then others this job has.
+
+```json
+{
+  "data": {
+    "required": 2, "submitted": 1, "missing": 1, "canStart": true,
+    "items": [
+      {
+        "formId": "uuid", "title": "Job Safety Analysis", "required": true, "stage": "BEFORE_WORK", "state": "DRAFT",
+        "submissionId": "uuid", "mine": true, "submittedAt": null, "submittedBy": null, "lastEditedAt": "2026-11-07T14:22:00.000Z", "returnReason": null
+      }
+    ],
+    "requests": [{ "id": "uuid", "code": "AFR-M-100", "formRequested": "Hot Work Permit", "urgency": "MEDIUM", "status": "PENDING", "createdAt": "2026-11-07T14:22:00.000Z" }]
+  }
+}
+```
+
+- `state`: `NOT_STARTED` | `DRAFT` | `SUBMITTED` | `RETURNED` | `APPROVED`. `returnReason` is the office’s, for `RETURNED`.
+- `stage`: `BEFORE_WORK` | `CLOSEOUT`, or `null` for a form that is not required.
+- `canStart`: `false` when a before-work form is missing and the office refuses the start without it. Clock-in and `POST /jobs/:id/start` then answer `FORMS_MISSING_BEFORE_WORK`: disable the button.
+- `submissionId` opens the filing with `GET /forms/submissions/:id`, only when `mine` is `true`. A form another technician sent counts for the whole job.
+- `requests`: the additional forms this technician asked for on this job.
+
+### `GET /jobs/:id/equipment` — Equipment tab
+
+This technician’s truck for the job and the items the office put on it, with the fleet’s own answer for each.
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "code": "GM-0001", "kind": "ITEM", "name": "Gas monitor", "type": "GAS MONITOR", "serial": "SN-1001",
+        "calibration": "EXPIRED", "calibrationDueOn": "2026-11-01", "state": "NEEDS_ATTENTION", "problems": ["The calibration of GM-0001 is overdue."]
+      }
+    ]
+  }
+}
+```
+
+- `state`: `READY` | `NEEDS_ATTENTION` | `NOT_USABLE` | `NOT_CHECKED` (nothing on record to judge it by). Show `problems` as they are.
+- `kind`: `TRUCK` | `ITEM`. `name`, `type`, `serial`, `calibration` and `calibrationDueOn` may be `null`.
+- Empty `items`: the office put nothing on the job. It does so on the work order, tab Crew & equipment.
+
+### `GET /jobs/:id/time` — Time tab
+
+This technician’s time on the job, newest first, whatever the week. Items have the same fields as in `GET /timesheet`.
+
+```json
+{
+  "data": {
+    "timeZone": "America/Chicago",
+    "totals": { "hoursWorked": 8.5, "totalMinutes": 540, "billableMinutes": 510, "nonBillableMinutes": 30 },
+    "items": [
+      {
+        "id": "uuid", "code": "TE-000421", "workDate": "2026-11-07", "clockIn": "07:05", "clockOut": "16:05",
+        "clockInAt": "2026-11-07T13:05:00.000Z", "clockOutAt": "2026-11-07T22:05:00.000Z", "inProgress": false, "hours": 8.5,
+        "category": "REGULAR", "status": "PENDING", "locked": false, "gpsFlagged": false, "editRequestStatus": null
+      }
+    ]
+  }
+}
+```
+
+### `PUT /jobs/:id/travel` — miles and extra costs
+
+Idempotent. What this technician drove and paid for the job. The job must be `ACCEPTED`; once the closeout is accepted, `409 INVALID_STATE`.
+
+```json
+{ "mileage": 42.5, "extraCosts": [{ "item": "Parking", "amount": 25.5 }], "clientRequestId": "uuid" }
+```
+
+```json
+{ "data": { "mileage": 42.5, "mileageUnit": "MI", "extraCosts": [{ "item": "Parking", "amount": 25.5 }], "extraCostsTotal": 25.5 } }
+```
+
+A field left out stays as it was; `"mileage": null` clears it and `"extraCosts": []` says there were none. `extraCosts` is the whole list, 20 at most. The office sees both on the closeout. Nothing here is billed by itself: what the customer pays goes on the sales ticket.
+
 ### `GET /jobs/:id/closeout`
 
 ```json
@@ -1147,9 +1238,10 @@ The answer is the note as it then appears in `items[]`.
     "nonBillableMinutes": 77,
     "truck": "TRK-42",
     "jobTruck": "DHS-1025",
-    "mileage": null,
+    "mileage": 42.5,
     "mileageUnit": "MI",
-    "extraCosts": null,
+    "extraCosts": [{ "item": "Parking", "amount": 25.5 }],
+    "extraCostsTotal": 25.5,
     "purchaseOrder": { "code": "PO-2026-0847", "amount": 1240 },
     "purchaseOrders": [{ "code": "PO-2026-0847", "amount": 1240 }],
     "salesTicket": { "id": "uuid", "code": "ST-100", "status": "SUBMITTED", "amount": 850, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" },
@@ -1175,7 +1267,7 @@ The answer is the note as it then appears in `items[]`.
 }
 ```
 
-`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are always `null` today: no screen or import records them for a job yet. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck; `jobTruck` is the one the office picked for this job, or `null`. `signatureCount` counts the signatures on submitted forms and imported signature files.
+`totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are what this technician saved with `PUT /jobs/:id/travel`, and `null` until then; missing ones do not stop the closeout. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck; `jobTruck` is the one the office picked for this job, or `null`. `signatureCount` counts the signatures on submitted forms and imported signature files.
 
 `salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
 
@@ -1211,14 +1303,43 @@ The job completes by itself once its forms are filed, the closeout is accepted a
 ```json
 {
   "data": {
-    "status": "SUBMITTED",
-    "decisionNote": null,
-    "flaggedItems": []
+    "status": "NEEDS_REVIEW",
+    "workOrderCode": "WO-100",
+    "decisionNote": "Add the pressure readings.",
+    "flaggedItems": [],
+    "submittedAt": "2026-11-07T22:50:00.000Z",
+    "submittedBy": "Ada Lovelace",
+    "notes": "Job complete.",
+    "onHold": false,
+    "decidedAt": "2026-11-08T14:00:00.000Z",
+    "decidedBy": "Grace Hopper"
   }
 }
 ```
 
-Mapped status: no review → `NOT_SUBMITTED`. Review `ACCEPTED` → `APPROVED`. Review `RETURNED` → `NEEDS_REVIEW`. Anything else → `SUBMITTED`. When nothing has been submitted, `decisionNote` is omitted and `flaggedItems` is `[]`.
+Mapped status: no review → `NOT_SUBMITTED`. Review `ACCEPTED` → `APPROVED`. Review `RETURNED` → `NEEDS_REVIEW`. Anything else → `SUBMITTED`. When nothing has been submitted, only `status`, `workOrderCode` and an empty `flaggedItems` come back.
+
+`submittedAt` is when it was last sent. `decidedAt` and `decidedBy` are the office’s last answer, `null` while it waits for one. `onHold` is `true` while the office keeps a sent closeout waiting. For `NEEDS_REVIEW`, `decisionNote` is what the office wrote and `flaggedItems` what the job still misses now; it may be empty.
+
+### `GET /jobs/:id/sales-ticket`
+
+This technician’s ticket for the job. `404 NOT_FOUND` before there is one.
+
+```json
+{
+  "data": {
+    "id": "uuid", "code": "ST-M-…", "status": "RETURNED", "workOrderCode": "WO-100", "customer": "Acme",
+    "lineItems": [{ "item": "Technician labor", "hours": 8, "rate": 95, "amount": 760 }],
+    "notes": null, "amount": 760, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z", "canCorrect": true,
+    "returned": {
+      "at": "2026-11-08T14:00:00.000Z", "by": "Grace Hopper", "note": "Hours do not match", "dueBackBy": "2026-11-09T14:00:00.000Z",
+      "corrections": [{ "field": "HOURS", "issue": "Too many", "expected": "7" }]
+    }
+  }
+}
+```
+
+`returned` is `null` unless `status` is `RETURNED`. `canCorrect` is `false` once the ticket can no longer be changed with PUT.
 
 ### `POST /jobs/:id/sales-ticket`
 
