@@ -54,7 +54,7 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
     {
       id: "job",
       header: "Job",
-      className: "w-[130px]",
+      className: "w-[100px]",
       cell: (row) => (row.job ? <RecordLink href={`/operations/work-orders/${row.job.id}`} className={plainLink}>{row.job.code}</RecordLink> : <span className={quiet}>No job on record</span>),
     },
     {
@@ -68,11 +68,11 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
       ),
     },
     { id: "day", header: "Day", className: "w-[115px]", cell: (row) => (row.day ? formatYardDate(row.day) : <span className={quiet}>No date</span>) },
-    !jobs && { id: "charged", header: "Charged as", className: "w-[140px]", cell: (row) => row.charged },
+    !jobs && { id: "charged", header: "Charged as", className: "w-[120px]", cell: (row) => row.charged },
     byHours && {
       id: "hours",
       header: "Hours",
-      className: "w-[130px]",
+      className: "w-[115px]",
       cell: (row) =>
         row.billed == null && row.worked == null ? null : (
           <>
@@ -85,7 +85,7 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
     {
       id: "stands",
       header: "Where it stands",
-      className: "w-[270px]",
+      className: byHours ? "w-[210px]" : "w-[270px]",
       cell: (row) => (
         <>
           <span className={cn(["approval", "po", "ready"].includes(row.state ?? "") || jobs ? act : quiet)}>{row.label}</span>
