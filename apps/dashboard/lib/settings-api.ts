@@ -505,7 +505,8 @@ export type FormDocumentSection =
   | { kind: "signature"; name: string; role: string; extra?: FormDocumentField[] }
   | { kind: "checks"; title: string; columns: Array<{ title: string; status?: string; items: string[] }> }
   | { kind: "note"; label: string; value: string };
-export type FormDocument = { id: string; title: string; kicker: string; sections: FormDocumentSection[] };
+/** formId: the form has a page of its own, /forms/<formId>, and the printed copy leads there. */
+export type FormDocument = { id: string; title: string; kicker: string; sections: FormDocumentSection[]; formId?: string };
 
 const FORM_PRINTS: Record<string, string> = {
   "JOB SAFETY ANALYSIS": "job-safety-analysis",
@@ -526,9 +527,9 @@ const FORM_PRINTS: Record<string, string> = {
   "CALIBRATION REPORT": "calibration-report",
 };
 
-/** The printed copy of one filed submission, by its form number. */
-export function formPrintPath(formNumber: string) {
-  return `/settings/forms/builder/print/${encodeURIComponent(formNumber)}`;
+/** One filed submission: its form page, or the printed copy by its form number for the kinds that have none. */
+export function filedFormPath({ formId, formNumber }: { formId: string | null; formNumber: string }) {
+  return formId ? `/forms/${encodeURIComponent(formId)}` : `/settings/forms/builder/print/${encodeURIComponent(formNumber)}`;
 }
 
 export function formTemplatePath(name: string) {
@@ -563,7 +564,7 @@ export type FormTemplateDetail = {
   whereUsed: string;
   versions: Array<{ version: string; note: string; when: string; current: boolean }>;
   permissions: Array<{ action: string; who: string }>;
-  filings: Array<{ id: string; submittedLabel: string; formNumber: string; workOrder: string; customer: string; submittedBy: string; review: string; source: string }>;
+  filings: Array<{ id: string; formId: string | null; submittedLabel: string; formNumber: string; workOrder: string; customer: string; submittedBy: string; review: string; source: string }>;
   submissions: FormSubmission[];
   mobile: Array<{ id: string; code: string; formType: string; customer: string; submittedBy: string; submittedLabel: string; review: string; source: string }>;
 };
@@ -574,6 +575,8 @@ export type FormLibraryPage = {
 };
 export type FormSubmission = {
   id: string;
+  /** What /forms/<id> opens it by; null for the kinds that have no form page. */
+  formId: string | null;
   submittedLabel: string;
   formType: string;
   formNumber: string;

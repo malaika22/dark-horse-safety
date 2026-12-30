@@ -21,6 +21,7 @@ import {
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
+import { RecordLink } from "@/features/records/record-parts";
 
 type Filters = {
   customerId: string;
@@ -411,13 +412,22 @@ export function QuoteVarianceReportPage() {
               </tr>
             </thead>
             <tbody>
+              {report.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-2 py-6 font-sans text-[12px] uppercase text-[#A1A1AA]">
+                    {filtersActive
+                      ? "No quote made into a job matches these filters."
+                      : "No quote has been made into a job yet. Create a work order from a quote, and it is compared here with what was invoiced."}
+                  </td>
+                </tr>
+              ) : null}
               {report.rows.map((row) => (
                 <tr key={row.id} className="border-b-[0.5px] border-[#18181B]">
                   <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
-                    {row.customerName}
+                    <RecordLink href={`/crm/accounts/${row.customerId}`}>{row.customerName}</RecordLink>
                   </td>
                   <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
-                    {row.quoteNumber}
+                    <RecordLink href={`/crm/quotes/${row.id}`}>{row.quoteNumber}</RecordLink>
                   </td>
                   <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
                     {row.quotedLabel}

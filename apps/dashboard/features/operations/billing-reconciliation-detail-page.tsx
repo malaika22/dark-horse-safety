@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   DashboardToolbarButton,
   cn,
@@ -19,6 +19,9 @@ import {
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { STATUS_OPTIONS } from "@/features/operations/billing-reconciliation-page";
+import { RecordLink, RecordNeighbors } from "@/features/records/record-parts";
+import { listBackHref } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
 
 /** Badge colours by reconciliation status (red only for under / over billed). */
@@ -90,6 +93,8 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<BillingDetail | null>(null);
+  // The list it was opened from, in the address: Previous / Next stay inside it.
+  const list = useSearchParams().toString();
   const [nsRef, setNsRef] = React.useState("");
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -105,7 +110,14 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await operationsApi.getBillingDetail(id);
+      const from = new URLSearchParams(list);
+      const res = await operationsApi.getBillingDetail(id, {
+        q: from.get("q") ?? undefined,
+        status: from.get("status") ?? undefined,
+        sort: from.get("sort") ?? undefined,
+        direction: from.get("dir") ?? undefined,
+        cycleId: from.get("cycle") ?? undefined,
+      });
       setDetail(res.data);
       setNsRef(res.data.netsuiteCorrection.reference ?? "");
     } catch (err) {
@@ -115,7 +127,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, list]);
 
   React.useEffect(() => {
     void reload();
@@ -130,7 +142,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
         netsuiteRef: nsRef.trim() || undefined,
         note: note.trim() || undefined,
       });
-      setDetail(res.data);
+      setDetail({ ...res.data, neighbors: detail.neighbors });
       setNsRef(res.data.netsuiteCorrection.reference ?? "");
       setNote("");
       toastSuccess(done);
@@ -154,16 +166,11 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
     [detail, busy, nsRef, note, canManage],
   );
 
-  function goException(dir: -1 | 1) {
-    if (!detail?.exceptionIds?.length) return;
-    // exceptionIndex 0 = this ticket is not an exception: step to the first / last one.
-    const base = detail.exceptionIndex ? detail.exceptionIndex - 1 : dir > 0 ? -1 : 0;
-    const next =
-      detail.exceptionIds[
-        (base + dir + detail.exceptionIds.length) % detail.exceptionIds.length
-      ];
-    if (next) router.push(`/operations/billing/${next}`);
-  }
+  const neighbors = detail?.neighbors;
+  const open = (next: string | null | undefined) => (next ? () => router.push(`/operations/billing/${next}${list ? `?${list}` : ""}`) : null);
+  const from = new URLSearchParams(list);
+  const picked = STATUS_OPTIONS.find((option) => option.id && option.id === from.get("status"));
+  const listed = picked ? (picked.id === "ALL" ? "tickets" : `${picked.label} tickets`) : from.get("q") ? "tickets found" : "exceptions";
 
   return (
     <OpsDetailStateGate
@@ -200,7 +207,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/operations/billing"
+                href={listBackHref("/operations/billing")}
                 className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
               >
                 ← Billing Reconciliation
@@ -215,17 +222,14 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               ) : null}
             </div>
             <div className="flex items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
-              <button type="button" onClick={() => goException(-1)}>
-                &lt;
-              </button>
-              <span>
-                {detail.exceptionIndex
-                  ? `${detail.exceptionIndex} Of ${detail.exceptionTotal} Exceptions`
-                  : `Not An Exception · ${detail.exceptionTotal} Exceptions`}
-              </span>
-              <button type="button" onClick={() => goException(1)}>
-                &gt;
-              </button>
+              <span>{neighbors?.position ? listed : `Not one of the ${neighbors?.total ?? 0} ${listed}`}</span>
+              <RecordNeighbors
+                what="ticket"
+                position={neighbors?.position}
+                total={neighbors?.total}
+                onPrevious={open(neighbors?.previousId)}
+                onNext={open(neighbors?.nextId)}
+              />
             </div>
           </div>
 
@@ -239,10 +243,15 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
               </p>
               <div className="mt-4 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-4">
                 <Field label="Service Date" value={detail.workOrder.serviceDate} />
-                <Field label="Customer" value={detail.workOrder.customer} />
+                <Field label="Customer" value={<RecordLink href={`/crm/accounts/${detail.workOrder.customerId}`}>{detail.workOrder.customer}</RecordLink>} />
                 <Field
                   label="Assigned"
-                  value={detail.workOrder.assigned.join(" · ")}
+                  value={detail.workOrder.assigned.map(({ name, id }, i) => (
+                    <React.Fragment key={id ?? name}>
+                      {i ? " · " : null}
+                      <RecordLink href={id ? `/hr/employees/${id}` : null}>{name}</RecordLink>
+                    </React.Fragment>
+                  ))}
                 />
                 <Field label="Job Start" value={detail.workOrder.jobStart} />
                 <Field label="Job End" value={detail.workOrder.jobEnd} />
@@ -395,7 +404,7 @@ export function BillingReconciliationDetailPage({ id }: { id: string }) {
                           key={`${t.name}-${i}`}
                           className="border-b-[0.5px] border-[#18181B] text-[13px] uppercase text-[#E4E4E7]"
                         >
-                          <td className="py-2 pr-2">{t.name}</td>
+                          <td className="py-2 pr-2"><RecordLink href={t.employeeId ? `/hr/employees/${t.employeeId}` : null}>{t.name}</RecordLink></td>
                           <td className="py-2 pr-2">{t.date ?? "—"}</td>
                           <td className="py-2 pr-2">{t.clockIn ?? "—"}</td>
                           <td className="py-2 pr-2">{t.clockOut ?? "—"}</td>

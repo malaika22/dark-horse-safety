@@ -38,9 +38,9 @@ export class OpsFinanceController {
   }
 
   @Get('billing/:id')
-  @ApiOperation({ summary: 'Billing reconciliation detail' })
-  billingDetail(@Param('id') id: string) {
-    return this.service.billingDetail(id);
+  @ApiOperation({ summary: 'Billing reconciliation detail; the query is the list it was opened from (?cycleId=current for the current cycle)' })
+  billingDetail(@Param('id') id: string, @Query() list: BillingListQueryDto) {
+    return this.service.billingDetail(id, list);
   }
 
   @Patch('billing/:id')

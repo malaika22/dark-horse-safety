@@ -369,6 +369,7 @@ export class QuoteVarianceService {
         insight,
         rows: filtered.map((r) => ({
           id: r.id,
+          customerId: r.customerId,
           customerName: r.customerName,
           quoteNumber: r.quoteNumber,
           quoted: r.quoted,

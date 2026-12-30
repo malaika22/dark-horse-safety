@@ -184,17 +184,18 @@ const ASSET_TITLES: Record<string, string> = { Lines: 'Equipment on the form', '
 /** Said at the top of the form already. */
 const FILED = ['EMPLOYEE NAME', 'SUBMISSION DATE'];
 
-export type InspectedAsset = { id: string; assetCode: string; assetLabel: string; result: string; flags: unknown };
+/** `href`: its page, when that is not the inspection's. */
+export type InspectedAsset = { id: string; assetCode: string; assetLabel: string; result: string; flags: unknown; href?: string };
 
 /** The assets on one inspection form, with the client's own word for the state of each, and the answers of the form. */
-export function assetBody(assets: InspectedAsset[], answers: FormSection[]): FormBody {
+export function assetBody(assets: InspectedAsset[], answers: FormSection[], title = 'Assets inspected'): FormBody {
   const cell = (value: string, href?: string): FormAnswer => ({ text: value || null, photos: [], ...(href ? { href } : {}) });
   const result = ({ flags, result }: InspectedAsset) => (isRecord(flags) && words(flags.clientResult)) || result.replace(/_/g, ' ');
   return body(
-    section('Assets inspected', [], assets.length
+    section(title, [], assets.length
       ? {
           columns: [{ question: 'ASSET', kind: 'text' }, { question: 'DESCRIPTION', kind: 'text' }, { question: 'RESULT', kind: 'choice' }],
-          rows: assets.map((asset) => [cell(asset.assetCode, `/fleet/inspections/${asset.id}`), cell(asset.assetLabel), cell(result(asset))]),
+          rows: assets.map((asset) => [cell(asset.assetCode, asset.href ?? `/fleet/inspections/${asset.id}`), cell(asset.assetLabel), cell(result(asset))]),
         }
       : undefined),
     // The packed answers leave out the asset number, condition and signature, so an empty question says nothing here.

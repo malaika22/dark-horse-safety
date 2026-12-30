@@ -12,6 +12,8 @@ export type FormDocument = {
   title: string;
   kicker: string;
   sections: FormSection[];
+  /** The form has a page of its own: /forms/<formId>. */
+  formId?: string;
 };
 
 function fields(title: string | undefined, items: FormField[], columns: 2 | 3 = 3): FormSection {

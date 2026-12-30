@@ -16,6 +16,7 @@ import {
 } from './purchase-orders';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { recordPages } from '../../fleet/common/record-pages';
 import { nextCode, previewCode } from '../../common/services/next-code';
 
 function moneyLabel(n: number) {
@@ -88,8 +89,8 @@ export class OpsFinanceService {
     return billing.billingOverview(this.prisma, query);
   }
 
-  billingDetail(idOrCode: string) {
-    return billing.billingDetail(this.prisma, idOrCode);
+  billingDetail(idOrCode: string, list?: BillingListParams) {
+    return billing.billingDetail(this.prisma, idOrCode, list);
   }
 
   markBillingReviewed(
@@ -105,8 +106,10 @@ export class OpsFinanceService {
     return listPurchaseOrders(this.prisma, params);
   }
 
-  purchaseOrderDetail(key: string) {
-    return purchaseOrderDetail(this.prisma, key);
+  async purchaseOrderDetail(key: string) {
+    const { data } = await purchaseOrderDetail(this.prisma, key);
+    const links = await recordPages(this.prisma, { job: data.workOrderCode, customer: data.customerName, assets: data.assetNumbers, people: [data.employeeName, data.approvedBy] });
+    return { data: { ...data, links } };
   }
 
   async createPurchaseOrder(

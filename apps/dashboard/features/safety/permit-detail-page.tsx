@@ -11,6 +11,7 @@ import { safetyRecordsApi, type PermitDetail } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
 
 function tone(status: string): DashboardBadgeVariant {
@@ -97,6 +98,8 @@ export function PermitDetailPage() {
     safetyRecordsApi.returnPermit(params.id, reason).then((res) => done(res.data, setReturnOpen)).catch((err) => toastApiError(err));
   };
   const hasWo = Boolean(row?.wo && row.wo !== "—");
+  // A number that is no job of ours still opens the list, searched for it.
+  const jobHref = row?.links?.job ?? `/operations/work-orders?q=${encodeURIComponent(row?.wo ?? "")}`;
 
   useSetHeaderActions(
     row && canManage ? (
@@ -113,7 +116,7 @@ export function PermitDetailPage() {
         {more ? (
           <div className="absolute right-0 top-11 z-30 w-52 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
             {row.canOverride ? <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => { setMore(false); setReason(""); setOverrideOpen(true); setDenied(false); }}>Override hard gate</button> : null}
-            {hasWo ? <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => router.push(`/operations/work-orders?q=${encodeURIComponent(row.wo)}`)}>View work order</button> : null}
+            {hasWo ? <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => router.push(jobHref)}>View work order</button> : null}
           </div>
         ) : null}
       </div>
@@ -216,9 +219,9 @@ export function PermitDetailPage() {
           {hasWo ? (
             <DashboardPanel className="space-y-2 p-4">
               {panelTitle("Linked work order")}
-              <p className="text-sm text-white">WO {row.wo} · {row.job}</p>
-              <p className="text-[12px] uppercase text-[#71717B]">{[row.customer, row.location, row.date].filter((part) => part && part !== "—").join(" · ")}</p>
-              <DashboardToolbarButton onClick={() => router.push(`/operations/work-orders?q=${encodeURIComponent(row.wo)}`)}>View work order</DashboardToolbarButton>
+              <p className="text-sm text-white">WO <RecordLink href={row.links?.job}>{row.wo}</RecordLink> · {row.job}</p>
+              <p className="text-[12px] uppercase text-[#71717B]">{row.customer && row.customer !== "—" ? <><RecordLink href={row.links?.customer ?? row.links?.jobCustomer?.href}>{row.customer}</RecordLink> · </> : null}{[row.location, row.date].filter((part) => part && part !== "—").join(" · ")}</p>
+              <DashboardToolbarButton onClick={() => router.push(jobHref)}>View work order</DashboardToolbarButton>
             </DashboardPanel>
           ) : null}
           <DashboardPanel className="space-y-3 p-4">

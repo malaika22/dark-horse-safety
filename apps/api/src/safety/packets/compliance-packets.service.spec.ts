@@ -128,6 +128,13 @@ describe('CompliancePacketsService', () => {
     expect(res.data.latestPeriod).toBe('2026-10');
   });
 
+  it('opens on the last month with work orders when no month is asked for', async () => {
+    const { prisma, service } = make(null);
+    expect((await service.list({})).data.period).toBe('2026-10');
+    prisma.workOrder.aggregate.mockResolvedValue({ _max: { serviceDate: null } });
+    expect((await service.list({})).data.period).toBe(parsePeriod(undefined).period);
+  });
+
   it('refuses a packet for a month with no work orders, a future month, and a sent packet', async () => {
     const { service } = make(null);
     await expect(

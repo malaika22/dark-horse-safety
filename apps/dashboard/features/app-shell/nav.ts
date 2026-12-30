@@ -263,6 +263,7 @@ export const APP_NAV: NavItem[] = [
     children: [
       { id: "reports-hub", label: "All Reports", href: "/reports" },
       { id: "reports-history", label: "Run History", href: "/reports/runs" },
+      { id: "reports-quote-variance", label: "Quote Variance", href: "/reports/quote-variance" },
     ],
   },
   {

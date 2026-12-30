@@ -19,6 +19,7 @@ export type QuoteVarianceOptions = {
 
 export type QuoteVarianceRow = {
   id: string;
+  customerId: string;
   customerName: string;
   quoteNumber: string;
   quoted: number;

@@ -41,6 +41,8 @@ export type IncidentRecord = {
   date: string;
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   investigator: string;
+  /** The people whose names are shown short, as the form has them. */
+  names?: { investigator?: string; supervisor?: string };
   rootCause: string;
   action: string;
   status: string;

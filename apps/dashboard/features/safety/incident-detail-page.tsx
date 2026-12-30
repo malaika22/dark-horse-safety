@@ -12,6 +12,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { RecordLink } from "@/features/records/record-parts";
 import { incidentTone as tone } from "./incidents-page";
 
 const TABS = ["OVERVIEW", "PEOPLE", "INVESTIGATION", "CORRECTIVE ACTIONS", "EVIDENCE", "OSHA", "AUDIT LOG"] as const;
@@ -87,6 +88,24 @@ export function IncidentDetailPage() {
     );
   }
   const detail = row.detail;
+  const links = row.links;
+  const involved = detail.people.filter((person) => person.role === "EMPLOYEE" || person.role === "INVOLVED");
+  const personLink = (shown: string, name = shown) => <RecordLink href={links?.people[name]}>{shown}</RecordLink>;
+  // The site and customer have no line of their own on an app report, so "where" links them.
+  const place = [row.location, row.customer].filter((name, index, all) => name && name !== "—" && all.indexOf(name) === index);
+  const linkedPlace = place.length
+    ? place.map((name, index) => (
+        <React.Fragment key={name}>
+          {index ? " · " : null}
+          <RecordLink href={name === row.customer ? links?.customer : links?.site}>{name}</RecordLink>
+        </React.Fragment>
+      ))
+    : detail.where;
+  const summaryValue = (item: { label: string; value: string }) =>
+    item.label === "CUSTOMER" ? <RecordLink href={links?.customer}>{item.value}</RecordLink>
+    : item.label === "INVESTIGATOR" ? personLink(item.value, row.names?.investigator)
+    : item.label === "SUPERVISOR" ? personLink(item.value, row.names?.supervisor)
+    : item.value;
   const when = detail.when ? formatYardDateTime(detail.when) : "—";
   const reported = detail.reported ? formatYardDateTime(detail.reported) : "";
   const signatures = detail.signatures ?? [];
@@ -119,8 +138,8 @@ export function IncidentDetailPage() {
             <DashboardPanel className="space-y-3 p-4">
               <PanelTitle>What happened</PanelTitle>
               <div className="divide-y-[0.5px] divide-[#27272A]">
-                {[[detail.what, "What happened"], [when, "When"], ...(reported ? [[reported, "Reported"]] : []), [detail.where, "Where"], [detail.who, "Who · involved"]].map(([v, l]) => (
-                  <div key={l} className="py-2.5 first:pt-0">
+                {[[detail.what, "What happened"], [when, "When"], ...(reported ? [[reported, "Reported"]] : []), [linkedPlace, "Where"], [involved.length ? involved.map((person, index) => <React.Fragment key={person.name}>{index ? " · " : null}{personLink(person.name)}</React.Fragment>) : detail.who, "Who · involved"]].map(([v, l]) => (
+                  <div key={String(l)} className="py-2.5 first:pt-0">
                     <p className="text-[12px] uppercase leading-4 text-[#E4E4E7]">{v || "—"}</p>
                     <p className="mt-1 text-[12px] uppercase leading-4 text-[#71717B]">{l}</p>
                   </div>
@@ -136,7 +155,7 @@ export function IncidentDetailPage() {
             <PanelTitle>Summary</PanelTitle>
             {detail.summary.map((item, index) => (
               <div key={`${item.label}-${index}`} className="border-b-[0.5px] border-[#27272A] pb-2.5 last:border-0">
-                <p className={`text-[12px] uppercase leading-4 ${item.tone === "warning" && item.label === "QA FLAG" ? "text-[#E6D7A2]" : "text-[#E4E4E7]"}`}>{item.label} · {item.value || "—"}</p>
+                <p className={`text-[12px] uppercase leading-4 ${item.tone === "warning" && item.label === "QA FLAG" ? "text-[#E6D7A2]" : "text-[#E4E4E7]"}`}>{item.label} · {item.value ? summaryValue(item) : "—"}</p>
               </div>
             ))}
           </DashboardPanel>
@@ -149,7 +168,7 @@ export function IncidentDetailPage() {
               <PanelTitle>Employees involved</PanelTitle>
               {detail.people.length === 0 ? <p className="text-[12px] uppercase text-[#71717B]">None recorded</p> : null}
               {detail.people.map((person) => (
-                <div key={`${person.name}-${person.role}`} className="flex justify-between"><div><p className="text-[12px] uppercase text-[#E4E4E7]">{person.name}</p><p className="text-[12px] uppercase text-[#71717B]">{person.role}</p></div>{person.badge ? <DashboardBadge pill variant="error">{person.badge}</DashboardBadge> : null}</div>
+                <div key={`${person.name}-${person.role}`} className="flex justify-between"><div><p className="text-[12px] uppercase text-[#E4E4E7]">{personLink(person.name)}</p><p className="text-[12px] uppercase text-[#71717B]">{person.role}</p></div>{person.badge ? <DashboardBadge pill variant="error">{person.badge}</DashboardBadge> : null}</div>
               ))}
             </DashboardPanel>
             <DashboardPanel className="space-y-3 p-4">
@@ -190,7 +209,7 @@ export function IncidentDetailPage() {
             </DashboardPanel>
           </div>
           <div className="space-y-4">
-            <DashboardPanel className="p-4"><PanelTitle>Investigator</PanelTitle><p className="mt-2 text-sm text-white">{row.investigator && row.investigator !== "—" ? row.investigator : "Not recorded"}</p>{row.open && row.daysOpen ? <DashboardBadge pill variant="warning">{`DAY ${row.daysOpen}`}</DashboardBadge> : null}</DashboardPanel>
+            <DashboardPanel className="p-4"><PanelTitle>Investigator</PanelTitle><p className="mt-2 text-sm text-white">{row.investigator && row.investigator !== "—" ? personLink(row.investigator, row.names?.investigator) : "Not recorded"}</p>{row.open && row.daysOpen ? <DashboardBadge pill variant="warning">{`DAY ${row.daysOpen}`}</DashboardBadge> : null}</DashboardPanel>
             <DashboardPanel className="p-4"><PanelTitle>Root cause analysis</PanelTitle><p className="mt-2 text-sm text-[#E6D7A2]">{detail.rootCauseNote}</p><DashboardToolbarButton className="mt-3" onClick={() => router.push(rootHref)}>Open analysis</DashboardToolbarButton></DashboardPanel>
           </div>
         </div>

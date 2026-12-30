@@ -6,7 +6,7 @@ import { normalizeDefinition } from '../mobile/mobile-form-schema';
 import type { PrismaService } from '../prisma/prisma.service';
 import { formLayout, type FormLayout } from './form-layouts';
 import { answersFromPermit, answersFromRows, appFormBody, formBody, type FormBody } from './form-view';
-import { FormsService } from './forms.service';
+import { FormsService, placeOf } from './forms.service';
 
 const picture = (id: number) => `https://www.gocanvas.com/values/${id}`;
 const stored = (id: number) => `https://files.example.com/media/x/${id}.jpg`;
@@ -199,6 +199,15 @@ describe('the layouts', () => {
 
   it('answer null for a form there is no layout for', async () => {
     expect(await formLayout('constructor')).toBeNull();
+  });
+});
+
+describe('placeOf', () => {
+  it('reads a point, and says none for an empty or zero one', () => {
+    expect(placeOf('31.434921', '-101.420647')).toEqual({ lat: 31.434921, lng: -101.420647 });
+    expect(placeOf('', undefined)).toBeNull();
+    expect(placeOf(0, 0)).toBeNull();
+    expect(placeOf('north', '-101.4')).toBeNull();
   });
 });
 
