@@ -7,6 +7,7 @@ import {
   IsDateString,
   IsIn,
   IsISO8601,
+  IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
@@ -130,6 +131,14 @@ export class HoldCancelWorkOrderDto {
   @IsOptional()
   @IsIn(JOB_STATUSES)
   expectedStatus?: string;
+}
+
+export class JobEquipmentDto {
+  @ApiProperty({ example: 'GM-0001', description: 'The code of a fleet asset' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  assetCode!: string;
 }
 
 export class AllowStartDto {

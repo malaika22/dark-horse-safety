@@ -11,6 +11,7 @@ import {
   cn,
   personCase,
 } from "@dark-horse-safety/ui";
+import { money } from "@/features/records/record-parts";
 import { assetUrl } from "@/lib/api";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useUrlParams } from "@/lib/use-url-search";
@@ -642,6 +643,29 @@ function CloseoutDetailPanel({
           </div>
           )}
         </div>
+
+        {detail.travel?.length ? (
+          <div>
+            <SectionLabel>Mileage and extra costs</SectionLabel>
+            <ul className="space-y-2">
+              {detail.travel.map((person) => (
+                <li key={person.id} className="rounded-lg border-[0.5px] border-[#18181B] bg-[#161616] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                  <div className="flex items-center justify-between gap-3">
+                    <span>{person.technician}</span>
+                    <span className="shrink-0">{person.mileage == null ? "Miles not entered" : `${person.mileage.toLocaleString("en-US")} mi`}</span>
+                  </div>
+                  {(person.extraCosts ?? []).map((cost, i) => (
+                    <div key={i} className="mt-1 flex items-center justify-between gap-3 text-[#C8C8C8]">
+                      <span className="min-w-0 break-words">{cost.item}</span>
+                      <span className="shrink-0">{money(cost.amount)}</span>
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 font-sans text-[12px] text-[#A1A1AA]">Entered on the phone. Not billed by itself: add it to the sales ticket to bill it.</p>
+          </div>
+        ) : null}
 
         <div>
           <SectionLabel>Required Forms</SectionLabel>

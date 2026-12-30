@@ -22,7 +22,7 @@ describeWithDatabase('mobile day', () => {
   let rulesBefore: Json | null;
   const code = `QA-GAPS-${randomUUID().slice(0, 8)}`;
 
-  async function call(method: 'get' | 'post' | 'put' | 'patch', path: string, body?: object, token = tech) {
+  async function call(method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, body?: object, token = tech) {
     const res = await request(app.getHttpServer() as Parameters<typeof request>[0])
       [method](path)
       .set('Authorization', `Bearer ${token}`)
@@ -186,6 +186,104 @@ describeWithDatabase('mobile day', () => {
       salesTicket: { verifiedBy: 'QA-Tech-One', verifiedAt: ticket.data.verifiedAt },
     });
     await prisma.purchaseOrder.deleteMany({ where: { workOrderId: job.workOrderId } });
+  });
+
+  it('gives a reported issue a number and keeps its photo, for the phone and the office', async () => {
+    const body = { issueType: 'EQUIPMENT_ISSUE', note: 'Gauge is cracked', photo: { fileName: 'a.png', mimeType: 'image/png', contentBase64: PNG }, clientRequestId: randomUUID() };
+    const { status, data } = await mobile('post', `/jobs/${job.id}/request-help`, body);
+    expect(status).toBe(201);
+    expect(data).toMatchObject({ code: expect.stringMatching(/^ISS-\d{6}$/), workOrderCode: code, status: 'OPEN', note: 'Gauge is cracked', photoUrl: expect.stringContaining('/mobile/jobs/') });
+    expect((await mobile('post', `/jobs/${job.id}/request-help`, body)).data.code).toBe(data.code);
+    expect((await mobile('get', '/supervisor/messages')).data.items.find((item: Json) => item.id === data.id)).toMatchObject({ code: data.code, photoUrl: data.photoUrl, status: 'OPEN' });
+    expect((await call('get', `/operations/tech-messages/${data.id}`, undefined, office)).data).toMatchObject({ code: data.code, photoUrl: data.photoUrl });
+    expect((await call('get', `/operations/tech-messages?q=${data.code}`, undefined, office)).data.items.map((item: Json) => item.id)).toEqual([data.id]);
+    expect((await mobile('post', `/jobs/${job.id}/request-help`, { ...body, photo: { ...body.photo, mimeType: 'application/pdf' }, clientRequestId: randomUUID() })).status).toBe(400);
+  });
+
+  it('shows on the phone the equipment the office puts on the job', async () => {
+    const asset = `${code}-GM`.toUpperCase();
+    await prisma.fleetAssetProfile.create({ data: { assetCode: asset, profile: { name: 'QA gas monitor', category: 'GAS MONITOR', serial: 'SN-77' } } });
+    const path = `/crm/work-orders/${job.workOrderId}/equipment`;
+    try {
+      expect((await mobile('get', `/jobs/${job.id}/equipment`)).data.items).toEqual([]);
+      expect((await call('post', path, { assetCode: asset })).status).toBe(403);
+      expect((await call('post', path, { assetCode: 'NO-SUCH-ITEM' }, office)).status).toBe(404);
+      expect((await call('post', path, { assetCode: asset }, office)).status).toBe(201);
+      expect((await call('post', path, { assetCode: asset }, office)).error.code).toBe('ALREADY_ON_JOB');
+      expect((await mobile('get', `/jobs/${job.id}/equipment`)).data.items).toEqual([
+        expect.objectContaining({ code: asset, kind: 'ITEM', name: 'QA gas monitor', serial: 'SN-77', state: expect.any(String), problems: expect.any(Array) }),
+      ]);
+      expect((await call('delete', `${path}/${asset}`, undefined, office)).status).toBe(200);
+      expect((await call('delete', `${path}/${asset}`, undefined, office)).status).toBe(404);
+      expect((await mobile('get', `/jobs/${job.id}/equipment`)).data.items).toEqual([]);
+      const history = (await call('get', `/history/WORK_ORDER/${job.workOrderId}`, undefined, office)).data;
+      expect(history.items.filter((event: Json) => event.new?.equipment === asset).map((event: Json) => event.action)).toEqual(['EQUIPMENT_REMOVED', 'EQUIPMENT_ADDED']);
+    } finally {
+      await prisma.fleetAssetProfile.delete({ where: { assetCode: asset } });
+    }
+  });
+
+  it('puts the miles and extra costs the technician entered in the closeout, and locks them once it is accepted', async () => {
+    const path = `/jobs/${job.id}/travel`;
+    await prisma.salesTicket.deleteMany({ where: { workOrderId: job.workOrderId } });
+    expect((await mobile('put', path, { mileage: -1 })).status).toBe(400);
+    expect((await mobile('put', path, { mileage: 42.5, extraCosts: [{ item: ' Parking ', amount: 25.5 }, { item: 'Toll', amount: 4.1 }] })).data).toEqual({
+      mileage: 42.5, mileageUnit: 'MI', extraCosts: [{ item: 'Parking', amount: 25.5 }, { item: 'Toll', amount: 4.1 }], extraCostsTotal: 29.6,
+    });
+    // Left out: stays. null and []: cleared, and none.
+    expect((await mobile('put', path, { mileage: null })).data).toMatchObject({ mileage: null, extraCostsTotal: 29.6 });
+    expect((await mobile('put', path, { mileage: 40, extraCosts: [] })).data).toMatchObject({ mileage: 40, extraCosts: [], extraCostsTotal: 0 });
+    expect((await mobile('get', `/jobs/${job.id}/closeout`)).data).toMatchObject({ mileage: 40, extraCosts: [] });
+    const closeout = await prisma.closeoutReview.create({ data: { workOrderId: job.workOrderId, customerId, status: 'PENDING', submittedById: employeeId, submissionNote: 'All done', serviceDate: new Date() } });
+    try {
+      expect((await call('get', `/hr/closeouts/${closeout.id}`, undefined, office)).data.travel).toEqual([expect.objectContaining({ mileage: 40, extraCosts: [] })]);
+      expect((await mobile('get', `/jobs/${job.id}/closeout/status`)).data).toMatchObject({ status: 'SUBMITTED', workOrderCode: code, notes: 'All done', onHold: false, submittedBy: expect.any(String), decidedAt: null, decidedBy: null });
+      await prisma.closeoutReview.update({ where: { id: closeout.id }, data: { status: 'RETURNED', decisionNote: 'Send the ticket', decidedByName: 'Office' } });
+      const returned = (await mobile('get', `/jobs/${job.id}/closeout/status`)).data;
+      expect(returned).toMatchObject({ status: 'NEEDS_REVIEW', decisionNote: 'Send the ticket', decidedBy: 'Office' });
+      expect(returned.flaggedItems.map((item: Json) => item.code)).toContain('SALES_TICKET_MISSING');
+      await prisma.closeoutReview.update({ where: { id: closeout.id }, data: { status: 'ACCEPTED' } });
+      expect((await mobile('put', path, { mileage: 1 })).error.code).toBe('INVALID_STATE');
+    } finally {
+      await prisma.closeoutReview.delete({ where: { id: closeout.id } });
+    }
+  });
+
+  it('shows the sales ticket with its lines, and what to correct when it is returned', async () => {
+    const path = `/jobs/${job.id}/sales-ticket`;
+    expect((await mobile('get', path)).status).toBe(404);
+    const made = await mobile('post', path, { lineItems: [{ item: 'Labor', hours: 2, rate: 95 }], notes: 'Two hours' });
+    expect((await mobile('get', path)).data).toMatchObject({ id: made.data.id, workOrderCode: code, status: 'SUBMITTED', lineItems: [{ item: 'Labor', hours: 2, rate: 95, amount: 190 }], notes: 'Two hours', amount: 190, returned: null });
+    const back = await call('post', `/operations/sales-tickets/${made.data.id}/return-for-correction`, { corrections: [{ field: 'Hours', issue: 'Too many', expected: '1' }], note: 'Please fix' }, office);
+    expect(back.status).toBeLessThan(300);
+    expect((await mobile('get', path)).data).toMatchObject({ status: 'RETURNED', canCorrect: true, returned: { note: 'Please fix', by: expect.any(String), corrections: [{ field: 'HOURS', issue: 'Too many', expected: '1' }] } });
+    expect((await mobile('put', path, { lineItems: [{ item: 'Labor', hours: 1, rate: 95 }] })).status).toBe(200);
+    expect((await mobile('get', path)).data).toMatchObject({ status: 'SUBMITTED', amount: 95, returned: null });
+  });
+
+  it('lists every form of the job with where it stands, and the time on it', async () => {
+    const form = await prisma.safetyForm.create({ data: { code: `${code}-G`, title: `${code} FORM`, status: 'ACTIVE', definition: [] } });
+    await prisma.workOrderRequiredForm.create({ data: { workOrderId: job.workOrderId, formId: form.id, formName: form.title } });
+    const before = (await mobile('get', `/jobs/${job.id}/forms`)).data;
+    expect(before).toMatchObject({ required: expect.any(Number), canStart: expect.any(Boolean), requests: expect.any(Array) });
+    expect(before.items.find((row: Json) => row.formId === form.id)).toMatchObject({ required: true, state: 'NOT_STARTED', submissionId: null, mine: null });
+    const draft = await mobile('put', `/forms/${form.id}/draft`, { workOrderId: job.workOrderId, values: {} });
+    const item = (await mobile('get', `/jobs/${job.id}/forms`)).data.items.find((row: Json) => row.submissionId === draft.data.submissionId);
+    expect(item).toMatchObject({ formId: form.id, state: 'DRAFT', mine: true, submittedAt: null });
+    const sent = await mobile('post', `/forms/${form.id}/submissions`, { workOrderId: job.workOrderId, values: {} });
+    const after = (await mobile('get', `/jobs/${job.id}/forms`)).data;
+    expect(after).toMatchObject({ required: before.required, submitted: before.submitted + 1, missing: before.missing - 1 });
+    expect(after.items.find((row: Json) => row.formId === form.id)).toMatchObject({ state: 'SUBMITTED', submissionId: sent.data.submissionId, submittedAt: expect.any(String), submittedBy: expect.any(String) });
+    await prisma.safetyFormSubmission.deleteMany({ where: { formId: form.id } });
+    await prisma.workOrderRequiredForm.deleteMany({ where: { formId: form.id } });
+    await prisma.safetyForm.delete({ where: { id: form.id } });
+
+    await mobile('post', '/clock/in', { workOrderId: job.workOrderId });
+    const time = (await mobile('get', `/jobs/${job.id}/time`)).data;
+    expect(time.items[0]).toMatchObject({ inProgress: true, status: 'PENDING', editRequestStatus: null });
+    await mobile('post', '/clock/out', {});
+    expect((await mobile('get', `/jobs/${job.id}/time`)).data).toMatchObject({ totals: { hoursWorked: expect.any(Number) }, items: expect.arrayContaining([expect.objectContaining({ inProgress: false })]) });
+    expect((await mobile('get', `/jobs/${randomUUID()}/time`)).status).toBe(404);
   });
 
   it('lists forms with the active job, and takes a form code for an extra form', async () => {

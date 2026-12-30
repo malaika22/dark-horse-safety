@@ -12,7 +12,7 @@ import { checkInPlace, isRequest, kindWords, yourWords, type SentKind, type Sent
 
 type Tx = Prisma.TransactionClient;
 type Row = {
-  id: string; kind: SentKind; state: SentState; issueType: string | null; subject: string | null; text: string | null; createdAt: Date;
+  id: string; kind: SentKind; state: SentState; issueType: string | null; subject: string | null; text: string | null; code: string | null; photoUrl: string | null; createdAt: Date;
   employeeId: string; employee: string | null; workOrderId: string | null; jobCode: string | null; shiftId: string | null; shiftDate: Date | null;
   address: string | null; lat: number | null; lng: number | null; handledAt: Date | null; handledBy: string | null; note: string | null; replies: number;
 };
@@ -33,18 +33,18 @@ const sent = (admin: boolean) => Prisma.sql`(
   FROM (
     SELECT m.id, CASE m.kind WHEN 'JOB_HELP' THEN 'HELP' WHEN 'ONCALL_CHECKIN' THEN 'CHECK_IN' ELSE 'MESSAGE' END AS kind,
       CASE WHEN m.kind = 'ONCALL_CHECKIN' THEN 'NOTED' WHEN m."doneAt" IS NULL THEN 'OPEN' ELSE 'DONE' END AS state,
-      m."issueType", CASE WHEN m.kind = 'MESSAGE' THEN m.subject END AS subject, m.body AS text, m."createdAt", m."employeeId", m."workOrderId",
+      m."issueType", CASE WHEN m.kind = 'MESSAGE' THEN m.subject END AS subject, m.body AS text, m.code, m."photoUrl", m."createdAt", m."employeeId", m."workOrderId",
       CASE WHEN m.kind = 'ONCALL_CHECKIN' THEN m.subject END AS "shiftId", NULL::text AS address, NULL::float8 AS lat, NULL::float8 AS lng,
       m."doneAt" AS "handledAt", m."doneByName" AS "handledBy", m."doneNote" AS note
     FROM "SupervisorMessage" m
     UNION ALL
     SELECT id, 'LOCATION_ACCESS', CASE status WHEN 'APPROVED' THEN 'APPROVED' WHEN 'DENIED' THEN 'REJECTED' ELSE 'OPEN' END,
-      NULL, NULL, note, "createdAt", "employeeId", NULL, NULL, NULL, NULL, NULL, "decidedAt", reviewer, "decisionNote"
+      NULL, NULL, note, NULL, NULL, "createdAt", "employeeId", NULL, NULL, NULL, NULL, NULL, "decidedAt", reviewer, "decisionNote"
     FROM "LocationAccessRequest"
     ${admin
       ? Prisma.sql`UNION ALL
     SELECT id, 'HOME_ADDRESS', CASE status WHEN 'APPROVED' THEN 'APPROVED' WHEN 'REJECTED' THEN 'REJECTED' ELSE 'OPEN' END,
-      NULL, NULL, reason, "createdAt", "employeeId", NULL, NULL, address, lat, lng, "decidedAt", reviewer, "decisionNote"
+      NULL, NULL, reason, NULL, NULL, "createdAt", "employeeId", NULL, NULL, address, lat, lng, "decidedAt", reviewer, "decisionNote"
     FROM "HomeLocationChangeRequest"`
       : Prisma.empty}
   ) item
@@ -64,6 +64,9 @@ const shown = (row: Row) => {
     employee: { id: row.employeeId, name: row.employee },
     subject: row.subject,
     text: place?.text ?? row.text,
+    /** The number of a reported issue, and its photo. */
+    code: row.code,
+    photoUrl: row.photoUrl,
     address: row.address,
     lat: place?.lat ?? row.lat,
     lng: place?.lng ?? row.lng,
@@ -97,7 +100,7 @@ export class TechMessagesService {
         ...(query.state === 'open' ? [Prisma.sql`state = 'OPEN'`] : query.state === 'done' ? [Prisma.sql`state IN ('DONE', 'APPROVED', 'REJECTED')`] : []),
         ...(query.employeeId ? [Prisma.sql`"employeeId" = ${query.employeeId}`] : []),
         ...(query.workOrderId ? [Prisma.sql`"workOrderId" = ${query.workOrderId}`] : []),
-        ...(q ? [Prisma.sql`concat_ws(' ', employee, subject, text, "jobCode", address) ILIKE ${like}`] : []),
+        ...(q ? [Prisma.sql`concat_ws(' ', employee, subject, text, code, "jobCode", address) ILIKE ${like}`] : []),
       ],
       ' AND ',
     );

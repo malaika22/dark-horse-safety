@@ -39,6 +39,7 @@ import { JobFlowService } from './job-flow.service';
 import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
 import { chosenTrucks } from '../../fleet/trucks/trucks.snapshot';
 import { formNames, jobsMissingPo, poDay, poDayLabel, poState, poStatusLabel } from './job-po';
+import { ReadinessService } from '../../fleet/readiness/readiness.service';
 import { MobileSettingsLink, START_ALLOWED } from '../../mobile/mobile-settings-link.service';
 import { filedFormCounts, recordFormCounts, returnedForm } from '../../operations/common/filed-forms';
 import type { Check } from '../../operations/dispatch/checks';
@@ -270,6 +271,7 @@ export class WorkOrdersService {
     private readonly flow: JobFlowService,
     private readonly checks: DispatchChecks,
     private readonly edits: JobEditService,
+    private readonly readiness: ReadinessService,
   ) {}
 
   /**
@@ -1761,6 +1763,35 @@ export class WorkOrdersService {
     const forms = missing.map((form) => form.name).join(', ');
     await this.flow.run((tx) => this.flow.note(tx, id, START_ALLOWED, user, { reason, new: { forms } }));
     return { data: { ok: true as const, id, code: job.code, forms: missing } };
+  }
+
+  /** One fleet item more on the job. One that can't go out (missing, out of service, a failed check) is refused in the fleet's words. */
+  async addEquipment(id: string, code: string, user: AuthUser) {
+    const job = await this.ensureExists(id);
+    assertWritable(job, 'changed');
+    const item = await this.readiness.asset(code);
+    if (!item) throw new NotFoundException({ code: 'ASSET_UNKNOWN', message: `${code.trim()} is not in the fleet.` });
+    const block = item.checks.find((check) => check.outcome === 'BLOCK');
+    if (block) throw new ConflictException({ code: 'ASSET_BLOCKED', message: `${block.text} It can't go on ${job.code}.` });
+    await this.flow.run(async (tx) => {
+      await this.flow.lock(tx, id);
+      const { count } = await tx.workOrderAsset.createMany({ data: [{ workOrderId: id, assetCode: item.name }], skipDuplicates: true });
+      if (!count) throw new ConflictException({ code: 'ALREADY_ON_JOB', message: `${item.name} is already on ${job.code}.` });
+      await this.flow.note(tx, id, 'EQUIPMENT_ADDED', user, { new: { equipment: item.name } });
+    });
+    return { data: { ok: true as const, assetCode: item.name, warnings: item.checks.filter((check) => check.outcome === 'WARNING').map((check) => check.text) } };
+  }
+
+  async removeEquipment(id: string, code: string, user: AuthUser) {
+    const job = await this.ensureExists(id);
+    assertWritable(job, 'changed');
+    await this.flow.run(async (tx) => {
+      await this.flow.lock(tx, id);
+      const { count } = await tx.workOrderAsset.deleteMany({ where: { workOrderId: id, assetCode: code } });
+      if (!count) throw new NotFoundException({ code: 'NOT_ON_JOB', message: `${code} is not on ${job.code}.` });
+      await this.flow.note(tx, id, 'EQUIPMENT_REMOVED', user, { new: { equipment: code } });
+    });
+    return { data: { ok: true as const, assetCode: code } };
   }
 
   /**

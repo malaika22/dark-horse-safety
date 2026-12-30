@@ -29,6 +29,9 @@ const ACTIONS: Record<string, string> = {
   CLOSEOUT_ACCEPTED: "Closeout accepted",
   CLOSEOUT_RETURNED: "Closeout returned to the technician",
   CLOSEOUT_HELD: "Closeout put on hold",
+  EQUIPMENT_ADDED: "Equipment put on the job",
+  EQUIPMENT_REMOVED: "Equipment taken off the job",
+  TRAVEL_ENTERED: "Miles and extra costs entered on the phone",
   FORM_APPROVED: "Form approved",
   FORM_RETURNED: "Form returned to the technician",
   FORM_SENT_AGAIN: "Form sent again",
@@ -80,6 +83,7 @@ function eventLabel(event: CrmRecordEvent) {
   if (event.action === "MADE_FROM_QUOTE" && typeof event.new?.quote === "string") return `Made from quote ${event.new.quote}`;
   if (event.action === "COMPLETED_BY_ITSELF" && typeof event.new?.finishedBy === "string") return `${what}, ${FINISHED_BY[event.new.finishedBy] ?? "when the last step was done"}`;
   if (event.action === "CLOSEOUT_SENT" && Number(event.new?.round) > 1) return `Closeout sent again, round ${Number(event.new?.round)}`;
+  if (typeof event.new?.equipment === "string") return `${what} · ${event.new.equipment}`;
   if (typeof event.new?.form === "string") return `${what} · ${event.new.form}`;
   if (event.action === "CHANGE_ROLE" && typeof event.new?.role === "string") return `Role changed to ${event.new.role.replace(/_/g, " ").toLowerCase()}`;
   return typeof event.new?.technician === "string" ? `${what} · ${personCase(event.new.technician)}` : what;

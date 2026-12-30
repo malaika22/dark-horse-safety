@@ -37,6 +37,7 @@ export const NUMBERED = {
   task: kind(CRM_CODE_PREFIX.task, 'CrmTask'),
   employee: kind(CRM_CODE_PREFIX.employee, 'Employee', 4),
   timeEntry: kind('TE', 'TimeEntry'),
+  issue: kind('ISS', 'SupervisorMessage'),
   supervisorRoute: kind('SR', 'SupervisorRoute', 3),
   recurringSeries: kind('SER', 'RecurringWorkOrderSeries', 4),
   inspection: kind('INS', 'FleetInspection', 4),
