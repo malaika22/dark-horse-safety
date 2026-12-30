@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsBoolean,
@@ -8,8 +9,10 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
+  Max,
+  MaxLength,
   Min,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -74,41 +77,53 @@ export class SaveSalesTicketDto {
   markNetsuiteUpdated?: boolean;
 }
 
-export class AdjustSalesTicketRateDto {
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0.01)
-  adjustedRate!: number;
+export class SalesTicketOfficeLineDto {
+  @IsIn(['CORRECTION', 'DISCOUNT'])
+  kind!: 'CORRECTION' | 'DISCOUNT';
+
+  /** Signed: a discount is below zero, a correction either way. */
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'The amount must be in dollars and cents.' })
+  @Min(-10_000_000)
+  @Max(10_000_000)
+  amount!: number;
 
   @IsString()
-  @MinLength(3)
+  @Matches(/\S/, { message: 'Say why: the reason stays with the line.' })
+  @MaxLength(1000)
   reason!: string;
 }
 
 export class SalesTicketCorrectionItemDto {
+  /** One of correction-fields, or LINE for one line of the ticket: `issue` then names the line. */
   @IsString()
-  @MinLength(1)
+  @Matches(/\S/)
+  @MaxLength(60)
   field!: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(1)
-  issue!: string;
+  @MaxLength(300)
+  issue?: string;
 
+  /** What it should be, when the office knows. */
+  @IsOptional()
   @IsString()
-  @MinLength(1)
-  expected!: string;
+  @MaxLength(300)
+  expected?: string;
 }
 
 export class ReturnSalesTicketDto {
   @IsArray()
-  @ArrayMinSize(1)
+  @ArrayMinSize(1, { message: 'Tick at least one thing to correct.' })
+  @ArrayMaxSize(50)
   @ValidateNested({ each: true })
   @Type(() => SalesTicketCorrectionItemDto)
   corrections!: SalesTicketCorrectionItemDto[];
 
-  @IsOptional()
   @IsString()
-  note?: string;
+  @Matches(/\S/, { message: 'Say why the ticket goes back: the technician reads it on the phone.' })
+  @MaxLength(1000)
+  note!: string;
 
   @IsOptional()
   @IsDateString()

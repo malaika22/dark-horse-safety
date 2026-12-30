@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   DashboardSelect,
-  DashboardBadge,
   DashboardDataTable,
   DashboardDrawer,
   DashboardExportMenu,
@@ -16,9 +15,7 @@ import {
   DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
-  DashboardRowActionMenu,
   cn,
-  type DashboardBadgeVariant,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
   DashboardDateRange,
@@ -37,11 +34,12 @@ import {
 } from "@/features/app-shell/header-actions-context";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import {
-  OpsAllCaughtUpState,
   OpsLoadFailedState,
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
+import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 
 type Filters = {
   customerId: string;
@@ -61,7 +59,7 @@ const EMPTY_FILTERS: Filters = {
 
 const SORT_OPTIONS = [
   { id: "date", label: "Date" },
-  { id: "delta", label: "Delta $" },
+  { id: "delta", label: "Amount" },
   { id: "customer", label: "Customer" },
   { id: "ticket", label: "Ticket" },
 ];
@@ -102,15 +100,7 @@ function deltaToneClass(tone: string) {
   return "text-[#E4E4E7]";
 }
 
-function reasonBadgeVariant(tone: string): DashboardBadgeVariant {
-  return tone === "outline" ? "success" : "billing";
-}
-
-function adjusterBadgeVariant(tone: string): DashboardBadgeVariant {
-  if (tone === "gold") return "gold";
-  if (tone === "red") return "billing";
-  return "success";
-}
+const TEXT = "font-sans text-[13px] leading-5 text-[#D4D4D8]";
 
 function RateAdjustmentsFiltersDrawer({
   open,
@@ -176,7 +166,7 @@ function RateAdjustmentsFiltersDrawer({
 
         <label className="flex items-center justify-between gap-3">
           <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-            Adjusted By
+            Made by
           </span>
           <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
@@ -197,7 +187,7 @@ function RateAdjustmentsFiltersDrawer({
 
         <label className="flex items-center justify-between gap-3">
           <span className="max-w-[120px] shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7]">
-            Delta Above Threshold
+            Amount of at least
           </span>
           <DashboardSelect
             className={cn(fieldClass, "max-w-[220px]")}
@@ -239,7 +229,7 @@ export function RateAdjustmentsReportPage() {
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
 
-  useSetHeaderBreadcrumb("Report / Rate Adjustments");
+  useSetHeaderBreadcrumb("Report / Ticket Adjustments");
   useSetHeaderActions(
     <PayrollPrimaryButton
       className="gap-1.5"
@@ -294,7 +284,7 @@ export function RateAdjustmentsReportPage() {
         if (!cancelled) setReport(res.data);
       } catch (err) {
         if (!cancelled) {
-          setLoadError("Couldn't load rate adjustments report.");
+          setLoadError("Couldn't load the ticket adjustments report.");
           setReport(null);
           toastApiError(err);
         }
@@ -341,100 +331,30 @@ export function RateAdjustmentsReportPage() {
         id: "ticket",
         header: "Ticket",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-            {row.ticketCode}
-          </span>
+          <RecordLink href={`/operations/sales-tickets/${row.ticketId}`} className="whitespace-nowrap text-[13px]">{row.ticketCode}</RecordLink>
         ),
       },
       {
         id: "customer",
         header: "Customer",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {row.customerShort}
-          </span>
-        ),
+        cell: (row) => <RecordLink href={`/crm/accounts/${row.customerId}`} className="text-[13px]">{row.customerName}</RecordLink>,
       },
-      {
-        id: "tech",
-        header: "Technician",
-        cell: (row) => (
-          <span className="max-w-[100px] truncate font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.technician}
-          </span>
-        ),
-      },
-      {
-        id: "rate",
-        header: "Rate Change",
-        cell: (row) => (
-          <span className="whitespace-nowrap font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.rateChangeLabel}
-          </span>
-        ),
-      },
-      {
-        id: "hours",
-        header: "Hours",
-        cell: (row) => (
-          <span className="whitespace-nowrap font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.hoursLabel}
-          </span>
-        ),
-      },
+      { id: "tech", header: "Technician", cell: (row) => <span className={TEXT}>{row.technician}</span> },
+      { id: "kind", header: "Type", cell: (row) => <span className={TEXT}>{row.kind}</span> },
       {
         id: "delta",
-        header: "Delta $",
-        cell: (row) => (
-          <span
-            className={cn(
-              "font-sans text-[12px] uppercase",
-              deltaToneClass(row.deltaTone),
-            )}
-          >
-            {row.deltaLabel}
-          </span>
-        ),
+        header: "Amount",
+        cell: (row) => <span className={cn("whitespace-nowrap font-sans text-[13px] tabular-nums", row.takenOffAt ? "text-[#A1A1AA] line-through" : deltaToneClass(row.deltaTone))}>{row.deltaLabel}</span>,
       },
+      { id: "reason", header: "Reason", cell: (row) => <span className={cn(TEXT, "block max-w-[320px] whitespace-normal break-words")}>{row.reason}</span> },
+      { id: "by", header: "Made by", cell: (row) => <span className={TEXT}>{row.adjustedBy}</span> },
       {
-        id: "reason",
-        header: "Reason",
-        cell: (row) => (
-          <DashboardBadge variant={reasonBadgeVariant(row.reasonTone)} pill>
-            {row.reason}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "by",
-        header: "Adjusted By",
-        cell: (row) => (
-          <DashboardBadge
-            variant={adjusterBadgeVariant(row.adjustedByTone)}
-            pill
-          >
-            {row.adjustedBy}
-          </DashboardBadge>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        cell: (row) => (
-          <DashboardRowActionMenu
-            items={[
-              {
-                id: "open",
-                label: "Open Ticket",
-                onSelect: () =>
-                  router.push(`/operations/sales-tickets?q=${row.ticketCode}`),
-              },
-            ]}
-          />
-        ),
+        id: "takenOff",
+        header: "Taken off",
+        cell: (row) => <span className={TEXT}>{row.takenOffAt ? `${formatYardDate(row.takenOffAt)}${row.takenOffBy ? `, ${row.takenOffBy}` : ""}` : ""}</span>,
       },
     ],
-    [router],
+    [],
   );
 
   if (loading && !report) {
@@ -541,7 +461,10 @@ export function RateAdjustmentsReportPage() {
       />
 
       {report.rows.length === 0 ? (
-        <OpsAllCaughtUpState />
+        <RecordEmpty
+          title={q || filtersActive ? "Nothing matches this search" : "No office lines on sales tickets yet"}
+          later={q || filtersActive ? undefined : "A discount or correction the office puts on a sales ticket shows here, also after it was taken off."}
+        />
       ) : (
         <DashboardDataTable
           columns={columns}

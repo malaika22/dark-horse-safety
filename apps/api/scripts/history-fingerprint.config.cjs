@@ -303,7 +303,7 @@ const appTables = `
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
   OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollRules
   QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringWorkOrderSeries
-  RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SavedView SettingsFormRule SsePairing
+  RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SalesTicketOfficeLine SalesTicketVersion SavedView SettingsFormRule SsePairing
   SupervisorMessage SupervisorMessageReply SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem
   SyncIncidentStep TimeCategory TimeEditRequest TimeEntryPause TrainingAssignment User WeeklyReport
   WorkOrderRequiredForm _prisma_migrations`;

@@ -12,23 +12,37 @@ export const yardDaySql = (at: Prisma.Sql) =>
 /**
  * What each sales ticket row came to, the same figures as jobCharges on the work order page (work-order-detail.ts):
  * the client's invoiced total plus the job's other documents (cash sale, field ticket, PO request), or an app ticket's
- * adjusted or submitted value once approved. Test jobs are left out; ticket-only rows stay, that money is real.
+ * value with the office's own lines once approved. `total` is what the row comes to whatever its status.
+ * Test jobs are left out unless `tests`; ticket-only rows stay, that money is real.
  */
-const ticketAmounts = (where: Prisma.Sql) => Prisma.sql`
+const ticketAmounts = (where: Prisma.Sql, tests = false) => Prisma.sql`
   SELECT t.id, t."workOrderId", t."customerId", COALESCE(w."serviceDate", t."createdAt") AS at,
     extract(year FROM COALESCE(w."serviceDate", t."createdAt"))::int AS year,
     CASE WHEN client THEN COALESCE(t."invoicedTotal", t.amount - other)
          WHEN t.status IN ('APPROVED', 'ADJUSTED') THEN COALESCE(t."adjustedValue", t."submittedValue") END AS invoiced,
     CASE WHEN client THEN other ELSE 0 END AS other,
     CASE WHEN NOT client AND t.status NOT IN ('APPROVED', 'ADJUSTED', 'CANCELLED')
-         THEN COALESCE(t."adjustedValue", t."submittedValue") END AS waiting
+         THEN COALESCE(t."adjustedValue", t."submittedValue") END AS waiting,
+    CASE WHEN client THEN COALESCE(t."invoicedTotal", t.amount - other, t."submittedValue" - other) + other
+         ELSE COALESCE(t."adjustedValue", t."submittedValue") END AS total
   FROM "SalesTicket" t
   LEFT JOIN "WorkOrder" w ON w.id = t."workOrderId"
   LEFT JOIN "HandoffRecord" h ON t."formName" IS DISTINCT FROM 'SALES TICKET'
     AND h.dataset = 'work_order' AND h."recordKey" = w."submissionNumber"
   CROSS JOIN LATERAL (SELECT t."submissionNumber" IS NOT NULL AND w."submissionNumber" IS NOT NULL AS client,
     COALESCE((h.payload->>'other_revenue_amount')::numeric, 0) AS other) x
-  WHERE t."archivedAt" IS NULL AND COALESCE(w."isTest", false) = false AND ${where}`;
+  WHERE t."archivedAt" IS NULL AND ${tests ? Prisma.sql`true` : Prisma.sql`COALESCE(w."isTest", false) = false`} AND ${where}`;
+
+/**
+ * What each sales ticket comes to, by its id: the one figure for every list, export and page that shows a ticket's amount.
+ * Office lines count, whatever the ticket's status. No `ids`: every ticket.
+ */
+export async function ticketTotals(db: Db, ids?: string[]) {
+  if (ids && !ids.length) return new Map<string, number>();
+  const rows = await db.$queryRaw<Array<{ id: string; total: number }>>(Prisma.sql`
+    SELECT id, total::float8 AS total FROM (${ticketAmounts(ids ? Prisma.sql`t.id = ANY(${ids})` : Prisma.sql`true`, true)}) a`);
+  return new Map(rows.map((row) => [row.id, row.total]));
+}
 
 export type BilledYear = {
   year: number;

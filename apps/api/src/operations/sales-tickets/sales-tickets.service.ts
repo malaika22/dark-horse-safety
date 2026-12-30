@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, SalesTicketStatus, type SalesTicket } from '@prisma/client';
+import { Prisma, SalesTicketStatus, type SalesTicket, type SalesTicketOfficeLine, type SalesTicketVersion } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   linkedRecordPhotos,
@@ -19,8 +19,8 @@ import {
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
 import { poTotal, type PoLine } from '../common/po-total';
 import { clientRecordReason } from '../../common/client-record';
-import { billedRowIds, invoicedTotals } from '../../crm/common/job-billing';
-import { jobCharges } from '../../crm/work-orders/work-order-detail';
+import { billedRowIds, invoicedTotals, ticketTotals } from '../../crm/common/job-billing';
+import { appDocument, jobCharges } from '../../crm/work-orders/work-order-detail';
 import {
   EXCEPTION_STATUSES,
   findAllTickets,
@@ -34,11 +34,11 @@ import {
 } from '../common/ticket-hours';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { assignmentOf, tell, type NoticeText } from '../../mobile/notices';
-import { ticketLines, withAudit } from '../common/ticket-packet';
+import { OFFICE_LINES, ticketLines, ticketValue, valueWith, withAudit, type OfficeLine, type TicketLine } from '../common/ticket-packet';
 import {
-  AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
   SalesTicketListQueryDto,
+  SalesTicketOfficeLineDto,
   SaveSalesTicketDto,
 } from './dto/sales-ticket.dto';
 
@@ -91,22 +91,7 @@ function displayUser(user: {
 
 type Correction = { field: string; issue: string; expected: string };
 
-/**
- * Ticket value at a new hourly rate: only the hourly lines change (by the rate difference × the locked hours);
- * mileage, rentals and other lines keep their submitted amounts. The same rate gives the same value.
- */
-export function valueAtRate(
-  submittedValue: number,
-  submittedRate: number,
-  hours: number,
-  rate: number,
-) {
-  return (
-    Math.round((submittedValue + (rate - submittedRate) * hours) * 100) / 100
-  );
-}
-
-/** Statuses a reviewer can still act on (accept, re-rate, return). */
+/** Statuses a reviewer can still act on (accept, correct, return). */
 const OPEN_STATUSES: SalesTicketStatus[] = [
   SalesTicketStatus.SUBMITTED,
   SalesTicketStatus.UNDER_REVIEW,
@@ -168,6 +153,8 @@ const NETSUITE_NOT_CONNECTED =
 const usd = (n: number) =>
   `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const signedUsd = (n: number) => `${n < 0 ? '-' : '+'}${usd(Math.abs(n))}`;
+
 type TicketPoRow = PoLine & {
   code: string;
   poNumber: string | null;
@@ -213,6 +200,27 @@ export function ticketVendorPos(rows: TicketPoRow[]) {
   });
 }
 
+/** An earlier version for the ticket's page: its lines and total then, and why it went back. */
+const versionOf = (ticket: { id: string; code: string }, v: SalesTicketVersion) => {
+  const office = v.officeLines as (OfficeLine & { kept: boolean })[];
+  return {
+    version: v.version,
+    sentAt: v.sentAt.toISOString(),
+    sentBy: v.sentByName,
+    notes: v.notes,
+    document: appDocument({ ...ticket, status: null, date: v.sentAt }, v.lines as TicketLine[], office, money(v.total)),
+    /** Corrections of the office that were for this version, so they came off when the ticket was sent again. */
+    takenOff: office.filter((line) => !line.kept),
+    returned: v.returnedAt && {
+      at: v.returnedAt.toISOString(),
+      by: v.returnedByName,
+      note: v.returnNote,
+      dueBackBy: v.dueBackBy?.toISOString() ?? null,
+      corrections: (v.corrections ?? []) as Correction[],
+    },
+  };
+};
+
 @Injectable()
 export class SalesTicketsService {
   constructor(
@@ -240,6 +248,12 @@ export class SalesTicketsService {
     },
   } as const;
 
+  private detailInclude = {
+    ...this.include,
+    officeLines: OFFICE_LINES,
+    versions: { orderBy: { version: 'desc' } },
+  } as const;
+
   private mapTicket(
     row: SalesTicket & {
       customer: { id: string; name: string };
@@ -256,23 +270,19 @@ export class SalesTicketsService {
         roleTitle: string;
       } | null;
     },
+    /** ticketTotals of this ticket. */
+    total: number | undefined,
     worked: number | null = null,
     dispatched: string[] = [],
     timeWindow: { from: string; to: string } | null = null,
   ) {
     const hrs = hours(row.submittedHours);
     const submittedRate = money(row.submittedRate);
-    const adjustedRate =
-      row.adjustedRate != null ? money(row.adjustedRate) : null;
     const submittedValue = money(row.submittedValue);
-    const adjustedValue =
-      row.adjustedValue != null ? money(row.adjustedValue) : null;
-    const rateDifference =
-      row.rateDifference != null ? money(row.rateDifference) : null;
     const corrections = Array.isArray(row.corrections)
       ? (row.corrections as Correction[])
       : [];
-    const amount = row.amount != null ? money(row.amount) : submittedValue;
+    const amount = money(total ?? ticketValue(row));
     // Tickets with no hourly line have no billed hours: unknown, not 0.
     const billedKnown = row.billedHours != null ? hours(row.billedHours) : null;
     // Worked = linked technician time; never a copy of the billed hours.
@@ -370,16 +380,6 @@ export class SalesTicketsService {
         row.rateSource === 'CUSTOMER PRICING RULE' ? null : row.rateSource,
       submittedValue,
       submittedValueLabel: `$${Number(submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      adjustedRate,
-      adjustedValue,
-      rateDifference,
-      rateDifferenceLabel:
-        rateDifference == null
-          ? null
-          : `${rateDifference >= 0 ? '+' : '-'}$${Math.abs(rateDifference).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      rateAdjustReason: row.rateAdjustReason,
-      rateAdjustedAt: row.rateAdjustedAt?.toISOString() ?? null,
-      rateAdjustedByName: row.rateAdjustedByName,
       corrections,
       returnNote: row.returnNote,
       dueBackBy: row.dueBackBy?.toISOString() ?? null,
@@ -414,11 +414,14 @@ export class SalesTicketsService {
         lastName: string;
         roleTitle: string;
       } | null;
+      officeLines: SalesTicketOfficeLine[];
+      versions: SalesTicketVersion[];
     },
+    total: number | undefined,
     dispatched: string[] = [],
     timeWindow: { from: string; to: string } | null = null,
   ) {
-    const base = this.mapTicket(row, worked, dispatched, timeWindow);
+    const base = this.mapTicket(row, total, worked, dispatched, timeWindow);
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, unknown>)
@@ -461,15 +464,17 @@ export class SalesTicketsService {
    * and pictures come from the client's record. What was saved in the app wins.
    */
   private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[1]) {
-    const [hoursMap, techs, timeWindow] = await Promise.all([
+    const [hoursMap, techs, timeWindow, totals] = await Promise.all([
       linkedTicketHours(this.prisma, [row.id]),
       this.dispatchedTechs([row.workOrderId]),
       timeDataWindow(this.prisma),
+      ticketTotals(this.prisma, [row.id]),
     ]);
     const dispatched = (row.workOrderId && techs.get(row.workOrderId)) || [];
     const base = this.mapDetail(
       hoursMap.get(row.id) ?? null,
       row,
+      totals.get(row.id),
       shortNames(dispatched),
       timeWindow,
     );
@@ -503,6 +508,8 @@ export class SalesTicketsService {
         /** What the ticket comes to: billed, else waiting for approval. */
         total: billed ?? waiting ?? base.amount,
         crew,
+        /** The ticket as it was each time before the technician sent it again, newest first. */
+        versions: row.versions.map((version) => versionOf(row, version)),
       },
     };
   }
@@ -791,24 +798,24 @@ export class SalesTicketsService {
     const sort = (query.sort ?? 'date').toLowerCase();
     // Each sort ends on a unique key so paging never repeats or skips rows.
     const orderBy: Prisma.SalesTicketOrderByWithRelationInput[] =
-      sort === 'amount'
-        ? [{ amount: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }]
-        : sort === 'code'
-          ? [{ code: 'desc' }]
-          : // The job date (every ticket has a work order with a service date), not the import time.
-            [{ workOrder: { serviceDate: 'desc' } }, { code: 'desc' }];
+      sort === 'code'
+        ? [{ code: 'desc' }]
+        : // The job date (every ticket has a work order with a service date), not the import time.
+          [{ workOrder: { serviceDate: 'desc' } }, { code: 'desc' }];
 
-    const [total, rows] = await Promise.all([
+    // What a ticket comes to is worked out, not stored: the page of ids is picked first.
+    const biggest = sort === 'amount' ? await this.byAmount(where, skip, take) : null;
+    const [total, found] = await Promise.all([
       this.prisma.salesTicket.count({ where }),
       this.prisma.salesTicket.findMany({
-        where,
-        skip,
-        take,
-        orderBy,
+        where: biggest ? { id: { in: biggest } } : where,
+        ...(biggest ? {} : { skip, take, orderBy }),
         include: this.include,
       }),
     ]);
-    const [worked, techs, timeWindow] = await Promise.all([
+    const rows = biggest ? biggest.flatMap((id) => found.find((row) => row.id === id) ?? []) : found;
+    const [totals, worked, techs, timeWindow] = await Promise.all([
+      ticketTotals(this.prisma, rows.map((r) => r.id)),
       linkedTicketHours(
         this.prisma,
         rows.map((r) => r.id),
@@ -821,6 +828,7 @@ export class SalesTicketsService {
         rows.map((r) =>
           this.mapTicket(
             r,
+            totals.get(r.id),
             worked.get(r.id) ?? null,
             shortNames((r.workOrderId && techs.get(r.workOrderId)) || []),
             timeWindow,
@@ -835,23 +843,31 @@ export class SalesTicketsService {
     };
   }
 
+  /** The ids of one page, the largest ticket first. */
+  private async byAmount(where: Prisma.SalesTicketWhereInput, skip: number, take: number) {
+    const [ids, totals] = await Promise.all([this.prisma.salesTicket.findMany({ where, select: { id: true } }), ticketTotals(this.prisma)]);
+    const of = ({ id }: { id: string }) => totals.get(id) ?? 0;
+    return ids.sort((a, b) => of(b) - of(a) || a.id.localeCompare(b.id)).slice(skip, skip + take).map(({ id }) => id);
+  }
+
   private async queueKpi() {
-    const [allActive, worked, timeWindow] = await Promise.all([
+    const [allActive, totals, worked, timeWindow] = await Promise.all([
       findAllTickets(this.prisma, {
         where: { archivedAt: null },
         select: {
           id: true,
           status: true,
-          amount: true,
           billedHours: true,
           workedHours: true,
           reconciliation: true,
           approvalStatus: true,
           submittedValue: true,
+          adjustedValue: true,
           jobDateLabel: true,
           workOrder: { select: { serviceDate: true } },
         },
       }),
+      ticketTotals(this.prisma),
       linkedTicketHours(this.prisma),
       timeDataWindow(this.prisma),
     ]);
@@ -888,7 +904,7 @@ export class SalesTicketsService {
           t.status === SalesTicketStatus.APPROVED ||
           t.approvalStatus === 'APPROVED',
       )
-      .reduce((s, t) => s + money(t.amount ?? t.submittedValue), 0);
+      .reduce((s, t) => s + money(totals.get(t.id) ?? ticketValue(t)), 0);
 
     const billedHoursSum = allActive.reduce(
       (s, t) => s + hours(t.billedHours),
@@ -964,7 +980,7 @@ export class SalesTicketsService {
         archivedAt: null,
         OR: [{ id }, { code: id }, { code: id.replace(/\s+/g, '-') }],
       },
-      include: this.include,
+      include: this.detailInclude,
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
     return { data: await this.detailOf(row) };
@@ -974,6 +990,7 @@ export class SalesTicketsService {
   private async openTicket(id: string) {
     const row = await this.prisma.salesTicket.findFirst({
       where: { OR: [{ id }, { code: id }], archivedAt: null },
+      include: { officeLines: OFFICE_LINES },
     });
     if (!row) throw new NotFoundException('Sales ticket not found');
     const locked = readOnlyReason(row);
@@ -1014,6 +1031,8 @@ export class SalesTicketsService {
 
   async accept(id: string, user: AuthUser) {
     const row = await this.openTicket(id);
+    if (ticketValue(row) < 0)
+      throw new ConflictException('With its discount this ticket comes to less than $0. Take the discount off or make it smaller first.');
     const packet = withAudit(
       row,
       'Accepted for Billing',
@@ -1041,7 +1060,7 @@ export class SalesTicketsService {
       if (!count) throw new ConflictException(TICKET_CHANGED);
       await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_APPROVED', title: 'Sales ticket approved', body: `${row.code} was approved.` }, new Date());
       if (row.workOrderId) await this.flow.completeIfDone(tx, row.workOrderId, 'TICKET_APPROVED', user);
-      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
+      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.detailInclude });
     });
 
     return { data: await this.detailOf(updated) };
@@ -1070,61 +1089,70 @@ export class SalesTicketsService {
     const updated = await this.prisma.salesTicket.update({
       where: { id: row.id },
       data: { detailPacket: packet as Prisma.InputJsonValue },
-      include: this.include,
+      include: this.detailInclude,
     });
 
     return { data: await this.detailOf(updated) };
   }
 
-  async adjustRate(id: string, dto: AdjustSalesTicketRateDto, user: AuthUser) {
-    const row = await this.openTicket(id);
-
-    const hrs = hours(row.submittedHours);
-    const adjustedRate = Math.round(Number(dto.adjustedRate) * 100) / 100;
-    if (!(adjustedRate > 0)) {
-      throw new BadRequestException('adjustedRate must be greater than 0');
-    }
-    // Rentals, mileage and inspections are priced per item: a ticket with no hourly line has no hourly rate.
-    if (!(hrs > 0)) {
-      throw new BadRequestException(
-        'This ticket has no hourly line, so its hourly rate cannot be adjusted.',
-      );
-    }
-    const submittedValue = money(row.submittedValue);
-    const adjustedValue = valueAtRate(
-      submittedValue,
-      money(row.submittedRate),
-      hrs,
-      adjustedRate,
-    );
-    const rateDifference =
-      Math.round((adjustedValue - submittedValue) * 100) / 100;
-
-    const rateAdjustedAt = new Date();
-    const rateAdjustedByName = await this.actorName(user);
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.salesTicket.updateMany({
-        where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
-        data: {
-          adjustedRate,
-          adjustedValue,
-          rateDifference,
-          rateAdjustReason: dto.reason.trim(),
-          rateAdjustedAt,
-          rateAdjustedById: user.id,
-          rateAdjustedByName,
-          status: SalesTicketStatus.ADJUSTED,
-          approvalStatus: 'PENDING_REVIEW',
-        },
-      });
-      if (!count) throw new ConflictException(TICKET_CHANGED);
-      // The same rate again is no news. The amounts stay on the ticket, out of the notice.
-      if (row.adjustedRate == null || money(row.adjustedRate) !== adjustedRate) {
-        await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_RATE_ADJUSTED', title: 'Rate changed', body: `The office changed the hourly rate on ${row.code}.` }, rateAdjustedAt);
-      }
-      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
+  /**
+   * Writes the ticket with these office lines on it: the total and a line in its history. Only if nobody changed the
+   * ticket since it was read. The technician is told, without the amounts.
+   */
+  private async revalue(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    row: Awaited<ReturnType<SalesTicketsService['openTicket']>>,
+    office: { amount: Prisma.Decimal | number }[],
+    audit: { title: string; detail: string; told: string },
+  ) {
+    const adjustedValue = valueWith(row.submittedValue, office);
+    if (adjustedValue != null && adjustedValue < 0)
+      throw new BadRequestException({ code: 'BELOW_ZERO', message: 'With this the ticket would come to less than $0.' });
+    const { count } = await tx.salesTicket.updateMany({
+      where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
+      data: {
+        adjustedValue,
+        detailPacket: withAudit(row, audit.title, audit.detail) as Prisma.InputJsonValue,
+        // Only the old rate change set ADJUSTED, which counts as billed; the ticket waits for approval like any other.
+        ...(row.status === SalesTicketStatus.ADJUSTED ? { status: SalesTicketStatus.UNDER_REVIEW } : {}),
+      },
     });
+    if (!count) throw new ConflictException(TICKET_CHANGED);
+    await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_RATE_ADJUSTED', title: 'Sales ticket changed by the office', body: `The office ${audit.told} ${row.code}. Your own lines stay as you sent them.` }, new Date());
+    return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.detailInclude });
+  }
 
+  /** A correction or discount by the office, as its own line. The technician's lines never change. */
+  async addOfficeLine(id: string, dto: SalesTicketOfficeLineDto, user: AuthUser) {
+    const row = await this.openTicket(id);
+    const { kind, amount } = dto;
+    if (!amount || (kind === 'DISCOUNT' && amount > 0))
+      throw new BadRequestException({ code: 'INVALID_AMOUNT', message: kind === 'DISCOUNT' ? 'A discount takes money off: its amount is below zero.' : "The amount can't be $0." });
+    const reason = dto.reason.trim();
+    const by = await this.actorName(user);
+    const word = kind === 'DISCOUNT' ? 'discount' : 'correction';
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.salesTicketOfficeLine.create({ data: { salesTicketId: row.id, kind, amount, reason, createdById: user.id, createdByName: by } });
+      return this.revalue(tx, user, row, [...row.officeLines, { amount }], {
+        title: `Office ${word} added`, detail: `${by} - ${signedUsd(amount)} - ${reason}`, told: `put a ${word} on`,
+      });
+    });
+    return { data: await this.detailOf(updated) };
+  }
+
+  async removeOfficeLine(id: string, lineId: string, user: AuthUser) {
+    const row = await this.openTicket(id);
+    const line = row.officeLines.find((one) => one.id === lineId);
+    if (!line) throw new NotFoundException('This line is not on the ticket any more. Open the ticket again.');
+    const by = await this.actorName(user);
+    const word = line.kind === 'DISCOUNT' ? 'discount' : 'correction';
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.salesTicketOfficeLine.update({ where: { id: line.id }, data: { removedAt: new Date(), removedByName: by } });
+      return this.revalue(tx, user, row, row.officeLines.filter((one) => one.id !== line.id), {
+        title: `Office ${word} taken off`, detail: `${by} - ${signedUsd(Number(line.amount))} - ${line.reason}`, told: `took a ${word} off`,
+      });
+    });
     return { data: await this.detailOf(updated) };
   }
 
@@ -1142,23 +1170,16 @@ export class SalesTicketsService {
 
     const corrections = dto.corrections.map((c) => ({
       field: c.field.trim().toUpperCase(),
-      issue: c.issue.trim(),
-      expected: c.expected.trim(),
+      issue: c.issue?.trim() || 'To be corrected',
+      expected: c.expected?.trim() ?? '',
     }));
-
-    let dueBackBy: Date;
-    if (dto.dueBackBy) {
-      dueBackBy = new Date(dto.dueBackBy);
-      if (Number.isNaN(dueBackBy.getTime())) {
-        throw new BadRequestException('dueBackBy is invalid');
-      }
-    } else {
-      dueBackBy = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    }
+    const dueBackBy = dto.dueBackBy ? new Date(dto.dueBackBy) : null;
+    if (dueBackBy && dueBackBy < new Date())
+      throw new BadRequestException({ code: 'INVALID_DATE', message: 'The day it has to be back is already past.' });
 
     const returnedAt = new Date();
     const returnedByName = await this.actorName(user);
-    const returnNote = dto.note?.trim() || null;
+    const returnNote = dto.note.trim();
     const updated = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.salesTicket.updateMany({
         where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
@@ -1175,28 +1196,30 @@ export class SalesTicketsService {
           status: SalesTicketStatus.RETURNED,
           approvalStatus: 'CORRECTION_REQUESTED',
           workflowStep: 'CORRECTION_NEEDED',
+          detailPacket: withAudit(row, 'Returned to the technician', `${returnedByName} - ${returnNote}`) as Prisma.InputJsonValue,
         },
       });
       if (!count) throw new ConflictException(TICKET_CHANGED);
-      const why = returnNote ?? corrections.map((c) => `${c.field}: ${c.issue}`).join('; ');
-      await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: why ? `${row.code}: ${why}` : `${row.code} came back.`, actionLabel: 'Correct' }, returnedAt);
-      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.include });
+      await this.tellTechnician(tx, user, row, { type: 'SALES_TICKET_NEEDS_CORRECTION', title: 'Sales ticket needs correction', body: `${row.code}: ${returnNote}`, actionLabel: 'Correct' }, returnedAt);
+      return tx.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: this.detailInclude });
     });
 
     return { data: await this.detailOf(updated) };
   }
 
+  /** What can be ticked next to the ticket's own lines when it goes back. */
   correctionFields() {
     return {
       data: [
+        { value: 'HOURS', label: 'Hours or quantity' },
+        { value: 'RATE', label: 'Price' },
+        { value: 'SERVICE ITEM', label: 'A line is missing or wrong' },
         { value: 'MILEAGE', label: 'Mileage' },
-        { value: 'PO REFERENCE', label: 'PO Reference' },
-        { value: 'HOURS', label: 'Hours' },
-        { value: 'RATE', label: 'Rate' },
-        { value: 'LOCATION', label: 'Location' },
-        { value: 'SERVICE ITEM', label: 'Service Item' },
+        { value: 'PO REFERENCE', label: 'Customer PO number' },
+        { value: 'LOCATION', label: 'Site' },
+        { value: 'SIGNATURE', label: 'Customer signature' },
         { value: 'NOTES', label: 'Notes' },
-        { value: 'OTHER', label: 'Other' },
+        { value: 'OTHER', label: 'Something else' },
       ],
     };
   }

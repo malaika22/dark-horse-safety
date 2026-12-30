@@ -489,7 +489,8 @@ export class MobileJobsController {
   @MobileOp('ST-3 The sales ticket with its lines and, when it was returned, what to correct. 404 before there is one.', {
     id: 'uuid', code: 'ST-M-100', status: 'RETURNED', workOrderCode: 'WO-100', customer: 'Acme', lineItems: [{ item: 'Technician labor', hours: 8, rate: 95, amount: 760 }], notes: null, amount: 760,
     verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z', canCorrect: true,
-    returned: { at: '2026-11-08T14:00:00.000Z', by: 'Grace Hopper', note: 'Hours do not match', dueBackBy: null, corrections: [{ field: 'Hours', issue: 'Too many', expected: '7' }] },
+    officeLines: [{ kind: 'DISCOUNT', label: 'Discount', amount: -50, reason: 'Agreed with the customer', by: 'Grace Hopper', at: '2026-11-08T13:50:00.000Z' }], total: 710, version: 1,
+    returned: { at: '2026-11-08T14:00:00.000Z', by: 'Grace Hopper', note: 'Hours do not match', dueBackBy: null, corrections: [{ field: 'LINE', issue: 'Technician labor', expected: '7 hours' }] },
   })
   ticket(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.ticket(u.id, id); }
 

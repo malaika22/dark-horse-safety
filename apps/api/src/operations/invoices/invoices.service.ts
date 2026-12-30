@@ -5,7 +5,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ticketLines } from '../common/ticket-packet';
+import { ticketTotals } from '../../crm/common/job-billing';
+import { OFFICE_LINES, officeLinesOf, ticketLines, ticketValue } from '../common/ticket-packet';
 import { SaveInvoiceDto, SendInvoiceDto } from './dto/invoice.dto';
 
 function money(n: Prisma.Decimal | number | null | undefined) {
@@ -81,10 +82,11 @@ export class InvoicesService {
         employee: {
           select: { firstName: true, lastName: true },
         },
+        officeLines: OFFICE_LINES,
       },
     });
     if (!row) throw new NotFoundException('Invoice source ticket not found');
-    return row;
+    return { ...row, total: (await ticketTotals(this.prisma, [row.id])).get(row.id) ?? ticketValue(row) };
   }
 
   private packet(row: { detailPacket: Prisma.JsonValue | null }) {
@@ -100,7 +102,7 @@ export class InvoicesService {
     const row = await this.findTicket(idOrCode);
     const packet = this.packet(row);
     const invoiceCode = invoiceCodeFromTicket(row.code);
-    const amount = money(row.invoicedTotal ?? row.amount ?? row.submittedValue);
+    const amount = money(row.total);
     const rate = money(row.submittedRate);
     const billed = hours(row.billedHours ?? row.submittedHours);
     const worked = hours(row.workedHours ?? row.submittedHours);
@@ -108,7 +110,7 @@ export class InvoicesService {
     const invoiceSend = packet.invoiceSend ?? null;
 
     // Stored lines, else the ticket's own billed hours x rate; nothing invented.
-    const lineItems: Array<Record<string, any>> =
+    const ownLines: Array<Record<string, any>> =
       ticketLines(packet) ??
       (billed && rate
         ? [
@@ -122,6 +124,8 @@ export class InvoicesService {
             },
           ]
         : []);
+    // Then the office's lines, without their reason: that is for the office, and this goes to the customer.
+    const lineItems = [...ownLines, ...officeLinesOf(row).map((line) => ({ item: line.label, qty: null, rate: null, amount: line.amount }))];
 
     const lineTotal = lineItems.reduce(
       (s: number, l: any) => s + money(l.amount),
@@ -275,7 +279,7 @@ export class InvoicesService {
       sentAt: now.toISOString(),
       sentAtLabel: formatSentAt(now),
       invoiceCode,
-      amountLabel: `$${money(row.invoicedTotal ?? row.amount ?? row.submittedValue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      amountLabel: `$${money(row.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     };
     packet.invoiceSend = sent;
 

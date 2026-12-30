@@ -137,6 +137,7 @@ function fakePrisma(
           submissionNumber: null,
           status: 'SUBMITTED',
           submittedValue: 60,
+          officeLines: [],
           detailPacket: {
             lineItems: [{ item: 'TECH TIME', qty: 2, rate: 30, amount: 60 }],
           },
