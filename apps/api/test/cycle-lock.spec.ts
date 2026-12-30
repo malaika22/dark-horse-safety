@@ -368,6 +368,41 @@ describeWithDatabase('locking a pay cycle', () => {
     ).toBe(403);
   });
 
+  it('shows a forgotten clock-out on the person, and an entered one gives the hours without the break', async () => {
+    const entry = await addEntry({ clockIn: '22:00', clockOut: null, hours: 0, status: 'PENDING', billable: true });
+    const start = entry.workDate.getTime() + (24 + 4) * 3_600_000; // 22:00 in Texas
+    await prisma.timeEntryPause.create({ data: { timeEntryId: entry.id, employeeId, reason: 'BREAK', startedAt: new Date(start + 3_600_000), endedAt: new Date(start + 5_400_000) } });
+    const person = async () => {
+      const list = await call('get', `/hr/payroll-review?cycleId=${cycleId}`);
+      const { items } = list.body.data as unknown as { items: Array<{ employeeId: string; status: string; exceptions: Array<{ kind: string; targetId: string }> }> };
+      return items.find((row) => row.employeeId === employeeId);
+    };
+    const enter = (clockOut: string) => call('post', `/hr/payroll-review/resolve/clock-out/${entry.id}`, { clockOut });
+    try {
+      expect(await person()).toMatchObject({ status: 'BLOCK', exceptions: [expect.objectContaining({ kind: 'clock-out', targetId: entry.id })] });
+      const form = await call('get', `/hr/payroll-review/resolve/form/${entry.id}`);
+      expect(form.body.data).toMatchObject({ entry: { form: 'No required form of this job is missing' } });
+      expect((await enter('late')).status).toBe(400);
+      expect((await enter('6:00 am')).status).toBeLessThan(300);
+      const saved = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
+      expect([saved.clockOut, Number(saved.hours), Number(saved.billableHours), saved.status]).toEqual(['06:00', 7.5, 7.5, 'PENDING']);
+      expect((await person())?.exceptions ?? []).toEqual([]);
+    } finally {
+      await prisma.timeEntryPause.deleteMany({ where: { timeEntryId: entry.id } });
+      await prisma.timeEntry.delete({ where: { id: entry.id } });
+    }
+  });
+
+  it('resolving the documents clears every mark the list counts', async () => {
+    const entry = await addEntry({ docsRequired: 2, docsSubmitted: 1, payrollBlockCount: 1 });
+    try {
+      expect((await call('post', `/hr/payroll-review/resolve/docs/${employeeId}`)).status).toBeLessThan(300);
+      expect(await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } })).toMatchObject({ docsSubmitted: 2, payrollBlockCount: 0, missingDocs: false });
+    } finally {
+      await prisma.timeEntry.delete({ where: { id: entry.id } });
+    }
+  });
+
   it('two people locking at the same moment: one does, the other is told, and it is written once', async () => {
     const { id } = await addEntry();
     const answers = await Promise.all(

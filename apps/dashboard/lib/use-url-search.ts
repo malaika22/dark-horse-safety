@@ -90,9 +90,9 @@ export function pushUrl(patch: Record<string, string>) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-/** Opens a tab of a merged page. The filters of one list mean nothing on another, so everything else leaves the address. */
-export function openListTab(tab: string) {
-  pushUrl({ ...Object.fromEntries([...new URLSearchParams(window.location.search).keys()].map((key) => [key, ""])), tab });
+/** Opens a tab of a merged page. The filters of one list mean nothing on another, so everything else but `keep` leaves the address. */
+export function openListTab(tab: string, keep: string[] = []) {
+  pushUrl({ ...Object.fromEntries([...new URLSearchParams(window.location.search).keys()].filter((key) => !keep.includes(key)).map((key) => [key, ""])), tab });
 }
 
 /**

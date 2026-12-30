@@ -61,7 +61,9 @@ describe('what stops a pay cycle from being locked', () => {
       { docsRequired: 2, docsSubmitted: 1 },
       { payrollBlockCount: 1 },
     ])
-      expect(ids(entry(mark))).toEqual(['document']);
+      expect(check([entry(mark)])).toMatchObject([
+        { id: 'document', href: '/hr/payroll?cycle=c1&status=BLOCK' },
+      ]);
   });
 
   it('says how many, in words, with the page that solves it', () => {

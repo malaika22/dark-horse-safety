@@ -561,7 +561,7 @@ export function PayCycleSettingsPage() {
                             </DashboardToolbarButton>
                           ) : null}
                           <DashboardToolbarButton
-                            onClick={() => router.push(`/hr/payroll-review?cycle=${row.id}`)}
+                            onClick={() => router.push(`/hr/payroll?cycle=${row.id}`)}
                           >
                             View
                           </DashboardToolbarButton>
@@ -579,7 +579,7 @@ export function PayCycleSettingsPage() {
           title="Time & Overtime Rules"
           meta="Applies to current & upcoming cycles"
         >
-          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">Payroll Review and the phone both use the weekly threshold here.</p>
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">The Payroll page and the phone both use the weekly threshold here.</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <FieldInput
               label="Daily Overtime Threshold"
