@@ -45,6 +45,8 @@ const ACTIONS: Record<string, string> = {
   RESET_PASSWORD: "Temporary password given",
   DISABLE: "Login turned off",
   ENABLE: "Login turned on",
+  ITEM_ADDED: "Added to the price list",
+  ITEM_ARCHIVED: "Taken off the price list",
 };
 
 /** The step that came last. */
@@ -63,12 +65,33 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
   return typeof next?.technician === "string" ? `${what} · ${personCase(next.technician)}` : what;
 }
 
+/** "List price from $95.00 to $110.00 · NetSuite ID 412 added": only what changed on the item. */
+function itemLabel({ old, new: next }: CrmRecordEvent) {
+  const amount = (value: unknown) => `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const plain = (value: unknown) => sentenceCase(String(value));
+  const fields: Array<[string, string, (value: unknown) => string]> = [
+    ["name", "Name", String],
+    ["listPrice", "List price", amount],
+    ["unit", "Price per", plain],
+    ["category", "Category", plain],
+    ["netsuiteId", "NetSuite ID", String],
+    ["netsuitePrice", "NetSuite price", amount],
+  ];
+  const changes = fields.flatMap(([key, label, show]) => {
+    const [from, to] = [old?.[key] ?? null, next?.[key] ?? null];
+    if (from === to) return [];
+    return to == null ? `${label} ${show(from)} removed` : from == null ? `${label} ${show(to)} added` : `${label} from ${show(from)} to ${show(to)}`;
+  });
+  return changes.join(" · ") || "Item changed";
+}
+
 /** "Mar 5, 2027", or the first and the last day. */
 const daysOf = (dates: CrmRecordEvent["old"]) => [...new Set([dates?.start, dates?.end].filter((day) => typeof day === "string"))].map((day) => formatYardDate(day)).join(" to ");
 
 function eventLabel(event: CrmRecordEvent) {
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
+  if (event.action === "ITEM_CHANGED") return itemLabel(event);
   if (event.action === "DATE_CHANGED") return `Job moved from ${daysOf(event.old)} to ${daysOf(event.new)}`;
   // In the person's own history: what was let past, and for which job.
   if (event.action === "OVERRIDE" && typeof event.new?.job === "string") return `Put on ${event.new.job} for ${formatYardDate(String(event.new.day))} anyway: ${String(event.old?.conflict ?? "")}`;

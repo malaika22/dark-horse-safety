@@ -32,7 +32,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/pricing-rules/new",
-    breadcrumb: "CRM / Customer / Pricing Rules / Add Pricing Rule",
+    breadcrumb: "CRM / Customer / Price List / Add Customer Price",
     pageTitle: null,
   },
   {
@@ -53,9 +53,9 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Customer Requests",
   },
   {
-    path: "/crm/pricing-rules",
-    breadcrumb: "CRM / Customer / Pricing Rules",
-    pageTitle: "Pricing Rules",
+    path: "/crm/price-list",
+    breadcrumb: "CRM / Customer / Price List",
+    pageTitle: "Price List",
   },
   {
     path: "/crm/form-rules",
@@ -67,21 +67,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     // "&": the breadcrumb splits on every "/".
     breadcrumb: "CRM / Customer / Route & Ops Rules",
     pageTitle: "Route / Ops Rules",
-  },
-  {
-    path: "/crm/netsuite-customer-mapping",
-    breadcrumb: "CRM / Customer / NetSuite Customer Mapping",
-    pageTitle: "NetSuite Customer Mapping",
-  },
-  {
-    path: "/crm/netsuite-item-mapping",
-    breadcrumb: "CRM / Customer / NetSuite Item Mapping",
-    pageTitle: "NetSuite Item Mapping",
-  },
-  {
-    path: "/crm/item-rate-mapping",
-    breadcrumb: "CRM / Customer / Item Rate Mapping",
-    pageTitle: "Item Rate Mapping",
   },
   {
     path: "/crm/locations",
@@ -384,7 +369,10 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Locations / Wells / Edit Location", pageTitle: null };
   }
   if (/^\/crm\/pricing-rules\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "CRM / Customer / Pricing Rules / Edit Pricing Rule", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Price List / Edit Customer Price", pageTitle: null };
+  }
+  if (/^\/crm\/price-list\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "CRM / Customer / Price List / Item", pageTitle: null };
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {

@@ -82,7 +82,7 @@ export const APP_NAV: NavItem[] = [
         label: "Locations / Wells",
         href: "/crm/locations",
       },
-      { id: "crm-pricing", label: "Pricing Rules", href: "/crm/pricing-rules" },
+      { id: "crm-price-list", label: "Price List", href: "/crm/price-list" },
       {
         id: "crm-requirements",
         label: "Customer Requests",
@@ -100,21 +100,6 @@ export const APP_NAV: NavItem[] = [
         id: "sales-calendar",
         label: "Sales Calendar",
         href: "/crm/sales-calendar",
-      },
-      {
-        id: "crm-ns-customer-mapping",
-        label: "NetSuite Customer Mapping",
-        href: "/crm/netsuite-customer-mapping",
-      },
-      {
-        id: "crm-ns-item-mapping",
-        label: "NetSuite Item Mapping",
-        href: "/crm/netsuite-item-mapping",
-      },
-      {
-        id: "crm-ns-item-rate-mapping",
-        label: "Item Rate Mapping",
-        href: "/crm/item-rate-mapping",
       },
     ],
   },

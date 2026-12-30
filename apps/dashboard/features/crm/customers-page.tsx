@@ -39,6 +39,8 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { RecordSelect } from "@/features/records/record-list";
+import { useCustomerNetSuite } from "./customer-netsuite";
 import {
   CUSTOMERS_KPI_SHELL,
   CUSTOMERS_SORT_OPTIONS,
@@ -59,7 +61,7 @@ type Opts = { value: string; label: string }[];
 const URL_DEFAULTS = {
   status: "", rep: "", field: "", type: "", msa: "", openJobs: "",
   pricing: "any", reqForms: "any", routeRules: "any",
-  work: "", from: "", to: "", quiet: "", balance: "",
+  work: "", from: "", to: "", quiet: "", balance: "", netsuite: "",
   sort: "name", dir: "asc", page: "1", pageSize: "25",
 };
 type CustomerUrlState = typeof URL_DEFAULTS;
@@ -84,6 +86,8 @@ function figureChips(f: FigureFilters) {
     ...(f.balance ? [{ id: "balance", label: f.balance === "overdue" ? "Overdue balance" : "Owes us", clears: { balance: "" } }] : []),
   ];
 }
+
+const NETSUITE_LABELS: Record<string, string> = { yes: "Has NetSuite ID", no: "No NetSuite ID" };
 
 const radio = (v: string) => (v === "yes" || v === "no" ? v : "any");
 
@@ -234,7 +238,11 @@ export function CustomersPage() {
   const chipOpts = { statuses: statusOptions, msa: msaOptions, reps: repOptions };
   const chips = chipsFromFilters(appliedFilters, chipOpts);
   const figureFilters = figureChips(url);
-  const allChips = [...chips, ...figureFilters.map(({ id, label }) => ({ id, label }))];
+  const allChips = [
+    ...chips,
+    ...figureFilters.map(({ id, label }) => ({ id, label })),
+    ...(NETSUITE_LABELS[url.netsuite] ? [{ id: "netsuite", label: NETSUITE_LABELS[url.netsuite]! }] : []),
+  ];
   const filtersApplied = allChips.length > 0;
   const showWork = Boolean(url.work || url.from || url.to || url.quiet);
   const showFigures = figureFilters.length > 0;
@@ -255,6 +263,7 @@ export function CustomersPage() {
     if (f.reqForms !== "any") params.hasFormRules = f.reqForms;
     if (f.routeRules !== "any") params.hasRouteRules = f.routeRules;
     for (const key of Object.keys(NO_FIGURES) as (keyof FigureFilters)[]) if (url[key]) params[key] = url[key];
+    if (NETSUITE_LABELS[url.netsuite]) params.netsuite = url.netsuite;
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters, url]);
 
@@ -271,6 +280,8 @@ export function CustomersPage() {
     enabled: urlReady,
   });
 
+  const netsuite = useCustomerNetSuite(reload);
+
   const kpiCells = React.useMemo(
     () => kpiCellsFromApi(CUSTOMERS_KPI_SHELL, kpiData),
     [kpiData],
@@ -279,7 +290,7 @@ export function CustomersPage() {
   const bulkOpen = selectedIds.length > 0;
 
   function clearListFilters() {
-    setUrl({ ...filtersToUrl(CUSTOMERS_DEFAULT_FILTERS), ...NO_FIGURES, ...sortWithout(NO_FIGURES) });
+    setUrl({ ...filtersToUrl(CUSTOMERS_DEFAULT_FILTERS), ...NO_FIGURES, netsuite: "", ...sortWithout(NO_FIGURES) });
     setDraftFilters(CUSTOMERS_DEFAULT_FILTERS);
   }
 
@@ -290,6 +301,7 @@ export function CustomersPage() {
     return {
       filters: appliedFilters,
       figures: Object.fromEntries(Object.keys(NO_FIGURES).map((key) => [key, url[key as keyof FigureFilters]])),
+      netsuite: url.netsuite,
       sortField,
       sortDirection,
       query,
@@ -301,13 +313,14 @@ export function CustomersPage() {
     const p = payload as {
       filters?: DashboardListFiltersState;
       figures?: Partial<FigureFilters>;
+      netsuite?: string;
       sortField?: string;
       sortDirection?: DashboardSortDirection;
       query?: string;
     };
     const nextFilters = { ...CUSTOMERS_DEFAULT_FILTERS, ...p.filters };
     setUrl({
-      ...(p.filters ? { ...filtersToUrl(nextFilters), ...NO_FIGURES, ...p.figures } : {}),
+      ...(p.filters ? { ...filtersToUrl(nextFilters), ...NO_FIGURES, ...p.figures, netsuite: p.netsuite ?? "" } : {}),
       ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
       ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
       page: "1",
@@ -496,6 +509,20 @@ export function CustomersPage() {
           </DashboardBadge>
         ),
       },
+      {
+        id: "netsuite",
+        header: "NetSuite ID",
+        className: "hidden min-w-[110px] max-w-[150px] md:table-cell",
+        cell: (row) =>
+          row.netsuiteId ? (
+            <>
+              {row.netsuiteId}
+              {row.ownCode ? <span className="block text-[12px] text-[#A1A1AA]">Our code {row.ownCode}</span> : null}
+            </>
+          ) : (
+            <span className="text-[#A1A1AA]">No NetSuite ID</span>
+          ),
+      },
       ...(showFigures ? figureColumns(showWork, Boolean(url.quiet)) : [
       {
         id: "contact",
@@ -616,6 +643,7 @@ export function CustomersPage() {
                     `/operations/work-orders?customerId=${encodeURIComponent(row.id)}`,
                   ),
               },
+              ...netsuite.items(row),
               {
                 id: "archive",
                 label: "Archive customer",
@@ -711,6 +739,13 @@ export function CustomersPage() {
             />
           }
           filters={
+            <>
+            <RecordSelect
+              label="NetSuite ID"
+              value={NETSUITE_LABELS[url.netsuite] ? url.netsuite : ""}
+              onChange={(next) => setUrl({ netsuite: next, page: "1" })}
+              options={[{ value: "", label: "NetSuite ID: all" }, ...Object.entries(NETSUITE_LABELS).map(([value, label]) => ({ value, label }))]}
+            />
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               onClick={() => {
@@ -720,9 +755,13 @@ export function CustomersPage() {
             >
               {allChips.length > 0 ? `Filters (${allChips.length})` : "Filters"}
             </DashboardToolbarButton>
+            </>
           }
           actions={
             <>
+              {canManage ? (
+                <DashboardToolbarButton onClick={() => void netsuite.matchByName()}>Find NetSuite IDs by name</DashboardToolbarButton>
+              ) : null}
               <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
                 Saved views
               </DashboardToolbarButton>
@@ -766,6 +805,10 @@ export function CustomersPage() {
               <DashboardFilterChips
                 chips={allChips}
                 onRemove={(id) => {
+                  if (id === "netsuite") {
+                    setUrl({ netsuite: "", page: "1" });
+                    return;
+                  }
                   const figure = figureFilters.find((f) => f.id === id);
                   if (figure) {
                     setUrl({ ...figure.clears, ...sortWithout(figure.clears), page: "1" });
@@ -879,6 +922,7 @@ export function CustomersPage() {
         }}
       />
       {dialogs}
+      {netsuite.dialogs}
     </div>
     </CrmListLoadGate>
   );

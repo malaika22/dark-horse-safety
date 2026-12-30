@@ -85,7 +85,7 @@ export function JobTemplatePickerModal({
         <div className="max-h-[70vh] space-y-1 overflow-y-auto p-2">
           {list.length === 0 ? (
             <p className="px-4 py-6 font-sans text-[12px] uppercase text-[#71717B]">
-              Select a customer with active pricing rules to load live packages.
+              Select a customer with prices of its own to load live packages.
             </p>
           ) : (
             list.map((pkg) => (

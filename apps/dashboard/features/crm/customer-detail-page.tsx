@@ -29,6 +29,7 @@ import {
   balanceText,
 } from "./customer-tabs";
 import { QuotesTab } from "./customer-quotes";
+import { useCustomerNetSuite } from "./customer-netsuite";
 import { useCrmDialogs } from "./use-crm-dialogs";
 
 const STATUS: Record<string, { label: string; variant: DashboardBadgeVariant }> = {
@@ -61,6 +62,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
     setError(null);
     setVersion((v) => v + 1);
   };
+  const netsuite = useCustomerNetSuite(reload);
 
   // A reload keeps the page (and the open tab) on screen until the new data is in.
   React.useEffect(() => {
@@ -148,6 +150,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
     go("expenses", "Expenses", `/crm/accounts/${customerId}/expenses`),
     go("cards", "Card reconciliation", `/crm/accounts/${customerId}/card-reconciliation`),
     { id: "duplicate", label: "Duplicate customer", onSelect: () => void duplicate() },
+    ...(archived ? [] : netsuite.items(customer)),
     ...(customer.netsuiteId
       ? [
           {
@@ -335,6 +338,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
         />
       </div>
       {dialogs}
+      {netsuite.dialogs}
     </OpsDetailStateGate>
   );
 }

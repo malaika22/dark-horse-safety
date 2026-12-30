@@ -1109,129 +1109,37 @@ export const crmApi = {
       }>
     >("/crm/dashboard/notifications"),
 
-  // ── NetSuite customer mapping ────────────────────────────────────────────
-  netsuiteCustomerMappingKpi: () =>
-    api.get<
-      ApiData<{
-        mapped: number;
-        pending: number;
-        unmatched: number;
-        errors: number;
-        lastSyncAt?: string | null;
-      }>
-    >("/crm/netsuite-customer-mapping/kpi"),
-  listNetSuiteCustomerMappings: (params?: CrmListParams) =>
-    api.get<ApiList<CrmNetSuiteCustomerMapping>>(
-      `/crm/netsuite-customer-mapping${q(params)}`,
-    ),
-  // No NetSuite sync calls: there is no NetSuite connection (the API's sync changes nothing).
+  // ── NetSuite ID of a customer ────────────────────────────────────────────
+  // Nothing here talks to NetSuite: there is no connection. The ID is only kept in this app.
   /** `preview` only counts the matches, so the page can confirm the number before writing. */
   autoMatchNetSuiteCustomers: (preview = false) =>
     api.post<ApiData<{ matched: number; remaining: number }>>(
       `/crm/netsuite-customer-mapping/auto-match${preview ? "?preview=true" : ""}`,
     ),
   mapNetSuiteCustomer: (id: string, netsuiteId: string) =>
-    api.patch<ApiData<CrmNetSuiteCustomerMapping>>(
+    api.patch<ApiData<{ id: string; netsuiteId: string | null }>>(
       `/crm/netsuite-customer-mapping/${id}/map`,
       { netsuiteId },
     ),
-  createNetSuiteCustomer: (id: string) =>
-    api.post<ApiData<CrmNetSuiteCustomerMapping>>(
-      `/crm/netsuite-customer-mapping/${id}/create`,
-    ),
   unmapNetSuiteCustomer: (id: string) =>
-    api.post<ApiData<CrmNetSuiteCustomerMapping>>(
+    api.post<ApiData<{ id: string; netsuiteId: string | null }>>(
       `/crm/netsuite-customer-mapping/${id}/unmap`,
     ),
-  setNetSuiteAutoExport: (id: string, autoExport: boolean) =>
-    api.patch<ApiData<CrmNetSuiteCustomerMapping>>(
-      `/crm/netsuite-customer-mapping/${id}/auto-export`,
-      { autoExport },
-    ),
 
-  // ── NetSuite item mapping ────────────────────────────────────────────────
-  netsuiteItemMappingKpi: () =>
-    api.get<
-      ApiData<{
-        mapped: number;
-        pending: number;
-        unmatched: number;
-        errors: number;
-        lastSyncAt?: string | null;
-      }>
-    >("/crm/netsuite-item-mapping/kpi"),
-  listNetSuiteItemMappings: (params?: CrmListParams) =>
-    api.get<ApiList<CrmNetSuiteItemMapping>>(
-      `/crm/netsuite-item-mapping${q(params)}`,
+  // ── Price list ───────────────────────────────────────────────────────────
+  listPriceList: (params?: CrmListParams) =>
+    api.get<ApiData<ApiList<CrmPriceItem>["data"] & { figures: CrmPriceListFigures }>>(`/crm/price-list${q(params)}`),
+  exportPriceList: (params?: CrmListParams) =>
+    api.get<ApiData<{ csv?: string; pdf?: string; xlsx?: string; filename: string }>>(
+      `/crm/price-list/export${q(params)}`,
     ),
-  autoMatchNetSuiteItems: (preview = false) =>
-    api.post<ApiData<{ matched: number; remaining: number }>>(
-      `/crm/netsuite-item-mapping/auto-match${preview ? "?preview=true" : ""}`,
-    ),
-  mapNetSuiteItem: (id: string, netsuiteItemId: string) =>
-    api.patch<ApiData<CrmNetSuiteItemMapping>>(
-      `/crm/netsuite-item-mapping/${id}/map`,
-      { netsuiteItemId },
-    ),
-  createNetSuiteItem: (id: string) =>
-    api.post<ApiData<CrmNetSuiteItemMapping>>(
-      `/crm/netsuite-item-mapping/${id}/create`,
-    ),
-  unmapNetSuiteItem: (id: string) =>
-    api.post<ApiData<CrmNetSuiteItemMapping>>(
-      `/crm/netsuite-item-mapping/${id}/unmap`,
-    ),
-  setNetSuiteItemAutoSync: (id: string, autoSync: boolean) =>
-    api.patch<ApiData<CrmNetSuiteItemMapping>>(
-      `/crm/netsuite-item-mapping/${id}/auto-sync`,
-      { autoSync },
-    ),
-
-  // ── Item rate mapping ────────────────────────────────────────────────────
-  itemRateMappingKpi: () =>
-    api.get<
-      ApiData<{
-        mapped: number;
-        review: number;
-        unmapped: number;
-        variance: number;
-        items: number;
-      }>
-    >("/crm/item-rate-mapping/kpi"),
-  listItemRateMappings: (params?: CrmListParams) =>
-    api.get<ApiList<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping${q(params)}`,
-    ),
-  autoMatchItemRates: (preview = false) =>
-    api.post<ApiData<{ matched: number; remaining: number }>>(
-      `/crm/item-rate-mapping/auto-match${preview ? "?preview=true" : ""}`,
-    ),
-  mapItemRate: (id: string, netsuiteItemId: string, netsuiteRate?: number) =>
-    api.patch<ApiData<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping/${id}/map`,
-      {
-        netsuiteItemId,
-        ...(netsuiteRate != null ? { netsuiteRate } : {}),
-      },
-    ),
-  unmapItemRate: (id: string) =>
-    api.post<ApiData<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping/${id}/unmap`,
-    ),
-  setItemRateAutoSync: (id: string, autoSync: boolean) =>
-    api.patch<ApiData<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping/${id}/auto-sync`,
-      { autoSync },
-    ),
-  setItemRateDhs: (id: string, dhsRate: number) =>
-    api.patch<ApiData<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping/${id}/dhs-rate`,
-      { dhsRate },
-    ),
-  acceptItemRateNs: (id: string) =>
-    api.post<ApiData<CrmItemRateMapping>>(
-      `/crm/item-rate-mapping/${id}/accept-ns-rate`,
-    ),
+  getPriceItem: (id: string) => api.get<ApiData<CrmPriceItemDetail>>(`/crm/price-list/${id}`),
+  getPriceItemHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/PRICE_ITEM/${id}?pageSize=100`),
+  createPriceItem: (body: CrmPriceItemBody) => api.post<ApiData<CrmPriceItemDetail>>("/crm/price-list", body),
+  updatePriceItem: (id: string, body: CrmPriceItemBody) => api.patch<ApiData<CrmPriceItemDetail>>(`/crm/price-list/${id}`, body),
+  archivePriceItem: (id: string) => api.post<ApiData<{ id: string }>>(`/crm/price-list/${id}/archive`),
+  autoMatchPriceList: (preview = false) =>
+    api.post<ApiData<{ matched: number; remaining: number }>>(`/crm/price-list/auto-match${preview ? "?preview=true" : ""}`),
 
   // ── Saved views ──────────────────────────────────────────────────────────
   listSavedViews: (scope: string) =>
@@ -1357,6 +1265,8 @@ export type CrmCustomerDetail = CrmCustomer & {
   taxId?: string | null;
   pricingTier?: string | null;
   netsuiteId?: string | null;
+  /** What the last try to send this customer to NetSuite ran into. */
+  netsuiteSyncError?: string | null;
   isnId?: string | null;
   veriforceId?: string | null;
   msaOnFile?: boolean;
@@ -1603,6 +1513,9 @@ export type CrmPricingRule = {
   ownerId?: string | null;
   owner?: CrmUserRef | null;
   createdAt: string;
+  /** On the list only: the item on the price list, and its list price. */
+  itemId?: string | null;
+  listPrice?: string | number | null;
 };
 
 export type CrmRequirement = {
@@ -2736,53 +2649,69 @@ export type CrmQuoteAttachment = {
   createdAt?: string;
 };
 
-export type CrmNetSuiteCustomerMapping = {
+/** One item of the price list. */
+export type CrmPriceItem = {
   id: string;
-  code: string;
   name: string;
-  customerType: string | null;
-  netsuiteId?: string | null;
-  status: "MAPPED" | "PENDING" | "UNMATCHED" | "FAILED" | string;
-  lastSyncAt?: string | null;
-  lastResult?: string | null;
-  syncError?: string | null;
-  autoExport: boolean;
-  owner?: { id: string; name: string | null } | null;
+  /** Null: the client's files give none. */
+  category: string | null;
+  /** Saved with the price, else read from the item's name. */
+  unit: string | null;
+  /** Null: no list price. */
+  listPrice: number | null;
+  /** "2023 LIST PRICE": the client's list it came from. Null once it is changed in the app (see priceSince). */
+  priceFrom: string | null;
+  priceSince: string | null;
+  netsuiteId: string | null;
+  netsuitePrice: number | null;
+  /** NetSuite's price minus the list price. */
+  difference: number | null;
+  compared: "SAME" | "DIFFERS" | "NO_PRICE" | null;
+  /** Customers with a price of their own for it. */
+  customerCount: number;
+  itemCode: string | null;
+  priceCode: string | null;
+  /** From the client's files: its name stays and it can't be archived. */
+  imported: boolean;
 };
 
-export type CrmNetSuiteItemMapping = {
-  id: string;
-  code: string;
-  name: string;
-  category: string;
-  netsuiteItemId?: string | null;
-  match: "MATCHED" | "PENDING" | "UNMATCHED" | "FAILED" | string;
-  direction: string;
-  directionDetail?: string | null;
-  health?: string | null;
-  autoSync: boolean;
-  status: "SYNCED" | "PENDING" | "UNMATCHED" | "FAILED" | string;
-  lastSyncAt?: string | null;
-  lastResult?: string | null;
-  syncError?: string | null;
-  owner?: { id: string; name: string | null } | null;
+export type CrmPriceItemDetail = CrmPriceItem & {
+  customerPrices: Array<
+    Pick<CrmPricingRule, "id" | "code" | "rate" | "rateType" | "unit" | "minimumCharge" | "effectiveFrom" | "effectiveTo" | "status" | "approvalStatus" | "notes"> & {
+      customer: { id: string; name: string };
+    }
+  >;
+  sameNetsuiteItem: Array<{ id: string; name: string }>;
+  duration: string | null;
+  lastSentAt: string | null;
+  lastResult: string | null;
+  syncError: string | null;
+  syncNotes: string | null;
+  owner: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
-export type CrmItemRateMapping = {
-  id: string;
-  code: string;
-  name: string;
-  dhsRate: number;
-  netsuiteItemId?: string | null;
-  netsuiteRate?: number | null;
+export type CrmPriceItemBody = {
+  name?: string;
+  category?: string | null;
+  listPrice?: number;
   unit?: string | null;
-  duration?: string | null;
-  effectiveFrom?: string | null;
-  effectiveDetail?: string | null;
-  autoSync: boolean;
-  variance?: number | null;
-  status: "MAPPED" | "REVIEW" | "UNMAPPED" | string;
-  owner?: { id: string; name: string | null } | null;
+  netsuiteId?: string | null;
+  useNetsuitePrice?: boolean;
+};
+
+/** How many items each filter gives. */
+export type CrmPriceListFigures = {
+  all: number;
+  withPrice: number;
+  noPrice: number;
+  withNetsuite: number;
+  noNetsuite: number;
+  differs: number;
+  same: number;
+  noNetsuitePrice: number;
+  categories: CrmChoice[];
 };
 
 export type CrmSavedView = {
