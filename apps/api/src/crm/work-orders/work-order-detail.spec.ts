@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   assetForms,
   calibrationForms,
@@ -36,7 +37,9 @@ const clientRow = {
   adjustedValue: null,
   detailPacket: null,
   createdAt: new Date('2026-01-07T00:00:00.000Z'),
+  officeLines: [],
 };
+const discount = { id: 'o1', salesTicketId: 'b', kind: 'DISCOUNT', amount: new Prisma.Decimal(-20), reason: 'QA AGREED', createdById: 'u1', createdByName: 'QA Boss', createdAt: new Date('2026-01-08T00:00:00.000Z'), removedAt: null, removedByName: null };
 const charges = (over: Partial<Parameters<typeof jobCharges>[0]> = {}) =>
   jobCharges({
     client: client(),
@@ -197,7 +200,7 @@ describe('jobCharges', () => {
     expect(billed).toBe(90);
   });
 
-  it('counts an app ticket as billed only once it is approved, at its adjusted value', () => {
+  it("counts an app ticket as billed only once it is approved, with the office's own lines", () => {
     const app = (over: object) => ({
       ...clientRow,
       submissionNumber: null,
@@ -210,7 +213,7 @@ describe('jobCharges', () => {
       client: null,
       tickets: [
         app({ id: 'a', status: 'SUBMITTED' }),
-        app({ id: 'b', status: 'ADJUSTED', adjustedValue: 80 }),
+        app({ id: 'b', status: 'ADJUSTED', adjustedValue: 80, officeLines: [discount] }),
         app({ id: 'c', status: 'CANCELLED' }),
       ],
     });
@@ -220,6 +223,12 @@ describe('jobCharges', () => {
       ['c', 'CANCELLED', 100],
     ]);
     expect(documents[0].lines[0]).toMatchObject({ quantity: 2, unit: 'DAY' });
+    // The technician's line stays, the office's is one more, marked as such, and they add up.
+    expect(documents[1]).toMatchObject({ linesTotal: 80, ticketTotal: 80, linesDiffer: false });
+    expect(documents[1].lines).toEqual([
+      { item: 'QA PER DAY', quantity: 2, unit: 'DAY', unitPrice: 50, total: 100 },
+      { item: 'Discount', quantity: null, unit: null, unitPrice: null, total: -20, office: { id: 'o1', kind: 'DISCOUNT', reason: 'QA AGREED', by: 'QA Boss', at: '2026-01-08T00:00:00.000Z' } },
+    ]);
     expect([billed, waiting]).toEqual([80, 100]);
   });
 });

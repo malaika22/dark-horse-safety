@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma, SalesTicketOfficeLine } from '@prisma/client';
 
 type PacketRow = { detailPacket: Prisma.JsonValue | null };
 
@@ -42,9 +42,49 @@ export function fieldLine(l: {
   };
 }
 
-export function linesTotal(lines: TicketLine[]) {
+export function linesTotal(lines: { amount: number }[]) {
   return cents(lines.reduce((sum, l) => sum + l.amount, 0));
 }
+
+/** A correction or discount the office put on an app ticket, as every screen shows it. */
+export type OfficeLine = {
+  id: string;
+  kind: 'CORRECTION' | 'DISCOUNT';
+  label: string;
+  /** Signed: a discount is below zero. */
+  amount: number;
+  reason: string;
+  by: string;
+  at: string;
+};
+
+/** The office lines that are on the ticket now, for a Prisma `select` or `include`; read them with officeLinesOf. */
+export const OFFICE_LINES = {
+  where: { removedAt: null },
+  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+} satisfies Prisma.SalesTicket$officeLinesArgs;
+
+export const officeLinesOf = (ticket: { officeLines: SalesTicketOfficeLine[] }): OfficeLine[] =>
+  ticket.officeLines.map((line) => ({
+    id: line.id,
+    kind: line.kind === 'DISCOUNT' ? 'DISCOUNT' : 'CORRECTION',
+    label: line.kind === 'DISCOUNT' ? 'Discount' : 'Correction',
+    amount: Number(line.amount),
+    reason: line.reason,
+    by: line.createdByName,
+    at: line.createdAt.toISOString(),
+  }));
+
+/**
+ * What an app ticket comes to: the technician's lines plus the office's (adjustedValue is kept while there are any).
+ * The SQL twin that also knows the client's tickets is ticketTotals (crm/common/job-billing).
+ */
+export const ticketValue = (ticket: { submittedValue: Prisma.Decimal | number; adjustedValue: Prisma.Decimal | number | null }) =>
+  cents(Number(ticket.adjustedValue ?? ticket.submittedValue));
+
+/** The value to store in adjustedValue: null when the office has no line on the ticket. */
+export const valueWith = (submittedValue: Prisma.Decimal | number, office: { amount: Prisma.Decimal | number }[]) =>
+  office.length ? cents(office.reduce((sum, line) => sum + Number(line.amount), Number(submittedValue))) : null;
 
 /** The lines stored on a ticket, or null. Mobile tickets saved before `lineItems` kept them raw under `lines`. */
 export function ticketLines(

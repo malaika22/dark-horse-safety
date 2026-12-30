@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ticketTotals } from '../crm/common/job-billing';
 import { quoteOwnerWhere } from '../crm/common/rep.util';
+import { ticketValue } from '../operations/common/ticket-packet';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { QuoteVarianceQueryDto } from './dto/quote-variance.dto';
 
@@ -178,7 +180,7 @@ export class QuoteVarianceService {
             salesTickets: {
               where: { archivedAt: null },
               select: {
-                invoicedTotal: true,
+                id: true,
                 submittedValue: true,
                 adjustedValue: true,
               },
@@ -187,6 +189,8 @@ export class QuoteVarianceService {
         },
       },
     });
+
+    const totals = await ticketTotals(this.prisma, quotes.flatMap((q) => q.workOrders.flatMap((wo) => wo.salesTickets.map((t) => t.id))));
 
     const actor = await this.prisma.user.findUnique({
       where: { id: user.id },
@@ -221,7 +225,7 @@ export class QuoteVarianceService {
       let invoiced = 0;
       for (const wo of q.workOrders) {
         const ticketSum = wo.salesTickets.reduce(
-          (s, t) => s + money(t.invoicedTotal ?? t.adjustedValue ?? t.submittedValue),
+          (s, t) => s + money(totals.get(t.id) ?? ticketValue(t)),
           0,
         );
         if (ticketSum > 0) invoiced += ticketSum;

@@ -2135,6 +2135,9 @@ model SalesTicket {
   formName         String?
   submissionNumber String?
 
+  officeLines SalesTicketOfficeLine[]
+  versions    SalesTicketVersion[]
+
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -2146,6 +2149,55 @@ model SalesTicket {
   @@index([archivedAt])
   @@index([approvalStatus])
   @@index([reconciliation])
+}
+
+/// A correction or discount the office put on an app ticket. The technician's own lines stay in SalesTicket.detailPacket;
+/// SalesTicket.adjustedValue is submittedValue plus the lines that are still on it (null without any).
+model SalesTicketOfficeLine {
+  id            String      @id @default(uuid())
+  salesTicketId String
+  salesTicket   SalesTicket @relation(fields: [salesTicketId], references: [id], onDelete: Cascade)
+  /// CORRECTION | DISCOUNT
+  kind          String
+  /// Signed: a discount is below zero.
+  amount        Decimal     @db.Decimal(14, 2)
+  reason        String
+  createdById   String?
+  createdByName String
+  createdAt     DateTime    @default(now())
+  /// Taken off again; the row stays as history.
+  removedAt     DateTime?
+  removedByName String?
+
+  @@index([salesTicketId])
+}
+
+/// An app ticket as it was before the technician sent it again.
+model SalesTicketVersion {
+  id             String      @id @default(uuid())
+  salesTicketId  String
+  salesTicket    SalesTicket @relation(fields: [salesTicketId], references: [id], onDelete: Cascade)
+  /// 1 is what the technician sent first.
+  version        Int
+  sentAt         DateTime
+  sentByName     String?
+  /// TicketLine[] (operations/common/ticket-packet)
+  lines          Json
+  notes          String?
+  submittedValue Decimal     @db.Decimal(14, 2)
+  /// OfficeLine[] that were on it, with `kept`: still on the ticket after it was sent again.
+  officeLines    Json
+  /// What it came to: submittedValue plus officeLines.
+  total          Decimal     @db.Decimal(14, 2)
+  /// Null when the technician sent it again without a return.
+  returnedAt     DateTime?
+  returnedByName String?
+  returnNote     String?
+  corrections    Json?
+  dueBackBy      DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@unique([salesTicketId, version])
 }
 
 // ─── Operations — Recurring work order series ────────────────────────────────

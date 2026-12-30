@@ -218,7 +218,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                             ) : null}
                           </td>
                           <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            {Number(line.qty).toFixed(1)}
+                            {line.qty == null ? "—" : Number(line.qty).toFixed(1)}
                             {line.qtyDelta ? (
                               <span className="ml-1 text-[#E86A6A]">
                                 ({line.qtyDelta > 0 ? "+" : ""}

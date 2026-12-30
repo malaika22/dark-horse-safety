@@ -32,7 +32,7 @@ describeWithDatabase('technicians are told', () => {
   const jobIds: string[] = [];
   let made = 0;
 
-  const call = async (token: string, method: 'get' | 'post' | 'patch' | 'put', path: string, body?: object): Promise<Answer> => {
+  const call = async (token: string, method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, body?: object): Promise<Answer> => {
     const sent = request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
     const answer = await (body ? sent.send(body) : sent);
     return { status: answer.status, body: answer.body as Answer['body'] };
@@ -133,22 +133,23 @@ describeWithDatabase('technicians are told', () => {
       const job = await makeJob();
       const assignmentId = await assign(job.id, one.id, 'ACCEPTED');
       const ticket = await makeTicket(job.id);
-      const back = (note?: string) => call(office, 'post', `/operations/sales-tickets/${ticket.id}/return-for-correction`, { note, corrections: [{ field: 'Hours', issue: 'QA too many', expected: '1' }] });
+      const back = (note: string) => call(office, 'post', `/operations/sales-tickets/${ticket.id}/return-for-correction`, { note, corrections: [{ field: 'Hours', issue: 'QA too many', expected: '1' }] });
       const first = only(await told(async () => ok(await back('QA CHECK THE HOURS'))), 'SALES_TICKET_NEEDS_CORRECTION', `${ticket.code}: QA CHECK THE HOURS`, { actionLabel: 'Correct', requiresAction: true });
       expect(first.reference).toMatchObject({ assignmentId });
       expect(await told(async () => expect((await back('QA AGAIN')).status).toBe(409))).toEqual(nothing);
       expect(await isOpen(first.id)).toBe(true);
       ok(await call(phone.one, 'put', `/mobile/v1/jobs/${assignmentId}/sales-ticket`, { lineItems: [{ item: 'QA LABOR', hours: 1, rate: 10 }] }));
       expect(await isOpen(first.id)).toBe(false);
-      only(await told(async () => ok(await back())), 'SALES_TICKET_NEEDS_CORRECTION', `${ticket.code}: HOURS: QA too many`);
+      only(await told(async () => ok(await back('QA STILL TOO MANY'))), 'SALES_TICKET_NEEDS_CORRECTION', `${ticket.code}: QA STILL TOO MANY`);
     });
 
-    it('rate changed: once for each new rate, without the amounts', async () => {
+    it('a line of the office put on and taken off: once each, without the amounts', async () => {
       const ticket = await makeTicket((await makeJob()).id);
-      const rate = (adjustedRate: number) => call(office, 'post', `/operations/sales-tickets/${ticket.id}/adjust-rate`, { adjustedRate, reason: 'QA PRICE LIST' });
-      only(await told(async () => ok(await rate(12))), 'SALES_TICKET_RATE_ADJUSTED', `The office changed the hourly rate on ${ticket.code}.`);
-      expect(await told(async () => ok(await rate(12)))).toEqual(nothing);
-      only(await told(async () => ok(await rate(14))), 'SALES_TICKET_RATE_ADJUSTED', `The office changed the hourly rate on ${ticket.code}.`);
+      const path = `/operations/sales-tickets/${ticket.id}/office-lines`;
+      only(await told(async () => ok(await call(office, 'post', path, { kind: 'DISCOUNT', amount: -5, reason: 'QA PRICE LIST' }))), 'SALES_TICKET_RATE_ADJUSTED', `The office put a discount on ${ticket.code}. Your own lines stay as you sent them.`);
+      const [line] = await prisma.salesTicketOfficeLine.findMany({ where: { salesTicketId: ticket.id } });
+      only(await told(async () => ok(await call(office, 'delete', `${path}/${line.id}`))), 'SALES_TICKET_RATE_ADJUSTED', `The office took a discount off ${ticket.code}. Your own lines stay as you sent them.`);
+      expect(await told(async () => expect((await call(office, 'post', path, { kind: 'DISCOUNT', amount: 5, reason: 'QA' })).status).toBe(400))).toEqual(nothing);
     });
   });
 

@@ -35,6 +35,8 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
       customer: { id: 'c1', name: 'ACME' },
       workOrder: { id: 'w1', code: 'WO-1' },
       employee: null,
+      officeLines: db.ticket.officeLines ?? [],
+      versions: [],
       createdAt: new Date(),
       updatedAt: db.ticket.updatedAt ?? new Date(),
     };
@@ -70,6 +72,9 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
       updateMany: jest.fn(updateMany('closeout')),
       create: jest.fn(create('closeout', 'PENDING')),
     },
+    salesTicketVersion: { count: jest.fn().mockResolvedValue(0), create: jest.fn() },
+    salesTicketOfficeLine: { updateMany: jest.fn() },
+    $transaction: (work: (tx: unknown) => unknown): unknown => work(prisma),
     mobileNotification: { updateMany: jest.fn() },
     customer: { findUnique: jest.fn().mockResolvedValue(null) },
     workOrder: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -160,10 +165,31 @@ describe('mobile sales ticket', () => {
     expect(packet.auditNotes[0].detail).toBe('T. TECH - $100.00 -> $810.00 - Returned for: Wrong hours');
   });
 
+  it('sent again: a discount stays, a correction comes off, and the version before keeps both with why it came back', async () => {
+    const office = (id: string, kind: string, amount: number) => ({ id, kind, amount, reason: `QA ${kind}`, createdByName: 'QA BOSS', createdAt: new Date(0) });
+    const { service, db, prisma } = setup(
+      existing({
+        status: 'RETURNED', returnNote: 'Wrong hours', returnedByName: 'QA BOSS', corrections: [{ field: 'HOURS' }], approvalStatus: 'CORRECTION_REQUESTED', adjustedValue: 60,
+        officeLines: [office('d', 'DISCOUNT', -10), office('c', 'CORRECTION', -30)],
+        detailPacket: { lineItems: [{ item: 'Technician labor', qty: 10, rate: 10, amount: 100 }], notes: 'First', verifiedBy: 'T. TECH', verifiedAt: '2026-12-01T10:00:00.000Z' },
+      }),
+    );
+    await service.correctTicket('u1', 'a1', { lineItems: lines });
+    expect(db.ticket).toMatchObject({ status: 'SUBMITTED', submittedValue: 810, adjustedValue: 800, approvalStatus: 'PENDING_REVIEW', returnNote: null, dueBackBy: null });
+    expect(prisma.salesTicketOfficeLine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['c'] } } }));
+    expect(prisma.salesTicketVersion.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        version: 1, sentByName: 'T. TECH', notes: 'First', submittedValue: 100, total: 60, returnNote: 'Wrong hours', corrections: [{ field: 'HOURS' }],
+        lines: [{ item: 'Technician labor', qty: 10, rate: 10, amount: 100 }],
+        officeLines: [expect.objectContaining({ id: 'd', kept: true }), expect.objectContaining({ id: 'c', kept: false })],
+      }) as unknown,
+    });
+  });
+
   it('refuses when the office changed the ticket after it was read', async () => {
     const { service, db, prisma } = setup(existing());
     prisma.salesTicket.findFirst.mockImplementationOnce(() => {
-      const read = { ...db.ticket } as never;
+      const read = { officeLines: [], ...db.ticket } as never;
       db.ticket = { ...db.ticket, status: 'APPROVED', updatedAt: new Date() };
       return Promise.resolve(read);
     });

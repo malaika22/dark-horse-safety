@@ -18,7 +18,8 @@ import {
   timeDataWindow,
   workedHoursOf,
 } from '../common/ticket-hours';
-import { ticketLines } from '../common/ticket-packet';
+import { ticketTotals } from '../../crm/common/job-billing';
+import { ticketLines, ticketValue } from '../common/ticket-packet';
 
 /** Billing reconciliation and the NetSuite handoff queue (GET/PATCH /operations/billing, /operations/netsuite). */
 
@@ -83,9 +84,8 @@ const LIST_SELECT = {
   deltaHours: true,
   reconciliation: true,
   submittedRate: true,
-  invoicedTotal: true,
-  amount: true,
   submittedValue: true,
+  adjustedValue: true,
   issueLabel: true,
   approvalStatus: true,
   netsuiteStatus: true,
@@ -307,15 +307,16 @@ export async function billingOverview(
       ...(q ? [ticketSearch(q)] : []),
     ],
   };
-  const [tickets, linked, window] = await Promise.all([
+  const [tickets, totals, linked, window] = await Promise.all([
     findAllTickets(prisma, { where, select: LIST_SELECT }),
+    ticketTotals(prisma),
     linkedTicketHours(prisma),
     timeDataWindow(prisma),
   ]);
 
   const rows = tickets.map((t) => {
     const { worked, billed, delta, recon } = ticketHours(t, linked, window);
-    const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
+    const amount = money(totals.get(t.id) ?? ticketValue(t));
     // No ticket rate = the dollar value of an hours gap is unknown.
     const rate = money(t.submittedRate);
     const issueValue =
@@ -795,11 +796,12 @@ export async function netsuiteOverview(
   params: BillingListParams = {},
 ) {
   const q = params.q?.trim();
-  const [tickets, linked, window, pay] = await Promise.all([
+  const [tickets, totals, linked, window, pay] = await Promise.all([
     findAllTickets(prisma, {
       where: { archivedAt: null, ...(q ? { AND: [ticketSearch(q)] } : {}) },
       select: LIST_SELECT,
     }),
+    ticketTotals(prisma),
     linkedTicketHours(prisma),
     timeDataWindow(prisma),
     opsPayCycle(prisma),
@@ -808,7 +810,7 @@ export async function netsuiteOverview(
 
   const rows = tickets.map((t) => {
     const s = netsuiteState(t, ticketHours(t, linked, window).recon);
-    const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
+    const amount = money(totals.get(t.id) ?? ticketValue(t));
     const day = dayOf(t);
     return {
       id: t.id,
@@ -959,7 +961,7 @@ export async function netsuiteError(prisma: PrismaService, id: string) {
         WHERE dataset = 'work_order' AND ("recordKey" = ${row.workOrder.submissionNumber ?? ''} OR payload->>'wo_number' = ${row.workOrder.code})
         LIMIT 1`
     : [];
-  const amount = money(row.invoicedTotal ?? row.amount ?? row.submittedValue);
+  const amount = money((await ticketTotals(prisma, [row.id])).get(row.id) ?? ticketValue(row));
   const ns = (row.netsuiteStatus ?? 'NOT_SENT').toUpperCase();
 
   return {

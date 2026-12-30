@@ -305,7 +305,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/reports/rate-adjustments",
     breadcrumb: "Report",
-    pageTitle: "Rate Adjustments Report",
+    pageTitle: "Ticket Adjustments",
   },
   { path: "/reports/build", breadcrumb: "Reports / All Reports / Build Custom Report", pageTitle: "Build Custom Report" },
   { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },

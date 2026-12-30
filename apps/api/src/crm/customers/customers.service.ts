@@ -29,7 +29,7 @@ import { yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.ut
 import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
 import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
-import { jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
+import { CHARGED_TICKET, jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
 import { countCustomerForms } from '../../forms/forms.service';
 import { customerFormRules, rulesFor } from '../form-rules/form-rules.service';
 import { figuresFilter, figureTotals, isFigureSort, sortByFigure, type ListFigures } from './figures-filter';
@@ -446,7 +446,7 @@ export class CustomersService {
         skip,
         take,
         select: {
-          id: true, code: true, status: true, submissionNumber: true, submittedValue: true, adjustedValue: true, detailPacket: true, createdAt: true,
+          ...CHARGED_TICKET,
           workOrder: {
             select: { id: true, code: true, submissionNumber: true, recordKind: true, serviceDate: true, location: { select: { id: true, name: true } } },
           },

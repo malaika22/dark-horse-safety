@@ -1244,7 +1244,7 @@ A field left out stays as it was; `"mileage": null` clears it and `"extraCosts":
     "extraCostsTotal": 25.5,
     "purchaseOrder": { "code": "PO-2026-0847", "amount": 1240 },
     "purchaseOrders": [{ "code": "PO-2026-0847", "amount": 1240 }],
-    "salesTicket": { "id": "uuid", "code": "ST-100", "status": "SUBMITTED", "amount": 850, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" },
+    "salesTicket": { "id": "uuid", "code": "ST-100", "status": "SUBMITTED", "amount": 850, "total": 800, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" },
     "formsRequired": 3,
     "formsSubmitted": 2,
     "photoCount": 5,
@@ -1269,7 +1269,7 @@ A field left out stays as it was; `"mileage": null` clears it and `"extraCosts":
 
 `totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are what this technician saved with `PUT /jobs/:id/travel`, and `null` until then; missing ones do not stop the closeout. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck; `jobTruck` is the one the office picked for this job, or `null`. `signatureCount` counts the signatures on submitted forms and imported signature files.
 
-`salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
+`salesTicket` is `null` until one exists. Its `amount` is the technician’s own lines; `total` is what the ticket comes to with the office’s corrections and discounts, `null` when `amount` is. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
 
 ### `POST /jobs/:id/closeout`
 
@@ -1331,15 +1331,30 @@ This technician’s ticket for the job. `404 NOT_FOUND` before there is one.
     "id": "uuid", "code": "ST-M-…", "status": "RETURNED", "workOrderCode": "WO-100", "customer": "Acme",
     "lineItems": [{ "item": "Technician labor", "hours": 8, "rate": 95, "amount": 760 }],
     "notes": null, "amount": 760, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z", "canCorrect": true,
+    "officeLines": [{ "kind": "DISCOUNT", "label": "Discount", "amount": -50, "reason": "Agreed with the customer", "by": "Grace Hopper", "at": "2026-11-08T13:50:00.000Z" }],
+    "total": 710, "version": 1,
     "returned": {
       "at": "2026-11-08T14:00:00.000Z", "by": "Grace Hopper", "note": "Hours do not match", "dueBackBy": "2026-11-09T14:00:00.000Z",
-      "corrections": [{ "field": "HOURS", "issue": "Too many", "expected": "7" }]
+      "corrections": [
+        { "field": "LINE", "issue": "Technician labor", "expected": "7 hours" },
+        { "field": "PO REFERENCE", "issue": "To be corrected", "expected": "" }
+      ]
     }
   }
 }
 ```
 
-`returned` is `null` unless `status` is `RETURNED`. `canCorrect` is `false` once the ticket can no longer be changed with PUT.
+`returned` is `null` unless `status` is `RETURNED`. `note` is why it came back; the office always writes one (only a ticket returned before this rule can have `null`). `dueBackBy` is `null` when the office asked for no date. `corrections` is what the office ticked:
+
+- `field`: `LINE` for one line of the ticket, else `HOURS`, `RATE`, `SERVICE ITEM`, `MILEAGE`, `PO REFERENCE`, `LOCATION`, `SIGNATURE`, `NOTES` or `OTHER`. More can be added: show an unknown one as it is.
+- `issue`: for `LINE` the item of that line, else what is wrong, or `To be corrected` when the office wrote nothing more.
+- `expected`: what it should be, or an empty string.
+
+`officeLines` are corrections and discounts the office put on the ticket itself, oldest first; empty when there are none. They are read-only and never part of `lineItems`: do not send them back. `kind` is `CORRECTION` or `DISCOUNT`, `amount` is signed. `amount` of the ticket stays the sum of `lineItems`; `total` is `amount` plus the office lines.
+
+`version` is `1` for what was sent first and goes up by one each time the ticket is sent again with PUT.
+
+`canCorrect` is `false` once the ticket can no longer be changed with PUT.
 
 ### `POST /jobs/:id/sales-ticket`
 
@@ -1363,7 +1378,7 @@ Idempotent. `409 ALREADY_EXISTS` if a ticket already exists. Correct it with PUT
 
 ### `PUT /jobs/:id/sales-ticket`
 
-Same body. `409` with code `NOT_FOUND` and message “No sales ticket to correct.” when none exists. Replaces the lines and sets status back to `SUBMITTED`. Same response shape as create. Also clears a `SALES_TICKET_NEEDS_CORRECTION` notification for that ticket.
+Same body. `409` with code `NOT_FOUND` and message “No sales ticket to correct.” when none exists. Replaces the lines and sets status back to `SUBMITTED`. The ticket as it was stays readable for the office. A discount of the office stays on; a correction of the office comes off, because it was about the lines that are replaced now. Read the ticket again to show them. Same response shape as create. Also clears a `SALES_TICKET_NEEDS_CORRECTION` notification for that ticket.
 
 ---
 
@@ -2112,7 +2127,7 @@ A notification is saved at the moment the office decides something, together wit
 | `ADDITIONAL_FORM_DENIED` | Informational |
 | `SALES_TICKET_NEEDS_CORRECTION` | `PUT` the sales ticket. `reference.id` is the ticket id. The jobs route still needs the assignment id |
 | `SALES_TICKET_APPROVED` | Informational |
-| `SALES_TICKET_RATE_ADJUSTED` | Informational. The office changed the hourly rate |
+| `SALES_TICKET_RATE_ADJUSTED` | Informational. The office put a correction or discount on the ticket, or took one off (before: it changed the hourly rate). `GET` the sales ticket for the lines |
 | `CLOSEOUT_NEEDS_REVIEW` | The closeout came back; `body` has the reason. Open it and send it again. `reference.id` is the **work order id** |
 | `CLOSEOUT_ACCEPTED` | Informational |
 | `CLOSEOUT_HELD` | Informational. The office has not decided yet; nothing to send. `body` has the reason |

@@ -3,11 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, personCase, useConfirm, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import {
   operationsApi,
   type SalesTicketCorrectionField,
   type SalesTicketDetail,
+  type SalesTicketVersion,
 } from "@/lib/operations-api";
 import { refreshReviewCount } from "@/lib/review-count";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -19,8 +20,8 @@ import { OpsDetailStateGate, OpsStatePanel } from "@/features/operations/operati
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import {
-  AdjustRateModal,
-  ReturnTicketForCorrectionModal,
+  OfficeLineDialog,
+  ReturnTicketDialog,
 } from "@/features/operations/sales-ticket-modals";
 import { useSession } from "@/features/app-shell/session-context";
 import { PinsMap } from "@/features/maps/site-maps";
@@ -32,6 +33,7 @@ import { Facts, RecordEmpty, RecordHeader, RecordLink, RecordPanel, RecordRows, 
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { TicketLines } from "@/features/records/ticket-lines";
+import { ReviewPanel } from "@/features/forms/form-review";
 
 type Packet = SalesTicketDetail["detail"];
 
@@ -76,7 +78,44 @@ function Stepper({ steps, current }: { steps: string[]; current?: string | null 
   );
 }
 
-function LinesTab({ ticket, correction }: { ticket: SalesTicketDetail; correction: React.ReactNode }) {
+type Returned = NonNullable<SalesTicketVersion["returned"]>;
+
+/** Who sent it back, why, by when, and what has to be fixed, one line each. */
+function returnLines({ by, at, note, dueBackBy, corrections }: Returned, fields: SalesTicketCorrectionField[]) {
+  const what = new Map(fields.map((field) => [field.value, field.label]));
+  return [
+    `Returned${by ? ` by ${personCase(by)}` : ""}, ${formatYardDateTime(at)}${note ? `: ${note}` : ""}`,
+    ...corrections.map(({ field, issue, expected }) => `To fix: ${field === "LINE" ? issue : `${what.get(field) ?? words(field)}: ${issue}`}${expected ? `. Should be: ${expected}` : ""}`),
+    dueBackBy ? `Back by ${formatYardDateTime(dueBackBy)}` : null,
+  ];
+}
+
+/** With the technician: what was asked. Sent again: what was asked before, and which office lines came off with the old lines. */
+function ReturnPanel({ ticket, fields }: { ticket: SalesTicketDetail; fields: SalesTicketCorrectionField[] }) {
+  if (ticket.status === "RETURNED")
+    return (
+      <ReviewPanel
+        title="Returned to the technician"
+        lines={returnLines({ by: ticket.returnedByName ?? null, at: ticket.returnedAt ?? "", note: ticket.returnNote ?? null, dueBackBy: ticket.dueBackBy ?? null, corrections: ticket.corrections }, fields)}
+        actions={null}
+      />
+    );
+  const last = ticket.detail.versions[0];
+  if (!last || ticket.readOnly) return null;
+  return (
+    <ReviewPanel
+      title={`Sent again by the technician: version ${last.version + 1}`}
+      lines={[
+        ...(last.returned ? returnLines(last.returned, fields) : []),
+        ...last.takenOff.map((line) => `The office's ${line.label.toLowerCase()} of ${money(line.amount)} (${line.reason}) came off, because it was for the lines before. Add it again if it is still needed.`),
+        "The version before is under History.",
+      ]}
+      actions={null}
+    />
+  );
+}
+
+function LinesTab({ ticket, correction, onTakeOff }: { ticket: SalesTicketDetail; correction: React.ReactNode; onTakeOff?: React.ComponentProps<typeof TicketLines>["onTakeOff"] }) {
   const { documents, total, notes } = ticket.detail;
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
@@ -84,7 +123,7 @@ function LinesTab({ ticket, correction }: { ticket: SalesTicketDetail; correctio
         {documents.length ? null : <RecordEmpty title="No lines on this ticket" why={ticket.readOnly ? "The client's records name no item or amount for it." : undefined} />}
         {documents.map((doc, index) => (
           // On its own page the ticket does not link to itself.
-          <TicketLines key={`${doc.number}-${index}`} doc={{ ...doc, ticketId: null }} />
+          <TicketLines key={`${doc.number}-${index}`} doc={{ ...doc, ticketId: null }} onTakeOff={onTakeOff} />
         ))}
         {documents.length > 1 ? (
           <DashboardPanel className="flex items-baseline justify-between gap-6 p-4 font-sans text-[16px] font-[590] text-white">
@@ -273,15 +312,34 @@ function VendorTab({ vendorPos }: { vendorPos: Packet["vendorPos"] }) {
   );
 }
 
-function HistoryTab({ notes }: { notes: NonNullable<Packet["auditNotes"]> }) {
+function HistoryTab({ notes, versions, fields }: { notes: NonNullable<Packet["auditNotes"]>; versions: SalesTicketVersion[]; fields: SalesTicketCorrectionField[] }) {
   return (
-    <RecordPanel title="Changes in this app" icon="activity">
-      <RecordRows
-        items={notes}
-        getKey={(note, index) => `${note.title}-${index}`}
-        render={(note) => <RelatedRow title={note.title} meta={[known(note.when) ? whenLabel(note.when) : null, known(note.detail)]} />}
-      />
-    </RecordPanel>
+    <>
+      {versions.map((version) => (
+        <section key={version.version} aria-label={`Version ${version.version}`} className="space-y-2">
+          <ReviewPanel
+            title={`Version ${version.version}, before it was sent again`}
+            lines={[
+              `Sent${version.sentBy ? ` by ${personCase(version.sentBy)}` : ""}, ${formatYardDateTime(version.sentAt)}`,
+              version.notes?.trim() ? `The technician wrote: ${version.notes}` : null,
+              ...(version.returned ? returnLines(version.returned, fields) : ["The technician sent it again without a return."]),
+              ...version.takenOff.map((line) => `The office's ${line.label.toLowerCase()} of ${money(line.amount)} came off after this version.`),
+            ]}
+            actions={null}
+          />
+          <TicketLines doc={{ ...version.document, ticketId: null }} open={false} />
+        </section>
+      ))}
+      {notes.length ? (
+        <RecordPanel title="Changes in this app" icon="activity">
+          <RecordRows
+            items={notes}
+            getKey={(note, index) => `${note.title}-${index}`}
+            render={(note) => <RelatedRow title={note.title} meta={[known(note.when) ? whenLabel(note.when) : null, known(note.detail)]} />}
+          />
+        </RecordPanel>
+      ) : null}
+    </>
   );
 }
 
@@ -299,8 +357,8 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   const [nsReason, setNsReason] = React.useState("");
   const [nsRef, setNsRef] = React.useState("");
   const [fields, setFields] = React.useState<SalesTicketCorrectionField[]>([]);
-  const [adjustOpen, setAdjustOpen] = React.useState(false);
-  const [returnOpen, setReturnOpen] = React.useState(false);
+  const [dialog, setDialog] = React.useState<"line" | "return" | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   useSetHeaderBreadcrumb(
     detail
@@ -341,7 +399,16 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   const locked = detail?.readOnly ?? false;
   // Why a write button is off: the ticket's state first, then the user's role.
   const lockReason = detail?.readOnlyReason ?? (canManage ? undefined : "Only admins and supervisors can change sales tickets.");
-  const noHours = !(detail?.submittedHours && detail.submittedHours > 0);
+  const takeOff: React.ComponentProps<typeof TicketLines>["onTakeOff"] = async (line) => {
+    if (!detail || !(await confirm(`Take off this ${line.item.toLowerCase()} of ${money(line.total ?? 0)}? The change stays in the ticket's history.`, { confirmLabel: "Take off" }))) return;
+    try {
+      await operationsApi.removeTicketOfficeLine(detail.id, line.office.id);
+      toastSuccess("Office line taken off");
+    } catch (err) {
+      toastApiError(err);
+    }
+    await reload();
+  };
 
   useSetHeaderActions(
     detail ? (
@@ -379,18 +446,16 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               Save
             </DashboardToolbarButton>
             <DashboardToolbarButton
-              disabled={locked || noHours}
-              title={lockReason}
-              disabledReason={lockReason ? undefined : "No hourly line to adjust"}
-              onClick={() => setAdjustOpen(true)}
+              disabled={busy}
+              onClick={() => setDialog("line")}
             >
-              Adjust Rate
+              Add Office Line
             </DashboardToolbarButton>
             <DashboardToolbarButton
               disabled={locked || !detail.employeeId}
               title={lockReason}
               disabledReason={lockReason ? undefined : "No technician to return it to"}
-              onClick={() => setReturnOpen(true)}
+              onClick={() => setDialog("return")}
             >
               Return for Correction
             </DashboardToolbarButton>
@@ -420,7 +485,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
         ) : null}
       </div>
     ) : null,
-    [detail?.id, detail?.readOnly, detail?.employeeId, noHours, lockReason, canManage, busy, nsReason, nsRef, router],
+    [detail?.id, detail?.readOnly, detail?.employeeId, lockReason, canManage, busy, nsReason, nsRef, router],
   );
 
   const d = detail?.detail;
@@ -516,6 +581,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               current={detail.workflowStep}
             />
           )}
+          <ReturnPanel ticket={detail} fields={fields} />
           <MissingParts of={detail} onRetry={() => void reload()} />
           <RecordTabs
             label="Sales ticket"
@@ -526,7 +592,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 id: "lines",
                 label: "Lines",
                 count: d.documents.reduce((n, doc) => n + doc.lines.length, 0),
-                render: () => <LinesTab ticket={detail} correction={correctionPanel} />,
+                render: () => <LinesTab ticket={detail} correction={correctionPanel} onTakeOff={canManage && !locked ? takeOff : undefined} />,
               },
               {
                 id: "pictures",
@@ -554,10 +620,10 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               {
                 id: "history",
                 label: "History",
-                count: d.auditNotes?.length ?? 0,
+                count: (d.auditNotes?.length ?? 0) + d.versions.length,
                 render: () =>
-                  d.auditNotes?.length ? (
-                    <HistoryTab notes={d.auditNotes} />
+                  d.auditNotes?.length || d.versions.length ? (
+                    <HistoryTab notes={d.auditNotes ?? []} versions={d.versions} fields={fields} />
                   ) : (
                     <RecordEmpty title="No changes made in this app" why={detail.readOnlyReason ?? undefined} later={locked ? undefined : "Each edit, return and approval shows here."} />
                   ),
@@ -565,22 +631,29 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
             ]}
           />
 
-          <AdjustRateModal
-            open={adjustOpen}
-            ticket={detail}
-            onClose={() => setAdjustOpen(false)}
-            onApplied={() => void reload()}
-          />
-          <ReturnTicketForCorrectionModal
-            open={returnOpen}
-            ticket={detail}
-            fields={fields}
-            onClose={() => setReturnOpen(false)}
-            onReturned={() => {
-              void refreshReviewCount();
-              void reload();
-            }}
-          />
+          {dialog === "line" ? (
+            <OfficeLineDialog
+              ticket={detail}
+              onClose={() => setDialog(null)}
+              onDone={() => {
+                setDialog(null);
+                void reload();
+              }}
+            />
+          ) : null}
+          {dialog === "return" ? (
+            <ReturnTicketDialog
+              ticket={detail}
+              fields={fields}
+              onClose={() => setDialog(null)}
+              onDone={() => {
+                setDialog(null);
+                void refreshReviewCount();
+                void reload();
+              }}
+            />
+          ) : null}
+          {confirmDialog}
         </div>
       ) : null}
     </OpsDetailStateGate>

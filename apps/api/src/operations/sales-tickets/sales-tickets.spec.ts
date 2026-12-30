@@ -1,9 +1,9 @@
 import { SalesTicketStatus } from '@prisma/client';
+import { ticketValue, valueWith } from '../common/ticket-packet';
 import {
   readOnlyReason,
   SalesTicketsService,
   ticketVendorPos,
-  valueAtRate,
 } from './sales-tickets.service';
 
 describe('ticketVendorPos', () => {
@@ -50,17 +50,12 @@ describe('ticketVendorPos', () => {
   });
 });
 
-describe('valueAtRate', () => {
-  // ST-46006735: 9 h at $75 plus an air truck and mileage, $1,077 in all.
-  it('keeps the ticket value at an unchanged rate', () => {
-    expect(valueAtRate(1077, 75, 9, 75)).toBe(1077);
-  });
-  it('changes only the hourly lines, keeping mileage and rentals', () => {
-    expect(valueAtRate(1077, 75, 9, 85)).toBe(1167);
-    expect(valueAtRate(1077, 75, 9, 70)).toBe(1032);
-  });
-  it('rounds to cents', () => {
-    expect(valueAtRate(100.1, 33.33, 1.5, 33.34)).toBe(100.12);
+describe("the office's lines", () => {
+  it('change the total and nothing else; without any the technician\'s total counts', () => {
+    expect(valueWith(1077, [{ amount: -77.05 }, { amount: 0.1 }])).toBe(1000.05);
+    expect(valueWith(1077, [])).toBeNull();
+    expect(ticketValue({ submittedValue: 1077, adjustedValue: null })).toBe(1077);
+    expect(ticketValue({ submittedValue: 1077, adjustedValue: 0 })).toBe(0);
   });
 });
 
@@ -134,6 +129,8 @@ describe('the sales ticket page', () => {
     workOrder: { id: 'w1', code: '99000001' },
     employee: null,
     detailPacket: null,
+    officeLines: [],
+    versions: [],
   };
   const payload = {
     contact_name: 'Test Contact',

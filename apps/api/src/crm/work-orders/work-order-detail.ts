@@ -1,6 +1,6 @@
-import type { Prisma, SalesTicketStatus } from '@prisma/client';
+import type { Prisma, SalesTicketOfficeLine, SalesTicketStatus } from '@prisma/client';
 import { recordFormId } from '../../forms/form-records';
-import { packetOf, ticketLines } from '../../operations/common/ticket-packet';
+import { OFFICE_LINES, officeLinesOf, packetOf, ticketLines, ticketValue, type OfficeLine, type TicketLine } from '../../operations/common/ticket-packet';
 
 type Row = Record<string, unknown>;
 
@@ -23,6 +23,8 @@ export type BillLine = {
   unit: BillUnit | null;
   unitPrice: number | null;
   total: number | null;
+  /** Put on by the office, not by the technician: which line, why, who and when. */
+  office?: Omit<OfficeLine, 'label' | 'amount'>;
 };
 
 export type BillDocument = {
@@ -100,6 +102,29 @@ export type ClientBilling = {
   otherLines: unknown;
 };
 
+/** What a query has to read of a ticket for jobCharges. */
+export const CHARGED_TICKET = {
+  id: true, code: true, status: true, submissionNumber: true, submittedValue: true, adjustedValue: true, detailPacket: true, createdAt: true, officeLines: OFFICE_LINES,
+} satisfies Prisma.SalesTicketSelect;
+
+/** The technician's lines, then the office's own. */
+const appLines = (lines: TicketLine[], office: OfficeLine[]): BillLine[] => [
+  ...lines.map((l) => billLine(l.item, l.qty, l.rate, l.amount)),
+  ...office.map(({ label, amount, ...line }) => ({ item: label, quantity: null, unit: null, unitPrice: null, total: amount, office: line })),
+];
+
+/** A ticket made in the app, as it is now or as it was in an earlier version. */
+export const appDocument = (
+  t: { id: string; code: string; status: SalesTicketStatus | null; date: Date },
+  lines: TicketLine[],
+  office: OfficeLine[],
+  value: number,
+) =>
+  document(
+    { kind: 'TICKET', name: 'Sales ticket', number: t.code, date: t.date.toISOString(), ticketId: t.id, status: t.status, lines: appLines(lines, office), total: null },
+    value,
+  );
+
 type TicketRow = {
   id: string;
   code: string;
@@ -109,6 +134,7 @@ type TicketRow = {
   adjustedValue: Prisma.Decimal | number | null;
   detailPacket: Prisma.JsonValue | null;
   createdAt: Date;
+  officeLines: SalesTicketOfficeLine[];
 };
 
 const BILLED: SalesTicketStatus[] = ['APPROVED', 'ADJUSTED'];
@@ -188,23 +214,8 @@ export function jobCharges(input: {
   // Tickets made in the app: the client's rows are the ones that carry a client number.
   for (const t of tickets) {
     if (client && t.submissionNumber) continue;
-    const lines = (ticketLines(packetOf(t)) ?? []).map((l) =>
-      billLine(l.item, l.qty, l.rate, l.amount),
-    );
     documents.push(
-      document(
-        {
-          kind: 'TICKET',
-          name: 'Sales ticket',
-          number: t.code,
-          date: t.createdAt.toISOString(),
-          ticketId: t.id,
-          status: t.status,
-          lines,
-          total: t.adjustedValue == null ? null : Number(t.adjustedValue),
-        },
-        Number(t.submittedValue),
-      ),
+      appDocument({ ...t, date: t.createdAt }, ticketLines(packetOf(t)) ?? [], officeLinesOf(t), ticketValue(t)),
     );
   }
   const sum = (list: BillDocument[]) => {

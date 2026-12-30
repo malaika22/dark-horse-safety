@@ -26,7 +26,7 @@ const STATUS: Record<HrCloseoutDetail["status"], { label: string; variant: Dashb
   ACCEPTED: { label: "Accepted", variant: "success" },
 };
 const ASK: Record<Decision, { title: string; label: string; hint: string; confirm: string; done: string }> = {
-  ACCEPT: { title: "Accept this closeout", label: "Note (optional)", hint: "It keeps what you see here now, and can't be returned after that.", confirm: "Accept", done: "Closeout accepted" },
+  ACCEPT: { title: "Accept this closeout", label: "Note (optional)", hint: "It keeps what you see here now, except the sales ticket, which can still change until it is approved. It can't be returned after that.", confirm: "Accept", done: "Closeout accepted" },
   RETURN: { title: "Return this closeout", label: "What has to be corrected?", hint: "The technician reads this on the phone, corrects the closeout and sends it again.", confirm: "Return to the technician", done: "Closeout returned to the technician" },
   HOLD: { title: "Put this closeout on hold", label: "Why does it wait?", hint: "The technician reads this on the phone, and has nothing to do. It leaves the waiting list until someone accepts or returns it.", confirm: "Put on hold", done: "Closeout is on hold" },
 };
