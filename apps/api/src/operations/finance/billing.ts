@@ -363,7 +363,8 @@ export async function billingOverview(
       ? true
       : status
         ? r.reconciliation === status
-        : EXCEPTION_STATUSES.includes(r.reconciliation),
+        : // Looked up by number or name, a ticket is found whatever its state.
+          params.q?.trim() || EXCEPTION_STATUSES.includes(r.reconciliation),
   );
   const keys: Record<
     string,

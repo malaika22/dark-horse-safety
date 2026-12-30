@@ -1,4 +1,4 @@
-import { copiedCrew, copiedJobTypes, copiedTimes } from "../../../apps/dashboard/lib/copy-job";
+import { copiedCrew, copiedForms, copiedJobTypes, copiedTimes } from "../../../apps/dashboard/lib/copy-job";
 
 describe("a new work order made from another one", () => {
   const job = (scheduledStart: string | null, scheduledEnd: string | null, serviceDate: string | null = null) => ({ scheduledStart, scheduledEnd, serviceDate });
@@ -15,6 +15,12 @@ describe("a new work order made from another one", () => {
   it("starts at 8:00 when the job has no hours", () => {
     expect(copiedTimes(job(null, null, "2026-05-14T00:00:00.000Z"), "2026-12-30")).toEqual({ start: "2026-12-30T08:00", end: "" });
     expect(copiedTimes(job(null, null), "2026-12-30")).toEqual({ start: "2026-12-30T08:00", end: "" });
+  });
+
+  it("keeps the forms picked for the job, whose names are kept in capitals", () => {
+    const known = [{ id: "f1", label: "Job safety  analysis (JSA)" }, { id: "f2", label: "Hot work permit" }];
+    expect(copiedForms(["JOB SAFETY ANALYSIS (JSA)", "A FORM NO LONGER LIVE"], known)).toEqual({ f1: true });
+    expect(copiedForms(undefined, known)).toEqual({});
   });
 
   it("takes the people still on it with their last truck, and the job types the form knows", () => {

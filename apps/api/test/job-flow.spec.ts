@@ -224,6 +224,8 @@ describeWithDatabase('the steps of a job', () => {
 
   it('completes by itself when the form is the last thing, in the name of the technician who filed it', async () => {
     const job = await workedJob({ closeout: true });
+    // The office asks for a form after the closeout was sent.
+    await prisma.workOrderRequiredForm.create({ data: { workOrderId: job.id, formId, formName: tag.toUpperCase() } });
     ok(await office('post', `/operations/sales-tickets/${job.ticket}/accept`));
     ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' }));
     expect(await packet(job.id)).toMatchObject({ status: 'IN_PROGRESS', shownStatus: 'WAITING_REVIEW', nextStep: { by: 'TECHNICIAN', completesOnce: ['the required forms are filed'] } });
@@ -233,6 +235,23 @@ describeWithDatabase('the steps of a job', () => {
     ok(await call(phone.two, 'post', `/mobile/v1/forms/${formId}/submissions`, { workOrderId: job.id, values: { note: 'QA' } }));
     expect(await status(job.id)).toBe('COMPLETE');
     expect(await finishedBy(job.id)).toEqual([['Q. QA-TECH-TWO', 'FORM_FILED']]);
+  });
+
+  it('a job that needs no form waits for none: it completes with the closeout and the ticket, and billing finds it by its number', async () => {
+    const waiting = await makeJob();
+    // Nothing to approve before anybody worked on it.
+    expect(await packet(waiting.id)).toMatchObject({ canApprove: false, nextStep: { completesOnce: ['the closeout is accepted', 'the sales ticket is approved'] } });
+    refused(await office('patch', `/crm/work-orders/${waiting.id}`, { status: 'COMPLETE' }), 'FORMS_NOT_FILED', /Nobody has started/);
+
+    const job = await workedJob({ closeout: true });
+    expect(await packet(job.id)).toMatchObject({ canApprove: true });
+    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'ACCEPT' }));
+    ok(await office('post', `/operations/sales-tickets/${job.ticket}/accept`));
+    expect(await status(job.id)).toBe('COMPLETE');
+    expect(await finishedBy(job.id)).toEqual([['Q. QA-SUPERVISOR', 'TICKET_APPROVED']]);
+    const { code } = await prisma.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { code: true } });
+    const found = ok(await office('get', `/operations/billing?q=${code}`)).body.data as unknown as { items: Array<{ id: string }> };
+    expect(found.items.map((ticket) => ticket.id)).toEqual([job.ticket]);
   });
 
   it('a held job stays held when the last thing arrives, and completes when it is released', async () => {

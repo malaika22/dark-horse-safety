@@ -20,7 +20,7 @@ import {
   type CrmWorkOrderFormOptions,
   type CrmWorkOrderPickerOption,
 } from "@/lib/crm-api";
-import { copiedCrew, copiedJobTypes, copiedTimes } from "@/lib/copy-job";
+import { copiedCrew, copiedForms, copiedJobTypes, copiedTimes } from "@/lib/copy-job";
 import { fleetApi } from "@/lib/fleet-api";
 import { operationsApi } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -133,6 +133,7 @@ export function WorkOrderFormPage() {
   const [submitting, setSubmitting] = React.useState(false);
   // The state above is only seen on the next render: this stops a second submit in the same moment.
   const saving = React.useRef(false);
+  const page = React.useRef<HTMLDivElement>(null);
   /** Missing fields are marked from the first try on. */
   const [tried, setTried] = React.useState(false);
 
@@ -230,7 +231,7 @@ export function WorkOrderFormPage() {
         setEstimatedEnd(times.end);
         setTechs(people.flatMap((found) => found ?? []));
         setTruckOf(Object.fromEntries(crew.map(({ id, truck }) => [id, current.has(truck) ? truck : ""])));
-        setForms(Object.fromEntries(known.requiredForms.filter((form) => packet.requiredForms?.includes(form.label)).map((form) => [form.id, true])));
+        setForms(copiedForms(packet.requiredForms, known.requiredForms));
         setCopiedFrom(packet.code);
       } catch (err) {
         if (!cancelled) toastApiError(err);
@@ -328,6 +329,8 @@ export function WorkOrderFormPage() {
     setTried(true);
     if (!customer || Object.values(missing).some(Boolean)) {
       toastApiError(new Error("Fill in the fields marked in red"));
+      // The button is at the bottom of a long form: show the first one, once it is marked.
+      window.setTimeout(() => page.current?.querySelector("[aria-invalid=true]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
       return;
     }
     if (saving.current) return;
@@ -387,7 +390,7 @@ export function WorkOrderFormPage() {
       toastSuccess(
         recurring
           ? seriesMade
-            ? "Work order and recurring series created"
+            ? "Work order created, and its series with the planned dates"
             : "Work order created · recurring series NOT created"
           : "Work order created",
       );
@@ -407,7 +410,7 @@ export function WorkOrderFormPage() {
   const contactOptions = contactQ ? contactSearch.options : withChosen(contactSearch.options, contact);
 
   return (
-    <div data-readable>
+    <div data-readable ref={page}>
       <CrmFormPageShell
         cancelHref={fromParam ? `/operations/work-orders/${encodeURIComponent(fromParam)}` : "/operations/work-orders"}
         showTopCancel={false}
@@ -506,7 +509,7 @@ export function WorkOrderFormPage() {
                       value={jobTypes}
                       onChange={setJobTypes}
                     />
-                    {tried && missing.jobType ? <p className="font-sans text-[12px] text-[#FF6467]">{missing.jobType}</p> : null}
+                    {tried && missing.jobType ? <p aria-invalid className="font-sans text-[12px] text-[#FF6467]">{missing.jobType}</p> : null}
                   </div>
                 ) : null}
                 <DashboardTextField
@@ -652,9 +655,9 @@ export function WorkOrderFormPage() {
                 </ul>
                 <p className="font-sans text-[13px] text-[#A1A1AA]">
                   {options && !options.requiredForms.length ? <>
-                      No form is on the technicians&apos; phones yet, so none can be required. An admin makes one in{" "}
-                      <Link href="/settings/forms/builder" target="_blank" className="text-[#E4E4E7] underline underline-offset-2">
-                        Settings → Form Builder
+                      No form is on the technicians&apos; phones yet, so none can be required. An admin publishes one in{" "}
+                      <Link href="/safety/forms" target="_blank" className="text-[#E4E4E7] underline underline-offset-2">
+                        Safety &amp; Compliance → Form templates
                       </Link>
                       .
                     </> : "The job can't be completed until these are filed."}
@@ -700,8 +703,11 @@ export function WorkOrderFormPage() {
                       />
                     </DashboardFormGrid>
                     <p className="font-sans text-[13px] text-[#A1A1AA]">
+                      Only this first work order is made now. The series keeps the dates; make each next one with “Create another like this” on the last one.
+                    </p>
+                    <p className="font-sans text-[13px] text-[#A1A1AA]">
                       {nextRuns.length
-                        ? `Next: ${nextRuns.slice(0, 3).map((ymd) => formatYardDate(ymd)).join(" · ")}${nextRuns.length > 3 ? ` · and ${nextRuns.length - 3} more` : ""}`
+                        ? `Planned: ${nextRuns.slice(0, 3).map((ymd) => formatYardDate(ymd)).join(" · ")}${nextRuns.length > 3 ? ` · and ${nextRuns.length - 3} more` : ""}`
                         : "Fill in the job start to see the next dates."}
                     </p>
                   </>

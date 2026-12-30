@@ -231,11 +231,14 @@ export function woJobType(wo: { jobType: string | null; category: string | null;
   return (wo.jobType || (wo.submissionNumber && wo.category !== 'RIG' ? null : wo.category) || '—').toUpperCase().replace('STANBY', 'STANDBY');
 }
 
-/** The API's rule for approving: one safety or site form filed, or every form on the closeout's list submitted. */
+/** A safety or site form is filed, or nothing on the closeout's list is left to send. The job's own needed forms are asked separately. */
 function formsDone(filed: number, closeoutForms: unknown) {
   const forms = Array.isArray(closeoutForms) ? (closeoutForms as Array<{ status?: string }>) : [];
-  return filed > 0 || (forms.length > 0 && forms.every((f) => String(f.status ?? '').toUpperCase().includes('SUBMIT')));
+  return filed > 0 || forms.every((f) => String(f.status ?? '').toUpperCase().includes('SUBMIT'));
 }
+
+/** Work on the job has begun. Without that, or a form on file, there is nothing to approve. */
+const workBegan = (status: CrmRecordStatus) => status === CrmRecordStatus.IN_PROGRESS || status === CrmRecordStatus.NEEDS_REVIEW;
 
 const FORM_KIND_LABEL: Partial<Record<FiledForm['kind'], string>> = { AIR: 'Air Quality Report', SITE: 'Site Equipment Inspection' };
 
@@ -928,13 +931,14 @@ export class WorkOrdersService {
     }
   }
 
-  /** Forms filed against a work order (JSA / permits / site records), or its close-out checklist all submitted. */
-  private async formsFiled(wo: { id: string; code: string }) {
+  /** Work began, or a form is filed against the job (JSA / permits / site records); and the closeout's list is all sent. */
+  private async canBeApproved(wo: { id: string; code: string; status: CrmRecordStatus }) {
     const [filed, closeout] = await Promise.all([
       filedFormCounts(this.prisma, [wo]),
       this.prisma.closeoutReview.findFirst({ where: { workOrderId: wo.id }, orderBy: { submittedAt: 'desc' }, select: { forms: true } }),
     ]);
-    return formsDone(filed.get(wo.id) ?? 0, closeout?.forms);
+    const count = filed.get(wo.id) ?? 0;
+    return (count > 0 || workBegan(wo.status)) && formsDone(count, closeout?.forms);
   }
 
   private async refuseReturnedForms(db: Prisma.TransactionClient, wo: { id: string; code: string }) {
@@ -960,11 +964,13 @@ export class WorkOrdersService {
     const now = new Date();
     // Approving (completing) checks the job really has its forms, crew and equipment; it never just stamps them.
     const completing = dto.status === 'COMPLETE';
-    if ((completing || dto.formsCompleted === true) && !existing.formsCompletedAt && !(await this.formsFiled(existing))) {
+    if ((completing || dto.formsCompleted === true) && !existing.formsCompletedAt && !(await this.canBeApproved(existing))) {
       await this.refuseReturnedForms(this.prisma, existing);
       throw new ConflictException({
         code: 'FORMS_NOT_FILED',
-        message: `No forms are filed for ${existing.code} yet, so it can't be approved.`,
+        message: workBegan(existing.status)
+          ? `The closeout of ${existing.code} lists a form that is not sent yet, so it can't be approved.`
+          : `Nobody has started ${existing.code} and no form is filed for it, so it can't be approved.`,
       });
     }
     const stillMissing = completing || dto.formsCompleted === true ? await this.formsNotFiled(id) : [];
@@ -1119,7 +1125,7 @@ export class WorkOrdersService {
     } else if (failed?.key === 'msa') {
       blockerMessage = `${customerName}'s MSA ${
         failed.detail.toLowerCase().startsWith('expired')
-          ? failed.detail
+          ? `e${failed.detail.slice(1)}`
           : `issue: ${failed.detail}`
       }. Resolve this before converting, or override with a reason.`;
     } else if (failed) {
@@ -2700,7 +2706,7 @@ export class WorkOrdersService {
         forms: uniqueForms([...calibrationForms(handoff?.services), ...filedForms]).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
         charges,
         vendorPos,
-        canApprove: formsFiled,
+        canApprove: formsFiled && (workBegan(wo.status) || filed.length > 0 || Boolean(wo.formsCompletedAt)),
         openItems: openItems({
           status: wo.status,
           crew: wo.dispatchAssignments.length,
