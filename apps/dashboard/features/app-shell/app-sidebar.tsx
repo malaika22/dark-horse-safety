@@ -24,6 +24,7 @@ const LISTED_ON = [
   ["/crm/route-rules/", "/crm/locations"],
   ["/safety/permits/", "/safety/filed-forms"],
   ["/safety/compliance-documents/", "/safety/filed-forms"],
+  ["/settings/mobile-sync/", "/settings/integrations"],
 ] as const;
 
 function isActivePath(path: string, href?: string) {

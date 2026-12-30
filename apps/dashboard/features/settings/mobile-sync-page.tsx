@@ -10,7 +10,7 @@ import {
   type FieldDevice,
   type MobileSyncPage,
 } from "@/lib/settings-api";
-import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
+import { AdminOnlyNote, fieldClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { useRouter } from "next/navigation";
 import { useUrlSearch } from "@/lib/use-url-search";
 
@@ -41,7 +41,8 @@ function deviceVariant(status: string): DashboardBadgeVariant {
 
 const emptyFilters = { status: "ALL", crew: "ALL", version: "ALL" };
 
-export function MobileSyncPage() {
+/** The Mobile sync tab of Integrations: every phone and tablet with the field app, its queue and its errors. */
+export function MobileSync() {
   const isAdmin = useIsAdmin();
   const [query, setQuery] = useUrlSearch();
   const [filters, setFilters] = React.useState(emptyFilters);
@@ -189,7 +190,7 @@ export function MobileSyncPage() {
   }
 
   return (
-    <div className={settingsPageClass}>
+    <div className="space-y-5">
       <AdminOnlyNote />
       {banner && summary && !allClear ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#6B5420] bg-[#2A2416] px-4 py-3">
@@ -219,7 +220,7 @@ export function MobileSyncPage() {
         </div>
       ) : null}
 
-      {banner && summary && allClear ? (
+      {banner && summary && summary.devices > 0 && allClear ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#032E15] bg-[#102318] px-4 py-3">
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#05DF72]">All devices synced · last sync just now</p>
@@ -284,14 +285,10 @@ export function MobileSyncPage() {
             {selectedRows.length} device{selectedRows.length === 1 ? "" : "s"} selected · {selectedRows.map((row) => row.technician).join(", ")}
           </p>
           <div className="flex gap-2">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => void settingsApi.contactTechnicians(selectedRows.map((row) => row.id)).then((res) => toastSuccess(res.data.message)).catch(toastApiError)}
-                className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]"
-              >
-                Contact all
-              </button>
+            {selectedRows.some((row) => row.email) ? (
+              <a href={`mailto:${selectedRows.flatMap((row) => row.email ?? []).join(",")}`} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">
+                Email all
+              </a>
             ) : null}
             <button type="button" onClick={() => void exportRows(selectedRows)} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">
               Export selected
@@ -331,11 +328,11 @@ export function MobileSyncPage() {
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
           onRowClick={(row) => setOpenId((current) => current === row.id ? null : row.id)}
-          emptyMessage="No devices match these filters."
+          emptyMessage={summary?.devices === 0 ? "No device yet. When a technician signs in to the field app, their phone or tablet shows here with its status, queue, errors and last sync." : "No devices match these filters."}
         />
         {openRow ? <DeviceQueue row={openRow} /> : null}
         <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
-          Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h · set in settings › integrations
+          Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h
         </p>
         <div className="flex justify-end gap-2 px-4 pb-4">
           <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Previous</button>
@@ -379,14 +376,7 @@ export function MobileSyncPage() {
           <DialogContent label={`${contact.technician} · ${contact.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{contact.technician} · {contact.truck}</p>
             <ContactLine label="Call" value={contact.phone ?? "—"} action="Call" href={contact.phone ? `tel:${contact.phone}` : undefined} />
-            {isAdmin ? (
-              <ContactLine
-                label="Message"
-                value="Send in-app message"
-                action="Message"
-                onClick={() => void settingsApi.contactTechnician(contact.id).then((res) => { toastSuccess(res.data.message); setContact(null); }).catch(toastApiError)}
-              />
-            ) : null}
+            <ContactLine label="Text message" value={contact.phone ?? "—"} action="Message" href={contact.phone ? `sms:${contact.phone}` : undefined} />
             <ContactLine label="Email" value={contact.email ?? "—"} action="Email" href={contact.email ? `mailto:${contact.email}` : undefined} />
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Current status</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.statusLabel}{contact.lastSyncDetail ? ` · ${contact.lastSyncDetail}` : ""}</p>
@@ -604,18 +594,14 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function ContactLine({ label, value, action, href, onClick }: { label: string; value: string; action: string; href?: string; onClick?: () => void }) {
+function ContactLine({ label, value, action, href }: { label: string; value: string; action: string; href?: string }) {
   return (
     <div className="mt-3 flex items-center justify-between gap-3">
       <div>
         <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</p>
       </div>
-      {href ? (
-        <a href={href} className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">{action}</a>
-      ) : (
-        <button type="button" onClick={onClick} className="rounded-lg bg-[#18181B] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">{action}</button>
-      )}
+      {href ? <a href={href} className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">{action}</a> : null}
     </div>
   );
 }

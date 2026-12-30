@@ -216,7 +216,6 @@ export const APP_NAV: NavItem[] = [
     icon: "report",
     children: [
       { id: "reports-hub", label: "All Reports", href: "/reports" },
-      { id: "reports-history", label: "Run History", href: "/reports/runs" },
       { id: "reports-quote-variance", label: "Quote Variance", href: "/reports/quote-variance" },
     ],
   },
@@ -229,7 +228,6 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-company", label: "Company Profile", href: "/settings/company-profile" },
       { id: "settings-payroll", label: "Payroll Rules", href: "/settings/payroll-rules" },
       { id: "settings-overrides", label: "Override Log", href: "/settings/override-log" },
-      { id: "settings-mobile-sync", label: "Mobile Sync", href: "/settings/mobile-sync" },
       { id: "settings-users", label: "Users", href: "/settings/access-control/users", adminOnly: true },
       { id: "settings-form-builder", label: "Form Builder", href: "/settings/forms/builder" },
       { id: "settings-forms", label: "Form Library", href: "/settings/forms" },

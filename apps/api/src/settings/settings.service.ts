@@ -599,31 +599,6 @@ export class SettingsService implements OnModuleInit {
     return { data: { id, reason } };
   }
 
-  async contactTechnician(id: string) {
-    await this.ensure();
-    const device = await this.prisma.fieldDevice.findUnique({ where: { id } });
-    if (!device) throw new NotFoundException('Device not found');
-    return {
-      data: {
-        message: `Message queued for ${device.technician} · ${device.truck}`,
-        phone: device.phone,
-        email: device.email,
-      },
-    };
-  }
-
-  async contactTechnicians(ids: string[]) {
-    await this.ensure();
-    const devices = await this.prisma.fieldDevice.findMany({ where: { id: { in: ids } } });
-    if (!devices.length) throw new NotFoundException('Device not found');
-    return {
-      data: {
-        message: `Message queued for ${devices.map((device) => device.technician).join(', ')}`,
-        count: devices.length,
-      },
-    };
-  }
-
   async deviceHistory(id: string) {
     await this.ensure();
     const device = await this.prisma.fieldDevice.findUnique({
@@ -1154,7 +1129,9 @@ export class SettingsService implements OnModuleInit {
 
   async dataIntegrations() {
     await this.ensure();
-    const items = await this.prisma.dataIntegration.findMany({ orderBy: { sortOrder: 'asc' } });
+    const rows = await this.prisma.dataIntegration.findMany({ orderBy: { sortOrder: 'asc' } });
+    // A stored row keeps the address of the day it was made; its page can have moved since.
+    const items = rows.map((row) => ({ ...row, href: DATA_INTEGRATIONS.find(({ code }) => code === row.code)?.href ?? row.href }));
     return { data: { items } };
   }
 
