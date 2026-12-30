@@ -5,7 +5,7 @@ import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/wor
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
-import { fieldLine, linesTotal, packetOf, ticketLines, withAudit } from '../operations/common/ticket-packet';
+import { fieldLine, hourly, linesTotal, packetOf, ticketLines, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
 import { nextCode } from '../common/services/next-code';
 import { PrismaService } from '../prisma/prisma.service';
@@ -363,6 +363,7 @@ export class MobileJobsService {
     const flagged = [
       ...missing.map((m) => ({ code: 'FORM_MISSING', message: `${m} not submitted` })),
       ...(salesTicket ? [] : [{ code: 'SALES_TICKET_MISSING', message: 'Sales ticket not created' }]),
+      ...(ticket?.status === 'RETURNED' ? [{ code: 'SALES_TICKET_RETURNED', message: 'Sales ticket needs correction' }] : []),
     ];
     return {
       data: {
@@ -413,6 +414,8 @@ export class MobileJobsService {
         serviceDate: a.scheduledDate,
         locationLabel: a.workOrder.location?.name,
         status: 'PENDING' as const,
+        // When this round was sent; the rounds before keep their own time in the job's history.
+        submittedAt: new Date(),
         // The technician's notes; a resubmission clears the reviewer's earlier decision note.
         submissionNote: dto.notes ?? null,
         decisionNote: null,
@@ -474,7 +477,7 @@ export class MobileJobsService {
     // A returned one lists what the job still misses now, next to the office's own words. An accepted one keeps the
     // office's flags; the technician has nothing left to do about them.
     const flaggedItems = r.status === 'ACCEPTED' ? [] : ((r.flags as unknown[] | null) ?? (r.status === 'RETURNED' ? (await this.closeout(userId, id)).data.flaggedItems : []));
-    // The row keeps when it was first sent; the last round says when it was sent again.
+    // Closeouts sent again before the row kept the time of its last round still have the first one: the round knows.
     const sent = (await this.flow.closeoutRounds(this.prisma, a.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').at(-1);
     return {
       data: {
@@ -491,19 +494,18 @@ export class MobileJobsService {
     const { employee, a } = await this.own(userId, id);
     assertNotClientRecord('JOB', a.workOrder);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      const hours = dto.lineItems.reduce((s, l) => s + l.hours, 0);
       const lineItems = dto.lineItems.map(fieldLine);
       const value = linesTotal(lineItems);
+      const time = hourly(lineItems);
       const existing = await this.ticketFor(a.workOrderId, employee.id);
       if (mode === 'create' && existing) throw new ConflictException({ code: 'ALREADY_EXISTS', message: 'A sales ticket already exists. Use PUT to correct it.' });
       if (mode === 'correct' && !existing) throw new ConflictException({ code: 'NOT_FOUND', message: 'No sales ticket to correct.' });
       const locked = existing && fieldLockReason(existing);
       if (locked) throw new ConflictException({ code: 'INVALID_STATE', message: locked });
-      const first = dto.lineItems[0];
       const common = {
         serviceItem: dto.lineItems.map((l) => l.item).join(', ').slice(0, 250) || 'Service',
-        submittedRate: first?.rate ?? 0,
-        submittedHours: +hours.toFixed(1),
+        submittedRate: time.rate,
+        submittedHours: time.hours,
         submittedValue: value,
       };
       const verifiedBy = employeeName(employee);

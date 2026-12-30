@@ -1269,7 +1269,7 @@ A field left out stays as it was; `"mileage": null` clears it and `"extraCosts":
 
 `totalMinutes` is clocked time with pauses; pauses count as non-billable, and an open shift counts once it is closed. `mileage` and `extraCosts` are what this technician saved with `PUT /jobs/:id/travel`, and `null` until then; missing ones do not stop the closeout. `purchaseOrder` is the first vendor PO on the job or `null`, `purchaseOrders` is all of them, and an `amount` may be `null`. `truck` is the technician’s assigned truck; `jobTruck` is the one the office picked for this job, or `null`. `signatureCount` counts the signatures on submitted forms and imported signature files.
 
-`salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms and a sales ticket exists). `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
+`salesTicket` is `null` until one exists. Submit is allowed only when `canSubmit` is true (no missing required forms, and a sales ticket that is not waiting for a correction). While the technician's ticket is `RETURNED`, `flaggedItems` has `SALES_TICKET_RETURNED`: correct it with `PUT /jobs/:id/sales-ticket` first. `status` before submit is `NOT_SUBMITTED`, or the review’s current status if one was already saved.
 
 ### `POST /jobs/:id/closeout`
 
@@ -1353,7 +1353,7 @@ Idempotent. `409 ALREADY_EXISTS` if a ticket already exists. Correct it with PUT
 }
 ```
 
-1–50 lines. `hours` and `rate` are numbers ≥ 0. `item` is required.
+1–50 lines. `hours` and `rate` are numbers ≥ 0. `item` is required. For miles or days, `hours` holds the quantity and `item` says so (`Mileage`, `per mile`, `miles`, `per day`, `day rate`, `daily`): the office then does not count it as hours worked.
 
 ```json
 { "data": { "id": "uuid", "code": "ST-M-…", "status": "SUBMITTED", "amount": 760, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" } }
