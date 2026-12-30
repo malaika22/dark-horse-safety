@@ -84,7 +84,8 @@ export const PAYROLL_RULES = {
   id: 'default',
   payCycleLength: 'BIWEEKLY',
   currentCycleStart: '—',
-  overtimeThreshold: 'AFTER 8H / DAY',
+  // Not read any more: the limit is the weekly one of the pay cycles (hr/pay-cycle/overtime-limit).
+  overtimeThreshold: 'AFTER 40H / WEEK',
   longShiftFlag: 'OVER 12H / SHIFT',
   seventhDayRule: true,
   autoApproveClean: false,

@@ -84,7 +84,6 @@ export class ReorderIdsDto {
 export class PayrollRulesDto {
   @IsString() @MaxLength(40) payCycleLength!: string;
   @IsString() @MaxLength(40) currentCycleStart!: string;
-  @IsString() @MaxLength(40) overtimeThreshold!: string;
   @IsString() @MaxLength(40) longShiftFlag!: string;
   @IsBoolean() seventhDayRule!: boolean;
   @IsBoolean() autoApproveClean!: boolean;
