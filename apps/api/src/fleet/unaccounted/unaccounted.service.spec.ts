@@ -1,3 +1,6 @@
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { UnaccountedListQueryDto } from './unaccounted.controller';
 import {
   effectiveStatus,
   isUnconfirmed,
@@ -141,6 +144,24 @@ describe('not confirmed is not missing', () => {
     await expect(
       reportOpenCase({} as PrismaService, twice, { by: '' }),
     ).rejects.toThrow('already on the unaccounted list');
+  });
+});
+
+describe('list tabs', () => {
+  it('lets the list be asked for each tab the page has', () => {
+    const allowed = (status: string) =>
+      validateSync(plainToInstance(UnaccountedListQueryDto, { status }))
+        .length === 0;
+    for (const status of [
+      'ALL',
+      'UNCONFIRMED',
+      'OPEN',
+      'CHARGE_PENDING',
+      'WRITTEN_OFF',
+      'RECOVERED',
+    ])
+      expect([status, allowed(status)]).toEqual([status, true]);
+    expect(allowed('LOST')).toBe(false);
   });
 });
 

@@ -68,6 +68,15 @@ const nextConfig: NextConfig = {
   // Pages that were merged or taken out of the menu open the page that replaces them; ?rep=, ?from= and the like carry over.
   redirects: () =>
     Promise.resolve([
+      // Certifications opened on everybody's completed records, and left both out of its address.
+      ...[["people", "result"], ["people"], ["result"]].map((missing) => ({
+        source: "/safety/certifications",
+        missing: missing.map((key) => ({ type: "query" as const, key })),
+        destination: `/hr/training?tab=records&${missing.map((key) => (key === "people" ? "people=all" : "result=certified")).join("&")}`,
+        permanent: false,
+      })),
+      // A problem in the address (?issue=) stays; without one, everything with a problem shows, as on the old page.
+      { source: "/fleet/asset-readiness", has: [{ type: "query" as const, key: "issue" }], destination: "/fleet/assets", permanent: false },
       // The mapping pages' status filter, by its new name. An empty status takes the old one off the address.
       ...[
         ["/crm/netsuite-item-mapping", "UNMATCHED", "/crm/price-list?netsuite=no"],
@@ -103,6 +112,8 @@ const nextConfig: NextConfig = {
         ["/hr/payroll-review", "/hr/payroll?tab=review"],
         ["/hr/payroll-export", "/hr/payroll?tab=export"],
         ["/hr/payroll-export/off-cycle", "/hr/payroll?tab=off-cycle"],
+        ["/hr/sse-programme", "/hr/training?tab=sse"],
+        ["/safety/certifications", "/hr/training?tab=records"],
         ["/hr/pay-cycle", "/settings/payroll-rules?tab=pay-cycles"],
         ["/settings/time-categories", "/settings/payroll-rules?tab=time-categories"],
         ["/settings/on-call-rules", "/hr/on-call-rotation?tab=rules"],
@@ -115,6 +126,8 @@ const nextConfig: NextConfig = {
         ["/settings/global-defaults", "/settings"],
         ["/settings/record-statuses", "/settings"],
         ["/settings/notification-recipients", "/settings/notifications"],
+        ["/fleet/asset-readiness", "/fleet/assets?issue=ANY"],
+        ["/fleet/unaccounted", "/fleet/assets?tab=missing"],
         // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],

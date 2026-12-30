@@ -194,14 +194,12 @@ export function AssignTrainingModal({
   onSaved,
   defaultReason,
   defaultLinkedSource,
-  title = "Assign Training",
 }: {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
   defaultReason?: string;
   defaultLinkedSource?: string;
-  title?: string;
 }) {
   const [form, setForm] = React.useState(ASSIGN_EMPTY);
   const [courses, setCourses] = React.useState<
@@ -276,7 +274,7 @@ export function AssignTrainingModal({
     <DashboardModal
       open={open}
       onClose={onClose}
-      title={title}
+      title="Assign Training"
       widthClassName="max-w-lg"
       footer={
         <div className="flex items-center justify-end gap-3">
@@ -288,7 +286,7 @@ export function AssignTrainingModal({
             Cancel
           </button>
           <PayrollPrimaryButton onClick={submit} disabled={busy}>
-            {defaultReason === "BBS_RETRAIN" ? "Assign Retrain" : "Assign Training"}
+            Assign Training
           </PayrollPrimaryButton>
         </div>
       }

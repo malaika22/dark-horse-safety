@@ -115,11 +115,6 @@ export const APP_NAV: NavItem[] = [
       { id: "hr-payroll", label: "Payroll", href: "/hr/payroll", adminOnly: true },
       { id: "hr-training", label: "Training", href: "/hr/training" },
       {
-        id: "hr-sse",
-        label: "SSE Programme",
-        href: "/hr/sse-programme",
-      },
-      {
         id: "hr-on-call",
         label: "On-Call",
         href: "/hr/on-call-rotation",
@@ -132,7 +127,6 @@ export const APP_NAV: NavItem[] = [
     icon: "fleet",
     children: [
       { id: "fleet-hub", label: "Fleet Dashboard", href: "/fleet" },
-      { id: "fleet-readiness", label: "Asset Readiness", href: "/fleet/asset-readiness" },
       { id: "fleet-assets", label: "Assets", href: "/fleet/assets" },
       { id: "fleet-checkout", label: "Checkout", href: "/fleet/checkout" },
       {
@@ -141,11 +135,6 @@ export const APP_NAV: NavItem[] = [
         href: "/fleet/inventory",
       },
       { id: "fleet-trucks", label: "Trucks & Locations", href: "/fleet/trucks" },
-      {
-        id: "fleet-unaccounted",
-        label: "Unaccounted Equipment",
-        href: "/fleet/unaccounted",
-      },
       {
         id: "fleet-inspections",
         label: "Inspections",

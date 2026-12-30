@@ -5,8 +5,8 @@ import nextConfig from "../../../apps/dashboard/next.config";
 // Reads the files as text: no page needs to run for this.
 const DASHBOARD = join(__dirname, "../../../apps/dashboard");
 const config = readFileSync(join(DASHBOARD, "next.config.ts"), "utf8");
-/** The pages merged into another one: ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"]. */
-const moved = [...config.matchAll(/\["(\/[\w/:-]+)", "(\/[^"]+\?tab=([\w-]+))"\]/g)].map((match) => ({ from: match[1]!, to: match[2]!.split("?")[0]!, tab: match[3]! }));
+/** The pages merged into another one, as a tab or as the problem filter of Assets: ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"]. */
+const moved = [...config.matchAll(/\["(\/[\w/:-]+)", "(\/[^"]+\?(?:tab|issue)=([\w-]+))"\]/g)].map((match) => ({ from: match[1]!, to: match[2]!.split("?")[0]!, tab: match[3]! }));
 /** Two lists that became one list with a filter for the kind; their single records keep their address. */
 const FILED_FORMS = "/safety/filed-forms";
 const merged = ["/safety/permits", "/safety/compliance-documents"];
@@ -26,6 +26,19 @@ describe("pages that became a tab of another page", () => {
       expect([to, existsSync(join(DASHBOARD, "app/(app)", to, "page.tsx"))]).toEqual([to, true]);
       expect([tab, texts.some(({ text }) => text.includes(`"${tab}"`))]).toEqual([tab, true]);
     }
+  });
+
+  it("are the ones that Training replaced, too", () => {
+    expect(moved).toEqual(
+      expect.arrayContaining([
+        { from: "/hr/sse-programme", to: "/hr/training", tab: "sse" },
+        { from: "/safety/certifications", to: "/hr/training", tab: "records" },
+      ]),
+    );
+  });
+
+  it("include the two that are Assets now", () => {
+    expect(moved.filter(({ to }) => to === "/fleet/assets").map(({ from, tab }) => [from, tab])).toEqual([["/fleet/asset-readiness", "ANY"], ["/fleet/unaccounted", "missing"]]);
   });
 
   it("have no link or menu entry left", () => {
