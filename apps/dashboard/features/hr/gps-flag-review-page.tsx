@@ -434,7 +434,7 @@ export function GpsFlagReviewPage() {
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <TypeBadge type={flag.type} label={flag.typeLabel} />
-                    {flag.decision === "MORE_INFO" ? <DecisionBadge decision={flag.decision} /> : null}
+                    {flag.decision === "MORE_INFO" ? <DecisionBadge decision={flag.decision} /> : flag.explained ? <DecisionBadge decision="EXPLAINED" /> : null}
                     <span className="font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]">
                       {flag.distanceLabel}
                     </span>
@@ -493,9 +493,20 @@ export function GpsFlagReviewPage() {
                 ))}
               </div>
 
+              {detail.decisionNotes ? (
+                <div>
+                  <p className="mb-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+                    Question to the Technician
+                  </p>
+                  <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
+                    {detail.decisionNotes}
+                  </div>
+                </div>
+              ) : null}
+
               <div>
                 <p className="mb-1.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
-                  Technician Explanation
+                  Technician Explanation{detail.explainedAtLabel ? ` · ${detail.explainedAtLabel}` : ""}
                 </p>
                 <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed tracking-[-0.01em] text-[#C8C8C8]">
                   {detail.explanation || "No explanation submitted."}

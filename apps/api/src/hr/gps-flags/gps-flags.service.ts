@@ -74,6 +74,7 @@ export class GpsFlagsService {
     eventAt: Date;
     distanceMi: { toNumber?: () => number } | number | string;
     decision: HrGpsFlagDecision;
+    explanation: string | null;
     employee: { firstName: string; lastName: string };
   }) {
     const dist =
@@ -93,6 +94,7 @@ export class GpsFlagsService {
       type: row.type,
       typeLabel: typeLabel(row.type),
       decision: row.decision,
+      explained: Boolean(row.explanation),
     };
   }
 
@@ -106,6 +108,7 @@ export class GpsFlagsService {
     customer: string | null;
     eventType: string;
     explanation: string | null;
+    explainedAt: Date | null;
     photoLabel: string | null;
     photoMeta: string | null;
     jobLat: number | null;
@@ -133,6 +136,7 @@ export class GpsFlagsService {
         ? list.ageLabel.replace('H AGO', ' HOURS AGO')
         : list.ageLabel.replace('D AGO', ' DAYS AGO'),
       explanation: row.explanation,
+      explainedAtLabel: row.explainedAt ? formatEventAt(row.explainedAt) : null,
       photoLabel: row.photoLabel,
       photoMeta: row.photoMeta,
       map: {

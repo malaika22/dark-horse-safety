@@ -322,18 +322,24 @@ export class MobileClockController {
   flags(@CurrentUser() u: AuthUser) { return this.s.flags(u.id); }
 
   @Get('gps-flags/:id')
-  @MobileOp('GF-2 GPS flag detail', {
+  @MobileOp('GF-2 GPS flag detail. status: OPEN, EXPLAINED (in review), MORE_INFO (the office asked: decisionNotes) or RESOLVED', {
     id: 'uuid',
     type: 'CLOCK_IN_FROM_HOME',
     status: 'OPEN',
+    workOrder: 'WO-100',
+    customer: 'Acme',
+    jobSiteName: 'Well 4',
     timeEntryId: 'uuid',
+    timeEntryCode: 'TE-000421',
     eventAt: '2026-11-07T12:05:00.000Z',
     homeLocation: { lat: 32.7, lng: -96.7, address: '1 Main St' },
     jobLocation: { lat: 32.9, lng: -96.9 },
     clockLocation: { lat: 32.7, lng: -96.7 },
     distanceFromJobMeters: 1200,
     explanation: null,
+    photoUrl: null,
     decisionNotes: null,
+    rejectReason: null,
     timeline: [{ at: '2026-11-07T12:05:00.000Z', event: 'FLAG_RAISED', actor: 'SYSTEM' }],
   })
   flag(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.flag(u.id, id); }
@@ -568,7 +574,7 @@ export class MobileTimeController {
     to: '2026-11-08',
     totals: { regularHours: 40, overtimeHours: 2, nonBillableHours: 1, sickHours: 0, ptoHours: 8, totalHours: 43 },
     timeZone: 'America/Chicago',
-    items: [{ id: 'uuid', workDate: '2026-11-07', clockIn: '07:05', clockOut: '17:00', clockInAt: '2026-11-07T13:05:00.000Z', clockOutAt: '2026-11-07T23:00:00.000Z', inProgress: false, hours: 8.5, category: 'REGULAR', workOrderCode: 'WO-100', customerName: 'Acme', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null }],
+    items: [{ id: 'uuid', code: 'TE-000421', workDate: '2026-11-07', clockIn: '07:05', clockOut: '17:00', clockInAt: '2026-11-07T13:05:00.000Z', clockOutAt: '2026-11-07T23:00:00.000Z', inProgress: false, hours: 8.5, category: 'REGULAR', workOrderCode: 'WO-100', customerName: 'Acme', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null }],
   })
   ts(@CurrentUser() u: AuthUser, @Query() q: D.TimesheetQuery) { return this.s.timesheet(u.id, q); }
 
@@ -588,6 +594,7 @@ export class MobileTimeController {
   @Get('timesheet/entries/:id')
   @MobileOp('TS-3 Entry detail', {
     id: 'uuid',
+    code: 'TE-000421',
     workDate: '2026-11-07',
     clockIn: '07:05',
     clockOut: '17:00',

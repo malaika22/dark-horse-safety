@@ -250,6 +250,7 @@ export class TimeEntriesService {
         ? {
             q: {
               OR: [
+                { code: q },
                 { workOrderShort: q },
                 { workOrderCode: q },
                 { cycleLabel: q },
@@ -331,6 +332,7 @@ export class TimeEntriesService {
     const docsRequired = row.docsRequired || requiredDocuments.length;
     return {
       id: row.id,
+      code: row.code,
       date: row.workDate.toISOString().slice(0, 10),
       dateLabel: fmtDateLabel(row.workDate),
       cycleLabel: row.cycleLabel,

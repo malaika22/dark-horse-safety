@@ -221,7 +221,7 @@ const tables = {
   },
   TimeEntry: {
     history: `"importKey" IS NOT NULL`,
-    ignored: 'clockInAt clockOutAt', // set by the mobile clock only
+    ignored: 'clockInAt clockOutAt code', // set by the mobile clock only
     columns: `id employeeId workDate cycleLabel workOrderShort workOrderCode category clockIn clockOut source hours
       workHours travelHours billable gpsFlagged gpsLabel status locked correctionRequested notes gpsTrail
       archivedAt createdAt systemSuggestedHours correctionApplied correctionReason jobLocation jobType

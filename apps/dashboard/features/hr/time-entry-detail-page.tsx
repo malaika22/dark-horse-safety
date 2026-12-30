@@ -95,7 +95,7 @@ function EntryPage({ entryId }: { entryId: string }) {
     <OpsDetailStateGate>
       <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
         <RecordHeader
-          code="Time entry"
+          code={entry.code ?? "Time entry"}
           title={`${hoursInWords(entry.hours)}, ${person}`}
           status={
             client

@@ -79,7 +79,7 @@ export class MobileTimeService {
         payroll: config.payroll,
         timeZone: YARD_TZ,
         items: rows.map((r) => ({
-          id: r.id, workDate: isoDate(r.workDate), clockIn: r.clockIn, clockOut: r.clockOut, ...shiftInstants(r), inProgress: !!r.clockIn && !r.clockOut, hours: num(r.hours), category: r.category,
+          id: r.id, code: r.code, workDate: isoDate(r.workDate), clockIn: r.clockIn, clockOut: r.clockOut, ...shiftInstants(r), inProgress: !!r.clockIn && !r.clockOut, hours: num(r.hours), category: r.category,
           workOrderCode: r.workOrderCode, customerName: r.customerName, status: r.status, locked: r.locked, gpsFlagged: r.gpsFlagged,
           editRequestStatus: pending.get(r.id) ?? null,
         })),
@@ -112,7 +112,7 @@ export class MobileTimeService {
       ? +(haversineMeters(profile.homeLat, profile.homeLng, t.jobLat, t.jobLng) * MILES_PER_METER).toFixed(1) : null;
     return {
       data: {
-        id: t.id, workDate: isoDate(t.workDate), clockIn: t.clockIn, clockOut: t.clockOut, ...shiftInstants(t), timeZone: YARD_TZ,
+        id: t.id, code: t.code, workDate: isoDate(t.workDate), clockIn: t.clockIn, clockOut: t.clockOut, ...shiftInstants(t), timeZone: YARD_TZ,
         inProgress: !!t.clockIn && !clockedOut,
         category: t.category, status: t.status, locked: t.locked,
         title: wo?.title ?? null,
