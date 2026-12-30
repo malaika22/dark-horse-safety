@@ -25,7 +25,7 @@ import {
 import { ItemRateMappingService } from './item-rate-mapping.service';
 
 @ApiTags('crm-item-rate-mapping')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('crm/item-rate-mapping')
 export class ItemRateMappingController {

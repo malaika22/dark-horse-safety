@@ -43,7 +43,7 @@ import {
 } from './temporary-password';
 
 const MAX_ATTEMPTS_DEFAULT = 5;
-const LOCK_MINUTES_DEFAULT = 15;
+const LOCK_MINUTES_DEFAULT = 30;
 /** The same for every email, so it does not tell which accounts exist or are switched off. */
 const RESET_SENT_MESSAGE =
   'If this email has an active account, a reset link has been sent. If your account is waiting for approval or switched off, ask the office.';

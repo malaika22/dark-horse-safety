@@ -103,7 +103,7 @@ class UndoMoveDto {
 }
 
 @ApiTags('fleet-assets')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/assets')
 export class AssetsController {

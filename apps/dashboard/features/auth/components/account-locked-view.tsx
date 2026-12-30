@@ -15,7 +15,7 @@ export function AccountLockedView() {
     <AuthShell>
       <AuthCard
         title="Account locked"
-        description="Too many failed attempts. Your account is locked for 15 minutes. Reset your password to regain access sooner, or try again after the lock expires."
+        description="Too many failed attempts. Your account is locked for security. Reset your password to regain access sooner, or try again after the lock expires."
         icon={<AccountLockedImage size={56} />}
       >
         <Button type="button" onClick={() => router.push("/reset-password")}>

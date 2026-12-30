@@ -34,7 +34,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('hr-employees')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(HidePayInterceptor)
 // Writes are ManagerGuard (admins and supervisors); reads stay open to portal roles (client question).

@@ -8,7 +8,7 @@ import { FormReviewService } from './form-review.service';
 import { FormsService } from './forms.service';
 
 @ApiTags('forms')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('forms')
 export class FormsController {

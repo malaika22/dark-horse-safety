@@ -24,7 +24,7 @@ import {
 import { PayrollReviewService } from './payroll-review.service';
 
 @ApiTags('hr-payroll-review')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 // Pay data (gross, pay rates, the ADP export) is for admins only.
 @UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('hr/payroll-review')

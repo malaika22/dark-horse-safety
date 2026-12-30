@@ -9,7 +9,7 @@ import { BookClubDto, RemindDto, ReviewDto, WeeklyReportDto } from './accountabi
 import { AccountabilityService } from './accountability.service';
 
 @ApiTags('CRM · Accountability')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('crm/accountability')
 export class AccountabilityController {

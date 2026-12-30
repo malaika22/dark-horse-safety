@@ -20,7 +20,7 @@ const CYCLE = {
 };
 
 @ApiTags('operations-dashboard')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations/dashboard')
 export class OpsDashboardController {

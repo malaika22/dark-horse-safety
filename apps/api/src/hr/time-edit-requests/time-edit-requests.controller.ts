@@ -43,7 +43,7 @@ class HideDollarDeltaInterceptor implements NestInterceptor {
 }
 
 @ApiTags('hr-time-edit-requests')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 // Approving crew time is for admins and supervisors; the locked-cycle override is admin-only (below).
 @UseGuards(JwtAuthGuard, ManagerGuard)
 @UseInterceptors(HideDollarDeltaInterceptor)

@@ -25,7 +25,7 @@ import {
 import { SettingsService } from './settings.service';
 
 @ApiTags('settings')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('settings')
 export class SettingsController {

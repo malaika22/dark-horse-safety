@@ -173,6 +173,20 @@ When the office turns a login off or resets it, every token from before is refus
 
 Use `resetToken` within 15 minutes. It is single use.
 
+### `POST /auth/contact-supervisor` — Account locked
+
+New. The **Contact supervisor** button when `POST /auth/login` answers `423 ACCOUNT_LOCKED`. No token.
+
+```json
+{ "identifier": "tech@example.com" }
+```
+
+```json
+{ "data": { "sent": true } }
+```
+
+The office gets a message "Account locked" on its Tech messages page. The answer is the same when the account does not exist, is not locked, or already has an open message, so word the confirmation as "If your account is locked, the office has been asked to help". The lock lasts 30 minutes unless the server is set otherwise: show `error.lockDurationMinutes` or `error.lockedUntil` from the login answer.
+
 ### `POST /auth/reset-password`
 
 ```json
@@ -233,7 +247,7 @@ Bearer required. These routes also require a linked employee with mobile access 
 }
 ```
 
-`homeLocation` and `supervisor` are `null` when unset. `defaultTimeCategory`: `REGULAR` | `ON_JOB_TRAINING` | `NON_BILLABLE`.
+`homeLocation` and `supervisor` are `null` when unset. `homeLocation.lat` and `lng` are both `null` when the address was typed by hand. `defaultTimeCategory`: `REGULAR` | `ON_JOB_TRAINING` | `NON_BILLABLE`.
 
 ### `PATCH /me`
 
@@ -255,7 +269,7 @@ Returns the full `GET /me` body. `409 CONFLICT` if the phone belongs to another 
 { "address": "1 Main St, Dallas, TX", "lat": 32.78, "lng": -96.8 }
 ```
 
-`lat` −90..90, `lng` −180..180, `address` required, max 300.
+`address` required, max 300. `lat` −90..90 and `lng` −180..180: send both, or leave both out when the address was typed by hand ("Can't find address?"). One without the other is `400`. Without a pin the clock-in from home and the distance to a job cannot be checked against the home, so send a pin whenever there is one.
 
 ```json
 { "data": { "homeLocation": { "address": "1 Main St, Dallas, TX", "lat": 32.78, "lng": -96.8 }, "status": "ACTIVE" } }
@@ -448,8 +462,10 @@ Always `removed: true`, including when the device was not registered.
 Address suggestions for the home address screen. Fewer than 3 characters returns no items. Wait for a pause in typing (about 300 ms) before each call.
 
 ```json
-{ "data": { "items": [{ "description": "410 W Texas Ave, Midland, TX 79701, USA", "placeId": "…", "lat": 31.9973, "lng": -102.0779 }] } }
+{ "data": { "items": [{ "title": "410 W Texas Ave", "description": "410 W Texas Ave, Midland, TX 79701, USA", "placeId": "…", "lat": 31.9973, "lng": -102.0779 }] } }
 ```
+
+`title` (new) is the short name for the first line of a suggestion. It can be `null`: show `description` alone.
 
 ### `GET /geocode/reverse?lat=31.9973&lng=-102.0779`
 

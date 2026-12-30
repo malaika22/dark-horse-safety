@@ -16,8 +16,11 @@ describe('mobile address lookup', () => {
   });
 
   it('returns suggestions with coordinates and skips places without them', async () => {
-    reply({ places: [{ id: 'p1', formattedAddress: '410 W Texas Ave', location: { latitude: 31.9, longitude: -102.1 } }, { id: 'p2', formattedAddress: 'No pin' }] });
-    expect((await service.autocomplete('u', '410 W Texas')).data.items).toEqual([{ description: '410 W Texas Ave', placeId: 'p1', lat: 31.9, lng: -102.1 }]);
+    reply({ places: [{ id: 'p1', displayName: { text: 'North Lincoln' }, formattedAddress: '410 W Texas Ave', location: { latitude: 31.9, longitude: -102.1 } }, { id: 'p2', formattedAddress: 'No pin' }, { id: 'p3', formattedAddress: 'No name', location: { latitude: 32, longitude: -102 } }] });
+    expect((await service.autocomplete('u', '410 W Texas')).data.items).toEqual([
+      { title: 'North Lincoln', description: '410 W Texas Ave', placeId: 'p1', lat: 31.9, lng: -102.1 },
+      { title: null, description: 'No name', placeId: 'p3', lat: 32, lng: -102 },
+    ]);
   });
 
   it('does not call out for a short search', async () => {

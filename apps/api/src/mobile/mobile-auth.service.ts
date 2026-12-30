@@ -15,12 +15,16 @@ import { setPasswordFirstMessage } from '../auth/temporary-password';
 import { TokenService } from '../auth/token.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { canResetPassword, findUserByLoginIdentifier, liftExpiredLock, parseLoginIdentifier, updateIfUnchanged } from '../common/utils/user-lookup.util';
-import { OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
+import { LockedHelpDto, OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
 
 const CODE_LENGTH = 5;
 const CODE_TTL_MIN = 10;
 const RESEND_SECONDS = 90;
 const MAX_ATTEMPTS = 5;
+const LOCKED_SUBJECT = 'Account locked';
+/** Written here, never by the sender: anyone can call this route, and the office must not read a stranger's words as the technician's. */
+const LOCKED_BODY =
+  'Locked out of the app after too many wrong passwords and asks for help. Sent from the sign-in screen, without signing in: call the person before you reset the password.';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 @Injectable()
@@ -185,6 +189,34 @@ export class MobileAuthService {
       }),
     ]);
     return { data: { reset: true } };
+  }
+
+  /**
+   * AU-7. "Contact supervisor" on the Account locked screen; the office reads it with the other messages from technicians.
+   * Always the same answer, so it does not tell which accounts exist or are locked. One open message per person at most.
+   */
+  async contactSupervisor(dto: LockedHelpDto) {
+    const user = await findUserByLoginIdentifier(this.prisma, dto.identifier);
+    if (user) {
+      await this.prisma.$transaction(async (tx) => {
+        // Two taps at once: the second waits here and then finds the first one's message.
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+        const employee = await tx.employee.findFirst({
+          where: { userId: user.id, archivedAt: null, mobileAppAccess: true, user: { is: { status: 'LOCKED', lockedUntil: { gt: new Date() } } } },
+          select: { id: true, supervisorId: true },
+        });
+        if (!employee) return;
+        const open = await tx.supervisorMessage.findFirst({
+          where: { userId: user.id, kind: 'MESSAGE', subject: LOCKED_SUBJECT, body: LOCKED_BODY, doneAt: null },
+          select: { id: true },
+        });
+        if (open) return;
+        await tx.supervisorMessage.create({
+          data: { userId: user.id, employeeId: employee.id, supervisorId: employee.supervisorId, subject: LOCKED_SUBJECT, body: LOCKED_BODY },
+        });
+      });
+    }
+    return { data: { sent: true } };
   }
 
   /** AU-5: sliding session — trade a valid token for a fresh one. */

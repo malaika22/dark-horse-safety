@@ -3,7 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createDatabaseTestApp, describeWithDatabase } from './test-app';
-import { signInAs } from './test-users';
+import { qaEmail, signInAs } from './test-users';
 
 type Row = {
   id: string; kind: string; kindLabel: string; safety: boolean; state: string; text: string | null; address: string | null; lat: number | null; note: string | null;
@@ -201,6 +201,56 @@ describeWithDatabase('messages from technicians', () => {
     expect(await ok(call(phone, 'get', '/mobile/v1/me/home-location/change-requests'))).toMatchObject({ items: [{ status: 'REJECTED', decisionNote: 'QA send the full street' }] });
     expect(await ok(call(phone, 'get', '/mobile/v1/me/location-access-requests'))).toMatchObject({ items: [{ status: 'DENIED', decisionNote: 'QA call us first' }] });
     expect(await notices(location)).toEqual([{ type: 'LOCATION_ACCESS_DENIED', body: 'Your request for location access was not approved: QA call us first', requiresAction: false }]);
+  });
+
+  it('a home address typed by hand is saved without a pin, and so is a change of it', async () => {
+    const HOME = '/mobile/v1/me/home-location';
+    const put = async (body: object) => {
+      const answer = await request(app.getHttpServer()).put(HOME).set('Authorization', `Bearer ${phone}`).send(body);
+      return { status: answer.status, body: answer.body as Answer['body'] };
+    };
+    expect((await put({ address: '1 QA Street', lat: 31.5 })).status).toBe(400);
+    expect((await put({ address: '1 QA Street', lat: 91, lng: 0 })).status).toBe(400);
+    expect((await put({ address: '  ' })).status).toBe(400);
+    expect(await ok(put({ address: '1 QA Street' }))).toEqual({ homeLocation: { address: '1 QA Street', lat: null, lng: null }, status: 'ACTIVE' });
+    expect(await ok(call(phone, 'get', '/mobile/v1/me'))).toMatchObject({ homeLocation: { address: '1 QA Street', lat: null, lng: null } });
+    expect((await put({ address: '2 QA Street', lat: 31.5, lng: -102.5 })).body.error?.code).toBe('HOME_LOCATION_EXISTS');
+
+    const { id } = await ok<{ id: string }>(call(phone, 'post', `${HOME}/change-requests`, { address: '3 QA Street' }));
+    expect(await ok<Row>(call(admin, 'post', `${URL}/${id}/approve`))).toMatchObject({ state: 'APPROVED', address: '3 QA Street', lat: null });
+    expect(await ok(call(phone, 'get', '/mobile/v1/me'))).toMatchObject({ homeLocation: { address: '3 QA Street', lat: null, lng: null } });
+  });
+
+  it('a locked-out technician reaches the office without signing in: once, and nobody learns who is locked', async () => {
+    const two = await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-TWO' }, select: { id: true, userId: true } });
+    const where = { employeeId: two.id };
+    const ask = async (identifier: string) => {
+      const answer = await request(app.getHttpServer()).post('/mobile/v1/auth/contact-supervisor').send({ identifier });
+      return { status: answer.status, body: answer.body as unknown };
+    };
+    const same = { status: 200, body: { data: { sent: true } } };
+    const lock = (lockedUntil: Date | null) => prisma.user.update({ where: { id: two.userId! }, data: { status: lockedUntil ? 'LOCKED' : 'ACTIVE', lockedUntil } });
+    await prisma.supervisorMessage.deleteMany({ where });
+    try {
+      expect(await ask(qaEmail('TECHNICIAN_2'))).toEqual(same);
+      expect(await ask('nobody@qa.invalid')).toEqual(same);
+      await lock(new Date(Date.now() - 1000));
+      expect(await ask(qaEmail('TECHNICIAN_2'))).toEqual(same);
+      expect(await prisma.supervisorMessage.count({ where })).toBe(0);
+
+      await lock(new Date(Date.now() + 60_000));
+      expect(await Promise.all([ask(qaEmail('TECHNICIAN_2')), ask(qaEmail('TECHNICIAN_2'))])).toEqual([same, same]);
+      const { items } = await ok<List>(call(boss, 'get', `${URL}?employeeId=${two.id}`));
+      expect(items).toMatchObject([{ kind: 'MESSAGE', subject: 'Account locked', state: 'OPEN' }]);
+      // Handled, and still locked: they may ask again.
+      await ok(call(boss, 'post', `${URL}/${items[0].id}/done`));
+      await ask(qaEmail('TECHNICIAN_2'));
+      expect(await prisma.supervisorMessage.count({ where })).toBe(2);
+    } finally {
+      await lock(null);
+      await prisma.supervisorMessage.deleteMany({ where });
+      await prisma.mobileNotification.deleteMany({ where: { userId: two.userId!, type: 'MESSAGE_DONE' } });
+    }
   });
 
   it('operators and technicians cannot read or answer', async () => {

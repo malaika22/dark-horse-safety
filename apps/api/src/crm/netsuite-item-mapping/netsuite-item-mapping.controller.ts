@@ -24,7 +24,7 @@ import {
 import { NetSuiteItemMappingService } from './netsuite-item-mapping.service';
 
 @ApiTags('crm-netsuite-item-mapping')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('crm/netsuite-item-mapping')
 export class NetSuiteItemMappingController {

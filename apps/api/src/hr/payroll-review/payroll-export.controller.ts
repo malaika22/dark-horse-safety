@@ -10,7 +10,7 @@ import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
 import { PayrollReviewService } from './payroll-review.service';
 
 @ApiTags('hr-payroll-export')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 // Pay data and the ADP export are for admins only.
 @UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('hr/payroll-export')

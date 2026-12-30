@@ -28,7 +28,7 @@ import {
 import { TimeEntriesService } from './time-entries.service';
 
 @ApiTags('hr-time-entries')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 // Timesheets are restricted payroll data: admins and supervisors only, for reading as well as approving.
 @UseGuards(JwtAuthGuard, ManagerGuard)
 @Controller('hr/time-entries')

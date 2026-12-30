@@ -6,7 +6,7 @@ import { SaveInvoiceDto, SendInvoiceDto } from './dto/invoice.dto';
 import { InvoicesService } from './invoices.service';
 
 @ApiTags('operations-invoices')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations/invoices')
 export class InvoicesController {

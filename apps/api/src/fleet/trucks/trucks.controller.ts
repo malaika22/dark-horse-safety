@@ -173,7 +173,7 @@ class MarkMissingDto {
 }
 
 @ApiTags('fleet-trucks')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 // Reads stay open to any signed-in user. Writes (drivers, locations, stock, moves, missing): admins and supervisors.
 // Who else may do them is a client question.

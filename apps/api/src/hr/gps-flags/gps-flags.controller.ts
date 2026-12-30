@@ -10,7 +10,7 @@ import { GpsFlagDecisionDto } from './dto/gps-flags.dto';
 import { GpsFlagsService } from './gps-flags.service';
 
 @ApiTags('hr-gps-flags')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 // The whole page is the review of where people clocked in: admins and supervisors only, as Time Entries is.
 @UseGuards(JwtAuthGuard, ManagerGuard)
 @Controller('hr/gps-flags')

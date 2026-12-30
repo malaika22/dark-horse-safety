@@ -8,7 +8,7 @@ import { TechMessagesService } from './tech-messages.service';
 
 /** Admins and supervisors. A new home address is a personal detail: the service shows it, and its request, to admins only. */
 @ApiTags('operations-tech-messages')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard, ManagerGuard)
 @Controller('operations/tech-messages')
 export class TechMessagesController {

@@ -2870,8 +2870,9 @@ model HomeLocationChangeRequest {
   userId     String
   employeeId String
   address    String
-  lat        Float
-  lng        Float
+  /// Null when the address was typed by hand, without a map pin.
+  lat        Float?
+  lng        Float?
   reason     String?
   status     String    @default("PENDING_REVIEW")
   createdAt  DateTime  @default(now())

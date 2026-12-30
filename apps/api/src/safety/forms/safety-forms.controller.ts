@@ -25,7 +25,7 @@ import {
 import { SafetyFormsService } from './safety-forms.service';
 
 @ApiTags('safety-forms')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('safety/forms')
 export class SafetyFormsController {

@@ -132,6 +132,19 @@ describe('write routes', () => {
     expect(found.length).toBeGreaterThan(0);
   });
 
+  it('sends the token of the Authorize button on every Swagger page', () => {
+    // The name has to be the one main.ts gives to addBearerAuth; with another one Swagger sends no token and gets 401.
+    const names = [...app.get(ModulesContainer).values()]
+      .flatMap((module) => [...module.controllers.values()])
+      .flatMap(
+        ({ metatype }) =>
+          (Reflect.getMetadata('swagger/apiSecurity', metatype as Type) as
+            object[] | undefined) ?? [],
+      )
+      .flatMap((security) => Object.keys(security));
+    expect([...new Set(names)]).toEqual(['access-token']);
+  });
+
   /**
    * method path | role check | does the app-wide mobile guard stop technicians | guards | where
    * A new or changed line is a change in who can write: check it, then run `npx jest write-routes -u`.

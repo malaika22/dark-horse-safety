@@ -14,7 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { TrainingService } from './training.service';
 
 @ApiTags('hr-training')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 // Writes: admins and supervisors (who else may add training data is a client question); reads stay open.
 @Controller('hr/training')

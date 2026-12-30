@@ -26,7 +26,7 @@ import {
 import { CalibrationService } from './calibration.service';
 
 @ApiTags('fleet-calibration')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/calibration')
 export class CalibrationController {

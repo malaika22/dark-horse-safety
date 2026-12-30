@@ -24,7 +24,7 @@ import {
 import { NetSuiteCustomerMappingService } from './netsuite-customer-mapping.service';
 
 @ApiTags('crm-netsuite-customer-mapping')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('crm/netsuite-customer-mapping')
 export class NetSuiteCustomerMappingController {
