@@ -15,14 +15,16 @@ import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ExportQueryDto } from '../../common/dto/list-query.dto';
 import {
   AddQuoteAttachmentDto,
-  ConvertQuoteToWorkOrderDto,
   CreateQuoteDto,
+  LinkChoicesQueryDto,
   QuoteLineItemInputDto,
   QuoteListQueryDto,
   SendQuoteDto,
+  UnlinkQuoteDto,
   UpdateQuoteDto,
   UpdateQuoteLineItemDto,
 } from './dto/quote.dto';
+import { QuoteLinkService } from './quote-link.service';
 import { QuotesService } from './quotes.service';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 
@@ -31,7 +33,10 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 @UseGuards(JwtAuthGuard)
 @Controller('crm/quotes')
 export class QuotesController {
-  constructor(private readonly quotes: QuotesService) {}
+  constructor(
+    private readonly quotes: QuotesService,
+    private readonly links: QuoteLinkService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List quotes' })
@@ -69,6 +74,32 @@ export class QuotesController {
   @ApiOperation({ summary: 'Send quotes whose scheduledSendAt is due' })
   sendDue() {
     return this.quotes.sendDueScheduled();
+  }
+
+  @Get('for-work-order/:workOrderId')
+  @ApiOperation({ summary: "The customer's quotes a work order can be linked to: the ones that match, or a search" })
+  quotesForJob(@Param('workOrderId') workOrderId: string, @Query() query: LinkChoicesQueryDto) {
+    return this.links.quotesForJob(workOrderId, query);
+  }
+
+  @Get(':id/job-choices')
+  @ApiOperation({ summary: "The customer's work orders this quote can be linked to: the ones that match, or a search" })
+  jobsForQuote(@Param('id') id: string, @Query() query: LinkChoicesQueryDto) {
+    return this.links.jobsForQuote(id, query);
+  }
+
+  @Post(':id/work-orders/:workOrderId')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Link a work order of the same customer to the quote; nothing else of either changes' })
+  linkJob(@Param('id') id: string, @Param('workOrderId') workOrderId: string, @CurrentUser() user: AuthUser) {
+    return this.links.link(id, workOrderId, user);
+  }
+
+  @Post(':id/work-orders/:workOrderId/unlink')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Take a work order off the quote (requires reason)' })
+  unlinkJob(@Param('id') id: string, @Param('workOrderId') workOrderId: string, @Body() dto: UnlinkQuoteDto, @CurrentUser() user: AuthUser) {
+    return this.links.unlink(id, workOrderId, dto.reason, user);
   }
 
   @Get(':id')
@@ -123,17 +154,6 @@ export class QuotesController {
   @ApiOperation({ summary: 'Duplicate quote' })
   duplicate(@Param('id') id: string) {
     return this.quotes.duplicate(id);
-  }
-
-  @Post(':id/convert-to-work-order')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Convert quote to work order' })
-  convertToWorkOrder(
-    @Param('id') id: string,
-    @Body() dto: ConvertQuoteToWorkOrderDto,
-    @CurrentUser() user: AuthUser,
-  ) {
-    return this.quotes.convertToWorkOrder(id, dto, user);
   }
 
   @Get(':id/convert-eligibility')

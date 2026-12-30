@@ -351,6 +351,11 @@ export class CreateWorkOrderDto {
   @IsUUID()
   quoteId?: string;
 
+  @ApiPropertyOptional({ description: 'The person knows the quote became a job already and wants another one from it; without it such a quote is refused (409 ALREADY_CONVERTED)' })
+  @IsOptional()
+  @IsBoolean()
+  anotherJob?: boolean;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

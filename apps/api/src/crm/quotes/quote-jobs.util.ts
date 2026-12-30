@@ -1,7 +1,7 @@
 import { lineUnit, type BillDocument } from '../work-orders/work-order-detail';
 
 /** Jobs this many days after a quote may have come from it. */
-export const POSSIBLE_JOB_DAYS = 60;
+export const POSSIBLE_JOB_DAYS = 365;
 
 /** Both days "YYYY-MM-DD". */
 export const daysBetween = (from: string, to: string) =>
@@ -70,6 +70,21 @@ export function sameItems(
       Number(a.everyday) - Number(b.everyday) ||
       Number(b.samePrice) - Number(a.samePrice),
   );
+}
+
+/**
+ * The one rule that says a job on file belongs to a quote, for the suggestions and for any automatic step: the same
+ * customer, the job on the day of the quote or in the year after, and an item of the quote charged on the job at the same
+ * unit price. Mileage and technician time never count alone: with them the match would be one on customer and date.
+ * Null when it does not hold.
+ */
+export function matchJob(
+  quote: { customerId: string; day: string; lines: { item: string; rate: unknown }[] },
+  job: { customerId: string; day: string | null; documents: Pick<BillDocument, 'lines'>[] },
+) {
+  if (quote.customerId !== job.customerId || !mayHaveComeFrom(quote.day, job.day)) return null;
+  const same = sameItems(quote.lines, job.documents);
+  return same.some((item) => item.samePrice && !item.everyday) ? { days: daysBetween(quote.day, job.day!), same } : null;
 }
 
 /** Most telling items first, then same price, then the soonest. */

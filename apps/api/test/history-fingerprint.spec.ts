@@ -218,6 +218,15 @@ describeWithDatabase('the client history on the test database', () => {
       const row = await tx.workOrder.findFirstOrThrow({
         where: { recordKind: { not: null } },
       });
+      // The link to a quote is the office's own (crm/quotes/quote-link.service.ts).
+      const quote = await tx.quote.create({
+        data: { quoteNumber: 'QA-Q-1', customerId: row.customerId },
+      });
+      await tx.workOrder.update({
+        where: { id: row.id },
+        data: { quoteId: quote.id, quoteLinkSource: 'OFFICE' },
+      });
+      expect(await hashTable(tx, 'WorkOrder')).toEqual(added);
       await tx.workOrder.update({
         where: { id: row.id },
         data: { notes: 'QA' },

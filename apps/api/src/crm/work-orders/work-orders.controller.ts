@@ -131,9 +131,16 @@ export class WorkOrdersController {
 
   @Get(':id/edit')
   @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'What the Edit work order dialog starts from, and what can\'t be changed any more' })
+  @ApiOperation({ summary: 'What the Edit work order form starts from, and what can\'t be changed any more' })
   openEdit(@Param('id') id: string) {
     return this.edits.open(id);
+  }
+
+  @Post(':id/check-edit')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'What saving this edit would say, while the form is filled in; nothing is saved' })
+  checkEdit(@Param('id') id: string, @Body() dto: UpdateWorkOrderDto, @CurrentUser() user: AuthUser) {
+    return this.workOrders.checkEdit(id, dto, user);
   }
 
   @Post(':id/hold')

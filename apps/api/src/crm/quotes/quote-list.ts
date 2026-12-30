@@ -3,15 +3,15 @@ import { yardYmd } from '../../common/utils/yard-time.util';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import type { BillDocument } from '../work-orders/work-order-detail';
-import { mayHaveComeFrom, sameItems } from './quote-jobs.util';
+import { matchJob, mayHaveComeFrom } from './quote-jobs.util';
 
 /**
  * What is on file after a quote, by the dates of the customer's jobs only. The client's records hold no answer to any
  * quote, so none of these says it was won or lost.
- * JOB: a work order was made from it. SAME_ITEMS and POSSIBLE: the quote page shows jobs that may have come from it, with
- * and without an item of the quote on the bill. LATER: the customer's next job came after that. NONE: no job since.
+ * JOB: a work order is on it. SAME_ITEMS: the quote page suggests jobs with an item of the quote at the same price.
+ * LATER: the customer had a job since, and nothing ties it to the quote. NONE: no job since.
  */
-export const AFTER_QUOTE = ['JOB', 'SAME_ITEMS', 'POSSIBLE', 'LATER', 'NONE'] as const;
+export const AFTER_QUOTE = ['JOB', 'SAME_ITEMS', 'LATER', 'NONE'] as const;
 export type AfterQuote = (typeof AFTER_QUOTE)[number];
 
 export type QuoteFacts = {
@@ -23,7 +23,7 @@ export type QuoteFacts = {
   rep: { id: string; name: string } | null;
   /** Null for a draft: nobody has seen it yet. */
   after: AfterQuote | null;
-  /** How many jobs may have come from it. */
+  /** How many jobs match it (matchJob). */
   possibleJobs: number;
   /** The customer's first job from the day of the quote on. */
   nextJobDay: string | null;
@@ -34,7 +34,7 @@ type Charged = Map<string, Pick<BillDocument, 'lines'>[]>;
 
 const mayBeOf = (quoteDay: string, job: CustomerJob) => !job.ofQuote && mayHaveComeFrom(quoteDay, job.day);
 
-/** The same rule as the quote page: jobs of the customer up to 60 days later that belong to no other quote. */
+/** The same rule as the quote page: matching jobs of the customer that are on no other quote. */
 export function afterQuote(
   quote: { status: string; day: string; workOrders: number; lines: { item: string; rate: unknown }[] },
   jobs: CustomerJob[],
@@ -44,10 +44,10 @@ export function afterQuote(
   const nextJobDay = later.reduce<string | null>((first, { day }) => (first && first < day ? first : day), null);
   if (quote.workOrders) return { after: 'JOB', possibleJobs: 0, nextJobDay };
   if (quote.status === CrmRecordStatus.DRAFT) return { after: null, possibleJobs: 0, nextJobDay };
-  const possible = later.filter((job) => mayBeOf(quote.day, job));
-  // Mileage and technician time are on most bills, so they do not count as the same item.
-  const sameItem = possible.some((job) => sameItems(quote.lines, charged.get(job.id) ?? []).some((item) => !item.everyday));
-  return { after: sameItem ? 'SAME_ITEMS' : possible.length ? 'POSSIBLE' : later.length ? 'LATER' : 'NONE', possibleJobs: possible.length, nextJobDay };
+  // The jobs given are the customer's own.
+  const own = { customerId: '' };
+  const possible = later.filter((job) => !job.ofQuote && matchJob({ ...own, ...quote }, { ...own, day: job.day, documents: charged.get(job.id) ?? [] }));
+  return { after: possible.length ? 'SAME_ITEMS' : later.length ? 'LATER' : 'NONE', possibleJobs: possible.length, nextJobDay };
 }
 
 export async function quoteFacts(

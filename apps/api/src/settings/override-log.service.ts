@@ -68,7 +68,7 @@ const LOG = Prisma.sql`
          END AS kinds
   FROM "RecordEvent" e
   LEFT JOIN "WorkOrder" w ON e."recordType" = 'WORK_ORDER' AND w.id = e."recordId"
-  LEFT JOIN "Quote" q ON e.action = 'MADE_FROM_QUOTE' AND q.id = w."quoteId"
+  LEFT JOIN "Quote" q ON e.action = 'MADE_FROM_QUOTE' AND q."quoteNumber" = e.new->>'quote'
   LEFT JOIN "Customer" c ON c.id = COALESCE(q."customerId", e.new->>'customerId')
   WHERE e.reason IS NOT NULL
     AND ((e."recordType" IN ('WORK_ORDER', 'CALIBRATION') AND e.action = 'OVERRIDE' AND e.old->>'conflict' IS NOT NULL)

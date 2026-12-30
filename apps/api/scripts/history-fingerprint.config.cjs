@@ -260,10 +260,11 @@ const tables = {
   WorkOrder: {
     history: `"recordKind" IS NOT NULL`,
     // The loaders never wrote these on a client row. The data steps job-contacts and job-po fill contactId, poRequired
-    // and poNumber from the client's own form (which stays hashed in HandoffRecord); the rest is the app's.
-    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope highPriority',
+    // and poNumber from the client's own form (which stays hashed in HandoffRecord); the rest is the app's. The client's
+    // files hold no link between a quote and a job: the office makes it (crm/quotes/quote-link.service.ts).
+    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope highPriority quoteId quoteLinkSource',
     columns: `id code title category status serviceDate scheduledStart scheduledEnd notes amount lineItemsSnapshot
-      crewAssignedAt equipmentAssignedAt formsCompletedAt eligibilityVerifiedAt customerId locationId quoteId
+      crewAssignedAt equipmentAssignedAt formsCompletedAt eligibilityVerifiedAt customerId locationId
       assignedRepId archivedAt createdAt revenueSource submissionNumber isTest jobType recordKind serviceEndDate`,
   },
   WorkOrderAsset: {

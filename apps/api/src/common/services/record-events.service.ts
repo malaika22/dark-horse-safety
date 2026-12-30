@@ -25,6 +25,8 @@ const READERS = {
   LOGIN: ['ADMIN'],
   /** A form filed in the app without a job; the review of a job's form is in the job's history. */
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A quote: became a job, and jobs linked to it and taken off by hand. */
+  QUOTE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** An item of the price list (CRM → Price List); the record id is its id there. */

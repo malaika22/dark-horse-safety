@@ -79,16 +79,20 @@ export async function cancelPos(tx: Tx, workOrderId: string, codes: string[]) {
 }
 
 /**
- * The quote of a job that is being cancelled can become a job again: back to the status it had. Null when there is
- * nothing to open, or another live job was made from it.
+ * The quote of a job that is cancelled or taken off it can become a job again: back to the status it had. Null when there
+ * is nothing to open, or another live job was made from it. A job linked by hand never changed the quote's status.
  */
-export async function reopenQuote(tx: Tx, job: { id: string; quoteId: string | null }) {
-  if (!job.quoteId) return null;
+export async function reopenQuote(tx: Tx, job: { id: string; quoteId: string | null; quoteLinkSource: string | null }) {
+  if (!job.quoteId || job.quoteLinkSource) return null;
   await tx.$queryRaw`SELECT id FROM "Quote" WHERE id = ${job.quoteId} FOR UPDATE`;
   const quote = await tx.quote.findUniqueOrThrow({ where: { id: job.quoteId }, select: { quoteNumber: true, status: true, convertedAt: true, sentAt: true, customerId: true } });
   if (quote.status !== CrmRecordStatus.CONVERTED && !quote.convertedAt) return null;
-  if (await tx.workOrder.count({ where: { quoteId: job.quoteId, id: { not: job.id }, archivedAt: null } })) return null;
-  const made = await tx.recordEvent.findFirst({ where: { recordType: 'WORK_ORDER', recordId: job.id, action: 'MADE_FROM_QUOTE' }, orderBy: { createdAt: 'desc' }, select: { old: true } });
+  if (await tx.workOrder.count({ where: { quoteId: job.quoteId, id: { not: job.id }, archivedAt: null, quoteLinkSource: null } })) return null;
+  // The quote's own line knows it also when this was its second job; a job made before that has it on its own.
+  const newest = { orderBy: { createdAt: 'desc' }, select: { old: true } } as const;
+  const made =
+    (await tx.recordEvent.findFirst({ where: { recordType: 'QUOTE', recordId: job.quoteId, action: 'BECAME_JOB', old: { not: Prisma.DbNull } }, ...newest })) ??
+    (await tx.recordEvent.findFirst({ where: { recordType: 'WORK_ORDER', recordId: job.id, action: 'MADE_FROM_QUOTE' }, ...newest }));
   const before = (made?.old as { quoteStatus?: string } | null)?.quoteStatus;
   // A job made before the status was kept: a quote that went out was sent, any other is open.
   const status = before && before in CrmRecordStatus && before !== 'CONVERTED' ? (before as CrmRecordStatus) : quote.sentAt ? CrmRecordStatus.SENT : CrmRecordStatus.OPEN;

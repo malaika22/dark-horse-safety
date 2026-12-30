@@ -13,17 +13,17 @@ describe('what came after a quote', () => {
     expect(afterQuote(quote, [job('a', '2026-01-09')], new Map())).toEqual({ after: 'NONE', possibleJobs: 0, nextJobDay: null });
   });
 
-  it('finds possible jobs up to 60 days later, never one of another quote', () => {
+  it('counts jobs with a telling item of the quote, never one of another quote', () => {
     const jobs = [job('b', '2026-02-01'), job('a', '2026-01-10'), job('c', '2026-01-20', true)];
-    expect(afterQuote(quote, jobs, new Map())).toEqual({ after: 'POSSIBLE', possibleJobs: 2, nextJobDay: '2026-01-10' });
-    expect(afterQuote(quote, [job('c', '2026-01-20', true)], new Map()).after).toBe('LATER');
-    expect(afterQuote(quote, [job('d', '2026-03-12')], new Map())).toEqual({ after: 'LATER', possibleJobs: 0, nextJobDay: '2026-03-12' });
+    const charged = new Map([['a', bill('Air Truck')], ['b', bill('Air Truck')], ['c', bill('Air Truck')]]);
+    expect(afterQuote(quote, jobs, charged)).toEqual({ after: 'SAME_ITEMS', possibleJobs: 2, nextJobDay: '2026-01-10' });
+    expect(afterQuote(quote, [job('c', '2026-01-20', true)], charged).after).toBe('LATER');
   });
 
-  it('says the same items only for an item that is not on most bills', () => {
+  it('claims nothing for a job that only the customer and the date tie to it', () => {
     const jobs = [job('a', '2026-01-12')];
-    expect(afterQuote(quote, jobs, new Map([['a', bill('Air Truck')]])).after).toBe('SAME_ITEMS');
-    expect(afterQuote(quote, jobs, new Map([['a', bill('Mileage')]])).after).toBe('POSSIBLE');
+    expect(afterQuote(quote, jobs, new Map())).toEqual({ after: 'LATER', possibleJobs: 0, nextJobDay: '2026-01-12' });
+    expect(afterQuote(quote, jobs, new Map([['a', bill('Mileage')]])).after).toBe('LATER');
   });
 
   it('goes by the linked work order first, and says nothing about a draft', () => {
@@ -40,7 +40,7 @@ describe('quote list figures', () => {
   });
   const quotes = [
     fact('1'),
-    fact('2', { after: 'POSSIBLE', rep: { id: 'PAT EXAMPLE', name: 'PAT EXAMPLE' } }),
+    fact('2', { after: 'SAME_ITEMS', rep: { id: 'PAT EXAMPLE', name: 'PAT EXAMPLE' } }),
     fact('3', { customer: { id: 'c2', name: 'Bolt' }, rep: null }),
     fact('4', { status: 'DRAFT', after: null }),
   ];
@@ -50,7 +50,7 @@ describe('quote list figures', () => {
     const { all, allAmount, choices } = countQuotes(quotes, {}, new Set(['1']));
     expect([all, allAmount]).toEqual([4, 400.4]);
     expect(n(choices.status)).toEqual({ SENT: 3, DRAFT: 1 });
-    expect(n(choices.after)).toEqual({ NONE: 2, POSSIBLE: 1 });
+    expect(n(choices.after)).toEqual({ NONE: 2, SAME_ITEMS: 1 });
     expect(n(choices.followUp)).toEqual({ yes: 1 });
     expect(n(choices.ownerId)).toEqual({ 'Pat Example': 3, unassigned: 1 });
   });
@@ -60,7 +60,7 @@ describe('quote list figures', () => {
     // The figures on top do not change "all": they are choices of one another.
     expect(all).toBe(3);
     expect(shownAmount).toBe(100.1);
-    expect(n(choices.after)).toEqual({ NONE: 1, POSSIBLE: 1 });
+    expect(n(choices.after)).toEqual({ NONE: 1, SAME_ITEMS: 1 });
     expect(n(choices.customerId)).toEqual({ c1: 1, c2: 1 });
   });
 });

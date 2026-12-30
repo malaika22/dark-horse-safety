@@ -2,6 +2,7 @@ import {
   byLikelihood,
   itemKey,
   matchContacts,
+  matchJob,
   mayHaveComeFrom,
   phoneKey,
   sameItems,
@@ -12,10 +13,10 @@ const charged = (...lines: [string, number][]) =>
   [{ lines: lines.map(([item, unitPrice]) => ({ item, unitPrice })) }] as never;
 
 describe('possible jobs', () => {
-  it('takes jobs from the quote day to 60 days after', () => {
+  it('takes jobs from the quote day to a year after', () => {
     expect(mayHaveComeFrom('2026-01-01', '2026-01-01')).toBe(true);
-    expect(mayHaveComeFrom('2026-01-01', '2026-03-02')).toBe(true);
-    expect(mayHaveComeFrom('2026-01-01', '2026-03-03')).toBe(false);
+    expect(mayHaveComeFrom('2026-01-01', '2027-01-01')).toBe(true);
+    expect(mayHaveComeFrom('2026-01-01', '2027-01-02')).toBe(false);
     expect(mayHaveComeFrom('2026-01-01', '2025-12-31')).toBe(false);
     expect(mayHaveComeFrom('2026-01-01', null)).toBe(false);
   });
@@ -45,6 +46,20 @@ describe('possible jobs', () => {
       { item: '400-0010 ROUND TRIP MILEAGE', samePrice: true, everyday: true },
     ]);
     expect(sameItems(quote, [])).toEqual([]);
+  });
+
+  it('matches only the same customer, later, with a telling item at the same price', () => {
+    const quote = { customerId: 'c1', day: '2026-01-10', lines: [{ item: 'AIR TRUCK (PER DAY)', rate: '200.00' }, { item: 'MILEAGE', rate: 1.5 }] };
+    const job = (documents: never, more = {}) => ({ customerId: 'c1', day: '2026-01-12', documents, ...more });
+    const both = charged(['Air Trucks', 200], ['Mileage', 1.5]);
+    expect(matchJob(quote, job(both))).toMatchObject({ days: 2, same: [{ samePrice: true, everyday: false }, { everyday: true }] });
+    expect(matchJob(quote, job(both, { customerId: 'c2' }))).toBeNull();
+    expect(matchJob(quote, job(both, { day: '2026-01-09' }))).toBeNull();
+    expect(matchJob(quote, job(both, { day: null }))).toBeNull();
+    // Another price, only mileage, or nothing charged: the customer and the date alone are no match.
+    expect(matchJob(quote, job(charged(['Air Truck', 250], ['Mileage', 1.5])))).toBeNull();
+    expect(matchJob(quote, job(charged(['Mileage', 1.5])))).toBeNull();
+    expect(matchJob(quote, job([] as never))).toBeNull();
   });
 
   it('puts a telling item before a nearer date', () => {
