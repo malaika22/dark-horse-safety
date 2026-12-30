@@ -300,12 +300,15 @@ export function RouteRulesHierarchyList({
   siteOverrides,
   compact,
   actions,
+  empty,
 }: {
   systemDefault: RouteHierarchyItem & { appliesTo?: number };
   customerDefaults: RouteHierarchyItem[];
   siteOverrides: RouteHierarchyItem[];
   compact?: boolean;
   actions?: RouteRuleActions;
+  /** Under the system default when there is no rule to list. */
+  empty: React.ReactNode;
 }) {
   // The system default is always there; count only the rules someone set up.
   const custom = customerDefaults.length + siteOverrides.length;
@@ -315,7 +318,7 @@ export function RouteRulesHierarchyList({
       <div className="px-4 pt-4 pb-3 sm:px-5">
         <DashboardPanelTitle
           icon="activity"
-          title="Route / Ops Rules"
+          title="Route Rules"
           trailing={
             <span className="font-sans text-[12px] uppercase text-[#71717B]">
               {custom} custom {custom === 1 ? "rule" : "rules"} · Most specific wins
@@ -358,40 +361,46 @@ export function RouteRulesHierarchyList({
           }}
         />
 
-        <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
-          Customer Defaults · {customerDefaults.length}
-        </p>
-        {customerDefaults.length === 0 ? (
-          <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-            No customer defaults
-          </p>
+        {custom === 0 ? (
+          empty
         ) : (
-          customerDefaults.map((item) => (
-            <HierarchyRow
-              key={item.id}
-              tone="customer"
-              item={item}
-              actions={actions}
-            />
-          ))
-        )}
+          <>
+            <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
+              Customer Defaults · {customerDefaults.length}
+            </p>
+            {customerDefaults.length === 0 ? (
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
+                No customer defaults
+              </p>
+            ) : (
+              customerDefaults.map((item) => (
+                <HierarchyRow
+                  key={item.id}
+                  tone="customer"
+                  item={item}
+                  actions={actions}
+                />
+              ))
+            )}
 
-        <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
-          Site Overrides · {siteOverrides.length}
-        </p>
-        {siteOverrides.length === 0 ? (
-          <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-            No site overrides
-          </p>
-        ) : (
-          siteOverrides.map((item) => (
-            <HierarchyRow
-              key={item.id}
-              tone="site"
-              item={item}
-              actions={actions}
-            />
-          ))
+            <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
+              Site Overrides · {siteOverrides.length}
+            </p>
+            {siteOverrides.length === 0 ? (
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
+                No site overrides
+              </p>
+            ) : (
+              siteOverrides.map((item) => (
+                <HierarchyRow
+                  key={item.id}
+                  tone="site"
+                  item={item}
+                  actions={actions}
+                />
+              ))
+            )}
+          </>
         )}
       </div>
     </DashboardPanel>

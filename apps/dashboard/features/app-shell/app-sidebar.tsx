@@ -21,6 +21,7 @@ import { useSession } from "./session-context";
 const LISTED_ON = [
   ["/crm/eod-reports/", "/crm/accountability"],
   ["/crm/requirements/", "/crm/accounts"],
+  ["/crm/route-rules/", "/crm/locations"],
   ["/safety/permits/", "/safety/filed-forms"],
   ["/safety/compliance-documents/", "/safety/filed-forms"],
 ] as const;

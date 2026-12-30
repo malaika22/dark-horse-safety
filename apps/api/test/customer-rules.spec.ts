@@ -9,7 +9,7 @@ import { signInAs, type QaName } from './test-users';
 type Row = { id: string; code: string; name: string; status: string; notes: string | null; customer: { id: string } };
 type List<T = Row> = { items: T[]; total: number };
 
-/** What a customer asks for, on the customer's Rules tab and under Customers → Requirements. Every name is invented. */
+/** What a customer asks for (its Rules tab, Customers → Requirements) and the clock-in rules of its sites (their Rules tab, Locations → Route rules). Every name is invented. */
 describeWithDatabase('customer rules', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
@@ -47,7 +47,9 @@ describeWithDatabase('customer rules', () => {
       const code = { startsWith: tag };
       const customerId = { in: [one, two].filter(Boolean) };
       await prisma.customerRequirement.deleteMany({ where: { customerId } });
+      await prisma.routeRule.deleteMany({ where: { customerId } });
       await prisma.workOrder.deleteMany({ where: { code } });
+      await prisma.location.deleteMany({ where: { code } });
       await prisma.contact.deleteMany({ where: { code } });
       await prisma.customer.deleteMany({ where: { code } });
     }
@@ -130,6 +132,93 @@ describeWithDatabase('customer rules', () => {
       expect(await onTab(two)).toBe(1);
       expect(await names(`customerId=${two}`)).toEqual(['OTHER']);
       expect(await names(`q=${tag}`)).toContain('OTHER');
+    });
+  });
+
+  describe('route rules', () => {
+    type Rule = { id: string; customerId: string; locationId: string | null; geofenceRadius: string };
+    type Overview = { siteOverrides: Rule[]; customerDefaults: Rule[]; mapSites: Array<{ locationId: string; radiusFt: number; ruleSource: string }>; flags: Array<{ siteId: string; outcome: string }>; insight: { locationId: string } | null };
+    const POINT = { latitude: 31.95, longitude: -102.1 };
+    const sites: string[] = [];
+    let forAll: Rule;
+    let own: Rule;
+    let job: string;
+
+    const overview = () => ok<Overview>('get', '/crm/route-rules/overview');
+    /** What the location page's Rules tab lists. */
+    const atSite = async (id: string) => {
+      const { siteOverrides, customerDefaults } = await overview();
+      return [...siteOverrides.filter((rule) => rule.locationId === id), ...customerDefaults.filter((rule) => rule.customerId === one)].map((rule) => rule.id);
+    };
+    const total = async (query = '') => (await ok<List>('get', `/crm/route-rules?pageSize=1${query}`)).total;
+    /** The fence a phone is checked by at the first site. */
+    const phoneRadius = async () => {
+      const answer = await call('TECHNICIAN', 'get', `/mobile/v1/clock/geofence-check?workOrderId=${job}&lat=${POINT.latitude}&lng=${POINT.longitude}`);
+      return (answer.body.data as { radiusFeet: number }).radiusFeet;
+    };
+
+    beforeAll(async () => {
+      for (const n of ['1', '2']) sites.push((await prisma.location.create({ data: { code: `${tag}-S${n}`, name: `${tag} SITE ${n}`, customerId: one, ...POINT } })).id);
+      job = (await prisma.workOrder.create({ data: { code: `${tag}-JOB`, customerId: one, locationId: sites[0] } })).id;
+    });
+
+    it('shows a rule for all sites of a customer, and one for a site, everywhere it counts', async () => {
+      const before = await total();
+      expect(await phoneRadius()).toBe(500);
+      forAll = await ok<Rule>('post', '/crm/route-rules', { customerId: one, geofenceRadius: '900 ft' });
+      expect(forAll.locationId).toBeNull();
+      expect(await phoneRadius()).toBe(900);
+      own = await ok<Rule>('post', '/crm/route-rules', { customerId: one, locationId: sites[0], geofenceRadius: '1200 ft', gpsRequired: true });
+      expect(await phoneRadius()).toBe(1200);
+
+      // The count on the tab is what the tab lists.
+      const all = await overview();
+      expect(await total()).toBe(before + 2);
+      expect(all.siteOverrides.length + all.customerDefaults.length).toBe(before + 2);
+      expect(await atSite(sites[0])).toEqual([own.id, forAll.id]);
+      expect(await atSite(sites[1])).toEqual([forAll.id]);
+      expect(all.mapSites.filter((site) => sites.includes(site.locationId)).map((site) => [site.radiusFt, site.ruleSource]).sort()).toEqual([[1200, 'SITE_OVERRIDE'], [900, 'CUSTOMER_DEFAULT']]);
+      const { routeRules } = await ok<{ routeRules: Rule[] }>('get', `/crm/customers/${one}/rules`);
+      expect(routeRules.map((rule) => rule.id).sort()).toEqual([own.id, forAll.id].sort());
+    });
+
+    it('filters and exports as before', async () => {
+      expect(await total(`&customerId=${one}`)).toBe(2);
+      expect(await total(`&locationId=${sites[0]}`)).toBe(1);
+      const { csv } = await ok<{ csv: string }>('get', `/crm/route-rules/export?ids=${own.id},${forAll.id}`);
+      expect(csv.trim().split('\n')).toHaveLength(3);
+      for (const format of ['xlsx', 'pdf']) expect((await ok<Record<string, string>>('get', `/crm/route-rules/export?ids=${own.id}&format=${format}`))[format]).toBeTruthy();
+    });
+
+    it("shows a site's GPS flags on its own page", async () => {
+      await prisma.gpsFlag.create({ data: { flaggedAt: new Date(), flagType: 'OUTSIDE', ruleSource: 'SITE_OVERRIDE', outcome: 'ACCEPTED', locationId: sites[0], customerId: one, routeRuleId: own.id } });
+      const { flags } = await overview();
+      expect(flags.filter((flag) => flag.siteId === sites[0])).toHaveLength(1);
+      expect(flags.filter((flag) => flag.siteId === sites[1])).toEqual([]);
+      expect((await ok<{ flags: unknown[] }>('get', `/crm/route-rules/${own.id}/gps-flags`)).flags).toHaveLength(1);
+    });
+
+    it('is changed, copied and removed by managers only, and the phone follows', async () => {
+      for (const name of ['OPERATOR', 'TECHNICIAN'] as const) {
+        expect((await call(name, 'post', '/crm/route-rules', { customerId: one })).status).toBe(403);
+        expect((await call(name, 'patch', `/crm/route-rules/${own.id}`, { geofenceRadius: '1 ft' })).status).toBe(403);
+        expect((await call(name, 'post', `/crm/route-rules/${own.id}/copy-to-location`, { locationId: sites[1] })).status).toBe(403);
+        expect((await call(name, 'post', `/crm/route-rules/${own.id}/archive`)).status).toBe(403);
+      }
+      await ok('patch', `/crm/route-rules/${own.id}`, { geofenceRadius: '1500 ft' });
+      expect(await phoneRadius()).toBe(1500);
+      expect(await ok('post', `/crm/route-rules/${own.id}/test-coordinate`, { lat: POINT.latitude, lng: POINT.longitude })).toMatchObject({ inside: true, radiusFt: 1500 });
+      const copy = await ok<Rule>('post', `/crm/route-rules/${own.id}/copy-to-location`, { locationId: sites[1] });
+      expect(await atSite(sites[1])).toEqual([copy.id, forAll.id]);
+      // "Reset to inherited" and "Delete" both archive: the site goes back to its customer's rule.
+      await ok('post', `/crm/route-rules/${own.id}/archive`);
+      expect(await phoneRadius()).toBe(900);
+      expect(await atSite(sites[0])).toEqual([forAll.id]);
+      await ok('post', '/crm/route-rules/bulk/delete', { ids: [copy.id, forAll.id] });
+      expect(await atSite(sites[1])).toEqual([]);
+      expect(await phoneRadius()).toBe(500);
+      // Kept in the records.
+      expect(await prisma.routeRule.count({ where: { customerId: one } })).toBe(3);
     });
   });
 });

@@ -60,6 +60,12 @@ describe("pages that became a tab of another page", () => {
     for (const form of ["new", "[id]/edit"]) expect(existsSync(join(DASHBOARD, "app/(app)/crm/requirements", form, "page.tsx"))).toBe(true);
   });
 
+  it("include the route rules, with the locations", async () => {
+    expect(await opens("/crm/route-rules?customer=c-1&gps=1&view=map")).toBe("/crm/locations?tab=rules");
+    expect(await opens("/crm/route-rules/r-1/edit")).toBeNull();
+    for (const form of ["new", "[id]/edit"]) expect(existsSync(join(DASHBOARD, "app/(app)/crm/route-rules", form, "page.tsx"))).toBe(true);
+  });
+
   it("have no link or menu entry left", () => {
     const gone = [...moved.map(({ from }) => from), ...merged];
     const left = [...texts, ...apiTexts].flatMap(({ file, text }) => gone.filter((from) => new RegExp(`["'\`]${from}["'\`?]`).test(text)).map((from) => `${file}: ${from}`));

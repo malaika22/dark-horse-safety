@@ -781,7 +781,6 @@ function PriceList({ rules, onChanged }: { rules: CrmPricingRule[]; onChanged: (
 /** Managers open a rule to change it; everyone else sees it as text. */
 function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustomerRules }) {
   const canManage = useCanManage();
-  const edit = (path: string, id: string) => (canManage ? `/crm/${path}/${id}/edit` : null);
   const all = (href: string, label: string) => (
     <div className="mt-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
       <RecordLink href={href}>{label}</RecordLink>
@@ -817,16 +816,16 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
             getKey={(rule) => rule.id}
             render={(rule) => (
               <RelatedRow
-                title={<RecordLink href={edit("route-rules", rule.id)}>{rule.routeLabel ?? rule.code}</RecordLink>}
+                title={<RecordLink href={canManage ? `/crm/route-rules/${rule.id}/edit?customerId=${customerId}` : null}>{rule.routeLabel ?? rule.code}</RecordLink>}
                 meta={[
-                  rule.location ? <RecordLink href={`/crm/locations/${rule.location.id}`}>{nameCase(rule.location.name)}</RecordLink> : null,
+                  rule.location ? <RecordLink href={`/crm/locations/${rule.location.id}?tab=rules`}>{nameCase(rule.location.name)}</RecordLink> : "All sites",
                   rule.geofenceRadius ? `${rule.geofenceRadius} radius` : null,
                   rule.gpsRequired ? "GPS required" : null,
                 ]}
               />
             )}
           />
-          {all(`/crm/route-rules?customer=${customerId}`, "Open in Route rules")}
+          {all(`/crm/locations?tab=rules&customer=${customerId}`, "Open in Route rules")}
         </div>
       ) : null}
     </div>

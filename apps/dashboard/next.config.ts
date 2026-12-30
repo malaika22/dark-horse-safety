@@ -104,6 +104,8 @@ const nextConfig: NextConfig = {
       ...[
         ["/crm/pricing-rules", "/crm/price-list?tab=customer-prices"],
         ["/crm/requirements", "/crm/accounts?tab=requirements"],
+        // Its customer, site, radius, GPS, view and sort settings keep their names.
+        ["/crm/route-rules", "/crm/locations?tab=rules"],
         ["/crm/netsuite-item-mapping", "/crm/price-list"],
         ["/crm/item-rate-mapping", "/crm/price-list?price=set"],
         ["/crm/netsuite-customer-mapping", "/crm/accounts"],

@@ -59,7 +59,10 @@ export function AddContactHeaderButton() {
   );
 }
 
+/** Locations adds a location, or a route rule on that tab. */
 export function AddLocationHeaderButton() {
+  const canManage = useCanManage();
+  if (useUrlValue("tab") === "rules") return canManage ? <AddHeaderButton href="/crm/route-rules/new" label="Add route rule" shortLabel="Add" /> : null;
   return (
     <AddHeaderButton
       href="/crm/locations/new"
@@ -97,17 +100,6 @@ export function AddFormRuleHeaderButton() {
     >
       Add a rule
     </DashboardToolbarButton>
-  );
-}
-
-export function AddRouteRuleHeaderButton() {
-  if (!useCanManage()) return null;
-  return (
-    <AddHeaderButton
-      href="/crm/route-rules/new"
-      label="Add Route Rule"
-      shortLabel="Add"
-    />
   );
 }
 
@@ -226,7 +218,6 @@ export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> 
   "/crm/locations": AddLocationHeaderButton,
   "/crm/price-list": PriceListHeaderButton,
   "/crm/form-rules": AddFormRuleHeaderButton,
-  "/crm/route-rules": AddRouteRuleHeaderButton,
   "/crm/sales-calendar": LogActivityHeaderButton,
   "/crm/quotes": CreateQuoteHeaderButton,
   "/crm/sales": LogActivityHeaderButton,

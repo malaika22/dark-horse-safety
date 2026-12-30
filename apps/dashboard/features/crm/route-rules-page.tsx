@@ -28,6 +28,7 @@ import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { RecordEmpty } from "@/features/records/record-parts";
 import {
   CrmHistoryModal,
   CrmPickModal,
@@ -579,11 +580,14 @@ function sortMapSites(
   return sorted;
 }
 
-export function RouteRulesPage() {
+/** Every rule (Locations → Route rules), or those that count at one site (its Rules tab): its own, and its customer's for all sites. */
+export function RouteRulesPage({ site, onChanged }: { site?: { locationId: string; customerId: string }; /** One was changed or removed. */ onChanged?: () => void }) {
   const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
-  const [query, setQuery] = useUrlSearch();
+  const [search, setQuery] = useUrlSearch();
+  // One site's page has no search or filters.
+  const query = site ? "" : search;
   const [urlState, setUrlState] = useUrlParams(URL_DEFAULTS);
   const sortField = urlState.sort;
   const sortDirection: DashboardSortDirection = urlState.dir === "desc" ? "desc" : "asc";
@@ -603,7 +607,7 @@ export function RouteRulesPage() {
     }),
     [urlState.customer, urlState.site, urlState.gps, urlState.radiusFrom, urlState.radiusTo, urlState.override],
   );
-  const filtersApplied = Boolean(
+  const filtersApplied = !site && Boolean(
     urlState.customer || urlState.site || urlState.gps || urlState.radiusFrom || urlState.radiusTo || urlState.override,
   );
   const setAppliedFilters = (f: RouteFilters) =>
@@ -660,23 +664,40 @@ export function RouteRulesPage() {
     includeLocations: true,
   });
 
-  const reload = React.useCallback(async () => {
+  const { locationId: siteId, customerId: siteCustomerId } = site ?? {};
+  const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await crmApi.routeRulesOverview();
-      setOverview(res.data);
+      const { data } = res;
+      setOverview(
+        siteId
+          ? {
+              ...data,
+              customerDefaults: data.customerDefaults.filter((rule) => rule.customerId === siteCustomerId),
+              siteOverrides: data.siteOverrides.filter((rule) => rule.locationId === siteId),
+              flags: data.flags.filter((flag) => flag.siteId === siteId),
+              insight: data.insight?.locationId === siteId ? data.insight : null,
+            }
+          : data,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load route rules");
       toastApiError(err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [siteId, siteCustomerId]);
 
   React.useEffect(() => {
-    void reload();
-  }, [reload]);
+    void load();
+  }, [load]);
+
+  const reload = async () => {
+    await load();
+    onChanged?.();
+  };
 
   const kpiCells = React.useMemo(() => {
     const kpi = overview?.kpi ?? {};
@@ -802,7 +823,8 @@ export function RouteRulesPage() {
       name: r.name,
       detail: r.detail,
       meta: r.overrides,
-      locationId: r.locationId,
+      // "Open Site" goes nowhere from the site itself.
+      locationId: siteId ? null : r.locationId,
       customerId: r.customerId,
       gpsTone: /not required/i.test(r.gpsLabel)
         ? ("not_required" as const)
@@ -818,6 +840,7 @@ export function RouteRulesPage() {
     flagCountByLocation,
     sortField,
     sortDirection,
+    siteId,
   ]);
 
   const mapSites = React.useMemo(() => {
@@ -1135,7 +1158,7 @@ export function RouteRulesPage() {
   }
 
   const ruleActions: RouteRuleActions = {
-    onEdit: canManage ? (id) => router.push(`/crm/route-rules/${id}/edit`) : undefined,
+    onEdit: canManage ? (id) => router.push(`/crm/route-rules/${id}/edit${siteId ? `?locationId=${siteId}` : ""}`) : undefined,
     onAdjustGeofence: (id) => openGeofenceForRule(id),
     onTestCoordinate: (id) => {
       setTestRuleId(id);
@@ -1210,17 +1233,33 @@ export function RouteRulesPage() {
     detail:
       overview?.systemDefault.detail ??
       "—",
-    appliesTo: overview?.systemDefault.appliesTo ?? 0,
+    // How many sites have no rule: says nothing about this one.
+    appliesTo: site ? undefined : (overview?.systemDefault.appliesTo ?? 0),
     gpsTone: overview?.systemDefault.gpsRequired ? ("required" as const) : ("optional" as const),
   };
 
-  const flagsSummary = React.useMemo(() => {
-    if (!flagFiltersApplied) {
-      return overview?.flagsSummary ?? { total: 0, sites: 0 };
-    }
-    const sites = new Set(filteredFlags.map((f) => f.siteId));
-    return { total: filteredFlags.length, sites: sites.size };
-  }, [flagFiltersApplied, overview, filteredFlags]);
+  const flagsSummary = { total: filteredFlags.length, sites: new Set(filteredFlags.map((f) => f.siteId)).size };
+
+  const addHref = `/crm/route-rules/new${site ? `?${new URLSearchParams(site)}` : ""}`;
+  const add = canManage ? { label: "Add route rule", href: addHref } : undefined;
+  const empty = site ? (
+    <RecordEmpty bare icon="activity" title="No rule for this site" later="A clock-in radius, GPS or route rule for this site, or for all sites of its customer, shows here." action={add} />
+  ) : query.trim() || filtersApplied ? (
+    <RecordEmpty
+      bare
+      title="No rule matches"
+      why="Change the search or the filters to see more."
+      action={{
+        label: "Clear search and filters",
+        onClick: () => {
+          setQuery("");
+          setAppliedFilters(DEFAULT_FILTERS);
+        },
+      }}
+    />
+  ) : (
+    <RecordEmpty bare icon="activity" title="No route rules yet" why="Every site uses the system default." later="A rule for one site, or for all sites of a customer, shows here." action={add} />
+  );
 
   return (
     <CrmListLoadGate
@@ -1230,7 +1269,13 @@ export function RouteRulesPage() {
       onRetry={reload}
       kpiCount={4}
     >
-      <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+      <div className="space-y-5 overflow-x-hidden">
+        {site ? (
+          add && customerDefaults.length && !siteOverrides.length ? (
+            <DashboardToolbarButton onClick={() => router.push(addHref)}>Add a rule for this site</DashboardToolbarButton>
+          ) : null
+        ) : (
+        <>
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
             {kpiCells.map((cell) => (
@@ -1301,8 +1346,10 @@ export function RouteRulesPage() {
             </>
           }
         />
+        </>
+        )}
 
-        {viewMode === "split" ? (
+        {viewMode === "split" && !site ? (
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.9fr)]">
             <RouteGeofenceMap
               sites={mapSites}
@@ -1316,20 +1363,22 @@ export function RouteRulesPage() {
               siteOverrides={siteOverrides}
               compact
               actions={ruleActions}
+              empty={empty}
             />
           </div>
         ) : null}
 
-        {viewMode === "list" ? (
+        {viewMode === "list" || site ? (
           <RouteRulesHierarchyList
             systemDefault={systemDefault}
             customerDefaults={customerDefaults}
             siteOverrides={siteOverrides}
             actions={ruleActions}
+            empty={empty}
           />
         ) : null}
 
-        {viewMode === "map" ? (
+        {viewMode === "map" && !site ? (
           <RouteGeofenceMap
             sites={mapSites}
             selectedId={selectedLocationId}
