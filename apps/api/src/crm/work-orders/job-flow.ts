@@ -158,7 +158,7 @@ export function shownStatusWhere(shown: string): Prisma.WorkOrderWhereInput {
 
 /** What the rule looks at. Anything else (no closeout, no ticket: a job done on paper) is left to the office's Approve. */
 export type CompletionFacts = {
-  /** A form is on file and no required form is missing: the same test as the office's Approve. */
+  /** No form the job needs is missing or returned: the same test as the office's Approve. */
   formsDone: boolean;
   /** The newest closeout. */
   closeout: string | null;

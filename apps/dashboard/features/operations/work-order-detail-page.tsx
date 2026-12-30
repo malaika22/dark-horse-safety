@@ -161,8 +161,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const addPo = () => setModal("po");
   const draft = packet.status === "DRAFT" || packet.status === "PENDING";
   const nobodyAssigned = !packet.crew.some((person) => person.dispatches.length);
+  // Approving is the office's next step only when nothing else is left to open; before that it stays in the menu.
+  const approveNext = packet.canApprove && packet.nextStep?.by === "OFFICE" && !packet.nextStep.href;
   // One main action for the step the job is at; while the technician acts next, there is none.
-  const main = !canWrite ? exportAction : onHold ? releaseAction : draft ? readyAction : nobodyAssigned ? assignAction : packet.canApprove ? approveAction : null;
+  const main = !canWrite ? exportAction : onHold ? releaseAction : draft ? readyAction : nobodyAssigned ? assignAction : approveNext ? approveAction : null;
   const menu = [
     ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
     ...(canWrite && !onHold ? [assignAction] : []),

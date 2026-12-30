@@ -264,7 +264,7 @@ export function openItems(job: {
     const { missingForms, returnedForms } = job;
     if (missingForms.length) add('forms', `Missing forms: ${missingForms.join(', ')}`, null, true);
     if (returnedForms.length) add('forms', `Returned to the technician: ${returnedForms.join(', ')}`, null, true);
-    if (!missingForms.length && !returnedForms.length) add('forms', 'No JSA, permit or site form filed yet', null, true);
+    if (!missingForms.length && !returnedForms.length) add('forms', 'A form on the closeout is not sent yet', null, true);
   }
   if (job.closeout && job.closeout.status !== 'ACCEPTED') {
     const state: Record<string, string> = {

@@ -34,8 +34,8 @@ export type MoveInput = {
 export type Moved = { id: string; code: string; from: JobStatus; to: JobStatus };
 
 /**
- * The forms test of a job, for the office's Approve and for completing by itself: a form is on file (or the closeout's
- * own list is all sent in, or the office ticked it), no form a rule asks for is missing, and none is back with the technician.
+ * The forms test of a job, for the office's Approve and for completing by itself: no form the job needs is missing, none is
+ * back with the technician, and the closeout's own list, if it has one, is all sent in. A job that needs no form has nothing to wait for.
  */
 export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; code: string; formsCompletedAt: Date | null }) {
   const [filed, closeout, missing, returned] = await Promise.all([
@@ -45,7 +45,7 @@ export async function jobFormsDone(db: Tx | PrismaService, job: { id: string; co
     db.safetyFormSubmission.count({ where: { workOrderId: job.id, ...returnedForm } }),
   ]);
   const list = Array.isArray(closeout?.forms) ? (closeout.forms as Array<{ status?: string }>) : [];
-  const onFile = Boolean(job.formsCompletedAt) || (filed.get(job.id) ?? 0) > 0 || (list.length > 0 && list.every((form) => String(form.status ?? '').toUpperCase().includes('SUBMIT')));
+  const onFile = Boolean(job.formsCompletedAt) || (filed.get(job.id) ?? 0) > 0 || list.every((form) => String(form.status ?? '').toUpperCase().includes('SUBMIT'));
   return onFile && !missing.length && !returned;
 }
 

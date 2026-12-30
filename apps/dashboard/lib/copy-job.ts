@@ -29,6 +29,13 @@ export const copiedCrew = (crew: CrmJobPacket["crew"]) =>
     return [{ id, truck: stays.findLast((one) => one.truck)?.truck ?? "" }];
   });
 
+/** The forms picked for the job, on the form's own list. The job keeps their names in capitals. */
+export const copiedForms = (names: string[] | undefined, known: Array<{ id: string; label: string }>) => {
+  const plain = (name: string) => name.trim().replace(/\s+/g, " ").toUpperCase();
+  const picked = new Set((names ?? []).map(plain));
+  return Object.fromEntries(known.filter((form) => picked.has(plain(form.label))).map((form) => [form.id, true]));
+};
+
 /** "HOT WORK; SITE SAFETY / STANBY" as the form's own types (the client writes STANDBY without its D). */
 export const copiedJobTypes = (text: string | null | undefined, known: string[]) => {
   const types = (text ?? "").split(";").map((type) => type.trim().toUpperCase().replace("STANBY", "STANDBY"));
