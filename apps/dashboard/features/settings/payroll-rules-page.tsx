@@ -3,13 +3,17 @@
 import * as React from "react";
 import { DashboardSelect, cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { openListTab, useUrlReady, useUrlValue } from "@/lib/use-url-search";
+import { PayCycleSettingsPage } from "@/features/hr/pay-cycle-settings-page";
+import { useRecordData } from "@/features/records/record-list";
+import { RecordTabs } from "@/features/records/record-tabs";
 import { settingsApi, type PayrollRules, type PayrollRulesInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { TimeCategoriesPage } from "./time-categories-page";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
 const CYCLE = ["WEEKLY", "BIWEEKLY", "SEMIMONTHLY"];
-const OT = ["AFTER 8H / DAY", "AFTER 40H / WEEK"];
 const LONG = ["OVER 12H / SHIFT", "OVER 10H / SHIFT"];
 const ROUND = ["5 MIN", "6 MIN", "15 MIN"];
 const GRACE = ["1H", "2H", "4H"];
@@ -20,7 +24,6 @@ function inputOf(rules: PayrollRules): PayrollRulesInput {
   return {
     payCycleLength: rules.payCycleLength,
     currentCycleStart: rules.currentCycleStart,
-    overtimeThreshold: rules.overtimeThreshold,
     longShiftFlag: rules.longShiftFlag,
     seventhDayRule: rules.seventhDayRule,
     autoApproveClean: rules.autoApproveClean,
@@ -32,7 +35,34 @@ function inputOf(rules: PayrollRules): PayrollRulesInput {
   };
 }
 
+/** Settings → Payroll Rules: the rules, the pay cycles with their holidays, and the kinds of time. */
 export function PayrollRulesPage() {
+  // The first render may still read the previous page's URL.
+  return useUrlReady() ? <PayrollTabs /> : null;
+}
+
+function PayrollTabs() {
+  const isAdmin = useIsAdmin();
+  const tab = useUrlValue("tab");
+  const categories = useRecordData("categories", () => settingsApi.timeCategories());
+  return (
+    <div className={settingsPageClass}>
+      <RecordTabs
+        label="Payroll rules"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "rules", label: "Rules", render: () => <PayrollRulesForm /> },
+          // Hours and amounts of every cycle: admins only, as the API has it.
+          { id: "pay-cycles", label: "Pay cycles", show: isAdmin, render: () => <PayCycleSettingsPage /> },
+          { id: "time-categories", label: "Time categories", count: categories.data?.items.length, render: () => <TimeCategoriesPage onChanged={categories.reload} /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+function PayrollRulesForm() {
   const isAdmin = useIsAdmin();
   const [saved, setSaved] = React.useState<PayrollRules | null>(null);
   const [form, setForm] = React.useState<PayrollRulesInput | null>(null);
@@ -76,7 +106,7 @@ export function PayrollRulesPage() {
   if (!form || !saved) return null;
 
   return (
-    <LockedFields locked={!isAdmin} className={`${settingsPageClass} pb-24`}>
+    <LockedFields locked={!isAdmin} className="space-y-5 pb-24">
       <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Pay cycle & overtime</h3>
@@ -87,7 +117,14 @@ export function PayrollRulesPage() {
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Select label="Pay cycle length" value={form.payCycleLength} options={CYCLE} onChange={(value) => set("payCycleLength", value)} />
           <Field label="Current cycle start" value={saved.currentCycleStart} />
-          <Select label="Overtime threshold" value={form.overtimeThreshold} options={OT} onChange={(value) => set("overtimeThreshold", value)} />
+          <div>
+            <Field label="Overtime threshold" value={saved.overtimeThreshold} />
+            {isAdmin ? (
+              <button type="button" onClick={() => openListTab("pay-cycles")} className="mt-1 font-sans text-[12px] uppercase text-[#60A5FA] underline">
+                Change it under Pay cycles
+              </button>
+            ) : null}
+          </div>
           <Select label="Long-shift flag" value={form.longShiftFlag} options={LONG} onChange={(value) => set("longShiftFlag", value)} />
         </div>
         <div className="mt-4 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-4">
@@ -166,7 +203,7 @@ export function PayrollRulesPage() {
   );
 }
 
-/** Read-only: the current cycle comes from the pay cycles (HR), not from this form. */
+/** Read-only: the current cycle and the overtime threshold come from the Pay cycles tab, not from this form. */
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <label className={labelClass}>

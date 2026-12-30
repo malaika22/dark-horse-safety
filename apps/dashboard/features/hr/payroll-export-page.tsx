@@ -1,29 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { DashboardExportMenu, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi } from "@/lib/hr-api";
 import { toastSuccess } from "@/lib/toast";
 import { ConfirmPayrollExportModal, ExportCreatedModal, ExportFailedModal } from "@/features/hr/payroll-export-modals";
 import { LockCycleDialog } from "./cycle-lock-dialogs";
-import { PayrollReady, PayrollScreen, usePayroll } from "./payroll-parts";
+import { PayrollStep, type Payroll } from "./payroll-parts";
 
-const SOURCE = { kpi: hrApi.adpExportKpi, rows: hrApi.listAdpExport };
 type Preview = Awaited<ReturnType<typeof hrApi.adpExportConfirm>>["data"];
 type Answer = Awaited<ReturnType<typeof hrApi.adpExportNow>>["data"];
 
-export function PayrollExportPage() {
-  return (
-    <PayrollReady>
-      <Export />
-    </PayrollReady>
-  );
-}
-
-function Export() {
-  const router = useRouter();
-  const payroll = usePayroll(SOURCE);
+/** Payroll, step 2: the file for ADP. */
+export function PayrollExport({ payroll }: { payroll: Payroll }) {
   const { busy, run, reload, filter, kpi } = payroll;
   const cycleId = kpi?.cycleId;
   const [preview, setPreview] = React.useState<Preview | null>(null);
@@ -35,8 +24,8 @@ function Export() {
   const openPreview = () => void run(async () => setPreview((await hrApi.adpExportConfirm(cycleId)).data));
 
   return (
-    <PayrollScreen
-      title="Payroll export"
+    <PayrollStep
+      what="Step 2: download the reviewed hours and gross pay of this cycle as a file and upload it to ADP yourself. Nothing is sent to ADP from here."
       payroll={payroll}
       actions={(cycle) => (
         <>
@@ -54,8 +43,6 @@ function Export() {
               },
             ]}
           />
-          <DashboardToolbarButton onClick={() => router.push(`/hr/payroll-review?cycle=${cycle.cycleId}`)}>Payroll review</DashboardToolbarButton>
-          <DashboardToolbarButton onClick={() => router.push("/hr/payroll-export/off-cycle")}>Off-cycle run</DashboardToolbarButton>
           {/* A paid cycle has nothing left to export; the API refuses it too. */}
           {!cycle.paidOn && cycle.people ? (
             <DashboardToolbarButton variant="primary" disabled={busy} onClick={openPreview}>
@@ -77,7 +64,7 @@ function Export() {
         destination={preview?.destination ?? ""}
         warning={preview?.warning}
         onClose={() => setPreview(null)}
-        onReviewExceptions={() => router.push(`/hr/payroll-review?cycle=${cycleId}&hasExceptions=YES`)}
+        onReviewExceptions={() => filter({ tab: "", q: "", status: "", hasExceptions: "YES" })}
         onExportNow={() =>
           void run(async () => {
             const { data } = await hrApi.adpExportNow(preview?.cycleId ?? cycleId);
@@ -133,6 +120,6 @@ function Export() {
           }}
         />
       ) : null}
-    </PayrollScreen>
+    </PayrollStep>
   );
 }

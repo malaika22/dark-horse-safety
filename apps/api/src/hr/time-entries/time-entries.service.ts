@@ -563,7 +563,6 @@ export class TimeEntriesService {
       jobMissing,
       gpsFlagged,
       repeated,
-      editRequests,
     ] = await Promise.all([
       this.prisma.timeEntry.groupBy({
         by: ['billable'],
@@ -577,9 +576,6 @@ export class TimeEntriesService {
       count(JOB_MISSING),
       count({ gpsFlagged: true }),
       count(FLAGS.repeated),
-      this.prisma.timeEditRequest.count({
-        where: { status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } },
-      }),
     ]);
     const sum = (rows: typeof byBillable) =>
       round2(rows.reduce((total, row) => total + dec(row._sum.hours), 0));
@@ -596,7 +592,6 @@ export class TimeEntriesService {
         jobMissing,
         gpsFlagged,
         repeated,
-        editRequests,
         period,
       },
     };

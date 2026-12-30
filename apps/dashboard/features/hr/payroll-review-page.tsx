@@ -15,24 +15,15 @@ import {
   type ResolveKind,
 } from "@/features/hr/payroll-resolve-modals";
 import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
-import { PayrollReady, PayrollScreen, usePayroll } from "./payroll-parts";
+import { PayrollStep, type Payroll } from "./payroll-parts";
 import { hours } from "./time-words";
 
-const SOURCE = { kpi: hrApi.payrollReviewKpi, rows: hrApi.listPayrollReview };
 /** The exception being resolved, with what its dialog shows. */
 type Resolving = { kind: ResolveKind; id: string; meta: string; entry: Record<string, string> };
 
-export function PayrollReviewPage() {
-  return (
-    <PayrollReady>
-      <Review />
-    </PayrollReady>
-  );
-}
-
-function Review() {
+/** Payroll, step 1: check, approve and lock a pay cycle. */
+export function PayrollReview({ payroll }: { payroll: Payroll }) {
   const router = useRouter();
-  const payroll = usePayroll(SOURCE);
   const { busy, run, reload } = payroll;
   const { askConfirm, dialogs } = useCrmDialogs();
   const [resolving, setResolving] = React.useState<Resolving | null>(null);
@@ -60,7 +51,7 @@ function Review() {
   const approve = async (cycle: HrPayrollKpi) => {
     const ok = await askConfirm({
       title: "Approve payroll total",
-      description: `Cycle ${cycle.cycleCode} (${cycleDates(cycle)}): ${cycle.people} people, ${hours(cycle.checks ? cycle.hours.paid : cycle.basisHours)} paid, gross ${cycle.gross}. This is recorded with the time and cannot be undone here.`,
+      description: `Cycle ${cycle.cycleCode} (${cycleDates(cycle)}): ${cycle.people} people, ${hours(cycle.checks ? cycle.hours.paid : cycle.basisHours)}. Gross: ${cycle.gross}. This is recorded with the time and cannot be undone here.`,
       confirmLabel: "Approve",
     });
     if (ok)
@@ -81,8 +72,8 @@ function Review() {
   const dialog = (kind: ResolveKind) => ({ open: resolving?.kind === kind, busy, metaLine: resolving?.meta ?? "", onClose: () => setResolving(null) });
 
   return (
-    <PayrollScreen
-      title="Payroll review"
+    <PayrollStep
+      what="Step 1: check everybody's hours and pay, solve the problems, approve the total, then lock the cycle so its time can't change any more."
       payroll={payroll}
       detailed
       onException={openException}
@@ -94,7 +85,6 @@ function Review() {
               { id: "report", label: "Payroll report of the cycle (CSV)", onSelect: () => download(() => hrApi.generatePayrollReport(cycle.cycleId)) },
             ]}
           />
-          <DashboardToolbarButton onClick={() => router.push(`/hr/payroll-export?cycle=${cycle.cycleId}`)}>Payroll export</DashboardToolbarButton>
           {/* A paid cycle has nothing left to approve, lock or unlock; the API refuses it too. */}
           {!cycle.paidOn && cycle.canLock ? (
             <DashboardToolbarButton disabled={busy} onClick={() => setLock({ Dialog: LockCycleDialog, cycleId: cycle.cycleId })}>
@@ -167,6 +157,6 @@ function Review() {
           }}
         />
       ) : null}
-    </PayrollScreen>
+    </PayrollStep>
   );
 }

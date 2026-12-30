@@ -548,7 +548,6 @@ export type HrTimeEntryKpi = {
   jobMissing: number;
   gpsFlagged: number;
   repeated: number;
-  editRequests: number;
   /** null when dates or all time are shown. */
   period: DashboardPeriod | null;
 };
@@ -863,7 +862,7 @@ export type HrPayrollException = {
   href?: string;
 };
 
-/** One person in a pay cycle, the same on Payroll Review and Payroll Export. */
+/** One person in a pay cycle, the same on both steps of Payroll. */
 export type HrPayrollRow = {
   id: string;
   employeeId: string;
@@ -1539,7 +1538,7 @@ export const hrApi = {
         pendingCount: number;
         processedCount: number;
         /** Off-cycle check runs already paid in ADP (from the import) */
-        pastRuns?: Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>;
+        pastRuns: Array<{ code: string; checkDate: string; periodStart: string; periodEnd: string; checks: number; hours: number; status: string }>;
       }>
     >(`/hr/payroll-review/off-cycle/kpi`),
   listOffCycle: (params?: HrListParams) =>
@@ -1566,8 +1565,6 @@ export const hrApi = {
       ApiData<{ processed: number; runLabel: string; message: string }>
     >(`/hr/payroll-review/off-cycle/process`, {}),
 
-  adpExportKpi: (cycleId?: string) => api.get<ApiData<HrPayrollKpi>>(`/hr/payroll-export/kpi${q({ cycleId })}`),
-  listAdpExport: (params?: HrListParams) => api.get<ApiList<HrPayrollRow>>(`/hr/payroll-export${q(params)}`),
   /** Every row matching the search and filter, as CSV. Logged: it holds pay. */
   adpExportTable: (params?: HrListParams) =>
     api.get<ApiData<{ csv: string; filename: string; rows: number }>>(`/hr/payroll-export/table${q(params)}`),
@@ -1809,7 +1806,10 @@ export const hrApi = {
 
 export type HrGpsFlagListItem = {
   id: string;
+  employeeId: string;
   employee: string;
+  at: "CLOCK_IN" | "CLOCK_OUT";
+  eventAt: string;
   eventAtLabel: string;
   ageLabel: string;
   distanceLabel: string;
@@ -1822,6 +1822,8 @@ export type HrGpsFlagListItem = {
 };
 
 export type HrGpsFlagDetail = HrGpsFlagListItem & {
+  /** The time entry it was raised on, while that still exists. */
+  timeEntryId: string | null;
   title: string;
   alertBanner: string;
   timeOfEvent: string;
@@ -1829,6 +1831,7 @@ export type HrGpsFlagDetail = HrGpsFlagListItem & {
   customer?: string | null;
   flagAge: string;
   explanation?: string | null;
+  explainedAt?: string | null;
   explainedAtLabel?: string | null;
   photoLabel?: string | null;
   photoMeta?: string | null;

@@ -4,7 +4,6 @@ import * as React from "react";
 import { nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { hrApi, type HrCorrectionForm, type HrCorrectionFormDetail } from "@/lib/hr-api";
-import { listBackHref } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
@@ -26,7 +25,7 @@ export function CorrectionFormPage({ formId }: { formId: string }) {
     }),
   );
   const name = form ? personCase(form.person.name) : "";
-  useSetHeaderBreadcrumb(form ? `Employees & HR / Time Edit Requests / ${name}` : "Employees & HR / Time Edit Requests");
+  useSetHeaderBreadcrumb(form ? `Employees & HR / Time Entries / Edit requests / ${name}` : "Employees & HR / Time Entries / Edit requests");
   useSetHeaderActions(null, [formId]);
   if (!form) {
     return (
@@ -34,7 +33,7 @@ export function CorrectionFormPage({ formId }: { formId: string }) {
         loading={!error}
         error={error ?? undefined}
         errorTitle={missing ? "Correction form not found" : undefined}
-        backHref={missing ? listBackHref("/hr/time-edit-requests") : undefined}
+        backHref={missing ? "/hr/time-entries?tab=edit-requests&status=HISTORY" : undefined}
         onRetry={missing ? undefined : reload}
       >
         {null}
@@ -75,7 +74,7 @@ export function CorrectionFormPage({ formId }: { formId: string }) {
           <SameDay form={form} />
           {form.personForms > 1 ? (
             <p className="font-sans text-[14px] leading-5 text-[#E4E4E7]">
-              <RecordLink href={`/hr/time-edit-requests?status=HISTORY&tech=${encodeURIComponent(theirs)}`}>All {form.personForms.toLocaleString("en-US")} correction forms by {name}</RecordLink>
+              <RecordLink href={`/hr/time-entries?tab=edit-requests&status=HISTORY&tech=${encodeURIComponent(theirs)}`}>All {form.personForms.toLocaleString("en-US")} correction forms by {name}</RecordLink>
             </p>
           ) : null}
         </div>

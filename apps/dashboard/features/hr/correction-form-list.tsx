@@ -14,7 +14,7 @@ import { clockRange } from "./time-words";
 
 const PAGE_SIZE = 25;
 const quiet = "text-[#A1A1AA]";
-export const formHref = (id: string) => `/hr/time-edit-requests/forms/${id}`;
+export const formHref = (id: string) => `/hr/time-entries/forms/${id}`;
 
 const COLUMNS: RecordColumn<HrCorrectionForm>[] = [
   {

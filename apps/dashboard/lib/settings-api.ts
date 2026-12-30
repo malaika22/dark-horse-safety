@@ -278,7 +278,7 @@ export type PayrollRules = {
   nextCloseDate: string;
 };
 
-export type PayrollRulesInput = Omit<PayrollRules, "id" | "lastExportLabel" | "lastExportDate" | "nextCloseLabel" | "nextCloseDate">;
+export type PayrollRulesInput = Omit<PayrollRules, "id" | "overtimeThreshold" | "lastExportLabel" | "lastExportDate" | "nextCloseLabel" | "nextCloseDate">;
 
 export type DeviceQueueItem = {
   id: string;

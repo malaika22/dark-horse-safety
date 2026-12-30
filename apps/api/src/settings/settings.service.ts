@@ -5,6 +5,7 @@ import { actorLabel } from '../safety/records/safety-input';
 import { WOULD_EMPTY, wouldEmpty } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { refusePaid } from '../hr/pay-cycle/cycle-calendar';
+import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
 import {
   DATA_INTEGRATIONS,
@@ -455,14 +456,16 @@ export class SettingsService implements OnModuleInit {
 
   /** Current cycle start, last export and next close come from the pay cycles; the stored text was sample data. */
   private async withPayrollReadouts<T extends object>(row: T) {
-    const [exported, next, current] = await Promise.all([
+    const [exported, next, current, overtimeThreshold] = await Promise.all([
       this.prisma.payCycle.findFirst({ where: { payrollReportAt: { not: null } }, orderBy: { payrollReportAt: 'desc' } }),
       this.prisma.payCycle.findFirst({ where: { lockAt: { gt: new Date() } }, orderBy: { lockAt: 'asc' } }),
       this.currentPayCycle(),
+      overtimeLimitWords(this.prisma),
     ]);
     const day = cycleDay;
     return {
       ...row,
+      overtimeThreshold,
       currentCycleStart: payCycleReadout(current).currentCycleStart,
       lastExportLabel: exported ? `CYCLE ${exported.code} · ${day(exported.startDate)} – ${day(exported.endDate)}` : 'NO PAYROLL EXPORTED YET',
       lastExportDate: exported?.payrollReportAt ? day(exported.payrollReportAt) : '—',

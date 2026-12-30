@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardExportMenu, DashboardPagination, DashboardRowActionMenu, DashboardSearchInput, DashboardToolbarButton, cn, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx, type CrmPriceItem } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
+import { openListTab, pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
@@ -121,8 +121,7 @@ function PriceListTabs() {
       <RecordTabs
         label="Price list"
         value={tab}
-        // The filters of one list mean nothing on the other.
-        onChange={(id) => pushUrl({ ...Object.fromEntries([...new URLSearchParams(window.location.search).keys()].map((key) => [key, ""])), tab: id })}
+        onChange={openListTab}
         tabs={[
           { id: "items", label: "All items", count: items.data?.total, render: () => <ItemList onChanged={recount} /> },
           { id: CUSTOMER_PRICES, label: "Customer prices", count: prices.data?.total, render: () => <PricingRulesPage onChanged={recount} /> },

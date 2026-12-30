@@ -5,15 +5,17 @@ import {
   DashboardModal,
   DashboardTextAreaField,
   DashboardTextField,
+  DashboardToolbarButton,
   cn,
+  personCase,
 } from "@dark-horse-safety/ui";
 import { hrApi, type HrGpsFlagDetail } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { formatYardDate } from "@/lib/yard-time";
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+    <span className="mb-1.5 block font-sans text-[13px] text-[#A1A1AA]">
       {children}
     </span>
   );
@@ -38,10 +40,10 @@ function ChipToggle({
             type="button"
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
+              "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[13px] font-normal tracking-[-0.01em]",
               active
                 ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
-                : "border-[#27272A] bg-transparent text-[#71717B]",
+                : "border-[#27272A] bg-transparent text-[#A1A1AA]",
             )}
           >
             {o.label}
@@ -54,11 +56,7 @@ function ChipToggle({
 
 function flagSummary(flag: HrGpsFlagDetail | null) {
   if (!flag) return "";
-  const datePart =
-    flag.eventAtLabel.split(" -")[0]?.trim() ||
-    flag.eventAtLabel.split(" ·")[0]?.trim() ||
-    "";
-  return `${flag.employee} · ${flag.typeLabel} · ${datePart}`;
+  return `${personCase(flag.employee)} · ${flag.typeLabel} · ${formatYardDate(flag.eventAt)}`;
 }
 
 export function RequestMoreInfoModal({
@@ -116,17 +114,13 @@ export function RequestMoreInfoModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[13px] text-[#A1A1AA]"
           >
             Cancel
           </button>
-          <PayrollPrimaryButton
-            disabled={busy}
-            onClick={() => void submit()}
-            className="rounded-full px-5"
-          >
-            Send Request
-          </PayrollPrimaryButton>
+          <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void submit()}>
+            Send request
+          </DashboardToolbarButton>
         </div>
       }
     >
@@ -216,7 +210,7 @@ export function RejectGpsFlagModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[13px] text-[#A1A1AA]"
           >
             Cancel
           </button>
@@ -224,7 +218,7 @@ export function RejectGpsFlagModal({
             type="button"
             disabled={busy}
             onClick={() => void submit()}
-            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#D65A57] px-4 font-sans text-[12px] font-[590] uppercase text-white disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-[#D65A57] px-4 font-sans text-[13px] font-[590] text-white disabled:opacity-50"
           >
             Reject Flag
           </button>
