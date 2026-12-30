@@ -99,18 +99,13 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/hr/training",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Training",
+    breadcrumb: "Employees & HR / Training",
+    pageTitle: null,
   },
   {
     path: "/hr/training/new",
     breadcrumb: "Employees & HR / Training",
     pageTitle: "New Training Record",
-  },
-  {
-    path: "/hr/sse-programme",
-    breadcrumb: "Employees & HR",
-    pageTitle: "SSE Programme",
   },
   {
     path: "/hr/on-call-rotation",
@@ -255,11 +250,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/safety/forms",
     breadcrumb: "Safety & Comp.",
     pageTitle: "Form templates",
-  },
-  {
-    path: "/safety/certifications",
-    breadcrumb: "Safety & Comp.",
-    pageTitle: "Certifications",
   },
   {
     path: "/safety/incidents",

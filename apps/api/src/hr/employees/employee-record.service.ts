@@ -446,8 +446,6 @@ export class EmployeeRecordService {
             with: asSse ? f.mentor : f.sse,
             withId: (asSse ? f.mentorEmployeeId : f.sseEmployeeId) ?? null,
             submitter: f.submitter,
-            // The name the SSE Programme page finds this form by.
-            find: f.sse === '—' ? f.mentor : f.sse,
             ...(manager
               ? { rating: f.submitter === 'SSE' ? f.mentorRating : f.sseRating }
               : {}),

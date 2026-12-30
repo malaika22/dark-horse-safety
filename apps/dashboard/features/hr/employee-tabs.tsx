@@ -343,7 +343,7 @@ export function FormsTab({ employeeId }: { employeeId: string }) {
             getKey={(form) => form.id}
             render={(form) => (
               <RelatedRow
-                title={<RecordLink href={`/hr/sse-programme?q=${encodeURIComponent(form.find)}`}>{formatYardDate(form.date)}</RecordLink>}
+                title={<RecordLink href={`/hr/training?tab=sse&q=${encodeURIComponent(form.number)}`}>{formatYardDate(form.date)}</RecordLink>}
                 meta={[
                   <React.Fragment key="with">
                     {form.role === "SSE" ? "As the SSE, mentor " : "As the mentor of "}
@@ -400,8 +400,8 @@ export function TrainingTab({ person }: { person: HrEmployeeDetail }) {
           empty="No training on file"
           render={(record) => (
             <RelatedRow
-              // Staff records open on the Training page, found by their submission number.
-              title={<RecordLink href={record.submissionNumber ? `/hr/training?q=${encodeURIComponent(record.submissionNumber)}` : null}>{sentenceCase(record.topic)}</RecordLink>}
+              // The Training page finds it by its submission number, also for somebody who is not staff.
+              title={<RecordLink href={record.submissionNumber ? `/hr/training?people=all&q=${encodeURIComponent(record.submissionNumber)}` : null}>{sentenceCase(record.topic)}</RecordLink>}
               meta={[
                 record.date ? formatYardDate(record.date) : "No completion date",
                 record.expiresAt ? `Expires ${formatYardDate(record.expiresAt)}` : null,

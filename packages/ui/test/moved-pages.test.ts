@@ -24,6 +24,15 @@ describe("pages that became a tab of another page", () => {
     }
   });
 
+  it("are the ones that Training replaced, too", () => {
+    expect(moved).toEqual(
+      expect.arrayContaining([
+        { from: "/hr/sse-programme", to: "/hr/training", tab: "sse" },
+        { from: "/safety/certifications", to: "/hr/training", tab: "records" },
+      ]),
+    );
+  });
+
   it("include the two that are Assets now", () => {
     expect(moved.filter(({ to }) => to === "/fleet/assets").map(({ from, tab }) => [from, tab])).toEqual([["/fleet/asset-readiness", "ANY"], ["/fleet/unaccounted", "missing"]]);
   });

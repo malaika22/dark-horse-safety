@@ -2,7 +2,7 @@ import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole, type Blank } from "@/lib/whole-answer";
-import type { BillDocument, CrmRecordEvent } from "@/lib/crm-api";
+import type { BillDocument, CrmChoice, CrmRecordEvent } from "@/lib/crm-api";
 import type { DashboardPeriod } from "@/lib/operations-api";
 
 export type ApiData<T> = { data: T };
@@ -195,8 +195,6 @@ export type HrEmployeeForms = {
     with: string;
     withId: string | null;
     submitter: string;
-    /** The name the SSE Programme page finds this form by. */
-    find: string;
     /** Admins and supervisors only. */
     rating?: number | null;
   }>;
@@ -1672,6 +1670,8 @@ export const hrApi = {
     api.get<ApiData<HrTrainingDashboard>>(`/hr/training/dashboard`),
   listTrainingRecords: (params?: HrListParams) =>
     api.get<ApiList<HrTrainingRecord>>(`/hr/training/records${q(params)}`),
+  trainingRecordFilters: (params?: HrListParams) =>
+    api.get<ApiData<HrTrainingFilters>>(`/hr/training/records/filters${q(params)}`),
   /** Every record matching the list filters (kind, q, sort) as CSV. */
   exportTrainingRecords: (params?: HrListParams) =>
     api.get<ApiData<{ csv: string; filename: string }>>(`/hr/training/records/export${q(params)}`),
@@ -1985,6 +1985,8 @@ export type HrTrainingRecord = {
   employee: string;
   employeeId: string;
   employeeCode: string;
+  /** A customer's worker, or somebody on the training file who is not on payroll: no employee page. */
+  outside: boolean;
   /** H₂S / First Aid / Fit Test / BBS / SSE / General. */
   type: string;
   topic: string;
@@ -1992,6 +1994,7 @@ export type HrTrainingRecord = {
   reference?: string | null;
   /** The form the record came from (e.g. "SSE FORM"). */
   source?: string | null;
+  certificateName?: string | null;
   certificateUrl?: string | null;
   date?: string | null;
   dateRaw?: string | null;
@@ -2006,6 +2009,13 @@ export type HrTrainingRecord = {
   certType?: string | null;
   /** An imported trainee's companies, from the training file. */
   company?: string | null;
+};
+
+export type HrTrainingFilters = {
+  /** Records of each group, and how many people they are of. */
+  people: { everyone: number; employees: number; outside: number; employeePeople: number; outsidePeople: number };
+  results: CrmChoice[];
+  kinds: CrmChoice[];
 };
 
 export type HrTrainingDashboard = {
@@ -2027,24 +2037,37 @@ export type HrTrainingDashboard = {
     assignments: {
       completed: number;
       total: number;
-      summaryLabel: string;
       overdueLabel: string;
-      rows: Array<{ id: string; name: string; status: string }>;
+      /** Not completed yet, the ones due first on top. */
+      rows: Array<{
+        id: string;
+        employeeId: string;
+        employee: string;
+        course: string;
+        dueDate: string | null;
+        overdue: boolean;
+        reason: string;
+        linkedSource: string | null;
+        status: string;
+      }>;
     };
-    certificates: Array<{
-      id: string;
-      label: string;
-      subtitle?: string | null;
-      verification: string;
-      verificationLabel?: string;
-      fileUrl?: string | null;
-    }>;
-    expiry: Array<{
-      id: string;
-      title: string;
-      subtitle?: string | null;
-      action: string;
-    }>;
+    certificates: {
+      /** All of them; the client's ones repeat a training record. */
+      total: number;
+      /** The ones that no training record shows: added in the app. */
+      added: Array<{
+        id: string;
+        employeeId: string;
+        employee: string;
+        label: string;
+        issuer: string | null;
+        expiry: string | null;
+        verification: string;
+        fileName: string | null;
+        fileUrl: string | null;
+        addedOn: string;
+      }>;
+    };
     quizzes: Array<{
       id: string;
       title: string;
@@ -2054,53 +2077,54 @@ export type HrTrainingDashboard = {
   };
 };
 
-export type HrSseRow = {
+export type HrSseForm = {
   id: string;
-  label: string;
-  status: string;
-  action: string;
-  /** Rating and the form's comments. */
-  detail?: string | null;
-  /** The person the row links to, when they are an employee. */
-  employeeId?: string | null;
+  /** The client's submission number. */
+  number: string;
+  date: string;
+  /** The mentor rates the SSE, the SSE rates the mentor; the older onboarding forms rate nobody. */
+  by: "MENTOR" | "SSE" | "ONBOARDING";
+  sse: string;
+  sseId: string | null;
+  mentor: string;
+  mentorId: string | null;
+  /** Rating and comments: admins and supervisors only. */
+  rating: number | null;
+  ratingMax: number;
+  comments: string;
+  /** Onboarding forms only. */
+  hireDate: string;
+  years: string;
+};
+
+export type HrSsePair = {
+  id: string;
+  mentor: string;
+  mentorId: string | null;
+  sse: string;
+  sseId: string | null;
+  forms: number;
+  latest: string | null;
+  /** Only for a pairing set up in the app. */
+  app?: { since: string; status: string; evaluation: string | null; graduation: string; decision: string | null; updated: string };
+};
+
+export type HrSseMentor = {
+  id: string;
+  name: string;
+  employeeId: string | null;
+  forms: number;
+  /** Average rating by SSEs (of 140), and of SSEs by this mentor (of 130). */
+  rated: number | null;
+  rates: number | null;
 };
 
 export type HrSseDashboard = {
-  kpis: {
-    activePairings: number;
-    pairingsLabel: string;
-    evaluationsThisWeek: string;
-    missingLabel: string;
-    sseEvaluations: number;
-    cycleLabel: string;
-  };
-  widgets: {
-    pairings: HrSseRow[];
-    evaluationsDue: {
-      completed: number;
-      total: number;
-      summaryLabel: string;
-      pendingLabel: string;
-      rows: HrSseRow[];
-    };
-    mentorScorecard: HrSseRow[];
-    graduation: Array<{
-      id: string;
-      name: string;
-      label: string;
-      action: string;
-      employeeId?: string | null;
-    }>;
-    decisions: Array<{
-      id: string;
-      label: string;
-      detail?: string | null;
-      action: string;
-    }>;
-    feedback: HrSseRow[];
-    /** The older onboarding forms: hire date and years of oilfield experience. */
-    onboarding: HrSseRow[];
-  };
+  /** Forms dated this week. */
+  thisWeek: number;
+  forms: HrSseForm[];
+  pairs: HrSsePair[];
+  mentors: HrSseMentor[];
 };
 
 export type HrSupervisorRoute = {
