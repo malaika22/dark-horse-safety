@@ -2216,16 +2216,16 @@ Offline clock actions go into a local queue and flush with `POST /clock/sync` in
 
 ## 10. Fleet — same records as the admin portal
 
-These routes call the admin fleet services. A row created or changed here is the row Fleet → Assets, Inspections, Calibration, Repair Requests, Trucks, and Unaccounted already list. Paths are under `/mobile/v1/fleet`. The signed-in employee is the inspector and the checkout holder. Inspection `source` is always `MOBILE_APP`.
+These routes call the admin fleet services. A row created or changed here is the row Fleet → Assets, Inspections, Calibration, Repair Requests, and Trucks already list. Paths are under `/mobile/v1/fleet`. The signed-in employee is the inspector and the checkout holder. Inspection `source` is always `MOBILE_APP`.
 
 | Method | Path | What the admin portal shows |
 |---|---|---|
 | `GET` | `/fleet/truck` | The truck assigned on the employee record |
-| `GET` | `/fleet/assets` | Assets on that truck, plus assets checked out to this employee |
+| `GET` | `/fleet/assets` | Assets on that truck, plus assets checked out to this employee. An asset that is missing or not confirmed also has `markedOn` (the day it was reported, or last seen) and `lastSeenBy` |
 | `GET` | `/fleet/assets/:code` | Asset detail |
 | `POST` | `/fleet/assets/:code/checkout` | Asset status becomes Checked Out |
 | `POST` | `/fleet/assets/:code/check-in` | Holder is cleared |
-| `POST` | `/fleet/assets/:code/missing` | A locating row on Unaccounted Equipment |
+| `POST` | `/fleet/assets/:code/missing` | A row on Assets, tab Missing or not confirmed |
 | `GET` | `/fleet/inspections` | Inspections for the assigned truck |
 | `GET` | `/fleet/inspections/form-options` | Assets, checklists, and types for a new record |
 | `POST` | `/fleet/inspections` | A new inspection. Body matches the admin create-record fields (`assetCode`, `inspectedAt`, `type`, `checklistItems`). Send new photos as `photos`: an array of FileInput. `photoUrls` is only for paths the server already stored. `inspectorName` and `source` are set by the server |

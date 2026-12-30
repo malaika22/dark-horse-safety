@@ -137,7 +137,7 @@ describe('assetReasons', () => {
       }),
       NOW,
     );
-    expect(reasons.map((reason) => reason.href)).toEqual(['/fleet/unaccounted?q=TST%201%2FA', '/fleet/repair-requests/r1', '/fleet/repair-requests/r2']);
+    expect(reasons.map((reason) => reason.href)).toEqual(['/fleet/assets?tab=missing&q=TST%201%2FA', '/fleet/repair-requests/r1', '/fleet/repair-requests/r2']);
   });
 
   it('gives a ready asset no reasons', () => {
