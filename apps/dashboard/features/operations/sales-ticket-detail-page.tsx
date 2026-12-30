@@ -9,6 +9,7 @@ import {
   type SalesTicketCorrectionField,
   type SalesTicketDetail,
 } from "@/lib/operations-api";
+import { refreshReviewCount } from "@/lib/review-count";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -403,6 +404,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                   try {
                     await operationsApi.acceptSalesTicket(detail.id);
                     toastSuccess("Ticket accepted");
+                    void refreshReviewCount();
                     await reload();
                   } catch (err) {
                     toastApiError(err);
@@ -574,7 +576,10 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
             ticket={detail}
             fields={fields}
             onClose={() => setReturnOpen(false)}
-            onReturned={() => void reload()}
+            onReturned={() => {
+              void refreshReviewCount();
+              void reload();
+            }}
           />
         </div>
       ) : null}

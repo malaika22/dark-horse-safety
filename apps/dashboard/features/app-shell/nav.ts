@@ -162,11 +162,6 @@ export const APP_NAV: NavItem[] = [
         href: "/hr/gps-flag-review",
         managerOnly: true,
       },
-      {
-        id: "hr-closeout",
-        label: "Closeout Review",
-        href: "/hr/closeout-review",
-      },
       { id: "hr-pay-cycle", label: "Pay Cycle Setting", href: "/hr/pay-cycle", adminOnly: true },
     ],
   },
@@ -228,21 +223,12 @@ export const APP_NAV: NavItem[] = [
         label: "Work Order",
         href: "/operations/work-orders",
       },
+      { id: "ops-review", label: "Review", href: "/operations/review" },
       {
         id: "ops-tech-messages",
         label: "Technician messages",
         href: "/operations/tech-messages",
         managerOnly: true,
-      },
-      {
-        id: "ops-additional-forms",
-        label: "Additional Form Req.",
-        href: "/operations/additional-form-requests",
-      },
-      {
-        id: "ops-form-corrections",
-        label: "Form Corrections",
-        href: "/operations/form-corrections",
       },
       {
         id: "ops-recurring",
