@@ -1725,6 +1725,8 @@ export const hrApi = {
     >(`/hr/on-call/pool`),
   getOnCallAssignment: (id: string) =>
     api.get<ApiData<HrOnCallAssignment>>(`/hr/on-call/${id}`),
+  /** Jobs dispatched that day: a shift can be linked to one of its own people's jobs. */
+  onCallJobs: (id: string) => api.get<ApiData<{ jobs: HrOnCallJob[] }>>(`/hr/on-call/${id}/jobs`),
   updateOnCallAssignment: (
     id: string,
     body: {
@@ -1733,6 +1735,10 @@ export const hrApi = {
       zone?: string | null;
       status?: string;
       notes?: string | null;
+      startTime?: string | null;
+      endTime?: string | null;
+      responseMinutes?: number | null;
+      dispatchAssignmentId?: string | null;
     },
   ) => api.patch<ApiData<HrOnCallAssignment>>(`/hr/on-call/${id}`, body),
   createOnCallSwap: (body: {
@@ -1930,8 +1936,22 @@ export type HrOnCallAssignment = {
   zone?: string | null;
   status: string;
   notes?: string | null;
+  /** This shift's own values, "HH:mm" Texas time; null uses Settings → On-Call Rules. */
+  startTime: string | null;
+  endTime: string | null;
+  responseMinutes: number | null;
+  /** The job this shift covers. */
+  dispatchAssignmentId: string | null;
   published: boolean;
   unassigned: boolean;
+};
+
+export type HrOnCallJob = {
+  id: string;
+  employeeId: string | null;
+  startTime: string | null;
+  code: string;
+  customer: string;
 };
 
 export type HrOnCallMonth = {

@@ -316,39 +316,61 @@ export class OnCallService {
     return { data: this.mapAssignment(row) };
   }
 
+  /** The jobs the shift can be linked to: those dispatched to technicians that day, and the one linked now. */
+  async jobs(id: string) {
+    const shift = await this.prisma.onCallAssignment.findUnique({ where: { id }, select: { date: true, dispatchAssignmentId: true } });
+    if (!shift) throw new NotFoundException('Assignment not found');
+    const rows = await this.prisma.dispatchAssignment.findMany({
+      where: {
+        employeeId: { not: null },
+        OR: [
+          { scheduledDate: shift.date, status: { in: ['POSTED', 'ACCEPTED'] }, workOrder: { archivedAt: null } },
+          ...(shift.dispatchAssignmentId ? [{ id: shift.dispatchAssignmentId }] : []),
+        ],
+      },
+      orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+      select: { id: true, employeeId: true, startTime: true, workOrder: { select: { code: true, customer: { select: { name: true } } } } },
+    });
+    return {
+      data: {
+        jobs: rows.map((r) => ({ id: r.id, employeeId: r.employeeId, startTime: r.startTime, code: r.workOrder.code, customer: r.workOrder.customer.name })),
+      },
+    };
+  }
+
   async update(id: string, dto: UpdateOnCallAssignmentDto) {
     const existing = await this.prisma.onCallAssignment.findUnique({
       where: { id },
     });
     if (!existing) throw new NotFoundException('Assignment not found');
-    if (dto.dispatchAssignmentId) {
-      const job = await this.prisma.dispatchAssignment.findUnique({
-        where: { id: dto.dispatchAssignmentId },
-        select: { id: true },
-      });
-      if (!job) throw new BadRequestException('That job assignment does not exist');
+    const employeeId = dto.employeeId === undefined ? existing.employeeId : dto.employeeId || null;
+    const backupId = dto.backupId === undefined ? existing.backupId : dto.backupId || null;
+    // The phone opens the job of the shift, so it must be a job of someone on the shift.
+    const jobId = dto.dispatchAssignmentId === undefined ? existing.dispatchAssignmentId : dto.dispatchAssignmentId || null;
+    const job = jobId
+      ? await this.prisma.dispatchAssignment.findUnique({ where: { id: jobId }, select: { employeeId: true } })
+      : null;
+    const jobFits = Boolean(job?.employeeId && [employeeId, backupId].includes(job.employeeId));
+    if (dto.dispatchAssignmentId && !job) throw new BadRequestException('That job assignment does not exist');
+    if (dto.dispatchAssignmentId && !jobFits) {
+      throw new BadRequestException('That job belongs to someone who is not on this shift');
     }
 
     const updated = await this.prisma.onCallAssignment.update({
       where: { id },
       data: {
-        employeeId:
-          dto.employeeId === undefined
-            ? undefined
-            : dto.employeeId || null,
-        backupId:
-          dto.backupId === undefined ? undefined : dto.backupId || null,
+        employeeId,
+        backupId,
         zone: dto.zone === undefined ? undefined : dto.zone,
-        status: dto.status,
+        // A day that had nobody is confirmed once someone, or only a backup, takes it.
+        status: dto.status ?? ((employeeId || backupId) && existing.status === OnCallStatus.UNASSIGNED ? OnCallStatus.CONFIRMED : undefined),
         notes:
           dto.notes === undefined ? undefined : dto.notes?.trim() || null,
         startTime: dto.startTime,
         endTime: dto.endTime,
         responseMinutes: dto.responseMinutes,
-        dispatchAssignmentId:
-          dto.dispatchAssignmentId === undefined
-            ? undefined
-            : dto.dispatchAssignmentId || null,
+        // A new person on the shift does not take over the other one's job.
+        dispatchAssignmentId: jobFits ? jobId : null,
       },
       include: {
         employee: {
@@ -544,7 +566,8 @@ export class OnCallService {
     const result = await this.prisma.onCallAssignment.updateMany({
       where: {
         date: { gte: start, lte: end },
-        status: { not: OnCallStatus.UNASSIGNED },
+        // A day with only a backup goes out too: that person is on standby.
+        OR: [{ status: { not: OnCallStatus.UNASSIGNED } }, { backupId: { not: null } }],
         published: false,
       },
       data: { published: true },

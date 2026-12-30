@@ -139,7 +139,7 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
   const notes = [...typed, ...(more?.closeoutNote ? [more.closeoutNote] : []), ...(more?.notes ?? []).map((note) => sentenceCase(note.text))];
   const scope = packet.scope?.trim();
   const facts = [
-    { label: "Subcategory", value: subcategory && sentenceCase(subcategory) },
+    { label: packet.imported ? "Subcategory" : "Job title", value: subcategory && sentenceCase(subcategory) },
     { label: "Extra forms for this job", value: packet.requiredForms?.length ? packet.requiredForms.map((name) => formText(name)).join(", ") : null },
     // A client job keeps only its first day here; the header has all its dates.
     { label: "Start", value: packet.imported ? null : packet.scheduledStart },

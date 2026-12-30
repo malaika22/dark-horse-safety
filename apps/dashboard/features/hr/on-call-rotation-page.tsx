@@ -160,7 +160,7 @@ export function OnCallRotationPage() {
   const openGenerate = React.useCallback(() => setGenerateOpen(true), []);
   const [publishing, setPublishing] = React.useState(false);
   const toPublish = data.calendar.cells.filter(
-    (c) => c.inMonth && c.assignment && !c.assignment.unassigned && !c.assignment.published,
+    (c) => c.inMonth && c.assignment && (!c.assignment.unassigned || c.assignment.backupId) && !c.assignment.published,
   ).length;
   async function publish() {
     setPublishing(true);
@@ -329,10 +329,15 @@ export function OnCallRotationPage() {
                 </span>
 
                 {unassigned ? (
-                  <div className="flex flex-1 items-center justify-center">
+                  <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1">
                     <span className="font-sans text-[12px] font-[590] uppercase tracking-[-0.01em] text-[#E4E4E7]">
                       Unassigned
                     </span>
+                    {a?.backupName ? (
+                      <span className="max-w-full truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
+                        {`Backup: ${a.backupName}`}
+                      </span>
+                    ) : null}
                   </div>
                 ) : null}
 

@@ -103,7 +103,7 @@ export class MobileFormsService {
     const onThisJob = (workOrderId: string | null) => Boolean(q.workOrderId) && workOrderId === q.workOrderId;
     const doneIds = new Set(subs.filter((s) => s.status !== 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
     const draftIds = new Set(subs.filter((s) => s.status === 'DRAFT' && onThisJob(s.workOrderId)).map((s) => s.formId));
-    const form = (f: (typeof forms)[number]) => ({ formId: f.id, code: f.code, title: f.title, description: formDescription(f.title), version: f.version, required: isReq(f) });
+    const form = (f: (typeof forms)[number]) => ({ formId: f.id, code: f.code, title: f.title, description: formDescription(f.title), version: f.version, required: isReq(f), stage: needed.find((need) => isRequiredForm(need, f))?.stage ?? null });
 
     if (tab === 'SUBMITTED' || tab === 'DRAFT') {
       const matches = (s: { code: string; title: string; formCode?: string }) => found(s) || found({ title: s.title, code: s.formCode ?? '' });

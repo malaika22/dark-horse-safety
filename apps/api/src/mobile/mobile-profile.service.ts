@@ -11,10 +11,22 @@ import {
 } from './dto/mobile.dto';
 import { MobileContext, dateOnly, haversineMeters, isoDate } from './mobile-context.service';
 import { clockMinutes, shiftInstants } from './shift-instants';
-import { MobileSettingsLink } from './mobile-settings-link.service';
+import { serviceTypeOf } from './mobile-jobs.service';
+import { CARD_JOB, MobileSettingsLink } from './mobile-settings-link.service';
 
 type Area = { lat: number; lng: number; radiusFt: number };
 type OnCallRow = Prisma.OnCallAssignmentGetPayload<object>;
+type HomeJob = Prisma.DispatchAssignmentGetPayload<{ include: { workOrder: { include: typeof CARD_JOB & { closeoutReviews: { select: { status: true } } } } } }>;
+
+const INSIDE = ' (inside the area)';
+const OUTSIDE = ' (outside the area)';
+
+/** A job on the home screen. It is done for the technician once the closeout is in, unless the office sent that back. */
+function homeStatus(a: HomeJob) {
+  if (a.status === 'POSTED') return 'ASSIGNED';
+  if (a.workOrder.status === 'COMPLETE' || a.workOrder.closeoutReviews.some((review) => review.status !== 'RETURNED')) return 'COMPLETED';
+  return a.workOrder.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'ACCEPTED';
+}
 
 @Injectable()
 export class MobileProfileService {
@@ -269,36 +281,45 @@ export class MobileProfileService {
       this.prisma.timeEntry.findFirst({ where: { employeeId: e.id, clockOut: null, archivedAt: null }, orderBy: { createdAt: 'desc' } }),
       this.prisma.dispatchAssignment.findMany({
         where: { employeeId: e.id, scheduledDate: day, status: { in: ['POSTED', 'ACCEPTED'] } },
-        include: { workOrder: { include: { customer: true, location: true } } },
+        include: { workOrder: { include: { ...CARD_JOB, closeoutReviews: { select: { status: true } } } } },
         orderBy: { startTime: 'asc' },
       }),
       this.prisma.timeEditRequest.count({ where: { employeeId: e.id, status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } } }),
       this.prisma.mobileNotification.count({ where: { userId, readAt: null } }),
       this.prisma.mobileNotification.count({ where: { userId, requiresAction: true, resolved: false } }),
-      this.prisma.onCallAssignment.findFirst({ where: { date: day, OR: [{ employeeId: e.id }, { backupId: e.id }] } }),
+      this.prisma.onCallAssignment.findFirst({ where: { date: day, published: true, OR: [{ employeeId: e.id }, { backupId: e.id }] } }),
       this.prisma.timeEntryPause.findFirst({ where: { employeeId: e.id, endedAt: null } }),
       this.link.syncSnapshot(e, userId),
     ]);
 
-    const rules = oncall ? await this.onCallRules() : null;
+    const [rules, extras, checkIns] = await Promise.all([this.onCallRules(), this.link.cardExtras(assignments), this.checkIns(userId, oncall ? [oncall.id] : [])]);
     const mode = open ? 'WORKING' : oncall ? (oncall.employeeId === e.id ? 'ON_CALL' : 'STANDBY') : 'OFF_DUTY';
     const schedule = assignments.map((a) => ({
       assignmentId: a.id,
       workOrderId: a.workOrderId,
       workOrderCode: a.workOrder.code,
+      title: a.workOrder.title,
+      serviceType: serviceTypeOf(a.workOrder),
       customer: a.workOrder.customer.name,
       location: a.workOrder.location?.name ?? null,
       startTime: a.startTime,
       endTime: a.endTime,
-      status: a.status === 'POSTED' ? 'ASSIGNED' : 'ACCEPTED',
+      status: homeStatus(a),
+      ...extras(a),
     }));
+    const nextJob = schedule.find((job) => job.status !== 'COMPLETED') ?? null;
+    const [refused, nextShift] = await Promise.all([
+      !open && nextJob?.formsMissingBeforeWork.length ? this.link.startRefused(nextJob.workOrderId) : false,
+      this.nextShift(e.id, day, rules),
+    ]);
     return {
       data: {
         date: isoDate(day),
         // The zone of every "HH:mm" below.
         timeZone: YARD_TZ,
         mode,
-        blockedReason: null,
+        // Why clock-in on nextJob would be refused now; its formsMissingBeforeWork says which forms. Null: it would not.
+        blockedReason: refused ? 'FORMS_MISSING_BEFORE_WORK' : null,
         clock: {
           status: open ? (pause ? 'PAUSED' : 'CLOCKED_IN') : 'CLOCKED_OUT',
           timeEntryId: open?.id ?? null,
@@ -310,10 +331,55 @@ export class MobileProfileService {
         unreadNotifications: unread,
         pendingEditsCount: pendingEdits,
         unsyncedCount: sync.pendingCount + sync.failedCount,
-        nextJob: schedule[0] ?? null,
+        nextJob,
         schedule,
-        onCall: oncall ? { id: oncall.id, ...this.shiftWindow(oncall, rules), zone: oncall.zone, status: oncall.status, role: oncall.employeeId === e.id ? 'PRIMARY' : 'BACKUP' } : null,
+        nextShift,
+        onCall: oncall ? { id: oncall.id, ...this.shiftWindow(oncall, rules), zone: oncall.zone, status: oncall.status, role: oncall.employeeId === e.id ? 'PRIMARY' : 'BACKUP', ...checkIns(oncall.id) } : null,
       },
+    };
+  }
+
+  /** The first job or published on-call shift after `day`, whichever starts first. */
+  private async nextShift(employeeId: string, day: Date, rules: OnCallRules | null) {
+    const [job, shift] = await Promise.all([
+      this.prisma.dispatchAssignment.findFirst({
+        where: { employeeId, scheduledDate: { gt: day }, status: { in: ['POSTED', 'ACCEPTED'] }, workOrder: { archivedAt: null, status: { not: 'COMPLETE' } } },
+        orderBy: [{ scheduledDate: 'asc' }, { startTime: 'asc' }],
+        include: { workOrder: { select: { code: true, title: true, jobType: true, category: true, location: { select: { name: true } } } } },
+      }),
+      this.prisma.onCallAssignment.findFirst({ where: { date: { gt: day }, published: true, OR: [{ employeeId }, { backupId: employeeId }] }, orderBy: { date: 'asc' } }),
+    ]);
+    const window = shift ? this.shiftWindow(shift, rules) : null;
+    const sortKey = (date: Date, time: string | null) => `${isoDate(date)} ${time ?? '24:00'}`;
+    if (job && (!shift || sortKey(job.scheduledDate, job.startTime) <= sortKey(shift.date, window!.startTime))) {
+      const start = clockMinutes(job.startTime);
+      return {
+        kind: 'JOB', date: isoDate(job.scheduledDate), startTime: job.startTime, endTime: job.endTime,
+        startsAt: start === null ? null : yardInstant(isoDate(job.scheduledDate), start),
+        assignmentId: job.id, workOrderCode: job.workOrder.code, title: job.workOrder.title, serviceType: serviceTypeOf(job.workOrder),
+        location: job.workOrder.location?.name ?? null, onCallShiftId: null, role: null,
+      };
+    }
+    if (!shift || !window) return null;
+    return {
+      kind: 'ON_CALL', date: isoDate(shift.date), startTime: window.startTime, endTime: window.endTime, startsAt: window.startsAt,
+      assignmentId: null, workOrderCode: null, title: null, serviceType: null, location: shift.zone,
+      onCallShiftId: shift.id, role: shift.employeeId === employeeId ? 'PRIMARY' : 'BACKUP',
+    };
+  }
+
+  /** This person's last check-in on each shift, as OC-3 answered it. */
+  private async checkIns(userId: string, shiftIds: string[]) {
+    const rows = shiftIds.length
+      ? await this.prisma.supervisorMessage.findMany({
+          where: { userId, kind: 'ONCALL_CHECKIN', subject: { in: shiftIds } },
+          orderBy: { createdAt: 'desc' },
+          select: { subject: true, body: true, createdAt: true },
+        })
+      : [];
+    return (shiftId: string) => {
+      const row = rows.find((one) => one.subject === shiftId);
+      return { checkedInAt: row?.createdAt ?? null, withinArea: row?.body.endsWith(INSIDE) ? true : row?.body.endsWith(OUTSIDE) ? false : null };
     };
   }
 
@@ -352,11 +418,11 @@ export class MobileProfileService {
       where: { date: { gte: start, lte: end }, published: true, OR: [{ employeeId: e.id }, { backupId: e.id }] },
       orderBy: { date: 'asc' },
     });
-    const [settings, rules] = await Promise.all([this.link.snapshot(), this.onCallRules()]);
+    const [settings, rules, checkIns] = await Promise.all([this.link.snapshot(), this.onCallRules(), this.checkIns(userId, rows.map((r) => r.id))]);
     return {
       data: {
         rules: settings.onCall,
-        items: rows.map((r) => ({ id: r.id, date: isoDate(r.date), ...this.shiftWindow(r, rules), zone: r.zone, status: r.status, role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', notes: r.notes })),
+        items: rows.map((r) => ({ id: r.id, date: isoDate(r.date), ...this.shiftWindow(r, rules), zone: r.zone, status: r.status, role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', notes: r.notes, ...checkIns(r.id) })),
       },
     };
   }
@@ -370,21 +436,24 @@ export class MobileProfileService {
   /** OC-2 */
   async onCallShift(userId: string, id: string) {
     const { employee: e } = await this.ctx.actor(userId);
-    const r = await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] }, include: { dispatchAssignment: { select: { id: true, workOrder: { select: { code: true } } } } } }), 'On-call shift');
-    const [supervisor, rules] = await Promise.all([
-      e.supervisorId ? this.prisma.employee.findUnique({ where: { id: e.supervisorId }, include: { user: { select: { phone: true } } } }) : null,
-      this.onCallRules(),
-    ]);
+    const r = await this.ctx.mustFind(this.prisma.onCallAssignment.findFirst({ where: { id, OR: [{ employeeId: e.id }, { backupId: e.id }] }, include: { dispatchAssignment: { select: { id: true, employeeId: true, workOrder: { select: { code: true } } } } } }), 'On-call shift');
+    const [supervisor, rules, checkIns] = await Promise.all([this.supervisorOf(e.supervisorId), this.onCallRules(), this.checkIns(userId, [r.id])]);
     return {
       data: {
         id: r.id, date: isoDate(r.date), ...this.shiftWindow(r, rules), zone: r.zone, status: r.status,
         area: this.shiftArea(r, rules),
         workOrderCode: r.dispatchAssignment?.workOrder.code ?? null,
-        assignmentId: r.dispatchAssignment?.id ?? null,
+        // Only the person on the job can open it.
+        assignmentId: r.dispatchAssignment?.employeeId === e.id ? r.dispatchAssignment.id : null,
         role: r.employeeId === e.id ? 'PRIMARY' : 'BACKUP', instructions: r.notes,
         supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null } : null,
+        ...checkIns(r.id),
       },
     };
+  }
+
+  private supervisorOf(id: string | null) {
+    return id ? this.prisma.employee.findUnique({ where: { id }, include: { user: { select: { phone: true } } } }) : null;
   }
 
   /** OC-3 */
@@ -397,7 +466,7 @@ export class MobileProfileService {
       const withinArea = area && dto.lat != null && dto.lng != null
         ? haversineMeters(dto.lat, dto.lng, area.lat, area.lng) * 3.28084 <= area.radiusFeet : null;
       const row = await this.prisma.supervisorMessage.create({
-        data: { userId, employeeId: e.id, supervisorId: e.supervisorId, kind: 'ONCALL_CHECKIN', subject: id, body: `On-call check-in at ${dto.lat ?? '?'},${dto.lng ?? '?'}${withinArea === null ? '' : withinArea ? ' (inside the area)' : ' (outside the area)'}` },
+        data: { userId, employeeId: e.id, supervisorId: e.supervisorId, kind: 'ONCALL_CHECKIN', subject: id, body: `On-call check-in at ${dto.lat ?? '?'},${dto.lng ?? '?'}${withinArea === null ? '' : withinArea ? INSIDE : OUTSIDE}` },
       });
       return { data: { checkedInAt: row.createdAt, withinArea } };
     });

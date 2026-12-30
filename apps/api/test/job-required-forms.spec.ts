@@ -164,8 +164,13 @@ describeWithDatabase('the forms of one job', () => {
     expect((await call('SUPERVISOR', 'patch', '/crm/form-rules/start-check', { on: true })).status).toBe(403);
     expect((await call('ADMIN', 'patch', '/crm/form-rules/start-check', {})).status).toBe(400);
     refused(await office('post', `/crm/work-orders/${job.id}/allow-start`, { reason: '  ' }), 400, 'REASON_REQUIRED');
+    // Home says it before the technician tries, on a day with this job alone.
+    await prisma.dispatchAssignment.update({ where: { id: job.assignmentId }, data: { scheduledDate: new Date('2041-04-01T00:00:00.000Z') } });
+    const home = async () => ok(await phone('get', '/home?date=2041-04-01'));
+    expect(await home()).toMatchObject({ blockedReason: null, nextJob: { workOrderId: job.id, formsMissingBeforeWork: [{ formId: before }] } });
     ok(await setting(true));
     ok(await setting(true));
+    expect(await home()).toMatchObject({ blockedReason: 'FORMS_MISSING_BEFORE_WORK', nextJob: { workOrderId: job.id } });
     const log = await prisma.recordEvent.findMany({ where: { recordType: 'FORM_RULE', recordId: 'start-check', createdAt: { gte: started } }, orderBy: { createdAt: 'desc' } });
     expect(log[0]).toMatchObject({ action: 'CHANGED', old: { missingBeforeWork: 'Only a warning' }, new: { missingBeforeWork: 'Work is refused' } });
     expect(log.filter((event) => (event.new as { missingBeforeWork?: string }).missingBeforeWork === 'Work is refused')).toHaveLength(1);
@@ -192,6 +197,7 @@ describeWithDatabase('the forms of one job', () => {
     ok(await office('post', `/crm/work-orders/${job.id}/allow-start`, { reason: 'QA PAPER COPY SEEN' }));
     expect(await events(job.id, 'START_ALLOWED')).toMatchObject([{ reason: 'QA PAPER COPY SEEN', new: { forms: `${tag} FIRST` } }]);
     expect((await packet(job.id)).startRefused).toBe(false);
+    expect((await home()).blockedReason).toBeNull();
     expect(ok(await start())).toMatchObject({ jobStatus: 'IN_PROGRESS', formsMissingBeforeWork: [{ formId: before }] });
     await file(before, offline.id);
     refused(await office('post', `/crm/work-orders/${offline.id}/allow-start`, { reason: 'QA' }), 409, 'NOTHING_MISSING');

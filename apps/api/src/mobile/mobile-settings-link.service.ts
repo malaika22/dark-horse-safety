@@ -1,11 +1,16 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { Employee, FormStage } from '@prisma/client';
+import { Employee, FormStage, Prisma } from '@prisma/client';
 import { requiredFormsOf, type RequiredForm } from '../forms/required-forms';
 import { PrismaService } from '../prisma/prisma.service';
 
 const SYNC_FAILED = 'MOBILE SYNC FAILED';
 /** In the job's history: a manager let the work start without its before-work forms. */
 export const START_ALLOWED = 'START_ALLOWED';
+/** What a job card needs of its work order. */
+export const CARD_JOB = {
+  customer: true, contact: { select: { fullName: true } }, location: { include: { siteContactRef: { select: { fullName: true } } } },
+} satisfies Prisma.WorkOrderInclude;
+type CardRow = { workOrderId: string; workOrder: Prisma.WorkOrderGetPayload<{ include: typeof CARD_JOB }> };
 type MissingBeforeWork = Pick<RequiredForm, 'formId' | 'name' | 'state' | 'submissionId'>;
 
 /** Dashboard settings the field app reads, and the device row the Mobile Sync screen lists. */
@@ -278,7 +283,11 @@ export class MobileSettingsLink {
 
   /** The forms due before the work starts that are not in, as the phone gets them. */
   async missingBeforeWork(workOrderId: string): Promise<MissingBeforeWork[]> {
-    return (await this.requiredForms(workOrderId))
+    return this.dueBeforeWork(await this.requiredForms(workOrderId));
+  }
+
+  private dueBeforeWork(forms: RequiredForm[]): MissingBeforeWork[] {
+    return forms
       .filter((form) => form.stage === FormStage.BEFORE_WORK && !form.filed)
       .map(({ formId, name, state, submissionId }) => ({ formId, name, state, submissionId }));
   }
@@ -316,8 +325,30 @@ export class MobileSettingsLink {
     return new Map(
       [...forms].map(([id, list]) => {
         const missing = list.filter((form) => !form.filed).map((form) => form.name);
-        return [id, { required: list.length, submitted: list.length - missing.length, missing }];
+        return [id, { required: list.length, submitted: list.length - missing.length, missing, beforeWork: this.dueBeforeWork(list) }];
       }),
     );
+  }
+
+  /** Card extras that need other tables: form counts, what is due before the work, and the person to ask for. */
+  async cardExtras(rows: CardRow[]) {
+    const [forms, contacts] = await Promise.all([
+      this.formProgress(rows.map((a) => a.workOrderId)),
+      this.prisma.contact.findMany({
+        where: { primaryCustomerId: { in: [...new Set(rows.map((a) => a.workOrder.customerId))] }, isPrimary: true, archivedAt: null },
+        select: { primaryCustomerId: true, fullName: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    return (a: CardRow) => ({
+      // The contact chosen for this job, then the site's, then the customer's primary one.
+      contactName: a.workOrder.contact?.fullName
+        ?? a.workOrder.location?.siteContactRef?.fullName
+        ?? contacts.find((c) => c.primaryCustomerId === a.workOrder.customerId)?.fullName
+        ?? null,
+      formsRequired: forms.get(a.workOrderId)?.required ?? 0,
+      formsSubmitted: forms.get(a.workOrderId)?.submitted ?? 0,
+      formsMissingBeforeWork: forms.get(a.workOrderId)?.beforeWork ?? [],
+    });
   }
 }
