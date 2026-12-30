@@ -182,6 +182,16 @@ describeWithDatabase('a job corrected after it is made', () => {
       expect((await ok(office('get', `/crm/work-orders/${fromQuote}/edit`))).customerFixed).toContain('quote');
     });
 
+    it('is named on the phone when the job goes to another one', async () => {
+      const id = await make({ technicianIds: [who.tech.id], locationId: ids.site });
+      await send(id, 'POSTED');
+      await told();
+      const { code } = await job(id);
+      const second = await prisma.customer.findUniqueOrThrow({ where: { id: ids.second }, select: { name: true } });
+      await ok(edit(id, { customerId: ids.second, locationId: null, contactId: null }));
+      expect(await told()).toEqual([{ type: 'JOB_RESCHEDULED', body: `${code} is now for ${second.name}. ${code} has no site any more.` }]);
+    });
+
     it('with an expired MSA needs a reason in Edit too', async () => {
       const id = await make();
       expect(await refused(edit(id, { customerId: ids.expired }), 403, 'CUSTOMER_BLOCKED')).toContain('expired Jan 1 2020');

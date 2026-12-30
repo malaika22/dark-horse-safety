@@ -307,8 +307,8 @@ const cardsOnPhone = (tx: Tx, workOrderId: string) =>
 /** Someone with several days on the job is told once. */
 const onePerPerson = (cards: Awaited<ReturnType<typeof cardsOnPhone>>) => cards.filter((card, index) => cards.findIndex((other) => other.employeeId === card.employeeId) === index);
 
-/** The site of the job changed and its days did not. */
-export async function jobSiteChanged(tx: Tx, by: string, workOrderId: string, body: string) {
+/** The customer or the site of the job changed and its days did not. */
+export async function jobChanged(tx: Tx, by: string, workOrderId: string, body: string) {
   const at = new Date();
   await tell(tx, by, onePerPerson(await cardsOnPhone(tx, workOrderId)).map((card) => ({ to: card.employeeId, thread: `job:${card.id}:MOVED`, at, type: 'JOB_RESCHEDULED', title: 'Job changed', body, reference: jobRef(card.id) })));
 }

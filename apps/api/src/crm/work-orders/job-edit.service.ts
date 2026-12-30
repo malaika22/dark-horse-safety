@@ -4,7 +4,7 @@ import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsModule } from '../../common/record-events.module';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
-import { jobSiteChanged } from '../../mobile/notices';
+import { jobChanged } from '../../mobile/notices';
 import type { Check } from '../../operations/dispatch/checks';
 import { DispatchChecks, DispatchChecksModule } from '../../operations/dispatch/checks.service';
 import { daysBetween, jobDays, shiftJob, type JobTimes } from '../../operations/dispatch/job-date';
@@ -47,7 +47,7 @@ export type JobEdit = {
   old: Record<string, unknown>;
   new: Record<string, unknown>;
   /** Told to the technicians. */
-  site: string | null;
+  told: string | null;
   overrideReason?: string;
 };
 
@@ -173,13 +173,19 @@ export class JobEditService {
       job, data: next, forms, dates, passed, customerId: next.customerId, overrideReason: dto.overrideReason,
       old: words(job, { customer: job.customer.name, site: job.location?.name ?? null, contact: job.contact?.fullName ?? null }, job.requiredForms),
       new: words(next, { customer: customer.name, site: siteName, contact: contact?.fullName ?? null }, forms ?? job.requiredForms),
-      site: next.locationId === job.locationId ? null : siteName ? `The site of ${job.code} is now ${siteName}.` : `${job.code} has no site any more.`,
+      told:
+        [
+          newCustomer ? `${job.code} is now for ${customer.name}.` : null,
+          next.locationId === job.locationId ? null : siteName ? `The site of ${job.code} is now ${siteName}.` : `${job.code} has no site any more.`,
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
     };
   }
 
   /** Saves the edit in the caller's transaction, or refuses it when the job is no longer as it was planned from. */
   async save(tx: Tx, edit: JobEdit, user: AuthUser) {
-    const { job, dates, forms, passed, site } = edit;
+    const { job, dates, forms, passed, told } = edit;
     await this.flow.lock(tx, job.id);
     const now = await tx.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { updatedAt: true } });
     if (now.updatedAt.getTime() !== job.updatedAt.getTime()) throw changed(job.code);
@@ -187,9 +193,9 @@ export class JobEditService {
     const fixed = edit.customerId !== job.customerId && (await this.customerFixed(tx, job));
     if (fixed) throw new ConflictException({ code: 'CUSTOMER_FIXED', message: fixed });
     if (dates) {
-      await this.jobDate.save(tx, dates.plan, dates.blocks, { user, actor: await actorName(this.prisma, user), overrideReason: edit.overrideReason, also: site ?? undefined });
-    } else if (site) {
-      await jobSiteChanged(tx, user.id, job.id, site);
+      await this.jobDate.save(tx, dates.plan, dates.blocks, { user, actor: await actorName(this.prisma, user), overrideReason: edit.overrideReason, also: told ?? undefined });
+    } else if (told) {
+      await jobChanged(tx, user.id, job.id, told);
     }
     if (forms) {
       await tx.workOrderRequiredForm.deleteMany({ where: { workOrderId: job.id, formName: { notIn: forms.map((form) => form.formName) } } });
