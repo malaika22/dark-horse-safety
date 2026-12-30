@@ -124,6 +124,7 @@ describe('data steps runner', () => {
       'job-contacts',
       'job-po',
       'ready-forms',
+      'time-jobs',
       'expense-people',
     ]);
     expect(first).toMatchObject({ failed: [], waiting: [] });
@@ -154,6 +155,7 @@ describe('data steps runner', () => {
         'pay-sealed',
         'job-contacts',
         'job-po',
+        'time-jobs',
         'expense-people',
       ],
     });
@@ -171,6 +173,7 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
+      'time-jobs',
       'expense-people',
     ]);
   });
@@ -189,6 +192,7 @@ describe('data steps runner', () => {
         'pay-sealed',
         'job-contacts',
         'job-po',
+        'time-jobs',
         'expense-people',
       ],
     });
@@ -227,6 +231,7 @@ describe('data steps runner', () => {
       'job-contacts',
       'job-po',
       'ready-forms',
+      'time-jobs',
       'expense-people',
     ]);
     expect(first.done).toEqual([
@@ -242,6 +247,7 @@ describe('data steps runner', () => {
       'job-contacts',
       'job-po',
       'ready-forms',
+      'time-jobs',
       'expense-people',
     ]);
     expect(db.table.has('step:links-after-v8')).toBe(true);
@@ -262,6 +268,7 @@ describe('data steps runner', () => {
         'step:job-contacts': '1',
         'step:job-po': '1',
         'step:ready-forms': '1',
+        'step:time-jobs': '1',
         'step:expense-people': '1',
       },
       [...STEPS, { id: 'new-step', script: 'new.cjs', needs: ['v8'] }],
@@ -281,6 +288,7 @@ describe('data steps runner', () => {
       'step:job-contacts': '1',
       'step:job-po': '1',
       'step:ready-forms': '1',
+      'step:time-jobs': '1',
       'step:expense-people': '1',
       'supplement-links': 'customers,quotes',
     });
@@ -307,6 +315,7 @@ describe('data steps runner', () => {
       'step:job-contacts': '1',
       'step:job-po': '1',
       'step:ready-forms': '1',
+      'step:time-jobs': '1',
       'step:expense-people': '1',
     };
     const db = bench(live);

@@ -416,7 +416,7 @@ export class TimeEntriesService {
     };
   }
 
-  /** Work order ids for the typed WO codes on these rows (TimeEntry keeps the code, not a relation). */
+  /** Work order ids for the typed WO codes on these rows: for an entry whose link (workOrderId) is not filled in. */
   private async workOrderIdsFor(rows: { workOrderCode: string | null }[]) {
     const codes = [
       ...new Set(
@@ -500,7 +500,7 @@ export class TimeEntriesService {
       : null;
     const woId = await this.workOrderIdsFor([row]);
     return {
-      ...this.mapRow(row, woId(row.workOrderCode)),
+      ...this.mapRow(row, row.workOrderId ?? woId(row.workOrderCode)),
       salesTicketCode: ticket?.code ?? null,
     };
   }
@@ -745,7 +745,7 @@ export class TimeEntriesService {
     return {
       data: paginate(
         rows.map((r) => ({
-          ...this.mapRow(r, woId(r.workOrderCode)),
+          ...this.mapRow(r, r.workOrderId ?? woId(r.workOrderCode)),
           salesTicketCode: tickets.get(r.salesTicketId ?? '') ?? null,
         })),
         total,
@@ -931,6 +931,10 @@ export class TimeEntriesService {
       job ? this.crewOf(row, job.code) : [],
       this.periodOf(row, cycle),
     ]);
+    // Why there is no ticket to open: the job has none, or several and nothing says which one this time is on.
+    const jobTickets = job && !ticket
+      ? await this.prisma.salesTicket.count({ where: { workOrderId: job.id, archivedAt: null, status: { not: 'CANCELLED' } } })
+      : null;
     const total = ticket && ((await ticketTotals(this.prisma, [ticket.id])).get(ticket.id) ?? ticketValue(ticket));
     return {
       data: {
@@ -941,6 +945,7 @@ export class TimeEntriesService {
           number: ticket.submissionNumber ?? ticket.code,
           total: total == null ? null : dec(total),
         },
+        jobTickets,
         crew,
         period: {
           cycle: cycle && {
@@ -1072,7 +1077,7 @@ export class TimeEntriesService {
         clockIn: r.clockIn,
         clockOut: r.clockOut,
         workOrderCode: r.workOrderCode,
-        workOrderId: woId(r.workOrderCode),
+        workOrderId: r.workOrderId ?? woId(r.workOrderCode),
         customerName: r.customerName,
         repeated: Boolean(r.duplicateOfId),
       })),

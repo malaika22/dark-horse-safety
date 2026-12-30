@@ -1168,6 +1168,7 @@ model QuoteAttachment {
 model WorkOrder {
   id                     String                  @id @default(uuid())
   purchaseOrders         PurchaseOrder[]
+  timeEntries            TimeEntry[]
   code                   String                  @unique
   title                  String?
   // From the handoff: job_type, and record_kind (work_order / sales_fragment / other_revenue_fragment); test records are hidden.
@@ -1539,6 +1540,9 @@ model TimeEntry {
   cycleLabel           String
   workOrderShort       String?
   workOrderCode        String?
+  /// The job whose code is workOrderCode, exactly. A link beside the typed code: empty when the code names no job.
+  workOrderId          String?
+  workOrder            WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   category             TimeEntryCategory @default(REGULAR)
   clockIn              String?
   clockOut             String?
@@ -1605,6 +1609,7 @@ model TimeEntry {
   @@index([archivedAt])
   @@index([missingDocs])
   @@index([importKey])
+  @@index([workOrderId])
 }
 
 // ─── HR Time Edit Requests ───────────────────────────────────────────────────

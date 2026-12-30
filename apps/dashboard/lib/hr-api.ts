@@ -480,6 +480,8 @@ export type HrTimeEntryDetail = HrTimeEntry & {
     location: { id: string; name: string } | null;
   } | null;
   ticket: { id: string; number: string; total: number | null } | null;
+  /** Tickets on the job, when the entry is on a job and tied to none of them. */
+  jobTickets?: number | null;
   /** The entry's GPS flags without a decision yet. */
   gpsFlags: Array<{ id: string; noGps: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
   /** Everybody else with time on the job, one line per person and day. */
