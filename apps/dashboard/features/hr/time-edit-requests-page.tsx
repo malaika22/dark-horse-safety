@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   DashboardBadge,
-  DashboardFilterTabs,
   DashboardPagination,
   DashboardPanel,
   DashboardSearchInput,
@@ -19,19 +18,18 @@ import {
 } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi, type HrTimeEditRequest, type HrTimeEditRequestKpi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
-import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { useRecordData } from "@/features/records/record-list";
+import { FilterChip, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { CorrectionFormList } from "./correction-form-list";
 import { ApproveRequestModal, ClarifyRequestModal, OverrideConfirmModal, RejectRequestModal, formatRange, hoursLabel, isLockedOverride } from "./time-edit-request-modals";
 
 const PAGE_SIZE = 50;
-/** Tab, page, the open request and the filters of the history, kept in the URL so refresh and shared links keep them. */
+/** Which list, page, the open request and the filters of the history, kept in the URL so refresh and shared links keep them. */
 const URL_DEFAULTS = { status: "", page: "1", id: "", tech: "", year: "" };
 type Url = typeof URL_DEFAULTS;
 
@@ -39,20 +37,15 @@ const count = (n: number) => n.toLocaleString("en-US");
 const muted = "text-[13px] leading-5 text-[#A1A1AA]";
 const isOpen = (request: HrTimeEditRequest) => ["PENDING", "NEEDS_CLARIFICATION"].includes(request.status);
 
-export function TimeEditRequestsPage() {
-  useRememberListUrl();
-  useSetHeaderBreadcrumb("Employees & HR / Time Entries / Time Edit Requests");
-  useSetHeaderActions(null, []);
-  // The first render may still read the previous page's URL: wait for this page's tab.
-  return useUrlReady() ? <Requests /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
-}
-
-function Requests() {
+/**
+ * Time Entries, Edit requests: what technicians asked for from the phone (`sent`: how many, decided or not) and the
+ * client's old forms (`forms`: how many).
+ */
+export function TimeEditRequests({ sent, forms, onChanged }: { sent?: number; forms?: number; onChanged: () => void }) {
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   const [typed, setTyped] = useUrlSearch();
+  useRememberListUrl();
   const kpi = useRecordData("kpi", () => hrApi.timeEditRequestsKpi());
-  // Only the number on its tab.
-  const forms = useRecordData("forms", () => hrApi.correctionForms({ pageSize: 1 }));
 
   if (!kpi.data) {
     return (
@@ -63,28 +56,34 @@ function Requests() {
   }
   // Nothing waits: open on what there is to read. Older links name one decision, or all.
   const tab = url.status === "HISTORY" || url.status === "OPEN" ? url.status : url.status ? "DECIDED" : url.id || kpi.data.pending ? "OPEN" : "HISTORY";
+  const changed = () => {
+    kpi.reload();
+    onChanged();
+  };
   const openTab = (status: string) => {
     setTyped("");
     setUrl({ ...URL_DEFAULTS, status });
   };
+  const lists = [
+    { id: "OPEN", label: "To decide", n: kpi.data.pending },
+    { id: "DECIDED", label: "Decided", n: sent === undefined ? undefined : Math.max(0, sent - kpi.data.pending) },
+    { id: "HISTORY", label: "Client's old forms", n: forms },
+  ];
   return (
-    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
-      <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Time edit requests</h1>
+    <div className="space-y-4">
       <Figures kpi={kpi.data} />
-      <DashboardFilterTabs
-        ariaLabel="Time edit requests"
-        value={tab}
-        onChange={openTab}
-        tabs={[
-          { id: "OPEN", label: "To decide", count: kpi.data.pending },
-          { id: "DECIDED", label: "Decided" },
-          { id: "HISTORY", label: "Client history", count: forms.data?.all },
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        {lists.map(({ id, label, n }) => (
+          <FilterChip key={id} on={tab === id} onClick={() => openTab(id)}>
+            {label}
+            {n === undefined ? "" : ` (${count(n)})`}
+          </FilterChip>
+        ))}
+      </div>
       {tab === "HISTORY" ? (
         <CorrectionFormList url={url} setUrl={setUrl} typed={typed} setTyped={setTyped} />
       ) : (
-        <RequestList key={tab} tab={tab} url={url} setUrl={setUrl} typed={typed} setTyped={setTyped} onChanged={kpi.reload} onHistory={() => openTab("HISTORY")} />
+        <RequestList key={tab} tab={tab} url={url} setUrl={setUrl} typed={typed} setTyped={setTyped} onChanged={changed} onHistory={() => openTab("HISTORY")} />
       )}
     </div>
   );

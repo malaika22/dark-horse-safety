@@ -29,14 +29,12 @@ import { EodReportsController } from './eod-reports/eod-reports.controller';
 import { EodReportsService } from './eod-reports/eod-reports.service';
 import { FormRulesController } from './form-rules/form-rules.controller';
 import { FormRulesService } from './form-rules/form-rules.service';
-import { ItemRateMappingController } from './item-rate-mapping/item-rate-mapping.controller';
-import { ItemRateMappingService } from './item-rate-mapping/item-rate-mapping.service';
 import { LocationsController } from './locations/locations.controller';
 import { LocationsService } from './locations/locations.service';
 import { NetSuiteCustomerMappingController } from './netsuite-customer-mapping/netsuite-customer-mapping.controller';
 import { NetSuiteCustomerMappingService } from './netsuite-customer-mapping/netsuite-customer-mapping.service';
-import { NetSuiteItemMappingController } from './netsuite-item-mapping/netsuite-item-mapping.controller';
-import { NetSuiteItemMappingService } from './netsuite-item-mapping/netsuite-item-mapping.service';
+import { PriceListController } from './price-list/price-list.controller';
+import { PriceListService } from './price-list/price-list.service';
 import { PricingRulesController } from './pricing-rules/pricing-rules.controller';
 import { PricingRulesService } from './pricing-rules/pricing-rules.service';
 import { QuotesController } from './quotes/quotes.controller';
@@ -77,10 +75,9 @@ const SERVICES = [
   DashboardService,
   EodReportsService,
   FormRulesService,
-  ItemRateMappingService,
   LocationsService,
   NetSuiteCustomerMappingService,
-  NetSuiteItemMappingService,
+  PriceListService,
   PricingRulesService,
   QuotesService,
   RequirementsService,
@@ -123,10 +120,9 @@ describe('who may use the CRM, fleet and request routes', () => {
         DashboardController,
         EodReportsController,
         FormRulesController,
-        ItemRateMappingController,
         LocationsController,
         NetSuiteCustomerMappingController,
-        NetSuiteItemMappingController,
+        PriceListController,
         PricingRulesController,
         QuotesController,
         RequirementsController,
@@ -187,28 +183,10 @@ describe('who may use the CRM, fleet and request routes', () => {
       '/x/archive',
       '/x/duplicate',
     ]),
-    ['patch', '/crm/item-rate-mapping/x/map'],
-    ['patch', '/crm/item-rate-mapping/x/auto-sync'],
-    ['patch', '/crm/item-rate-mapping/x/dhs-rate'],
-    ...posts('/crm/item-rate-mapping', [
-      '/sync',
-      '/auto-match',
-      '/x/unmap',
-      '/x/accept-ns-rate',
-      '/x/push-dhs-rate',
-    ]),
+    ['patch', '/crm/price-list/x'],
+    ...posts('/crm/price-list', ['', '/auto-match', '/x/archive']),
     ['patch', '/crm/netsuite-customer-mapping/x/map'],
-    ['patch', '/crm/netsuite-customer-mapping/x/auto-export'],
-    ['patch', '/crm/netsuite-item-mapping/x/map'],
-    ['patch', '/crm/netsuite-item-mapping/x/auto-sync'],
-    ...['customer', 'item'].flatMap((kind) =>
-      posts(`/crm/netsuite-${kind}-mapping`, [
-        '/sync',
-        '/auto-match',
-        '/x/create',
-        '/x/unmap',
-      ]),
-    ),
+    ...posts('/crm/netsuite-customer-mapping', ['/auto-match', '/x/unmap']),
     ['patch', '/crm/form-rules/x'],
     ...posts('/crm/form-rules', [
       '',

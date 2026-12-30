@@ -18,12 +18,11 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSession } from "@/features/app-shell/session-context";
-import { useUrlParams } from "@/lib/use-url-search";
+import { openListTab, useUrlParams, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
+import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { OnCallRulesPage } from "@/features/settings/on-call-rules-page";
 import {
   AssignmentDetailModal,
   GenerateRotationModal,
@@ -106,7 +105,30 @@ function ZonePill({ zone }: { zone: string }) {
   );
 }
 
-export function OnCallRotationPage() {
+/** HR → On-Call: who is on call, and the rules the rotation follows. */
+export function OnCallPage() {
+  // The first render may still read the previous page's URL.
+  return useUrlReady() ? <OnCallTabs /> : <PageLoader />;
+}
+
+function OnCallTabs() {
+  const tab = useUrlValue("tab");
+  return (
+    <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <RecordTabs
+        label="On-call"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "rotation", label: "Rotation", render: () => <Rotation /> },
+          { id: "rules", label: "Rules", render: () => <OnCallRulesPage /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+function Rotation() {
   const { user } = useSession();
   // The API refuses generate, publish, edits and swaps to other roles.
   const canEdit = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
@@ -127,8 +149,6 @@ export function OnCallRotationPage() {
   const [selected, setSelected] = React.useState<HrOnCallAssignment | null>(
     null,
   );
-
-  useSetHeaderBreadcrumb("Employees & HR / On-Call Rotation");
 
   // The pool does not change with the month: load it once.
   React.useEffect(() => {
@@ -222,7 +242,7 @@ export function OnCallRotationPage() {
   }
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+    <div className="space-y-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
           <DashboardStatCell

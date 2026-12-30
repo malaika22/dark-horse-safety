@@ -5,7 +5,7 @@ export const CUSTOMERS_KPI_SHELL: KpiCell[] = [
   { title: "Active customers", value: "—", icon: "folder" },
   { title: "Open jobs", value: "—", icon: "time" },
   { title: "Requirements to review", value: "—", icon: "document" },
-  { title: "Pricing rules missing", value: "—", icon: "lightning" },
+  { title: "Without own prices", value: "—", icon: "lightning" },
 ];
 
 export const CONTACTS_KPI_SHELL: KpiCell[] = [
@@ -23,10 +23,10 @@ export const LOCATIONS_KPI_SHELL: KpiCell[] = [
 ];
 
 export const PRICING_KPI_SHELL: KpiCell[] = [
-  { title: "Active Rules", value: "—", icon: "document" },
-  { title: "Customers Priced", value: "—", icon: "time" },
-  { title: "Missing Pricing", value: "—", icon: "document" },
-  { title: "Expiring Soon", value: "—", icon: "lightning" },
+  { title: "Prices in use", value: "—", icon: "document" },
+  { title: "Customers with own prices", value: "—", icon: "time" },
+  { title: "Active customers on list price", value: "—", icon: "document" },
+  { title: "Ending in 30 days", value: "—", icon: "lightning" },
 ];
 
 export const REQUIREMENTS_KPI_SHELL: KpiCell[] = [
@@ -80,9 +80,9 @@ export const LOCATIONS_SORT_OPTIONS: SortOption[] = [
 
 export const PRICING_SORT_OPTIONS: SortOption[] = [
   { id: "customer", label: "Customer" },
-  { id: "serviceItem", label: "Service" },
+  { id: "serviceItem", label: "Item" },
   { id: "rate", label: "Rate" },
-  { id: "effectiveFrom", label: "Effective" },
+  { id: "effectiveFrom", label: "Start date" },
   { id: "createdAt", label: "Created" },
   { id: "status", label: "Status" },
 ];

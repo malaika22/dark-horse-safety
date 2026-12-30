@@ -66,8 +66,10 @@ export function matchOption(value: string, options: DashboardSelectOption[], ali
   return hit ? { value: hit.value, options } : { value, options: [...options, { value, label: value }] };
 }
 
+const CUSTOMER_PRICES_HREF = "/crm/price-list?tab=customer-prices";
+
 /**
- * Shared Add / Edit Pricing Rule screen — Figma layout + live API data.
+ * Shared Add / Edit customer price screen — Figma layout + live API data.
  */
 export function PricingRuleFormPage({
   mode = "create",
@@ -92,6 +94,7 @@ export function PricingRuleFormPage({
   const [customerId, setCustomerId] = React.useState("");
   const [customerFromUrl] = useUrlSearch("customerId");
   const [service, setService] = React.useState("");
+  const [serviceFromUrl] = useUrlSearch("serviceItem");
   const [rateType, setRateType] = React.useState("");
   const [rate, setRate] = React.useState("");
   const [unit, setUnit] = React.useState("");
@@ -145,6 +148,8 @@ export function PricingRuleFormPage({
 
   const rateTypeMatch = matchOption(rateType, rateTypeOptions);
   const unitMatch = matchOption(unit, unitOptions);
+  // A price of an item that is no longer on the list keeps its item.
+  const serviceMatch = matchOption(service, serviceOptions);
   const appliesToMatch = matchOption(appliesTo, appliesToOptions, { ALL: "ALLSITES" });
   const rt = rateTypeKey(rateType);
   const showHourFields =
@@ -221,7 +226,8 @@ export function PricingRuleFormPage({
 
   React.useEffect(() => {
     if (!isEdit && customerFromUrl) setCustomerId(customerFromUrl);
-  }, [isEdit, customerFromUrl]);
+    if (!isEdit && serviceFromUrl) setService(serviceFromUrl);
+  }, [isEdit, customerFromUrl, serviceFromUrl]);
 
   React.useEffect(() => {
     if (!customerId) {
@@ -373,7 +379,7 @@ export function PricingRuleFormPage({
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
     if (!customerId.trim()) next.customerId = "Select a customer.";
-    if (!service.trim()) next.service = "Select a service / item.";
+    if (!service.trim()) next.service = "Select an item.";
     if (!rateType.trim()) next.rateType = "Select a rate type.";
     const rateNum = parseMoney(rate);
     if (!rate.trim() || rateNum == null || rateNum < 0) {
@@ -473,11 +479,11 @@ export function PricingRuleFormPage({
 
       if (isEdit && ruleId) {
         await crmApi.updatePricingRule(ruleId, body);
-        toastSuccess("Pricing rule updated");
-        router.push("/crm/pricing-rules");
+        toastSuccess("Price saved");
+        router.push(CUSTOMER_PRICES_HREF);
       } else {
         await crmApi.createPricingRule(body);
-        toastSuccess("Pricing rule created");
+        toastSuccess("Price added");
         if (addAnother) {
           setCustomerId("");
           setService("");
@@ -505,7 +511,7 @@ export function PricingRuleFormPage({
           setApprovedAt(null);
           setErrors({});
         } else {
-          router.push("/crm/pricing-rules");
+          router.push(CUSTOMER_PRICES_HREF);
         }
       }
     } catch (err) {
@@ -571,7 +577,7 @@ export function PricingRuleFormPage({
 
   return (
     <CrmFormPageShell
-      cancelHref={!isEdit && customerFromUrl ? `/crm/accounts/${customerFromUrl}` : "/crm/pricing-rules"}
+      cancelHref={!isEdit && customerFromUrl ? `/crm/accounts/${customerFromUrl}` : CUSTOMER_PRICES_HREF}
       submitLabel="Save"
       submitting={submitting}
       saveError={saveError}
@@ -597,7 +603,7 @@ export function PricingRuleFormPage({
       }
       sections={[
         {
-          title: "Rule Details",
+          title: "Price details",
           content: (
             <div className="space-y-5">
               <DashboardSelectField
@@ -613,14 +619,14 @@ export function PricingRuleFormPage({
                 error={errors.customerId}
               />
               <DashboardSelectField
-                label="Service / Item *"
-                value={service}
+                label="Item *"
+                value={serviceMatch.value}
                 onChange={(e) => {
                   setService(e.target.value);
                   clearError("service");
                 }}
-                options={serviceOptions}
-                placeholder="Select service"
+                options={serviceMatch.options}
+                placeholder="Select item"
                 error={errors.service}
               />
 
@@ -668,7 +674,7 @@ export function PricingRuleFormPage({
                         router.push(`/crm/pricing-rules/${conflict.id}/edit`)
                       }
                     >
-                      View Existing Rule
+                      View existing price
                     </DashboardToolbarButton>
                     <DashboardToolbarButton
                       onClick={() => {

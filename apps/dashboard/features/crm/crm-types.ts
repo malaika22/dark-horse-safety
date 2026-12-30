@@ -10,6 +10,9 @@ export type CustomerRow = {
   id: string;
   name: string;
   code: string;
+  netsuiteId: string | null;
+  /** Our own code, when the NetSuite ID is shown in its place. */
+  ownCode: string | null;
   accountOwner: string;
   status: StatusBadge;
   primaryContact: string;
@@ -91,6 +94,9 @@ export type PricingRuleRow = {
   owner: string;
   ownerId?: string | null;
   approvalStatus?: string | null;
+  /** The item on the price list, and what everybody else pays. */
+  itemId: string | null;
+  listPrice: string | null;
 };
 
 export type RequirementRow = {

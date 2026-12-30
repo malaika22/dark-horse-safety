@@ -90,6 +90,11 @@ export function pushUrl(patch: Record<string, string>) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** Opens a tab of a merged page. The filters of one list mean nothing on another, so everything else leaves the address. */
+export function openListTab(tab: string) {
+  pushUrl({ ...Object.fromEntries([...new URLSearchParams(window.location.search).keys()].map((key) => [key, ""])), tab });
+}
+
 /**
  * False on the first render, true from the next one. On an in-app link the first render still reads the old URL;
  * lists pass this as `enabled` so their first request already carries the link's ?rep= / filters.

@@ -31,13 +31,41 @@ const nextConfig: NextConfig = {
   ],
   // Pages that were merged or taken out of the menu open the page that replaces them; ?rep=, ?from= and the like carry over.
   redirects: () =>
-    Promise.resolve(
-      [
+    Promise.resolve([
+      // The mapping pages' status filter, by its new name. An empty status takes the old one off the address.
+      ...[
+        ["/crm/netsuite-item-mapping", "UNMATCHED", "/crm/price-list?netsuite=no"],
+        ["/crm/netsuite-item-mapping", "PENDING", "/crm/price-list?netsuite=yes"],
+        ["/crm/item-rate-mapping", "MAPPED", "/crm/price-list?compare=same"],
+        ["/crm/item-rate-mapping", "REVIEW", "/crm/price-list?compare=differs"],
+        ["/crm/item-rate-mapping", "UNMAPPED", "/crm/price-list?price=set&netsuite=no"],
+        ["/crm/netsuite-customer-mapping", "UNMATCHED", "/crm/accounts?netsuite=no"],
+        ["/crm/netsuite-customer-mapping", "PENDING", "/crm/accounts?netsuite=yes"],
+        ["/crm/netsuite-customer-mapping", "MAPPED", "/crm/accounts?netsuite=yes"],
+        ["/crm/netsuite-customer-mapping", "FAILED", "/crm/accounts?netsuite=yes"],
+      ].map(([source, value, destination]) => ({
+        source: source!,
+        has: [{ type: "query" as const, key: "status", value: value! }],
+        destination: `${destination}&status=`,
+        permanent: false,
+      })),
+      ...[
+        ["/crm/pricing-rules", "/crm/price-list?tab=customer-prices"],
+        ["/crm/netsuite-item-mapping", "/crm/price-list"],
+        ["/crm/item-rate-mapping", "/crm/price-list?price=set"],
+        ["/crm/netsuite-customer-mapping", "/crm/accounts"],
         ["/crm/rep-dashboard", "/crm"],
         ["/crm/sales-summary", "/crm"],
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
         ["/crm/calendar-settings", "/crm/sales-calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],
+        // The status, person, year and record id of these keep their names on the new page.
+        ["/hr/time-edit-requests", "/hr/time-entries?tab=edit-requests"],
+        ["/hr/time-edit-requests/forms/:id", "/hr/time-entries/forms/:id"],
+        ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"],
+        ["/hr/pay-cycle", "/settings/payroll-rules?tab=pay-cycles"],
+        ["/settings/time-categories", "/settings/payroll-rules?tab=time-categories"],
+        ["/settings/on-call-rules", "/hr/on-call-rotation?tab=rules"],
         ["/reports/catalogue", "/reports"],
         ["/settings/forms/rules", "/crm/form-rules"],
         ["/crm/form-rules/new", "/crm/form-rules?rule=new"],
@@ -51,10 +79,9 @@ const nextConfig: NextConfig = {
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],
         ["/operations/netsuite/:id/error", "/operations/billing"],
-      ]
-        .map(([source, destination]) => ({ source: source!, destination: destination!, permanent: false }))
-        .concat(toReview),
-    ),
+      ].map(([source, destination]) => ({ source: source!, destination: destination!, permanent: false })),
+      ...toReview,
+    ]),
 };
 
 export default nextConfig;

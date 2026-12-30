@@ -77,7 +77,7 @@ export function TicketLines({ doc, open = true, context }: { doc: BillDocument; 
                   return (
                     <tr key={index} className="flex flex-wrap items-baseline gap-x-1.5 border-t-[0.5px] border-[#27272A] py-3 first:border-t-0 sm:table-row">
                       <td className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pr-4">
-                        {plainText(name)}
+                        <RecordLink href={`/crm/price-list?q=${encodeURIComponent(line.item)}`}>{plainText(name)}</RecordLink>
                         {code ? <span className="block text-[12px] leading-4 text-[#A1A1AA]">{code}</span> : null}
                       </td>
                       <td className="mt-1 text-[13px] tabular-nums text-[#D4D4D8] sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">{quantityLabel(line)}</td>

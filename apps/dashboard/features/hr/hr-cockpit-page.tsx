@@ -184,9 +184,9 @@ export function HrCockpitPage() {
   const dd = d.decisionsDetail;
   // What waits, biggest queue first: the tile and the section link open that one.
   const waiting = [
-    { count: dd.timeEdits.count, words: plural(dd.timeEdits.count, "time edit", "time edits"), href: "/hr/time-edit-requests", action: "Open time edits" },
+    { count: dd.timeEdits.count, words: plural(dd.timeEdits.count, "time edit", "time edits"), href: "/hr/time-entries?tab=edit-requests", action: "Open time edits" },
     { count: dd.timeOff.count, words: plural(dd.timeOff.count, "time-off request", "time-off requests"), href: "/hr/time-off?status=PENDING", action: "Open time off" },
-    { count: dd.gpsFlags.count, words: plural(dd.gpsFlags.count, "GPS flag", "GPS flags"), href: "/hr/gps-flag-review", action: "Open GPS flags" },
+    { count: dd.gpsFlags.count, words: plural(dd.gpsFlags.count, "GPS flag", "GPS flags"), href: "/hr/time-entries?tab=gps-flags", action: "Open GPS flags" },
   ]
     .filter((q) => q.count > 0)
     .sort((a, b) => b.count - a.count);
@@ -258,9 +258,9 @@ export function HrCockpitPage() {
           <section>
             <SectionHead title={`Awaiting your decision${now}`} href={waiting[0]?.href} action={waiting[0]?.action} />
             <div className="grid gap-5 sm:grid-cols-2">
-              <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={dd.timeEdits.count ? AMBER : undefined} meta={dd.timeEdits.count ? `To approve or reject · ${dd.timeEdits.clarify} waiting for an answer` : "Nothing to decide"} href="/hr/time-edit-requests" />
+              <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={dd.timeEdits.count ? AMBER : undefined} meta={dd.timeEdits.count ? `To approve or reject · ${dd.timeEdits.clarify} waiting for an answer` : "Nothing to decide"} href="/hr/time-entries?tab=edit-requests" />
               <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={dd.timeOff.count ? AMBER : undefined} meta={`${dd.timeOff.count ? "To approve or deny" : "Nothing to decide"}${dd.timeOff.needsCoverage ? ` · ${plural(dd.timeOff.needsCoverage, "needs", "need")} cover` : ""}`} href={dd.timeOff.count ? "/hr/time-off?status=PENDING" : dd.timeOff.needsCoverage ? "/hr/time-off?coverage=NEEDED" : "/hr/time-off"} />
-              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={dd.gpsFlags.count ? `To review · ${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech` : "Nothing to decide"} href="/hr/gps-flag-review" />
+              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={dd.gpsFlags.count ? `To review · ${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech` : "Nothing to decide"} href="/hr/time-entries?tab=gps-flags" />
               <StatCard title="New hires" icon={UserAdd01Icon} value={dd.newHires.count} meta="Last 30 days · nothing to decide" href="/hr/employees" />
             </div>
           </section>
