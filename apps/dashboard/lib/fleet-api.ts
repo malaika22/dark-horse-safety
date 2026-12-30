@@ -1,5 +1,6 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { api } from "@/lib/api";
+import type { RecordPages } from "@/lib/record-pages";
 import { whole } from "@/lib/whole-answer";
 
 type ApiData<T> = { data: T };
@@ -1095,6 +1096,7 @@ export type FleetRepairPart = {
   workOrder?: string;
   customer?: string;
   billable?: boolean;
+  links?: RecordPages | null;
 };
 
 export type FleetRepairEvent = {
@@ -1105,6 +1107,7 @@ export type FleetRepairEvent = {
 };
 
 export type FleetRepairDetail = FleetRepair & {
+  links: RecordPages;
   serial: string | null;
   category: string | null;
   location: string | null;

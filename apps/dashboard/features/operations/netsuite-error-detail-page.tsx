@@ -14,6 +14,7 @@ import {
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
+import { RecordLink } from "@/features/records/record-parts";
 
 function Card({
   title,
@@ -180,7 +181,7 @@ export function NetsuiteErrorDetailPage({ id }: { id: string }) {
                     )
                   }
                 />
-                <Field label="Customer" value={detail.customer} />
+                <Field label="Customer" value={<RecordLink href={detail.customerId && `/crm/accounts/${detail.customerId}`}>{detail.customer}</RecordLink>} />
                 <Field label="Error Code" value={detail.errorCode} />
               </div>
               <div className="mt-4">

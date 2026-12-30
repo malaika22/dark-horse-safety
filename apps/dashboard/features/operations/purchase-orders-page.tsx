@@ -26,6 +26,7 @@ import {
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { RecordLink } from "@/features/records/record-parts";
 import {
   OpsLoadFailedState,
   OpsNoPurchaseOrdersState,
@@ -337,6 +338,7 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
   const [loadedFor, setLoadedFor] = React.useState<{ key: string; detail: PurchaseOrderDetail | null } | null>(null);
   const current = loadedFor && loadedFor.key === poKey ? loadedFor : null;
   const detail = current?.detail ?? null;
+  const person = (name: string) => (name.trim() ? <RecordLink href={detail?.links.people[name]}>{name}</RecordLink> : "—");
   const failed = Boolean(current && !current.detail);
 
   React.useEffect(() => {
@@ -371,14 +373,15 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
             <Row label="Date" value={formatYardDate(detail.dateLabel)} />
             <Row label="Vendor" value={dash(detail.vendor)} />
             <Row label="Type" value={dash(detail.type)} />
-            <Row label="Employee" value={dash(detail.employeeName)} />
-            <Row label="Approved by" value={dash(detail.approvedBy)} />
+            <Row label="Employee" value={person(detail.employeeName)} />
+            <Row label="Approved by" value={person(detail.approvedBy)} />
             <Row label="Total" value={detail.amountLabel} />
             <Row label="Invoice / SO / quote #" value={list(detail.invoiceNumbers)} />
-            <Row label="Asset / truck #" value={list(detail.assetNumbers)} />
+            <Row label="Asset / truck #" value={detail.assetNumbers.length ? detail.assetNumbers.map((code, index) => <React.Fragment key={code}>{index ? " · " : null}<RecordLink href={detail.links.assets[code]}>{code}</RecordLink></React.Fragment>) : "—"} />
             <Row label="Shipping method" value={list(detail.shippingMethods)} />
             <Row label="Inspected for defects" value={list(detail.inspected)} />
-            <Row label="Customer" value={dash(detail.customerName)} />
+            <Row label="Customer" value={detail.customerName ? <RecordLink href={detail.links.customer}>{detail.customerName}</RecordLink> : "—"} />
+            {detail.links.jobCustomer ? <Row label="Customer of the job" value={<RecordLink href={detail.links.jobCustomer.href}>{detail.links.jobCustomer.name}</RecordLink>} /> : null}
             <Row
               label="Work order"
               value={

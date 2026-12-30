@@ -53,13 +53,17 @@ describe('what stops a pay cycle from being locked', () => {
   });
 
   it('counts GPS flags and entries marked with a missing form', () => {
-    expect(ids(entry({ gpsFlagged: true }))).toEqual(['gps']);
+    expect(check([entry({ gpsFlagged: true })])).toMatchObject([
+      { id: 'gps', href: '/hr/time-entries?tab=gps-flags' },
+    ]);
     for (const mark of [
       { missingDocs: true },
       { docsRequired: 2, docsSubmitted: 1 },
       { payrollBlockCount: 1 },
     ])
-      expect(ids(entry(mark))).toEqual(['document']);
+      expect(check([entry(mark)])).toMatchObject([
+        { id: 'document', href: '/hr/payroll?cycle=c1&status=BLOCK' },
+      ]);
   });
 
   it('says how many, in words, with the page that solves it', () => {
@@ -75,7 +79,7 @@ describe('what stops a pay cycle from being locked', () => {
         id: 'edit',
         count: 1,
         label: '1 time edit request is waiting',
-        href: '/hr/time-edit-requests?status=OPEN',
+        href: '/hr/time-entries?tab=edit-requests&status=OPEN',
       },
       {
         id: 'form',

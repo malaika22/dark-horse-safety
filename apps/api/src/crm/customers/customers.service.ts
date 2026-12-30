@@ -29,11 +29,12 @@ import { yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.ut
 import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
 import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
-import { jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
+import { CHARGED_TICKET, jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
 import { countCustomerForms } from '../../forms/forms.service';
 import { customerFormRules, rulesFor } from '../form-rules/form-rules.service';
 import { figuresFilter, figureTotals, isFigureSort, sortByFigure, type ListFigures } from './figures-filter';
 import { customerReceivable } from './receivables';
+import { HAS_NETSUITE_ID, PLACEHOLDER_CODE } from '../netsuite-customer-mapping/netsuite-customer-mapping.service';
 import {
   CreateCustomerDocumentDto,
   CreateCustomerDto,
@@ -124,6 +125,9 @@ export class CustomersService {
       and.push({ formRules: query.hasFormRules === 'yes' ? { some: live } : { none: live } });
     if (query.hasRouteRules)
       and.push({ routeRules: query.hasRouteRules === 'yes' ? { some: live } : { none: live } });
+    if (query.netsuite === 'yes') and.push(HAS_NETSUITE_ID);
+    // "Unassigned customer" holds jobs with no customer: it is no company, so it is not missing an ID.
+    if (query.netsuite === 'no') and.push({ NOT: HAS_NETSUITE_ID, code: { not: PLACEHOLDER_CODE } });
     if (query.q?.trim()) {
       const q = query.q.trim();
       // Phones are stored as typed but shown formatted: a phone-looking search matches on digits, as on Contacts.
@@ -137,6 +141,7 @@ export class CustomersService {
         OR: [
           { name: containsCi(q) },
           { code: containsCi(q) },
+          { netsuiteId: containsCi(q) },
           { email: containsCi(q) },
           { phone: containsCi(q) },
           { legalEntityName: containsCi(q) },
@@ -441,7 +446,7 @@ export class CustomersService {
         skip,
         take,
         select: {
-          id: true, code: true, status: true, submissionNumber: true, submittedValue: true, adjustedValue: true, detailPacket: true, createdAt: true,
+          ...CHARGED_TICKET,
           workOrder: {
             select: { id: true, code: true, submissionNumber: true, recordKind: true, serviceDate: true, location: { select: { id: true, name: true } } },
           },
@@ -541,7 +546,7 @@ export class CustomersService {
   }
 
   async create(dto: CreateCustomerDto, user?: AuthUser) {
-    // Mapping to NetSuite is for managers, here as on the mapping page.
+    // Mapping to NetSuite is for managers, here as on the customer's own page.
     refuseUnlessManager(user, Boolean(dto.netsuiteId));
     this.assertNamed(dto.name);
     await this.assertUniqueName(dto.name);
@@ -878,6 +883,14 @@ export class CustomersService {
         value: (r: Row) => r.legalEntityName,
       },
       { key: 'status', header: 'Status', value: (r: Row) => r.status },
+      { key: 'netsuiteId', header: 'NetSuite ID', value: (r: Row) => r.netsuiteId },
+      {
+        key: 'netsuiteStatus',
+        header: 'NetSuite Status',
+        value: (r: Row) =>
+          r.netsuiteSyncError ? `Failed: ${r.netsuiteSyncError}` : r.netsuiteId ? 'Has NetSuite ID' : r.code === PLACEHOLDER_CODE ? '' : 'No NetSuite ID',
+      },
+      { key: 'customerType', header: 'Customer Type', value: (r: Row) => r.customerType },
       { key: 'industry', header: 'Industry', value: (r: Row) => r.industry },
       { key: 'phone', header: 'Phone', value: (r: Row) => r.phone },
       { key: 'email', header: 'Email', value: (r: Row) => r.email },

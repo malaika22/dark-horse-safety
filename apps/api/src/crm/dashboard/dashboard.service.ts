@@ -175,7 +175,7 @@ export class DashboardService {
         ? {
             id: 'eod-pending',
             title: `${pendingEod} EOD report(s) need attention`,
-            href: '/crm/eod-reports',
+            href: '/crm/accountability?tab=daily',
           }
         : null,
       reminders > 0

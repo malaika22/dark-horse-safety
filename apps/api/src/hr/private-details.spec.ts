@@ -3,8 +3,9 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
-import { FormRequestsController } from '../operations/form-requests/form-requests.controller';
-import { FormRequestsService } from '../operations/form-requests/form-requests.service';
+import { FormReviewService } from '../forms/form-review.service';
+import { FormsController } from '../forms/forms.controller';
+import { FormsService } from '../forms/forms.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SafetyFormsController } from '../safety/forms/safety-forms.controller';
 import { RecordEventsService } from '../common/services/record-events.service';
@@ -101,7 +102,9 @@ const submission = {
   submittedAt: day('2026-01-02'),
   createdAt: day('2026-01-02'),
   status: 'LOCKED',
-  form: { title: 'Permit', definition: { sections: [] } },
+  formId: 'f1',
+  photos: [],
+  form: { code: 'SF-HANDOFF-PTW', title: 'Permit', definition: { sections: [] } },
   meta: {},
   values: {
     contact_name_phone_number: 'J. DOE 432-555-0107',
@@ -109,23 +112,6 @@ const submission = {
     personnel: [{ name: 'J. DOE', emergency_phone_number: '432-555-0108' }],
   },
 };
-const correction = {
-  id: 'c1',
-  code: 'FCR-1',
-  status: 'RESUBMITTED',
-  submissionId: 's1',
-  createdAt: day('2026-01-03'),
-  requestedBy: 'O. OFFICE',
-  issueFlagged: 'Wrong contact',
-  correctionInstruction: 'Fix it',
-  resubmission: {
-    version: 'V2',
-    resubmittedBy: 'T. TECH',
-    submitted: '2026-01-04T00:00:00.000Z',
-    values: { contact_name_phone_number: 'J. DOE 432-555-0109' },
-  },
-};
-
 const employee = {
   id: 'e1',
   code: 'PAY-TEST',
@@ -218,7 +204,6 @@ function fakePrisma(audits: Audit[], asked: unknown[]) {
       findFirst: { id: 'f1', code: 'SF-HANDOFF-PTW', title: 'Permit', updatedAt: day('2026-01-01') },
     },
     safetyFormSubmission: { findFirst: submission, findUnique: submission },
-    formCorrectionRequest: { findFirst: correction, findMany: [correction] },
     employee: { findFirst: employee, findUnique: employee },
     timeOffRequest: {
       findMany: [request1],
@@ -294,8 +279,8 @@ describe('private details', () => {
       controllers: [
         SafetyRecordsController,
         SafetyFormsController,
-        FormRequestsController,
         SettingsController,
+        FormsController,
         TimeOffController,
         TrainingController,
         GpsFlagsController,
@@ -307,7 +292,8 @@ describe('private details', () => {
         BbsDetailsService,
         RecordEventsService,
         SafetyFormsService,
-        FormRequestsService,
+        FormsService,
+        { provide: FormReviewService, useValue: {} },
         TimeOffService,
         TrainingService,
         GpsFlagsService,
@@ -359,8 +345,7 @@ describe('private details', () => {
     `/safety/permits/${ptw.id}`,
     `/safety/permits/${jsa.id}`,
     '/safety/forms/f1/preview',
-    '/settings/forms/documents/SUB-1',
-    '/operations/form-corrections/c1',
+    '/forms/s1',
   ];
 
   it.each(forms)('%s: every role sees the phones, and nothing is logged', async (path) => {
@@ -370,6 +355,11 @@ describe('private details', () => {
       expect(res.text).not.toMatch(/•|canReveal|masked/i);
     }
     expect(audits).toEqual([]);
+  });
+
+  it('sends the old print address of a form to its one page', async () => {
+    const res = await get('/settings/forms/documents/SUB-1', 'OPERATOR').expect(200);
+    expect((res.body as { data: { formId: string } }).data.formId).toBe('s1');
   });
 
   it('keeps every other answer as it is', async () => {

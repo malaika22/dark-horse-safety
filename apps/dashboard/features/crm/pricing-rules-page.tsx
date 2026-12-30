@@ -29,6 +29,8 @@ import {
   DialogTitle,
   SheetContent,
   DashboardDateRange,
+  nameCase,
+  plainText,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapPricingRuleRow } from "@/lib/crm-mappers";
@@ -47,6 +49,7 @@ import type { PricingRuleRow } from "./crm-types";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
+import { RecordLink } from "@/features/records/record-parts";
 
 type PricingFilters = {
   customer: string;
@@ -214,13 +217,13 @@ function PricingFiltersDrawer({
             onChange={(v) => patch({ customer: v })}
           />
           <FilterSelectRow
-            label="Service Type"
+            label="Item"
             value={value.serviceType}
             options={serviceOptions}
             onChange={(v) => patch({ serviceType: v })}
           />
           <FilterSelectRow
-            label="Rate Type"
+            label="Charged by"
             value={value.rateType}
             options={rateTypeOptions}
             onChange={(v) => patch({ rateType: v })}
@@ -232,7 +235,7 @@ function PricingFiltersDrawer({
             onChange={(v) => patch({ status: v })}
           />
           <FilterRangeRow
-            label="Effective Date"
+            label="In effect between"
             from={value.effectiveFrom}
             to={value.effectiveTo}
             onChange={({ from, to }) => patch({ effectiveFrom: from, effectiveTo: to })}
@@ -263,7 +266,8 @@ function PricingFiltersDrawer({
   );
 }
 
-export function PricingRulesPage() {
+/** The "Customer prices" tab of the price list: the prices agreed with one customer. */
+export function PricingRulesPage({ onChanged }: { /** A price was added, changed or archived. */ onChanged?: () => void }) {
   const canManage = useCanManage();
   const canEditPrice = useCanEditPrice();
   const router = useRouter();
@@ -300,7 +304,7 @@ export function PricingRulesPage() {
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewOpen, setSaveNewOpen] = React.useState(false);
   const [historyOpen, setHistoryOpen] = React.useState(false);
-  const [historyTitle, setHistoryTitle] = React.useState("Rule History");
+  const [historyTitle, setHistoryTitle] = React.useState("Price history");
   const [historyEvents, setHistoryEvents] = React.useState<
     { id: string; at: string; label: string; detail?: string }[]
   >([]);
@@ -387,7 +391,8 @@ export function PricingRulesPage() {
   const reload = React.useCallback(() => {
     reloadList();
     setKpiKey((k) => k + 1);
-  }, [reloadList]);
+    onChanged?.();
+  }, [reloadList, onChanged]);
 
   const kpiCells = React.useMemo(
     () => kpiCellsFromApi(PRICING_KPI_SHELL, kpiData),
@@ -416,7 +421,7 @@ export function PricingRulesPage() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [kpiKey]);
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount);
@@ -460,7 +465,7 @@ export function PricingRulesPage() {
   }) {
     try {
       if (opts?.selectedOnly && selectedIds.length === 0) {
-        toastApiError(new Error("Select at least one pricing rule to export"));
+        toastApiError(new Error("Select at least one price to export"));
         return;
       }
       const format = opts?.format ?? "csv";
@@ -495,7 +500,7 @@ export function PricingRulesPage() {
   async function handleViewHistory(id: string, label?: string) {
     try {
       const res = await crmApi.pricingRuleHistory(id);
-      setHistoryTitle(label ? `History · ${label}` : "Rule History");
+      setHistoryTitle(label ? `History · ${label}` : "Price history");
       setHistoryEvents(
         (res.data.events ?? []).map((ev) => ({ ...ev, at: formatYardDateTime(ev.at) })),
       );
@@ -507,15 +512,15 @@ export function PricingRulesPage() {
 
   async function handleDelete(id: string) {
     const ok = await askConfirm({
-      title: "Delete pricing rule",
-      description: "Delete this pricing rule? This cannot be undone.",
-      confirmLabel: "Delete",
+      title: "Archive customer price",
+      description: "Take this price out of use? The customer pays the list price again. The price is kept in the records.",
+      confirmLabel: "Archive",
       destructive: true,
     });
     if (!ok) return;
     try {
       await crmApi.deletePricingRule(id);
-      toastSuccess("Pricing rule deleted");
+      toastSuccess("Price archived");
       reload();
     } catch (err) {
       toastApiError(err);
@@ -529,15 +534,15 @@ export function PricingRulesPage() {
       return;
     }
     const customerId = await askPick({
-      title: "Duplicate to Another Customer",
+      title: "Copy to another customer",
       label: "Customer",
       options,
-      confirmLabel: "Duplicate",
+      confirmLabel: "Copy",
     });
     if (!customerId) return;
     try {
       await crmApi.duplicatePricingRule(row.id, { customerId });
-      toastSuccess("Pricing rule duplicated to customer");
+      toastSuccess("Price copied to the customer as a draft");
       reload();
     } catch (err) {
       toastApiError(err);
@@ -561,7 +566,7 @@ export function PricingRulesPage() {
         effectiveFrom: effectiveFrom ?? null,
         effectiveTo: effectiveTo ?? null,
       });
-      toastSuccess("Effective dates updated");
+      toastSuccess("Dates saved");
       setDatesModal(null);
       reload();
     } catch (err) {
@@ -571,15 +576,15 @@ export function PricingRulesPage() {
 
   async function handleBulkDelete() {
     const ok = await askConfirm({
-      title: "Delete pricing rules",
-      description: `Delete ${selectedIds.length} pricing rule(s)? This cannot be undone.`,
-      confirmLabel: "Delete",
+      title: "Archive customer prices",
+      description: `Take ${selectedIds.length} ${selectedIds.length === 1 ? "price" : "prices"} out of use? They are kept in the records.`,
+      confirmLabel: "Archive",
       destructive: true,
     });
     if (!ok) return;
     try {
       await crmApi.bulkDeletePricingRules(selectedIds);
-      toastSuccess("Pricing rules deleted");
+      toastSuccess("Prices archived");
       setSelectedIds([]);
       reload();
     } catch (err) {
@@ -587,6 +592,7 @@ export function PricingRulesPage() {
     }
   }
 
+  const anyOwner = rows.some((row) => row.owner !== "—");
   const columns: DashboardDataTableColumn<PricingRuleRow>[] = React.useMemo(
     () => [
       {
@@ -595,7 +601,7 @@ export function PricingRulesPage() {
         className: "min-w-[160px] max-w-[240px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
-            title={row.customer}
+            title={nameCase(row.customer)}
             subtitle={row.code}
             underline
           />
@@ -603,11 +609,19 @@ export function PricingRulesPage() {
       },
       {
         id: "service",
-        header: "Service / Item",
+        header: "Item",
         // Air truck names differ only at the end, so wrap instead of cutting them off.
         className: "min-w-[180px] max-w-[280px]",
         wrap: true,
-        cell: (row) => <span>{row.service}</span>,
+        cell: (row) =>
+          row.itemId ? (
+            // The row opens the price; this opens the item.
+            <span onClick={(event) => event.stopPropagation()}>
+              <RecordLink href={`/crm/price-list/${row.itemId}`}>{plainText(row.service)}</RecordLink>
+            </span>
+          ) : (
+            <span>{plainText(row.service)}</span>
+          ),
       },
       {
         id: "status",
@@ -625,34 +639,44 @@ export function PricingRulesPage() {
       },
       {
         id: "rate",
-        header: "Rate",
-        className: "min-w-[90px] max-w-[110px]",
+        header: "Customer pays",
+        align: "right",
+        className: "min-w-[90px] max-w-[130px]",
         cell: (row) => row.rate,
       },
       {
+        id: "listPrice",
+        header: "List price",
+        align: "right",
+        className: "hidden min-w-[90px] max-w-[130px] sm:table-cell",
+        cell: (row) => row.listPrice ?? "No list price",
+      },
+      {
         id: "unit",
-        header: "Unit",
+        header: "Price is per",
         className: "hidden min-w-[70px] max-w-[110px] md:table-cell",
         cell: (row) => row.unit,
       },
       {
-        id: "effective",
-        header: "Effective",
-        className: "hidden min-w-[100px] max-w-[140px] lg:table-cell",
-        cell: (row) => row.effective,
+        id: "inEffect",
+        header: "In effect",
+        className: "hidden min-w-[120px] max-w-[200px] lg:table-cell",
+        cell: (row) =>
+          row.effective === "—" && row.expires === "—"
+            ? "Always"
+            : [row.effective === "—" ? null : `From ${row.effective}`, row.expires === "—" ? null : `until ${row.expires}`].filter(Boolean).join(" "),
       },
-      {
-        id: "expires",
-        header: "Expires",
-        className: "hidden min-w-[100px] max-w-[140px] lg:table-cell",
-        cell: (row) => row.expires,
-      },
-      {
-        id: "owner",
-        header: "Last Changed By",
-        className: "hidden min-w-[120px] max-w-[160px] xl:table-cell",
-        cell: (row) => row.owner,
-      },
+      // The client's own prices name nobody: the column comes with the first price made or changed here.
+      ...(anyOwner
+        ? [
+            {
+              id: "owner",
+              header: "Last changed by",
+              className: "hidden min-w-[120px] max-w-[160px] xl:table-cell",
+              cell: (row: PricingRuleRow) => (row.owner === "—" ? "Client's price list" : row.owner),
+            },
+          ]
+        : []),
       {
         id: "actions",
         header: "",
@@ -662,7 +686,7 @@ export function PricingRulesPage() {
             items={[
               {
                 id: "edit",
-                label: "Edit Rate",
+                label: "Edit price",
                 onSelect: () =>
                   router.push(`/crm/pricing-rules/${row.id}/edit`),
               },
@@ -670,12 +694,12 @@ export function PricingRulesPage() {
                 ? [
                     {
                       id: "approve",
-                      label: "Approve Rate",
+                      label: "Approve price",
                       onSelect: () => {
                         void (async () => {
                           try {
                             await crmApi.approvePricingRule(row.id);
-                            toastSuccess("Pricing rule approved");
+                            toastSuccess("Price approved");
                             reload();
                           } catch (err) {
                             toastApiError(err);
@@ -687,23 +711,23 @@ export function PricingRulesPage() {
                 : []),
               {
                 id: "dup-customer",
-                label: "Duplicate to Another Customer",
+                label: "Copy to another customer",
                 onSelect: () => void handleDuplicateToCustomer(row),
               },
               {
                 id: "history",
-                label: "View Change History",
+                label: "View history",
                 onSelect: () =>
                   void handleViewHistory(row.id, row.customer),
               },
               {
                 id: "dates",
-                label: "Set Effective Dates",
+                label: "Set dates",
                 onSelect: () => openSetEffectiveDates(row),
               },
               {
                 id: "delete",
-                label: "Delete",
+                label: "Archive price",
                 destructive: true,
                 onSelect: () => void handleDelete(row.id),
               },
@@ -713,15 +737,15 @@ export function PricingRulesPage() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers close over stable routers/toasts
-    [router, customers, canManage],
+    [router, customers, canManage, anyOwner],
   );
 
   const bulkOpen = selectedIds.length > 0;
   // Memoised: the modal resets its inputs whenever `fields` changes.
   const datesFields = React.useMemo(
     () => [
-      { key: "from", label: "Effective From", type: "date", defaultValue: datesModal?.from ?? "" },
-      { key: "to", label: "Effective To (blank = open-ended)", type: "date", defaultValue: datesModal?.to ?? "" },
+      { key: "from", label: "From", type: "date", defaultValue: datesModal?.from ?? "" },
+      { key: "to", label: "Until (blank: no end)", type: "date", defaultValue: datesModal?.to ?? "" },
     ],
     [datesModal],
   );
@@ -734,7 +758,7 @@ export function PricingRulesPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+    <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (
@@ -754,7 +778,7 @@ export function PricingRulesPage() {
                     className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
                     onClick={() => void handleBulkDelete()}
                   >
-                    Delete
+                    Archive
                   </DashboardToolbarButton>
                   <DashboardToolbarButton
                     onClick={() => {
@@ -774,7 +798,7 @@ export function PricingRulesPage() {
                       })();
                     }}
                   >
-                    Set Status
+                    Set to active
                   </DashboardToolbarButton>
                 </>
               ) : null}
@@ -810,7 +834,7 @@ export function PricingRulesPage() {
         <DashboardListToolbar
           search={
             <DashboardSearchInput
-              placeholder="Search Pricing Rules"
+              placeholder="Search customer, item or note"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -878,8 +902,8 @@ export function PricingRulesPage() {
           <CrmListEmptyState
             query={query}
             filtersActive={Boolean(filtersApplied)}
-            emptyDescription="Create your first pricing rule to get started."
-            createLabel="+ New Pricing Rule"
+            emptyDescription="Every customer pays the list price. Add a price here when one customer pays something else."
+            createLabel="Add customer price"
             createHref="/crm/pricing-rules/new"
             onClearFilters={() => {
               setDraftFilters(DEFAULT_PRICING_FILTERS);
@@ -907,16 +931,16 @@ export function PricingRulesPage() {
           <div className="px-4 pt-4 pb-2 sm:px-5">
             <DashboardPanelTitle
               icon="lightning"
-              title="Rate Change History"
+              title="Changed prices"
               trailing={countTrailing(
-                `${sidePanels.rateChanges.length} Rate Change${sidePanels.rateChanges.length === 1 ? "" : "s"}`,
+                `${sidePanels.rateChanges.length} change${sidePanels.rateChanges.length === 1 ? "" : "s"}`,
               )}
             />
           </div>
           <div className="divide-y divide-[#27272A] pb-1">
             {sidePanels.rateChanges.length === 0 ? (
               <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No rate changes yet
+                No price has been changed yet
               </p>
             ) : (
               sidePanels.rateChanges.map((item) => (
@@ -955,16 +979,16 @@ export function PricingRulesPage() {
           <div className="px-4 pt-4 pb-2 sm:px-5">
             <DashboardPanelTitle
               icon="lightning"
-              title="Scheduled Rate Changes"
+              title="Prices with a start date"
               trailing={countTrailing(
-                `${sidePanels.scheduleChanges.length} Change${sidePanels.scheduleChanges.length === 1 ? "" : "s"}`,
+                `${sidePanels.scheduleChanges.length} price${sidePanels.scheduleChanges.length === 1 ? "" : "s"}`,
               )}
             />
           </div>
           <div className="divide-y divide-[#27272A] pb-1">
             {sidePanels.scheduleChanges.length === 0 ? (
               <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No scheduled changes
+                No price starts or ends on a set date
               </p>
             ) : (
               sidePanels.scheduleChanges.map((item) => (
@@ -1015,7 +1039,7 @@ export function PricingRulesPage() {
                         },
                         {
                           id: "delete",
-                          label: "Delete",
+                          label: "Archive price",
                           destructive: true,
                           onSelect: () => void handleDelete(item.id),
                         },
@@ -1086,7 +1110,7 @@ export function PricingRulesPage() {
       />
       <CrmPromptFieldsModal
         open={Boolean(datesModal)}
-        title="Set Effective Dates"
+        title="Set dates"
         confirmLabel="Save"
         fields={datesFields}
         onClose={() => setDatesModal(null)}

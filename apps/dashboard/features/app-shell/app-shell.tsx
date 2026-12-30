@@ -32,7 +32,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/pricing-rules/new",
-    breadcrumb: "CRM / Customer / Pricing Rules / Add Pricing Rule",
+    breadcrumb: "CRM / Customer / Price List / Add Customer Price",
     pageTitle: null,
   },
   {
@@ -53,9 +53,9 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Customer Requests",
   },
   {
-    path: "/crm/pricing-rules",
-    breadcrumb: "CRM / Customer / Pricing Rules",
-    pageTitle: "Pricing Rules",
+    path: "/crm/price-list",
+    breadcrumb: "CRM / Customer / Price List",
+    pageTitle: "Price List",
   },
   {
     path: "/crm/form-rules",
@@ -67,21 +67,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     // "&": the breadcrumb splits on every "/".
     breadcrumb: "CRM / Customer / Route & Ops Rules",
     pageTitle: "Route / Ops Rules",
-  },
-  {
-    path: "/crm/netsuite-customer-mapping",
-    breadcrumb: "CRM / Customer / NetSuite Customer Mapping",
-    pageTitle: "NetSuite Customer Mapping",
-  },
-  {
-    path: "/crm/netsuite-item-mapping",
-    breadcrumb: "CRM / Customer / NetSuite Item Mapping",
-    pageTitle: "NetSuite Item Mapping",
-  },
-  {
-    path: "/crm/item-rate-mapping",
-    breadcrumb: "CRM / Customer / Item Rate Mapping",
-    pageTitle: "Item Rate Mapping",
   },
   {
     path: "/crm/locations",
@@ -108,23 +93,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
   {
-    path: "/hr/pay-cycle",
-    breadcrumb: "Employees & HR / Pay Cycle Setting",
-    pageTitle: "Pay Cycle Settings",
-  },
-  {
-    path: "/hr/payroll-export/off-cycle",
-    breadcrumb: "Employees & HR / Payroll Export",
-    pageTitle: "Off-Cycle Adjustment Run",
-  },
-  {
-    path: "/hr/payroll-export",
-    breadcrumb: "Employees & HR / Payroll Export",
-    pageTitle: null,
-  },
-  {
-    path: "/hr/payroll-review",
-    breadcrumb: "Employees & HR / Payroll Review",
+    path: "/hr/payroll",
+    breadcrumb: "Employees & HR / Payroll",
     pageTitle: null,
   },
   {
@@ -145,26 +115,11 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/hr/on-call-rotation",
     breadcrumb: "Employees & HR",
-    pageTitle: "On-Call Rotation",
-  },
-  {
-    path: "/hr/gps-flag-review",
-    breadcrumb: "Employees & HR",
-    pageTitle: "GPS Flag Review",
-  },
-  {
-    path: "/hr/closeout-review",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Closeout Review",
-  },
-  {
-    path: "/hr/time-edit-requests",
-    breadcrumb: "Employees & HR / Timesheets / Time Corrections",
-    pageTitle: null,
+    pageTitle: "On-Call",
   },
   {
     path: "/hr/time-entries",
-    breadcrumb: "Employees & HR",
+    breadcrumb: "Employees & HR / Time Entries",
     pageTitle: null,
   },
   {
@@ -218,16 +173,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/fleet/assets", breadcrumb: "Fleet & Assets", pageTitle: null },
   { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
   { path: "/operations/tech-messages", breadcrumb: "Operations / Technician messages", pageTitle: null },
-  {
-    path: "/operations/form-corrections",
-    breadcrumb: "Operations",
-    pageTitle: "Form Correction Requests",
-  },
-  {
-    path: "/operations/additional-form-requests",
-    breadcrumb: "Operations",
-    pageTitle: "Additional Form Requests",
-  },
+  { path: "/operations/review", breadcrumb: "Operations / Review", pageTitle: null },
   {
     path: "/operations/purchase-orders/new",
     breadcrumb: "Operations / Purchase Orders",
@@ -334,7 +280,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/reports/rate-adjustments",
     breadcrumb: "Report",
-    pageTitle: "Rate Adjustments Report",
+    pageTitle: "Ticket Adjustments",
   },
   { path: "/reports/build", breadcrumb: "Reports / All Reports / Build Custom Report", pageTitle: "Build Custom Report" },
   { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
@@ -348,10 +294,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/settings/forms", breadcrumb: "Settings / Form Library", pageTitle: "Form Library" },
   { path: "/settings/company-profile", breadcrumb: "Settings / Company Profile", pageTitle: "Company Profile" },
   { path: "/settings/payroll-rules", breadcrumb: "Settings / Payroll Rules", pageTitle: "Payroll Rules" },
-  { path: "/settings/time-categories", breadcrumb: "Settings / Time Categories", pageTitle: "Time Categories" },
   { path: "/settings/override-log", breadcrumb: "Settings / Override Log", pageTitle: "Override Log" },
   { path: "/settings/notifications", breadcrumb: "Settings / Notifications", pageTitle: "Notifications" },
-  { path: "/settings/on-call-rules", breadcrumb: "Settings / On-Call Rules", pageTitle: "On-Call Rules" },
   { path: "/settings/integrations", breadcrumb: "Settings / Integrations", pageTitle: "Integrations" },
   { path: "/settings/users", breadcrumb: "Settings / Access Control", pageTitle: "Access Control" },
   { path: "/settings", breadcrumb: "Settings / Settings Overview", pageTitle: null },
@@ -384,7 +328,10 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Locations / Wells / Edit Location", pageTitle: null };
   }
   if (/^\/crm\/pricing-rules\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "CRM / Customer / Pricing Rules / Edit Pricing Rule", pageTitle: null };
+    return { breadcrumb: "CRM / Customer / Price List / Edit Customer Price", pageTitle: null };
+  }
+  if (/^\/crm\/price-list\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "CRM / Customer / Price List / Item", pageTitle: null };
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
@@ -503,18 +450,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/operations\/netsuite\/[^/]+\/error$/.test(pathname)) {
     return { breadcrumb: "Operations / NetSuite Error", pageTitle: null };
-  }
-  if (/^\/operations\/form-corrections\/[^/]+$/.test(pathname)) {
-    return {
-      breadcrumb: "Operations / Form Correction Request",
-      pageTitle: null,
-    };
-  }
-  if (/^\/operations\/additional-form-requests\/[^/]+$/.test(pathname)) {
-    return {
-      breadcrumb: "Operations / Additional Form Request",
-      pageTitle: null,
-    };
   }
   if (/^\/operations\/invoices\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Operations / Invoice Preview", pageTitle: null };

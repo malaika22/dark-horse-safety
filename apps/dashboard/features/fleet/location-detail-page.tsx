@@ -6,7 +6,9 @@ import { DashboardBadge, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetTruckDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
+import { RecordLink } from "@/features/records/record-parts";
 import { fleetBadgeTone } from "./fleet-ui";
+import { assetHref } from "./truck-tabs";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 
@@ -118,13 +120,13 @@ export function LocationDetailPage({ id }: { id: string }) {
         </div>
       </div>
       {detail.children.length === 0 ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets list this location as their parent truck.</p>
+        <p className="font-sans text-[13px] uppercase text-[#71717B]">No equipment is kept here. Move an asset here from its page and it shows up.</p>
       ) : view === "LIST" ? (
         <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
           {detail.children.map((row) => (
             <div key={row.id} className="grid grid-cols-4 items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
               <div>
-                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]"><RecordLink href={assetHref(row.assetCode)}>{row.assetLabel}</RecordLink></p>
                 <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
               </div>
               <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.equipmentType}</span>
@@ -139,7 +141,7 @@ export function LocationDetailPage({ id }: { id: string }) {
             <article key={row.id} className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.assetLabel}</p>
+                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]"><RecordLink href={assetHref(row.assetCode)}>{row.assetLabel}</RecordLink></p>
                   <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.equipmentType} · {row.assetCode}</p>
                 </div>
                 <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>

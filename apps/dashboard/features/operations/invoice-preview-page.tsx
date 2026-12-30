@@ -18,6 +18,7 @@ import {
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { SendInvoiceModal } from "@/features/operations/invoice-send-modals";
 import { useSession } from "@/features/app-shell/session-context";
+import { RecordLink } from "@/features/records/record-parts";
 
 function money(n: number) {
   return n.toLocaleString("en-US", {
@@ -170,7 +171,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                 {preview.stepperMeta}
               </p>
               <p className="mt-2 font-sans text-[13px] uppercase text-[#71717B]">
-                {preview.jobRef.ticketCode} · {preview.jobRef.customer} ·{" "}
+                {preview.jobRef.ticketCode} · <RecordLink href={preview.jobRef.customerId && `/crm/accounts/${preview.jobRef.customerId}`}>{preview.jobRef.customer}</RecordLink> ·{" "}
                 {preview.jobRef.location} · {preview.jobRef.dateRange}
               </p>
             </div>
@@ -218,7 +219,7 @@ export function InvoicePreviewPage({ ticketId }: { ticketId: string }) {
                             ) : null}
                           </td>
                           <td className="py-2.5 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                            {Number(line.qty).toFixed(1)}
+                            {line.qty == null ? "—" : Number(line.qty).toFixed(1)}
                             {line.qtyDelta ? (
                               <span className="ml-1 text-[#E86A6A]">
                                 ({line.qtyDelta > 0 ? "+" : ""}

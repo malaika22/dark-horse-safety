@@ -317,6 +317,8 @@ export function CloseRuleModal({
   );
 }
 
+const NOTE = "font-sans text-[12px] leading-5 text-[#A1A1AA]";
+
 type CancelPhase = "form" | "success" | "blocked";
 
 /** Cancel work order — form / success / blocked-by-sales-ticket. */
@@ -338,7 +340,7 @@ export function CancelWorkOrderModal({
   );
   const [reason, setReason] = React.useState("");
   const [timeHandling, setTimeHandling] = React.useState<
-    "KEEP_BILLABLE" | "KEEP_NON_BILLABLE" | "VOID"
+    "KEEP_BILLABLE" | "KEEP_NON_BILLABLE"
   >("KEEP_BILLABLE");
   const [poActions, setPoActions] = React.useState<
     Record<string, "KEEP" | "CANCEL">
@@ -362,7 +364,7 @@ export function CancelWorkOrderModal({
       setReason("");
       const actions: Record<string, "KEEP" | "CANCEL"> = {};
       for (const po of res.data.purchaseOrders) {
-        actions[po.code] = "KEEP";
+        if (po.canCancel) actions[po.code] = "KEEP";
       }
       setPoActions(actions);
       setNotify(true);
@@ -564,38 +566,46 @@ export function CancelWorkOrderModal({
         </label>
 
         <div className="space-y-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-3">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
-            Logged Work · your choice is noted on the work order
-          </p>
-
           <div className="space-y-2">
             <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-              {preview?.hoursRowLabel ?? "Time Entries"}
+              Time · {preview?.hoursLabel ?? "…"} logged
             </p>
-            <div className="flex flex-wrap gap-3">
-              {(
-                [
-                  ["KEEP_BILLABLE", "Keep Billable"],
-                  ["KEEP_NON_BILLABLE", "Keep Non-Billable"],
-                  ["VOID", "Void"],
-                ] as const
-              ).map(([value, label]) => (
-                <label
-                  key={value}
-                  className="flex cursor-pointer items-center gap-2"
-                >
-                  <input
-                    type="radio"
-                    name="timeHandling"
-                    checked={timeHandling === value}
-                    onChange={() => setTimeHandling(value)}
-                  />
-                  <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-                    {label}
-                  </span>
-                </label>
-              ))}
-            </div>
+            {preview?.entriesOpen ? (
+              <>
+                <div className="flex flex-wrap gap-3">
+                  {(
+                    [
+                      ["KEEP_BILLABLE", "Mark billable"],
+                      ["KEEP_NON_BILLABLE", "Mark not billable"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className="flex cursor-pointer items-center gap-2"
+                    >
+                      <input
+                        type="radio"
+                        name="timeHandling"
+                        checked={timeHandling === value}
+                        onChange={() => setTimeHandling(value)}
+                      />
+                      <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
+                        {label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className={NOTE}>
+                  The hours are kept either way
+                  {preview.hoursFixed ? `; this marks ${preview.hoursOpen} of them` : ""}. Hours that are not billable count as other work in payroll, not as job hours.
+                </p>
+              </>
+            ) : null}
+            {preview?.hoursFixed ? (
+              <p className={NOTE}>
+                {preview.hoursFixed} h stay as they are: already approved, locked, in a closed pay cycle, clocked as non-billable work, or from the client&apos;s records.
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-[#18181B] pt-3">
@@ -603,7 +613,7 @@ export function CancelWorkOrderModal({
               Forms
             </p>
             <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {preview?.formsLabel ?? "Kept on the work order"}
+              Kept on the work order
             </p>
           </div>
 
@@ -624,7 +634,8 @@ export function CancelWorkOrderModal({
                 <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                   {po.code} · {po.vendor} · {po.amountLabel}
                 </p>
-                <div className="flex gap-3">
+                {!po.canCancel ? <span className={NOTE}>Stays as it is</span> : null}
+                <div className={po.canCancel ? "flex gap-3" : "hidden"}>
                   {(["KEEP", "CANCEL"] as const).map((action) => (
                     <label
                       key={action}
@@ -652,17 +663,25 @@ export function CancelWorkOrderModal({
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-3 py-3">
-          <input
-            type="checkbox"
-            checked={notify}
-            onChange={(e) => setNotify(e.target.checked)}
-            className="accent-[#5ECF8E]"
-          />
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {preview?.notifyLabel ?? "Unassign dispatched technicians"}
-          </span>
-        </label>
+        {preview?.technicianCount ? (
+          <label className="flex cursor-pointer items-center gap-3 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-3 py-3">
+            <input
+              type="checkbox"
+              checked={notify}
+              onChange={(e) => setNotify(e.target.checked)}
+              className="accent-[#5ECF8E]"
+            />
+            <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
+              Take {preview.technicianCount} {preview.technicianCount === 1 ? "technician" : "technicians"} off the job
+            </span>
+          </label>
+        ) : null}
+
+        {preview?.quoteNumber ? (
+          <p className={NOTE}>
+            Quote {preview.quoteNumber} can be turned into a work order again.
+          </p>
+        ) : null}
 
         {preview?.warningLabel ? (
           <div className="rounded-lg border-[0.5px] border-[#5A4A1A] bg-[#2A2410] px-3 py-3">

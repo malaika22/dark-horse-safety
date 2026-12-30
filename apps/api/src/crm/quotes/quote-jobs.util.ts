@@ -47,7 +47,8 @@ export function sameItems(
   documents: Pick<BillDocument, 'lines'>[],
 ): SameItem[] {
   const prices = new Map<string, Set<number | null>>();
-  for (const line of documents.flatMap((d) => d.lines)) {
+  // What the office took off or put on says nothing about the items that were done.
+  for (const line of documents.flatMap((d) => d.lines).filter((l) => !l.office)) {
     const key = itemKey(line.item);
     prices.set(key, (prices.get(key) ?? new Set()).add(line.unitPrice));
   }

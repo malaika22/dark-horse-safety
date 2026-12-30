@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
@@ -6,7 +6,7 @@ import {
   CurrentUser,
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
-import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
+import { CloseoutDecisionDto } from './dto/closeout.dto';
 import { CloseoutsService } from './closeouts.service';
 
 @ApiTags('hr-closeouts')
@@ -15,12 +15,6 @@ import { CloseoutsService } from './closeouts.service';
 @Controller('hr/closeouts')
 export class CloseoutsController {
   constructor(private readonly service: CloseoutsService) {}
-
-  @Get()
-  @ApiOperation({ summary: 'Closeout review overview (KPIs + list for one status, Pending by default)' })
-  overview(@Query() query: CloseoutListQueryDto) {
-    return this.service.overview(query);
-  }
 
   @Get(':id')
   @ApiOperation({ summary: 'Closeout detail packet' })

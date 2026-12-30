@@ -442,14 +442,14 @@ export class LookupsService {
         .findMany({
           where: { archivedAt: null, netsuiteItemId: { not: null } },
           select: { netsuiteItemId: true, name: true },
-          take: 200,
+          take: 5000,
         })
         .catch(() => [] as { netsuiteItemId: string | null; name: string }[]),
       this.prisma.itemRateMapping
         .findMany({
-          where: { archivedAt: null },
+          where: { archivedAt: null, netsuiteItemId: { not: null } },
           select: { netsuiteItemId: true, name: true },
-          take: 200,
+          take: 5000,
         })
         .catch(() => [] as { netsuiteItemId: string | null; name: string }[]),
       this.prisma.customer.findMany({
@@ -546,7 +546,7 @@ export class LookupsService {
           [
             ...serviceItemsDb.map((r) => r.serviceItem),
             ...netsuiteDirDb.map((r) => r.name),
-            ...[...netsuiteItemMapDb, ...itemRateMapDb].filter((r) => r.netsuiteItemId).map((r) => r.name),
+            ...[...netsuiteItemMapDb, ...itemRateMapDb].map((r) => r.name),
           ],
         ),
         rateTypes: merge(

@@ -44,6 +44,7 @@ export function CheckoutPage() {
   const [loading, setLoading] = React.useState(true);
   const [rows, setRows] = React.useState<FleetAsset[]>([]);
   const [people, setPeople] = React.useState<string[]>([]);
+  const [yards, setYards] = React.useState<string[]>([]);
   const [q, setQ] = useUrlSearch();
   const query = useDebouncedValue(q);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -60,9 +61,10 @@ export function CheckoutPage() {
   const [drag, setDrag] = React.useState<{ row: FleetAsset; to: "out" | "returned" } | null>(null);
 
   const load = React.useCallback(async () => {
-    const [assets, trucks] = await Promise.all([fleetApi.listAssets(), fleetApi.trucksOverview()]);
+    const [assets, trucks, locations] = await Promise.all([fleetApi.listAssets(), fleetApi.trucksOverview(), fleetApi.listLocations()]);
     setRows(assets.data.items);
     setPeople(trucks.data.employees.map((person) => person.name).filter(Boolean));
+    setYards(locations.data.items.map((place) => place.name.toUpperCase()));
   }, []);
 
   React.useEffect(() => {
@@ -120,7 +122,7 @@ export function CheckoutPage() {
   // Already searched by the API.
   const reportReturns = reports?.returns ?? [];
   const returnsTotal = reports?.returnsTotal ?? 0;
-  const inYard = filtered.filter(
+  const notOut = filtered.filter(
     (row) =>
       (row.status === "READY" || row.status === "NEEDS_REVIEW") &&
       !returnedCodes.has(row.assetCode) &&
@@ -128,8 +130,12 @@ export function CheckoutPage() {
   );
   // Assets that may not go out (failed inspection or calibration, out of service) stay off the board. An overdue
   // calibration only warns, on the card and again before the check-out is confirmed.
-  const available = inYard.filter((row) => !row.blockingDispatch);
-  const blocked = inYard.length - available.length;
+  const available = notOut.filter((row) => !row.blockingDispatch);
+  const blocked = notOut.length - available.length;
+  // Where they are kept, by the rule of the yard and truck pages: an asset in nobody's hands is not always in the yard.
+  const kept = available.map((row) => row.parentTruck ?? row.location);
+  const inYard = kept.filter((place) => place && yards.includes(place)).length;
+  const nowhere = kept.filter((place) => !place).length;
   const nothingFound =
     Boolean(needle) && !available.length && !checkedOut.length && !reportOut.length && !returned.length && !reportReturns.length;
 
@@ -252,7 +258,7 @@ export function CheckoutPage() {
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell
-            title="Available in yard"
+            title="Available to check out"
             value={String(available.length)}
             meta={blocked ? `${blocked} CAN'T BE ISSUED` : "READY TO ISSUE"}
           />
@@ -273,6 +279,12 @@ export function CheckoutPage() {
           />
         </DashboardStatRow>
       </DashboardStatGrid>
+
+      {available.length ? (
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+          Of the {available.length} available: {available.length - inYard - nowhere} on trucks · {inYard} in a yard · {nowhere} with no truck or yard on file
+        </p>
+      ) : null}
 
       <DashboardSearchInput
         placeholder="Search asset, technician, customer, or WO…"

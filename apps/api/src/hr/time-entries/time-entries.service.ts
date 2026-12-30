@@ -17,6 +17,8 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { askAboutHours, hoursApproved, hoursChanged, hoursRejected } from '../../mobile/notices';
+import { ticketTotals } from '../../crm/common/job-billing';
+import { ticketValue } from '../../operations/common/ticket-packet';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { APP_ENTRY, isClientRow, refuseClientRow } from './client-rows';
@@ -563,7 +565,6 @@ export class TimeEntriesService {
       jobMissing,
       gpsFlagged,
       repeated,
-      editRequests,
     ] = await Promise.all([
       this.prisma.timeEntry.groupBy({
         by: ['billable'],
@@ -577,9 +578,6 @@ export class TimeEntriesService {
       count(JOB_MISSING),
       count({ gpsFlagged: true }),
       count(FLAGS.repeated),
-      this.prisma.timeEditRequest.count({
-        where: { status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } },
-      }),
     ]);
     const sum = (rows: typeof byBillable) =>
       round2(rows.reduce((total, row) => total + dec(row._sum.hours), 0));
@@ -596,7 +594,6 @@ export class TimeEntriesService {
         jobMissing,
         gpsFlagged,
         repeated,
-        editRequests,
         period,
       },
     };
@@ -882,8 +879,6 @@ export class TimeEntriesService {
               id: true,
               code: true,
               submissionNumber: true,
-              invoicedTotal: true,
-              amount: true,
               adjustedValue: true,
               submittedValue: true,
             },
@@ -936,12 +931,7 @@ export class TimeEntriesService {
       job ? this.crewOf(row, job.code) : [],
       this.periodOf(row, cycle),
     ]);
-    const total =
-      ticket &&
-      (ticket.invoicedTotal ??
-        ticket.amount ??
-        ticket.adjustedValue ??
-        ticket.submittedValue);
+    const total = ticket && ((await ticketTotals(this.prisma, [ticket.id])).get(ticket.id) ?? ticketValue(ticket));
     return {
       data: {
         ...entry,

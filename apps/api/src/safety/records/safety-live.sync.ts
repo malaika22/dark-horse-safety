@@ -147,7 +147,7 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
   private async safetyMeetings() {
     const rows = await this.prisma.$queryRaw<MeetingRow[]>`
       SELECT r.id, r.topic, to_char(r."completedAt", 'YYYY-MM-DD') AS day, r.instructor, e."displayName" AS name,
-        r."submissionNumber" AS roster, r."issuingBody" AS source, CASE WHEN r."submissionNumber" IS NOT NULL THEN r.notes END AS company
+        r."submissionNumber" AS roster, r."issuingBody" AS source, e.id AS "employeeId", CASE WHEN r."submissionNumber" IS NOT NULL THEN r.notes END AS company
       FROM "TrainingRecord" r JOIN "Employee" e ON e.id = r."employeeId"
       WHERE (r.topic ILIKE '%safety meeting%' OR r.topic ILIKE '%toolbox%') AND r."completedAt" IS NOT NULL
       ORDER BY day, name`;
@@ -424,6 +424,7 @@ export function correctiveActions(incidents: IncidentRecord[], audits: AuditReco
         sourceRef: incident.id,
         description: item.text,
         owner: incident.investigator,
+        ownerName: incident.names?.investigator,
         assignedOn: incidentDays.get(incident.id) ?? '',
         verification: 'NOT RECORDED',
         // Written on the form, never completed or verified in the app: not "closed".
@@ -464,7 +465,7 @@ export function correctiveActions(incidents: IncidentRecord[], audits: AuditReco
   return rows;
 }
 
-type MeetingRow = { id: string; topic: string; day: string; instructor: string | null; name: string | null; roster: string | null; source: string | null; company: string | null };
+type MeetingRow = { id: string; topic: string; day: string; instructor: string | null; name: string | null; roster: string | null; source: string | null; employeeId?: string; company: string | null };
 
 export const ROSTER_READ_ONLY = "Client history: this meeting comes from the client's training rosters and is read-only.";
 
@@ -493,6 +494,7 @@ export function toolboxTalks(rows: MeetingRow[]): ToolboxTalk[] {
         topic: first.topic.toUpperCase(),
         location: '—',
         facilitator: first.instructor ? shortName(first.instructor) : '—',
+        instructor: first.instructor ?? undefined,
         signed: people.length,
         // The rosters list who signed, not who was expected.
         expected: 0,
@@ -505,6 +507,7 @@ export function toolboxTalks(rows: MeetingRow[]): ToolboxTalk[] {
         notes: 'From the training rosters: everyone listed signed the roster for this meeting.',
         attendance: people.map((person) => ({
           id: person.id,
+          employeeId: person.employeeId,
           company: person.company?.toUpperCase() ?? undefined,
           name: shortName(person.name),
           signed: true,
@@ -744,6 +747,7 @@ export function mapIncident(row: Record<string, unknown>, photos: PhotoMap): Inc
     severity: row.employee_hospitalized ? 'HIGH' : 'MEDIUM',
     // The form's investigator only; the employee involved is not the investigator.
     investigator,
+    names: { investigator: plain(row.investigator) || undefined, supervisor: plain(row.supervisor) || undefined },
     rootCause: String(row.root_cause || '—'),
     action: String(row.corrective_actions || '—'),
     status: 'RECORDED',
@@ -897,6 +901,7 @@ export function mapAudit(row: Record<string, unknown>): AuditRecord {
     client: true,
     items,
     detail: {
+      names: { auditor: plain(row.auditor) || undefined, employeeAudited: plain(row.employee_audited) || undefined },
       wo: plain(row.wo_number) || '—',
       employeeAudited: row.employee_audited ? shortName(row.employee_audited) : '—',
       asset: plain(row.asset_on_location) || '—',

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cn, DashboardBadge, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
-import { formPrintPath, settingsApi, type FormTemplateDetail } from "@/lib/settings-api";
+import { filedFormPath, settingsApi, type FormTemplateDetail } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
 import { SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useSetHeaderBreadcrumb, useSetHeaderPageTitle } from "@/features/app-shell/header-actions-context";
@@ -41,7 +41,7 @@ export function FormTemplatePage({ id }: { id: string }) {
           type="button"
           disabled={!latest}
           title={latest ? `Latest filed: ${latest.formNumber}` : "No submission of this form is on file yet"}
-          onClick={() => latest && router.push(formPrintPath(latest.formNumber))}
+          onClick={() => latest && router.push(filedFormPath(latest))}
           className="rounded-full bg-white px-3 py-1.5 font-sans text-[12px] uppercase text-black disabled:opacity-40"
         >
           {latest ? "Preview latest submission" : "No submission to preview"}
@@ -77,7 +77,7 @@ export function FormTemplatePage({ id }: { id: string }) {
       </section>
 
       {tab === "OVERVIEW" ? <Overview doc={doc} /> : null}
-      {tab === "SUBMISSIONS" ? <Submissions rows={doc.filings} note={doc.filingsNote} onOpen={(formNumber) => router.push(formPrintPath(formNumber))} /> : null}
+      {tab === "SUBMISSIONS" ? <Submissions rows={doc.filings} note={doc.filingsNote} /> : null}
       {tab === "VERSION & PERMISSIONS" ? <Version doc={doc} /> : null}
     </div>
   );
@@ -131,7 +131,8 @@ const filingColumns: DashboardDataTableColumn<FormTemplateDetail["filings"][numb
   { id: "source", header: "Source", width: "116px", cell: (row) => <SettingsStatusBadge value={row.source} /> },
 ];
 
-function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings"]; note: string | null; onOpen: (id: string) => void }) {
+function Submissions({ rows, note }: { rows: FormTemplateDetail["filings"]; note: string | null }) {
+  const router = useRouter();
   return (
     <div className="space-y-2">
       {note ? <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">{note}</p> : null}
@@ -140,7 +141,8 @@ function Submissions({ rows, note, onOpen }: { rows: FormTemplateDetail["filings
         columns={filingColumns}
         rows={rows}
         getRowId={(row) => row.id}
-        onRowClick={(row) => onOpen(row.formNumber)}
+        onRowClick={(row) => router.push(filedFormPath(row))}
+        rowHref={filedFormPath}
         emptyMessage="No submissions on file."
       />
     </div>

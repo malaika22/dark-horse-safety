@@ -41,6 +41,7 @@ import {
 } from "@/features/operations/work-order-tabs";
 import { OpenHelpCalls } from "@/features/operations/tech-messages-parts";
 import { WorkOrderOverview } from "@/features/operations/work-order-overview";
+import { EditWorkOrderModal } from "@/features/operations/work-order-edit";
 import { AddPoModal } from "@/features/operations/work-order-po";
 import {
   CancelWorkOrderModal,
@@ -64,7 +65,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   /** Null when it could not be loaded; the rest of the page still shows. */
   const [history, setHistory] = React.useState<History | null>(null);
   const [version, setVersion] = React.useState(0);
-  const [modal, setModal] = React.useState<"export" | "hold" | "cancel" | "po" | null>(null);
+  const [modal, setModal] = React.useState<"edit" | "export" | "hold" | "cancel" | "po" | null>(null);
   const [preview, setPreview] = React.useState<CrmJobPacketExport | null>(null);
   const [requested, setRequested] = React.useState<string | null>(null);
   const { askPrompt, dialogs } = useCrmDialogs();
@@ -182,6 +183,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const main = !canWrite ? exportAction : onHold ? releaseAction : draft ? readyAction : nobodyAssigned ? assignAction : approveNext ? approveAction : null;
   const menu = [
     ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
+    ...(canWrite && !packet.imported ? [{ id: "edit", label: "Edit work order", onSelect: () => setModal("edit") }] : []),
     ...(canWrite && !onHold ? [assignAction] : []),
     ...(canAddPo ? [{ id: "po", label: packet.po.number ? "Change PO" : "Add PO", onSelect: addPo }] : []),
     ...(canManage ? [{ id: "copy", label: "Create another like this", onSelect: () => router.push(`/operations/work-orders/new?from=${packet.id}`) }] : []),
@@ -400,6 +402,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       />
       <JobPacketPrintPreview open={preview !== null} payload={preview} onClose={() => setPreview(null)} />
       {dialogs}
+      {modal === "edit" ? <EditWorkOrderModal workOrderId={workOrderId} dispatchHref={packet.assignHref} onClose={() => setModal(null)} onDone={reload} /> : null}
       {modal === "po" ? <AddPoModal packet={packet} onClose={() => setModal(null)} onDone={reload} /> : null}
       <CloseRuleModal open={modal === "hold"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
       <CancelWorkOrderModal open={modal === "cancel"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />

@@ -6,6 +6,8 @@ export type CorrectiveAction = {
   owner: string;
   /** User id of the owner when one was picked from the app's users; client rows have none. */
   ownerId?: string;
+  /** The owner as the client's incident form has the name (`owner` is short). */
+  ownerName?: string;
   /** YYYY-MM-DD: the source form's date (client rows) or the day the action was created. */
   assignedOn: string;
   due: string;
@@ -48,6 +50,8 @@ export type AuditItem = {
 };
 
 export type AuditDetail = {
+  /** The people whose names are shown short, as the form has them. */
+  names?: { auditor?: string; employeeAudited?: string };
   wo: string;
   employeeAudited: string;
   asset: string;
@@ -98,6 +102,8 @@ export type ToolboxTalk = {
   topic: string;
   location: string;
   facilitator: string;
+  /** The facilitator as the client's roster has the name (`facilitator` is short). */
+  instructor?: string;
   signed: number;
   /** 0 when no expected count was recorded. */
   expected: number;
@@ -108,7 +114,7 @@ export type ToolboxTalk = {
   inPacket: boolean;
   agenda: string[];
   notes: string;
-  attendance: Array<{ id?: string; name: string; company?: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
+  attendance: Array<{ id?: string; /** On the client's rosters; an attendee added here is a typed name. */ employeeId?: string; name: string; company?: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
 };
 
 export type AckRow = {

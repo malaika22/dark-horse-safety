@@ -6,6 +6,7 @@ import type { DispatchJobDates } from "@/lib/dispatch-calendar";
 import type { DispatchCheck } from "@/lib/dispatch-checks";
 import type { LastPositions } from "@/lib/last-positions";
 import type { JobTruck } from "@/lib/job-trucks";
+import type { RecordPages } from "@/lib/record-pages";
 
 type ApiData<T> = { data: T };
 type ApiList<T> = {
@@ -278,7 +279,7 @@ export type DashboardJobs = { total: number; rows: Array<{ id: string; code: str
 export type OperationsDashboard = {
   period: DashboardPeriod;
   days: DashboardDays;
-  waiting: Array<{ id: "CLOSEOUTS" | "CLOSEOUTS_HELD" | "TICKETS" | "TICKETS_REVIEW" | "FORM_CORRECTIONS" | "EXTRA_FORMS" | "TIME_EDITS" | "GPS_FLAGS"; count: number }>;
+  waiting: Array<{ id: "FORMS" | "FORM_CORRECTIONS" | "CLOSEOUTS" | "CLOSEOUTS_HELD" | "TICKETS" | "EXTRA_FORMS" | "TIME_EDITS" | "GPS_FLAGS"; count: number }>;
   dispatch: Array<{ id: "NEEDS_TECHNICIAN" | "DECLINED" | "NO_ANSWER" | "IN_PROGRESS" | "ON_HOLD"; count: number }>;
   jobs: { total: number; byStatus: Array<{ id: string; n: number }> };
   billed: Record<"ticket" | "other", { amount: number; rows: number }>;
@@ -492,8 +493,9 @@ export const operationsApi = {
       }>
     >(`/operations/billing${q(params)}`),
 
-  getBillingDetail: (id: string) =>
-    api.get<ApiData<BillingDetail>>(`/operations/billing/${id}`),
+  /** list: the filters of the list the ticket was opened from, so Previous / Next stay inside it. */
+  getBillingDetail: (id: string, list?: Record<string, string | undefined>) =>
+    api.get<ApiData<BillingDetail>>(`/operations/billing/${id}${q(list)}`),
 
   markBillingReviewed: (
     id: string,
@@ -630,87 +632,6 @@ export const operationsApi = {
       >
     >(`/operations/netsuite/${id}/retry`, {}),
 
-  listFormCorrections: () =>
-    api.get<
-      ApiData<{
-        kpis: FormCorrectionKpi;
-        items: FormCorrectionItem[];
-      }>
-    >(`/operations/form-corrections`),
-
-  getFormCorrection: (id: string) =>
-    api.get<ApiData<FormCorrectionDetail>>(
-      `/operations/form-corrections/${id}`,
-    ),
-
-  listFormCorrectionSources: (params: { q?: string; id?: string }) =>
-    api.get<ApiData<{ items: FormCorrectionSource[] }>>(
-      `/operations/form-corrections/sources${q(params)}`,
-    ),
-
-  createFormCorrection: (body: {
-    submissionId: string;
-    issue: string;
-    instructions: string;
-  }) =>
-    api.post<ApiData<{ id: string; code: string }>>(
-      `/operations/form-corrections`,
-      body,
-    ),
-
-  approveFormCorrection: (id: string) =>
-    api.post<ApiData<FormCorrectionActionResult>>(
-      `/operations/form-corrections/${id}/approve`,
-      {},
-    ),
-
-  denyFormCorrection: (id: string, body: { reason: string }) =>
-    api.post<ApiData<FormCorrectionActionResult>>(
-      `/operations/form-corrections/${id}/deny`,
-      body,
-    ),
-
-  moreInfoFormCorrection: (
-    id: string,
-    body: { issue?: string; instructions: string },
-  ) =>
-    api.post<ApiData<FormCorrectionActionResult>>(
-      `/operations/form-corrections/${id}/more-info`,
-      body,
-    ),
-
-  listAdditionalFormRequests: () =>
-    api.get<
-      ApiData<{
-        kpis: AdditionalFormKpi;
-        items: AdditionalFormItem[];
-        alert: string | null;
-      }>
-    >(`/operations/additional-form-requests`),
-
-  getAdditionalFormRequest: (id: string) =>
-    api.get<ApiData<AdditionalFormDetail>>(
-      `/operations/additional-form-requests/${id}`,
-    ),
-
-  approveAdditionalFormRequest: (id: string, body?: { note?: string }) =>
-    api.post<ApiData<AdditionalFormActionResult>>(
-      `/operations/additional-form-requests/${id}/approve`,
-      body ?? {},
-    ),
-
-  denyAdditionalFormRequest: (id: string, body: { reason: string }) =>
-    api.post<ApiData<AdditionalFormActionResult>>(
-      `/operations/additional-form-requests/${id}/deny`,
-      body,
-    ),
-
-  moreInfoAdditionalFormRequest: (id: string, body: { message: string }) =>
-    api.post<ApiData<AdditionalFormActionResult>>(
-      `/operations/additional-form-requests/${id}/more-info`,
-      body,
-    ),
-
   getInvoicePreview: (id: string) =>
     api.get<ApiData<InvoicePreview>>(`/operations/invoices/${id}/preview`),
 
@@ -760,7 +681,7 @@ export const operationsApi = {
       .then(
         whole<SalesTicketDetail>({
           corrections: [],
-          detail: { documents: [], clientNumbers: [], crew: [], company: {}, site: {}, techTime: [], vendorPos: { items: [] }, photos: [] },
+          detail: { documents: [], clientNumbers: [], crew: [], company: {}, site: {}, techTime: [], vendorPos: { items: [] }, photos: [], versions: [] },
         }),
       ),
 
@@ -788,20 +709,27 @@ export const operationsApi = {
       `/operations/sales-tickets/correction-fields`,
     ),
 
-  adjustSalesTicketRate: (
+  /** A line of the office on the ticket. `amount` is signed: a discount is below zero. */
+  addTicketOfficeLine: (
     id: string,
-    body: { adjustedRate: number; reason: string },
+    body: { kind: "CORRECTION" | "DISCOUNT"; amount: number; reason: string },
   ) =>
-    api.post<ApiData<SalesTicket>>(
-      `/operations/sales-tickets/${id}/adjust-rate`,
+    api.post<ApiData<SalesTicketDetail>>(
+      `/operations/sales-tickets/${id}/office-lines`,
       body,
+    ),
+
+  removeTicketOfficeLine: (id: string, lineId: string) =>
+    api.delete<ApiData<SalesTicketDetail>>(
+      `/operations/sales-tickets/${id}/office-lines/${lineId}`,
     ),
 
   returnSalesTicket: (
     id: string,
     body: {
-      corrections: Array<{ field: string; issue: string; expected: string }>;
-      note?: string;
+      /** `field` is a correction field, or LINE for one line of the ticket: `issue` then names it. */
+      corrections: Array<{ field: string; issue?: string; expected?: string }>;
+      note: string;
       dueBackBy?: string;
     },
   ) =>
@@ -962,16 +890,16 @@ export type BillingDetail = {
   headerBreadcrumb: string;
   title: string;
   subtitle: string;
-  exceptionIndex: number;
-  exceptionTotal: number;
-  exceptionIds: string[];
+  /** Its place in the list it was opened from; position 0 = not in it. */
+  neighbors: { position: number; total: number; previousId: string | null; nextId: string | null };
   workOrder: {
     id?: string | null;
     code: string;
     location: string;
     serviceDate: string;
     customer: string;
-    assigned: string[];
+    customerId: string;
+    assigned: Array<{ name: string; id: string | null }>;
     jobStart: string;
     jobEnd: string;
   };
@@ -1005,6 +933,7 @@ export type BillingDetail = {
   };
   techTime: Array<{
     name: string;
+    employeeId?: string;
     date?: string;
     clockIn?: string;
     clockOut?: string;
@@ -1074,6 +1003,7 @@ export type OpsPurchaseOrderItem = {
 };
 
 export type PurchaseOrderDetail = {
+  links: RecordPages;
   key: string;
   code: string;
   source: "CLIENT" | "APP";
@@ -1165,6 +1095,7 @@ export type NetsuiteErrorDetail = {
   workOrder: string;
   workOrderId?: string | null;
   customer: string;
+  customerId?: string | null;
   errorCode: string;
   message: string;
   syncLog: Array<{ when: string; text: string }>;
@@ -1183,210 +1114,6 @@ export type NetsuiteErrorDetail = {
   notConnected?: string;
 };
 
-export type FormCorrectionKpi = {
-  open: number;
-  openMeta: string;
-  resubmitted: number;
-  resubmittedMeta: string;
-  approved: number;
-  approvedMeta: string;
-  rejected: number;
-  rejectedMeta: string;
-  needsInfo: number;
-  needsInfoMeta: string;
-};
-
-export type FormCorrectionItem = {
-  id: string;
-  code: string;
-  workOrderId?: string | null;
-  workOrderCode?: string | null;
-  customerName: string;
-  formLabel: string;
-  reasonShort: string;
-  reasonAge: string;
-  requestedBy: string;
-  requestedByStatus?: string | null;
-  status: string;
-  statusLabel: string;
-  requestedLabel: string;
-  originalStatus: string;
-  version: string;
-};
-
-export type FormCorrectionAnswer = {
-  key: string;
-  question: string;
-  original: string | null;
-  /** null when the answer was cleared (changed) or not sent again (not changed). */
-  corrected: string | null;
-  changed: boolean;
-};
-
-export type FormCorrectionDetail = {
-  id: string;
-  code: string;
-  title: string;
-  status: string;
-  statusLabel: string;
-  metaLabel: string;
-  index: number;
-  total: number;
-  ids: string[];
-  requests: Array<{
-    id: string;
-    code: string;
-    label: string;
-    pendingLabel: string;
-  }>;
-  original: {
-    form: string;
-    formTitle?: string;
-    submittedBy: string;
-    submitted: string;
-    lockedLabel: string;
-  };
-  workOrderId?: string | null;
-  workOrderCode?: string;
-  version?: string;
-  formDisplay?: string;
-  issueFlagged: string;
-  correction: {
-    requestedBy: string;
-    instruction: string;
-  };
-  resubmission: {
-    version: string;
-    resubmittedBy: string;
-    submitted: string;
-    status: string;
-  } | null;
-  /** The latest corrected version next to the original. Read-only for the office. */
-  answers: FormCorrectionAnswer[];
-  /** Every request, resubmission and review decision, oldest first. */
-  history: Array<{
-    type: string;
-    label: string;
-    by: string;
-    when: string;
-    note: string | null;
-    version: string | null;
-    answers: FormCorrectionAnswer[] | null;
-  }>;
-  decision: { reviewedBy: string | null; rejectReason: string | null };
-  allowedActions: { approve: boolean; deny: boolean; moreInfo: boolean };
-  rule: string;
-};
-
-export type FormCorrectionSource = {
-  id: string;
-  code: string;
-  label: string;
-  workOrderCode: string | null;
-  customerName: string | null;
-  submittedBy: string | null;
-  submittedLabel: string;
-};
-
-export type FormCorrectionActionResult = {
-  ok: boolean;
-  id: string;
-  code: string;
-  status: string;
-  contextLine: string;
-  workOrderCode: string;
-  technicianName: string;
-  formLabel: string;
-  version: string;
-  message: string;
-  savedNote: string | null;
-  toastTitle: string | null;
-  toastSubtitle: string | null;
-  dueBackLabel: string | null;
-  detail?: FormCorrectionDetail;
-};
-
-export type AdditionalFormKpi = {
-  pending: number;
-  pendingMeta: string;
-  approved: number;
-  approvedMeta: string;
-  denied: number;
-  deniedMeta: string;
-  needsInfo: number;
-  needsInfoMeta: string;
-  formAdded: number;
-  formAddedMeta: string;
-};
-
-export type AdditionalFormItem = {
-  id: string;
-  code: string;
-  workOrderId?: string | null;
-  workOrderCode?: string | null;
-  customerName: string;
-  technicianName: string;
-  formRequested: string;
-  reasonShort: string;
-  urgency: string;
-  workStopped: boolean;
-  status: string;
-  statusLabel: string;
-  ageLabel: string;
-  reviewer: string;
-};
-
-export type AdditionalFormDetail = {
-  id: string;
-  code: string;
-  title: string;
-  status: string;
-  statusLabel: string;
-  urgency: string;
-  workStopped: boolean;
-  metaLabel: string;
-  index: number;
-  total: number;
-  ids: string[];
-  requests: Array<{
-    id: string;
-    code: string;
-    label: string;
-    pendingLabel: string;
-  }>;
-  details: {
-    workOrderId: string | null;
-    workOrder: string;
-    customer: string;
-    location: string;
-    technician: string;
-    formRequested: string;
-    urgency: string;
-  };
-  reviewer: string;
-  /** Oldest first; `when` is an ISO instant (null for old rows without a time); `url` is an attached photo/file. */
-  history: Array<{ when: string | null; text: string; url: string | null }>;
-  allowedActions: { approve: boolean; deny: boolean; moreInfo: boolean };
-  reason: string;
-  rule: string;
-};
-
-export type AdditionalFormActionResult = {
-  ok: boolean;
-  id: string;
-  code: string;
-  status: string;
-  contextLine: string;
-  workOrderCode: string;
-  technicianName: string;
-  formRequested: string;
-  message: string;
-  savedNote: string | null;
-  toastTitle: string | null;
-  toastSubtitle: string | null;
-  detail?: AdditionalFormDetail;
-};
-
 export type InvoicePreview = {
   ticketId: string;
   ticketCode: string;
@@ -1400,6 +1127,7 @@ export type InvoicePreview = {
   jobRef: {
     ticketCode: string;
     customer: string;
+    customerId?: string | null;
     location: string;
     dateRange: string;
   };
@@ -1411,7 +1139,8 @@ export type InvoicePreview = {
   totalLabel: string;
   lineItems: Array<{
     item: string;
-    qty: number;
+    /** Null on a line that is only an amount, like a discount. */
+    qty: number | null;
     qtyDelta?: number;
     rate?: number;
     rateLabel?: string;
@@ -1532,14 +1261,7 @@ export type SalesTicket = {
   rateSource: string | null;
   submittedValue: number;
   submittedValueLabel: string;
-  adjustedRate?: number | null;
-  adjustedValue?: number | null;
-  rateDifference?: number | null;
-  rateDifferenceLabel?: string | null;
-  rateAdjustReason?: string | null;
-  rateAdjustedAt?: string | null;
-  rateAdjustedByName?: string | null;
-  corrections: Array<{ field: string; issue: string; expected: string }>;
+  corrections: TicketCorrection[];
   returnNote?: string | null;
   dueBackBy?: string | null;
   notifyPush: boolean;
@@ -1550,6 +1272,22 @@ export type SalesTicket = {
   returnHeaderLabel: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** One thing the technician has to fix. */
+export type TicketCorrection = { field: string; issue: string; expected: string };
+
+/** The ticket as it was before the technician sent it again. */
+export type SalesTicketVersion = {
+  version: number;
+  sentAt: string;
+  sentBy: string | null;
+  notes: string | null;
+  document: BillDocument;
+  /** Office corrections that were for this version: they came off when the ticket was sent again. */
+  takenOff: Array<{ id: string; label: string; amount: number; reason: string; by: string; at: string }>;
+  /** Null when the technician sent it again without a return. */
+  returned: { at: string; by: string | null; note: string | null; dueBackBy: string | null; corrections: TicketCorrection[] } | null;
 };
 
 export type SalesTicketDetail = SalesTicket & {
@@ -1608,6 +1346,8 @@ export type SalesTicketDetail = SalesTicket & {
     verifiedAt?: string | null;
     netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
+    /** Newest first. */
+    versions: SalesTicketVersion[];
     stepper?: string[];
   };
 };

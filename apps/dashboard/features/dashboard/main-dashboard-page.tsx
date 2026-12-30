@@ -45,7 +45,7 @@ function Tiles({ data }: { data: MainDashboard }) {
         <Tile
           title="Gross payroll"
           value={money(gross.value)}
-          to={href("/hr/payroll-review", { cycle: data.period.id })}
+          to={href("/hr/payroll", { cycle: data.period.id })}
           lines={[
             `${count(gross.people, "person", "people")}, ${gross.source === "PAY_CHECKS" ? "from pay checks" : "from hours and pay rates, no pay checks yet"}`,
             compared(gross.value, gross.before, money),
@@ -168,7 +168,7 @@ function Now() {
           getKey={(issue) => issue.id}
           render={(issue) => (
             <RelatedRow
-              title={<RecordLink href={href("/fleet/asset-readiness", { issue: issue.id })}>{capital(issue.words)}</RecordLink>}
+              title={<RecordLink href={href("/fleet/assets", { issue: issue.id })}>{capital(issue.words)}</RecordLink>}
               meta={[`${issue.names.map((asset) => asset.name === asset.code ? asset.code : `${asset.code} ${nameCase(asset.name)}`).join(", ")}${issue.assets > issue.names.length ? ` and ${issue.assets - issue.names.length} more` : ""}`]}
               trailing={issue.assets.toLocaleString("en-US")}
             />

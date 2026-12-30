@@ -13,8 +13,12 @@ export function FormDocumentPage({ id }: { id: string }) {
   useSetHeaderPageTitle(doc?.title ?? "Form");
 
   React.useEffect(() => {
-    settingsApi.formDocument(id).then((res) => setDoc(res.data)).catch((error) => toastApiError(error));
-  }, [id]);
+    settingsApi
+      .formDocument(id)
+      // JSAs, permits, reports and inspections have one page each, where they are printed too.
+      .then((res) => (res.data.formId ? router.replace(`/forms/${encodeURIComponent(res.data.formId)}`) : setDoc(res.data)))
+      .catch((error) => toastApiError(error));
+  }, [id, router]);
 
   if (!doc) {
     return (

@@ -105,7 +105,15 @@ function noJobText(quote: Quote) {
 
 /** When and by whom it was turned into a job, and why when a manager went past a check that stopped it. */
 function Conversion({ quote }: { quote: Quote }) {
-  const { convertedAt, convertedBy: user, conversionOverrideReason: reason } = quote;
+  const { convertedAt, convertedBy: user, conversionOverrideReason: reason, cancelledJobs } = quote;
+  const cancelled = quote.workOrders.length ? undefined : cancelledJobs[0];
+  if (cancelled) {
+    return (
+      <p className={cn("mb-3 font-sans", MUTED)}>
+        <RecordLink href={jobHref(cancelled.id)}>{cancelled.code}</RecordLink>, made from this quote, was cancelled{quote.status === "CONVERTED" ? "." : ", so the quote can be used again."}
+      </p>
+    );
+  }
   if (!convertedAt) return null;
   const who = user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email : null;
   return (

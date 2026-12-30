@@ -18,7 +18,8 @@ import {
   timeDataWindow,
   workedHoursOf,
 } from '../common/ticket-hours';
-import { ticketLines } from '../common/ticket-packet';
+import { ticketTotals } from '../../crm/common/job-billing';
+import { ticketLines, ticketValue } from '../common/ticket-packet';
 
 /** Billing reconciliation and the NetSuite handoff queue (GET/PATCH /operations/billing, /operations/netsuite). */
 
@@ -83,9 +84,8 @@ const LIST_SELECT = {
   deltaHours: true,
   reconciliation: true,
   submittedRate: true,
-  invoicedTotal: true,
-  amount: true,
   submittedValue: true,
+  adjustedValue: true,
   issueLabel: true,
   approvalStatus: true,
   netsuiteStatus: true,
@@ -272,11 +272,19 @@ const countBy = <T>(rows: T[], key: (r: T) => string) =>
     {},
   );
 
-/** Billing reconciliation list: the tickets of one pay cycle (job date; `cycleId=all` for every ticket), paged. */
-export async function billingOverview(
-  prisma: PrismaService,
-  params: BillingListParams = {},
-) {
+/** Where a record sits in its list (0 = not in it) and the ones before and after it. */
+export function neighborsIn(rows: { id: string }[], id: string) {
+  const at = rows.findIndex((r) => r.id === id);
+  return {
+    position: at + 1,
+    total: rows.length,
+    previousId: rows[at - 1]?.id ?? null,
+    nextId: rows[at + 1]?.id ?? null,
+  };
+}
+
+/** The tickets of one pay cycle (job date; `cycleId=all` for every ticket), and those the filters list, in list order. */
+async function billingRows(prisma: PrismaService, params: BillingListParams) {
   const allTime = params.cycleId === 'all';
   const pay = allTime
     ? null
@@ -307,15 +315,16 @@ export async function billingOverview(
       ...(q ? [ticketSearch(q)] : []),
     ],
   };
-  const [tickets, linked, window] = await Promise.all([
+  const [tickets, totals, linked, window] = await Promise.all([
     findAllTickets(prisma, { where, select: LIST_SELECT }),
+    ticketTotals(prisma),
     linkedTicketHours(prisma),
     timeDataWindow(prisma),
   ]);
 
   const rows = tickets.map((t) => {
     const { worked, billed, delta, recon } = ticketHours(t, linked, window);
-    const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
+    const amount = money(totals.get(t.id) ?? ticketValue(t));
     // No ticket rate = the dollar value of an hours gap is unknown.
     const rate = money(t.submittedRate);
     const issueValue =
@@ -379,6 +388,15 @@ export async function billingOverview(
     keys[params.sort ?? ''] ?? ((r) => r.jobDateLabel),
     params.direction === 'asc' ? 'asc' : 'desc',
   );
+  return { pay, range, rows, listed, linked, window };
+}
+
+/** Billing reconciliation list, paged, with its figures. */
+export async function billingOverview(
+  prisma: PrismaService,
+  params: BillingListParams = {},
+) {
+  const { pay, range, rows, listed } = await billingRows(prisma, params);
 
   const of = (...s: string[]) =>
     rows.filter((r) => s.includes(r.reconciliation));
@@ -455,7 +473,12 @@ async function workedBasis(
   return found.length ? found.join(' / ') : null;
 }
 
-export async function billingDetail(prisma: PrismaService, idOrCode: string) {
+/** `list`: the filters of the list the ticket was opened from, for Previous / Next; without a cycle, every exception. */
+export async function billingDetail(
+  prisma: PrismaService,
+  idOrCode: string,
+  list: BillingListParams = {},
+) {
   const t = await prisma.salesTicket.findFirst({
     where: {
       archivedAt: null,
@@ -484,7 +507,7 @@ export async function billingDetail(prisma: PrismaService, idOrCode: string) {
   if (!t) throw new NotFoundException('Billing reconciliation not found');
 
   const packet = packetOf(t);
-  const [linkedEntries, allTickets, linked, window, formPo, basis] =
+  const [linkedEntries, { listed, linked, window }, formPo, basis] =
     await Promise.all([
       prisma.timeEntry.findMany({
         // a client row that repeats another entry (duplicateOfId) is not listed twice
@@ -502,20 +525,10 @@ export async function billingDetail(prisma: PrismaService, idOrCode: string) {
           employee: { select: { firstName: true, lastName: true } },
         },
       }),
-      findAllTickets(prisma, {
-        where: { archivedAt: null },
-        select: {
-          id: true,
-          workedHours: true,
-          billedHours: true,
-          deltaHours: true,
-          reconciliation: true,
-          jobDateLabel: true,
-          workOrder: { select: { serviceDate: true } },
-        },
+      billingRows(prisma, {
+        ...list,
+        cycleId: list.cycleId === 'current' ? undefined : list.cycleId || 'all',
       }),
-      linkedTicketHours(prisma),
-      timeDataWindow(prisma),
       packet.locationCard?.poNumber
         ? null
         : ticketPoNumber(prisma, t.submissionNumber),
@@ -544,22 +557,13 @@ export async function billingDetail(prisma: PrismaService, idOrCode: string) {
     packet.summary?.location ??
     '—';
 
-  // Real exceptions in the list's default order (newest job first); 0 = this ticket is not one of them.
-  const exceptions = sortRows(
-    allTickets.filter((e) =>
-      EXCEPTION_STATUSES.includes(ticketHours(e, linked, window).recon),
-    ),
-    (e) => dayOf(e),
-    'desc',
-  );
-  const idx = exceptions.findIndex((e) => e.id === t.id);
-
   // Non-billable and training time is listed but is not job time.
   const counts = (e: (typeof linkedEntries)[number]) =>
     e.billable && (e.category === 'REGULAR' || e.category === 'OVERTIME');
   const techTime = linkedEntries.length
     ? linkedEntries.map((e) => ({
         name: techLabel(e.employee),
+        employeeId: e.employeeId,
         date: e.workDate.toISOString().slice(0, 10),
         clockIn: e.clockIn ?? '—',
         clockOut: e.clockOut ?? '—',
@@ -572,8 +576,13 @@ export async function billingDetail(prisma: PrismaService, idOrCode: string) {
       ? packet.techTime
       : [];
   const techs = [
-    ...new Set(linkedEntries.map((e) => techLabel(e.employee))),
-  ].filter((n) => n !== '—');
+    ...new Map(
+      linkedEntries.map((e) => [
+        e.employeeId,
+        { name: techLabel(e.employee), id: e.employeeId },
+      ]),
+    ).values(),
+  ].filter((e) => e.name !== '—');
   const listedHours = hours(
     linkedEntries.filter(counts).reduce((s, e) => s + Number(e.hours), 0),
   );
@@ -610,9 +619,7 @@ export async function billingDetail(prisma: PrismaService, idOrCode: string) {
       headerBreadcrumb: `Billing Reconciliation / ${t.workOrder?.code ?? t.code}`,
       title: 'BILLING RECONCILIATION DETAIL',
       subtitle: `${t.customer.name.toUpperCase()} · ${String(location).toUpperCase()} · ${jobDate}`,
-      exceptionIndex: idx + 1,
-      exceptionTotal: exceptions.length,
-      exceptionIds: exceptions.map((e) => e.id),
+      neighbors: neighborsIn(listed, t.id),
       workOrder: {
         id: t.workOrderId,
         code: t.workOrder?.code ?? '—',
@@ -626,8 +633,13 @@ export async function billingDetail(prisma: PrismaService, idOrCode: string) {
           .toUpperCase(),
         serviceDate: jobDate,
         customer: t.customer.name.toUpperCase(),
+        customerId: t.customer.id,
         // The technicians on the ticket's time, else the one who filed it.
-        assigned: techs.length ? techs : tech !== '—' ? [tech] : [],
+        assigned: techs.length
+          ? techs
+          : tech !== '—'
+            ? [{ name: tech, id: t.employeeId }]
+            : [],
         // Imported jobs have no schedule: the linked time's first clock-in and last clock-out.
         jobStart: t.workOrder?.scheduledStart ?? span.start ?? '—',
         jobEnd: t.workOrder?.scheduledEnd ?? span.end ?? '—',
@@ -795,11 +807,12 @@ export async function netsuiteOverview(
   params: BillingListParams = {},
 ) {
   const q = params.q?.trim();
-  const [tickets, linked, window, pay] = await Promise.all([
+  const [tickets, totals, linked, window, pay] = await Promise.all([
     findAllTickets(prisma, {
       where: { archivedAt: null, ...(q ? { AND: [ticketSearch(q)] } : {}) },
       select: LIST_SELECT,
     }),
+    ticketTotals(prisma),
     linkedTicketHours(prisma),
     timeDataWindow(prisma),
     opsPayCycle(prisma),
@@ -808,7 +821,7 @@ export async function netsuiteOverview(
 
   const rows = tickets.map((t) => {
     const s = netsuiteState(t, ticketHours(t, linked, window).recon);
-    const amount = money(t.invoicedTotal ?? t.amount ?? t.submittedValue);
+    const amount = money(totals.get(t.id) ?? ticketValue(t));
     const day = dayOf(t);
     return {
       id: t.id,
@@ -941,7 +954,7 @@ export async function netsuiteError(prisma: PrismaService, id: string) {
   const row = await prisma.salesTicket.findFirst({
     where: { OR: [{ id }, { code: id }], archivedAt: null },
     include: {
-      customer: { select: { name: true } },
+      customer: { select: { id: true, name: true } },
       workOrder: { select: { id: true, code: true, submissionNumber: true } },
     },
   });
@@ -959,7 +972,7 @@ export async function netsuiteError(prisma: PrismaService, id: string) {
         WHERE dataset = 'work_order' AND ("recordKey" = ${row.workOrder.submissionNumber ?? ''} OR payload->>'wo_number' = ${row.workOrder.code})
         LIMIT 1`
     : [];
-  const amount = money(row.invoicedTotal ?? row.amount ?? row.submittedValue);
+  const amount = money((await ticketTotals(prisma, [row.id])).get(row.id) ?? ticketValue(row));
   const ns = (row.netsuiteStatus ?? 'NOT_SENT').toUpperCase();
 
   return {
@@ -977,6 +990,7 @@ export async function netsuiteError(prisma: PrismaService, id: string) {
       workOrder: row.workOrder?.code ?? '—',
       workOrderId: row.workOrderId,
       customer: row.customer.name.toUpperCase(),
+      customerId: row.customer.id,
       errorCode: recorded?.code ?? '—',
       message:
         recorded?.message ??

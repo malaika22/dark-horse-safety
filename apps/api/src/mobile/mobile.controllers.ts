@@ -202,7 +202,7 @@ export class MobileProfileController {
   @MobileOp('Settings shared with the dashboard', {
     onCall: { maxConsecutiveDays: 5, minRestDays: 2, leadHours: 24 },
     timeCategories: [{ code: 'REGULAR', name: 'Regular', paid: true, billable: true, countsToOt: true, payrollCode: 'REG' }],
-    payroll: { overtimeThreshold: '40 HOURS', longShiftFlag: '12 HOURS', seventhDayRule: true, roundClockEntries: '15 MIN', gracePeriod: '5 MIN', minimumShift: '2 HOURS', payCycleLength: '14 DAYS' },
+    payroll: { overtimeThreshold: 'AFTER 40H / WEEK', longShiftFlag: '12 HOURS', seventhDayRule: true, roundClockEntries: '15 MIN', gracePeriod: '5 MIN', minimumShift: '2 HOURS', payCycleLength: '14 DAYS' },
     notifications: [{ code: 'NP-04', event: 'MOBILE SYNC FAILED', inApp: false, email: false, sms: false }],
   })
   fieldSettings(@CurrentUser() u: AuthUser) { return this.s.fieldSettings(u.id); }
@@ -495,7 +495,8 @@ export class MobileJobsController {
   @MobileOp('ST-3 The sales ticket with its lines and, when it was returned, what to correct. 404 before there is one.', {
     id: 'uuid', code: 'ST-M-100', status: 'RETURNED', workOrderCode: 'WO-100', customer: 'Acme', lineItems: [{ item: 'Technician labor', hours: 8, rate: 95, amount: 760 }], notes: null, amount: 760,
     verifiedBy: 'Ada Lovelace', verifiedAt: '2026-11-07T22:47:00.000Z', canCorrect: true,
-    returned: { at: '2026-11-08T14:00:00.000Z', by: 'Grace Hopper', note: 'Hours do not match', dueBackBy: null, corrections: [{ field: 'Hours', issue: 'Too many', expected: '7' }] },
+    officeLines: [{ kind: 'DISCOUNT', label: 'Discount', amount: -50, reason: 'Agreed with the customer', by: 'Grace Hopper', at: '2026-11-08T13:50:00.000Z' }], total: 710, version: 1,
+    returned: { at: '2026-11-08T14:00:00.000Z', by: 'Grace Hopper', note: 'Hours do not match', dueBackBy: null, corrections: [{ field: 'LINE', issue: 'Technician labor', expected: '7 hours' }] },
   })
   ticket(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.ticket(u.id, id); }
 
@@ -524,14 +525,14 @@ export class MobileFormsController {
   list(@CurrentUser() u: AuthUser, @Query() q: D.FormsQuery) { return this.s.list(u.id, q); }
 
   @Get('forms/corrections')
-  @MobileOp('FM-6 Correction requests', {
-    items: [{ id: 'uuid', code: 'FCR-100', formTitle: 'JSA', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Missing signature', instruction: 'Sign and resubmit', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z' }],
+  @MobileOp('FM-6 Returned forms, as a list of corrections. id is the submissionId.', {
+    items: [{ id: 'uuid', code: 'SFS-M-100', formTitle: 'Job Safety Analysis', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Name the hazard', instruction: 'Correct the form and send it again.', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z', submissionId: 'uuid', formId: 'uuid', round: 1, values: { hazard: '' }, keptFiles: [] }],
   })
   cor(@CurrentUser() u: AuthUser) { return this.s.corrections(u.id); }
 
   @Post('forms/corrections/:id/resubmit')
   @HttpCode(200)
-  @MobileOp('FM-7 Resubmit corrected form', { id: 'uuid', status: 'RESUBMITTED' })
+  @MobileOp('FM-7 Send a returned form again. Answers left out stay as they were.', { id: 'uuid', status: 'RESUBMITTED', review: { state: 'WAITING', round: 2, reason: null, decidedAt: null } })
   re(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.CorrectionResubmitDto) { return this.s.resubmit(u.id, id, d); }
 
   @Get('forms/submissions/:id')
@@ -607,6 +608,7 @@ export class MobileFormsController {
     reviewer: 'Grace Hopper',
     timeline: [{ when: '2026-11-07T18:00:00.000Z', text: 'Requested by Ada Lovelace' }],
     newFormAvailable: false,
+    form: { formId: 'uuid', title: 'Confined Space Permit' },
   })
   g(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.getAdditional(u.id, id); }
 

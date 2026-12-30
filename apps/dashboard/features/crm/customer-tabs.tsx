@@ -167,7 +167,8 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
     { label: "Email", value: customer.email ? <EmailLink email={customer.email} /> : null },
     { label: "Website", value: customer.website ? <a href={customer.website} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">{customer.website}</a> : null },
     { label: "Parent company", value: customer.parentCompany ? <RecordLink href={`/crm/accounts/${customer.parentCompany.id}`}>{nameCase(customer.parentCompany.name)}</RecordLink> : null },
-    { label: "NetSuite ID", value: customer.netsuiteId },
+    { label: "NetSuite ID", value: customer.netsuiteId || "No NetSuite ID" },
+    { label: "NetSuite error", value: customer.netsuiteSyncError },
     { label: "Tax exempt", value: customer.taxExempt ? "Yes" : null },
     { label: "Customer PO", value: customer.requiresPo ? "Required before invoicing" : null },
     { label: "Service agreement", value: customer.msaExpiry ? `Until ${formatYardDate(customer.msaExpiry)}` : customer.msaOnFile ? "On file" : null },
@@ -724,13 +725,13 @@ function PriceList({ rules, onChanged }: { rules: CrmPricingRule[]; onChanged: (
                     },
                     {
                       id: "delete",
-                      label: "Delete price",
+                      label: "Archive price",
                       destructive: true,
                       onSelect: () =>
                         void run(
-                          { title: "Delete price", description: "Delete this price? This cannot be undone.", confirmLabel: "Delete", destructive: true },
+                          { title: "Archive price", description: "Take this price out of use? The customer pays the list price again. The price is kept in the records.", confirmLabel: "Archive", destructive: true },
                           () => crmApi.deletePricingRule(rule.id),
-                          "Price deleted",
+                          "Price archived",
                         ),
                     },
                   ]
@@ -738,7 +739,7 @@ function PriceList({ rules, onChanged }: { rules: CrmPricingRule[]; onChanged: (
             ]}
           >
             <RelatedRow
-              title={rule.serviceItem}
+              title={<RecordLink href={`/crm/price-list?q=${encodeURIComponent(rule.serviceItem)}`}>{rule.serviceItem}</RecordLink>}
               meta={[
                 rule.effectiveFrom ? `From ${formatYardDate(rule.effectiveFrom)}` : null,
                 rule.effectiveTo ? `Until ${formatYardDate(rule.effectiveTo)}` : null,

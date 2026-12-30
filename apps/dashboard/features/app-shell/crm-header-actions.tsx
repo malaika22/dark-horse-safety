@@ -8,7 +8,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { AddUserIcon } from "../crm/crm-list-page-shell";
-import { pushUrl } from "@/lib/use-url-search";
+import { pushUrl, useUrlValue } from "@/lib/use-url-search";
 import { useCanManage } from "./managers-only";
 
 /** Shared Figma header CTA — primary toolbar button. */
@@ -66,13 +66,20 @@ export function AddLocationHeaderButton() {
   );
 }
 
-export function AddPricingRuleHeaderButton() {
+/** The price list adds an item, or a customer's own price on that tab (everybody may: it waits for approval). */
+export function PriceListHeaderButton() {
+  const canManage = useCanManage();
+  if (useUrlValue("tab") === "customer-prices") return <AddHeaderButton href="/crm/pricing-rules/new" label="Add customer price" shortLabel="Add" />;
+  if (!canManage) return null;
   return (
-    <AddHeaderButton
-      href="/crm/pricing-rules/new"
-      label="Add Pricing Rule"
-      shortLabel="Add"
-    />
+    <DashboardToolbarButton
+      variant="primary"
+      leftIcon={<AddUserIcon className="shrink-0" />}
+      className="!px-2.5 sm:!px-3"
+      onClick={() => pushUrl({ item: "new" })}
+    >
+      Add an item
+    </DashboardToolbarButton>
   );
 }
 
@@ -225,7 +232,7 @@ export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> 
   "/crm/contacts": AddContactHeaderButton,
   "/crm/contacts/new": LinkExistingContactHeaderButton,
   "/crm/locations": AddLocationHeaderButton,
-  "/crm/pricing-rules": AddPricingRuleHeaderButton,
+  "/crm/price-list": PriceListHeaderButton,
   "/crm/requirements": AddRequirementHeaderButton,
   "/crm/form-rules": AddFormRuleHeaderButton,
   "/crm/route-rules": AddRouteRuleHeaderButton,

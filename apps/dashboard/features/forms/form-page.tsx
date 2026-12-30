@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardToolbarButton, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { formsApi, type FiledForm } from "@/lib/forms-api";
+import { listBackHref } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
@@ -141,6 +142,11 @@ export function FormPage({ id }: { id: string }) {
           onDecided={() => setVersion((v) => v + 1)}
           actions={
             <div className="flex flex-wrap items-center gap-2 print:hidden">
+              {form.review ? (
+                <RecordLink href={listBackHref("/operations/review")} className="font-sans text-[14px] text-[#D4D4D8]">
+                  Review list
+                </RecordLink>
+              ) : null}
               <RecordPageLink form={form} />
               {form.extendHref && canManage ? (
                 <RecordLink href={form.extendHref} className="font-sans text-[14px] text-[#D4D4D8]">

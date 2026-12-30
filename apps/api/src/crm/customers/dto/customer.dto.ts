@@ -79,6 +79,11 @@ export class CustomerListQueryDto extends ListQueryDto {
   @IsIn(['yes', 'no'])
   hasRouteRules?: string;
 
+  @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'Has a NetSuite ID' })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  netsuite?: string;
+
   @ApiPropertyOptional({ description: 'Include archived records' })
   @IsOptional()
   @IsBoolean()

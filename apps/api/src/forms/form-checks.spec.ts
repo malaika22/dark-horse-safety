@@ -180,6 +180,8 @@ describe('forms kept as client records', () => {
   });
 
   it('link each asset to its inspection', () => {
+    const rented = assetBody([{ id: 'DHS-2', assetCode: 'DHS-2', assetLabel: 'HOSE', result: 'DAMAGED', flags: null, href: '/fleet/assets/DHS-2' }], [], 'Equipment on the report');
+    expect(rented.sections[0]).toMatchObject({ title: 'Equipment on the report', table: { rows: [[{ text: 'DHS-2', href: '/fleet/assets/DHS-2' }, { text: 'HOSE' }, { text: 'DAMAGED' }]] } });
     const body = assetBody([{ id: 'i-1', assetCode: 'DHS-1', result: 'PASS', flags: null } as never], []);
     expect(JSON.stringify(body)).toContain('/fleet/inspections/i-1');
   });

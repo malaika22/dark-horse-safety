@@ -179,7 +179,7 @@ Both return `definition.schemaVersion: 1`, three sections, and `fieldTypes` (19 
 |---|---|---|
 | Permit draft | `SFS-M-4602-DRAFT` | `GET /mobile/v1/forms?tab=DRAFT`, then `PUT /mobile/v1/forms/{formId}/draft` |
 | Submitted JSA | `SFS-M-4602` | `GET /mobile/v1/forms/submissions/{id}` — `meta.hasSignature` is present, `signatureUrl` is not |
-| Correction | `FCR-M-4602` | `GET /mobile/v1/forms/corrections`. Reason: technician signature was not captured. Instruction: re-sign the JSA and resubmit. |
+| Returned JSA | `SFS-M-4602` | Also in `GET /mobile/v1/forms/corrections`. Reason: technician signature was not captured, sign the JSA and send it again. |
 
 ### Notifications — NT-1, NT-2
 

@@ -11,7 +11,7 @@ function service(prisma: Record<string, unknown> = {}) {
   const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), lock: jest.fn(), note: jest.fn(), closeoutRounds: jest.fn().mockResolvedValue([]), completeIfDone: jest.fn() };
   return new CloseoutsService(prisma as never, flow as never);
 }
-const ticket = { id: 't1', submittedHours: dec(10), submittedValue: dec(900), serviceItem: 'H2S Standby', adjustedValue: null, detailPacket: null };
+const ticket = { id: 't1', submittedHours: dec(10), submittedValue: dec(900), serviceItem: 'H2S Standby', adjustedValue: null, officeLines: [], detailPacket: null };
 
 describe('buildPacket', () => {
   it('leaves every section empty when the job has no records (nothing invented)', () => {
@@ -42,11 +42,11 @@ describe('buildPacket', () => {
     const lines = [{ item: 'QA LABOR', qty: 2, rate: 10, amount: 20 }, { item: 'QA MONITOR', qty: 1, rate: 5, amount: 5 }];
     const time = (hours: number) => ({ hours: dec(hours), billableHours: null, nonBillableHours: null, employee: { firstName: 'Ann', lastName: 'Lee' }, clockInDistanceMi: null });
     const p = buildPacket({
-      tickets: [{ ...ticket, submittedHours: dec(3), submittedValue: dec(25), detailPacket: { lineItems: lines } }, { ...ticket, id: 't2', submittedHours: dec(4), submittedValue: dec(40), adjustedValue: dec(35) }],
+      tickets: [{ ...ticket, submittedHours: dec(3), submittedValue: dec(25), detailPacket: { lineItems: lines } }, { ...ticket, id: 't2', submittedHours: dec(4), submittedValue: dec(40), adjustedValue: dec(35), officeLines: [{ id: 'o1', salesTicketId: 't2', kind: 'DISCOUNT', amount: dec(-5), reason: 'QA AGREED', createdById: null, createdByName: 'QA', createdAt: new Date(), removedAt: null, removedByName: null }] }],
       timeEntries: [time(3), time(4)],
       purchaseOrders: [], requiredForms: [], missingForms: [],
     });
-    expect(p.salesLines).toEqual([{ item: 'QA LABOR', hours: 2, total: 20 }, { item: 'QA MONITOR', hours: 1, total: 5 }, { item: 'H2S Standby', hours: 4, total: 35 }]);
+    expect(p.salesLines).toEqual([{ item: 'QA LABOR', hours: 2, total: 20 }, { item: 'QA MONITOR', hours: 1, total: 5 }, { item: 'H2S Standby', hours: 4, total: 40 }, { item: 'Discount by the office: QA AGREED', hours: null, total: -5 }]);
     expect(p).toMatchObject({ salesTotal: 60, salesTicketId: 't1', flags: [] });
   });
 
@@ -69,6 +69,7 @@ describe('CloseoutsService.decide', () => {
   it('needs a reason to return a closeout', async () => {
     const prisma = { closeoutReview: { findUnique: jest.fn().mockResolvedValue({ id: 'c1', status: 'PENDING' }) } };
     await expect(service(prisma).decide('c1', { decision: 'RETURN' }, user)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service(prisma).decide('c1', { decision: 'HOLD', note: '  ' }, user)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('decides only a pending or held closeout, in one query', async () => {

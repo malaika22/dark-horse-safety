@@ -1,9 +1,9 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma, SalesTicketOfficeLine } from '@prisma/client';
 import { isClientRecord } from '../../common/client-record';
 import { linkedWorkOrderPhotosMap, notSignature, type LinkedPhoto } from '../../common/r2-media';
 import { requiredFormsOf } from '../../forms/required-forms';
 import { PO_APPROVAL_THRESHOLD, poLineAmounts } from '../../operations/common/po-total';
-import { packetOf, ticketLines } from '../../operations/common/ticket-packet';
+import { OFFICE_LINES, officeLinesOf, packetOf, ticketLines, ticketValue } from '../../operations/common/ticket-packet';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 export type FlagItem = { code: string; message: string };
@@ -30,6 +30,7 @@ type Ticket = {
   submittedValue: Prisma.Decimal;
   serviceItem: string;
   adjustedValue: Prisma.Decimal | null;
+  officeLines: SalesTicketOfficeLine[];
   detailPacket: Prisma.JsonValue | null;
 };
 
@@ -140,13 +141,15 @@ export function buildPacket(input: {
     status: input.missingForms.includes(name) ? 'MISSING' : 'SUBMITTED',
   }));
 
-  const worth = (ticket: Ticket) => money(ticket.adjustedValue ?? ticket.submittedValue);
   // The ticket's own lines, as its page and the job's Billing tab read them; an older ticket is one service line.
   const salesLines: SalesLine[] = input.tickets.flatMap((ticket) => {
     const lines = ticketLines(packetOf(ticket));
-    return lines?.length
-      ? lines.map((line) => ({ item: line.item, hours: line.qty == null ? null : money(line.qty), total: money(line.amount) }))
-      : [{ item: ticket.serviceItem, hours: money(ticket.submittedHours), total: worth(ticket) }];
+    return [
+      ...(lines?.length
+        ? lines.map((line) => ({ item: line.item, hours: line.qty == null ? null : money(line.qty), total: money(line.amount) }))
+        : [{ item: ticket.serviceItem, hours: money(ticket.submittedHours), total: money(ticket.submittedValue) }]),
+      ...officeLinesOf(ticket).map((line) => ({ item: `${line.label} by the office: ${line.reason}`, hours: null, total: line.amount })),
+    ];
   });
 
   return {
@@ -156,7 +159,7 @@ export function buildPacket(input: {
     timeRows,
     forms,
     salesLines,
-    salesTotal: input.tickets.length ? money(input.tickets.reduce((s, t) => s + worth(t), 0)) : null,
+    salesTotal: input.tickets.length ? money(input.tickets.reduce((s, t) => s + ticketValue(t), 0)) : null,
     purchaseOrders,
     salesTicketId: input.tickets.length ? input.tickets[0].id : null,
   };
@@ -195,7 +198,7 @@ export async function livePackets(tx: Prisma.TransactionClient | PrismaService, 
     db.salesTicket.findMany({
       where: { workOrderId: { in: ids }, archivedAt: null, status: { not: 'CANCELLED' } },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-      select: { id: true, workOrderId: true, submittedHours: true, submittedValue: true, adjustedValue: true, serviceItem: true, detailPacket: true },
+      select: { id: true, workOrderId: true, submittedHours: true, submittedValue: true, adjustedValue: true, serviceItem: true, detailPacket: true, officeLines: OFFICE_LINES },
     }),
     db.purchaseOrder.findMany({
       where: { workOrderId: { in: ids } },

@@ -53,6 +53,7 @@ describe('WorkOrdersService read-only history', () => {
         new JobFlowService(prisma as never, {} as never),
         {} as never,
         {} as never,
+        {} as never,
       ),
     };
   };
@@ -112,6 +113,10 @@ describe('WorkOrdersService history', () => {
       },
       workOrderAsset: { count: jest.fn().mockResolvedValue(0) },
       safetyFormSubmission: { count: jest.fn().mockResolvedValue(0) },
+      // No ticket and no time; those are tried in test/job-cancel.spec.ts.
+      salesTicket: { findFirst: jest.fn().mockResolvedValue(null) },
+      timeEntry: { findMany: jest.fn().mockResolvedValue([]) },
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
     };
     const prisma = {
       ...tx,
@@ -125,6 +130,8 @@ describe('WorkOrdersService history', () => {
       { record } as never,
       new JobFlowService(prisma as never, { record } as never),
       { lockPeople: jest.fn() } as never,
+      // An edit of the job's fields is tried in test/job-edit.spec.ts.
+      { plan: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     const preview = (blocked: boolean) =>
@@ -132,8 +139,7 @@ describe('WorkOrdersService history', () => {
         data: {
           blocked,
           technicianCount: 2,
-          hoursLabel: '0.0 H',
-          purchaseOrders: [],
+          hoursFixed: 0,
         },
       } as never);
     return { tx, record, service, preview };
@@ -178,9 +184,9 @@ describe('WorkOrdersService history', () => {
     ]);
   });
 
-  it('approving leaves one event; other edits leave none', async () => {
+  it('approving leaves one event; a note leaves none', async () => {
     const { tx, record, service } = make();
-    await service.update('w1', { title: 'QA' }, user);
+    await service.update('w1', { notes: 'QA' }, user);
     expect(record).not.toHaveBeenCalled();
     await service.update('w1', { status: 'COMPLETE' }, user);
     expect(record.mock.calls).toEqual([
@@ -295,7 +301,7 @@ describe('the job packet pay summary', () => {
     },
   );
   const packet = async (admin?: boolean) =>
-    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
+    (await new WorkOrdersService(prisma as never, null as never, null as never, null as never, null as never, null as never, null as never, null as never).jobPacket('w1', admin)).data;
 
   it('is there for an admin at once, unlogged, and missing for everyone else', async () => {
     expect((await packet(true)).payrollSummary).toMatchObject({ grossPay: 4321 });

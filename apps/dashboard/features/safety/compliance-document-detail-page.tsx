@@ -15,6 +15,7 @@ import { listBackHref } from "@/lib/use-url-search";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
+import { RecordLink } from "@/features/records/record-parts";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -31,7 +32,9 @@ export function ComplianceDocumentDetailPage() {
   const { user } = useSession();
   const role = user?.role?.toUpperCase() ?? "";
   const canManage = ["ADMIN", "SUPERVISOR"].includes(role);
-  const [doc, setDoc] = React.useState<ComplianceDoc | null>(null);
+  const [doc, setStored] = React.useState<ComplianceDoc | null>(null);
+  // A change answers without the links; they stay as they were read.
+  const setDoc = (next: ComplianceDoc) => setStored((prev) => ({ links: prev?.links, ...next }));
   const [notFound, setNotFound] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [resolveOpen, setResolveOpen] = React.useState(false);
@@ -126,6 +129,9 @@ export function ComplianceDocumentDetailPage() {
     );
   }
   const detail = doc.detail;
+  const links = doc.links;
+  const pages: Record<string, string | null | undefined> = { "WORK ORDER": links?.job, CUSTOMER: links?.customer, "CUSTOMER OF THE JOB": links?.jobCustomer?.href, TECHNICIAN: links?.people[doc.technician ?? ""] };
+  const fields = detail.fields.flatMap((field) => (field.label === "CUSTOMER" && links?.jobCustomer ? [field, { label: "CUSTOMER OF THE JOB", value: links.jobCustomer.name, badge: undefined }] : [field]));
   const technician = detail.preview.find((row) => row.label === "TECHNICIAN")?.value;
 
   return (
@@ -156,7 +162,7 @@ export function ComplianceDocumentDetailPage() {
             {detail.preview.map((row) => (
               <div key={row.label} className={`flex flex-wrap justify-between gap-x-4 gap-y-1 border-b-[0.5px] border-[#18181B] py-2 text-sm ${row.highlight ? "bg-[#3A3218] px-2" : ""}`}>
                 <span className="text-[#71717B]">{row.label}</span>
-                <span className="min-w-0 break-words text-right text-white">{row.value}</span>
+                <RecordLink href={pages[row.label]} className="min-w-0 break-words text-right text-white">{row.value}</RecordLink>
               </div>
             ))}
             {detail.table ? (
@@ -189,10 +195,10 @@ export function ComplianceDocumentDetailPage() {
         <div className="min-w-0 space-y-4">
           <DashboardPanel className="space-y-3 p-4">
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Fields</h3>
-            {detail.fields.map((field) => (
+            {fields.map((field) => (
               <div key={field.label} className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] pb-2.5 last:border-0">
                 <div className="min-w-0">
-                  <p className="break-words text-[12px] uppercase leading-4 text-[#E4E4E7]">{String(field.value ?? "—").replace(/_/g, " ")}</p>
+                  <p className="break-words text-[12px] uppercase leading-4 text-[#E4E4E7]"><RecordLink href={pages[field.label]}>{String(field.value ?? "—").replace(/_/g, " ")}</RecordLink></p>
                   <p className="mt-1 text-[12px] uppercase leading-4 text-[#71717B]">{field.label}</p>
                 </div>
                 {field.badge ? <DashboardBadge pill variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}

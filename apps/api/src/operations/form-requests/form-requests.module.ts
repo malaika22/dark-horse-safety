@@ -7,6 +7,5 @@ import { FormRequestsService } from './form-requests.service';
   imports: [PrismaModule],
   controllers: [FormRequestsController],
   providers: [FormRequestsService],
-  exports: [FormRequestsService],
 })
 export class FormRequestsModule {}

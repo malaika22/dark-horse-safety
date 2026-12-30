@@ -73,6 +73,8 @@ export class GpsFlagsService {
 
   private mapListRow(row: {
     id: string;
+    employeeId: string;
+    eventType: string;
     type: HrGpsFlagType;
     eventAt: Date;
     distanceMi: { toNumber?: () => number } | number | string;
@@ -89,7 +91,10 @@ export class GpsFlagsService {
     const unavailable = row.type === HrGpsFlagType.GPS_UNAVAILABLE;
     return {
       id: row.id,
+      employeeId: row.employeeId,
       employee: shortName(row.employee.firstName, row.employee.lastName),
+      at: row.eventType === CLOCK_OUT ? 'CLOCK_OUT' : 'CLOCK_IN',
+      eventAt: row.eventAt.toISOString(),
       eventAtLabel: formatEventAt(row.eventAt),
       ageLabel: formatAge(row.eventAt),
       distanceLabel: unavailable ? '-' : `${dist.toFixed(1)} MI`,
@@ -101,8 +106,10 @@ export class GpsFlagsService {
     };
   }
 
-  private mapDetail(row: {
+  private async mapDetail(row: {
     id: string;
+    employeeId: string;
+    timeEntryId: string | null;
     type: HrGpsFlagType;
     eventAt: Date;
     distanceMi: { toNumber?: () => number } | number | string;
@@ -126,8 +133,13 @@ export class GpsFlagsService {
     const list = this.mapListRow(row);
     const dist = list.distanceMi;
     const unavailable = row.type === HrGpsFlagType.GPS_UNAVAILABLE;
+    // The entry can be gone since, and the flag does not follow it: only one that can be opened.
+    const entry = row.timeEntryId
+      ? await this.prisma.timeEntry.findUnique({ where: { id: row.timeEntryId }, select: { id: true } })
+      : null;
     return {
       ...list,
+      timeEntryId: entry?.id ?? null,
       title: `${list.employee} - ${row.eventType} - ${row.eventAt.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }).toUpperCase()}`,
       alertBanner: unavailable
         ? `GPS SIGNAL UNAVAILABLE AT ${row.eventType === CLOCK_OUT ? 'CLOCK-OUT' : 'CLOCK-IN'}`
@@ -139,6 +151,7 @@ export class GpsFlagsService {
         ? list.ageLabel.replace('H AGO', ' HOURS AGO')
         : list.ageLabel.replace('D AGO', ' DAYS AGO'),
       explanation: row.explanation,
+      explainedAt: row.explainedAt?.toISOString() ?? null,
       explainedAtLabel: row.explainedAt ? formatEventAt(row.explainedAt) : null,
       photoLabel: row.photoLabel,
       photoMeta: row.photoMeta,
@@ -202,7 +215,7 @@ export class GpsFlagsService {
       },
     });
     if (!row) throw new NotFoundException('GPS flag not found');
-    return { data: this.mapDetail(row) };
+    return { data: await this.mapDetail(row) };
   }
 
   async decide(id: string, dto: GpsFlagDecisionDto, userId: string) {
@@ -265,7 +278,7 @@ export class GpsFlagsService {
       });
     });
 
-    return { data: this.mapDetail(updated) };
+    return { data: await this.mapDetail(updated) };
   }
 
   private async tellTechnician(

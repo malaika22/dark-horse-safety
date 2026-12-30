@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Employee, FormStage, Prisma } from '@prisma/client';
 import { requiredFormsOf, type RequiredForm } from '../forms/required-forms';
+import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
 import { PrismaService } from '../prisma/prisma.service';
 
 const SYNC_FAILED = 'MOBILE SYNC FAILED';
@@ -220,11 +221,12 @@ export class MobileSettingsLink {
   }
 
   async snapshot() {
-    const [onCall, categories, payroll, notifications] = await Promise.all([
+    const [onCall, categories, payroll, notifications, overtimeThreshold] = await Promise.all([
       this.prisma.onCallRules.findUnique({ where: { id: 'default' } }),
       this.prisma.timeCategory.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.prisma.payrollRules.findUnique({ where: { id: 'default' } }),
       this.prisma.notificationPreference.findMany({ orderBy: { sortOrder: 'asc' } }),
+      overtimeLimitWords(this.prisma),
     ]);
     return {
       onCall: onCall
@@ -250,7 +252,7 @@ export class MobileSettingsLink {
       payroll: payroll
         ? {
             payCycleLength: payroll.payCycleLength,
-            overtimeThreshold: payroll.overtimeThreshold,
+            overtimeThreshold,
             longShiftFlag: payroll.longShiftFlag,
             seventhDayRule: payroll.seventhDayRule,
             roundClockEntries: payroll.roundClockEntries,

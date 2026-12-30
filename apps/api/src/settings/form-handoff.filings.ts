@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { recordFormId, type RecordKind } from '../forms/form-records';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type HandoffFiling = {
@@ -10,6 +11,8 @@ export type HandoffFiling = {
   submittedBy: string;
   review: string;
   source: string;
+  /** What /forms/<id> opens it by; null for the kinds that have no form page (stop cards, incidents, sales tickets). */
+  formId: string | null;
 };
 
 export type HandoffTemplateSeed = {
@@ -69,7 +72,29 @@ function place(customer: string | null, location: string | null) {
   return parts.length ? parts.join(' · ').toUpperCase() : '—';
 }
 
-function mapFilings(rows: RawFiling[]): HandoffFiling[] {
+/** The templates whose filings are kept as the client's own records, by the kind the form page reads them as. */
+const RECORD_KIND: Record<string, RecordKind> = {
+  'gas-sampling': 'air',
+  'noise-exposure': 'air',
+  'fire-extinguisher': 'site',
+  'rig-inspection': 'site',
+  'customer-equipment': 'site',
+  'calibration-report': 'calibration',
+  'rental-equipment': 'asset',
+};
+
+/** JSAs and permits are form submissions in the app: their ids by the client's form number. */
+async function submissionIds(prisma: PrismaService, templateId: string, rows: RawFiling[]) {
+  if (templateId !== 'job-safety-analysis' && templateId !== 'permit-to-work') return new Map<string, string>();
+  const found = await prisma.safetyFormSubmission.findMany({
+    where: { submissionNumber: { in: rows.map((row) => text(row.form_number)).filter(Boolean) } },
+    select: { id: true, submissionNumber: true },
+  });
+  return new Map(found.map((row) => [row.submissionNumber!, row.id]));
+}
+
+export function mapFilings(templateId: string, rows: RawFiling[], ids: Map<string, string>): HandoffFiling[] {
+  const kind = RECORD_KIND[templateId];
   return rows
     .filter((row) => text(row.form_number))
     .map((row, index) => ({
@@ -81,6 +106,7 @@ function mapFilings(rows: RawFiling[]): HandoffFiling[] {
       submittedBy: shortName(row.submitted_by),
       review: reviewLabel(row.review),
       source: 'GOCANVAS',
+      formId: kind ? recordFormId(kind, text(row.form_number)) : (ids.get(text(row.form_number)) ?? null),
     }));
 }
 
@@ -365,7 +391,7 @@ export async function handoffFilingsFor(prisma: PrismaService, templateId: strin
       return null;
     }
     const rows = await prisma.$queryRaw<RawFiling[]>(query);
-    const seed = { count, filings: mapFilings(rows) };
+    const seed = { count, filings: mapFilings(templateId, rows, await submissionIds(prisma, templateId, rows)) };
     filingsCache.set(templateId, { at: Date.now(), seed });
     return seed.filings.length ? seed : null;
   } catch {

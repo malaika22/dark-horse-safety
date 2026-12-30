@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { ticketTotals } from '../common/job-billing';
 import { REP_ACTIVITY } from '../common/rep-activity';
 import { accountOwnerWhere } from '../common/rep.util';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
@@ -375,12 +376,11 @@ export class ContactsService {
       },
     });
     const jobs = await withShownStatus(this.prisma, items);
-    // Lifetime value: the tickets on these work orders, valued as on the customer page (amount, else submitted value).
-    const [value] = await this.prisma.$queryRaw<{ total: Prisma.Decimal | null }[]>`
-      SELECT sum(COALESCE(t.amount, t."submittedValue")) AS total FROM "SalesTicket" t
-      WHERE t."archivedAt" IS NULL AND t."workOrderId" IN (${Prisma.join(ids)})`;
+    // Lifetime value: the tickets on these work orders, each at what it comes to on its own page.
+    const tickets = await this.prisma.salesTicket.findMany({ where: { archivedAt: null, workOrderId: { in: ids } }, select: { id: true } });
+    const totals = [...(await ticketTotals(this.prisma, tickets.map((ticket) => ticket.id))).values()];
     return {
-      data: { items: jobs, total: ids.length, lifetimeValue: value?.total == null ? null : Number(value.total) },
+      data: { items: jobs, total: ids.length, lifetimeValue: totals.length ? Math.round(totals.reduce((sum, total) => sum + total, 0) * 100) / 100 : null },
     };
   }
 

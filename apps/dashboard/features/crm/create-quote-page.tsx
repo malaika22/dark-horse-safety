@@ -540,7 +540,7 @@ export function CreateQuotePage({
 
   function addAllPricingRules() {
     if (pricingRules.length === 0) {
-      toastApiError(new Error("No active pricing rules for this customer"));
+      toastApiError(new Error("This customer has no prices of its own"));
       return;
     }
     setLines(
@@ -554,7 +554,7 @@ export function CreateQuotePage({
         }),
       ),
     );
-    toastSuccess("Added customer pricing rules");
+    toastSuccess("Customer prices added");
   }
 
   async function openImportPrevious() {
@@ -1139,7 +1139,7 @@ export function CreateQuotePage({
                   },
                   {
                     id: "pricing",
-                    label: "Add From Pricing Rules",
+                    label: "Add from customer prices",
                     onSelect: () => {
                       if (!customerId) {
                         toastApiError(new Error("Select a customer first"));
@@ -1147,7 +1147,7 @@ export function CreateQuotePage({
                       }
                       if (pricingRules.length === 0) {
                         toastApiError(
-                          new Error("No active pricing rules for this customer"),
+                          new Error("This customer has no prices of its own"),
                         );
                         return;
                       }
@@ -1206,7 +1206,7 @@ export function CreateQuotePage({
         <div className="divider-line-full w-full" aria-hidden />
         <div className="space-y-4 p-4 sm:p-5">
           <p className="font-sans text-[12px] uppercase text-[#71717B]">
-            Rate pre-fills from the customer&apos;s pricing rules.
+            Rate pre-fills from the customer&apos;s own prices.
           </p>
           {reorderMode ? (
             <p className="font-sans text-[12px] uppercase text-[#E8C47C]">
@@ -1532,13 +1532,13 @@ export function CreateQuotePage({
 
       <CrmPickModal
         open={pricingPickOpen}
-        title="Add From Pricing Rules"
-        label="Pricing Rule"
+        title="Add from customer prices"
+        label="Customer price"
         confirmLabel="Add Item"
         options={[
           {
             value: "__all__",
-            label: "All Active Pricing Rules",
+            label: "All customer prices in use",
             hint: `${pricingRules.length} items`,
           },
           ...pricingRules.map((r) => ({

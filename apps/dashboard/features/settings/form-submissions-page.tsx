@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cn, DashboardDataTable, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { formPrintPath, settingsApi, type FormSubmission, type FormSubmissionsPage } from "@/lib/settings-api";
+import { filedFormPath, settingsApi, type FormSubmission, type FormSubmissionsPage } from "@/lib/settings-api";
 import { AdminOnlyNote, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { FormsShell } from "./forms-shell";
 import { useUrlSearch } from "@/lib/use-url-search";
@@ -64,7 +64,7 @@ export function FormSubmissionsPage() {
         columns={columns}
         rows={data?.items ?? []}
         getRowId={(row) => row.id}
-        onRowClick={(row) => router.push(formPrintPath(row.formNumber))} rowHref={(row) => formPrintPath(row.formNumber)}
+        onRowClick={(row) => router.push(filedFormPath(row))} rowHref={filedFormPath}
         emptyMessage={loading ? "Loading submissions..." : "No submissions match these filters."}
       />
     </FormsShell>

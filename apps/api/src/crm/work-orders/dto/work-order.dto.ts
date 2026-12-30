@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsDateString,
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsObject,
   IsOptional,
@@ -175,11 +176,12 @@ export class CancelWorkOrderDto {
   reason!: string;
 
   @ApiPropertyOptional({
-    enum: ['KEEP_BILLABLE', 'KEEP_NON_BILLABLE', 'VOID'],
+    enum: ['KEEP_BILLABLE', 'KEEP_NON_BILLABLE'],
+    description: "How the job's worked hours are marked. They are never deleted; approved and locked ones, and those of a closed pay cycle, stay as they are",
   })
   @IsOptional()
-  @IsIn(['KEEP_BILLABLE', 'KEEP_NON_BILLABLE', 'VOID'])
-  timeHandling?: 'KEEP_BILLABLE' | 'KEEP_NON_BILLABLE' | 'VOID';
+  @IsIn(['KEEP_BILLABLE', 'KEEP_NON_BILLABLE'])
+  timeHandling?: 'KEEP_BILLABLE' | 'KEEP_NON_BILLABLE';
 
   @ApiPropertyOptional({
     description: 'PO keep/cancel decisions keyed by PO code',
@@ -431,6 +433,16 @@ export class UpdateWorkOrderDto {
   @IsIn(JOB_STATUSES)
   expectedStatus?: string;
 
+  @ApiPropertyOptional({ description: 'updatedAt of the job when the form was opened; refused with 409 JOB_CHANGED if anything on it was saved since' })
+  @IsOptional()
+  @IsISO8601()
+  expectedUpdatedAt?: string;
+
+  @ApiPropertyOptional({ description: 'Another customer: only while the job is open, nobody accepted it and it is not from a quote' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -447,6 +459,11 @@ export class UpdateWorkOrderDto {
   @IsOptional()
   @IsDateString()
   serviceDate?: string;
+
+  @ApiPropertyOptional({ description: 'Last day of a multi-day job, YYYY-MM-DD; null for a job of one day', nullable: true, type: String })
+  @IsOptional()
+  @IsDateString()
+  serviceEndDate?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -466,10 +483,10 @@ export class UpdateWorkOrderDto {
   @MaxLength(8000)
   notes?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ nullable: true, type: String })
   @IsOptional()
   @IsUUID()
-  locationId?: string;
+  locationId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -482,10 +499,10 @@ export class UpdateWorkOrderDto {
   @MaxLength(120)
   poNumber?: string;
 
-  @ApiPropertyOptional({ description: "The customer's contact for the job: one of the customer's contacts" })
+  @ApiPropertyOptional({ description: "The customer's contact for the job: one of the customer's contacts", nullable: true, type: String })
   @IsOptional()
   @IsUUID()
-  contactId?: string;
+  contactId?: string | null;
 
   @ApiPropertyOptional({ description: 'What is to be done' })
   @IsOptional()
@@ -493,7 +510,7 @@ export class UpdateWorkOrderDto {
   @MaxLength(8000)
   scope?: string;
 
-  @ApiPropertyOptional({ type: [String], description: 'More forms this job needs; the ones it has stay' })
+  @ApiPropertyOptional({ type: [String], description: 'The forms this job needs besides what the rules ask for: the whole list, one left out is taken off' })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
@@ -511,10 +528,10 @@ export class UpdateWorkOrderDto {
   @IsBoolean()
   poRequired?: boolean;
 
-  @ApiPropertyOptional({ description: 'The date on the customer PO, YYYY-MM-DD' })
+  @ApiPropertyOptional({ description: 'The date on the customer PO, YYYY-MM-DD', nullable: true, type: String })
   @IsOptional()
   @IsDateString()
-  poDate?: string;
+  poDate?: string | null;
 
   @ApiPropertyOptional({
     type: [String],

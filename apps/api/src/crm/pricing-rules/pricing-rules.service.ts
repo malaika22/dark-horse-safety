@@ -15,6 +15,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { priceKey } from '../price-list/price-list.join';
 import {
   CreatePricingRuleDto,
   PricingRuleListQueryDto,
@@ -124,7 +125,18 @@ export class PricingRulesService {
         },
       }),
     ]);
-    return { data: paginate(items, total, page, pageSize) };
+    // The item on the price list, and what everybody else pays for it.
+    const named = { archivedAt: null, name: { in: items.map((rule) => rule.serviceItem.trim()), mode: 'insensitive' as const } };
+    const [listed, listPrices] = await Promise.all([
+      this.prisma.netSuiteItemMapping.findMany({ where: named, select: { id: true, name: true } }),
+      this.prisma.itemRateMapping.findMany({ where: named, select: { id: true, name: true, dhsRate: true } }),
+    ]);
+    const withItem = items.map((rule) => {
+      const key = priceKey(rule.serviceItem);
+      const price = listPrices.find((one) => priceKey(one.name) === key);
+      return { ...rule, itemId: (listed.find((one) => priceKey(one.name) === key) ?? price)?.id ?? null, listPrice: price?.dhsRate ?? null };
+    });
+    return { data: paginate(withItem, total, page, pageSize) };
   }
 
   async kpi() {
@@ -548,6 +560,11 @@ export class PricingRulesService {
       },
     });
     type Row = (typeof rows)[number];
+    const decimal = (value: Prisma.Decimal | number | null) => (value == null ? null : Number(value));
+    const wells = (r: Row) => (Array.isArray(r.appliesToWells) ? r.appliesToWells.map(String) : []);
+    // Chosen wells are kept as site ids; older rules may hold the name itself.
+    const sites = await this.prisma.location.findMany({ where: { id: { in: rows.flatMap(wells) } }, select: { id: true, name: true } });
+    const wellNames = (r: Row) => wells(r).map((well) => sites.find((site) => site.id === well)?.name ?? well);
     const columns = [
       { key: 'code', header: 'Code', value: (r: Row) => r.code },
       {
@@ -564,6 +581,12 @@ export class PricingRulesService {
       { key: 'rate', header: 'Rate', value: (r: Row) => Number(r.rate) },
       { key: 'rateType', header: 'Rate Type', value: (r: Row) => r.rateType },
       { key: 'unit', header: 'Unit', value: (r: Row) => r.unit },
+      { key: 'minimumCharge', header: 'Minimum Charge', value: (r: Row) => decimal(r.minimumCharge) },
+      { key: 'overtimeMultiplier', header: 'Overtime Multiplier', value: (r: Row) => r.overtimeMultiplier },
+      { key: 'overtimeThreshold', header: 'Overtime After', value: (r: Row) => r.overtimeThreshold },
+      { key: 'halfDayRate', header: 'Half Day Rate', value: (r: Row) => decimal(r.halfDayRate) },
+      { key: 'minimumQuantity', header: 'Minimum Quantity', value: (r: Row) => decimal(r.minimumQuantity) },
+      { key: 'appliesTo', header: 'Sites', value: (r: Row) => (r.appliesTo === 'SPECIFIC_WELLS' ? wellNames(r).join('; ') || 'Chosen sites' : 'All sites') },
       {
         key: 'effectiveFrom',
         header: 'Effective From',
@@ -574,6 +597,11 @@ export class PricingRulesService {
         header: 'Effective To',
         value: (r: Row) => isoDate(r.effectiveTo),
       },
+      { key: 'netsuiteItem', header: 'NetSuite ID', value: (r: Row) => r.netsuiteItem },
+      { key: 'approvalStatus', header: 'Approval', value: (r: Row) => r.approvalStatus },
+      { key: 'approvedBy', header: 'Approved By', value: (r: Row) => r.approvedBy },
+      { key: 'approvedAt', header: 'Approved At', value: (r: Row) => isoDate(r.approvedAt) },
+      { key: 'notes', header: 'Notes', value: (r: Row) => r.notes },
       {
         key: 'owner',
         header: 'Owner',
@@ -586,8 +614,8 @@ export class PricingRulesService {
       },
     ];
     return this.exportService.buildExport(
-      'Pricing Rules',
-      'pricing-rules',
+      'Customer Prices',
+      'customer-prices',
       rows,
       columns,
       query.format ?? 'csv',

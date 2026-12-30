@@ -3,7 +3,7 @@
 import * as React from "react";
 import { DashboardBadge, DashboardPanel, cn, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import type { BillDocument, BillLine } from "@/lib/crm-api";
-import { formatYardDate } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, RecordLink, money } from "./record-parts";
 
 const UNITS = { HOUR: ["hour", "hours"], DAY: ["day", "days"], MILE: ["mile", "miles"] } as const;
@@ -26,7 +26,14 @@ const LABEL = "text-[13px] font-normal text-[#A1A1AA]";
  * One sales ticket (or cash sale, field ticket ...) as it was charged: item, quantity, rate, amount, then the document's
  * total. Hours are only the unit of an hourly line. No tax row: no ticket carries tax.
  */
-export function TicketLines({ doc, open = true, context }: { doc: BillDocument; open?: boolean; /** Off the job's own page: which job and site it was for. */ context?: React.ReactNode }) {
+export function TicketLines({ doc, open = true, context, onTakeOff }: {
+  doc: BillDocument;
+  open?: boolean;
+  /** Off the job's own page: which job and site it was for. */
+  context?: React.ReactNode;
+  /** Only where a line of the office can be taken off again. */
+  onTakeOff?: (line: BillLine & { office: NonNullable<BillLine["office"]> }) => void;
+}) {
   const discounted = doc.total != null && doc.ticketTotal != null && doc.total !== doc.ticketTotal;
   const change = discounted ? doc.total! - doc.ticketTotal! : 0;
   const totals: Array<{ label: string; value: string; strong?: boolean }> = [];
@@ -74,10 +81,28 @@ export function TicketLines({ doc, open = true, context }: { doc: BillDocument; 
               <tbody>
                 {doc.lines.map((line, index) => {
                   const { code, name } = splitItem(line.item);
+                  const { office } = line;
                   return (
                     <tr key={index} className="flex flex-wrap items-baseline gap-x-1.5 border-t-[0.5px] border-[#27272A] py-3 first:border-t-0 sm:table-row">
                       <td className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pr-4">
-                        {plainText(name)}
+                        {office ? (
+                          <>
+                            {name} <DashboardBadge variant="operations">Office</DashboardBadge>
+                            <span className="mt-1 block text-[13px] leading-5 text-[#A1A1AA]">
+                              {office.reason}
+                              <span className="block">
+                                {office.by}, {formatYardDateTime(office.at)}
+                                {onTakeOff ? (
+                                  <button type="button" data-print-hide className="ml-3 text-[#E4E4E7] underline underline-offset-2" onClick={() => onTakeOff({ ...line, office })}>
+                                    Take off
+                                  </button>
+                                ) : null}
+                              </span>
+                            </span>
+                          </>
+                        ) : (
+                          <RecordLink href={`/crm/price-list?q=${encodeURIComponent(line.item)}`}>{plainText(name)}</RecordLink>
+                        )}
                         {code ? <span className="block text-[12px] leading-4 text-[#A1A1AA]">{code}</span> : null}
                       </td>
                       <td className="mt-1 text-[13px] tabular-nums text-[#D4D4D8] sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">{quantityLabel(line)}</td>

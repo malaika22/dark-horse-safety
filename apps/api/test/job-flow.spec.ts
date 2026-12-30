@@ -298,8 +298,8 @@ describeWithDatabase('the steps of a job', () => {
     const { code } = await prisma.workOrder.findUniqueOrThrow({ where: { id: job.id }, select: { code: true } });
     const detail = async () => ok(await office('get', `/hr/closeouts/${job.closeout}`)).body.data as unknown as Detail;
     const queue = async (status: string) => {
-      const { pending, kpis } = ok(await office('get', `/hr/closeouts?status=${status}`)).body.data as unknown as { pending: Array<{ id: string; flagCount: number }>; kpis: { openFlags: number } };
-      return { flagCount: pending.find((row) => row.id === job.closeout)?.flagCount, openFlags: kpis.openFlags, total: pending.reduce((sum, row) => sum + row.flagCount, 0) };
+      const { items, closeouts } = ok(await office('get', `/operations/review?type=closeout&state=${status}&pageSize=200`)).body.data as unknown as { items: Array<{ id: string; flags: string[] }>; closeouts: { flags: number } };
+      return { flagCount: items.find((row) => row.id === job.closeout)?.flags.length, openFlags: closeouts.flags, total: items.reduce((sum, row) => sum + row.flags.length, 0) };
     };
     const stored = () => prisma.closeoutReview.findUniqueOrThrow({ where: { id: job.closeout } });
 
@@ -323,7 +323,7 @@ describeWithDatabase('the steps of a job', () => {
     expect(shown.photos[1].locked).toBeUndefined();
     // Reading writes nothing, and the list counts the same flags.
     expect((await stored()).timeRows).toBeNull();
-    let list = await queue('PENDING');
+    let list = await queue('waiting');
     expect([list.flagCount, list.openFlags]).toEqual([1, list.total]);
 
     // An old copy, left by the button that is gone, hides nothing: not here, not on the job, not in the cancel dialog.
@@ -334,10 +334,10 @@ describeWithDatabase('the steps of a job', () => {
     expect(JSON.stringify((await office('get', `/crm/work-orders/${job.id}/cancel-preview`)).body.data)).toContain('1.0 H');
 
     // Held and returned ones are still open: a corrected hour shows at once.
-    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'HOLD' }));
+    ok(await office('post', `/hr/closeouts/${job.closeout}/decision`, { decision: 'HOLD', note: 'QA ASKING THE CUSTOMER' }));
     await prisma.timeEntry.updateMany({ where: { workOrderCode: code }, data: { hours: 3 } });
     expect(await detail()).toMatchObject({ timeRows: [{ clocked: 3 }], flags: [] });
-    list = await queue('HELD');
+    list = await queue('held');
     expect(list.flagCount).toBe(0);
     expect(await jobHours()).toBe(3);
 

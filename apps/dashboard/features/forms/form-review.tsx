@@ -4,6 +4,7 @@ import * as React from "react";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { DashboardModal, DashboardPanel, DashboardToolbarButton, personCase, useConfirm, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { formsApi, type FiledForm, type FormReview, type FormRoundDecision } from "@/lib/forms-api";
+import { refreshReviewCount } from "@/lib/review-count";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
@@ -57,6 +58,7 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
       setBusy(false);
     }
     setReturning(false);
+    void refreshReviewCount();
     onDecided();
   };
   const approve = async () => {
@@ -77,6 +79,7 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
           state !== "WAITING" && now ? said(now) : null,
           earlier ? `Round ${review.round - 1} was ${said(earlier).replace(/^R/, "r")}` : null,
           state === "RETURNED" ? "It counts as not filed until the technician sends it again." : null,
+          form.filledIn?.note ? `The technician wrote: ${form.filledIn.note}` : null,
           canManage ? returnBlocked : null,
         ]}
         actions={
@@ -94,7 +97,17 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
           ) : null
         }
       />
-      {returning ? <ReturnDialog busy={busy} onClose={() => setReturning(false)} onReturn={(reason) => void decide(() => formsApi.returnForm(form.id, review.round, reason), "Form returned to the technician")} /> : null}
+      {returning ? (
+        <ReasonDialog
+          title="Return this form"
+          label="What has to be corrected?"
+          hint="The technician reads this on the phone, corrects the form and sends it again. Until then it counts as not filed."
+          confirm="Return to the technician"
+          busy={busy}
+          onClose={() => setReturning(false)}
+          onSend={(reason) => void decide(() => formsApi.returnForm(form.id, review.round, reason), "Form returned to the technician")}
+        />
+      ) : null}
       {confirmDialog}
     </>
   );
@@ -115,25 +128,27 @@ export function ReviewPanel({ title, lines = [], actions }: { title: string; lin
   );
 }
 
-function ReturnDialog({ busy, onClose, onReturn }: { busy: boolean; onClose: () => void; onReturn: (reason: string) => void }) {
+/** Asks for the words that go with a decision. `optional`: it can be sent without; `ready` false: something else on it is not filled in yet. */
+export function ReasonDialog({ title, label, hint, confirm, busy, optional, ready = true, children, onClose, onSend }: { title: string; label: string; hint: string; confirm: string; busy: boolean; optional?: boolean; ready?: boolean; children?: React.ReactNode; onClose: () => void; onSend: (reason: string) => void }) {
   const [reason, setReason] = React.useState("");
   return (
     <DashboardModal
       open
       onClose={onClose}
-      title="Return this form"
+      title={title}
       widthClassName="max-w-xl"
       footer={
         <div className="flex justify-end gap-2">
           <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy || !reason.trim()} onClick={() => onReturn(reason.trim())}>
-            Return to the technician
+          <DashboardToolbarButton variant="primary" disabled={busy || !ready || (!optional && !reason.trim())} onClick={() => onSend(reason.trim())}>
+            {confirm}
           </DashboardToolbarButton>
         </div>
       }
     >
+      {children}
       <label className="block font-sans text-[14px] normal-case leading-5 text-[#E4E4E7]">
-        What has to be corrected?
+        {label}
         <textarea
           rows={4}
           maxLength={1000}
@@ -142,7 +157,7 @@ function ReturnDialog({ busy, onClose, onReturn }: { busy: boolean; onClose: () 
           className="mt-2 w-full rounded-md border-[0.5px] border-[#3F3F46] bg-[#18181B] px-3 py-2 text-[14px] leading-5 text-[#E4E4E7]"
         />
       </label>
-      <p className="mt-2 font-sans text-[13px] normal-case leading-5 text-[#A1A1AA]">The technician reads this on the phone, corrects the form and sends it again. Until then it counts as not filed.</p>
+      <p className="mt-2 font-sans text-[13px] normal-case leading-5 text-[#A1A1AA]">{hint}</p>
     </DashboardModal>
   );
 }

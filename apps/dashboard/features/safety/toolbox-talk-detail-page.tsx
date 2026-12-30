@@ -12,6 +12,7 @@ import { formatYardDate } from "@/lib/yard-time";
 import { listBackHref } from "@/lib/use-url-search";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
 
 function roleTone(role: string): DashboardBadgeVariant {
@@ -44,7 +45,9 @@ export function ToolboxTalkDetailPage() {
   const { user } = useSession();
   // Attendance and completing are for admins and supervisors (the API refuses everyone else).
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
-  const [talk, setTalk] = React.useState<ToolboxTalk | null>(null);
+  const [talk, setStored] = React.useState<ToolboxTalk | null>(null);
+  // A change answers without the links; they stay as they were read.
+  const setTalk = (next: ToolboxTalk) => setStored((prev) => ({ links: prev?.links, ...next }));
   const [notFound, setNotFound] = React.useState(false);
   const [name, setName] = React.useState("");
   const id = params.id ? decodeURIComponent(params.id) : "";
@@ -91,13 +94,14 @@ export function ToolboxTalkDetailPage() {
     );
   }
   const columns: DashboardDataTableColumn<(typeof talk.attendance)[number]>[] = [
-    { id: "name", header: "Attendee", cell: (row) => row.name },
+    { id: "name", header: "Attendee", cell: (row) => <RecordLink href={row.employeeId && `/hr/employees/${row.employeeId}`}>{row.name}</RecordLink> },
     { id: "company", header: "Company", cell: (row) => row.company || "—" },
     { id: "signed", header: "Signed", cell: (row) => (row.signed ? "Yes" : "No") },
     { id: "method", header: "Method", cell: (row) => row.method },
     { id: "role", header: "Role", cell: (row) => <DashboardBadge pill variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
   ];
-  const facts = [formatYardDate(talk.dateOn), talk.location !== "—" && talk.location, `facilitator ${talk.facilitator}`, talk.rosterNumber && `roster ${talk.rosterNumber}`, talk.source].filter(Boolean).join(" · ");
+  const before = [formatYardDate(talk.dateOn), talk.location !== "—" && talk.location].filter(Boolean).join(" · ");
+  const after = [talk.rosterNumber && `roster ${talk.rosterNumber}`, talk.source].filter(Boolean).map((fact) => ` · ${fact}`).join("");
 
   function add(event: React.FormEvent) {
     event.preventDefault();
@@ -109,7 +113,7 @@ export function ToolboxTalkDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{talk.id} · {talk.topic}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{facts}</p>
+        <p className="text-xs uppercase text-[#71717B]">{before} · facilitator <RecordLink href={talk.links?.people[talk.instructor ?? talk.facilitator]}>{talk.facilitator}</RecordLink>{after}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <DashboardBadge pill variant={talk.missing ? "warning" : talk.status === "COMPLETE" ? "success" : "operations"}>{talk.status}</DashboardBadge>
           <span className="text-[12px] uppercase text-[#71717B]">{talk.attendance.length} attendees · expected {talk.expected || "not recorded"}</span>

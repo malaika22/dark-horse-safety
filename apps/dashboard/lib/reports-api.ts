@@ -19,6 +19,7 @@ export type QuoteVarianceOptions = {
 
 export type QuoteVarianceRow = {
   id: string;
+  customerId: string;
   customerName: string;
   quoteNumber: string;
   quoted: number;
@@ -93,24 +94,22 @@ export type RateAdjustmentsRow = {
   id: string;
   date: string | null;
   dateLabel: string;
+  ticketId: string;
   ticketCode: string;
   customerId: string;
   customerName: string;
-  customerShort: string;
   technician: string;
-  submittedRate: number;
-  adjustedRate: number;
-  rateChangeLabel: string;
-  hours: number;
-  hoursLabel: string;
+  /** Discount or Correction. */
+  kind: string;
   delta: number;
   deltaLabel: string;
   deltaTone: "neg" | "pos" | "neutral" | string;
   reason: string;
-  reasonTone: "solid" | "outline" | string;
   adjustedBy: string;
   adjustedById: string | null;
-  adjustedByTone: "green" | "gold" | "red" | string;
+  /** The line is not on the ticket any more, and not in the figures above. */
+  takenOffAt: string | null;
+  takenOffBy: string | null;
 };
 
 export type RateAdjustmentsReport = {

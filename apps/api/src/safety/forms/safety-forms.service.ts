@@ -550,7 +550,7 @@ export class SafetyFormsService {
         where: { ...open, requiredForms: { some: { formId: form.id } } },
         select: { id: true, code: true },
       }),
-      // Asked for in words on an additional form request (required-forms requiredFormsOf).
+      // Added by a request for an extra form; an older one names it in words only (required-forms requiredFormsOf).
       this.prisma.additionalFormRequest.findMany({
         where: {
           status: {
@@ -563,15 +563,16 @@ export class SafetyFormsService {
         },
         select: {
           formRequested: true,
+          formId: true,
           workOrder: { select: { id: true, code: true } },
         },
       }),
     ]);
     const jobs = new Map(own.map((job) => [job.id, job.code]));
-    for (const { formRequested, workOrder } of asked)
+    for (const { formRequested, formId, workOrder } of asked)
       if (
         workOrder &&
-        isRequiredForm({ formId: null, name: formRequested }, form)
+        isRequiredForm({ formId, name: formRequested }, form)
       )
         jobs.set(workOrder.id, workOrder.code);
     const needs = await requiredFormsOf(this.prisma, [...jobs.keys()]);

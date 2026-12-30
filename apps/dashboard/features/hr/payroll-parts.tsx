@@ -15,26 +15,25 @@ import {
   type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
-import type { ApiData, ApiList } from "@/lib/crm-api";
-import { hrApi, type HrListParams, type HrPayrollException, type HrPayrollKpi, type HrPayrollRow } from "@/lib/hr-api";
+import { hrApi, type HrPayrollException, type HrPayrollKpi, type HrPayrollRow } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { CurrentCycleNote } from "@/features/dashboard/current-cycle-note";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
-import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordLoad, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { leftToDo, people } from "./payroll-left";
 import { hours } from "./time-words";
 
-// Shared by Payroll Review and Payroll Export, so the two never say different things about the same person.
+// Shared by the two steps of Payroll, so they never say different things about the same person.
 
 const PAGE_SIZE = 25;
 const FILTERS = { status: "", hasExceptions: "" };
 const URL_DEFAULTS = { cycle: "", ...FILTERS, sort: "name", dir: "asc", page: "1" };
-const ADMIN_ONLY = "Only admins can see payroll";
+export const ADMIN_ONLY = "Only admins can see payroll";
 /** Pay checks and timesheets round differently; less than this is not a difference. */
 const ROUNDING = 0.05;
 
@@ -56,26 +55,21 @@ const SORTS = [
 ];
 
 const quiet = "text-[#A1A1AA]";
-const people = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 /** Hours on one line; a quiet 0 for a person who has hours, and nothing for one without any (their row says why). */
 const some = (n: number, row: HrPayrollRow) => (n || row.totalHours ? <span className={cn("whitespace-nowrap", !n && quiet)}>{hours(n)}</span> : null);
 /** "7.5 h more than the timesheet"; null when they agree. */
 const difference = (paid: number, timesheet: number) =>
   Math.abs(paid - timesheet) < ROUNDING ? null : `${hours(Math.abs(paid - timesheet))} ${paid > timesheet ? "more" : "less"} than the timesheet`;
 
-type Source = {
-  kpi: (cycleId?: string) => Promise<ApiData<HrPayrollKpi>>;
-  rows: (params?: HrListParams) => Promise<ApiList<HrPayrollRow>>;
-};
-
 const failed = (err: unknown) => {
   throw err instanceof ApiError && err.status === 403 ? new Error(ADMIN_ONLY) : err;
 };
 
 /** The cycle, filters and page in the address, with the figures and rows they give. */
-export function usePayroll(source: Source) {
+export function usePayroll() {
   useRememberListUrl();
-  const [raw, setUrl] = useUrlParams(URL_DEFAULTS);
+  // Only read here and changed with pushUrl, so Back and a link to this same page also change what is shown.
+  const [raw] = useUrlParams(URL_DEFAULTS);
   const [typed, setTyped] = useUrlSearch();
   const q = useDebouncedValue(typed.trim());
   const [busy, setBusy] = React.useState(false);
@@ -91,16 +85,21 @@ export function usePayroll(source: Source) {
     direction: url.dir === "desc" ? ("desc" as const) : ("asc" as const),
   };
   const figures = useRecordData(url.cycle, () =>
-    source.kpi(query.cycleId).then((res) => {
+    hrApi.payrollReviewKpi(query.cycleId).then((res) => {
       // The dashboard and the server are updated one after the other.
       if (!res.data.hours) throw new Error("The app is being updated. Try again in a few minutes.");
       return res;
     }, failed),
   );
-  const list = useRecordData(JSON.stringify([query, page]), () => source.rows({ ...query, page, pageSize: PAGE_SIZE }).catch(failed));
+  const list = useRecordData(JSON.stringify([query, page]), () => hrApi.listPayrollReview({ ...query, page, pageSize: PAGE_SIZE }).catch(failed));
+  const kpi = figures.data;
+  // Only a cycle that can be locked has something that stops the lock.
+  const toLock = kpi && !kpi.paidOn && kpi.canLock ? kpi.cycleId : "";
+  const lock = useRecordData(toLock, () => (toLock ? hrApi.payrollLockPreview(toLock) : Promise.resolve({ data: null })));
   const reload = () => {
     figures.reload();
     list.reload();
+    lock.reload();
   };
   /** Runs one action: its message, or its error. */
   const run = async (work: () => Promise<string | void>) => {
@@ -117,16 +116,20 @@ export function usePayroll(source: Source) {
   return {
     url,
     /** Another filter starts at the first page. */
-    filter: (patch: Partial<typeof URL_DEFAULTS>) => setUrl({ page: "1", ...patch }),
+    filter: (patch: Partial<typeof URL_DEFAULTS> & { tab?: string; q?: string }) => pushUrl({ page: "", ...patch }),
     typed,
     setTyped,
     page,
     /** What the rows are filtered by, for a download of all of them; the cycle is the one on screen. */
-    query: { ...query, cycleId: figures.data?.cycleId ?? query.cycleId },
-    kpi: figures.data,
+    query: { ...query, cycleId: kpi?.cycleId ?? query.cycleId },
+    kpi,
     list: list.data,
+    /** What stops the lock of the cycle on screen; undefined until it is known. */
+    problems: toLock ? (lock.data?.cycleId === toLock ? lock.data.problems : undefined) : [],
+    problemsError: lock.error,
     loading: figures.busy || list.busy,
-    error: figures.error ?? list.error,
+    error: figures.error,
+    listError: list.error,
     reload,
     busy,
     run,
@@ -134,61 +137,49 @@ export function usePayroll(source: Source) {
 }
 export type Payroll = ReturnType<typeof usePayroll>;
 
-/** The first render may still read the previous page's URL: wait for this page's cycle and filters. */
-export function PayrollReady({ children }: { children: React.ReactNode }) {
-  return useUrlReady() ? children : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
-}
-
-export function PayrollScreen({
-  title,
+/** One step: what it is for, the cycle, what is left to do in it, its figures and its people. */
+export function PayrollStep({
+  what,
   payroll,
   actions,
   detailed,
   onException,
   children,
 }: {
-  title: string;
+  /** What the step is for, in plain words. */
+  what: string;
   payroll: Payroll;
   actions: (kpi: HrPayrollKpi) => React.ReactNode;
   /** Splits the worked hours into jobs and other work; the reviewer makes room for it. */
   detailed?: boolean;
   /** Opens an exception; without it they are only named. */
   onException?: (exception: HrPayrollException) => void;
-  /** The page's dialogs. */
+  /** The step's dialogs. */
   children?: React.ReactNode;
 }) {
   const router = useRouter();
   const cycles = useRecordData("cycles", hrApi.payrollCycles);
-  const { url, filter, typed, setTyped, page, kpi, list, loading, error, reload } = payroll;
+  const { url, filter, typed, setTyped, page, kpi, list, loading, listError, reload } = payroll;
 
-  if (!kpi || !list) {
-    return error === ADMIN_ONLY ? (
-      <div data-readable className="bg-shell p-3 sm:p-5">
-        <RecordEmpty kind="na" title={ADMIN_ONLY} />
-      </div>
-    ) : (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
-        {null}
-      </OpsDetailStateGate>
-    );
-  }
-  const { items, total } = list;
+  if (!kpi) return null;
+  const { items, total } = list ?? { items: [], total: 0 };
   const filtered = Boolean(typed.trim() || url.status || url.hasExceptions);
-  const clear = () => {
-    setTyped("");
-    filter(FILTERS);
-  };
+  const clear = () => filter({ q: "", ...FILTERS });
   const dates = cycleDates(kpi);
 
   return (
-    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+    <>
+      <p className={cn("max-w-[90ch] font-sans text-[14px] leading-5", quiet)}>{what}</p>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1 font-sans text-[14px] leading-5 text-[#A1A1AA]">
-          <h1 className="text-[18px] font-[590] text-[#E4E4E7] md:text-[22px] md:leading-7">{title}</h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-[#E4E4E7]">
-              Cycle {kpi.cycleCode}, {dates}
-            </span>
+            <h2 className="text-[16px] font-[510] text-[#E4E4E7]">Cycle {kpi.cycleCode}</h2>
+            <CyclePicker
+              value={kpi.cycleId}
+              label={dates}
+              onPick={(cycle) => filter({ cycle })}
+              cycles={(cycles.data ?? []).map((c) => ({ id: c.id, dates: cycleDates(c), year: cycleYear(c.code), state: cycleState(c.status) }))}
+            />
             {kpi.paidOn ? (
               <DashboardBadge variant="success">Paid {formatYardDate(kpi.paidOn)}</DashboardBadge>
             ) : (
@@ -207,13 +198,8 @@ export function PayrollScreen({
         <div className="flex flex-wrap items-center gap-2">{actions(kpi)}</div>
       </div>
 
+      <Left payroll={payroll} kpi={kpi} />
       {kpi.people ? <Figures kpi={kpi} on={url.hasExceptions === "YES"} onExceptions={(on) => filter({ hasExceptions: on ? "YES" : "" })} /> : null}
-      {kpi.missingAdp ? (
-        <p role="status" className="rounded-lg border-l-[3px] border-[#FFB900] bg-[#FFB900]/10 px-3 py-2 font-sans text-[14px] leading-5 text-[#E4E4E7]">
-          {people(kpi.missingAdp.people)} {kpi.missingAdp.people === 1 ? "has" : "have"} no ADP employee ID, and the export needs one for everybody. It is entered on each person&apos;s edit page.{" "}
-          <RecordLink href={`/hr/employees/${kpi.missingAdp.firstEmployeeId}/edit`}>Open the first one</RecordLink>
-        </p>
-      ) : null}
       <Notes kpi={kpi} />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -223,15 +209,10 @@ export function PayrollScreen({
           placeholder="Search name or number"
           value={typed}
           onChange={(event) => {
-            setTyped(event.target.value);
-            if (page !== 1) filter({});
+            // Another page's rows: the search starts at the first one.
+            if (page === 1) setTyped(event.target.value);
+            else filter({ q: event.target.value });
           }}
-        />
-        <CyclePicker
-          value={kpi.cycleId}
-          label={dates}
-          onPick={(cycle) => filter({ cycle })}
-          cycles={(cycles.data ?? []).map((c) => ({ id: c.id, dates: cycleDates(c), year: cycleYear(c.code), state: cycleState(c.status) }))}
         />
         {/* One status for everybody is nothing to choose from. */}
         {url.status || Object.keys(kpi.statuses).length > 1 ? (
@@ -256,12 +237,14 @@ export function PayrollScreen({
         {filtered ? <DashboardToolbarButton onClick={clear}>Clear filters</DashboardToolbarButton> : null}
       </div>
 
-      {items.length ? (
+      {!list ? (
+        <RecordLoad what="the people" error={listError} onRetry={reload} />
+      ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next answer loads. */}
           <div aria-busy={loading} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", loading && "pointer-events-none opacity-50")}>
             <RecordTable
-              label={title}
+              label="People in this cycle"
               className="sm:min-w-[820px]"
               columns={columnsFor(kpi, detailed, kpi.paidOn ? undefined : onException)}
               rows={items}
@@ -288,11 +271,67 @@ export function PayrollScreen({
         <RecordEmpty
           icon="cycle"
           title={`No hours or pay checks from ${dates}`}
+          why="There is nothing to review or export in this cycle. Hours count once they are approved."
           action={kpi.latestWithData ? { label: "Show the last worked cycle", onClick: () => filter({ cycle: kpi.latestWithData!.id }) } : null}
         />
       )}
       {children}
-    </div>
+    </>
+  );
+}
+
+/** What the office still has to do in the cycle on screen, the same on both steps. */
+function Left({ payroll, kpi }: { payroll: Payroll; kpi: HrPayrollKpi }) {
+  const { problems, problemsError, filter, reload } = payroll;
+  const checking = !problems && !problemsError;
+  const left = checking ? [] : leftToDo(kpi, problems ?? []);
+  const running = kpi.cycleStatus === "OPEN" && !kpi.paidOn;
+  // The empty state below says it.
+  if (!kpi.people && !left.length && !problemsError) return null;
+  return (
+    <DashboardPanel className="min-w-0 px-4 py-3">
+      <section aria-label="Left to do in this cycle" className="space-y-1 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+        <h3 className="font-[510]">
+          {kpi.paidOn
+            ? `Nothing left to do: this cycle was paid on ${formatYardDate(kpi.paidOn)}`
+            : checking
+              ? "Checking what is left to do…"
+              : left.length || problemsError
+                ? "Left to do in this cycle"
+                : "Nothing left to do in this cycle"}
+        </h3>
+        {kpi.paidOn ? <p className={quiet}>Both steps show it as it was paid. It can&apos;t be approved, locked or exported again.</p> : null}
+        {running ? <p className={quiet}>This cycle runs until {formatYardDate(kpi.endDate)}, so more hours can still come in.</p> : null}
+        {problemsError ? (
+          <p role="alert" className="text-[#FFB900]">
+            Could not check what stops the lock.{" "}
+            <button type="button" className="underline underline-offset-2" onClick={reload}>
+              Try again
+            </button>
+          </p>
+        ) : null}
+        {left.length ? (
+          <ol className="divide-y-[0.5px] divide-[#27272A]">
+            {left.map((item) => (
+              <li key={item.step + item.text} className="flex items-baseline gap-3 py-2">
+                <span className={cn("w-[52px] shrink-0 text-[13px]", quiet)}>{item.step}</span>
+                <span className="min-w-0 flex-1">{item.text}</span>
+                {item.blocked ? (
+                  <button type="button" className="shrink-0 underline decoration-[#52525B] underline-offset-2 hover:decoration-current" onClick={() => filter({ tab: "", q: "", ...FILTERS, status: "BLOCK" })}>
+                    Show them
+                  </button>
+                ) : item.href ? (
+                  <RecordLink href={item.href} className="shrink-0">
+                    {item.open ?? "Open"}
+                    <span className="sr-only">: {item.text}</span>
+                  </RecordLink>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </section>
+    </DashboardPanel>
   );
 }
 
@@ -451,6 +490,7 @@ function Notes({ kpi }: { kpi: HrPayrollKpi }) {
       ? `Overtime is calculated: hours worked over ${kpi.weeklyLimit} in a week, Sunday to Saturday, without leave. The client's payroll file does not give it, so it changes no pay amount.`
       : null,
     kpi.noTimesheet && !kpi.withTimesheet ? "Nobody has a timesheet in this cycle: the hours are from the pay checks." : null,
+    kpi.people && !kpi.paidOn ? "The clock rounding, grace period and minimum shift from Payroll Rules are not applied to these hours." : null,
     // The paid hours are rounded to a tenth, so a smaller gap is only rounding.
     kpi.people && !kpi.checks && left >= 1 ? `Gross is worked out from ${hours(kpi.basisHours)} of approved job time. The other ${hours(left)} (other work and leave) and the overtime rate for calculated overtime are not in it.` : null,
   ].filter(Boolean);

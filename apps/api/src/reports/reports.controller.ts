@@ -36,19 +36,19 @@ export class ReportsController {
   }
 
   @Get('rate-adjustments/options')
-  @ApiOperation({ summary: 'Filter options for rate adjustments report' })
+  @ApiOperation({ summary: 'Filter options for the ticket adjustments report' })
   rateAdjustmentsOptions() {
     return this.rateAdjustments.options();
   }
 
   @Get('rate-adjustments')
-  @ApiOperation({ summary: 'Rate adjustments report from sales tickets' })
+  @ApiOperation({ summary: 'Corrections and discounts the office put on sales tickets' })
   rateAdjustmentsReport(@Query() query: RateAdjustmentsQueryDto) {
     return this.rateAdjustments.report(query);
   }
 
   @Get('rate-adjustments/export')
-  @ApiOperation({ summary: 'Export rate adjustments as CSV' })
+  @ApiOperation({ summary: 'Export ticket adjustments as CSV' })
   rateAdjustmentsExport(@Query() query: RateAdjustmentsQueryDto) {
     return this.rateAdjustments.exportCsv(query);
   }

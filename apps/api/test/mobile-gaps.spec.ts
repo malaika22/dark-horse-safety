@@ -223,6 +223,23 @@ describeWithDatabase('mobile day', () => {
     }
   });
 
+  it('tells the phone the overtime limit Payroll Review counts with', async () => {
+    const before = await prisma.payCycleSettings.findUnique({ where: { id: 'default' } });
+    const limit = async () => {
+      const settings = await call('get', '/settings/payroll-rules', undefined, office);
+      return [settings.data.overtimeThreshold, (await mobile('get', '/settings')).data.payroll.overtimeThreshold];
+    };
+    try {
+      for (const weeklyOtThresholdHrs of [37.5, 40]) {
+        await prisma.payCycleSettings.upsert({ where: { id: 'default' }, update: { weeklyOtThresholdHrs }, create: { weeklyOtThresholdHrs } });
+        expect(await limit()).toEqual([`AFTER ${weeklyOtThresholdHrs}H / WEEK`, `AFTER ${weeklyOtThresholdHrs}H / WEEK`]);
+      }
+    } finally {
+      if (before) await prisma.payCycleSettings.update({ where: { id: 'default' }, data: { weeklyOtThresholdHrs: before.weeklyOtThresholdHrs } });
+      else await prisma.payCycleSettings.delete({ where: { id: 'default' } });
+    }
+  });
+
   it('puts the miles and extra costs the technician entered in the closeout, and locks them once it is accepted', async () => {
     const path = `/jobs/${job.id}/travel`;
     await prisma.salesTicket.deleteMany({ where: { workOrderId: job.workOrderId } });

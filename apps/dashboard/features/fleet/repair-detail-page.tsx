@@ -16,6 +16,7 @@ import { fleetApi, type FleetPlaceCard, type FleetRepairDetail } from "@/lib/fle
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
+import { RecordLink } from "@/features/records/record-parts";
 import { fleetBadgeTone } from "./fleet-ui";
 
 const fieldClass =
@@ -105,6 +106,8 @@ export function RepairDetailPage({ code }: { code: string }) {
   const index = peers.findIndex((item) => item.toUpperCase() === repair.code.toUpperCase());
   const prev = index > 0 ? peers[index - 1] : null;
   const next = index >= 0 && index < peers.length - 1 ? peers[index + 1] : null;
+  const place = (name: string | null) => name && <RecordLink href={repair.links.assets[name]}>{name}</RecordLink>;
+  const person = (name: string | null) => name && <RecordLink href={repair.links.people[name]}>{name}</RecordLink>;
   const partTotal = repair.parts.reduce((sum, part) => sum + (part.cost ?? 0), 0);
   const finished = repair.status === "CLOSED" || repair.status === "CANCELLED";
   const canStart = repair.status === "OPEN" || repair.status === "AWAITING_PARTS";
@@ -166,7 +169,9 @@ export function RepairDetailPage({ code }: { code: string }) {
               ) : null}
             </div>
             <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              {[repair.parentTruck, repair.reportedBy ? `Reported by ${repair.reportedBy}` : null, repair.dateLabel].filter(Boolean).join(" · ")}
+              {repair.parentTruck ? <>{place(repair.parentTruck)} · </> : null}
+              {repair.reportedBy ? <>Reported by {person(repair.reportedBy)} · </> : null}
+              {repair.dateLabel}
             </p>
             {repair.clientRecord ? (
               <p className="mt-1 font-sans text-[13px] text-[#A1A1AA]">From the client&apos;s records. What they wrote is read-only; status, parts and notes are kept beside it.</p>
@@ -203,8 +208,8 @@ export function RepairDetailPage({ code }: { code: string }) {
                 }
               />
               <Fact label="Category" value={repair.category} />
-              <Fact label="Parent truck" value={repair.parentTruck} />
-              <Fact label="Current location" value={repair.location} />
+              <Fact label="Parent truck" value={place(repair.parentTruck)} />
+              <Fact label="Current location" value={place(repair.location)} />
               <Fact
                 label="Linked inspection"
                 value={
@@ -238,7 +243,8 @@ export function RepairDetailPage({ code }: { code: string }) {
                   <li key={event.id} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] py-2">
                     <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{event.label}</span>
                     <span className="text-right font-sans text-[12px] uppercase text-[#71717B]">
-                      {[event.by, stamp(event.at)].filter(Boolean).join(" · ")}
+                      {event.by ? <>{person(event.by)} · </> : null}
+                      {stamp(event.at)}
                     </span>
                   </li>
                 ))}
@@ -262,8 +268,8 @@ export function RepairDetailPage({ code }: { code: string }) {
                     </div>
                     <div className="font-sans text-[12px] uppercase text-[#C8C8C8]">
                       {part.po ? <div>PO {part.po}</div> : null}
-                      {part.workOrder ? <div>WO {part.workOrder}</div> : null}
-                      {part.customer ? <div>{part.customer}</div> : null}
+                      {part.workOrder ? <div>WO <RecordLink href={part.links?.job}>{part.workOrder}</RecordLink></div> : null}
+                      {part.customer ? <div><RecordLink href={part.links?.customer}>{part.customer}</RecordLink></div> : null}
                       <div>{part.billable ? "Billable" : "Not billable"}</div>
                     </div>
                     <div className="font-sans text-[13px] text-[#E4E4E7]">{money(part.cost) ?? "—"}</div>
@@ -282,13 +288,13 @@ export function RepairDetailPage({ code }: { code: string }) {
             <dl className="space-y-2">
               <Row label="Priority" value={<span className={toneText(repair.priorityTone)}>{repair.priorityLabel}</span>} />
               <Row label="Status" value={<span className={toneText(repair.statusTone)}>{repair.statusLabel}</span>} />
-              <Row label="Assigned to" value={repair.assignedName} />
+              <Row label="Assigned to" value={person(repair.assignedName)} />
               <Row label="Downtime" value={repair.daysOpen != null ? `${repair.daysOpen} days` : null} />
               <Row label="Vendor / shop" value={repair.vendor} />
               <Row label="ETA" value={repair.etaLabel} />
               <Row label="Repairs made" value={repair.resolution} />
               <Row label="Outcome" value={repair.outcome} />
-              {repair.resolvedBy ? <Row label="Resolved by" value={repair.resolvedBy} /> : null}
+              {repair.resolvedBy ? <Row label="Resolved by" value={person(repair.resolvedBy)} /> : null}
               <Row label="Repair cost" value={money(repair.actualCost)} />
             </dl>
           </Panel>

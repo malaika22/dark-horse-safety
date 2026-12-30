@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -16,9 +17,9 @@ import {
   type AuthUser,
 } from '../../common/decorators/current-user.decorator';
 import {
-  AdjustSalesTicketRateDto,
   ReturnSalesTicketDto,
   SalesTicketListQueryDto,
+  SalesTicketOfficeLineDto,
   SaveSalesTicketDto,
 } from './dto/sales-ticket.dto';
 import { SalesTicketsService } from './sales-tickets.service';
@@ -66,15 +67,26 @@ export class SalesTicketsController {
     return this.service.accept(id, user);
   }
 
-  @Post(':id/adjust-rate')
+  @Post(':id/office-lines')
   @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Adjust submitted rate (hours locked)' })
-  adjustRate(
+  @ApiOperation({ summary: "Put a correction or discount of the office on a ticket that is not approved yet; the technician's lines stay" })
+  addOfficeLine(
     @Param('id') id: string,
-    @Body() dto: AdjustSalesTicketRateDto,
+    @Body() dto: SalesTicketOfficeLineDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.adjustRate(id, dto, user);
+    return this.service.addOfficeLine(id, dto, user);
+  }
+
+  @Delete(':id/office-lines/:lineId')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: "Take an office line off again, before the ticket is approved" })
+  removeOfficeLine(
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.removeOfficeLine(id, lineId, user);
   }
 
   @Post(':id/return-for-correction')

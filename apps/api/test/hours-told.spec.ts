@@ -142,7 +142,7 @@ describeWithDatabase('hours, places and times', () => {
   it('a clock-out the office fills in on Payroll Review is a change too', async () => {
     const { id } = await makeEntry({ clockOut: null, hours: 0 });
     const seen = await told(async () => ok(await call(admin, 'post', `/hr/payroll-review/resolve/clock-out/${id}`, { clockOut: '17:00' })));
-    expect(seen).toEqual([expect.objectContaining({ type: 'TIME_ENTRY_CHANGED', body: 'The office changed your time on Thu, Dec 3: clock-out set to 5:00 PM.' })]);
+    expect(seen).toEqual([expect.objectContaining({ type: 'TIME_ENTRY_CHANGED', body: 'The office changed your time on Thu, Dec 3: hours from 0 to 10, clock-out set to 5:00 PM.' })]);
   });
 
   it('a correction asked: opens the entry, and closes when the technician answers', async () => {
@@ -236,9 +236,9 @@ describeWithDatabase('hours, places and times', () => {
 
     it('a form says where it was filled in, and when if that was not when it was sent', async () => {
       const gps = { lat: 31.51, lng: -101.5 };
-      expect(await filledIn(await file({ capturedAt: '2026-12-03T15:00:00.000Z', gps }))).toEqual({ at: '2026-12-03T15:00:00.000Z', place: { ...gps, milesFromSite: 0.7 } });
-      expect(await filledIn(await file({ capturedAt: '2026-12-03T17:59:40.000Z', gps }, testJob.id))).toEqual({ at: null, place: { ...gps, milesFromSite: null } });
-      expect(await filledIn(await file({ gps: null }, null))).toEqual({ at: null, place: null });
+      expect(await filledIn(await file({ capturedAt: '2026-12-03T15:00:00.000Z', gps }))).toEqual({ at: '2026-12-03T15:00:00.000Z', place: { ...gps, milesFromSite: 0.7 }, note: null });
+      expect(await filledIn(await file({ capturedAt: '2026-12-03T17:59:40.000Z', gps }, testJob.id))).toEqual({ at: null, place: { ...gps, milesFromSite: null }, note: null });
+      expect(await filledIn(await file({ gps: null }, null))).toEqual({ at: null, place: null, note: null });
     });
 
     it("a photo says who took it, when and where; the client's own say nothing", async () => {

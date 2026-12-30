@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { RecordPages } from "@/lib/record-pages";
 
 type ApiData<T> = { data: T };
 
@@ -36,6 +37,8 @@ export type ComplianceDoc = {
   /** The earliest readable expiry / due date as written on the form, and that day (YYYY-MM-DD). */
   expiresAt: string | null;
   expiresOn?: string | null;
+  /** Detail only. */
+  links?: RecordPages;
   /** Detail only: why it can't be changed (the client's own form). */
   readOnlyReason?: string | null;
   detail: {
@@ -76,6 +79,9 @@ export type IncidentRecord = {
   date: string;
   severity: string;
   investigator: string;
+  /** The people whose names are shown short, as the form has them. */
+  names?: { investigator?: string; supervisor?: string };
+  links?: RecordPages;
   rootCause: string;
   action: string;
   status: string;
@@ -553,6 +559,7 @@ export type PermitRecord = {
 };
 
 export type PermitDetail = PermitRecord & {
+  links?: RecordPages;
   submittedWhen: string;
   overridden: boolean;
   nonCompliant: boolean;
@@ -688,6 +695,8 @@ export type CorrectiveAction = {
   description: string;
   owner: string;
   ownerId?: string;
+  /** The owner's employee page, when there is one. */
+  ownerHref?: string | null;
   /** YYYY-MM-DD: the source form's date, or the day the action was created. */
   assignedOn: string;
   due: string;
@@ -757,7 +766,9 @@ export type AuditRecord = {
   formStatus: string;
   client?: boolean;
   items: AuditItem[];
+  links?: RecordPages;
   detail?: {
+    names?: { auditor?: string; employeeAudited?: string };
     wo: string;
     employeeAudited: string;
     asset: string;
@@ -780,6 +791,9 @@ export type ToolboxTalk = {
   topic: string;
   location: string;
   facilitator: string;
+  /** The facilitator as the client's roster has the name (`facilitator` is short). */
+  instructor?: string;
+  links?: RecordPages;
   signed: number;
   expected: number;
   status: string;
@@ -793,7 +807,7 @@ export type ToolboxTalk = {
   source?: string;
   readOnlyReason?: string;
   history?: Array<{ text: string; meta: string }>;
-  attendance: Array<{ id?: string; name: string; company?: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
+  attendance: Array<{ id?: string; employeeId?: string; name: string; company?: string; signed: boolean; time: string; gps: string; method: string; role: string }>;
 };
 
 export type TalkSummary = {

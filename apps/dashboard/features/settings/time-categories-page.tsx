@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { DashboardSelect, cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
-import { settingsApi, type PayrollRules, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
-import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { settingsApi, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
+import { AdminOnlyNote, fieldClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -19,10 +18,10 @@ const emptyDraft = (): TimeCategoryInput => ({
   payrollCode: "ADP: REG",
 });
 
-export function TimeCategoriesPage() {
+/** Payroll Rules, Time categories. */
+export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
   const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<TimeCategory[]>([]);
-  const [rules, setRules] = React.useState<PayrollRules | null>(null);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState<TimeCategoryInput>(emptyDraft());
@@ -30,11 +29,9 @@ export function TimeCategoriesPage() {
   const dragId = React.useRef<string | null>(null);
 
   const load = React.useCallback(() => {
-    void Promise.all([settingsApi.timeCategories(), settingsApi.payrollRules()])
-      .then(([categories, payroll]) => {
-        setItems(categories.data.items);
-        setRules(payroll.data);
-      })
+    void settingsApi
+      .timeCategories()
+      .then((res) => setItems(res.data.items))
       .catch(toastApiError);
   }, []);
 
@@ -70,6 +67,7 @@ export function TimeCategoriesPage() {
       setAdding(false);
       setEditingId(null);
       load();
+      onChanged();
     } catch (error) {
       toastApiError(error);
     }
@@ -84,6 +82,7 @@ export function TimeCategoriesPage() {
       await settingsApi.deleteTimeCategory(row.id);
       toastSuccess("Category deleted");
       load();
+      onChanged();
     } catch (error) {
       toastApiError(error);
     }
@@ -110,25 +109,8 @@ export function TimeCategoriesPage() {
   }
 
   return (
-    <div className={settingsPageClass}>
+    <div className="space-y-5">
       <AdminOnlyNote />
-      {rules ? (
-        <SettingsPanel className="flex items-center justify-between gap-4 px-5 py-4">
-          <div>
-            <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Payroll rules</h3>
-            <p className="mt-2 font-sans text-[12px] uppercase tracking-[0.04em] text-[#E4E4E7]">
-              Pay cycle: {rules.payCycleLength} · OT {rules.overtimeThreshold} · Round: {rules.roundClockEntries}
-            </p>
-            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.04em] text-[#E4E4E7]">
-              {rules.seventhDayRule ? "7th-day rule on" : "7th-day rule off"} · Grace period {rules.gracePeriod} · Minimum shift {rules.minimumShift} · Export to ADP
-            </p>
-          </div>
-          <Link href="/settings/payroll-rules" className="shrink-0 rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
-            {isAdmin ? "Edit →" : "View →"}
-          </Link>
-        </SettingsPanel>
-      ) : null}
-
       <SettingsPanel>
         <div className="flex items-center justify-between px-5 py-4">
           <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Time categories</h3>

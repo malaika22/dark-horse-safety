@@ -5,7 +5,7 @@ import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/wor
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
-import { fieldLine, hourly, linesTotal, packetOf, ticketLines, withAudit } from '../operations/common/ticket-packet';
+import { fieldLine, hourly, linesTotal, OFFICE_LINES, officeLinesOf, packetOf, ticketLines, ticketValue, valueWith, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
 import { declineOf, isUnanswered, unanswered } from '../operations/dispatch/response-window';
 import { nextCode } from '../common/services/next-code';
@@ -321,7 +321,7 @@ export class MobileJobsService {
 
   // ── Closeout & sales ticket ──
   private async ticketFor(workOrderId: string, employeeId: string) {
-    return this.prisma.salesTicket.findFirst({ where: { workOrderId, employeeId }, orderBy: { createdAt: 'desc' } });
+    return this.prisma.salesTicket.findFirst({ where: { workOrderId, employeeId }, orderBy: { createdAt: 'desc' }, include: { officeLines: OFFICE_LINES } });
   }
 
   /** Vendor POs on the job. One PO can be several item rows; its total is counted the way the office counts it. */
@@ -388,9 +388,9 @@ export class MobileJobsService {
     const { missing } = forms;
     const packet = ticket ? packetOf(ticket) : {};
     const salesTicket = ticket
-      ? { id: ticket.id, code: ticket.code, status: ticket.status, amount: num(ticket.submittedValue), verifiedBy: packet.verifiedBy ?? null, verifiedAt: packet.verifiedAt ?? null }
+      ? { id: ticket.id, code: ticket.code, status: ticket.status, amount: num(ticket.submittedValue), total: ticketValue(ticket), verifiedBy: packet.verifiedBy ?? null, verifiedAt: packet.verifiedAt ?? null }
       : coverage.salesTicket
-        ? { id: coverage.salesTicket.code, code: coverage.salesTicket.code, status: 'SUBMITTED', amount: null, verifiedBy: null, verifiedAt: null }
+        ? { id: coverage.salesTicket.code, code: coverage.salesTicket.code, status: 'SUBMITTED', amount: null, total: null, verifiedBy: null, verifiedAt: null }
         : null;
     const flagged = [
       ...missing.map((m) => ({ code: 'FORM_MISSING', message: `${m} not submitted` })),
@@ -452,7 +452,7 @@ export class MobileJobsService {
         submissionNote: dto.notes ?? null,
         decisionNote: null,
         salesTicketId: ticket?.id,
-        salesTotal: ticket ? ticket.submittedValue : undefined,
+        salesTotal: ticket ? ticketValue(ticket) : undefined,
       };
       // The closeout, its round in the job's history and the job's step are saved together. Whoever else writes to
       // this job's closeout (another technician, the office deciding) waits for the lock, so nothing is read stale.
@@ -545,20 +545,49 @@ export class MobileJobsService {
       const detail = { lineItems, notes: dto.notes ?? null, verifiedBy, verifiedAt };
       let t: { id: string; code: string; status: string };
       if (existing) {
-        // The office's packet (audit notes, corrections, POs) stays; only the technician's lines and notes are replaced.
+        // A discount is about the job, so it stays. A correction was about the lines that are replaced now, so it comes off:
+        // left on, the same mistake would be corrected twice. The version kept below has both.
+        const office = officeLinesOf(existing).map((line) => ({ ...line, kept: line.kind === 'DISCOUNT' }));
+        const off = office.filter((line) => !line.kept);
+        // The office's packet (audit notes, POs) stays; only the technician's lines and notes are replaced.
         const audit = [
           verifiedBy,
           `$${num(existing.submittedValue).toFixed(2)} -> $${value.toFixed(2)}`,
           existing.returnNote && `Returned for: ${existing.returnNote}`,
+          off.length && `Office corrections taken off: ${off.map((line) => line.reason).join('; ')}`,
         ].filter(Boolean).join(' - ');
+        const old = packetOf(existing);
         const packet: Record<string, unknown> = { ...withAudit(existing, 'Corrected by Technician', audit), ...detail };
         delete packet.lines;
         // Only if nobody changed the ticket since it was read: an approval or audit note made meanwhile is never overwritten.
-        const { count } = await this.prisma.salesTicket.updateMany({
-          where: { id: existing.id, updatedAt: existing.updatedAt },
-          data: { ...common, detailPacket: packet as Prisma.InputJsonValue, status: 'SUBMITTED', returnNote: null },
+        await this.prisma.$transaction(async (tx) => {
+          const { count } = await tx.salesTicket.updateMany({
+            where: { id: existing.id, updatedAt: existing.updatedAt },
+            data: {
+              ...common, detailPacket: packet as Prisma.InputJsonValue, status: 'SUBMITTED', adjustedValue: valueWith(value, office.filter((line) => line.kept)),
+              // It waits for the office again. What was asked is answered, and stays with the version it was about.
+              approvalStatus: 'PENDING_REVIEW', workflowStep: null, returnNote: null, corrections: Prisma.DbNull, dueBackBy: null, returnedAt: null, returnedByName: null, returnedById: null,
+            },
+          });
+          if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'The office just changed this ticket. Open it again and retry.' });
+          await tx.salesTicketVersion.create({
+            data: {
+              salesTicketId: existing.id,
+              version: (await tx.salesTicketVersion.count({ where: { salesTicketId: existing.id } })) + 1,
+              sentAt: typeof old.verifiedAt === 'string' ? new Date(old.verifiedAt) : existing.createdAt,
+              sentByName: typeof old.verifiedBy === 'string' ? old.verifiedBy : null,
+              lines: ticketLines(old) ?? [],
+              notes: typeof old.notes === 'string' ? old.notes : null,
+              submittedValue: existing.submittedValue,
+              officeLines: office,
+              total: ticketValue(existing),
+              ...(existing.status === 'RETURNED'
+                ? { returnedAt: existing.returnedAt, returnedByName: existing.returnedByName, returnNote: existing.returnNote, corrections: existing.corrections ?? undefined, dueBackBy: existing.dueBackBy }
+                : {}),
+            },
+          });
+          if (off.length) await tx.salesTicketOfficeLine.updateMany({ where: { id: { in: off.map((line) => line.id) } }, data: { removedAt: new Date(verifiedAt), removedByName: verifiedBy } });
         });
-        if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'The office just changed this ticket. Open it again and retry.' });
         t = { id: existing.id, code: existing.code, status: 'SUBMITTED' };
       } else {
         t = await this.prisma.salesTicket.create({
@@ -582,6 +611,11 @@ export class MobileJobsService {
         lineItems: lines.map((line) => ({ item: line.item, hours: line.qty, rate: line.rate, amount: line.amount })),
         notes: typeof packet.notes === 'string' ? packet.notes : null,
         amount: num(t.submittedValue), verifiedBy: packet.verifiedBy ?? null, verifiedAt: packet.verifiedAt ?? null,
+        // The office's own corrections and discounts, and what the ticket comes to with them; `amount` is the technician's lines.
+        officeLines: officeLinesOf(t).map(({ kind, label, amount, reason, by, at }) => ({ kind, label, amount, reason, by, at })),
+        total: ticketValue(t),
+        // 1 is what was sent first; one more each time it was sent again.
+        version: (await this.prisma.salesTicketVersion.count({ where: { salesTicketId: t.id } })) + 1,
         canCorrect: !fieldLockReason(t),
         returned: t.status === 'RETURNED'
           ? { at: t.returnedAt, by: t.returnedByName, note: t.returnNote, dueBackBy: t.dueBackBy, corrections: Array.isArray(t.corrections) ? t.corrections : [] }

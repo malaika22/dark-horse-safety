@@ -5,6 +5,7 @@ import { actorLabel } from '../safety/records/safety-input';
 import { WOULD_EMPTY, wouldEmpty } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { refusePaid } from '../hr/pay-cycle/cycle-calendar';
+import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
 import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
 import {
   DATA_INTEGRATIONS,
@@ -455,14 +456,16 @@ export class SettingsService implements OnModuleInit {
 
   /** Current cycle start, last export and next close come from the pay cycles; the stored text was sample data. */
   private async withPayrollReadouts<T extends object>(row: T) {
-    const [exported, next, current] = await Promise.all([
+    const [exported, next, current, overtimeThreshold] = await Promise.all([
       this.prisma.payCycle.findFirst({ where: { payrollReportAt: { not: null } }, orderBy: { payrollReportAt: 'desc' } }),
       this.prisma.payCycle.findFirst({ where: { lockAt: { gt: new Date() } }, orderBy: { lockAt: 'asc' } }),
       this.currentPayCycle(),
+      overtimeLimitWords(this.prisma),
     ]);
     const day = cycleDay;
     return {
       ...row,
+      overtimeThreshold,
       currentCycleStart: payCycleReadout(current).currentCycleStart,
       lastExportLabel: exported ? `CYCLE ${exported.code} · ${day(exported.startDate)} – ${day(exported.endDate)}` : 'NO PAYROLL EXPORTED YET',
       lastExportDate: exported?.payrollReportAt ? day(exported.payrollReportAt) : '—',
@@ -959,6 +962,7 @@ export class SettingsService implements OnModuleInit {
           submittedBy: row.submittedByName || '—',
           review: row.status,
           source: 'MOBILE',
+          formId: row.id as string | null,
         })),
     ];
     return {
@@ -1021,6 +1025,7 @@ export class SettingsService implements OnModuleInit {
         review: row.status,
         source: 'MOBILE',
         linked: row.workOrderCode || '—',
+        formId: row.id as string | null,
         // Mobile filings don't count their attachments, so none is claimed.
         attachments: null as number | null,
       })),
@@ -1035,6 +1040,7 @@ export class SettingsService implements OnModuleInit {
         review: filing.review,
         source: 'HANDOFF',
         linked: filing.workOrder,
+        formId: filing.formId,
         // Imported filings' photos sit on the work order / record, not counted per form here: unknown, not 0.
         attachments: null as number | null,
       })),
@@ -1050,7 +1056,10 @@ export class SettingsService implements OnModuleInit {
     return { data: { items, rejected: all.filter((row) => row.review === 'REJECTED').length } };
   }
 
-  /** A filed submission by its form number (or mobile id). Never a sample: unknown numbers get an empty "not on file" page. */
+  /**
+   * A filed submission by its form number (or mobile id). With `formId` the form has its own page and this one only leads
+   * there. Never a sample: unknown numbers get an empty "not on file" page.
+   */
   async formDocument(id: string) {
     await this.ensure();
     const submission = await this.prisma.formSubmission.findFirst({
@@ -1058,31 +1067,12 @@ export class SettingsService implements OnModuleInit {
     });
     if (submission) return { data: documentFromSubmission(submission) };
     const mobile = await this.prisma.safetyFormSubmission.findFirst({
-      where: { OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }] },
-      include: { form: { select: { title: true } } },
+      where: { OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }, { submissionNumber: { equals: id, mode: 'insensitive' } }] },
+      select: { id: true },
     });
-    if (mobile) {
-      const extra = [
-        ...scalarFields(mobile.meta),
-        ...scalarFields(mobile.values),
-        ...(mobile.workOrderCode ? [{ label: 'WORK ORDER', value: mobile.workOrderCode }] : []),
-        ...(mobile.locationLabel ? [{ label: 'LOCATION', value: mobile.locationLabel }] : []),
-      ];
-      return {
-        data: await this.withPhotos(documentFromSubmission(
-          {
-            formType: mobile.form.title,
-            formNumber: mobile.code,
-            customer: mobile.customerName || '—',
-            submittedBy: mobile.submittedByName || '—',
-            submittedLabel: (mobile.submittedAt ?? mobile.createdAt).toISOString().slice(0, 10),
-            review: mobile.status,
-          },
-          extra,
-        ), mobile.workOrderCode, mobile.form.title),
-      };
-    }
+    if (mobile) return { data: { ...emptyFormDocument(id), formId: mobile.id } };
     const handoff = await handoffFilingByNumber(this.prisma, decodeURIComponent(id));
+    if (handoff?.filing.formId) return { data: { ...emptyFormDocument(id), formId: handoff.filing.formId } };
     if (handoff) {
       const { filing, payload } = handoff;
       const formType = formTemplateById(handoff.templateId)?.title ?? filing.source;

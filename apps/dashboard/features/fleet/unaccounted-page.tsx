@@ -25,6 +25,8 @@ import { fleetApi, type FleetKpiCell, type UnaccountedAsset } from "@/lib/fleet-
 import { hrApi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
+import { assetHref } from "./truck-tabs";
+import { RecordLink } from "@/features/records/record-parts";
 import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
@@ -277,7 +279,7 @@ export function UnaccountedPage() {
       cell: (row) => (
         <div>
           <div className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assetLabel}</div>
-          <div className="font-sans text-[12px] uppercase text-[#8EB4FF]">{row.assetCode}</div>
+          <div className="font-sans text-[12px] uppercase text-[#8EB4FF]"><RecordLink href={assetHref(row.assetCode)}>{row.assetCode}</RecordLink></div>
         </div>
       ),
     },

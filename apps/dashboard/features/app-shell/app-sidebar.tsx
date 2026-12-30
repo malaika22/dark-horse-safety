@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@dark-horse-safety/ui";
+import { refreshReviewCount, useReviewCount } from "@/lib/review-count";
 import {
   APP_NAV,
   collectNavHrefs,
@@ -92,6 +93,20 @@ function SidebarBrand({ onClose }: { onClose?: () => void }) {
   );
 }
 
+const REVIEW = "/operations/review";
+
+/** What waits for the office. Nothing waiting: no badge. */
+function ReviewCount() {
+  const count = useReviewCount();
+  if (!count) return null;
+  return (
+    <span className="ml-auto shrink-0 rounded-full bg-[#461901] px-2 text-[12px] leading-5 tabular-nums text-[#FFB900]">
+      {count.toLocaleString("en-US")}
+      <span className="sr-only"> waiting</span>
+    </span>
+  );
+}
+
 function LeafLink({
   child,
   active,
@@ -116,6 +131,7 @@ function LeafLink({
       )}
     >
       <span className="break-words">{child.label}</span>
+      {child.href === REVIEW ? <ReviewCount /> : null}
     </Link>
   );
 }
@@ -307,6 +323,11 @@ export function AppSidebar({
   mobileOpen?: boolean;
   onClose?: () => void;
 }) {
+  const pathname = usePathname();
+  React.useEffect(() => {
+    void refreshReviewCount();
+  }, [pathname]);
+
   return (
     <>
       {mobileOpen ? (

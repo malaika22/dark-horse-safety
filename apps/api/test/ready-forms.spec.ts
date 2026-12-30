@@ -213,7 +213,7 @@ describeWithDatabase('ready-made safety forms', () => {
     const jsa = await read(filed.jsa);
     expect(jsa.sections.find((section) => section.title === 'Crew sign-off')!.table!.rows).toHaveLength(2);
     // Where the phone was is said once, above the answers.
-    expect(jsa.filledIn).toEqual({ at: null, place: { lat: 31.5, lng: -101.5, milesFromSite: null } });
+    expect(jsa.filledIn).toEqual({ at: null, place: { lat: 31.5, lng: -101.5, milesFromSite: null }, note: null });
     expect(JSON.stringify(jsa.sections)).not.toContain('31.5');
     expect(jsa.problems.map((problem) => problem.text)).toEqual(['Training not valid: answered No', '1 name without a signature in Crew sign-off']);
     const permit = await read(filed.permit);

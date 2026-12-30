@@ -41,6 +41,7 @@ import {
   OpsLoadFailedState,
 } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
+import { RecordLink } from "@/features/records/record-parts";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
@@ -558,7 +559,7 @@ export function CustomerOwnedEquipmentPage() {
             </section>
             <section>
               <p className="mb-2 text-[#71717B]">Owning Customer</p>
-              <p className="text-[#E4E4E7]">{detail.customerName || "—"}</p>
+              <p className="text-[#E4E4E7]"><RecordLink href={detail.customerId && `/crm/accounts/${detail.customerId}`}>{detail.customerName || "—"}</RecordLink></p>
               {detail.formCustomerName && detail.formCustomerName !== detail.customerName ? (
                 <p className="text-[#71717B]">On the client form: {detail.formCustomerName}</p>
               ) : null}

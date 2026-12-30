@@ -59,7 +59,7 @@ const SORT_OPTIONS = [
 ];
 
 /** Status filter: "" = every exception, "ALL" = every ticket. */
-const STATUS_OPTIONS = [
+export const STATUS_OPTIONS = [
   { id: "", label: "All exceptions" },
   { id: "UNDER_BILLED", label: "Under billed" },
   { id: "OVER_BILLED", label: "Over billed" },
@@ -106,6 +106,12 @@ export function BillingReconciliationPage() {
     }),
     [debouncedQ, url.status, url.sort, sortDir, url.cycle],
   );
+
+  // The ticket page gets the list it was opened from, so its Previous / Next stay inside it.
+  const ticketHref = (id: string) => {
+    const list = { q: debouncedQ, status: url.status, sort: url.sort, dir: sortDir, cycle: url.cycle || "current" };
+    return `/operations/billing/${id}?${new URLSearchParams(Object.entries(list).filter(([, value]) => value))}`;
+  };
 
   const requestId = React.useRef(0);
   const load = React.useCallback(async () => {
@@ -393,8 +399,8 @@ export function BillingReconciliationPage() {
               rows={items}
               getRowId={(r) => r.id}
               emptyMessage="No tickets match this search or filter."
-              onRowClick={(row) => router.push(`/operations/billing/${row.id}`)}
-              rowHref={(row) => `/operations/billing/${row.id}`}
+              onRowClick={(row) => router.push(ticketHref(row.id))}
+              rowHref={(row) => ticketHref(row.id)}
             />
           </div>
           <DashboardPagination

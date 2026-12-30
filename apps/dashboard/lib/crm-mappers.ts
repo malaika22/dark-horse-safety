@@ -121,6 +121,9 @@ export function mapCustomerRow(c: CrmCustomerListItem): CustomerRow {
     name: c.name,
     // The client knows customers by their NetSuite ID; customers not in NetSuite keep our code.
     code: c.netsuiteId || c.code,
+    netsuiteId: c.netsuiteId ?? null,
+    // Only when it says something the lines above do not.
+    ownCode: c.netsuiteId && c.netsuiteId !== c.code ? c.code : null,
     accountOwner: c.assignedRep ? userName(c.assignedRep) : c.accountOwnerName || "—",
     status: statusBadge(c.status),
     primaryContact,
@@ -246,6 +249,8 @@ export function mapPricingRuleRow(r: CrmPricingRule): PricingRuleRow {
     owner: shortUserName(r.owner),
     ownerId: r.ownerId ?? null,
     approvalStatus: r.approvalStatus ?? null,
+    itemId: r.itemId ?? null,
+    listPrice: r.listPrice == null ? null : money(r.listPrice),
   };
 }
 

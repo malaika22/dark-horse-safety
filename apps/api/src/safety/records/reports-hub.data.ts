@@ -54,7 +54,7 @@ export const hubSeed = (): HubReport[] => [
   { id: 'RPT-12', name: 'OSHA 300A SUMMARY', category: 'SAFETY', cadence: 'ANNUAL', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'PDF', status: 'ACTIVE', recipients: [] },
   { id: 'RPT-13', name: 'AUDIT REPORT', category: 'SAFETY', cadence: 'ON DEMAND', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'PDF', status: 'ACTIVE', recipients: [] },
   { id: 'RPT-14', name: 'CORRECTIVE ACTIONS', category: 'SAFETY', cadence: 'ON DEMAND', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'PDF', status: 'ACTIVE', recipients: [] },
-  { id: 'RPT-15', name: 'RATE ADJUSTMENTS', category: 'BILLING', cadence: 'PER PAY CYCLE', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'XLSX', status: 'ACTIVE', recipients: [] },
+  { id: 'RPT-15', name: 'TICKET ADJUSTMENTS', category: 'BILLING', cadence: 'PER PAY CYCLE', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'XLSX', status: 'ACTIVE', recipients: [] },
   { id: 'RPT-16', name: 'QUOTE VARIANCE', category: 'BILLING', cadence: 'MONTHLY', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'XLSX', status: 'ACTIVE', recipients: [] },
   { id: 'RPT-17', name: 'PTO LIABILITY', category: 'PAYROLL', cadence: 'MONTHLY', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'XLSX', status: 'ACTIVE', recipients: [] },
   { id: 'RPT-18', name: 'OVERTIME ANALYSIS', category: 'PAYROLL', cadence: 'MONTHLY', lastRun: 'NEVER', nextRun: '—', goesTo: '—', format: 'PDF', status: 'ACTIVE', recipients: [] },
