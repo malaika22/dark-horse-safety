@@ -22,9 +22,8 @@ import {
   AssignmentTruckDto,
   CancelDispatchDto,
   DispatchChecksQueryDto,
-  DispatchAcceptanceQueryDto,
   DispatchPositionsQueryDto,
-  DispatchRangeQueryDto,
+  DispatchScheduleQueryDto,
   OverrideDispatchDto,
   PostNotifyDispatchDto,
   ReassignDispatchDto,
@@ -41,22 +40,10 @@ export class DispatchController {
     private readonly positions: DispatchPositions,
   ) {}
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Dispatch KPI strip' })
-  kpi(@Query() query: DispatchRangeQueryDto) {
-    return this.service.kpi(query);
-  }
-
   @Get('schedule')
-  @ApiOperation({ summary: 'Dispatch schedule board by technician' })
-  schedule(@Query() query: DispatchRangeQueryDto) {
+  @ApiOperation({ summary: 'One week of the dispatch board: a row per technician, the jobs without one, and how many each filter leaves. Without `from`: the week to open on' })
+  schedule(@Query() query: DispatchScheduleQueryDto) {
     return this.service.scheduleBoard(query);
-  }
-
-  @Get('acceptance')
-  @ApiOperation({ summary: 'Tech acceptance table' })
-  acceptance(@Query() query: DispatchAcceptanceQueryDto) {
-    return this.service.acceptanceList(query);
   }
 
   @Get('positions')
@@ -123,15 +110,6 @@ export class DispatchController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.service.postToMobile(body, user);
-  }
-
-  @Post('notify-techs')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({
-    summary: 'Notify technicians (refused: no push/SMS service is connected)',
-  })
-  notify() {
-    return this.service.notifyTechs();
   }
 
   @Post(':id/post-again')

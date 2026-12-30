@@ -1,4 +1,4 @@
-import { dateForJob, jobDateQuestion, otherDayNote, shownWeek } from "../../../apps/dashboard/lib/dispatch-calendar";
+import { answerLine, askedWeek, cardHours, dateForJob, jobDateQuestion, otherDayNote, shownView, stateWords } from "../../../apps/dashboard/lib/dispatch-calendar";
 
 const oneDay = { serviceDate: "2026-09-24", serviceEndDate: null };
 const other = { serviceDate: "2026-10-02", serviceEndDate: null };
@@ -29,9 +29,30 @@ describe("the date of the Assign Job dialog", () => {
 });
 
 it("opens the calendar on the Monday of the day a link names", () => {
-  expect(shownWeek("2026-09-24", "2026-12-30")).toBe("2026-09-21");
-  expect(shownWeek("2026-09-21", "2026-12-30")).toBe("2026-09-21");
-  expect([shownWeek("", "2026-12-30"), shownWeek("soon", "2026-12-30"), shownWeek("2026-13-45", "2026-12-30")]).toEqual(["2026-12-28", "2026-12-28", "2026-12-28"]);
+  expect(["2026-09-24", "2026-09-21", "2026-09-27"].map(askedWeek)).toEqual(["2026-09-21", "2026-09-21", "2026-09-21"]);
+  // No day, or not a day: the API picks the week.
+  expect(["", "soon", "2026-13-45"].map(askedWeek)).toEqual([null, null, null]);
+});
+
+it("opens the list for links to the old Table view and the old Tech Acceptance tab", () => {
+  const view = (view: string, tab = "") => shownView({ view, tab });
+  expect([view("BOARD"), view("CALENDAR"), view("LIST"), view("TABLE"), view("BOARD", "ACCEPTANCE"), view("MAP")]).toEqual(["BOARD", "BOARD", "LIST", "LIST", "LIST", "MAP"]);
+});
+
+describe("what a card says", () => {
+  it("names every state in words, and only the hours it has", () => {
+    expect(["NO_TECHNICIAN", "NO_RESPONSE", "COMPLETED"].map(stateWords)).toEqual(["No technician", "Not answered in time", "Finished"]);
+    expect([cardHours({ startTime: "07:00", endTime: "15:00" }), cardHours({ startTime: "07:00" }), cardHours({ endTime: "15:00" }), cardHours({})]).toEqual(["07:00 to 15:00", "From 07:00", "Until 15:00", null]);
+  });
+
+  it("adds when and why to the answer, and nothing to the client's records", () => {
+    const acceptedAt = "2026-09-24T15:00:00.000Z";
+    expect(answerLine({ state: "ACCEPTED", acceptedAt, responseMinutes: 125 })).toMatch(/^Accepted Sep 24, 2026.*, after 2 h 5 min$/);
+    expect(answerLine({ state: "ACCEPTED", acceptedAt, clientRecord: true })).toBeNull();
+    expect(answerLine({ state: "POSTED", respondBy: acceptedAt })).toMatch(/^Answer due by Sep 24, 2026/);
+    expect(answerLine({ state: "NO_RESPONSE", respondBy: acceptedAt })).toMatch(/^Was due by/);
+    expect([answerLine({ state: "DECLINED", declineReason: "On another job" }), answerLine({ state: "DECLINED" }), answerLine({ state: "TO_DISPATCH" })]).toEqual(["On another job", "No reason given", null]);
+  });
 });
 
 describe("the question when a card leaves its job's date", () => {

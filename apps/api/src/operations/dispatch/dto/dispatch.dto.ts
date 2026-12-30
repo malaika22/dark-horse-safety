@@ -1,25 +1,24 @@
-import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
   IsIn,
-  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
-  Min,
   ValidateIf,
 } from 'class-validator';
-import { DispatchAssignmentStatus, DispatchJobType } from '@prisma/client';
+import { DispatchJobType } from '@prisma/client';
 
-export class DispatchRangeQueryDto {
+export class DispatchScheduleQueryDto {
+  /** Left out: the week the page opens on. */
   @IsOptional()
   @IsDateString()
   from?: string;
 
+  /** Left out: six days after `from`. */
   @IsOptional()
   @IsDateString()
   to?: string;
@@ -34,19 +33,25 @@ export class DispatchRangeQueryDto {
 
   @IsOptional()
   @IsString()
+  jobType?: string;
+
+  /** An employee, or NONE: jobs without a technician. */
+  @IsOptional()
+  @IsString()
+  tech?: string;
+
+  /** What a card says (shownStatus), or NO_TECHNICIAN. */
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @IsOptional()
+  @IsIn(['HIGH', 'PROBLEM'])
+  only?: 'HIGH' | 'PROBLEM';
+
+  @IsOptional()
+  @IsString()
   q?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  pageSize?: number;
 }
 
 export class DispatchPositionsQueryDto {
@@ -62,6 +67,15 @@ export class DispatchPositionsQueryDto {
   @IsOptional()
   @IsString()
   customerId?: string;
+
+  @IsOptional()
+  @IsString()
+  jobType?: string;
+
+  /** An employee, or NONE: jobs without a technician. */
+  @IsOptional()
+  @IsString()
+  tech?: string;
 
   @IsOptional()
   @IsString()
@@ -262,42 +276,4 @@ export class PostNotifyDispatchDto {
   @IsOptional()
   @IsDateString()
   date?: string;
-}
-
-export class DispatchAcceptanceQueryDto {
-  @IsOptional()
-  @IsString()
-  q?: string;
-
-  @IsOptional()
-  @IsString()
-  crew?: string;
-
-  @IsOptional()
-  @IsString()
-  customerId?: string;
-
-  @IsOptional()
-  @IsEnum(DispatchAssignmentStatus)
-  status?: DispatchAssignmentStatus;
-
-  @IsOptional()
-  @IsDateString()
-  from?: string;
-
-  @IsOptional()
-  @IsDateString()
-  to?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  pageSize?: number;
 }

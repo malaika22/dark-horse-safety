@@ -1,4 +1,4 @@
-import { addDaysYmd, formatYardDate } from "./yard-time";
+import { addDaysYmd, formatYardDate, formatYardDateTime } from "./yard-time";
 
 /** The Monday of the week holding a "YYYY-MM-DD" day. */
 export function mondayOf(ymd: string) {
@@ -6,8 +6,47 @@ export function mondayOf(ymd: string) {
   return addDaysYmd(ymd, -((dow + 6) % 7));
 }
 
-/** The Monday of the week the address asks for: a link may name any day of it. Anything else is this week. */
-export const shownWeek = (asked: string, today: string) => mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) ? asked : today);
+/** The Monday of the week the address asks for: a link may name any day of it. Anything else is null, and the API picks the week. */
+export const askedWeek = (asked: string) => (/^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) ? mondayOf(asked) : null);
+
+/** Board and List. The old Table view and the old Tech Acceptance tab are the list now, and links to them still open it. */
+export const shownView = (address: { view: string; tab: string }): "BOARD" | "LIST" | "MAP" =>
+  address.view === "MAP" ? "MAP" : address.view === "LIST" || address.view === "TABLE" || address.tab === "ACCEPTANCE" ? "LIST" : "BOARD";
+
+/** The state of a card in words (API operations/dispatch/board). */
+const STATES: Record<string, string> = {
+  NO_TECHNICIAN: "No technician",
+  TO_DISPATCH: "Not posted yet",
+  POSTED: "Waiting for an answer",
+  NO_RESPONSE: "Not answered in time",
+  DECLINED: "Declined",
+  ACCEPTED: "Accepted",
+  CONFLICT: "Saved with a conflict",
+  COMPLETED: "Finished",
+  CANCELLED: "Job cancelled",
+  REASSIGNED: "Given to somebody else",
+};
+export const stateWords = (state: string) => STATES[state] ?? state;
+
+/** "07:00 to 15:00"; what is known when one of the two is missing, null when neither is there. */
+export function cardHours({ startTime, endTime }: { startTime?: string | null; endTime?: string | null }) {
+  if (startTime && endTime) return `${startTime} to ${endTime}`;
+  return startTime ? `From ${startTime}` : endTime ? `Until ${endTime}` : null;
+}
+
+/** What is known about the answer besides the state itself, in one line; null when the state says it all. */
+export function answerLine(card: { state: string; postedAt?: string | null; respondBy?: string | null; acceptedAt?: string | null; responseMinutes?: number | null; declineReason?: string | null; clientRecord?: boolean }) {
+  // The client's records only say that somebody did the job, not when they answered.
+  if (card.clientRecord) return null;
+  if (card.state === "POSTED") return card.respondBy ? `Answer due by ${formatYardDateTime(card.respondBy)}` : null;
+  if (card.state === "NO_RESPONSE") return card.respondBy ? `Was due by ${formatYardDateTime(card.respondBy)}` : "Not before the day of the job";
+  if (card.state === "DECLINED") return card.declineReason ?? "No reason given";
+  if (!card.acceptedAt) return null;
+  const after = card.responseMinutes == null ? "" : `, after ${minutesWords(card.responseMinutes)}`;
+  return `Accepted ${formatYardDateTime(card.acceptedAt)}${after}`;
+}
+
+const minutesWords = (minutes: number) => (minutes < 60 ? `${minutes} min` : [`${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" "));
 
 /** The date of the Assign Job dialog, and whether it was filled in from the chosen job. */
 export type AssignDate = { date: string; fromJob: boolean };

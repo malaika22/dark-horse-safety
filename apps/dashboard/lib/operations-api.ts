@@ -36,24 +36,37 @@ export type DispatchStatus =
 
 export type DispatchCard = {
   id: string;
-  workOrderId: string | null;
-  workOrderCode: string | null;
-  workOrderStatus?: string | null;
+  /** Null on a job of the board that nobody was ever put on: it can only be assigned. */
+  assignmentId: string | null;
+  /** From the client's records: read-only. */
+  clientRecord?: boolean;
+  workOrderId: string;
+  workOrderCode: string;
+  workOrderStatus: string;
+  /** The step the job is at, as on its own page (lib/job-label). */
+  jobStep?: string;
   /** Why nobody can be assigned, moved or posted on this job (on hold, cancelled, finished, a client record); null when they can. */
   dispatchBlocked?: string | null;
   /** The client's job type (job_type), else wo_type. */
   workOrderType?: string | null;
-  customerName: string | null;
-  locationName: string | null;
+  /** The same, one by one. */
+  jobTypes: string[];
+  customerId: string;
+  customerName: string;
+  /** Null when the site is only a typed name. */
+  locationId: string | null;
+  locationName: string;
   locationMeta?: string | null;
-  jobType?: string | null;
-  category?: string | null;
   scheduledDate: string;
   startTime?: string | null;
   endTime?: string | null;
   status: DispatchStatus;
   /** What to show: COMPLETED or CANCELLED once the job itself is, else the status. */
   shownStatus: DispatchStatus;
+  /** shownStatus, or NO_TECHNICIAN while the job waits for somebody: what the page counts and filters by. */
+  state: string;
+  /** What would stop it today, on a job still to be worked. Only on the board. */
+  problems?: Array<{ text: string; href: string | null }>;
   conflictKind?: string | null;
   conflictLabel?: string | null;
   declineReason?: string | null;
@@ -72,49 +85,29 @@ export type DispatchCard = {
   /** What to show: that truck, or the ones a client or older job names. */
   trucks?: JobTruck[];
   overrideReason?: string | null;
+  overrideByName?: string | null;
   overriddenAt?: string | null;
-  isPto?: boolean;
-  techLabel?: string;
-  postedLabel?: string;
-  responseLabel?: string;
-  reasonLabel?: string | null;
 };
 
-export type DispatchKpi = {
-  toDispatch: number;
-  toDispatchMeta: string;
-  postedToMobile: number;
-  postedMeta: string;
-  accepted: number;
-  acceptedMeta: string;
-  needsReassign: number;
-  needsReassignMeta: string;
-  noResponse: number;
-  noResponseMeta: string;
-  conflicts: number;
-  conflictsMeta: string;
-  rangeLabel: string;
-  from: string;
-  to: string;
-};
+/** What the Dispatch page is filtered by. `tech`: an employee, or NONE. */
+export type DispatchFilters = { q?: string; crew?: string; customerId?: string; jobType?: string; tech?: string; state?: string; only?: string };
 
+/** One week. The cards are the rows' and `unassigned` together; `all` and `choices` count them, each with the other filters on. */
 export type DispatchBoard = {
   from: string;
   to: string;
-  rangeLabel: string;
-  days: Array<{
-    date: string;
-    label: string;
-    weekday: string;
-    dayNum: number;
-  }>;
+  /** Why this week, when none was asked for. */
+  opened: "THIS" | "NEXT" | "LAST" | "NONE" | null;
   rows: Array<{
     employeeId: string;
     employeeName: string;
     crew?: string | null;
-    cells: Array<{ date: string; cards: DispatchCard[] }>;
+    /** `off`: approved time off that day. */
+    cells: Array<{ date: string; off: boolean; cards: DispatchCard[] }>;
   }>;
   unassigned: DispatchCard[];
+  all: number;
+  choices: Record<"state" | "tech" | "customerId" | "jobType" | "only", Array<{ value: string; label: string; n: number }>>;
 };
 
 /** A choice to check before it is saved: a saved job, or the customer and the PO answers of one still being written. */
@@ -213,7 +206,6 @@ export type DispatchOptions = {
     serviceEndDate?: string | null;
   }>;
   crews: Array<{ value: string; label: string }>;
-  customers: Array<{ value: string; label: string }>;
 };
 
 /** A job of the day that is not posted, and why. */
@@ -331,36 +323,11 @@ export const operationsApi = {
   dashboardNow: () => api.get<ApiData<DashboardNow>>(`/operations/dashboard/now`),
   dashboardCycles: () => api.get<ApiData<OpsCycleOption[]>>(`/operations/dashboard/cycles`),
 
-  dispatchKpi: (params?: { from?: string; to?: string; crew?: string; customerId?: string; q?: string }) =>
-    api.get<ApiData<DispatchKpi>>(`/operations/dispatch/kpi${q(params)}`),
-
-  dispatchSchedule: (params?: {
-    from?: string;
-    to?: string;
-    crew?: string;
-    customerId?: string;
-    q?: string;
-  }) =>
-    api.get<ApiData<DispatchBoard>>(
-      `/operations/dispatch/schedule${q(params)}`,
-    ),
-
-  dispatchAcceptance: (params?: {
-    q?: string;
-    crew?: string;
-    customerId?: string;
-    status?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    pageSize?: number;
-  }) =>
-    api.get<ApiList<DispatchCard>>(
-      `/operations/dispatch/acceptance${q(params)}`,
-    ),
+  /** Without `from`: the week the page opens on. */
+  dispatchSchedule: (params?: DispatchFilters & { from?: string }) => api.get<ApiData<DispatchBoard>>(`/operations/dispatch/schedule${q(params)}`),
 
   /** Managers only. */
-  dispatchPositions: (params: { day: string; crew?: string; customerId?: string; q?: string }) =>
+  dispatchPositions: (params: { day: string } & Omit<DispatchFilters, "state" | "only">) =>
     api.get<ApiData<LastPositions>>(`/operations/dispatch/positions${q(params)}`),
 
   /** `jobId`: a job that has to be in the list, whatever is searched. */

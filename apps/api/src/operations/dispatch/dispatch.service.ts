@@ -14,34 +14,31 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsService } from '../../common/services/record-events.service';
-import { paginate, parsePage } from '../../common/utils/pagination.util';
-import {
-  YARD_TZ,
-  yardTodayYmd,
-  yardYmd,
-} from '../../common/utils/yard-time.util';
+import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { ACTIVE_STAFF, fieldStaffWhere, namedLike } from '../../hr/employees/staff';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
-import { NOT_CLIENT } from '../../common/client-record';
+import { isClientRecord, NOT_CLIENT } from '../../common/client-record';
 import { dispatchRefusal } from '../../crm/work-orders/job-flow';
+import { jobTypesOf, jobTypeWhere } from '../../crm/work-orders/job-list';
+import { shownStatuses } from '../../crm/work-orders/job-shown';
 import { cardTrucks, noteTruck, type JobTruck } from '../../crm/work-orders/job-trucks';
 import { chosenTrucks, truckKey } from '../../fleet/trucks/trucks.snapshot';
 import { jobPosted, postedThread, settle } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { appendNote, CARD_INCLUDE, changeAssignment, INACTIVE, movedTo, shortName, type AssignmentRow } from './assignment-change';
+import { boardOf, mondayOf, openingWeek, stateOf } from './board';
 import { blocksOf, byOutcome, checkId, onTimeOff, personName, sentences, type Check } from './checks';
 import { blockedBy, DispatchChecks, JOB_FACTS, type Asked } from './checks.service';
 import { addDaysYmd, daysToMove, jobDays } from './job-date';
 import { dateRefusal, JobDateService } from './job-date.service';
 import { clockTime } from './job-hours';
-import { answerStatus, declineOf, isUnanswered, postedNow, unanswered } from './response-window';
+import { answerStatus, declineOf, isUnanswered, postedNow } from './response-window';
 import {
   AssignDispatchJobDto,
   AssignmentTruckDto,
   CancelDispatchDto,
   DispatchChecksQueryDto,
-  DispatchAcceptanceQueryDto,
-  DispatchRangeQueryDto,
+  DispatchScheduleQueryDto,
   OverrideDispatchDto,
   ReassignDispatchDto,
   RescheduleDispatchDto,
@@ -72,10 +69,6 @@ function addDays(d: Date, n: number) {
   return x;
 }
 
-function startOfWeekMonday(d: Date) {
-  return addDays(d, -((d.getUTCDay() + 6) % 7));
-}
-
 /** "Sep 14" for the yard day of a stored value. */
 function fmtMd(d: Date) {
   return new Date(`${yardYmd(d)}T00:00:00.000Z`).toLocaleDateString('en-US', {
@@ -96,40 +89,30 @@ function fmtDayLabel(d: Date) {
     .toUpperCase();
 }
 
-/** "SEP 14 – SEP 20, 2026"; both years when the week crosses New Year. */
-function fmtRangeLabel(from: Date, to: Date) {
-  const [y1, y2] = [from.getUTCFullYear(), to.getUTCFullYear()];
-  return (
-    y1 === y2
-      ? `${fmtMd(from)} – ${fmtMd(to)}, ${y2}`
-      : `${fmtMd(from)}, ${y1} – ${fmtMd(to)}, ${y2}`
-  ).toUpperCase();
-}
+/** The jobs a search finds by themselves: number, title, site or customer. */
+const jobsLike = (like: { contains: string; mode: 'insensitive' }): Prisma.WorkOrderWhereInput => ({
+  OR: [{ code: like }, { title: like }, { location: { name: like } }, { customer: { name: like } }],
+});
 
 /** Search and filters, ANDed onto a range where (search narrows the filters, never replaces them). */
 export function filterWhere(query: {
   q?: string;
   crew?: string;
   customerId?: string;
+  jobType?: string;
+  tech?: string;
 }): Prisma.DispatchAssignmentWhereInput[] {
   const and: Prisma.DispatchAssignmentWhereInput[] = [];
   const crew = query.crew?.trim();
-  const customerId = query.customerId?.trim();
   const q = query.q?.trim();
   if (crew)
     and.push({ employee: { crew: { equals: crew, mode: 'insensitive' } } });
-  if (customerId) and.push({ workOrder: { customerId } });
+  if (query.customerId?.trim()) and.push({ workOrder: { customerId: query.customerId.trim() } });
+  if (query.jobType?.trim()) and.push({ workOrder: jobTypeWhere(query.jobType.trim()) });
+  if (query.tech?.trim()) and.push({ employeeId: query.tech.trim() === 'NONE' ? null : query.tech.trim() });
   if (q) {
     const like = { contains: q, mode: 'insensitive' as const };
-    and.push({
-      OR: [
-        { workOrder: { code: like } },
-        { workOrder: { title: like } },
-        { workOrder: { location: { name: like } } },
-        { workOrder: { customer: { name: like } } },
-        { employee: { OR: [{ firstName: like }, { lastName: like }] } },
-      ],
-    });
+    and.push({ OR: [{ workOrder: jobsLike(like) }, { employee: { OR: [{ firstName: like }, { lastName: like }] } }] });
   }
   return and;
 }
@@ -147,6 +130,31 @@ export function shownAssignment(status: DispatchAssignmentStatus, job: CrmRecord
   return job === CrmRecordStatus.COMPLETE ? ('COMPLETED' as const) : DispatchAssignmentStatus.CANCELLED;
 }
 
+/** Open jobs with nobody on them: never assigned, or taken off and given to nobody. */
+const WAITS_FOR_SOMEBODY = {
+  archivedAt: null,
+  ...NOT_CLIENT.JOB,
+  status: { in: DISPATCHABLE },
+  dispatchAssignments: { none: { status: { notIn: INACTIVE } } },
+} satisfies Prisma.WorkOrderWhereInput;
+
+const jobCardId = (workOrderId: string) => `job-${workOrderId}`;
+
+/** A job nobody was ever put on, as a card of the board. It is not an assignment and is never saved. */
+const jobCard = (job: AssignmentRow['workOrder'], scheduledDate: Date) =>
+  ({
+    id: jobCardId(job.id), workOrderId: job.id, workOrder: job, employeeId: null, employee: null, scheduledDate,
+    startTime: clockTime(job.scheduledStart), endTime: clockTime(job.scheduledEnd), status: DispatchAssignmentStatus.TO_DISPATCH, conflictKind: DispatchConflictKind.NONE,
+  }) as Partial<AssignmentRow> as AssignmentRow;
+
+/** Why an assignment can't be sent as it is: what blocks it today, or the conflict it was saved with before blocks were refused. */
+function stoppedBy(row: { status: DispatchAssignmentStatus; conflictKind: DispatchConflictKind; conflictLabel: string | null }, checks: Check[]): Array<{ text: string; href: string | null }> {
+  const blocks = blocksOf(checks);
+  if (blocks.length) return blocks.map(({ text, href }) => ({ text, href }));
+  if (row.status !== DispatchAssignmentStatus.CONFLICT && row.conflictKind === DispatchConflictKind.NONE) return [];
+  return [{ text: `Saved earlier with a conflict${row.conflictLabel ? `: ${row.conflictLabel}` : ''}. Reschedule or reassign it.`, href: null }];
+}
+
 @Injectable()
 export class DispatchService {
   constructor(
@@ -156,10 +164,13 @@ export class DispatchService {
     private readonly jobDate: JobDateService,
   ) {}
 
-  /** Cards to show, each with the trucks the job page and the work order list show for that job. */
+  /** Cards to show, each with the trucks the job page and the work order list show for that job, and the step the job is at. */
   private async cards(rows: AssignmentRow[]) {
-    const trucksOf = await cardTrucks(this.prisma, rows);
-    return rows.map((row) => this.mapCard(row, trucksOf(row)));
+    const [trucksOf, steps] = await Promise.all([
+      cardTrucks(this.prisma, rows),
+      shownStatuses(this.prisma, [...new Map(rows.map((row) => [row.workOrderId, row.workOrder])).values()]),
+    ]);
+    return rows.map((row) => ({ ...this.mapCard(row, trucksOf(row)), jobStep: steps.get(row.workOrderId)!.shownStatus }));
   }
 
   private mapCard(
@@ -169,8 +180,12 @@ export class DispatchService {
     const emp = row.employee;
     const wo = row.workOrder;
     const loc = wo.location;
+    const shownStatus = shownAssignment(answerStatus(row), wo.status);
     return {
       id: row.id,
+      /** Null on a job of the board that nobody was ever put on. */
+      assignmentId: row.id === jobCardId(wo.id) ? null : row.id,
+      clientRecord: isClientRecord('JOB', wo),
       workOrderId: wo.id,
       workOrderCode: wo.code,
       workOrderStatus: wo.status,
@@ -178,17 +193,20 @@ export class DispatchService {
       dispatchBlocked: dispatchRefusal(wo),
       // The client's job type (job_type); wo_type when the job has none.
       workOrderType: wo.jobType ?? wo.category ?? null,
+      jobTypes: jobTypesOf(wo),
+      customerId: wo.customer.id,
       customerName: wo.customer.name,
+      locationId: loc?.id ?? null,
       locationName: loc?.name ?? wo.title ?? '—',
       locationMeta: loc?.county ?? null,
-      jobType: row.jobType,
-      category: wo.category,
       scheduledDate: dayKey(row.scheduledDate),
       startTime: row.startTime,
       endTime: row.endTime,
       status: row.status,
       /** What to show: COMPLETED on a finished job, NO_RESPONSE once the time to answer has passed, else the status. */
-      shownStatus: shownAssignment(answerStatus(row), wo.status),
+      shownStatus,
+      /** shownStatus, or NO_TECHNICIAN while the job waits for somebody. What the page counts and filters by. */
+      state: stateOf({ shownStatus, employeeId: row.employeeId }),
       conflictKind: row.conflictKind,
       conflictLabel: row.conflictLabel,
       highPriority: wo.highPriority,
@@ -207,6 +225,7 @@ export class DispatchService {
       /** What to show: that truck, or the ones the job itself names (client and older jobs). */
       trucks,
       overrideReason: row.overrideReason,
+      overrideByName: row.overrideByName,
       overriddenAt: row.overriddenAt?.toISOString() ?? null,
     };
   }
@@ -243,9 +262,8 @@ export class DispatchService {
     return row;
   }
 
-  private resolveRange(query: DispatchRangeQueryDto) {
-    const from =
-      parseDay(query.from) ?? startOfWeekMonday(parseDay(yardTodayYmd())!);
+  private resolveRange(query: { from?: string; to?: string }) {
+    const from = parseDay(query.from) ?? parseDay(mondayOf(yardTodayYmd()))!;
     const to = parseDay(query.to) ?? addDays(from, 6);
     return { from, to };
   }
@@ -349,94 +367,90 @@ export class DispatchService {
     };
   }
 
-  async kpi(query: DispatchRangeQueryDto) {
-    const { from, to } = this.resolveRange(query);
-    const today = parseDay(yardTodayYmd())!;
-    // A finished or cancelled job needs nothing any more, whatever the technician answered.
-    const and = [...filterWhere(query), { workOrder: { status: { notIn: JOB_OVER } } }];
-
-    const base: Prisma.DispatchAssignmentWhereInput = {
-      scheduledDate: { gte: from, lte: to },
-      status: { not: DispatchAssignmentStatus.CANCELLED },
-      AND: and,
-    };
-
-    const [toDispatch, posted, accepted, needsReassign, noResponse, conflicts] =
-      await Promise.all([
-        this.prisma.dispatchAssignment.count({
-          where: {
-            status: DispatchAssignmentStatus.TO_DISPATCH,
-            scheduledDate: { gte: today, lte: addDays(today, 6) },
-            AND: and,
-          },
-        }),
-        this.prisma.dispatchAssignment.count({
-          where: { ...base, status: DispatchAssignmentStatus.POSTED, NOT: unanswered() },
-        }),
-        this.prisma.dispatchAssignment.count({
-          where: { ...base, status: DispatchAssignmentStatus.ACCEPTED },
-        }),
-        this.prisma.dispatchAssignment.count({
-          where: {
-            ...base,
-            OR: [{ status: { in: [DispatchAssignmentStatus.DECLINED, DispatchAssignmentStatus.NO_RESPONSE] } }, unanswered()],
-          },
-        }),
-        this.prisma.dispatchAssignment.count({
-          where: {
-            ...base,
-            ...unanswered(),
-          },
-        }),
-        this.prisma.dispatchAssignment.count({
-          where: {
-            ...base,
-            OR: [
-              { status: DispatchAssignmentStatus.CONFLICT },
-              { conflictKind: { not: DispatchConflictKind.NONE } },
-            ],
-          },
-        }),
-      ]);
-
-    return {
-      data: {
-        toDispatch,
-        toDispatchMeta: 'Next 7 days',
-        postedToMobile: posted,
-        postedMeta: 'Awaiting acceptance',
-        accepted,
-        acceptedMeta: 'Crews confirmed',
-        needsReassign,
-        needsReassignMeta: 'Declined · No response',
-        noResponse,
-        noResponseMeta: 'Not answered in time',
-        conflicts,
-        conflictsMeta: 'Cert · Asset · Overlap',
-        rangeLabel: fmtRangeLabel(from, to),
-        from: dayKey(from),
-        to: dayKey(to),
+  /** Open jobs of these days that nobody is on, as cards. One somebody declined is that card, to be given to somebody else. */
+  private async jobsWithoutTechnician(from: Date, to: Date, q?: string): Promise<AssignmentRow[]> {
+    const jobs = await this.prisma.workOrder.findMany({
+      where: {
+        ...WAITS_FOR_SOMEBODY,
+        // A day more on both sides: a date that was saved with a time is read as a yard day below.
+        serviceDate: { lt: addDays(to, 2) },
+        AND: [{ OR: [{ serviceDate: { gte: addDays(from, -1) } }, { serviceEndDate: { gte: addDays(from, -1) } }] }, q ? jobsLike({ contains: q, mode: 'insensitive' }) : {}],
       },
-    };
+      include: CARD_INCLUDE.workOrder.include,
+      orderBy: { code: 'asc' },
+    });
+    return jobs.flatMap((job) => {
+      const days = jobDays(job);
+      if (!days || days.start > dayKey(to) || days.end < dayKey(from)) return [];
+      // One that runs over several weeks stands on the first day shown.
+      const day = days.start < dayKey(from) ? from : parseDay(days.start)!;
+      return [jobCard(job, day)];
+    });
   }
 
-  async scheduleBoard(query: DispatchRangeQueryDto) {
-    const { from, to } = this.resolveRange(query);
+  /** What stops the cards still to be worked, as they are today: somebody can go on leave after the job was planned. */
+  private async problemsOf(rows: AssignmentRow[]) {
+    const today = yardTodayYmd();
+    const live = rows.filter((row) => row.employeeId && !INACTIVE.includes(row.status) && row.status !== DispatchAssignmentStatus.DECLINED && dayKey(row.scheduledDate) >= today && !dispatchRefusal(row.workOrder));
+    const jobs = live.length ? await this.prisma.workOrder.findMany({ where: { id: { in: live.map((row) => row.workOrderId) } }, select: JOB_FACTS }) : [];
+    const checks = await this.checks.standing(
+      live.map((row) => ({
+        job: jobs.find((job) => job.id === row.workOrderId)!,
+        assignmentId: row.id,
+        employeeId: row.employeeId,
+        day: dayKey(row.scheduledDate),
+        startTime: row.startTime,
+        endTime: row.endTime,
+        truck: row.truckName,
+      })),
+    );
+    return new Map(live.map((row, index) => [row.id, stoppedBy(row, checks[index])]));
+  }
+
+  /** The week the page opens on: board.ts says which. */
+  private async openingWeek() {
+    const today = yardTodayYmd();
+    const monday = parseDay(mondayOf(today))!;
+    const planned = { status: { notIn: INACTIVE }, workOrder: { status: { not: CrmRecordStatus.ARCHIVED } } } satisfies Prisma.DispatchAssignmentWhereInput;
+    const [nextCard, lastCard, nextJob, lastJob] = await Promise.all([
+      this.prisma.dispatchAssignment.findFirst({ where: { ...planned, scheduledDate: { gte: monday } }, orderBy: { scheduledDate: 'asc' }, select: { scheduledDate: true } }),
+      this.prisma.dispatchAssignment.findFirst({ where: { ...planned, scheduledDate: { lt: monday } }, orderBy: { scheduledDate: 'desc' }, select: { scheduledDate: true } }),
+      this.prisma.workOrder.findFirst({ where: { ...WAITS_FOR_SOMEBODY, OR: [{ serviceDate: { gte: monday } }, { serviceEndDate: { gte: monday } }] }, orderBy: { serviceDate: 'asc' }, select: { serviceDate: true } }),
+      this.prisma.workOrder.findFirst({ where: { ...WAITS_FOR_SOMEBODY, serviceDate: { lt: monday } }, orderBy: { serviceDate: 'desc' }, select: { serviceDate: true } }),
+    ]);
+    const days = (card: { scheduledDate: Date } | null, job: { serviceDate: Date | null } | null) => [card && dayKey(card.scheduledDate), job?.serviceDate && yardYmd(job.serviceDate)].filter((day): day is string => Boolean(day)).sort();
+    const next = days(nextCard, nextJob)[0];
+    return openingWeek(today, next ? (next < dayKey(monday) ? dayKey(monday) : next) : null, days(lastCard, lastJob).at(-1) ?? null);
+  }
+
+  /**
+   * One week: a row for everybody who does field work, the cards on it, and every number of the page. Without `from` it
+   * is the week with jobs that openingWeek() picks. The filters are worked out on the cards of the week (board.ts).
+   */
+  async scheduleBoard(query: DispatchScheduleQueryDto) {
+    const opened = query.from ? null : await this.openingWeek();
+    const { from, to } = this.resolveRange({ ...query, from: query.from ?? opened?.monday });
     const days: Date[] = [];
     for (let d = new Date(from); d <= to; d = addDays(d, 1))
       days.push(new Date(d));
 
-    const and = filterWhere(query);
     const [q, crew] = [query.q?.trim(), query.crew?.trim()];
-    const where: Prisma.DispatchAssignmentWhereInput = {
-      scheduledDate: { gte: from, lte: to },
-      status: { not: DispatchAssignmentStatus.CANCELLED },
-      AND: and,
-    };
+    const filters = { state: query.state, tech: query.tech, customerId: query.customerId, jobType: query.jobType, only: query.only };
+    const byCard = Boolean(filters.state || filters.customerId || filters.jobType || filters.only || filters.tech === 'NONE' || (crew && !q));
 
-    const [assignments, roster, timeOff] = await Promise.all([
+    // Everybody who does field work, with or without a job that week. Under a filter only the people with matching jobs, and
+    // whoever is picked or named by the search: that is how somebody who is not in the list is found.
+    const staff: Prisma.EmployeeWhereInput = byCard
+      ? { id: { in: [] } }
+      : filters.tech
+        ? { AND: [ACTIVE_STAFF, { id: filters.tech }] }
+        : q
+          ? { AND: [ACTIVE_STAFF, namedLike(q), crew ? { crew: { equals: crew, mode: 'insensitive' } } : {}] }
+          : await fieldStaffWhere(this.prisma);
+
+    const [assigned, waiting, roster, timeOff] = await Promise.all([
       this.prisma.dispatchAssignment.findMany({
-        where,
+        where: { scheduledDate: { gte: from, lte: to }, status: { not: DispatchAssignmentStatus.CANCELLED }, AND: filterWhere({ q, crew }) },
         orderBy: [
           { scheduledDate: 'asc' },
           { startTime: 'asc' },
@@ -444,15 +458,8 @@ export class DispatchService {
         ],
         include: CARD_INCLUDE,
       }),
-      // Everybody who does field work, with or without a job that week. Under a filter only the people with matching
-      // jobs, and whoever the search names: that is how somebody who is not in the list is found.
-      and.length && (!q || query.customerId?.trim())
-        ? Promise.resolve([])
-        : this.prisma.employee.findMany({
-            where: q ? { AND: [ACTIVE_STAFF, namedLike(q), crew ? { crew: { equals: crew, mode: 'insensitive' } } : {}] } : await fieldStaffWhere(this.prisma),
-            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
-            select: { id: true, firstName: true, lastName: true, crew: true },
-          }),
+      crew ? [] : this.jobsWithoutTechnician(from, to, q),
+      this.prisma.employee.findMany({ where: staff, select: { id: true, firstName: true, lastName: true, crew: true } }),
       this.prisma.timeOffRequest.findMany({
         where: {
           status: TimeOffStatus.APPROVED,
@@ -463,177 +470,42 @@ export class DispatchService {
       }),
     ]);
 
-    const cards = await this.cards(assignments);
-    const employees: Array<{
-      id: string;
-      firstName: string;
-      lastName: string;
-      crew: string | null;
-    }> = [...roster];
-    const techIds = new Set(employees.map((e) => e.id));
-    for (const a of assignments) {
-      if (a.employee && !techIds.has(a.employee.id)) {
-        employees.push(a.employee);
-        techIds.add(a.employee.id);
-      }
-    }
-    employees.sort(
-      (a, b) =>
-        a.lastName.localeCompare(b.lastName) ||
-        a.firstName.localeCompare(b.firstName),
-    );
+    const assignments = [...waiting, ...assigned];
+    const [mapped, problems] = await Promise.all([this.cards(assignments), this.problemsOf(assigned)]);
+    const { shown: cards, all, choices } = boardOf(mapped.map((card) => ({ ...card, problems: problems.get(card.id) ?? [] })), filters);
+    const people = new Map(roster.map((person) => [person.id, person]));
+    const withCard = new Set(cards.map((card) => card.employeeId));
+    for (const { employee } of assigned) if (employee && withCard.has(employee.id)) people.set(employee.id, employee);
 
-    const rows = employees.map((emp) => {
-      const name = shortName(emp.firstName, emp.lastName);
-      const cells = days.map((day) => {
-        const key = dayKey(day);
-        const dayCards = cards.filter(
-          (c) => c.employeeId === emp.id && c.scheduledDate === key,
-        );
-        const onPto = timeOff.some(
-          (t) => t.employeeId === emp.id && onTimeOff(t, key),
-        );
-        if (onPto && dayCards.length === 0) {
+    const rows = [...people.values()]
+      .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName))
+      .map((emp) => ({
+        employeeId: emp.id,
+        employeeName: shortName(emp.firstName, emp.lastName),
+        crew: emp.crew,
+        cells: days.map((day) => {
+          const date = dayKey(day);
           return {
-            date: key,
-            cards: [
-              {
-                id: `pto-${emp.id}-${key}`,
-                workOrderId: null,
-                workOrderCode: null,
-                workOrderStatus: null,
-                workOrderType: null,
-                customerName: null,
-                locationName: 'PTO',
-                locationMeta: null,
-                jobType: null,
-                category: null,
-                scheduledDate: key,
-                startTime: null,
-                endTime: null,
-                status: DispatchAssignmentStatus.PTO,
-                shownStatus: DispatchAssignmentStatus.PTO,
-                conflictKind: DispatchConflictKind.PTO,
-                conflictLabel: 'Time Off',
-                highPriority: false,
-                declineReason: null,
-                notes: null,
-                postedAt: null,
-                respondBy: null,
-                acceptedAt: null,
-                responseMinutes: null,
-                employeeId: emp.id,
-                employeeName: name,
-                crew: emp.crew,
-                truck: null,
-                trucks: [],
-                overrideReason: null,
-                overriddenAt: null,
-                isPto: true,
-              },
-            ],
+            date,
+            /** Approved time off that day, also behind a job. */
+            off: timeOff.some((time) => time.employeeId === emp.id && onTimeOff(time, date)),
+            cards: cards.filter((card) => card.employeeId === emp.id && card.scheduledDate === date),
           };
-        }
-        return { date: key, cards: dayCards };
-      });
-      return { employeeId: emp.id, employeeName: name, crew: emp.crew, cells };
-    });
+        }),
+      }));
 
     return {
       data: {
         from: dayKey(from),
         to: dayKey(to),
-        rangeLabel: fmtRangeLabel(from, to),
-        days: days.map((d) => ({
-          date: dayKey(d),
-          label: fmtDayLabel(d),
-          weekday: d
-            .toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
-            .toUpperCase(),
-          dayNum: d.getUTCDate(),
-        })),
+        /** Why this week, when none was asked for: THIS week, the NEXT one with a job, the LAST one that had one, or NONE. */
+        opened: opened?.why ?? null,
         rows,
-        unassigned: cards.filter((c) => !c.employeeId),
+        unassigned: cards.filter((card) => !card.employeeId),
+        /** Cards with the filters on, whatever state is picked; `choices` says how many each state and each other choice leaves. */
+        all,
+        choices,
       },
-    };
-  }
-
-  async acceptanceList(query: DispatchAcceptanceQueryDto) {
-    const { page, pageSize, skip, take } = parsePage(
-      query.page,
-      query.pageSize ?? 25,
-    );
-    const where: Prisma.DispatchAssignmentWhereInput = {
-      status: query.status ?? {
-        notIn: [
-          DispatchAssignmentStatus.CANCELLED,
-          DispatchAssignmentStatus.TO_DISPATCH,
-          DispatchAssignmentStatus.PTO,
-        ],
-      },
-      AND: filterWhere(query),
-    };
-    // Not answered in time is worked out from the posted ones.
-    if (query.status === DispatchAssignmentStatus.POSTED) where.NOT = unanswered();
-    if (query.status === DispatchAssignmentStatus.NO_RESPONSE) {
-      delete where.status;
-      where.OR = [{ status: DispatchAssignmentStatus.NO_RESPONSE }, unanswered()];
-    }
-    if (query.from || query.to) {
-      where.scheduledDate = {};
-      if (query.from) where.scheduledDate.gte = parseDay(query.from)!;
-      if (query.to) where.scheduledDate.lte = parseDay(query.to)!;
-    }
-
-    const [total, rows] = await Promise.all([
-      this.prisma.dispatchAssignment.count({ where }),
-      this.prisma.dispatchAssignment.findMany({
-        where,
-        skip,
-        take,
-        orderBy: [
-          { scheduledDate: 'asc' },
-          { postedAt: { sort: 'desc', nulls: 'last' } },
-          { id: 'asc' },
-        ],
-        include: CARD_INCLUDE,
-      }),
-    ]);
-    const cards = await this.cards(rows);
-
-    return {
-      data: paginate(
-        rows.map((r, index) => {
-          const card = cards[index];
-          return {
-            ...card,
-            techLabel: card.employeeName,
-            postedLabel: r.postedAt
-              ? r.postedAt
-                  .toLocaleString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: false,
-                    timeZone: YARD_TZ,
-                  })
-                  .toUpperCase()
-              : '—',
-            responseLabel:
-              r.responseMinutes != null ? `${r.responseMinutes} MIN` : '—',
-            reasonLabel:
-              r.conflictLabel ||
-              card.declineReason ||
-              (card.shownStatus === DispatchAssignmentStatus.NO_RESPONSE
-                ? 'Timed out'
-                : null),
-          };
-        }),
-        total,
-        page,
-        pageSize,
-      ),
     };
   }
 
@@ -828,20 +700,15 @@ export class DispatchService {
     );
     const leftOut = waiting.flatMap((row, index) => {
       const refusal = dispatchRefusal(row.workOrder, 'posted');
-      const blocks = blocksOf(checks[index]);
-      const saved = row.status === DispatchAssignmentStatus.CONFLICT || row.conflictKind !== DispatchConflictKind.NONE;
-      if (!refusal && !blocks.length && !saved) return [];
+      const reasons = refusal ? [{ text: refusal, href: `/operations/work-orders/${row.workOrderId}` }] : stoppedBy(row, checks[index]);
+      if (!reasons.length) return [];
       return [
         {
           assignmentId: row.id,
           workOrderId: row.workOrderId,
           workOrderCode: row.workOrder.code,
           technician: personName(row.employee!.firstName, row.employee!.lastName),
-          reasons: refusal
-            ? [{ text: refusal, href: `/operations/work-orders/${row.workOrderId}` }]
-            : blocks.length
-              ? blocks.map(({ text, href }) => ({ text, href }))
-              : [{ text: `Saved earlier with a conflict${row.conflictLabel ? `: ${row.conflictLabel}` : ''}. Reschedule or reassign it.`, href: null }],
+          reasons,
           checks: refusal ? [] : checks[index],
         },
       ];
@@ -971,12 +838,6 @@ export class DispatchService {
       return tx.dispatchAssignment.findUniqueOrThrow({ where: { id }, include: CARD_INCLUDE });
     });
     return { data: this.mapCard(updated) };
-  }
-
-  notifyTechs() {
-    throw new ConflictException(
-      "Push and text notifications aren't connected yet. Techs see posted jobs in the mobile app.",
-    );
   }
 
   async reschedule(id: string, dto: RescheduleDispatchDto, user: AuthUser) {
@@ -1283,7 +1144,7 @@ export class DispatchService {
       customer: { select: { name: true } },
       location: { select: { name: true } },
     } satisfies Prisma.WorkOrderSelect;
-    const [technicians, found, asked, crews, customers] = await Promise.all([
+    const [technicians, found, asked, crews] = await Promise.all([
       this.technicians(),
       // Jobs still to be worked only: nobody is put on a held, cancelled, finished or client job.
       this.prisma.workOrder.findMany({
@@ -1312,20 +1173,6 @@ export class DispatchService {
         distinct: ['crew'],
         select: { crew: true },
       }),
-      // Every customer that has dispatch rows, so the filter never hides a job on the board.
-      this.prisma.customer.findMany({
-        where: {
-          workOrders: {
-            some: {
-              dispatchAssignments: {
-                some: { status: { not: DispatchAssignmentStatus.CANCELLED } },
-              },
-            },
-          },
-        },
-        orderBy: { name: 'asc' },
-        select: { id: true, name: true },
-      }),
     ]);
     const workOrders = asked && !found.some((job) => job.id === asked.id) ? [asked, ...found] : found;
 
@@ -1343,10 +1190,6 @@ export class DispatchService {
           .map((c) => c.crew)
           .filter((v): v is string => Boolean(v))
           .map((v) => ({ value: v, label: v.toUpperCase() })),
-        customers: customers.map((c) => ({
-          value: c.id,
-          label: c.name.toUpperCase(),
-        })),
       },
     };
   }
