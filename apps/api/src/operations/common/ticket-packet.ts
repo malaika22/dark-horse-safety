@@ -42,6 +42,25 @@ export function fieldLine(l: {
   };
 }
 
+export type BillUnit = 'HOUR' | 'DAY' | 'MILE';
+
+/** Read from the item's name (the lines carry no unit); null when the name states none. */
+export function lineUnit(item: string): BillUnit | null {
+  if (/PER HOUR|HOURLY|TECH TIME|HRS|\/HR/i.test(item)) return 'HOUR';
+  if (/PER DAY|DAY RATE|DAILY|PER SHIFT/i.test(item)) return 'DAY';
+  if (/MILEAGE|PER MILE|MILES/i.test(item)) return 'MILE';
+  return null;
+}
+
+/** The ticket's hours and hourly rate. Miles and days are priced per item, so they are never hours. */
+export function hourly(lines: TicketLine[]) {
+  const timed = lines.filter((l) => !['MILE', 'DAY'].includes(lineUnit(l.item) ?? ''));
+  return {
+    hours: +timed.reduce((sum, l) => sum + l.qty, 0).toFixed(1),
+    rate: timed[0]?.rate ?? 0,
+  };
+}
+
 export function linesTotal(lines: TicketLine[]) {
   return cents(lines.reduce((sum, l) => sum + l.amount, 0));
 }
