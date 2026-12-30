@@ -94,7 +94,7 @@ export class ExpensesService {
     private readonly exportService: ExportService,
   ) {}
 
-  /** The period asked for; the latest 12 months with data when none is. "all" has no days. */
+  /** The period asked for. None is all dates, so a new expense never makes the older ones seem gone. "all" has no days. */
   private async period(query: ExpenseListQueryDto) {
     const rows = await this.prisma.$queryRaw<{ day: string; n: number; app: boolean }[]>(DAY_COUNTS);
     const today = yardTodayYmd();
@@ -102,7 +102,7 @@ export class ExpensesService {
     // A few late client rows do not move the period, but one expense made in the app does.
     const app = periodCalendar(rows.filter((row) => row.app), today, 1);
     if (app.latestDay && app.latestDay > (calendar.latestDay ?? '')) Object.assign(calendar, { latestDay: app.latestDay, anchor: app.anchor });
-    const all = query.period === 'all';
+    const all = query.period === 'all' || !(query.period || query.from || query.to);
     const period = resolvePeriod(all ? {} : query, calendar);
     const whole = { id: 'all', label: 'All dates', from: calendar.firstDay ?? today, to: rows.map((row) => row.day).sort().at(-1) ?? today };
     return { days: all ? null : { from: period.from, to: period.to }, info: { ...periodInfo(period, calendar), ...(all ? whole : {}) } };

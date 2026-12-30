@@ -247,7 +247,7 @@ function Expenses() {
           action={all ? { label: "Clear filters", onClick: () => filter(FILTERS) } : { label: "Look in all dates", onClick: () => filter({ ...DATES, period: "all" }) }}
         />
       ) : period.months.length ? (
-        <RecordEmpty title="No expense in these dates" why={period.dataEnds ? `Regular expenses stop at ${dayText(period.dataEnds)}.` : null} action={{ label: "Show the latest expenses", onClick: () => filter(DATES) }} />
+        <RecordEmpty title="No expense in these dates" why={period.dataEnds ? `Regular expenses stop at ${dayText(period.dataEnds)}.` : null} action={{ label: "Look in all dates", onClick: () => filter(DATES) }} />
       ) : (
         <RecordEmpty title="No expenses yet" later="Company expenses show here as soon as one is added." action={{ label: "Add expense", onClick: () => pushUrl({ new: "1" }) }} />
       )}

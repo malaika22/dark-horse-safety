@@ -201,9 +201,11 @@ describeWithDatabase('company expenses', () => {
     expect(leaving.outstandingItems.find((item) => item.id === 'expenses')).toMatchObject({ label: 'Open expenses · 1 not approved', amount: 80 });
   });
 
-  it('opens on the latest 12 months with data', async () => {
-    const { period, items } = ok<List>(await call('SUPERVISOR', 'get', '/crm/expenses'));
-    expect(items.length).toBeGreaterThan(0);
-    expect(items.every((row) => row.day >= period.from && row.day <= period.to)).toBe(true);
+  it('opens on all dates, the newest first', async () => {
+    const opened = ok<List & { period: { id: string } }>(await call('SUPERVISOR', 'get', '/crm/expenses'));
+    const all = ok<List>(await call('SUPERVISOR', 'get', '/crm/expenses?period=all'));
+    expect([opened.period.id, opened.total]).toEqual(['all', all.total]);
+    const days = opened.items.map((row) => row.day);
+    expect(days).toEqual([...days].sort().reverse());
   });
 });
