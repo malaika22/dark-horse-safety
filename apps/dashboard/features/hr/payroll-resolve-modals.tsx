@@ -152,7 +152,7 @@ export function ResolveClockOutModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onAskEmployee} disabled={busy}>
             Ask Employee
@@ -236,7 +236,7 @@ export function ResolveEditRequestModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onClarify} disabled={busy}>
             Ask for Clarification
@@ -290,7 +290,7 @@ export function ResolveDocsModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <PayrollPrimaryButton disabled={busy} onClick={onMarkResolved}>
             Mark Resolved
@@ -350,7 +350,7 @@ export function ResolveFormModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onNotify} disabled={busy}>
             Notify Employee
@@ -401,7 +401,7 @@ export function ResolveGpsModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onMarkError} disabled={busy}>
             Mark as GPS Error

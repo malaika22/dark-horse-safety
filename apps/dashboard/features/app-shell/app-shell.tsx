@@ -93,18 +93,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
   {
-    path: "/hr/payroll-export/off-cycle",
-    breadcrumb: "Employees & HR / Payroll Export",
-    pageTitle: "Off-Cycle Adjustment Run",
-  },
-  {
-    path: "/hr/payroll-export",
-    breadcrumb: "Employees & HR / Payroll Export",
-    pageTitle: null,
-  },
-  {
-    path: "/hr/payroll-review",
-    breadcrumb: "Employees & HR / Payroll Review",
+    path: "/hr/payroll",
+    breadcrumb: "Employees & HR / Payroll",
     pageTitle: null,
   },
   {

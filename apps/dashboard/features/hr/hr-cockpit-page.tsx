@@ -108,7 +108,7 @@ export function HrCockpitPage() {
   const synced = d ? `${formatYardTime(d.syncedAt)} CT` : "";
   // Company gross payroll is admin-only: the API leaves it out for everyone else.
   const payAccess = Boolean(d?.gross);
-  const payrollHref = cycleWords(d?.period).link("/hr/payroll-review");
+  const payrollHref = cycleWords(d?.period).link("/hr/payroll");
   // Time Entries filters by day, so its links carry the days of the cycle shown here.
   const entriesHref = (status?: string) =>
     `/hr/time-entries?${new URLSearchParams({
@@ -128,7 +128,7 @@ export function HrCockpitPage() {
       {/* Short labels on a phone, as the main dashboard's header does, so the buttons fit beside the bell. */}
       {payAccess ? (
         <DashboardToolbarButton className="!px-2.5 sm:!px-3" onClick={() => router.push(payrollHref)}>
-          <span className="hidden sm:inline">Open payroll review</span>
+          <span className="hidden sm:inline">Open payroll</span>
           <span className="sm:hidden">Payroll</span>
         </DashboardToolbarButton>
       ) : null}
@@ -205,8 +205,8 @@ export function HrCockpitPage() {
           cycleId={cycleId}
           busy={loading}
           onPick={(id) => setUrl({ cycleId: id })}
-          href={payAccess ? link("/hr/payroll-review") : undefined}
-          action="Open payroll review"
+          href={payAccess ? link("/hr/payroll") : undefined}
+          action="Open payroll"
         />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title={`Current staff${now}`} icon={UserGroupIcon} value={k.staff} href="/hr/employees" meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
@@ -226,7 +226,7 @@ export function HrCockpitPage() {
         <div className="min-w-0 space-y-5">
           {d.gross ? (
             <section>
-              <SectionHead title={`Gross payroll ${inCycle}`} href={link("/hr/payroll-review")} action="Open payroll review" />
+              <SectionHead title={`Gross payroll ${inCycle}`} href={link("/hr/payroll")} action="Open payroll" />
               <DashboardPanel className="space-y-3 p-4">
                 <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
                   {payLabel(d.gross.total)}

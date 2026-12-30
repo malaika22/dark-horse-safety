@@ -130,7 +130,7 @@ export function lockProblems(
       ),
       'time entry is marked with a missing form',
       'time entries are marked with a missing form',
-      `/hr/payroll-review?cycle=${cycleId}&status=BLOCK`,
+      `/hr/payroll?cycle=${cycleId}&status=BLOCK`,
     ),
     problem(
       'form',

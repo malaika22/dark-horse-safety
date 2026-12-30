@@ -112,18 +112,7 @@ export const APP_NAV: NavItem[] = [
       { id: "hr-employees", label: "Employees", href: "/hr/employees" },
       { id: "hr-time-entries", label: "Time Entries", href: "/hr/time-entries", managerOnly: true },
       { id: "hr-time-off", label: "Time Off", href: "/hr/time-off" },
-      {
-        id: "hr-payroll-review",
-        label: "Payroll Review",
-        href: "/hr/payroll-review",
-        adminOnly: true,
-      },
-      {
-        id: "hr-payroll-export",
-        label: "Payroll Export",
-        href: "/hr/payroll-export",
-        adminOnly: true,
-      },
+      { id: "hr-payroll", label: "Payroll", href: "/hr/payroll", adminOnly: true },
       { id: "hr-training", label: "Training", href: "/hr/training" },
       {
         id: "hr-sse",

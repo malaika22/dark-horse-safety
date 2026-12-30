@@ -63,6 +63,10 @@ const nextConfig: NextConfig = {
         ["/hr/time-edit-requests", "/hr/time-entries?tab=edit-requests"],
         ["/hr/time-edit-requests/forms/:id", "/hr/time-entries/forms/:id"],
         ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"],
+        // Two steps of one page; ?cycle= and the filters carry over.
+        ["/hr/payroll-review", "/hr/payroll?tab=review"],
+        ["/hr/payroll-export", "/hr/payroll?tab=export"],
+        ["/hr/payroll-export/off-cycle", "/hr/payroll?tab=off-cycle"],
         ["/hr/pay-cycle", "/settings/payroll-rules?tab=pay-cycles"],
         ["/settings/time-categories", "/settings/payroll-rules?tab=time-categories"],
         ["/settings/on-call-rules", "/hr/on-call-rotation?tab=rules"],
