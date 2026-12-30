@@ -15,6 +15,7 @@ import { parsePage, paginate } from '../../common/utils/pagination.util';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { askAboutHours, hoursAnswered, hoursChanged, mustHavePhone, tell, timeEditsDecided } from '../../mobile/notices';
+import { requiredFormsOf } from '../../forms/required-forms';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
 import { WAITING_FOR_DECISION } from '../time-off/time-off-status';
@@ -993,6 +994,13 @@ export class PayrollReviewService {
     };
   }
 
+  /** The required forms still missing on the jobs of these entries. */
+  private async missingForms(entries: Array<{ workOrderId: string | null }>) {
+    const jobs = [...new Set(entries.flatMap((entry) => entry.workOrderId ?? []))];
+    const forms = jobs.length ? [...(await requiredFormsOf(this.prisma, jobs)).values()].flat() : [];
+    return [...new Set(forms.filter((form) => !form.filed).map((form) => form.name))];
+  }
+
   async resolveContext(kind: string, targetId: string) {
     if (!targetId) throw new BadRequestException('targetId is required');
 
@@ -1086,6 +1094,7 @@ export class PayrollReviewService {
       }
 
       if (kind === 'form') {
+        const missing = await this.missingForms([entry]);
         return {
           data: {
             kind,
@@ -1097,8 +1106,8 @@ export class PayrollReviewService {
             status: '',
             impact: '',
             entry: {
-              form: 'JSA — JOB SAFETY ANALYSIS',
-              status: 'INCOMPLETE',
+              form: missing.join(', ') || 'No required form of this job is missing',
+              status: missing.length ? 'Not filed' : 'Marked as missing on the time entry',
               impact: 'Blocks payroll approval',
             },
           },
@@ -1168,6 +1177,7 @@ export class PayrollReviewService {
       const missing = Math.max(0, required - submitted) || entries.length;
       const name = shortName(emp.firstName, emp.lastName, emp.displayName);
       const wo = entries[0]?.workOrderCode || '';
+      const forms = await this.missingForms(entries);
       return {
         data: {
           kind,
@@ -1180,7 +1190,7 @@ export class PayrollReviewService {
           impact: '',
           entry: {
             missingDocuments: `${missing} OF ${required || missing} REQUIRED`,
-            outstanding: 'PERMIT TO WORK, AQR',
+            outstanding: forms.join(', ') || 'No required form of these jobs is missing',
             impact: 'Blocks payroll approval',
           },
         },
