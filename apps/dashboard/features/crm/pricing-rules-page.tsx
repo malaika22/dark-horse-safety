@@ -29,6 +29,8 @@ import {
   DialogTitle,
   SheetContent,
   DashboardDateRange,
+  nameCase,
+  plainText,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapPricingRuleRow } from "@/lib/crm-mappers";
@@ -599,7 +601,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
         className: "min-w-[160px] max-w-[240px]",
         cell: (row) => (
           <DashboardTablePrimaryCell
-            title={row.customer}
+            title={nameCase(row.customer)}
             subtitle={row.code}
             underline
           />
@@ -615,10 +617,10 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
           row.itemId ? (
             // The row opens the price; this opens the item.
             <span onClick={(event) => event.stopPropagation()}>
-              <RecordLink href={`/crm/price-list/${row.itemId}`}>{row.service}</RecordLink>
+              <RecordLink href={`/crm/price-list/${row.itemId}`}>{plainText(row.service)}</RecordLink>
             </span>
           ) : (
-            <span>{row.service}</span>
+            <span>{plainText(row.service)}</span>
           ),
       },
       {

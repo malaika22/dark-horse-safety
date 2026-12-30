@@ -117,7 +117,7 @@ function PriceListTabs() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div className="space-y-4 bg-shell p-3 sm:p-5">
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
       <RecordTabs
         label="Price list"
         value={tab}
@@ -220,7 +220,7 @@ function ItemList({ onChanged }: { onChanged: () => void }) {
     ) : null;
 
   return (
-    <div data-readable className="space-y-4">
+    <div className="space-y-4">
       <p className="max-w-3xl font-sans text-[13px] leading-5 text-[#A1A1AA]">
         This app is not connected to NetSuite. The NetSuite IDs and prices come from the NetSuite export on file, and a change made here is not sent to NetSuite.
       </p>
@@ -228,7 +228,7 @@ function ItemList({ onChanged }: { onChanged: () => void }) {
       <FilterFigures
         figures={[
           figure("All items", figures.all, "On the price list", {}),
-          figure("Has a list price", figures.withPrice, "What customers pay as standard", { price: "set" }),
+          figure("Has a list price", figures.withPrice, "The standard price", { price: "set" }),
           figure("No list price", figures.noPrice, "Price still to be set", { price: "none" }),
           figure("Has a NetSuite ID", figures.withNetsuite, "Known in NetSuite", { netsuite: "yes" }),
           figure("No NetSuite ID", figures.noNetsuite, "Not tied to NetSuite", { netsuite: "no" }),

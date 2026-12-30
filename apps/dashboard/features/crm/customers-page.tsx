@@ -759,9 +759,6 @@ export function CustomersPage() {
           }
           actions={
             <>
-              {canManage ? (
-                <DashboardToolbarButton onClick={() => void netsuite.matchByName()}>Find NetSuite IDs by name</DashboardToolbarButton>
-              ) : null}
               <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
                 Saved views
               </DashboardToolbarButton>
@@ -802,26 +799,29 @@ export function CustomersPage() {
           }
           chips={
             allChips.length > 0 ? (
-              <DashboardFilterChips
-                chips={allChips}
-                onRemove={(id) => {
-                  if (id === "netsuite") {
-                    setUrl({ netsuite: "", page: "1" });
-                    return;
-                  }
-                  const figure = figureFilters.find((f) => f.id === id);
-                  if (figure) {
-                    setUrl({ ...figure.clears, ...sortWithout(figure.clears), page: "1" });
-                    return;
-                  }
-                  const next = { ...appliedFilters, ...CHIP_RESET[id] };
-                  setAppliedFilters(next);
-                  setDraftFilters(next);
-                }}
-                onClearAll={() => {
-                  clearListFilters();
-                }}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <DashboardFilterChips
+                  chips={allChips}
+                  onRemove={(id) => {
+                    if (id === "netsuite") {
+                      setUrl({ netsuite: "", page: "1" });
+                      return;
+                    }
+                    const figure = figureFilters.find((f) => f.id === id);
+                    if (figure) {
+                      setUrl({ ...figure.clears, ...sortWithout(figure.clears), page: "1" });
+                      return;
+                    }
+                    const next = { ...appliedFilters, ...CHIP_RESET[id] };
+                    setAppliedFilters(next);
+                    setDraftFilters(next);
+                  }}
+                  onClearAll={() => {
+                    clearListFilters();
+                  }}
+                />
+                {canManage && url.netsuite === "no" ? <DashboardToolbarButton onClick={() => void netsuite.matchByName()}>Find NetSuite IDs by name</DashboardToolbarButton> : null}
+              </div>
             ) : null
           }
         />
