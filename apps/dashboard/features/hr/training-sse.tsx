@@ -64,12 +64,12 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
 
   if (!sse.forms.length) return <RecordEmpty icon="clipboard" title="No SSE rating forms on file" later="Rating forms from the client's records show here." />;
   const columns: RecordColumn<HrSseForm>[] = [
-    { id: "date", header: "Date", className: "w-[170px]", cell: (form) => <>{formatYardDate(form.date)}{form.number ? under(`No. ${form.number}`) : null}</> },
-    { id: "sse", header: "New employee (SSE)", className: "w-[180px]", cell: (form) => person(form.sse, form.sseId) },
-    { id: "mentor", header: "Mentor", className: "w-[170px]", cell: (form) => person(form.mentor, form.mentorId) },
-    { id: "by", header: "Filled in by", className: "w-[150px]", cell: (form) => BY_WORDS[form.by] },
+    { id: "date", header: "Date", className: "w-[145px]", cell: (form) => <>{formatYardDate(form.date)}{form.number ? under(`No. ${form.number}`) : null}</> },
+    { id: "sse", header: "New employee (SSE)", className: "w-[135px]", cell: (form) => person(form.sse, form.sseId) },
+    { id: "mentor", header: "Mentor", className: "w-[135px]", cell: (form) => person(form.mentor, form.mentorId) },
+    { id: "by", header: "Filled in by", className: "w-[100px]", cell: (form) => BY_WORDS[form.by] },
     // Ratings and comments about a person: the API sends them to admins and supervisors only.
-    ...(manager ? [{ id: "rating", header: "Overall rating", className: "w-[150px]", cell: (form: HrSseForm) => (form.rating == null ? <span className={quiet}>Not rated</span> : <>{form.rating} of {form.ratingMax}{under(form.by === "SSE" ? "Of the mentor" : "Of the SSE")}</>) }] : []),
+    ...(manager ? [{ id: "rating", header: "Overall rating", className: "w-[115px]", cell: (form: HrSseForm) => (form.rating == null ? <span className={quiet}>Not rated</span> : <>{form.rating} of {form.ratingMax}{under(form.by === "SSE" ? "Of the mentor" : "Of the SSE")}</>) }] : []),
     {
       id: "details",
       header: manager ? "Comments and details" : "Details",
