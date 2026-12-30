@@ -20,11 +20,11 @@ export const NOTIFICATION_PREFERENCES = [
   { code: 'NP-07', event: 'PERMIT EXPIRING WITHIN 2 HOURS', detail: 'TECHNICIAN + SUPERVISOR · IMMEDIATE', inApp: true, email: true, sms: false, sortOrder: 7 },
 ];
 
-/** NetSuite has no connection: every send/export is refused with 409 (ops-finance, CRM mappings). */
+/** NetSuite has no connection: every send/export is refused with 409 (CRM mappings). */
 export const NETSUITE_SUMMARY = 'NOT CONNECTED · NOTHING IS SENT TO NETSUITE YET';
 
 export const DATA_INTEGRATIONS = [
   { code: 'INT-01', name: 'MOBILE DEVICE SYNC', summary: 'LIVE · THE ONLY INBOUND PIPELINE: TIME ENTRIES, FORMS, PHOTOS, SIGNATURES, GPS, CLOSEOUTS FROM FIELD DEVICES', badge: 'LIVE', actionLabel: 'OPEN', href: '/settings/integrations?tab=mobile-sync', sortOrder: 1 },
-  { code: 'INT-02', name: 'NETSUITE', summary: NETSUITE_SUMMARY, badge: 'NOT CONNECTED', actionLabel: 'CONFIGURE', href: '/operations/netsuite', sortOrder: 2 },
+  { code: 'INT-02', name: 'NETSUITE', summary: NETSUITE_SUMMARY, badge: 'NOT CONNECTED', actionLabel: 'CONFIGURE', href: '/operations/billing', sortOrder: 2 },
   { code: 'INT-03', name: 'ADP WORKFORCE NOW', summary: 'EXPORT ONLY · APPROVED HOURS OUT TO PAYROLL', badge: 'EXPORT ONLY', actionLabel: 'EXPORT SETTINGS', href: '/settings/payroll-rules', sortOrder: 3 },
 ];

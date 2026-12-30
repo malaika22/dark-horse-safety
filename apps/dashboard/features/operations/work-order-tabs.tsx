@@ -7,6 +7,7 @@ import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { formText } from "@/features/forms/form-text";
 import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
+import { InvoicesOf } from "@/features/operations/invoices";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 /** The API's "—" for "nothing on file" reads as empty here, so the fact is left out. */
@@ -256,6 +257,7 @@ export function BillingTab({ packet }: { packet: CrmJobPacket }) {
       {documents.map((doc, index) => (
         <TicketLines key={`${doc.kind}-${doc.number}-${index}`} doc={doc} open={documents.length <= 3} />
       ))}
+      {packet.imported || !documents.length ? null : <InvoicesOf of={{ workOrderId: packet.id }} empty="Not on an invoice yet" />}
       {hasUnits ? <p className="font-sans text-[12px] text-[#71717B]">Hours, days and miles are read from the item&apos;s name.</p> : null}
       <RelatedList
         title="Bought from vendors for this job"

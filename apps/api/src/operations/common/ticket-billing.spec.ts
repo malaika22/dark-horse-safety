@@ -1,4 +1,4 @@
-import { billingWords, chargedWords, hoursWords, invoiceRefusal, isInvoiced, standing, thingsToCheck, type TicketFacts } from './ticket-billing';
+import { billingWords, chargedWords, hoursWords, isInvoiced, standing, thingsToCheck, type TicketFacts } from './ticket-billing';
 
 /** The words. Which ticket is in which state is decided in the database: test/billing.spec.ts. */
 const flat: TicketFacts = {
@@ -9,7 +9,8 @@ const ticket = (facts: Partial<TicketFacts> = {}) => ({ ...flat, ...facts });
 
 describe('where a ticket stands', () => {
   it.each<[TicketFacts['state'], Partial<TicketFacts>, string, RegExp]>([
-    ['ready', {}, 'Ready to invoice', /send the customer the invoice, then mark it as sent/],
+    ['ready', {}, 'Ready to invoice', /put it on an invoice/],
+    ['prepared', {}, 'On an invoice', /print the invoice, send it to the customer, then mark it as sent/],
     ['po', {}, 'Held for a PO', /add the PO on the job/],
     ['approval', { status: 'SUBMITTED' }, 'Not approved yet', /accept the ticket or return it/],
     ['approval', { status: 'RETURNED' }, 'With the technician', /comes here again/],
@@ -22,11 +23,6 @@ describe('where a ticket stands', () => {
     expect(said.label).toBe(label);
     expect(said.next).toMatch(next);
     expect(said.next).toMatch(/^[A-Z].*\.$/);
-  });
-
-  it('only a ready ticket, or one sent before, can be marked as sent; the refusal says what to do', () => {
-    for (const state of ['ready', 'sent'] as const) expect(invoiceRefusal(ticket({ state }))).toBeNull();
-    for (const state of ['po', 'approval', 'history', 'cancelled'] as const) expect(invoiceRefusal(ticket({ state }))).toBe(standing(ticket({ state })).next);
   });
 });
 
@@ -63,11 +59,12 @@ it('charged as: from the items, or the name of the document', () => {
   ]);
 });
 
-it('invoiced: marked as sent, until it goes back to the technician', () => {
-  const row = { status: 'APPROVED', netsuiteStatus: null, detailPacket: null };
+it('invoiced: on an invoice that stands or marked as sent, until it goes back to the technician', () => {
+  const row = { status: 'APPROVED', netsuiteStatus: null, detailPacket: null, liveInvoice: null };
   const sent = { invoiceSend: { status: 'SENT' } };
   expect(isInvoiced(row)).toBe(false);
   expect(isInvoiced({ ...row, detailPacket: sent })).toBe(true);
+  expect(isInvoiced({ ...row, liveInvoice: {} })).toBe(true);
   expect(isInvoiced({ ...row, netsuiteStatus: 'CORRECTED_NETSUITE' })).toBe(true);
   expect(isInvoiced({ ...row, status: 'RETURNED', detailPacket: sent })).toBe(false);
 });

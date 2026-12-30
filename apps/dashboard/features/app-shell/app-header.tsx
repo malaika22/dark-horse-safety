@@ -159,7 +159,7 @@ function HeaderBackButton() {
   // A filed form (/forms/<id>), its review and a compliance document are detail pages too; their list is Safety Forms.
   const form = segments[0] === "forms" || (segments[0] === "safety" && ["permits", "compliance-documents"].includes(segments[1] ?? ""));
   if (segments.length < 3 && !form) return null;
-  // Up to the nearest ancestor that is a page (/operations/netsuite/<id>/error has no /operations/netsuite/<id>),
+  // Up to the nearest ancestor that is a page (/operations/billing/invoices/<id> has no /operations/billing/invoices),
   // else the module list as the user left it.
   const goUp = () => {
     if (form) return router.push(listBackHref("/safety/filed-forms"));

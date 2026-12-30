@@ -64,13 +64,21 @@ export class BillingListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   cycleId?: string;
+
+  /** Each app ticket with its lines, for the export that is typed into NetSuite. */
+  @IsOptional()
+  @IsIn(['1'])
+  lines?: '1';
 }
 
-/** NetSuite queue: status = one export status. */
-export class NetsuiteListQueryDto extends ListQueryDto {
+export class InvoiceNotesDto {
   @IsOptional()
   @IsString()
-  status?: string;
+  invoiceNotes?: string;
+
+  @IsOptional()
+  @IsString()
+  netsuiteRef?: string;
 }
 
 export class PoLineItemDto {

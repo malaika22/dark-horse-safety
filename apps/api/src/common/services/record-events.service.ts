@@ -29,6 +29,8 @@ const READERS = {
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** An item of the price list (CRM → Price List); the record id is its id there. */
   PRICE_ITEM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** An invoice made from sales tickets: made, changed, marked as sent and undone. */
+  INVOICE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A form template (Safety → Form templates): put on the phones and taken off. */
   SAFETY_FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** What a technician sent (message, call for help, check-in, location access): answered and handled. */

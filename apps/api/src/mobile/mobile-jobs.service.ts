@@ -322,7 +322,7 @@ export class MobileJobsService {
 
   // ── Closeout & sales ticket ──
   private async ticketFor(workOrderId: string, employeeId: string) {
-    return this.prisma.salesTicket.findFirst({ where: { workOrderId, employeeId }, orderBy: { createdAt: 'desc' }, include: { officeLines: OFFICE_LINES } });
+    return this.prisma.salesTicket.findFirst({ where: { workOrderId, employeeId }, orderBy: { createdAt: 'desc' }, include: { officeLines: OFFICE_LINES, liveInvoice: true } });
   }
 
   /** Vendor POs on the job. One PO can be several item rows; its total is counted the way the office counts it. */

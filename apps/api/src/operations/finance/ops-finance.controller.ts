@@ -14,7 +14,7 @@ import {
   CreatePurchaseOrderDto,
   BillingListQueryDto,
   MarkBillingReviewedDto,
-  NetsuiteListQueryDto,
+  InvoiceNotesDto,
   PurchaseOrderListQueryDto,
 } from './dto/ops-finance.dto';
 import { OpsFinanceService } from './ops-finance.service';
@@ -54,6 +54,13 @@ export class OpsFinanceController {
     return this.service.markBillingReviewed(id, dto, user);
   }
 
+  @Patch('billing/:id/notes')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Notes about invoicing one ticket, and its number in NetSuite (admins and supervisors)' })
+  saveNotes(@Param('id') id: string, @Body() dto: InvoiceNotesDto) {
+    return this.service.saveInvoiceNotes(id, dto);
+  }
+
   @Get('purchase-orders/options')
   @ApiOperation({ summary: 'Add PO form options' })
   poOptions() {
@@ -85,45 +92,5 @@ export class OpsFinanceController {
   @ApiOperation({ summary: 'Create purchase order (admins and supervisors)' })
   createPo(@Body() dto: CreatePurchaseOrderDto, @CurrentUser() user: AuthUser) {
     return this.service.createPurchaseOrder(dto, user);
-  }
-
-  @Get('netsuite')
-  @ApiOperation({ summary: 'NetSuite handoff queue (paged)' })
-  netsuite(@Query() query: NetsuiteListQueryDto) {
-    return this.service.netsuiteOverview(query);
-  }
-
-  @Post('netsuite/export-ready')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Export all ready tickets to NetSuite (409: NetSuite is not connected)' })
-  exportReady() {
-    return this.service.exportAllReady();
-  }
-
-  @Get('netsuite/:id/error')
-  @ApiOperation({ summary: 'NetSuite send error detail' })
-  netsuiteError(@Param('id') id: string) {
-    return this.service.netsuiteError(id);
-  }
-
-  @Post('netsuite/:id/follow-up')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Mark a recorded NetSuite error for follow-up' })
-  followUp(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.service.markNetsuiteFollowUp(id, user);
-  }
-
-  @Post('netsuite/:id/retry')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Retry a failed NetSuite send (409: NetSuite is not connected)' })
-  retry(@Param('id') id: string) {
-    return this.service.retryNetsuiteSend(id);
-  }
-
-  @Post('netsuite/:id/send')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({ summary: 'Send one ready ticket to NetSuite (409: not ready, or NetSuite is not connected)' })
-  send(@Param('id') id: string) {
-    return this.service.markNetsuiteSent(id);
   }
 }

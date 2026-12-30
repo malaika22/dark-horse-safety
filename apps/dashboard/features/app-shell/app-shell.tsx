@@ -395,14 +395,8 @@ function headerMetaForPath(pathname: string): HeaderMeta {
       pageTitle: null,
     };
   }
-  if (/^\/operations\/billing\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Reconciliation / Detail", pageTitle: null };
-  }
-  if (/^\/operations\/netsuite\/[^/]+\/error$/.test(pathname)) {
-    return { breadcrumb: "Operations / NetSuite Error", pageTitle: null };
-  }
-  if (/^\/operations\/invoices\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Operations / Invoice Preview", pageTitle: null };
+  if (/^\/operations\/billing\/invoices\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "Operations / Billing / Invoice", pageTitle: null };
   }
   if (/^\/safety\/forms\/[^/]+\/preview$/.test(pathname)) {
     return { breadcrumb: "Safety & Comp. / Forms / Print Preview", pageTitle: null };

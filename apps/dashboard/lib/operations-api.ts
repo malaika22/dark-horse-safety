@@ -1,7 +1,7 @@
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
-import type { BillDocument } from "@/lib/crm-api";
+import type { BillDocument, BillLine, CrmRecordEvent } from "@/lib/crm-api";
 import type { DispatchJobDates } from "@/lib/dispatch-calendar";
 import type { DispatchCheck } from "@/lib/dispatch-checks";
 import type { LastPositions } from "@/lib/last-positions";
@@ -481,7 +481,7 @@ export const operationsApi = {
 
   /** One page of a view, with the count and the money of every view. cycleId: a pay cycle, "all", or empty for the usual one. */
   billingOverview: (params?: Record<string, string | number | undefined>) =>
-    api.get<ApiData<BillingPage>>(`/operations/billing${q(params)}`).then(whole<BillingPage>({ views: [], hoursCounts: [], customers: [], items: [] })),
+    api.get<ApiData<BillingPage>>(`/operations/billing${q(params)}`).then(whole<BillingPage>({ invoicesToSend: {}, views: [], hoursCounts: [], customers: [], items: [] })),
 
   /** list: the filters of the list the ticket was opened from, so Previous / Next stay inside it. */
   getBillingDetail: (id: string, list?: Record<string, string | undefined>) =>
@@ -573,77 +573,33 @@ export const operationsApi = {
       }>
     >(`/operations/purchase-orders`, body),
 
-  netsuiteOverview: (params?: Record<string, string | number | undefined>) =>
-    api.get<
-      ApiData<{
-        kpis: NetsuiteKpi;
-        items: NetsuiteHandoffItem[];
-        total: number;
-        page: number;
-        pageSize: number;
-        statusCounts: Record<string, number>;
-        connected: boolean;
-        notConnected: string;
-      }>
-    >(`/operations/netsuite${q(params)}`),
+  /** Notes about invoicing one ticket, and its number in NetSuite. */
+  saveInvoiceNotes: (id: string, body: { invoiceNotes?: string; netsuiteRef?: string }) =>
+    api.patch<ApiData<BillingDetail>>(`/operations/billing/${id}/notes`, body),
 
-  sendToNetsuite: (id: string) =>
-    api.post<
-      ApiData<{
-        id: string;
-        code: string;
-        netsuiteStatus: string | null;
-        workflowStep: string | null;
-      }>
-    >(`/operations/netsuite/${id}/send`, {}),
+  /** Newest first. filters: q, state, customerId, workOrderId, ticketId. */
+  listInvoices: (params: Record<string, string | number | undefined>) =>
+    api.get<ApiData<InvoiceList>>(`/operations/invoices${q(params)}`).then(whole<InvoiceList>({ items: [], states: [] })),
 
-  exportReadyToNetsuite: () =>
-    api.post<ApiData<{ exported: number; message: string }>>(
-      `/operations/netsuite/export-ready`,
-      {},
-    ),
+  /** What an invoice for these tickets would say; refused when they can't go on one together. */
+  invoiceDraft: (ticketIds: string[]) =>
+    api.get<ApiData<InvoiceDraft>>(`/operations/invoices/draft${q({ ticketIds: ticketIds.join(",") })}`),
 
-  getNetsuiteError: (id: string) =>
-    api.get<ApiData<NetsuiteErrorDetail>>(`/operations/netsuite/${id}/error`),
+  getInvoice: (id: string) => api.get<ApiData<InvoiceDetail>>(`/operations/invoices/${id}`),
 
-  markNetsuiteFollowUp: (id: string) =>
-    api.post<ApiData<NetsuiteErrorDetail>>(
-      `/operations/netsuite/${id}/follow-up`,
-      {},
-    ),
+  createInvoice: (body: InvoiceFields & { ticketIds: string[]; poReason?: string }) =>
+    api.post<ApiData<InvoiceDetail>>("/operations/invoices", body),
 
-  retryNetsuiteSend: (id: string) =>
-    api.post<
-      ApiData<
-        Partial<NetsuiteErrorDetail> & {
-          ok?: boolean;
-          message?: string;
-        }
-      >
-    >(`/operations/netsuite/${id}/retry`, {}),
+  updateInvoice: (id: string, body: InvoiceFields) =>
+    api.patch<ApiData<InvoiceDetail>>(`/operations/invoices/${id}`, body),
 
-  getInvoicePreview: (id: string) =>
-    api.get<ApiData<InvoicePreview>>(`/operations/invoices/${id}/preview`),
+  markInvoiceSent: (id: string, body: { recipient: string; sentOn: string }) =>
+    api.post<ApiData<InvoiceDetail>>(`/operations/invoices/${id}/send`, body),
 
-  saveInvoice: (
-    id: string,
-    body: { invoiceNotes?: string; netsuiteRef?: string },
-  ) =>
-    api.patch<ApiData<InvoicePreview>>(`/operations/invoices/${id}`, body),
+  undoInvoice: (id: string, reason: string) =>
+    api.post<ApiData<InvoiceDetail>>(`/operations/invoices/${id}/undo`, { reason }),
 
-  sendInvoice: (
-    id: string,
-    body: {
-      recipient: string;
-      cc?: string;
-      subject: string;
-      message?: string;
-    },
-  ) =>
-    api.post<ApiData<InvoiceSendResult>>(
-      `/operations/invoices/${id}/send`,
-      body,
-    ),
+  invoiceHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/INVOICE/${id}?pageSize=100`),
 
   listSalesTickets: (params?: {
     page?: number;
@@ -822,7 +778,7 @@ export type SalesTicketStatus =
 
 /** Where a ticket stands with billing, in the words of the API (operations/common/ticket-billing). */
 export type TicketBilling = {
-  state: "approval" | "po" | "ready" | "sent" | "history" | "cancelled";
+  state: "approval" | "po" | "ready" | "prepared" | "sent" | "history" | "cancelled";
   label: string;
   /** Where it stands and what to do next, one sentence. */
   next: string;
@@ -854,6 +810,8 @@ export type BillingItem = {
   difference?: number | null;
   amount?: number;
   charged?: string;
+  /** With ?lines=1: the ticket as it is typed into NetSuite. */
+  bill?: InvoiceTicket;
 };
 
 export type BillingPage = {
@@ -863,6 +821,8 @@ export type BillingPage = {
   period: DashboardPeriod | null;
   /** `own`: how many are this app's own; the rest is client history. */
   views: Array<{ id: BillingViewId; n: number; amount: number; own: number }>;
+  /** Made here and not marked as sent yet. */
+  invoicesToSend: { n: number; amount: number };
   /** Of the tickets that are not approved: with the technician. */
   returned: number;
   hoursCounts: Array<{ value: HoursResult; n: number }>;
@@ -883,6 +843,10 @@ export type BillingDetail = {
   list: { view: BillingViewId; hours: HoursResult | null };
   neighbors: { position: number; total: number; previousId: string | null; nextId: string | null };
   billing: TicketBilling;
+  /** The customer's payment terms. */
+  terms: string | null;
+  /** The job's quote against this ticket. */
+  quote: { number: string; quoted: number; total: number; difference: number; percent: number } | null;
   hours: {
     result: HoursResult;
     words: string;
@@ -982,165 +946,53 @@ export type PurchaseOrderDetail = {
   photos: string[];
 };
 
-export type NetsuiteKpi = {
-  ready: number;
-  readyValue: number;
-  readyValueLabel: string;
-  readyMeta?: string;
-  sent: number;
-  sentValueLabel: string;
-  sentMeta?: string;
-  corrected: number;
-  correctedMeta: string;
-  failed: number;
-  failedMeta: string;
-};
+export type InvoiceState = "prepared" | "sent" | "undone";
 
-export type NetsuiteHandoffItem = {
+/** What the office writes on an invoice; "" is nothing. */
+export type InvoiceFields = Record<"number" | "invoiceDate" | "dueDate" | "terms" | "poNumber" | "recipient", string>;
+
+type InvoiceRow = { [K in keyof InvoiceFields]: K extends "invoiceDate" ? string : string | null } & {
   id: string;
-  code: string;
-  workOrderId?: string | null;
-  workOrderCode?: string | null;
-  workOrderYear?: string | null;
-  customerName: string;
-  /** the client's location text as written */
-  location?: string | null;
-  /** the client's sales ticket number(s) */
-  stNumbers?: string | null;
-  serviceDate?: string;
-  amount: number;
-  amountLabel: string;
-  netsuiteIdLabel?: string | null;
-  approvalStatus?: string | null;
-  netsuiteStatus: string;
-  netsuiteLabel: string;
-  exportStatus?: string;
-  actionStatus?: string;
-  workflowStep?: string | null;
-  ready: boolean;
-  /** why the ticket can't be sent, null when ready */
-  notReady?: string | null;
-  sent?: boolean;
-  /** a recorded NetSuite send failure */
-  failed?: boolean;
-  /** hours to review on the billing screen (over billed, not bill, missing time) or a failed send */
-  needsReview?: boolean;
-  prePlatform?: boolean;
-};
-
-export type NetsuiteErrorDetail = {
-  id: string;
-  code: string;
-  title: string;
-  status: string;
-  occurredLabel: string;
-  salesTicket: string;
-  workOrder: string;
-  workOrderId?: string | null;
-  customer: string;
-  customerId?: string | null;
-  errorCode: string;
-  message: string;
-  syncLog: Array<{ when: string; text: string }>;
-  affected: {
-    invoice: string;
-    amountLabel?: string;
-    lineItems: number;
-    netsuiteResult: string;
-  };
-  resolution: string[];
-  followUp: boolean;
-  attempts: number;
-  hasError?: boolean;
-  stNumbers?: string | null;
-  connected?: boolean;
-  notConnected?: string;
-};
-
-export type InvoicePreview = {
-  ticketId: string;
-  ticketCode: string;
-  invoiceCode: string;
-  status: string;
-  statusLabel: string;
-  badgeTone: string;
-  stepper: string[];
-  stepperCurrent: string;
-  stepperMeta: string;
-  jobRef: {
-    ticketCode: string;
-    customer: string;
-    customerId?: string | null;
-    location: string;
-    dateRange: string;
-  };
-  terms: string | null;
-  subtotal: number;
-  taxPct: number;
-  tax: number;
+  state: InvoiceState;
+  /** What its tickets came to when it was made. */
   total: number;
-  totalLabel: string;
-  lineItems: Array<{
-    item: string;
-    /** Null on a line that is only an amount, like a discount. */
-    qty: number | null;
-    qtyDelta?: number;
-    rate?: number;
-    rateLabel?: string;
-    amount: number;
-    woLink?: string;
-    note?: string;
-  }>;
-  techTime: Array<{
-    name: string;
-    clockIn?: string;
-    clockOut?: string;
-    hours?: number;
-    status: string;
-    date?: string;
-  }>;
-  quoteCompare: {
-    quoted: number;
-    invoiced: number;
-    variance: number;
-    variancePct: number;
-    reason: string;
-  } | null;
-  netsuite: {
-    statusLabel: string;
-    invoiceNotes: string;
-    netsuiteRef: string;
-  };
-  compose: {
-    recipient: string;
-    recipientEmail: string;
-    cc: string;
-    ccEmail: string;
-    subject: string;
-    message: string;
-    signature: string;
-    attachmentName: string;
-    attachmentSize: string | null;
-  };
-  lastSend?: Record<string, unknown> | null;
-  workOrderId?: string | null;
-  workOrderCode?: string | null;
+  sentOn: string | null;
+  sentByName: string | null;
+  undoneAt: string | null;
+  undoneByName: string | null;
+  undoneReason: string | null;
+  createdByName: string;
+  createdAt: string;
 };
 
-export type InvoiceSendResult = {
-  ok: boolean;
-  status: string;
-  recipient: string;
-  recipientEmail?: string;
-  cc?: string | null;
-  subject?: string;
-  attachmentName: string;
-  attachmentSize: string | null;
-  sentAtLabel?: string;
-  triedAtLabel?: string;
-  reason?: string;
-  invoiceCode: string;
-  amountLabel: string;
+export type InvoiceListItem = InvoiceRow & { customer: { id: string; name: string }; tickets: Array<{ id: string; code: string }> };
+export type InvoiceList = ApiList<InvoiceListItem>["data"] & { states: Array<{ state: InvoiceState; n: number; amount: number }> };
+
+/** A ticket as the customer reads it on an invoice. */
+export type InvoiceTicket = {
+  id: string;
+  code: string;
+  day: string;
+  customer: { id: string; name: string; netsuiteId: string | null };
+  job: { id: string; code: string } | null;
+  site: string | null;
+  poNumber: string | null;
+  total: number;
+  lines: BillLine[];
+  linesDiffer: boolean;
+};
+
+export type InvoiceDraft = Pick<InvoiceRow, "invoiceDate" | "terms" | "poNumber" | "recipient" | "total"> & {
+  customer: { id: string; name: string };
+  tickets: InvoiceTicket[];
+  /** They need a customer PO and have none: the invoice takes a reason. */
+  jobsWithoutPo: Array<{ id: string; code: string }>;
+};
+
+export type InvoiceDetail = InvoiceRow & {
+  customer: { id: string; name: string; legalEntityName: string | null; billingAddress: string | null; netsuiteId: string | null };
+  tickets: InvoiceTicket[];
+  company: { streetAddress: string; cityStateZip: string; phone: string } | null;
 };
 
 /** Every ticket, whatever the filters of the list. */
@@ -1282,7 +1134,7 @@ export type SalesTicketDetail = SalesTicket & {
     verifiedAt?: string | null;
     netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
-    /** Billing: who looked at it last, the office's notes, the invoice's notes and its number in NetSuite, and the last time it was marked as sent. */
+    /** Billing: who looked at it last, the office's notes, the invoice's notes and its number in NetSuite, and, on a ticket from before the app kept invoices, how it was marked as sent. */
     billingReviewedAt?: string;
     billingReviewedBy?: string;
     adminNotes?: Array<{ when: string; text: string }>;

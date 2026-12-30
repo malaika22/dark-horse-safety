@@ -116,6 +116,7 @@ describeWithDatabase('the billing check', () => {
       const customers = { in: [customerId, needsPo] };
       await prisma.timeEntry.deleteMany({ where: { workOrderCode: tag } });
       await prisma.handoffRecord.deleteMany({ where: { recordKey: { startsWith: tag } } });
+      await prisma.invoice.deleteMany({ where: { customerId: customers } });
       await prisma.salesTicket.deleteMany({ where: { customerId: customers } });
       await prisma.workOrder.deleteMany({ where: { customerId: customers } });
       await prisma.customer.deleteMany({ where: { id: customers } });
@@ -185,13 +186,13 @@ describeWithDatabase('the billing check', () => {
         queue.items.find((one) => one.id === row.id)!,
         await get<Ticket>(`/operations/sales-tickets/${row.id}`),
         await get<Detail>(`/operations/billing/${row.id}`),
-        await prisma.salesTicket.findUniqueOrThrow({ where: { id: row.id } }),
+        await prisma.salesTicket.findUniqueOrThrow({ where: { id: row.id }, include: { liveInvoice: true } }),
       ];
       expect([row.code, page.detail.total]).toEqual([row.code, row.amount]);
       expect([listed.amount, page.amount, listed.billing.label, page.billing.label, tab.billing.label, listed.billing.checks, tab.hours.result]).toEqual([row.amount, row.amount, row.label, row.label, row.label, row.checks, row.hours]);
       expect(tab.billing.next).toBe(page.billing.next);
       // The two forms of the one rule.
-      expect([row.code, tab.billing.state === 'sent']).toEqual([row.code, !row.client && isInvoiced(stored)]);
+      expect([row.code, ['prepared', 'sent'].includes(tab.billing.state)]).toEqual([row.code, !row.client && isInvoiced(stored)]);
     }
   });
 
@@ -249,24 +250,26 @@ describeWithDatabase('the billing check', () => {
     expect(page.total + page.clientJobsNotBilled!).toBe(jobs.total);
   });
 
-  it('an invoice is only marked as sent when the ticket is ready; client history is never changed', async () => {
-    const mail = { recipient: 'qa@qa.invalid', subject: 'QA INVOICE' };
-    const send = (name: string) => call('post', `/operations/invoices/${ids[name]}/send`, mail);
+  it('only a ticket that is ready goes on an invoice; client history is never changed', async () => {
+    const invoice = (name: string) => call('post', '/operations/invoices', { ticketIds: [ids[name]], invoiceDate: today });
     for (const name of ['missing po', 'to approve', 'returned', 'cancelled']) {
-      expect([name, (await send(name)).status]).toEqual([name, 409]);
+      expect([name, (await invoice(name)).status]).toEqual([name, 409]);
       expect((await call('patch', `/operations/billing/${ids[name]}`, { markNetsuiteUpdated: true })).status).toBe(409);
     }
     const before = await prisma.salesTicket.findUniqueOrThrow({ where: { id: ids['client over'] } });
-    expect((await send('client over')).status).toBe(409);
+    expect((await invoice('client over')).status).toBe(409);
     expect((await call('patch', `/operations/billing/${before.id}`, { note: 'QA' })).status).toBe(409);
-    expect((await call('patch', `/operations/invoices/${before.id}`, { invoiceNotes: 'QA' })).status).toBe(409);
+    expect((await call('patch', `/operations/billing/${before.id}/notes`, { invoiceNotes: 'QA' })).status).toBe(409);
     expect(await prisma.salesTicket.findUniqueOrThrow({ where: { id: before.id } })).toEqual(before);
 
-    // The PO comes in: the ticket is ready, and once sent it is invoiced everywhere.
+    // A correction made in NetSuite is a note: it does not make an invoice of the ticket.
+    expect((await call('patch', `/operations/billing/${ids.flat}`, { markNetsuiteUpdated: true, netsuiteRef: 'QA-1' })).data).toMatchObject({ billing: { state: 'ready' } });
+
+    // The PO comes in: the ticket is ready, and once on an invoice it is invoiced everywhere.
     const { workOrderId } = await prisma.salesTicket.findUniqueOrThrow({ where: { id: ids['missing po'] } });
     await prisma.workOrder.update({ where: { id: workOrderId! }, data: { poNumber: 'QA-4500' } });
     expect((await get<Detail>(`/operations/billing/${ids['missing po']}`)).billing.state).toBe('ready');
-    expect((await send('missing po')).status).toBeLessThan(300);
+    expect((await invoice('missing po')).status).toBeLessThan(300);
     const page = await list('&view=invoiced');
     expect(names(page.items)).toEqual([...HISTORY, 'missing po', 'sent'].sort());
     expect([figure(page, 'po').n, figure(page, 'ready').n]).toEqual([0, READY.length]);

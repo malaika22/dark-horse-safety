@@ -193,8 +193,10 @@ describe('who may use the money and Settings routes', () => {
     ['post', '/crm/payment-cards'],
     ['patch', '/crm/payment-cards/c1'],
     ['post', '/crm/payment-cards/c1/archive'],
+    ['post', '/operations/invoices'],
     ['patch', '/operations/invoices/i1'],
     ['post', '/operations/invoices/i1/send'],
+    ['post', '/operations/invoices/i1/undo'],
     ['put', '/settings/on-call-rules'],
   ];
   it.each(managers)('%s %s: managers only', async (verb, path) => {

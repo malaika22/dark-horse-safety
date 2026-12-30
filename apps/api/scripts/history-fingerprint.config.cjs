@@ -301,7 +301,7 @@ const appTables = `
   CompliancePacket CrmDocument CrmSyncState CrmTask CustomerRequirement DataIntegration DeviceHistoryEvent
   DeviceReset EquipmentRule FieldDevice FieldDeviceQueueItem FleetCorrectiveAction FleetCustomerOwnedExtra
   FormCorrectionRequest FormDraft FormLibraryStat FormReview FormRule FormSubmission FormTemplate GlobalDefaults GpsFlag
-  HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite LocationAccessRequest MobileDevice MobileNotification
+  HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite Invoice InvoiceTicket LocationAccessRequest MobileDevice MobileNotification
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
   OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollRules
   QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringWorkOrderSeries
