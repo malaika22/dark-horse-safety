@@ -1,11 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertNotClientRecord } from '../../common/client-record';
 import { ticketTotals } from '../../crm/common/job-billing';
+import { invoiceRefusal, isInvoiced, ticketBilling } from '../common/ticket-billing';
 import { OFFICE_LINES, officeLinesOf, ticketLines, ticketValue } from '../common/ticket-packet';
 import { SaveInvoiceDto, SendInvoiceDto } from './dto/invoice.dto';
 
@@ -148,10 +151,7 @@ export class InvoicesService {
       row.customer.email?.toUpperCase() ??
       '';
 
-    const status =
-      invoiceSend?.status === 'SENT' || row.netsuiteStatus === 'SENT_INVOICE'
-        ? 'SENT'
-        : 'READY_TO_INVOICE';
+    const status = isInvoiced(row) ? 'SENT' : 'READY_TO_INVOICE';
 
     const stepperCurrent = status === 'SENT' ? 'SENT' : 'DRAFT';
 
@@ -234,6 +234,7 @@ export class InvoicesService {
 
   async save(idOrCode: string, dto: SaveInvoiceDto) {
     const row = await this.findTicket(idOrCode);
+    assertNotClientRecord('TICKET', row);
     const packet = this.packet(row);
     if (dto.invoiceNotes != null) packet.invoiceNotes = dto.invoiceNotes;
     if (dto.netsuiteRef != null) packet.netsuiteRef = dto.netsuiteRef;
@@ -259,6 +260,9 @@ export class InvoicesService {
     if (!dto.recipient?.trim() || !dto.subject?.trim()) {
       throw new BadRequestException('Recipient and subject are required');
     }
+    assertNotClientRecord('TICKET', row);
+    const refusal = invoiceRefusal((await ticketBilling(this.prisma, [row.id])).get(row.id)!);
+    if (refusal) throw new ConflictException(refusal);
 
     const sent = {
       status: 'SENT',

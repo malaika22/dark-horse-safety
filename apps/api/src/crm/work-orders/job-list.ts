@@ -2,6 +2,7 @@ import { CrmRecordStatus, Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { workOrdersWithFiledForms } from '../../operations/common/filed-forms';
 import { billedByJob } from '../common/job-billing';
+import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { shownStatuses } from './job-shown';
 import { jobTrucks, type JobTruck } from './job-trucks';
 
@@ -151,6 +152,25 @@ export async function paperwork(prisma: PrismaService, jobs: JobRow[]) {
       return [job.id, { state, billed: amount, billing: billingOf({ state, billed: amount, waiting: waits.has(job.id) }), forms: filed.has(job.id) }] as const;
     }),
   );
+}
+
+/**
+ * Finished jobs with paperwork on file and nothing billed: the "Not billed" of the work order list and of the dashboards.
+ * Only a finished job without a live ticket can be one, so the others are not looked at.
+ */
+export async function jobsNotBilled(prisma: PrismaService, where: Prisma.WorkOrderWhereInput = {}) {
+  const jobs = await prisma.workOrder.findMany({
+    where: {
+      archivedAt: null,
+      status: CrmRecordStatus.COMPLETE,
+      salesTickets: { none: { archivedAt: null, status: { not: 'CANCELLED' } } },
+      AND: [REAL_WORK_ORDER, where],
+    },
+    orderBy: [{ serviceDate: 'desc' }, { code: 'desc' }],
+    select: { id: true, status: true },
+  });
+  const shown = await shownStatuses(prisma, jobs);
+  return jobs.filter((job) => billingOf({ billed: null, waiting: false, state: shown.get(job.id)!.shownStatus }) === 'NOT_BILLED');
 }
 
 /** The jobs of `where` with everything the filters look at. */

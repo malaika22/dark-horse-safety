@@ -161,7 +161,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   {
     path: "/operations/billing",
     breadcrumb: "Operations",
-    pageTitle: "Billing Reconciliation",
+    pageTitle: "Billing",
   },
   {
     path: "/operations/sales-tickets",

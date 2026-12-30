@@ -1,17 +1,36 @@
-/** Status filter of Billing Reconciliation: "" = every exception, "ALL" = every ticket. */
-export const STATUS_OPTIONS = [
-  { id: "", label: "All exceptions" },
-  { id: "UNDER_BILLED", label: "Under billed" },
-  { id: "OVER_BILLED", label: "Over billed" },
-  { id: "MISSING_TIME", label: "Missing time" },
-  { id: "NOT_BILL", label: "Not bill" },
-  { id: "MATCHED", label: "Matched" },
-  { id: "NOT_RECONCILED", label: "Not reconciled" },
-  { id: "ALL", label: "All tickets" },
-];
+import type { BillingViewId, HoursResult } from "@/lib/operations-api";
 
-/** The settings of the list a ticket was opened from. They travel in the ticket's address, so Previous, Next and Back stay inside it. */
-const KEYS = ["q", "status", "sort", "dir", "cycle", "pageSize"] as const;
+/**
+ * The words of each view of the Billing page. What is in a view is decided once, by the API (operations/finance/billing-list).
+ * `many` names its rows: "31 tickets to check". `none` says why it can be empty.
+ */
+export const VIEWS: Record<BillingViewId, { title: string; what: string; many: string; none: string }> = {
+  ready: { title: "Ready to invoice", what: "Approved, and nothing is missing. Open one to send the invoice and mark it as sent.", many: "tickets ready to invoice", none: "Every approved ticket is invoiced or waits for a PO." },
+  po: { title: "Held for a PO", what: "Approved, but the job needs a customer PO and none is on file. Add the PO on the job and the ticket is ready.", many: "tickets held for a PO", none: "No approved ticket is missing its customer PO." },
+  approval: { title: "Not approved yet", what: "Sent in by a technician and not approved, or returned to the technician.", many: "tickets not approved yet", none: "Every ticket that was sent in is approved." },
+  noticket: { title: "Job done, no ticket", what: "Finished in this app without a sales ticket, so there is nothing to invoice yet.", many: "jobs without a ticket", none: "Every job finished in this app has a sales ticket." },
+  lines: { title: "Lines don't add up", what: "The lines come to another amount than the total on the ticket.", many: "tickets whose lines don't add up", none: "The lines of every ticket add up to its total." },
+  hours: { title: "Hours don't match", what: "Only tickets with a line charged by the hour and time on that same ticket are compared. Day rates, rentals and flat charges are not.", many: "tickets whose hours don't match", none: "Where hours can be compared, they match." },
+  discount: { title: "With a discount", what: "Something was taken off the price.", many: "tickets with a discount", none: "No ticket has a discount." },
+  noinvoice: { title: "No invoiced total", what: "Client history without an invoiced total on file. Its amount is the one written on the ticket.", many: "tickets without an invoiced total", none: "Every client ticket has an invoiced total." },
+  invoiced: { title: "Invoiced", what: "Marked as sent here, or client history from before this app.", many: "invoiced tickets", none: "No ticket was invoiced." },
+  all: { title: "All tickets", what: "Every ticket, whatever its state.", many: "tickets", none: "There is no sales ticket." },
+};
+/** The work of the office: always every date, so old work can't hide. */
+export const TO_DO: BillingViewId[] = ["ready", "po", "approval", "noticket"];
+export const OF_PERIOD: BillingViewId[] = ["all", "invoiced", "lines", "hours", "discount", "noinvoice"];
+
+export const HOURS_WORDS: Record<HoursResult, string> = {
+  over: "More billed than worked",
+  under: "Less billed than worked",
+  match: "Billed and worked match",
+  notime: "Billed by the hour, no time",
+  noline: "Time, no hourly line",
+  none: "No hours to compare",
+};
+
+/** The settings of the list a ticket was opened from. They travel in the ticket's address, so Previous, Next and Back stay inside it. `status` is on links from before the views. */
+const KEYS = ["q", "view", "hours", "customerId", "status", "sort", "dir", "cycle", "pageSize"] as const;
 export type BillingList = Partial<Record<(typeof KEYS)[number], string>>;
 
 /** null when the ticket was not opened from the list: the list always names its cycle. */
@@ -34,9 +53,7 @@ export function billingListHref({ cycle, ...list }: BillingList, position = 0) {
   return `/operations/billing?${query({ ...list, cycle: cycle === "current" ? undefined : cycle, page: page > 1 ? String(page) : undefined })}`;
 }
 
-/** What the list holds: "31 of 55 exceptions". */
-export function billingListWords({ status, q }: BillingList) {
-  const picked = STATUS_OPTIONS.find(({ id }) => id && id === status);
-  if (picked) return picked.id === "ALL" ? "tickets" : `${picked.label.toLowerCase()} tickets`;
-  return q ? "tickets found" : "exceptions";
+/** What the list holds, after its number: "of 36 tickets whose hours don't match". */
+export function billingListWords({ view, hours }: { view: BillingViewId; hours: HoursResult | null }, q?: string) {
+  return [VIEWS[view]?.many ?? "tickets", hours ? `(${HOURS_WORDS[hours].toLowerCase()})` : "", q ? `found for “${q}”` : ""].filter(Boolean).join(" ");
 }

@@ -279,7 +279,7 @@ export type DashboardJobs = { total: number; rows: Array<{ id: string; code: str
 export type OperationsDashboard = {
   period: DashboardPeriod;
   days: DashboardDays;
-  waiting: Array<{ id: "FORMS" | "FORM_CORRECTIONS" | "CLOSEOUTS" | "CLOSEOUTS_HELD" | "TICKETS" | "EXTRA_FORMS" | "TIME_EDITS" | "GPS_FLAGS"; count: number }>;
+  waiting: Array<{ id: "FORMS" | "FORM_CORRECTIONS" | "CLOSEOUTS" | "CLOSEOUTS_HELD" | "TICKETS" | "READY_TO_INVOICE" | "HELD_FOR_PO" | "NO_TICKET" | "EXTRA_FORMS" | "TIME_EDITS" | "GPS_FLAGS"; count: number }>;
   dispatch: Array<{ id: "NEEDS_TECHNICIAN" | "DECLINED" | "NO_ANSWER" | "IN_PROGRESS" | "ON_HOLD"; count: number }>;
   jobs: { total: number; byStatus: Array<{ id: string; n: number }> };
   billed: Record<"ticket" | "other", { amount: number; rows: number }>;
@@ -479,23 +479,13 @@ export const operationsApi = {
   cancelDispatch: (id: string, body: { reason: string }) =>
     api.patch<ApiData<DispatchCard>>(`/operations/dispatch/${id}/cancel`, body),
 
-  /** cycleId: a pay cycle, "all" for every ticket, empty for the current cycle; status: one reconciliation status, "ALL", or empty for every exception. */
+  /** One page of a view, with the count and the money of every view. cycleId: a pay cycle, "all", or empty for the usual one. */
   billingOverview: (params?: Record<string, string | number | undefined>) =>
-    api.get<
-      ApiData<{
-        kpis: BillingKpi;
-        items: BillingVarianceItem[];
-        total: number;
-        page: number;
-        pageSize: number;
-        statusCounts: Record<string, number>;
-        cycle: { id: string | null; code: string | null; from: string; to: string } | null;
-      }>
-    >(`/operations/billing${q(params)}`),
+    api.get<ApiData<BillingPage>>(`/operations/billing${q(params)}`).then(whole<BillingPage>({ views: [], hoursCounts: [], customers: [], items: [] })),
 
   /** list: the filters of the list the ticket was opened from, so Previous / Next stay inside it. */
   getBillingDetail: (id: string, list?: Record<string, string | undefined>) =>
-    api.get<ApiData<BillingDetail>>(`/operations/billing/${id}${q(list)}`),
+    api.get<ApiData<BillingDetail>>(`/operations/billing/${id}${q(list)}`).then(whole<BillingDetail>({ list: {}, neighbors: {}, billing: { checks: [] }, hours: {}, forms: [] })),
 
   markBillingReviewed: (
     id: string,
@@ -681,6 +671,7 @@ export const operationsApi = {
       .then(
         whole<SalesTicketDetail>({
           corrections: [],
+          billing: { checks: [] },
           detail: { documents: [], clientNumbers: [], crew: [], company: {}, site: {}, techTime: [], vendorPos: { items: [] }, photos: [], versions: [] },
         }),
       ),
@@ -829,130 +820,82 @@ export type SalesTicketStatus =
   | "CANCELLED"
   | string;
 
-export type BillingKpi = {
-  ticketsThisCycle: number;
-  cycleLabel: string;
-  matched: number;
-  matchedPct: number;
-  /** tickets with worked and billed hours both known (the matched % base) */
-  reconcilable?: number;
-  needsCorrection: number;
-  needsCorrectionMeta: string;
-  unbilledValue: number;
-  unbilledValueLabel: string;
-  unbilledMeta: string;
-  readyForNetsuite: number;
-  readyForNetsuiteValueLabel: string;
-  variances: number;
-  underbilled: number;
-  overbilled: number;
-  missing: number;
-  underValue: number;
-  underValueLabel: string;
-  periodLabel: string;
+/** Where a ticket stands with billing, in the words of the API (operations/common/ticket-billing). */
+export type TicketBilling = {
+  state: "approval" | "po" | "ready" | "sent" | "history" | "cancelled";
+  label: string;
+  /** Where it stands and what to do next, one sentence. */
+  next: string;
+  /** What there is to look at, in plain words. */
+  checks: string[];
 };
+export type HoursResult = "match" | "over" | "under" | "notime" | "noline" | "none";
+export type BillingViewId = "ready" | "po" | "approval" | "noticket" | "lines" | "hours" | "discount" | "noinvoice" | "invoiced" | "all";
 
-export type BillingVarianceItem = {
+export type BillingItem = {
   id: string;
   code: string;
-  workOrderId?: string | null;
-  workOrderCode?: string | null;
-  workOrderYear?: string | null;
-  customerName: string;
-  locationLabel?: string | null;
-  submittedBy?: string;
-  employs?: string;
-  employsName?: string;
-  employsCompany?: string;
-  reconciliation?: string | null;
-  reconciliationLabel: string;
-  workedHours: number | null;
-  billedHours: number | null;
-  deltaHours: number | null;
-  workedLabel?: string;
-  billedLabel?: string;
-  differenceLabel?: string;
-  netsuiteStatus?: string;
+  /** "2026-09-19" */
+  day: string | null;
+  /** From the client's records: read-only. */
+  client: boolean;
+  job: { id: string; code: string } | null;
+  customer: { id: string; name: string };
+  site: string | null;
+  label: string;
+  checks: string[];
+  // Not on a row of the view of jobs without a ticket.
+  numbers?: string | null;
+  technician?: string | null;
+  state?: TicketBilling["state"];
+  hours?: HoursResult;
+  billed?: number | null;
+  worked?: number | null;
+  difference?: number | null;
+  amount?: number;
+  charged?: string;
+};
+
+export type BillingPage = {
+  view: BillingViewId;
+  hours: HoursResult | null;
+  /** The pay cycle shown; null for every date. */
+  period: DashboardPeriod | null;
+  /** `own`: how many are this app's own; the rest is client history. */
+  views: Array<{ id: BillingViewId; n: number; amount: number; own: number }>;
+  /** Of the tickets that are not approved: with the technician. */
+  returned: number;
+  hoursCounts: Array<{ value: HoursResult; n: number }>;
+  customers: Array<{ value: string; label: string; n: number }>;
+  /** Only in the view of jobs. */
+  clientJobsNotBilled: number | null;
+  items: BillingItem[];
+  total: number;
   amount: number;
-  amountLabel: string;
-  issueLabel?: string | null;
-  approvalStatus?: string | null;
-  jobDateLabel?: string | null;
-  /** the client's sales ticket number(s) */
-  stNumbers?: string | null;
+  page: number;
+  pageSize: number;
 };
 
 export type BillingDetail = {
   id: string;
   code: string;
-  billingFlag: string;
-  statusLabel: string;
-  headerBreadcrumb: string;
-  title: string;
-  subtitle: string;
-  /** Its place in the list it was opened from; position 0 = not in it. */
+  /** What the list it was opened from shows, and its place in it (position 0 = not in it). */
+  list: { view: BillingViewId; hours: HoursResult | null };
   neighbors: { position: number; total: number; previousId: string | null; nextId: string | null };
-  workOrder: {
-    id?: string | null;
-    code: string;
-    location: string;
-    serviceDate: string;
-    customer: string;
-    customerId: string;
-    assigned: Array<{ name: string; id: string | null }>;
-    jobStart: string;
-    jobEnd: string;
+  billing: TicketBilling;
+  hours: {
+    result: HoursResult;
+    words: string;
+    worked: number | null;
+    billed: number | null;
+    difference: number | null;
+    /** How the client counted the worked hours. */
+    basis: string | null;
+    note: string | null;
+    jobStart: string | null;
+    jobEnd: string | null;
   };
-  salesTicket: {
-    id: string;
-    code: string;
-    linkedLabel: string;
-    hoursLabel: string;
-    source: string;
-    poNumber: string;
-    status: string;
-  };
-  netsuiteCorrection: {
-    status: string;
-    type: string;
-    action: string;
-    reason: string;
-    reference: string;
-  };
-  comparison: {
-    deltaLabel: string;
-    workedHours: number | null;
-    workedLabel: string;
-    workedMeta: string;
-    billedHours: number | null;
-    billedLabel: string;
-    billedMeta: string;
-    varianceHours: number | null;
-    varianceLabel: string;
-    varianceMeta: string;
-  };
-  techTime: Array<{
-    name: string;
-    employeeId?: string;
-    date?: string;
-    clockIn?: string;
-    clockOut?: string;
-    hours?: number;
-    billable?: string;
-    category?: string;
-    status?: string;
-  }>;
-  compliance: {
-    submittedLabel: string;
-    items: Array<{ name: string; status: string }>;
-  };
-  techTimeNote?: string | null;
-  adminNotes: Array<{ when: string; text: string }>;
-  auditHistory: Array<{ when: string; title: string; detail: string }>;
-  reviewed: boolean;
-  reviewedLabel?: string | null;
-  reconciliation?: string;
-  stNumbers?: string | null;
+  forms: Array<{ name: string; status: string }>;
 };
 
 export type PurchaseOrderKpi = {
@@ -1200,23 +1143,19 @@ export type InvoiceSendResult = {
   amountLabel: string;
 };
 
+/** Every ticket, whatever the filters of the list. */
 export type SalesTicketQueueKpi = {
-  waitingReview: number;
-  returned: number;
-  adjusted: number;
   total: number;
   approvedValue: number;
-  approvedValueLabel: string;
-  periodLabel: string;
+  notApproved: number;
+  /** Of those: with the technician. */
+  returned: number;
   billedHours: number;
-  billableHours: number;
+  workedHours: number;
   underbilledHours: number;
   matched: number;
-  /** Tickets with both linked time and billed hours (the only ones that can match). */
-  reconcilable?: number;
-  matchedPct: number;
-  needsReview: number;
-  needsReviewMeta: string;
+  /** Tickets with an hourly line and time on them: the only ones whose hours can be compared. */
+  compared: number;
 };
 
 export type SalesTicket = {
@@ -1238,19 +1177,14 @@ export type SalesTicket = {
   hours?: number | null;
   billedHours?: number | null;
   deltaHours?: number | null;
-  billedDeltaLabel?: string;
-  reconciliation?: string | null;
-  reconciliationLabel?: string;
+  billing: TicketBilling & { hours: HoursResult; hoursWords: string };
   amount?: number;
   amountLabel?: string;
-  issueLabel?: string | null;
   approvalStatus?: string | null;
   approvalLabel?: string;
-  netsuiteStatus?: string | null;
-  netsuiteLabel?: string;
+  /** From the client's records. */
+  clientRecord: boolean;
   stMissing?: boolean;
-  billingFlag?: string | null;
-  workflowStep?: string | null;
   /** Client history and approved tickets can't be changed; the reason says why. */
   readOnly?: boolean;
   readOnlyReason?: string | null;
@@ -1357,7 +1291,6 @@ export type SalesTicketDetail = SalesTicket & {
     invoiceSend?: { sentAt: string; recipient: string; cc: string | null; subject: string; message: string | null };
     /** Newest first. */
     versions: SalesTicketVersion[];
-    stepper?: string[];
   };
 };
 

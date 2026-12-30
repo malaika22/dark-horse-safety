@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { neighborsIn, netsuiteState, sortRows, ticketHours } from './billing';
+import { netsuiteState, sortRows, ticketHours } from './billing';
 
 const d = (n: number | null) => (n == null ? null : new Prisma.Decimal(n));
 
@@ -94,18 +94,6 @@ describe('netsuiteState', () => {
     expect(
       netsuiteState({ ...approved, netsuiteStatus: 'SENT_INVOICE' }, 'MATCHED'),
     ).toMatchObject({ ready: false, sent: true });
-  });
-});
-
-describe('neighborsIn', () => {
-  const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
-  it('stays inside the list, with nothing before the first or after the last', () => {
-    expect(neighborsIn(rows, 'a')).toEqual({ position: 1, total: 3, previousId: null, nextId: 'b' });
-    expect(neighborsIn(rows, 'c')).toEqual({ position: 3, total: 3, previousId: 'b', nextId: null });
-  });
-  it('says 0 for a record that is not in the list, and leads to its first', () => {
-    expect(neighborsIn(rows, 'x')).toEqual({ position: 0, total: 3, previousId: null, nextId: 'a' });
-    expect(neighborsIn([], 'x')).toEqual({ position: 0, total: 0, previousId: null, nextId: null });
   });
 });
 

@@ -32,13 +32,13 @@ export class OpsFinanceController {
   constructor(private readonly service: OpsFinanceService) {}
 
   @Get('billing')
-  @ApiOperation({ summary: 'Billing reconciliation (one pay cycle, ?cycleId=all for every ticket; paged)' })
+  @ApiOperation({ summary: 'Billing: every view with its count and money, and one page of ?view (?cycleId=all for every date)' })
   billing(@Query() query: BillingListQueryDto) {
     return this.service.billingOverview(query);
   }
 
   @Get('billing/:id')
-  @ApiOperation({ summary: 'Billing reconciliation detail; the query is the list it was opened from (?cycleId=current for the current cycle)' })
+  @ApiOperation({ summary: 'Billing of one ticket; the query is the list it was opened from (?cycleId=current for the cycle the page opens on)' })
   billingDetail(@Param('id') id: string, @Query() list: BillingListQueryDto) {
     return this.service.billingDetail(id, list);
   }
