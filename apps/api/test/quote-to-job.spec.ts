@@ -68,6 +68,8 @@ describeWithDatabase('a job made from a quote', () => {
     expect(job.lineItemsSnapshot).toEqual([{ item: 'QA SERVICE', quantity: 2, rate: 250, amount: 500 }]);
     expect(await prisma.quote.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'CONVERTED', conversionOverrideReason: null });
     expect(await prisma.salesActivity.count({ where: { linkedQuoteId: id, outcome: 'WON' } })).toBe(1);
+    // "Made from quote ..." says who made it; no second "created" line.
+    expect((await prisma.recordEvent.findMany({ where: { recordId: job.id } })).map((event) => event.action)).toEqual(['MADE_FROM_QUOTE']);
 
     expect(seen(await make(customerId, id))).toEqual({ status: 409, code: 'ALREADY_CONVERTED' });
     expect(await prisma.workOrder.count({ where: { quoteId: id } })).toBe(1);

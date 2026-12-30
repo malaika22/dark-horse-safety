@@ -151,7 +151,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     await move(() => crmApi.updateWorkOrder(workOrderId, { status: "COMPLETE", expectedStatus: packet.status }), "Work order approved");
   };
 
-  const assignAction: DashboardMenuItem = { id: "assign", label: "Assign technicians", onSelect: () => router.push("/operations/dispatch") };
+  const assignAction: DashboardMenuItem = { id: "assign", label: "Assign technicians", onSelect: () => router.push(packet.assignHref) };
   const approveAction: DashboardMenuItem = { id: "approve", label: "Approve", onSelect: () => void approve() };
   const exportAction: DashboardMenuItem = { id: "export", label: "Export packet", onSelect: () => setModal("export") };
   const releaseAction: DashboardMenuItem = { id: "release", label: "Release", onSelect: () => void release() };
@@ -175,7 +175,9 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   ].filter((item) => item.id !== main?.id);
 
   // Client jobs: every date on the client's record. App jobs: when it was made; the rest are events.
-  const recorded = packet.imported ? packet.audit : packet.audit.filter((entry) => entry.id === "created");
+  // Its first line in the history says who made it; then the date alone is not said a second time.
+  const madeInHistory = history?.items.some((event) => event.action === "CREATED" || event.action === "MADE_FROM_QUOTE");
+  const recorded = packet.imported ? packet.audit : packet.audit.filter((entry) => entry.id === "created" && !madeInHistory);
   const people = packet.crew.slice(0, 3);
 
   return (

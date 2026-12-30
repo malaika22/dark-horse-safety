@@ -2517,6 +2517,8 @@ export type CrmJobPacket = {
   /** The step the job is at: the stored status, or SCHEDULED / WAITING_REVIEW worked out by the API. */
   shownStatus?: string;
   /** Who does what next; null when the job is finished, cancelled or the client's. */
+  /** The dispatch calendar with the Assign Job dialog open for this job. */
+  assignHref: string;
   nextStep?: { by: "OFFICE" | "TECHNICIAN"; text: string; href: string | null; /** What it still waits for before it completes by itself. */ completesOnce?: string[] } | null;
   category?: string | null;
   serviceDate?: string | null;

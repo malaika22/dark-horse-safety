@@ -1,3 +1,4 @@
+import type { DispatchAssignmentStatus } from '@prisma/client';
 import { assertNotClientRecord, clientRecordReason, isClientRecord } from '../../common/client-record';
 import { JOB_MOVES, JOB_STATUSES, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere, whatIsMissing, type JobMove, type JobStatus } from './job-flow';
 
@@ -87,7 +88,7 @@ describe('the status people see', () => {
 
 describe('the next step', () => {
   const step = (over: Partial<Parameters<typeof nextStep>[0]>) =>
-    nextStep({ status: 'OPEN', assignments: [], closeout: null, clientRecord: false, closeoutId: null, tickets: [], formsDone: true, ...over });
+    nextStep({ status: 'OPEN', assignments: [], closeout: null, clientRecord: false, closeoutId: null, tickets: [], formsDone: true, calendar: { id: 'j1', code: 'WO-1', day: '2026-09-24', assignments: [] }, ...over });
 
   it.each([
     [{ status: 'DRAFT' }, 'OFFICE', /ready to dispatch/],
@@ -111,6 +112,19 @@ describe('the next step', () => {
   it('links the office to where it acts', () => {
     expect(step({ status: 'IN_PROGRESS', closeout: 'PENDING', closeoutId: 'c1' })?.href).toBe('/hr/closeout-review?status=PENDING&id=c1');
     expect(step({ status: 'IN_PROGRESS', closeout: 'ACCEPTED', tickets: [{ id: 't1', status: 'UNDER_REVIEW' }] })?.href).toBe('/operations/sales-tickets/t1');
+  });
+
+  it('opens the calendar on this job and its week, with the assign dialog where somebody has to be put on it', () => {
+    const calendar = (day: string | null, ...assignments: Array<[DispatchAssignmentStatus, string]>) => ({
+      assignments: assignments.map(([status]) => status),
+      calendar: { id: 'j1', code: 'WO-1', day, assignments: assignments.map(([status, on]) => ({ status, day: on })) },
+    });
+    expect(step(calendar('2026-09-24'))?.href).toBe('/operations/dispatch?q=WO-1&week=2026-09-24&assign=j1');
+    expect(step(calendar(null))?.href).toBe('/operations/dispatch?q=WO-1&assign=j1');
+    expect(step(calendar('2026-09-24', ['DECLINED', '2026-09-24']))?.href).toBe('/operations/dispatch?q=WO-1&week=2026-09-24&assign=j1');
+    // Posting and fixing are done on the card, so on the week of that card.
+    expect(step(calendar('2026-09-24', ['DECLINED', '2026-09-24'], ['TO_DISPATCH', '2026-10-02']))?.href).toBe('/operations/dispatch?q=WO-1&week=2026-10-02');
+    expect(step(calendar('2026-09-24', ['CONFLICT', '2026-10-05']))?.href).toBe('/operations/dispatch?q=WO-1&week=2026-10-05');
   });
 
   it('is nothing for a finished, cancelled or client job', () => {
@@ -152,7 +166,7 @@ describe('completing by itself', () => {
   });
 
   it('the next step names what the job still waits for, and nothing for a held or draft job', () => {
-    const step = (status: string) => nextStep({ status, assignments: ['ACCEPTED'], closeout: 'PENDING', clientRecord: false, closeoutId: 'c1', tickets: [{ id: 't1', status: 'SUBMITTED' }], formsDone: true });
+    const step = (status: string) => nextStep({ status, assignments: ['ACCEPTED'], closeout: 'PENDING', clientRecord: false, closeoutId: 'c1', tickets: [{ id: 't1', status: 'SUBMITTED' }], formsDone: true, calendar: { id: 'j1', code: 'WO-1', day: null, assignments: [] } });
     expect(step('IN_PROGRESS')?.completesOnce).toEqual(['the closeout is accepted', 'the sales ticket is approved']);
     expect(step('ON_HOLD')?.completesOnce).toEqual([]);
     expect(step('DRAFT')?.completesOnce).toEqual([]);

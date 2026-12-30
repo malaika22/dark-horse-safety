@@ -1,40 +1,33 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { buildPacket, isLive } from './closeout-packet';
 import { CloseoutsService } from './closeouts.service';
 
 const dec = (n: number) => new Prisma.Decimal(n);
 const user = { id: 'u1', email: 'a@x.test', role: 'ADMIN', status: 'ACTIVE' };
 
 function service(prisma: Record<string, unknown> = {}) {
-  const link = { requiredFormNames: jest.fn(), missingFormNames: jest.fn() };
-  // The decision runs in the job's transaction; the real one is tried on a database in test/job-flow.spec.ts.
+  // The decision runs in the job's transaction; the real one is tried on a database in test/closeouts.spec.ts.
   const flow = { run: (work: (tx: unknown) => unknown) => work(prisma), lock: jest.fn(), note: jest.fn(), closeoutRounds: jest.fn().mockResolvedValue([]), completeIfDone: jest.fn() };
-  return new CloseoutsService(prisma as never, link as never, flow as never);
+  return new CloseoutsService(prisma as never, flow as never);
 }
+const ticket = { id: 't1', submittedHours: dec(10), submittedValue: dec(900), serviceItem: 'H2S Standby', adjustedValue: null, detailPacket: null };
 
-describe('CloseoutsService.buildPacket', () => {
+describe('buildPacket', () => {
   it('leaves every section empty when the job has no records (nothing invented)', () => {
-    const p = service().buildPacket({ ticket: null, timeEntries: [], purchaseOrders: [], requiredForms: [], missingForms: [] });
-    expect(p).toMatchObject({ flags: [], flagCount: 0, avgDistanceMi: null, timeRows: [], forms: [], salesLines: [], purchaseOrders: [], salesTicketId: null });
+    const p = buildPacket({ tickets: [], timeEntries: [], purchaseOrders: [], requiredForms: [], missingForms: [] });
+    expect(p).toMatchObject({ flags: [], flagCount: 0, avgDistanceMi: null, timeRows: [], forms: [], salesLines: [], salesTotal: null, purchaseOrders: [], salesTicketId: null });
   });
 
   it('flags from this job only: hours vs ticket, POs over threshold, missing forms', () => {
-    const p = service().buildPacket({
-      ticket: { id: 't1', submittedHours: dec(10), submittedValue: dec(900), serviceItem: 'H2S Standby', adjustedValue: null },
+    const p = buildPacket({
+      tickets: [ticket],
       timeEntries: [
         { hours: dec(6), billableHours: null, nonBillableHours: null, employee: { firstName: 'Ann', lastName: 'Lee' }, clockInDistanceMi: 0.4 },
         { hours: dec(6), billableHours: dec(5), nonBillableHours: dec(1), employee: { firstName: 'Bo', lastName: 'Ray' }, clockInDistanceMi: null },
       ],
       // over the $3,000 PO_APPROVAL_THRESHOLD
-      purchaseOrders: [
-        {
-          code: 'PO-1',
-          poNumber: '7741',
-          vendorName: 'Rig Supply',
-          itemDescription: null,
-          lineTotal: dec(3240),
-        },
-      ],
+      purchaseOrders: [{ code: 'PO-1', poNumber: '7741', vendorName: 'Rig Supply', itemDescription: null, lineTotal: dec(3240) }],
       requiredForms: ['JSA', 'Customer Sign-Off'],
       missingForms: ['Customer Sign-Off'],
     });
@@ -45,10 +38,30 @@ describe('CloseoutsService.buildPacket', () => {
     expect(p.salesLines).toEqual([{ item: 'H2S Standby', hours: 10, total: 900 }]);
   });
 
+  it("shows every line of every technician's ticket, and holds all of them against all the time", () => {
+    const lines = [{ item: 'QA LABOR', qty: 2, rate: 10, amount: 20 }, { item: 'QA MONITOR', qty: 1, rate: 5, amount: 5 }];
+    const time = (hours: number) => ({ hours: dec(hours), billableHours: null, nonBillableHours: null, employee: { firstName: 'Ann', lastName: 'Lee' }, clockInDistanceMi: null });
+    const p = buildPacket({
+      tickets: [{ ...ticket, submittedHours: dec(3), submittedValue: dec(25), detailPacket: { lineItems: lines } }, { ...ticket, id: 't2', submittedHours: dec(4), submittedValue: dec(40), adjustedValue: dec(35) }],
+      timeEntries: [time(3), time(4)],
+      purchaseOrders: [], requiredForms: [], missingForms: [],
+    });
+    expect(p.salesLines).toEqual([{ item: 'QA LABOR', hours: 2, total: 20 }, { item: 'QA MONITOR', hours: 1, total: 5 }, { item: 'H2S Standby', hours: 4, total: 35 }]);
+    expect(p).toMatchObject({ salesTotal: 60, salesTicketId: 't1', flags: [] });
+  });
+
   it('counts a PO total the client repeated on every item row once per row', () => {
     const row = (lineTotal: number, unitPrice: number) => ({ code: 'PO-2', poNumber: '2025 67000524-PO', vendorName: 'V', itemDescription: null, lineTotal: dec(lineTotal), unitPrice: dec(unitPrice), quantity: null });
-    const p = service().buildPacket({ ticket: null, timeEntries: [], purchaseOrders: [row(532.65, 187.3), row(532.65, 92.35), row(532.65, 15), row(532.65, 238)], requiredForms: [], missingForms: [] });
+    const p = buildPacket({ tickets: [], timeEntries: [], purchaseOrders: [row(532.65, 187.3), row(532.65, 92.35), row(532.65, 15), row(532.65, 238)], requiredForms: [], missingForms: [] });
     expect(p.purchaseOrders.map((po) => po.amount)).toEqual([187.3, 92.35, 15, 238]);
+  });
+});
+
+describe('isLive', () => {
+  it('is an open closeout of a job made in the app: never an accepted one, never one of the client', () => {
+    const live = (status: string, recordKind: string | null = null) => isLive({ status, workOrder: { recordKind } });
+    expect(['PENDING', 'HELD', 'RETURNED', 'ACCEPTED'].map((status) => live(status))).toEqual([true, true, true, false]);
+    expect(live('PENDING', 'work_order')).toBe(false);
   });
 });
 
@@ -69,27 +82,5 @@ describe('CloseoutsService.decide', () => {
     };
     await expect(service(prisma).decide('c1', { decision: 'ACCEPT' }, user)).rejects.toBeInstanceOf(BadRequestException);
     expect(updateMany.mock.calls[0][0].where).toEqual({ id: 'c1', status: { in: ['PENDING', 'HELD'] } });
-  });
-});
-
-describe('CloseoutsService.refreshFlags', () => {
-  it('reads only this job and never writes the technician photos, sales total or notes', async () => {
-    const update = jest.fn().mockResolvedValue({});
-    const timeEntry = { findMany: jest.fn().mockResolvedValue([]) };
-    const purchaseOrder = { findMany: jest.fn().mockResolvedValue([]) };
-    const prisma = {
-      closeoutReview: {
-        findMany: jest.fn().mockResolvedValue([{ id: 'c1', customerId: 'cu1', workOrder: { id: 'w1', code: 'WO-1', salesTickets: [] } }]),
-        update,
-      },
-      timeEntry,
-      purchaseOrder,
-    };
-    const link = { requiredFormNames: jest.fn().mockResolvedValue([]), missingFormNames: jest.fn().mockResolvedValue([]) };
-    await new CloseoutsService(prisma as never, link as never, {} as never).refreshFlags();
-    expect(timeEntry.findMany.mock.calls[0][0].where).toEqual({ archivedAt: null, duplicateOfId: null, workOrderCode: 'WO-1' });
-    expect(purchaseOrder.findMany.mock.calls[0][0].where).toEqual({ workOrderId: 'w1' });
-    const data = update.mock.calls[0][0].data;
-    for (const key of ['photos', 'salesTotal', 'submissionNote', 'decisionNote', 'locationLabel']) expect(data).not.toHaveProperty(key);
   });
 });

@@ -236,7 +236,7 @@ describeWithDatabase('job details and the customer PO', () => {
     // The steps are in the job's history, not in its Notes.
     expect((await prisma.workOrder.findUniqueOrThrow({ where: { id }, select: { notes: true } })).notes).toBeNull();
     const history = await prisma.recordEvent.findMany({ where: { recordType: 'WORK_ORDER', recordId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-    expect(history.map((event) => event.action)).toEqual(['PO_REQUESTED', 'PO_RECEIVED', 'PO_ATTACHED']);
+    expect(history.map((event) => event.action)).toEqual(['CREATED', 'PO_REQUESTED', 'PO_RECEIVED', 'PO_ATTACHED']);
 
     // Office only, as before; and a complete job can still get its PO, a cancelled one cannot.
     expect((await call(phone, 'post', `/crm/work-orders/${id}/attach-po`, { poNumber: 'QA' })).status).toBe(403);

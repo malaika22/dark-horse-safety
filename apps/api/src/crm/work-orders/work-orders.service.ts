@@ -31,7 +31,7 @@ import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
-import { MOVE_TO, SHOWN_ONLY, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere } from './job-flow';
+import { MOVE_TO, SHOWN_ONLY, assignHref, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere, type JobOnCalendar } from './job-flow';
 import { JobFlowService } from './job-flow.service';
 import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
 import { chosenTrucks } from '../../fleet/trucks/trucks.snapshot';
@@ -254,6 +254,21 @@ function timesheetRows(
     rows.set(technician, row);
   }
   return [...rows.values()];
+}
+
+/**
+ * A job's hours by technician: always its timesheet, so nothing stored on the closeout hides them. The closeout's own
+ * rows count only on a client job, or when it was accepted and there is no time entry left to read.
+ */
+function jobTimeRows(
+  wo: { recordKind: string | null },
+  closeout: { status: CloseoutStatus; timeRows: Prisma.JsonValue } | null,
+  entries: Parameters<typeof timesheetRows>[0],
+) {
+  const stored = isClientRecord('JOB', wo) || (closeout?.status === CloseoutStatus.ACCEPTED && !entries.length);
+  return stored && Array.isArray(closeout?.timeRows)
+    ? (closeout.timeRows as Array<{ technician?: string; clocked?: number; billable?: number; nonBillable?: number }>)
+    : timesheetRows(entries);
 }
 
 @Injectable()
@@ -788,7 +803,10 @@ export class WorkOrdersService {
           location: { select: { id: true, name: true, code: true } },
         },
       });
-      if (quote) {
+      if (!quote) {
+        await this.events.record(tx, { type: 'WORK_ORDER', id: wo.id, action: 'CREATED', user });
+      } else {
+        // Its own first line says "Made from quote ...".
         await this.closeQuote(tx, quote, { id: wo.id, code, jobType: dto.category, site: wo.location?.name, day: dto.serviceDate?.slice(0, 10), user, at: new Date() });
       }
       await this.addCrew(tx, wo, techIds, truckOf, crew, user);
@@ -1615,6 +1633,7 @@ export class WorkOrdersService {
     category: string | null;
     jobType: string | null;
     submissionNumber: string | null;
+    recordKind: string | null;
     status: CrmRecordStatus;
     serviceDate: Date | null;
     scheduledStart: string | null;
@@ -1689,8 +1708,8 @@ export class WorkOrdersService {
           : fmtShortDate(start)
       : '—';
 
-    // The close-out's own checklist, for a job closed in the app.
-    const closeoutForms = row.closeoutReviews[0]?.forms;
+    // The close-out's own checklist, on a client job. Elsewhere it is what was there on the day it was accepted, so the filed forms are counted.
+    const closeoutForms = isClientRecord('JOB', row) ? row.closeoutReviews[0]?.forms : null;
     const checklist = Array.isArray(closeoutForms) ? (closeoutForms as Array<{ status?: string }>) : [];
     const ticket = row.salesTickets[0];
 
@@ -1958,10 +1977,8 @@ export class WorkOrdersService {
       where: { workOrderId: id },
       orderBy: { submittedAt: 'desc' },
     });
-    // Same source as the job packet: the closeout's time rows, else the timesheet entries for this job.
-    const timeRows: Array<{ clocked?: number; billable?: number }> = Array.isArray(closeout?.timeRows)
-      ? (closeout.timeRows as Array<{ clocked?: number; billable?: number }>)
-      : timesheetRows(await this.timeEntries(wo.code));
+    // Same source as the job packet.
+    const timeRows = jobTimeRows(wo, closeout, await this.timeEntries(wo.code));
     const hoursValue = Math.round(timeRows.reduce((s, r) => s + Number(r.clocked ?? r.billable ?? 0), 0) * 10) / 10;
     const hoursLabel = `${hoursValue.toFixed(1)} H`;
     const loggedBy = timeRows.filter((r) => Number(r.clocked ?? r.billable ?? 0) > 0).length;
@@ -2307,6 +2324,12 @@ export class WorkOrdersService {
     }
 
     const closeout = wo.closeoutReviews[0] ?? null;
+    const calendar: JobOnCalendar = {
+      id: wo.id,
+      code: wo.code,
+      day: wo.serviceDate ? yardYmd(wo.serviceDate) : null,
+      assignments: wo.dispatchAssignments.map((d) => ({ status: d.status, day: d.scheduledDate.toISOString().slice(0, 10) })),
+    };
     const flowFacts = { status: wo.status, assignments: wo.dispatchAssignments.map((d) => d.status), closeout: closeout?.status ?? null };
     const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos, labels, trucks] = await Promise.all([
       this.filedDocuments(wo.id, wo.code),
@@ -2416,7 +2439,8 @@ export class WorkOrdersService {
       ...linkedPhotos,
       ...closeoutPhotos.flatMap((photo) => {
         const url = typeof photo.url === 'string' ? photo.url : '';
-        if (!url.startsWith('https://')) return [];
+        // An accepted closeout keeps the job's pictures too: each is listed once.
+        if (!url.startsWith('https://') || linkedPhotos.some((linked) => linked.url === url)) return [];
         return [{ url, kind: null, formName: photo.label ?? null, columnName: null }];
       }),
     ];
@@ -2425,14 +2449,7 @@ export class WorkOrdersService {
     const photos = allPhotos
       .filter((photo) => notSignature(photo) && !/signature/i.test(photo.formName ?? ''))
       .map((photo) => ({ ...photo, takenBy: ('id' in photo && photo.id && takenBy.get(photo.id)) || null }));
-    const timeRows = Array.isArray(closeout?.timeRows)
-      ? (closeout.timeRows as Array<{
-          technician?: string;
-          clocked?: number;
-          billable?: number;
-          nonBillable?: number;
-        }>)
-      : timesheetRows(entries);
+    const timeRows = jobTimeRows(wo, closeout, entries);
     const extras = extrasRows[0]?.f ?? {};
     const field = (key: string) => (extras[key] ?? '').replace(/\s*\r?\n\s*/g, ' · ').trim() || null;
     const jobDay = handoff?.jobDate?.slice(0, 10) ?? wo.serviceDate?.toISOString().slice(0, 10) ?? null;
@@ -2701,7 +2718,10 @@ export class WorkOrdersService {
           closeoutId: closeout?.id ?? null,
           tickets: wo.salesTickets.filter((t) => t.status !== SalesTicketStatus.CANCELLED),
           formsDone: formsFiled,
+          calendar,
         }),
+        /** Where a technician is put on this job. */
+        assignHref: assignHref(calendar),
         category: wo.category,
         serviceDate: wo.serviceDate?.toISOString() ?? null,
         scheduledStart: scheduleStart,

@@ -8,42 +8,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { isClientRecord } from '../../common/client-record';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
-import { MobileSettingsLink } from '../../mobile/mobile-settings-link.service';
 import { assignmentOf, tell } from '../../mobile/notices';
 import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
-import {
-  PO_APPROVAL_THRESHOLD,
-  poLineAmounts,
-} from '../../operations/common/po-total';
-
-type FlagItem = { code: string; message: string };
-type TimeRow = {
-  technician: string;
-  clocked: number;
-  billable: number | null;
-  nonBillable: number | null;
-};
-type FormItem = { name: string; status: 'SUBMITTED' | 'MISSING' };
-type PhotoItem = { label: string; locked?: boolean; url?: string };
-type SalesLine = { item: string; hours: number | null; total: number };
-type PoItem = {
-  code: string;
-  label: string;
-  amount: number;
-  overThreshold: boolean;
-};
-
-function money(n: Prisma.Decimal | number | null | undefined) {
-  const v = n == null ? 0 : Number(n);
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-}
-
-function shortName(first?: string | null, last?: string | null) {
-  const f = (first ?? '').trim();
-  const l = (last ?? '').trim();
-  if (f && l) return `${f[0]!.toUpperCase()}. ${l.toUpperCase()}`;
-  return (l || f || '—').toUpperCase();
-}
+import { isLive, livePackets, money, shortName, type FlagItem, type FormItem, type LivePacket, type PhotoItem, type PoItem, type SalesLine, type TimeRow } from './closeout-packet';
 
 function displayUser(user: {
   firstName?: string | null;
@@ -115,7 +82,6 @@ function asArray<T>(v: unknown): T[] {
 export class CloseoutsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly link: MobileSettingsLink,
     private readonly flow: JobFlowService,
   ) {}
 
@@ -128,6 +94,7 @@ export class CloseoutsService {
         title: true,
         category: true,
         amount: true,
+        recordKind: true,
         location: { select: { name: true } },
       },
     },
@@ -165,6 +132,12 @@ export class CloseoutsService {
     };
   }
 
+  /** Open closeouts with their sections worked out now (closeout-packet); the others as they were stored. */
+  private async current<T extends Parameters<typeof livePackets>[1][number] & Parameters<typeof isLive>[0]>(rows: T[], withPhotos = true) {
+    const live = await livePackets(this.prisma, rows.filter(isLive), withPhotos);
+    return rows.map((row): T & Partial<LivePacket> => ({ ...row, ...live.get(row.id) }));
+  }
+
   private mapDetail(
     row: {
       id: string;
@@ -177,12 +150,12 @@ export class CloseoutsService {
       locationLabel: string | null;
       flagCount: number;
       flags: unknown;
-      avgDistanceMi: Prisma.Decimal | null;
+      avgDistanceMi: Prisma.Decimal | number | null;
       timeRows: unknown;
       forms: unknown;
       photos: unknown;
       salesLines: unknown;
-      salesTotal: Prisma.Decimal | null;
+      salesTotal: Prisma.Decimal | number | null;
       purchaseOrders: unknown;
       salesTicketId: string | null;
       submissionNote: string | null;
@@ -230,6 +203,8 @@ export class CloseoutsService {
       status: row.status,
       flagCount: row.flagCount,
       flags,
+      /** False on one that was accepted before closeouts kept what the office saw: its sections are not known, not empty. */
+      recordsKept: row.flags != null || row.timeRows != null,
       avgDistanceMi: row.avgDistanceMi != null ? money(row.avgDistanceMi) : null,
       timeRows,
       forms,
@@ -257,125 +232,10 @@ export class CloseoutsService {
     };
   }
 
-  /**
-   * Flags and packet sections from this work order's own records only: its time entries, its sales ticket, its
-   * purchase orders and its required forms. A section with no records stays empty; nothing is filled in.
-   */
-  buildPacket(input: {
-    ticket: {
-      id: string;
-      submittedHours: Prisma.Decimal;
-      submittedValue: Prisma.Decimal;
-      serviceItem: string;
-      adjustedValue: Prisma.Decimal | null;
-    } | null;
-    timeEntries: Array<{
-      hours: Prisma.Decimal;
-      billableHours: Prisma.Decimal | null;
-      nonBillableHours: Prisma.Decimal | null;
-      employee: { firstName: string; lastName: string };
-      clockInDistanceMi: number | null;
-    }>;
-    purchaseOrders: Array<{
-      code: string;
-      poNumber: string | null;
-      vendorName: string | null;
-      itemDescription: string | null;
-      lineTotal: Prisma.Decimal | null;
-      quantity?: Prisma.Decimal | null;
-      unitPrice?: Prisma.Decimal | null;
-    }>;
-    requiredForms: string[];
-    missingForms: string[];
-  }) {
-    const flags: FlagItem[] = [];
-    const workedHours = input.timeEntries.reduce((s, e) => s + money(e.hours), 0);
-    if (input.ticket && input.timeEntries.length) {
-      const ticketHours = money(input.ticket.submittedHours);
-      if (Math.abs(workedHours - ticketHours) >= 0.5) {
-        const delta = Math.round((ticketHours - workedHours) * 10) / 10;
-        flags.push({
-          code: 'HOURS_VARIANCE',
-          message: `Hours variance: ${workedHours.toFixed(1)} H worked vs ${ticketHours.toFixed(1)} H on ticket (${delta >= 0 ? '+' : ''}${delta.toFixed(1)} H)`,
-        });
-      }
-    }
-
-    // Same threshold as the PO list and form. shortcut: not a client setting yet (client question); move it to Settings when it is.
-    const poThreshold = PO_APPROVAL_THRESHOLD;
-    // Old client forms repeat the whole PO total on every item row: each row's own money, per PO.
-    const byPo = new Map<string, typeof input.purchaseOrders>();
-    for (const po of input.purchaseOrders) byPo.set(po.poNumber || po.code, [...(byPo.get(po.poNumber || po.code) ?? []), po]);
-    const lineAmount = new Map<(typeof input.purchaseOrders)[number], number>();
-    for (const rows of byPo.values()) poLineAmounts(rows).forEach((v, i) => lineAmount.set(rows[i], Math.round(v * 100) / 100));
-    const purchaseOrders: PoItem[] = input.purchaseOrders.map((po) => {
-      const amount = lineAmount.get(po) ?? money(po.lineTotal);
-      const over = amount > poThreshold;
-      return {
-        code: po.poNumber || po.code,
-        label: `${po.vendorName || po.itemDescription || '—'}${over ? ' (Over Threshold)' : ''}`.toUpperCase(),
-        amount,
-        overThreshold: over,
-      };
-    });
-    for (const po of purchaseOrders) {
-      if (po.overThreshold) {
-        flags.push({
-          code: 'PO_OVER_THRESHOLD',
-          message: `PO over threshold: ${po.code} $${po.amount.toLocaleString('en-US')} exceeds the $${poThreshold.toLocaleString('en-US')} limit`,
-        });
-      }
-    }
-    for (const name of input.missingForms) {
-      flags.push({ code: 'FORM_MISSING', message: `${name} not submitted` });
-    }
-
-    const timeRows: TimeRow[] = input.timeEntries.map((e) => ({
-      technician: shortName(e.employee.firstName, e.employee.lastName),
-      clocked: money(e.hours),
-      billable: e.billableHours != null ? money(e.billableHours) : null,
-      nonBillable: e.nonBillableHours != null ? money(e.nonBillableHours) : null,
-    }));
-
-    const distances = input.timeEntries
-      .map((e) => e.clockInDistanceMi)
-      .filter((d): d is number => d != null && Number.isFinite(d));
-    const avgDistanceMi = distances.length
-      ? Math.round((distances.reduce((a, b) => a + b, 0) / distances.length) * 10) / 10
-      : null;
-
-    const forms: FormItem[] = input.requiredForms.map((name) => ({
-      name,
-      status: input.missingForms.includes(name) ? 'MISSING' : 'SUBMITTED',
-    }));
-
-    // The ticket is one service line; the app stores no line split.
-    const salesLines: SalesLine[] = input.ticket
-      ? [
-          {
-            item: input.ticket.serviceItem,
-            hours: money(input.ticket.submittedHours),
-            total: money(input.ticket.adjustedValue ?? input.ticket.submittedValue),
-          },
-        ]
-      : [];
-
-    return {
-      flags,
-      flagCount: flags.length,
-      avgDistanceMi,
-      timeRows,
-      forms,
-      salesLines,
-      purchaseOrders,
-      salesTicketId: input.ticket?.id ?? null,
-    };
-  }
-
   /** One queue per status (Pending by default; Held and Returned stay open on the HR dashboard too). */
   async overview(query: CloseoutListQueryDto = {}) {
     const status = query.status ?? CloseoutStatus.PENDING;
-    const [rows, grouped] = await Promise.all([
+    const [stored, grouped] = await Promise.all([
       this.prisma.closeoutReview.findMany({
         where: { status },
         orderBy: { submittedAt: 'asc' },
@@ -389,6 +249,7 @@ export class CloseoutsService {
       }),
     ]);
     const counts = Object.fromEntries(grouped.map((g) => [g.status, g._count._all]));
+    const rows = await this.current(stored, false);
 
     const openFlags = rows.reduce((s, r) => s + r.flagCount, 0);
     const distances = rows
@@ -431,75 +292,8 @@ export class CloseoutsService {
     });
     if (!row) throw new NotFoundException('Closeout not found');
     // Every time it was sent and every answer, with the reason: a corrected closeout keeps what was returned and why.
-    return { data: { ...this.mapDetail(row), rounds: await this.flow.closeoutRounds(this.prisma, row.workOrderId) } };
-  }
-
-  async refreshFlags() {
-    const pending = await this.prisma.closeoutReview.findMany({
-      where: { status: CloseoutStatus.PENDING },
-      include: {
-        workOrder: {
-          include: {
-            salesTickets: {
-              where: { archivedAt: null },
-              orderBy: { createdAt: 'desc' },
-              take: 1,
-            },
-          },
-        },
-      },
-    });
-
-    let updated = 0;
-    for (const row of pending) {
-      const wo = row.workOrder;
-      const [timeEntries, purchaseOrders, requiredForms, missingForms] = await Promise.all([
-        // Only this job's time, never the technician's other jobs.
-        this.prisma.timeEntry.findMany({
-          where: { archivedAt: null, duplicateOfId: null, workOrderCode: wo.code },
-          orderBy: [{ workDate: 'asc' }, { id: 'asc' }],
-          take: 100,
-          include: { employee: { select: { firstName: true, lastName: true } } },
-        }),
-        this.prisma.purchaseOrder.findMany({
-          where: { workOrderId: wo.id },
-          orderBy: [{ poDate: 'asc' }, { code: 'asc' }],
-          take: 50,
-        }),
-        this.link.requiredFormNames(wo.id),
-        this.link.missingFormNames(wo.id),
-      ]);
-      const packet = this.buildPacket({
-        ticket: wo.salesTickets[0] ?? null,
-        timeEntries,
-        purchaseOrders,
-        requiredForms,
-        missingForms,
-      });
-
-      // The technician's photos, sales total, notes and location stay as submitted.
-      await this.prisma.closeoutReview.update({
-        where: { id: row.id },
-        data: {
-          flagCount: packet.flagCount,
-          flags: packet.flags,
-          avgDistanceMi: packet.avgDistanceMi,
-          timeRows: packet.timeRows,
-          forms: packet.forms,
-          salesLines: packet.salesLines,
-          purchaseOrders: packet.purchaseOrders,
-          salesTicketId: packet.salesTicketId,
-        },
-      });
-      updated += 1;
-    }
-
-    return {
-      data: {
-        updated,
-        message: `Refreshed flags on ${updated} closeout${updated === 1 ? '' : 's'}`,
-      },
-    };
+    const [current] = await this.current([row]);
+    return { data: { ...this.mapDetail(current), rounds: await this.flow.closeoutRounds(this.prisma, row.workOrderId) } };
   }
 
   async decide(id: string, dto: CloseoutDecisionDto, user: AuthUser) {
@@ -525,7 +319,7 @@ export class CloseoutsService {
     // The decision, its line in the job's history and, if it was the last thing missing, the job completing: saved together.
     const count = await this.flow.run(async (tx) => {
       await this.flow.lock(tx, row.workOrderId);
-      const before = await tx.closeoutReview.findUnique({ where: { id }, select: { status: true, decisionNote: true, submittedById: true, workOrder: { select: { code: true, recordKind: true } } } });
+      const before = await tx.closeoutReview.findUnique({ where: { id }, select: { id: true, workOrderId: true, status: true, decisionNote: true, submittedById: true, salesTicketId: true, photos: true, workOrder: { select: { code: true, recordKind: true } } } });
       const decidedAt = new Date();
       // Pending and held closeouts can be decided; the status check and the write are one query.
       const decided = await tx.closeoutReview.updateMany({
@@ -539,6 +333,11 @@ export class CloseoutsService {
         },
       });
       if (!decided.count) return 0;
+      // Accepted: it keeps what the office saw. Never on one of the client's jobs.
+      if (status === CloseoutStatus.ACCEPTED && before && isLive(before)) {
+        const packet = (await livePackets(tx, [before])).get(id)!;
+        await tx.closeoutReview.update({ where: { id }, data: packet });
+      }
       const sent = (await this.flow.closeoutRounds(tx, row.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').length;
       await this.flow.note(tx, row.workOrderId, `CLOSEOUT_${status}`, user, { reason: note, new: { round: sent || 1 } });
       // Holding a held closeout again for the same reason is no news.

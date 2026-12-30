@@ -14,7 +14,9 @@ function relative(iso: string) {
 }
 
 const ACTIONS: Record<string, string> = {
+  CREATED: "Work order created",
   MADE_FROM_QUOTE: "Made from a quote",
+  POSTED: "Posted to the phone",
   HOLD: "Put on hold",
   RELEASE: "Released from hold",
   ACCEPT: "Job accepted on the phone",
@@ -63,7 +65,8 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
 function eventLabel(event: CrmRecordEvent) {
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
-  const what = ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
+  // An override of a job that was still waiting sends it to the phone in the same step.
+  const what = event.action === "OVERRIDE" && event.new?.dispatchStatus === "POSTED" ? "Dispatch override, posted to the phone" : ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
   if (event.action === "STATUS" && typeof event.new?.status === "string") {
     return `Status changed to ${event.new.status.replace(/_/g, " ").toLowerCase()}`;
   }

@@ -1742,11 +1742,6 @@ export const hrApi = {
     api.get<ApiData<HrCloseoutsOverview>>(`/hr/closeouts${q(params)}`),
   getCloseout: (id: string) =>
     api.get<ApiData<HrCloseoutDetail>>(`/hr/closeouts/${id}`),
-  refreshCloseoutFlags: () =>
-    api.post<ApiData<{ updated: number; message: string }>>(
-      `/hr/closeouts/refresh-flags`,
-      {},
-    ),
   decideCloseout: (
     id: string,
     body: { decision: "ACCEPT" | "RETURN" | "HOLD"; note?: string },
@@ -1824,6 +1819,8 @@ export type HrCloseoutDetail = {
   status: string;
   flagCount: number;
   flags: Array<{ code: string; message: string }>;
+  /** False on one accepted before closeouts kept what the office saw: its sections are not known. */
+  recordsKept: boolean;
   avgDistanceMi?: number | null;
   timeRows: Array<{
     technician: string;
@@ -1832,6 +1829,7 @@ export type HrCloseoutDetail = {
     nonBillable: number | null;
   }>;
   forms: Array<{ name: string; status: "SUBMITTED" | "MISSING" | string }>;
+  /** `locked`: a signature; the others are pictures of the job. */
   photos: Array<{ label: string; locked?: boolean; url?: string }>;
   salesLines: Array<{
     item: string;

@@ -660,6 +660,7 @@ export function MarkAsAcceptedModal({
           <DashboardToolbarButton
             variant="primary"
             disabled={submitting || !acceptedBy.trim()}
+            disabledReason={acceptedBy.trim() ? undefined : "Write who accepted it"}
             onClick={() => {
               void (async () => {
                 setSubmitting(true);
@@ -687,6 +688,7 @@ export function MarkAsAcceptedModal({
       <div className="space-y-4">
         <DashboardTextField
           label="Accepted By"
+          required
           value={acceptedBy}
           onChange={(e) => setAcceptedBy(e.target.value)}
         />

@@ -49,6 +49,7 @@ import {
   OpsAllCaughtUpState,
 } from "@/features/operations/operations-states";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { mondayOf, shownWeek } from "@/lib/dispatch-calendar";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 
 type Tab = "SCHEDULE" | "ACCEPTANCE";
@@ -61,17 +62,15 @@ const DispatchMap = dynamic(() => import("@/features/operations/dispatch-map").t
 
 const NOTIFY_OFF = "Push and text notifications aren't connected yet. Techs see posted jobs in the mobile app.";
 
-/** Week, tab, view, filters and page live in the URL, so refresh and Back keep them. `week` "" = this week; `day` is the map's, "" = `postDate`. */
-const URL_DEFAULTS = { week: "", day: "", tab: "SCHEDULE", view: "BOARD", crew: "", customer: "", page: "1", pageSize: "25" };
-
-/** The Monday of the week holding a "YYYY-MM-DD" day. */
-function mondayOf(ymd: string) {
-  const dow = new Date(`${ymd}T12:00:00Z`).getUTCDay();
-  return addDaysYmd(ymd, -((dow + 6) % 7));
-}
+/**
+ * Week, tab, view, filters and page live in the URL, so refresh and Back keep them. `week` "" = this week; `day` is the map's, "" = `postDate`.
+ * `assign`: a job's page asks for the Assign Job dialog for that job; it leaves the address when the dialog closes.
+ */
+const URL_DEFAULTS = { week: "", day: "", assign: "", tab: "SCHEDULE", view: "BOARD", crew: "", customer: "", page: "1", pageSize: "25" };
 
 function cardTone(card: DispatchCard) {
-  const s = card.status.toUpperCase();
+  const s = card.shownStatus.toUpperCase();
+  if (s === "COMPLETED" || s === "CANCELLED") return "border-[#27272A] bg-[#18181B] text-[#A1A1AA]";
   if (s === "ACCEPTED") return "border-[#203B2C] bg-[#163024] text-[#ACEBCE]";
   if (s === "PTO") return "border-[#18181B] bg-[#18181B] text-[#71717B]";
   if (s === "CONFLICT" || card.conflictKind === "CERT" || card.conflictKind === "ASSET" || card.conflictKind === "OVERLAP")
@@ -106,7 +105,7 @@ export function DispatchCalendarPage() {
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
   const today = yardTodayYmd();
-  const from = url.week || mondayOf(today);
+  const from = shownWeek(url.week, today);
   const to = addDaysYmd(from, 6);
   const tab = url.tab as Tab;
   const view: ViewMode = url.view === "MAP" && !canManage ? "BOARD" : (url.view as ViewMode);
@@ -148,6 +147,7 @@ export function DispatchCalendarPage() {
   const [rescheduleCard, setRescheduleCard] = React.useState<DispatchCard | null>(null);
 
   const refresh = React.useCallback(() => setReloadKey((k) => k + 1), []);
+  const linkedJob = canManage ? url.assign : "";
 
   // Post defaults to today when today is in the shown week, else the week's Monday; the dialog picks any day.
   const postDate = today >= from && today <= to ? today : from;
@@ -316,10 +316,10 @@ export function DispatchCalendarPage() {
           <span
             className={cn(
               "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
-              dispatchStatusTone(row.status),
+              dispatchStatusTone(row.shownStatus),
             )}
           >
-            {row.status.replace(/_/g, " ")}
+            {row.shownStatus.replace(/_/g, " ")}
           </span>
         ),
       },
@@ -416,7 +416,7 @@ export function DispatchCalendarPage() {
           {card.locationName}
         </p>
         <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
-          {card.conflictLabel || card.status.replace(/_/g, " ")}
+          {(card.shownStatus === card.status && card.conflictLabel) || card.shownStatus.replace(/_/g, " ")}
         </p>
         {card.trucks?.length ? (
           <p className="mt-0.5 truncate font-sans text-[12px] uppercase opacity-80">
@@ -537,7 +537,7 @@ export function DispatchCalendarPage() {
               onChange={(e) => jumpTo(e.target.value, onMap ? e.target.value : "")}
               className="h-8 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
             />
-            <DashboardToolbarButton disabled={!url.week && !url.day} onClick={() => jumpTo(today)}>
+            <DashboardToolbarButton disabled={from === mondayOf(today) && !url.day} onClick={() => jumpTo(today)}>
               Today
             </DashboardToolbarButton>
             {canManage ? (
@@ -661,10 +661,8 @@ export function DispatchCalendarPage() {
                       disabled={!canManage}
                       className="border-b-[0.5px] border-[#18181B] p-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] enabled:hover:bg-[#18181B]"
                       onClick={() => {
-                        setAssignDefaults({
-                          employeeId: row.employeeId,
-                          scheduledDate: from,
-                        });
+                        // The name is no day: the job brings its own.
+                        setAssignDefaults({ employeeId: row.employeeId });
                         setAssignOpen(true);
                       }}
                     >
@@ -709,6 +707,7 @@ export function DispatchCalendarPage() {
                 <span className="text-[#ACEBCE]">■ Accepted</span>
                 <span className="text-[#CAC897]">■ Not Accepted / Req</span>
                 <span className="text-[#E8A0A0]">■ Conflict</span>
+                <span className="text-[#A1A1AA]">■ Completed</span>
                 <span className="text-[#71717B]">■ Time Off</span>
               </div>
             </div>
@@ -757,6 +756,17 @@ export function DispatchCalendarPage() {
           setCardOpen(false);
           setRescheduleCard(card);
         }}
+        onPost={async (card) => {
+          // What stops it is said with its links, as when a whole day is posted.
+          const { data } = await operationsApi.postDispatchPreview(card.scheduledDate);
+          const stopped = data.leftOut.filter((row) => row.assignmentId === card.id);
+          if (stopped.length) return stopped;
+          await operationsApi.postDispatchToMobile({ ids: [card.id], date: card.scheduledDate });
+          toastSuccess("Posted to the phone");
+          setCardOpen(false);
+          refresh();
+          return [];
+        }}
         onTruck={async (card, truck, overrideReason) => {
           const { data } = await operationsApi.setDispatchTruck(card.id, truck, overrideReason);
           toastSuccess(truck ? "Truck saved" : "Truck taken off");
@@ -772,10 +782,13 @@ export function DispatchCalendarPage() {
       />
 
       <AssignJobModal
-        open={assignOpen}
+        open={assignOpen || Boolean(linkedJob)}
         options={options}
-        defaults={assignDefaults}
-        onClose={() => setAssignOpen(false)}
+        defaults={linkedJob ? { workOrderId: linkedJob } : assignDefaults}
+        onClose={() => {
+          setAssignOpen(false);
+          if (url.assign) setUrl({ assign: "" });
+        }}
         onAssigned={refresh}
       />
 

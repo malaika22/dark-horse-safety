@@ -429,7 +429,8 @@ export class MobileJobsService {
     const r = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId } });
     if (!r) return { data: { status: 'NOT_SUBMITTED', flaggedItems: [] } };
     const status = r.status === 'ACCEPTED' ? 'APPROVED' : r.status === 'RETURNED' ? 'NEEDS_REVIEW' : 'SUBMITTED';
-    return { data: { status, decisionNote: r.decisionNote, flaggedItems: (r.flags as unknown[]) ?? [] } };
+    // An accepted closeout keeps the office's own flags; the technician has nothing left to do about them.
+    return { data: { status, decisionNote: r.decisionNote, flaggedItems: r.status === 'ACCEPTED' ? [] : ((r.flags as unknown[]) ?? []) } };
   }
 
   private async writeTicket(userId: string, id: string, dto: SalesTicketDto, mode: 'create' | 'correct') {

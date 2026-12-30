@@ -22,6 +22,7 @@ import {
 import { canOverride, isBlocked, notAboutJob, type DispatchCheck } from "@/lib/dispatch-checks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
+import { dateForJob, otherDayNote, type AssignDate } from "@/lib/dispatch-calendar";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { RecordLink } from "@/features/records/record-parts";
@@ -121,6 +122,7 @@ export function DispatchWorkOrderCardModal({
   onReassign,
   onReschedule,
   onChecks,
+  onPost,
   onTruck,
   onCancel,
 }: {
@@ -136,6 +138,8 @@ export function DispatchWorkOrderCardModal({
   onReschedule?: (card: DispatchCard) => void;
   /** The checks of the whole job, where a blocked person can be overridden. */
   onChecks?: (card: DispatchCard) => void;
+  /** Sends this one assignment to the phone; answers with what stopped it, nothing when it was posted. */
+  onPost?: (card: DispatchCard) => Promise<DispatchLeftOut[]>;
   /** Null takes the truck off. */
   onTruck?: (card: DispatchCard, truck: string | null, overrideReason?: string) => Promise<void>;
   onCancel?: (card: DispatchCard, reason: string) => Promise<void>;
@@ -145,6 +149,7 @@ export function DispatchWorkOrderCardModal({
   const [busy, setBusy] = React.useState(false);
   const [truck, setTruck] = React.useState("");
   const [truckReason, setTruckReason] = React.useState("");
+  const [notPosted, setNotPosted] = React.useState<DispatchLeftOut[]>([]);
   const truckChoices = useTruckChoices(open && canEdit);
   // Reset the confirm step for each card shown (state adjusted during render, not in an effect).
   const shownFor = open ? card?.id : undefined;
@@ -155,6 +160,7 @@ export function DispatchWorkOrderCardModal({
     setReason("");
     setTruck(card?.truck ?? "");
     setTruckReason("");
+    setNotPosted([]);
   }
   const changed = truck !== (card?.truck ?? "");
   const { ready, results } = useDispatchChecks(open && canEdit && card?.workOrderId && truck ? [{ workOrderId: card.workOrderId, truck }] : []);
@@ -173,6 +179,20 @@ export function DispatchWorkOrderCardModal({
   const location = [card.locationName, card.locationMeta]
     .filter(Boolean)
     .join(" · ");
+
+  const canPost = canEdit && Boolean(onPost) && card.status === "TO_DISPATCH" && Boolean(card.employeeId);
+
+  async function post() {
+    if (!card || !onPost) return;
+    setBusy(true);
+    try {
+      setNotPosted(await onPost(card));
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function saveTruck(next: string | null) {
     if (!card || !onTruck) return;
@@ -237,9 +257,16 @@ export function DispatchWorkOrderCardModal({
               <>
                 <SecondaryBtn onClick={() => onChecks?.(card)}>Checks</SecondaryBtn>
                 <SecondaryBtn onClick={() => onReassign?.(card)}>Reassign</SecondaryBtn>
-                <PayrollPrimaryButton onClick={() => onReschedule?.(card)}>
-                  Reschedule
-                </PayrollPrimaryButton>
+                {canPost ? (
+                  <>
+                    <SecondaryBtn onClick={() => onReschedule?.(card)}>Reschedule</SecondaryBtn>
+                    <PayrollPrimaryButton disabled={busy} onClick={() => void post()}>
+                      Post to phone
+                    </PayrollPrimaryButton>
+                  </>
+                ) : (
+                  <PayrollPrimaryButton onClick={() => onReschedule?.(card)}>Reschedule</PayrollPrimaryButton>
+                )}
               </>
             ) : null}
           </div>
@@ -259,14 +286,14 @@ export function DispatchWorkOrderCardModal({
               {location || "—"}
             </p>
           </div>
-          <span className={cn("inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase", dispatchStatusTone(card.status))}>
-            {card.status.replace(/_/g, " ")}
+          <span className={cn("inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase", dispatchStatusTone(card.shownStatus))}>
+            {card.shownStatus.replace(/_/g, " ")}
           </span>
         </div>
         <div className="flex flex-wrap gap-3 border-t-[0.5px] border-[#18181B] pt-3">
           <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
             {card.employeeName}
-            {card.status === "ACCEPTED" ? <span className="text-[#22C55E]">✓</span> : null}
+            {card.shownStatus === "ACCEPTED" ? <span className="text-[#22C55E]">✓</span> : null}
           </span>
         </div>
         {canEdit && onTruck ? (
@@ -293,7 +320,7 @@ export function DispatchWorkOrderCardModal({
             ) : null}
           </div>
         ) : null}
-        {card.conflictLabel ? (
+        {card.conflictLabel && card.shownStatus === card.status ? (
           <p className="font-sans text-[12px] uppercase text-[#E8A0A0]">
             {card.conflictLabel}
           </p>
@@ -305,6 +332,7 @@ export function DispatchWorkOrderCardModal({
         ) : card.dispatchBlocked ? (
           <p className="font-sans text-[12px] text-[#FFB900]">{card.dispatchBlocked}</p>
         ) : null}
+        <LeftOutList rows={notPosted} />
         {confirmCancel ? (
           <ReasonField label="Why cancel this assignment?" value={reason} onChange={setReason} />
         ) : canRemove && onCancel ? (
@@ -629,14 +657,20 @@ export function AssignJobModal({
   defaults?: {
     employeeId?: string;
     scheduledDate?: string;
+    /** Opened for this job: it is chosen, with its own date. */
+    workOrderId?: string;
   };
   onClose: () => void;
   onAssigned: () => void;
 }) {
   const [employeeId, setEmployeeId] = React.useState("");
-  const [scheduledDate, setScheduledDate] = React.useState("");
+  const [when, setWhen] = React.useState<AssignDate>({ date: "", fromJob: false });
+  const scheduledDate = when.date;
   const [jobType, setJobType] = React.useState("VISIT");
-  const [workOrderId, setWorkOrderId] = React.useState("");
+  const [job, setJob] = React.useState<DispatchOptions["workOrders"][number] | null>(null);
+  const workOrderId = job?.value ?? "";
+  // The job the dialog was opened for takes nobody any more.
+  const [notOpen, setNotOpen] = React.useState(false);
   const [woSearch, setWoSearch] = React.useState("");
   const woQ = useDebouncedValue(woSearch.trim());
   const [workOrders, setWorkOrders] = React.useState<DispatchOptions["workOrders"] | null>(null);
@@ -656,12 +690,33 @@ export function AssignJobModal({
     setOverrideReason("");
     setTruck("");
     setEmployeeId(defaults?.employeeId ?? "");
-    setScheduledDate(defaults?.scheduledDate ?? "");
+    setWhen({ date: defaults?.scheduledDate ?? "", fromJob: false });
     setJobType("VISIT");
-    setWorkOrderId("");
+    setJob(null);
+    setNotOpen(false);
     setWoSearch("");
     setNotes("");
-  }, [open, defaults?.employeeId, defaults?.scheduledDate]);
+    if (!defaults?.workOrderId) return;
+    let cancelled = false;
+    void operationsApi
+      .dispatchOptions({ jobId: defaults.workOrderId })
+      .then((res) => {
+        if (cancelled) return;
+        const asked = res.data.workOrders.find((row) => row.value === defaults.workOrderId);
+        if (asked) choose(asked);
+        else setNotOpen(true);
+      })
+      .catch((err) => !cancelled && toastApiError(err));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, defaults?.employeeId, defaults?.scheduledDate, defaults?.workOrderId]);
+
+  function choose(next: DispatchOptions["workOrders"][number] | null) {
+    setJob(next);
+    setNotOpen(false);
+    setWhen((now) => dateForJob(now, next));
+  }
 
   // Open jobs, searched on the server (code, customer, location).
   React.useEffect(() => {
@@ -702,7 +757,10 @@ export function AssignJobModal({
     }
   }
 
-  const woList = workOrders ?? options?.workOrders ?? [];
+  const found = workOrders ?? options?.workOrders ?? [];
+  // The chosen job stays in the list while another one is searched.
+  const woList = job && !found.some((row) => row.value === job.value) ? [job, ...found] : found;
+  const dateNote = otherDayNote(scheduledDate, job);
 
   return (
     <DashboardModal
@@ -748,8 +806,9 @@ export function AssignJobModal({
           <DashboardDateInput
             className={fieldClass}
             value={scheduledDate}
-            onChange={(e) => setScheduledDate(e.target.value)}
+            onChange={(e) => setWhen({ date: e.target.value, fromJob: false })}
           />
+          {dateNote ? <span className="font-sans text-[13px] text-[#CAC897]">{dateNote}</span> : null}
         </label>
         <div>
           <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
@@ -788,7 +847,7 @@ export function AssignJobModal({
             aria-label="Work order"
             className={fieldClass}
             value={workOrderId}
-            onChange={(e) => setWorkOrderId(e.target.value)}
+            onChange={(e) => choose(woList.find((row) => row.value === e.target.value) ?? null)}
           >
             <option value="">
               {woList.length ? "Select work order" : woQ ? "No open work orders match" : "No open work orders"}
@@ -799,6 +858,7 @@ export function AssignJobModal({
               </option>
             ))}
           </DashboardSelect>
+          {notOpen ? <span className="font-sans text-[13px] text-[#CAC897]">This job can’t be given to a technician right now. Its page says why.</span> : null}
         </label>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">

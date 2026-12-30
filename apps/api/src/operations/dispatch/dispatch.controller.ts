@@ -69,8 +69,8 @@ export class DispatchController {
 
   @Get('options')
   @ApiOperation({ summary: 'Technicians, work orders, crews for forms' })
-  options(@Query('woQ') woQ?: string) {
-    return this.service.options(woQ);
+  options(@Query('woQ') woQ?: string, @Query('jobId') jobId?: string) {
+    return this.service.options(woQ, jobId);
   }
 
   @Get('checks')
