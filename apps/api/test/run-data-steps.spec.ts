@@ -124,15 +124,16 @@ describe('data steps runner', () => {
       'job-contacts',
       'job-po',
       'ready-forms',
+      'time-jobs',
     ]);
     expect(first).toMatchObject({ failed: [], waiting: [] });
 
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(10);
+    expect(second.done).toHaveLength(11);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 10 steps are done',
+      'Data steps: nothing to do, all 11 steps are done',
     ]);
   });
 
@@ -153,6 +154,7 @@ describe('data steps runner', () => {
         'pay-sealed',
         'job-contacts',
         'job-po',
+        'time-jobs',
       ],
     });
     expect(db.table.has('handoff')).toBe(false);
@@ -169,6 +171,7 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
+      'time-jobs',
     ]);
   });
 
@@ -186,6 +189,7 @@ describe('data steps runner', () => {
         'pay-sealed',
         'job-contacts',
         'job-po',
+        'time-jobs',
       ],
     });
     expect(db.lines.join('\n')).toContain('it ended without its marker');
@@ -223,6 +227,7 @@ describe('data steps runner', () => {
       'job-contacts',
       'job-po',
       'ready-forms',
+      'time-jobs',
     ]);
     expect(first.done).toEqual([
       'handoff',
@@ -237,6 +242,7 @@ describe('data steps runner', () => {
       'job-contacts',
       'job-po',
       'ready-forms',
+      'time-jobs',
     ]);
     expect(db.table.has('step:links-after-v8')).toBe(true);
 
@@ -256,6 +262,7 @@ describe('data steps runner', () => {
         'step:job-contacts': '1',
         'step:job-po': '1',
         'step:ready-forms': '1',
+        'step:time-jobs': '1',
       },
       [...STEPS, { id: 'new-step', script: 'new.cjs', needs: ['v8'] }],
     );
@@ -274,6 +281,7 @@ describe('data steps runner', () => {
       'step:job-contacts': '1',
       'step:job-po': '1',
       'step:ready-forms': '1',
+      'step:time-jobs': '1',
       'supplement-links': 'customers,quotes',
     });
     await db.start();
@@ -299,6 +307,7 @@ describe('data steps runner', () => {
       'step:job-contacts': '1',
       'step:job-po': '1',
       'step:ready-forms': '1',
+      'step:time-jobs': '1',
     };
     const db = bench(live);
     // No key on the server: the script exits with 1.

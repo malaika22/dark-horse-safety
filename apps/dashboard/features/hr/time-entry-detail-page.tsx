@@ -255,11 +255,15 @@ function Job({ entry }: { entry: Entry }) {
   const customer = job?.customer?.name ?? entry.customerName;
   const site = job?.location?.name ?? entry.jobLocation;
   const type = entry.jobType ?? job?.jobType;
+  const typed = typedJob(entry.workOrderCode);
+  // Why no ticket opens from here.
+  const noTicket =
+    entry.jobTickets == null ? null : entry.jobTickets === 0 ? "The job has no ticket" : entry.jobTickets === 1 ? "Not on the job's ticket" : `The job has ${entry.jobTickets} tickets; this time is on none of them`;
   return (
     <RecordPanel title="Job" icon="lightning">
       <Facts
         items={[
-          { label: "Work order", value: job ? <RecordLink href={jobHref(job.id)}>{job.code}</RecordLink> : typedJob(entry.workOrderCode) },
+          { label: "Work order", value: job ? <RecordLink href={jobHref(job.id)}>{job.code}</RecordLink> : typed ? `${typed}, not in the work order list` : null },
           { label: "Customer", value: customer ? <RecordLink href={job?.customer ? `/crm/accounts/${job.customer.id}` : null}>{nameCase(customer)}</RecordLink> : null },
           { label: "Site", value: site ? <RecordLink href={job?.location ? `/crm/locations/${job.location.id}` : null}>{nameCase(site)}</RecordLink> : null },
           { label: "Job type", value: type ? sentenceCase(type) : null },
@@ -270,7 +274,7 @@ function Job({ entry }: { entry: Entry }) {
                 <RecordLink href={`/operations/sales-tickets/${ticket.id}`}>{ticket.number}</RecordLink>
                 {ticket.total == null ? null : `, ${money(ticket.total)}`}
               </>
-            ) : null,
+            ) : noTicket,
           },
         ]}
       />
