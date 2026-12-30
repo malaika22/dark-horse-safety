@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, type Employee } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { isLinkedPhotoUrl, isStoredUploadUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
-import { correctionHistory, withCorrectionEvent } from '../operations/form-requests/correction-history';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
 import { MOBILE_FIELD_TYPES, fileFieldKeys, normalizeDefinition, validateValues, type MobileDefinition } from './mobile-form-schema';
@@ -19,23 +18,29 @@ import { MobileSettingsLink } from './mobile-settings-link.service';
 type Hist = { when: string; text: string }[];
 const full = (e: { firstName: string; lastName: string; displayName: string | null }) => e.displayName ?? `${e.firstName} ${e.lastName}`;
 
-/**
- * Corrections raised on this technician's forms: by the linked form's employee id, else by the name on the request.
- */
-async function correctionsOf(prisma: PrismaService, employee: Pick<Employee, 'id' | 'firstName' | 'lastName' | 'displayName'>): Promise<Prisma.FormCorrectionRequestWhereInput> {
-  const linked = await prisma.formCorrectionRequest.findMany({ where: { submissionId: { not: null } }, select: { submissionId: true } });
-  const forms = await prisma.safetyFormSubmission.findMany({
-    where: { id: { in: linked.map((r) => r.submissionId!) }, submittedById: { not: null } },
-    select: { id: true, submittedById: true },
-  });
-  const ids = (mine: boolean) => forms.filter((f) => (f.submittedById === employee.id) === mine).map((f) => f.id);
-  return {
-    OR: [
-      { submissionId: { in: ids(true) } },
-      { submittedBy: { equals: full(employee), mode: 'insensitive' }, OR: [{ submissionId: null }, { submissionId: { notIn: ids(false) } }] },
-    ],
-  };
+type Snapshot = { definition?: MobileDefinition; formVersion?: string; signatureUrl?: string | null; gps?: unknown };
+/** The form as it was when it was filled in, else as it is now. */
+const definitionOf = (meta: Snapshot, form: { definition: Prisma.JsonValue }) => (Array.isArray(meta.definition?.sections) ? meta.definition : normalizeDefinition(form.definition));
+
+const isOldUpload = (value: unknown) =>
+  typeof value === 'string' && !isLinkedPhotoUrl(value) && !isStoredUploadUrl(value) && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'));
+
+/** Answers for the phone: a file it can't open comes back as null, and its key says that it is kept. */
+function answersForPhone(stored: Prisma.JsonValue, fileKeys: Iterable<string>) {
+  const values = { ...((stored ?? {}) as Record<string, unknown>) };
+  const keptFiles = [...fileKeys].filter((key) => isOldUpload(values[key]));
+  for (const key of keptFiles) values[key] = null;
+  return { values, keptFiles };
 }
+
+/** A request from before the person was kept has only the name. */
+const askedBy = (employee: { id: string; firstName: string; lastName: string; displayName: string | null }): Prisma.AdditionalFormRequestWhereInput => ({
+  OR: [{ technicianId: employee.id }, { technicianId: null, technicianName: { equals: full(employee), mode: 'insensitive' } }],
+});
+
+/** The office's reasons on the phone's correction screen, which asks for an instruction next to the reason. */
+const CORRECT_IT = 'Correct the form and send it again.';
+const REVIEWS = { omit: { values: true, meta: true } } as const;
 
 @Injectable()
 export class MobileFormsService {
@@ -86,7 +91,7 @@ export class MobileFormsService {
     const found = (f: { title: string; code: string }) => !needle || f.title.toLowerCase().includes(needle) || f.code.toLowerCase().includes(needle);
     const subs = await this.prisma.safetyFormSubmission.findMany({
       where: { submittedById: e.id, ...(q.workOrderId ? { workOrderId: q.workOrderId } : {}) },
-      include: { form: { select: { title: true, code: true } }, reviews: { omit: { values: true, meta: true } } },
+      include: { form: { select: { title: true, code: true } }, reviews: REVIEWS },
       orderBy: { updatedAt: 'desc' },
       take: 200,
     });
@@ -221,37 +226,55 @@ export class MobileFormsService {
   async sendAgain(userId: string, id: string, dto: FormResubmitDto) {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      const s = await this.ctx.mustFind(
-        this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true, reviews: { omit: { values: true, meta: true } } } }),
-        'Submission',
-      );
-      assertNotClientRecord('FORM', { formCode: s.form.code });
-      // Asked again under the lock; here first, so nothing is uploaded for a form that is not waiting.
-      if (reviewOf(s.reviews).state !== 'RETURNED') throw notReturned();
-      const meta = (s.meta ?? {}) as { definition?: MobileDefinition; formVersion?: string; signatureUrl?: string | null; gps?: unknown };
-      const definition = Array.isArray(meta.definition?.sections) ? meta.definition : normalizeDefinition(s.form.definition);
-      const files = fileFieldKeys(definition);
-      const earlier = (s.values ?? {}) as Record<string, unknown>;
-      const answers = { ...dto.values };
-      // The phone is not given the address of a stored file (submission below), so one it leaves out stays; "" takes it off.
-      for (const key of files) if (answers[key] == null && earlier[key] != null) answers[key] = earlier[key];
-      const errors = validateValues(definition, answers, { draft: false });
-      if (Object.keys(errors).length) {
-        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Some answers need attention.', details: errors });
-      }
-      const values = await this.storeFiles(answers, files);
-      const signatureUrl = (await this.ctx.fileUrl('forms', undefined, dto.signature)) ?? meta.signatureUrl ?? null;
-      const review = await this.reviews.sendAgain(s, userId, {
-        values: values as Prisma.InputJsonValue,
-        meta: {
-          ...meta,
-          signatureUrl,
-          capturedAt: dto.capturedAt ?? new Date().toISOString(),
-          gps: dto.lat != null ? { lat: dto.lat, lng: dto.lng } : (meta.gps ?? null),
-        } as unknown as Prisma.InputJsonValue,
+      const { form, review } = await this.correct(userId, employee.id, id, dto, (earlier, files) => {
+        const answers = { ...dto.values };
+        // The phone is not given the address of a stored file (submission below), so one it leaves out stays; "" takes it off.
+        for (const key of files) if (answers[key] == null && earlier[key] != null) answers[key] = earlier[key];
+        return answers;
       });
-      return { data: { submissionId: s.id, code: s.code, status: s.status, formVersion: meta.formVersion ?? s.form.version, review } };
+      const { formVersion } = (form.meta ?? {}) as Snapshot;
+      return { data: { submissionId: form.id, code: form.code, status: form.status, formVersion: formVersion ?? form.form.version, review } };
     });
+  }
+
+  /** The new answers take the place of the returned ones. `answersFrom` makes them out of what was filed before. */
+  private async correct(
+    userId: string,
+    employeeId: string,
+    id: string,
+    dto: Pick<FormResubmitDto, 'signature' | 'capturedAt' | 'lat' | 'lng'>,
+    answersFrom: (earlier: Record<string, unknown>, files: string[]) => Record<string, unknown>,
+    note?: string,
+  ) {
+    const s = await this.ctx.mustFind(
+      this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employeeId }, include: { form: true, reviews: REVIEWS } }),
+      'Submission',
+    );
+    assertNotClientRecord('FORM', { formCode: s.form.code });
+    // Asked again under the lock; here first, so nothing is uploaded for a form that is not waiting.
+    if (reviewOf(s.reviews).state !== 'RETURNED') throw notReturned();
+    const meta = (s.meta ?? {}) as Snapshot;
+    const definition = definitionOf(meta, s.form);
+    const files = fileFieldKeys(definition);
+    const answers = answersFrom((s.values ?? {}) as Record<string, unknown>, files);
+    const errors = validateValues(definition, answers, { draft: false });
+    if (Object.keys(errors).length) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Some answers need attention.', details: errors });
+    }
+    const values = await this.storeFiles(answers, files);
+    const signatureUrl = (await this.ctx.fileUrl('forms', undefined, dto.signature)) ?? meta.signatureUrl ?? null;
+    const review = await this.reviews.sendAgain(s, userId, {
+      values: values as Prisma.InputJsonValue,
+      meta: {
+        ...meta,
+        signatureUrl,
+        capturedAt: dto.capturedAt ?? new Date().toISOString(),
+        gps: dto.lat != null ? { lat: dto.lat, lng: dto.lng } : (meta.gps ?? null),
+        // What the technician wrote with this round; the one before it is kept with its own round.
+        note: note?.trim() || undefined,
+      } as unknown as Prisma.InputJsonValue,
+    });
+    return { form: s, review };
   }
 
   /**
@@ -262,7 +285,7 @@ export class MobileFormsService {
   async submission(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
     if (id.startsWith('hf-')) return this.handoffSubmission(employee, id);
-    const s = await this.ctx.mustFind(this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true, reviews: { omit: { values: true, meta: true } } } }), 'Submission');
+    const s = await this.ctx.mustFind(this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, include: { form: true, reviews: REVIEWS } }), 'Submission');
     const meta = (s.meta ?? {}) as { definition?: unknown; formVersion?: string };
     const current = normalizeDefinition(s.form.definition);
     const isDraft = s.status === 'DRAFT';
@@ -273,7 +296,6 @@ export class MobileFormsService {
     const hasSignature = typeof rawMeta.signatureUrl === 'string' && rawMeta.signatureUrl.length > 0;
     delete rawMeta.signatureUrl;
     delete rawMeta.definition;
-    const values = { ...((s.values ?? {}) as Record<string, unknown>) };
     const snapshotSections = snapshot && typeof snapshot === 'object' && Array.isArray((snapshot as { sections?: unknown }).sections)
       ? (snapshot as { sections: { fields?: { key?: string; type?: string }[] }[] }).sections
       : null;
@@ -282,14 +304,7 @@ export class MobileFormsService {
         ? snapshotSections.flatMap((section) => (section.fields ?? []).filter((field) => field.type === 'PHOTO' || field.type === 'SIGNATURE' || field.type === 'DRAWING').map((field) => field.key).filter((key): key is string => !!key))
         : fileFieldKeys(normalizeDefinition(snapshot)),
     );
-    const keptFiles: string[] = [];
-    for (const key of Object.keys(values)) {
-      const value = values[key];
-      if (fileKeys.has(key) && typeof value === 'string' && !isLinkedPhotoUrl(value) && !isStoredUploadUrl(value) && (value.startsWith('/uploads') || value.startsWith('http://') || value.startsWith('https://'))) {
-        values[key] = null;
-        keptFiles.push(key);
-      }
-    }
+    const { values, keptFiles } = answersForPhone(s.values, fileKeys);
     const jobPhotos = s.workOrderCode ? await linkedWorkOrderPhotos(this.prisma, s.workOrderCode) : [];
     return {
       data: {
@@ -382,38 +397,35 @@ export class MobileFormsService {
     };
   }
 
-  /** FM-6 */
+  /** FM-6. The forms the office returned to this technician, in the shape of the correction requests they replace. */
   async corrections(userId: string) {
     const { employee } = await this.ctx.actor(userId);
-    const rows = await this.prisma.formCorrectionRequest.findMany({
-      where: { AND: [await correctionsOf(this.prisma, employee)], status: { in: ['OPEN', 'NEEDS_INFO'] } },
-      orderBy: { createdAt: 'desc' },
+    const rows = await this.prisma.safetyFormSubmission.findMany({
+      where: { submittedById: employee.id, status: { not: 'DRAFT' }, reviews: { some: { endedAt: null, decision: 'RETURNED' } } },
+      include: { form: true, reviews: REVIEWS },
     });
-    return { data: { items: rows.map((r) => ({ id: r.id, code: r.code, formTitle: r.formTitle, workOrderId: r.workOrderId, customerName: r.customerName, issueFlagged: r.issueFlagged, instruction: r.correctionInstruction, status: r.status, createdAt: r.createdAt })) } };
+    const items = rows.map((s) => {
+      const { round, standing } = reviewOf(s.reviews);
+      return {
+        id: s.id, code: s.code, formTitle: s.form.title, workOrderId: s.workOrderId, customerName: s.customerName ?? '—',
+        issueFlagged: standing!.reason ?? '', instruction: CORRECT_IT, status: round === 1 ? 'OPEN' : 'NEEDS_INFO', createdAt: standing!.decidedAt,
+        submissionId: s.id, formId: s.formId, round,
+        ...answersForPhone(s.values, fileFieldKeys(definitionOf((s.meta ?? {}) as Snapshot, s.form))),
+      };
+    });
+    return { data: { items: items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) } };
   }
 
-  /** FM-7 */
+  /** FM-7. Like FM-8, for the correction screen: it may send only the answers that changed. */
   async resubmit(userId: string, id: string, dto: CorrectionResubmitDto) {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      const r = await this.ctx.mustFind(this.prisma.formCorrectionRequest.findFirst({ where: { id, AND: [await correctionsOf(this.prisma, employee)] } }), 'Correction request');
-      if (r.status !== 'OPEN' && r.status !== 'NEEDS_INFO') throw new ConflictException({ code: 'INVALID_STATE', message: `Request is ${r.status}.` });
-      const values = await this.storeFiles(dto.values, Object.keys(dto.values));
-      const by = full(employee);
-      const when = new Date().toISOString();
-      const note = dto.note ?? null;
-      // The original form is V1; each resubmission is the next version.
-      const version = `V${correctionHistory(r).filter((h) => h.type === 'RESUBMITTED').length + 2}`;
-      const { count } = await this.prisma.formCorrectionRequest.updateMany({
-        where: { id, updatedAt: r.updatedAt },
-        data: {
-          status: 'RESUBMITTED',
-          resubmission: withCorrectionEvent(r, { type: 'RESUBMITTED', by, when, note, version, values }, { version, resubmittedBy: by, submitted: when, status: 'RESUBMITTED', values, note }),
-        },
-      });
-      if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'The office just changed this request. Open it again and retry.' });
-      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `fcr:${id}` }, requiresAction: true }, data: { resolved: true } });
-      return { data: { id, status: 'RESUBMITTED' } };
+      // A file that comes back as null is one the phone could not open: it stays. Any other null clears the answer.
+      const { review } = await this.correct(userId, employee.id, id, {}, (earlier, files) => {
+        const sent = Object.entries(dto.values).filter(([key, value]) => !(files.includes(key) && value == null));
+        return { ...earlier, ...Object.fromEntries(sent) };
+      }, dto.note);
+      return { data: { id, status: 'RESUBMITTED', review } };
     });
   }
 
@@ -437,7 +449,7 @@ export class MobileFormsService {
         data: {
           code: `AFR-M-${Date.now().toString(36).toUpperCase()}`,
           workOrderId: wo.id, customerName: wo.customer.name, locationLabel: wo.location?.name ?? '—',
-          technicianName: full(employee), formRequested,
+          technicianName: full(employee), technicianId: employee.id, formRequested, formId: form?.id,
           reasonShort: dto.reason.slice(0, 120), reason: dto.scopeChangeDescription,
           urgency: stopped ? 'HIGH' : (dto.urgency as 'LOW' | 'MEDIUM' | 'HIGH'),
           rule: 'Mobile scope change',
@@ -450,20 +462,20 @@ export class MobileFormsService {
 
   private async ownRequest(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
-    return this.ctx.mustFind(this.prisma.additionalFormRequest.findFirst({ where: { id, technicianName: { equals: full(employee), mode: 'insensitive' } } }), 'Request');
+    return this.ctx.mustFind(this.prisma.additionalFormRequest.findFirst({ where: { id, ...askedBy(employee) }, include: { form: { select: { id: true, title: true } } } }), 'Request');
   }
 
   /** SC-2 */
   async listAdditional(userId: string) {
     const { employee } = await this.ctx.actor(userId);
-    const rows = await this.prisma.additionalFormRequest.findMany({ where: { technicianName: { equals: full(employee), mode: 'insensitive' } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    const rows = await this.prisma.additionalFormRequest.findMany({ where: askedBy(employee), orderBy: { createdAt: 'desc' }, take: 100 });
     return { data: { items: rows.map((r) => ({ id: r.id, code: r.code, workOrderId: r.workOrderId, formRequested: r.formRequested, urgency: r.urgency, status: r.status, createdAt: r.createdAt })) } };
   }
 
   /** SC-5 */
   async getAdditional(userId: string, id: string) {
     const r = await this.ownRequest(userId, id);
-    return { data: { id: r.id, code: r.code, formRequested: r.formRequested, reason: r.reason, urgency: r.urgency, status: r.status, reviewer: r.reviewer, timeline: r.history as Hist, newFormAvailable: r.status === 'FORM_ADDED' || r.status === 'APPROVED' } };
+    return { data: { id: r.id, code: r.code, formRequested: r.formRequested, reason: r.reason, urgency: r.urgency, status: r.status, reviewer: r.reviewer, timeline: r.history as Hist, newFormAvailable: r.status === 'FORM_ADDED' || r.status === 'APPROVED', form: r.form ? { formId: r.form.id, title: r.form.title } : null } };
   }
 
   /** SC-4 */

@@ -16,7 +16,6 @@ import {
   FleetInspectionStatus,
   FleetRepairPriority,
   FleetRepairStatus,
-  FormCorrectionStatus,
   HrGpsFlagType,
   OnCallStatus,
   OnCallZone,
@@ -506,7 +505,7 @@ async function seedMobileFixture(passwordHash: string) {
   const permit = formRows['SF-MOBILE-PERMIT'];
   const todayOrder = wo['WO-46005950'];
   if (jsa && todayOrder) {
-    await prisma.safetyFormSubmission.upsert({
+    const back = await prisma.safetyFormSubmission.upsert({
       where: { code: 'SFS-M-1042' },
       update: {
         formId: jsa.id,
@@ -534,6 +533,10 @@ async function seedMobileFixture(passwordHash: string) {
         submittedAt: day,
       },
     });
+    await prisma.formReview.deleteMany({ where: { submissionId: back.id } });
+    await prisma.formReview.create({
+      data: { submissionId: back.id, round: 1, decision: 'RETURNED', reason: 'Technician signature was not captured. Sign the JSA and send it again.', values: back.values ?? {}, decidedByName: 'J. Martinez' },
+    });
   }
   if (permit) {
     await prisma.safetyFormSubmission.upsert({
@@ -558,38 +561,6 @@ async function seedMobileFixture(passwordHash: string) {
 
   const returnedOrder = wo['WO-46005953'];
   if (returnedOrder) {
-    await prisma.formCorrectionRequest.upsert({
-      where: { code: 'FCR-M-1042' },
-      update: {
-        formLabel: 'JSA',
-        formTitle: 'Job Safety Analysis',
-        workOrderId: returnedOrder.id,
-        customerName: returnedOrder.customer.name,
-        locationLabel: returnedOrder.location?.name,
-        reasonShort: 'Signature missing',
-        requestedBy: 'J. Martinez',
-        status: FormCorrectionStatus.OPEN,
-        issueFlagged: 'Technician signature was not captured.',
-        correctionInstruction: 'Re-sign the JSA and resubmit.',
-        rule: 'JSA required before closeout',
-        submittedBy: 'A. Lovelace',
-      },
-      create: {
-        code: 'FCR-M-1042',
-        formLabel: 'JSA',
-        formTitle: 'Job Safety Analysis',
-        workOrderId: returnedOrder.id,
-        customerName: returnedOrder.customer.name,
-        locationLabel: returnedOrder.location?.name,
-        reasonShort: 'Signature missing',
-        requestedBy: 'J. Martinez',
-        status: FormCorrectionStatus.OPEN,
-        issueFlagged: 'Technician signature was not captured.',
-        correctionInstruction: 'Re-sign the JSA and resubmit.',
-        rule: 'JSA required before closeout',
-        submittedBy: 'A. Lovelace',
-      },
-    });
     await prisma.additionalFormRequest.upsert({
       where: { code: 'AFR-M-1042' },
       update: {
@@ -597,6 +568,7 @@ async function seedMobileFixture(passwordHash: string) {
         customerName: returnedOrder.customer.name,
         locationLabel: returnedOrder.location?.name ?? 'Delaware',
         technicianName: 'A. Lovelace',
+        technicianId: techEmployee.id,
         formRequested: 'Hot Work Permit',
         reasonShort: 'Hot work started',
         reason: 'Hot work was required after the JSA.',
@@ -611,6 +583,7 @@ async function seedMobileFixture(passwordHash: string) {
         customerName: returnedOrder.customer.name,
         locationLabel: returnedOrder.location?.name ?? 'Delaware',
         technicianName: 'A. Lovelace',
+        technicianId: techEmployee.id,
         formRequested: 'Hot Work Permit',
         reasonShort: 'Hot work started',
         reason: 'Hot work was required after the JSA.',

@@ -69,6 +69,7 @@ describe('CloseoutsService.decide', () => {
   it('needs a reason to return a closeout', async () => {
     const prisma = { closeoutReview: { findUnique: jest.fn().mockResolvedValue({ id: 'c1', status: 'PENDING' }) } };
     await expect(service(prisma).decide('c1', { decision: 'RETURN' }, user)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service(prisma).decide('c1', { decision: 'HOLD', note: '  ' }, user)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('decides only a pending or held closeout, in one query', async () => {

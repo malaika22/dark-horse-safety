@@ -153,11 +153,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "GPS Flag Review",
   },
   {
-    path: "/hr/closeout-review",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Closeout Review",
-  },
-  {
     path: "/hr/time-edit-requests",
     breadcrumb: "Employees & HR / Timesheets / Time Corrections",
     pageTitle: null,
@@ -218,16 +213,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/fleet/assets", breadcrumb: "Fleet & Assets", pageTitle: null },
   { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
   { path: "/operations/tech-messages", breadcrumb: "Operations / Technician messages", pageTitle: null },
-  {
-    path: "/operations/form-corrections",
-    breadcrumb: "Operations",
-    pageTitle: "Form Correction Requests",
-  },
-  {
-    path: "/operations/additional-form-requests",
-    breadcrumb: "Operations",
-    pageTitle: "Additional Form Requests",
-  },
+  { path: "/operations/review", breadcrumb: "Operations / Review", pageTitle: null },
   {
     path: "/operations/purchase-orders/new",
     breadcrumb: "Operations / Purchase Orders",
@@ -503,18 +489,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/operations\/netsuite\/[^/]+\/error$/.test(pathname)) {
     return { breadcrumb: "Operations / NetSuite Error", pageTitle: null };
-  }
-  if (/^\/operations\/form-corrections\/[^/]+$/.test(pathname)) {
-    return {
-      breadcrumb: "Operations / Form Correction Request",
-      pageTitle: null,
-    };
-  }
-  if (/^\/operations\/additional-form-requests\/[^/]+$/.test(pathname)) {
-    return {
-      breadcrumb: "Operations / Additional Form Request",
-      pageTitle: null,
-    };
   }
   if (/^\/operations\/invoices\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Operations / Invoice Preview", pageTitle: null };

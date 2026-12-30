@@ -108,7 +108,6 @@ describeWithDatabase('technicians are told', () => {
       await prisma.timeEditRequest.deleteMany({ where: { dateLabel: tag } });
       await prisma.timeOffRequest.deleteMany({ where: { reason: tag } });
       await prisma.additionalFormRequest.deleteMany({ where: { workOrderId } });
-      await prisma.formCorrectionRequest.deleteMany({ where: { formTitle: { startsWith: tag } } });
       await prisma.safetyFormSubmission.deleteMany({ where: { formId } });
       await prisma.safetyForm.delete({ where: { id: formId } });
       await prisma.salesTicket.deleteMany({ where: { customerId } });
@@ -171,22 +170,6 @@ describeWithDatabase('technicians are told', () => {
     expect(await told(async () => expect((await decide('ACCEPT')).status).toBe(400))).toEqual(nothing);
   });
 
-  it('a correction asked on a form, sent back once more, then not accepted', async () => {
-    const form = await prisma.safetyFormSubmission.create({ data: { code: `${tag}-FORM`, submissionNumber: `${tag}-FORM`, formId, formName: 'QA JSA', status: 'SUBMITTED', submittedById: one.id, submittedByName: 'QA-Tech-One', submittedAt: new Date(), values: {} } });
-    const raise = () => call(office, 'post', '/operations/form-corrections', { submissionId: form.id, issue: 'QA HAZARD MISSING', instructions: 'QA NAME IT' });
-    const first = only(await told(async () => ok(await raise())), 'FORM_CORRECTION_REQUESTED', 'QA JSA: QA HAZARD MISSING', { actionLabel: 'Correct' });
-    const id = first.reference!.id;
-    expect(await told(async () => expect((await raise()).status).toBe(409))).toEqual(nothing);
-    ok(await call(phone.one, 'post', `/mobile/v1/forms/corrections/${id}/resubmit`, { values: { hazard: 'GAS' } }));
-    expect(await isOpen(first.id)).toBe(false);
-    const more = () => call(office, 'post', `/operations/form-corrections/${id}/more-info`, { instructions: 'QA WHICH GAS' });
-    const second = only(await told(async () => ok(await more())), 'FORM_CORRECTION_REQUESTED', 'QA JSA: QA WHICH GAS');
-    expect(await told(async () => expect((await more()).status).toBe(409))).toEqual(nothing);
-    ok(await call(phone.one, 'post', `/mobile/v1/forms/corrections/${id}/resubmit`, { values: { hazard: 'H2S' } }));
-    expect(await isOpen(second.id)).toBe(false);
-    only(await told(() => post(`/operations/form-corrections/${id}/deny`, { reason: 'QA STILL UNSIGNED' })), 'FORM_CORRECTION_REJECTED', 'QA JSA: QA STILL UNSIGNED', { requiresAction: false });
-  });
-
   it('an extra form asked for: more info, then added; another one denied', async () => {
     const job = await makeJob();
     const ask = () => prisma.additionalFormRequest.create({ data: { code: `${tag}-AFR-${(made += 1)}`, workOrderId: job.id, customerName: tag, locationLabel: '—', technicianName: 'QA-Tech-One', formRequested: 'QA PERMIT', reasonShort: 'QA', reason: 'QA', rule: 'QA', history: [] } });
@@ -196,7 +179,7 @@ describeWithDatabase('technicians are told', () => {
     ok(await call(phone.one, 'post', `/mobile/v1/additional-form-requests/${row.id}/respond`, { message: 'QA THE WEST ONE' }));
     expect(await isOpen(question.id)).toBe(false);
     only(await told(() => post(`${path}/more-info`, { message: 'QA WHICH VESSEL' })), 'ADDITIONAL_FORM_NEEDS_INFO', 'QA PERMIT: QA WHICH VESSEL');
-    only(await told(() => post(`${path}/approve`)), 'ADDITIONAL_FORM_APPROVED', 'QA PERMIT was added to your job.');
+    only(await told(() => post(`${path}/approve`, { formId })), 'ADDITIONAL_FORM_APPROVED', `${tag} was added to your job.`);
     expect((await list(phone.one, 'ACTION_REQUIRED')).filter((item) => item.reference?.id === row.id)).toEqual([]);
     const other = await ask();
     only(await told(() => post(`/operations/additional-form-requests/${other.id}/deny`, { reason: 'QA NOT NEEDED' })), 'ADDITIONAL_FORM_DENIED', 'QA PERMIT was not added: QA NOT NEEDED');

@@ -518,14 +518,14 @@ export class MobileFormsController {
   list(@CurrentUser() u: AuthUser, @Query() q: D.FormsQuery) { return this.s.list(u.id, q); }
 
   @Get('forms/corrections')
-  @MobileOp('FM-6 Correction requests', {
-    items: [{ id: 'uuid', code: 'FCR-100', formTitle: 'JSA', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Missing signature', instruction: 'Sign and resubmit', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z' }],
+  @MobileOp('FM-6 Returned forms, as a list of corrections. id is the submissionId.', {
+    items: [{ id: 'uuid', code: 'SFS-M-100', formTitle: 'Job Safety Analysis', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Name the hazard', instruction: 'Correct the form and send it again.', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z', submissionId: 'uuid', formId: 'uuid', round: 1, values: { hazard: '' }, keptFiles: [] }],
   })
   cor(@CurrentUser() u: AuthUser) { return this.s.corrections(u.id); }
 
   @Post('forms/corrections/:id/resubmit')
   @HttpCode(200)
-  @MobileOp('FM-7 Resubmit corrected form', { id: 'uuid', status: 'RESUBMITTED' })
+  @MobileOp('FM-7 Send a returned form again. Answers left out stay as they were.', { id: 'uuid', status: 'RESUBMITTED', review: { state: 'WAITING', round: 2, reason: null, decidedAt: null } })
   re(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.CorrectionResubmitDto) { return this.s.resubmit(u.id, id, d); }
 
   @Get('forms/submissions/:id')
@@ -601,6 +601,7 @@ export class MobileFormsController {
     reviewer: 'Grace Hopper',
     timeline: [{ when: '2026-11-07T18:00:00.000Z', text: 'Requested by Ada Lovelace' }],
     newFormAvailable: false,
+    form: { formId: 'uuid', title: 'Confined Space Permit' },
   })
   g(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.getAdditional(u.id, id); }
 

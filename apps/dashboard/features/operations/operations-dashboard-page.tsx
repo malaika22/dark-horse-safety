@@ -21,12 +21,12 @@ const JOBS = "/operations/work-orders";
 type Queue = { words: string; to: string; managersOnly?: boolean };
 /** Each queue opens the list that counts the same rows. */
 const WAITING: Record<OperationsDashboard["waiting"][number]["id"], Queue> = {
-  CLOSEOUTS: { words: "Closeouts to review", to: "/hr/closeout-review", managersOnly: true },
-  CLOSEOUTS_HELD: { words: "Closeouts on hold", to: "/hr/closeout-review?status=HELD", managersOnly: true },
-  TICKETS: { words: "Sales tickets to review", to: "/operations/sales-tickets?status=SUBMITTED" },
-  TICKETS_REVIEW: { words: "Sales tickets under review", to: "/operations/sales-tickets?status=UNDER_REVIEW" },
-  FORM_CORRECTIONS: { words: "Corrected forms to check", to: "/operations/form-corrections?status=RESUBMITTED" },
-  EXTRA_FORMS: { words: "Requests for an extra form", to: "/operations/additional-form-requests?status=PENDING" },
+  FORMS: { words: "Filed forms to review", to: "/operations/review?type=form" },
+  FORM_CORRECTIONS: { words: "Corrected forms to check", to: "/operations/review?type=correction" },
+  CLOSEOUTS: { words: "Closeouts to review", to: "/operations/review?type=closeout" },
+  CLOSEOUTS_HELD: { words: "Closeouts on hold", to: "/operations/review?type=closeout&state=held" },
+  TICKETS: { words: "Sales tickets to review", to: "/operations/review?type=ticket" },
+  EXTRA_FORMS: { words: "Requests for an extra form", to: "/operations/review?type=request" },
   TIME_EDITS: { words: "Time edits to approve", to: "/hr/time-edit-requests", managersOnly: true },
   GPS_FLAGS: { words: "GPS flags to review", to: "/hr/gps-flag-review", managersOnly: true },
 };

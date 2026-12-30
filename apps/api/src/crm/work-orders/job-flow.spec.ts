@@ -110,7 +110,7 @@ describe('the next step', () => {
   });
 
   it('links the office to where it acts', () => {
-    expect(step({ status: 'IN_PROGRESS', closeout: 'PENDING', closeoutId: 'c1' })?.href).toBe('/hr/closeout-review?status=PENDING&id=c1');
+    expect(step({ status: 'IN_PROGRESS', closeout: 'PENDING', closeoutId: 'c1' })?.href).toBe('/operations/review/closeouts/c1');
     expect(step({ status: 'IN_PROGRESS', closeout: 'ACCEPTED', tickets: [{ id: 't1', status: 'UNDER_REVIEW' }] })?.href).toBe('/operations/sales-tickets/t1');
   });
 

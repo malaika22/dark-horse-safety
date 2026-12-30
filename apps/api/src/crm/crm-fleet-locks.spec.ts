@@ -242,7 +242,7 @@ describe('who may use the CRM, fleet and request routes', () => {
       '/repair-requests/records',
       '/unaccounted/report',
     ]),
-    ['post', '/operations/form-corrections'],
+    ...posts('/operations/additional-form-requests/x', ['/approve', '/deny', '/more-info']),
   ];
   it.each(managers)('%s %s: managers only', async (...route) => {
     expect(await as('OPERATOR', route)).toBe(403);

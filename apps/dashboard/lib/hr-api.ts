@@ -1798,8 +1798,6 @@ export const hrApi = {
     },
   ) => api.post<ApiData<HrGpsFlagDetail>>(`/hr/gps-flags/${id}/decision`, body),
 
-  closeoutsOverview: (params?: { status?: "PENDING" | "HELD" | "RETURNED" }) =>
-    api.get<ApiData<HrCloseoutsOverview>>(`/hr/closeouts${q(params)}`),
   getCloseout: (id: string) =>
     api.get<ApiData<HrCloseoutDetail>>(`/hr/closeouts/${id}`),
   decideCloseout: (
@@ -1856,35 +1854,24 @@ export type HrGpsFlagsOverview = {
   flags: HrGpsFlagListItem[];
 };
 
-export type HrCloseoutListItem = {
-  id: string;
-  workOrderCode: string;
-  customerShort: string;
-  customerName: string;
-  technician: string;
-  ageLabel: string;
-  flagCount: number;
-  status: string;
-  locationLabel?: string | null;
-};
-
 export type HrCloseoutDetail = {
   id: string;
   workOrderId: string;
   workOrderCode: string;
   customerId: string;
   customerName: string;
-  locationLabel: string;
-  headerLabel: string;
-  serviceDateLabel: string;
-  submittedBy: string;
-  submittedAtLabel: string;
-  status: string;
+  location: string | null;
+  serviceDate: string | null;
+  submittedBy: string | null;
+  submittedById: string | null;
+  submittedAt: string;
+  status: "PENDING" | "HELD" | "RETURNED" | "ACCEPTED";
   flagCount: number;
   flags: Array<{ code: string; message: string }>;
   /** False on one accepted before closeouts kept what the office saw: its sections are not known. */
   recordsKept: boolean;
-  avgDistanceMi?: number | null;
+  /** How far from the job people clocked in. */
+  avgDistanceMi: number | null;
   timeRows: Array<{
     technician: string;
     clocked: number;
@@ -1898,19 +1885,15 @@ export type HrCloseoutDetail = {
     item: string;
     hours: number | null;
     total: number;
-    totalLabel: string;
-    hoursLabel: string;
   }>;
   salesTotal: number;
-  salesTotalLabel: string;
   purchaseOrders: Array<{
     code: string;
     label: string;
     amount: number;
-    amountLabel: string;
     overThreshold: boolean;
   }>;
-  salesTicketId?: string | null;
+  salesTicketId: string | null;
   /** The miles and extra costs each technician entered on the phone; only on the detail. Null: not entered. */
   travel?: Array<{ id: string; technician: string; mileage: number | null; extraCosts: Array<{ item: string; amount: number }> | null; extraCostsTotal: number | null }>;
   /** The technician's notes from the mobile app. */
@@ -1918,24 +1901,8 @@ export type HrCloseoutDetail = {
   decisionNote?: string | null;
   decidedAt?: string | null;
   decidedByName?: string | null;
-  actionedAgo?: string | null;
   /** Every time it was sent and every answer of the office, oldest first; only on the detail. */
   rounds?: Array<{ id: string; action: string; round: number | null; note: string | null; by: string; at: string }>;
-};
-
-export type HrCloseoutsOverview = {
-  kpis: {
-    openFlags: number;
-    openMeta: string;
-    avgDistance: string;
-    avgMeta: string;
-    oldestFlag: string;
-    oldestMeta: string;
-  };
-  status: "PENDING" | "HELD" | "RETURNED";
-  pending: HrCloseoutListItem[];
-  pendingCount: number;
-  counts: { PENDING: number; HELD: number; RETURNED: number };
 };
 
 export type HrOnCallAssignment = {

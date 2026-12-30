@@ -1600,46 +1600,55 @@ Open the form with `GET /forms/submissions/:id`: it has the earlier answers, the
 
 The `FORM_RETURNED` notification is resolved. As with a first submission, the job can complete in the same call. The office can return the form again; that is a new notification.
 
-This is separate from the correction requests below, which keep working as they are.
+The two routes below are the same thing for a phone that has not moved to `FORM_RETURNED` yet. New work should use this one.
 
 ### `GET /forms/corrections`
 
-Open correction requests addressed to this employee (`OPEN` or `NEEDS_INFO`).
+The forms this employee filed that the office returned and that were not sent again yet. Every field from before is still there; the last five are new.
 
 ```json
 {
   "data": {
     "items": [
       {
-        "id": "uuid",
-        "code": "FCR-100",
-        "formTitle": "JSA",
+        "id": "the submissionId",
+        "code": "SFS-M-…",
+        "formTitle": "Job Safety Analysis",
         "workOrderId": "uuid",
         "customerName": "Acme",
-        "issueFlagged": "Missing signature",
-        "instruction": "Sign and resubmit",
+        "issueFlagged": "Name the hazard",
+        "instruction": "Correct the form and send it again.",
         "status": "OPEN",
-        "createdAt": "2026-11-07T18:00:00.000Z"
+        "createdAt": "2026-11-07T18:00:00.000Z",
+        "submissionId": "uuid",
+        "formId": "uuid",
+        "round": 1,
+        "values": { "site": "Wolfcamp 12-4H", "hazard": "" },
+        "keptFiles": ["sitePhoto"]
       }
     ]
   }
 }
 ```
 
+`issueFlagged` is the office's reason. `status` is `OPEN` the first time a form is returned and `NEEDS_INFO` when it was returned again. `values` and `keptFiles` are the same as in `GET /forms/submissions/:id`.
+
 ### `POST /forms/corrections/:id/resubmit`
 
-Idempotent. Allowed while status is `OPEN` or `NEEDS_INFO`. Otherwise `409 INVALID_STATE`.
+Idempotent. `:id` is the `id` of the list. Only while the form is returned; otherwise `409 INVALID_STATE`.
 
 ```json
 {
   "values": { "hazard": "H2S" },
-  "note": "optional, max 500",
+  "note": "optional, max 500; the office reads it",
   "clientRequestId": "uuid"
 }
 ```
 
+Answers that are left out stay as they were. The result is checked against the form like a first submission, so this can now answer `400 VALIDATION_ERROR` with the fields that need attention.
+
 ```json
-{ "data": { "id": "uuid", "status": "RESUBMITTED" } }
+{ "data": { "id": "uuid", "status": "RESUBMITTED", "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null } } }
 ```
 
 ### `POST /additional-form-requests`
@@ -1698,12 +1707,13 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
     "status": "NEEDS_INFO",
     "reviewer": "Grace Hopper",
     "timeline": [{ "when": "2026-11-07T18:00:00.000Z", "text": "Requested by Ada Lovelace" }],
-    "newFormAvailable": false
+    "newFormAvailable": false,
+    "form": null
   }
 }
 ```
 
-`newFormAvailable` is true when status is `FORM_ADDED` or `APPROVED`. Then the new form shows up on `GET /forms?tab=REQUIRED&workOrderId=`.
+`newFormAvailable` is true when status is `FORM_ADDED` or `APPROVED`. Then the new form shows up on `GET /forms?tab=REQUIRED&workOrderId=`, and `form` is `{ "formId", "title" }`: the form the office added, which can be another one than was asked for. Before that, `form` is the published form the technician picked, or `null`.
 
 ### `POST /additional-form-requests/:id/respond`
 
@@ -2094,19 +2104,18 @@ A notification is saved at the moment the office decides something, together wit
 | `OFFICE_QUESTION` | Informational. A question or reminder from the office that is not about one entry; `reference` is `null` |
 | `TIME_OFF_APPROVED` | Informational. `reference.id` is the time-off request id |
 | `TIME_OFF_DENIED` | Informational. `body` contains the reason |
-| `FORM_CORRECTION_REQUESTED` | Resubmit the form. Sent again when the office sends a resubmitted form back |
-| `FORM_CORRECTION_REJECTED` | Informational. The resubmitted form was not accepted; `body` has the reason |
+| `FORM_CORRECTION_REQUESTED`, `FORM_CORRECTION_REJECTED` | No longer sent; `FORM_RETURNED` takes their place. An older one can still be in the list |
 | `FORM_RETURNED` | The office returned a form; `body` has the reason. Open it and send it again (section 6). `reference.id` is the `submissionId` |
 | `FORM_APPROVED` | Informational |
 | `ADDITIONAL_FORM_NEEDS_INFO` | Reply on the scope-change request |
-| `ADDITIONAL_FORM_APPROVED` | The form is available on the job |
+| `ADDITIONAL_FORM_APPROVED` | The form is available on the job. `body` names it: the office may add another form than the one asked for. `form` of `GET /additional-form-requests/:id` opens it |
 | `ADDITIONAL_FORM_DENIED` | Informational |
 | `SALES_TICKET_NEEDS_CORRECTION` | `PUT` the sales ticket. `reference.id` is the ticket id. The jobs route still needs the assignment id |
 | `SALES_TICKET_APPROVED` | Informational |
 | `SALES_TICKET_RATE_ADJUSTED` | Informational. The office changed the hourly rate |
 | `CLOSEOUT_NEEDS_REVIEW` | The closeout came back; `body` has the reason. Open it and send it again. `reference.id` is the **work order id** |
 | `CLOSEOUT_ACCEPTED` | Informational |
-| `CLOSEOUT_HELD` | Informational. The office has not decided yet; nothing to send |
+| `CLOSEOUT_HELD` | Informational. The office has not decided yet; nothing to send. `body` has the reason |
 | `MESSAGE_ANSWERED` | Informational. The office answered a message, a call for help or a check-in; `body` has the answer. `GET /supervisor/messages` has all of them |
 | `MESSAGE_DONE` | Informational. The office marked a message or a call for help as done; `body` has the note, if any |
 | `HOME_LOCATION_APPROVED` | Informational. The new home location is in use. Reload `GET /me` |
