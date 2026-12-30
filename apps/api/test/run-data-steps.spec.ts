@@ -132,9 +132,9 @@ describe('data steps runner', () => {
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(11);
+    expect(second.done).toHaveLength(12);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 11 steps are done',
+      'Data steps: nothing to do, all 12 steps are done',
     ]);
   });
 
