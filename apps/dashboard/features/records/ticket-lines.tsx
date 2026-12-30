@@ -71,7 +71,7 @@ export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer 
         <div className="border-t-[0.5px] border-[#27272A] px-4 pb-4">
           {doc.lines.length ? (
             // On a phone each line is a small card: the item, then "116 miles × $2.00" and its amount.
-            <table className="w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
+            <table className="relative w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
               <thead className="sr-only sm:not-sr-only">
                 <tr className="border-b-[0.5px] border-[#3F3F46]">
                   <th scope="col" className={cn(LABEL, "py-2.5 pr-4 text-left")}>Item</th>

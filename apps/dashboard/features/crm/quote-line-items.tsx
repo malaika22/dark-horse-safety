@@ -20,7 +20,7 @@ function quantity(line: QuoteLine) {
 function ItemsTable({ lines }: { lines: QuoteLine[] }) {
   return (
     // On a phone each line stacks: the item, then quantity, rate and amount under it.
-    <table className="w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
+    <table className="relative w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
       <thead className="sr-only sm:not-sr-only">
         <tr className="text-[12px] uppercase text-[#A1A1AA]">
           <th scope="col" className="pb-2.5 pr-4 text-left font-normal">Item</th>
