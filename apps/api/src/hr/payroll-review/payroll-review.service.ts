@@ -15,6 +15,7 @@ import { parsePage, paginate } from '../../common/utils/pagination.util';
 import { YARD_TZ, yardTodayYmd } from '../../common/utils/yard-time.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { askAboutHours, hoursAnswered, hoursChanged, mustHavePhone, tell, timeEditsDecided } from '../../mobile/notices';
+import { clockMinutes, shiftInstants } from '../../mobile/shift-instants';
 import { requiredFormsOf } from '../../forms/required-forms';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollReviewQueryDto } from './dto/payroll-review.dto';
@@ -27,7 +28,7 @@ import {
   type CycleCheck,
 } from './cycle-checks';
 import { NOT_STAFF } from '../employees/staff';
-import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
+import { APP_ENTRY, isClientRow, refuseClientRow } from '../time-entries/client-rows';
 import { payRatesByCode } from '../employees/restricted.service';
 import {
   canLock,
@@ -343,6 +344,10 @@ export class PayrollReviewService {
           docsRequired: true,
           docsSubmitted: true,
           payrollBlockCount: true,
+          clockIn: true,
+          clockOut: true,
+          source: true,
+          importKey: true,
         },
       }),
       this.prisma.timeOffRequest.findMany({
@@ -435,6 +440,7 @@ export class PayrollReviewService {
       }
     }
 
+    const today = yardTodayYmd();
     const missingCo = new Map<string, string>();
     const gpsFirst = new Map<string, string>();
     const gpsCount = new Map<string, number>();
@@ -449,7 +455,11 @@ export class PayrollReviewService {
       sheet.push(e);
       timesheets.set(e.employeeId, sheet);
 
-      if (e.status === TimeEntryStatus.MISSING_CO) {
+      // Clocked in on an earlier day and never out, as the lock counts it. Today's is somebody still at work.
+      if (
+        e.status === TimeEntryStatus.MISSING_CO ||
+        (e.clockIn && !e.clockOut && !isClientRow(e) && ymd(e.workDate) < today)
+      ) {
         if (!missingCo.has(e.employeeId)) missingCo.set(e.employeeId, e.id);
       }
       if (e.gpsFlagged) {
@@ -995,9 +1005,12 @@ export class PayrollReviewService {
   }
 
   /** The required forms still missing on the jobs of these entries. */
-  private async missingForms(entries: Array<{ workOrderId: string | null }>) {
-    const jobs = [...new Set(entries.flatMap((entry) => entry.workOrderId ?? []))];
-    const forms = jobs.length ? [...(await requiredFormsOf(this.prisma, jobs)).values()].flat() : [];
+  private async missingForms(entries: Array<{ workOrderCode: string | null }>) {
+    const jobs = await this.prisma.workOrder.findMany({
+      where: { code: { in: entries.flatMap((entry) => entry.workOrderCode ?? []) } },
+      select: { id: true },
+    });
+    const forms = [...(await requiredFormsOf(this.prisma, jobs.map((job) => job.id))).values()].flat();
     return [...new Set(forms.filter((form) => !form.filed).map((form) => form.name))];
   }
 
@@ -1200,33 +1213,65 @@ export class PayrollReviewService {
     throw new BadRequestException(`Unknown resolve kind: ${kind}`);
   }
 
-  async resolveClockOut(entryId: string, clockOut: string | undefined, userId: string) {
+  async resolveClockOut(entryId: string, answer: string | undefined, user: AuthUser) {
     const entry = await this.prisma.timeEntry.findUnique({
       where: { id: entryId },
     });
     if (!entry) throw new NotFoundException('Time entry not found');
     refuseClientRow(entry);
-    const value = clockOut?.trim();
+    const value = answer?.trim();
     if (!value) {
       throw new BadRequestException('Clock-out time is required');
     }
+    if (entry.status === TimeEntryStatus.LOCKED)
+      throw new BadRequestException('Locked entries cannot be edited');
+    const minutes = clockMinutes(value);
+    if (minutes === null)
+      throw new BadRequestException('Enter the time like 17:00 or 5:00 PM');
+    const clockOut = [Math.floor(minutes / 60), minutes % 60]
+      .map((n) => String(n).padStart(2, '0'))
+      .join(':');
+    // Before the clock-in means the next day.
+    const { clockInAt, clockOutAt } = shiftInstants({ ...entry, clockOut, clockOutAt: null });
+    if (!clockInAt || !clockOutAt)
+      throw new BadRequestException('This entry has no clock-in time');
+    if (clockOutAt > new Date())
+      throw new BadRequestException('That time has not come yet');
+    const actor = await actorName(this.prisma, user);
     const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.timeEntryPause.updateMany({
+        where: { timeEntryId: entryId, endedAt: null, startedAt: { lt: clockOutAt } },
+        data: { endedAt: clockOutAt },
+      });
+      const pauses = await tx.timeEntryPause.findMany({ where: { timeEntryId: entryId, endedAt: { not: null } } });
+      const paused = pauses.reduce((sum, p) => sum + p.endedAt!.getTime() - p.startedAt.getTime(), 0);
+      // The same sum as a clock-out on the phone.
+      const hours = round2(Math.max(0, clockOutAt.getTime() - clockInAt.getTime() - paused) / 3_600_000);
       const saved = await tx.timeEntry.update({
         where: { id: entryId },
         data: {
-          clockOut: value.toUpperCase(),
+          clockOut,
+          clockOutAt,
+          hours,
+          workHours: hours,
+          billableHours: entry.billable ? hours : 0,
+          nonBillableHours: entry.billable ? undefined : hours,
           status: TimeEntryStatus.PENDING,
+          editHistory: [
+            { id: `h-${Date.now()}`, at: new Date().toISOString(), label: 'Clock-out entered by the office', detail: `${clockOut}, ${hours} hours`, actor },
+            ...(Array.isArray(entry.editHistory) ? entry.editHistory : []),
+          ],
         },
       });
       await hoursAnswered(tx, entry);
-      await hoursChanged(tx, userId, entry, saved);
+      await hoursChanged(tx, user.id, entry, saved);
       return saved;
     });
     return {
       data: {
         id: updated.id,
         clockOut: updated.clockOut,
-        message: 'Clock-out saved',
+        message: `Clock-out saved: ${dec(updated.hours)} hours, waiting for approval`,
       },
     };
   }
