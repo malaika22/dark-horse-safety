@@ -599,31 +599,6 @@ export class SettingsService implements OnModuleInit {
     return { data: { id, reason } };
   }
 
-  async contactTechnician(id: string) {
-    await this.ensure();
-    const device = await this.prisma.fieldDevice.findUnique({ where: { id } });
-    if (!device) throw new NotFoundException('Device not found');
-    return {
-      data: {
-        message: `Message queued for ${device.technician} · ${device.truck}`,
-        phone: device.phone,
-        email: device.email,
-      },
-    };
-  }
-
-  async contactTechnicians(ids: string[]) {
-    await this.ensure();
-    const devices = await this.prisma.fieldDevice.findMany({ where: { id: { in: ids } } });
-    if (!devices.length) throw new NotFoundException('Device not found');
-    return {
-      data: {
-        message: `Message queued for ${devices.map((device) => device.technician).join(', ')}`,
-        count: devices.length,
-      },
-    };
-  }
-
   async deviceHistory(id: string) {
     await this.ensure();
     const device = await this.prisma.fieldDevice.findUnique({

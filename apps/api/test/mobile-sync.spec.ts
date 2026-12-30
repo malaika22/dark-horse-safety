@@ -103,9 +103,7 @@ describeWithDatabase('the Mobile sync tab of Integrations', () => {
       ['post', `mobile-sync/errors/${code}/retry`, {}],
       ['post', `mobile-sync/errors/${code}/discard`, { reason: 'SENT TWICE' }],
       ['post', 'mobile-sync/force', { ids: [ids.B] }],
-      ['post', 'mobile-sync/contact', { ids: [ids.B] }],
       ['post', `mobile-sync/${ids.B}/force`, {}],
-      ['post', `mobile-sync/${ids.B}/contact`, {}],
       ['post', `mobile-sync/${ids.B}/reset`, { reason: 'DEVICE REPLACED' }],
     ] as const;
     for (const [method, path, body] of actions) await send(method, path, 'SUPERVISOR', body).expect(403);

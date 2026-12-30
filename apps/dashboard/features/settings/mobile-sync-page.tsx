@@ -285,14 +285,10 @@ export function MobileSync() {
             {selectedRows.length} device{selectedRows.length === 1 ? "" : "s"} selected · {selectedRows.map((row) => row.technician).join(", ")}
           </p>
           <div className="flex gap-2">
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => void settingsApi.contactTechnicians(selectedRows.map((row) => row.id)).then((res) => toastSuccess(res.data.message)).catch(toastApiError)}
-                className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]"
-              >
-                Contact all
-              </button>
+            {selectedRows.some((row) => row.email) ? (
+              <a href={`mailto:${selectedRows.flatMap((row) => row.email ?? []).join(",")}`} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">
+                Email all
+              </a>
             ) : null}
             <button type="button" onClick={() => void exportRows(selectedRows)} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">
               Export selected
@@ -380,14 +376,7 @@ export function MobileSync() {
           <DialogContent label={`${contact.technician} · ${contact.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{contact.technician} · {contact.truck}</p>
             <ContactLine label="Call" value={contact.phone ?? "—"} action="Call" href={contact.phone ? `tel:${contact.phone}` : undefined} />
-            {isAdmin ? (
-              <ContactLine
-                label="Message"
-                value="Send in-app message"
-                action="Message"
-                onClick={() => void settingsApi.contactTechnician(contact.id).then((res) => { toastSuccess(res.data.message); setContact(null); }).catch(toastApiError)}
-              />
-            ) : null}
+            <ContactLine label="Text message" value={contact.phone ?? "—"} action="Message" href={contact.phone ? `sms:${contact.phone}` : undefined} />
             <ContactLine label="Email" value={contact.email ?? "—"} action="Email" href={contact.email ? `mailto:${contact.email}` : undefined} />
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Current status</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.statusLabel}{contact.lastSyncDetail ? ` · ${contact.lastSyncDetail}` : ""}</p>
@@ -605,18 +594,14 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function ContactLine({ label, value, action, href, onClick }: { label: string; value: string; action: string; href?: string; onClick?: () => void }) {
+function ContactLine({ label, value, action, href }: { label: string; value: string; action: string; href?: string }) {
   return (
     <div className="mt-3 flex items-center justify-between gap-3">
       <div>
         <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</p>
       </div>
-      {href ? (
-        <a href={href} className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">{action}</a>
-      ) : (
-        <button type="button" onClick={onClick} className="rounded-lg bg-[#18181B] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">{action}</button>
-      )}
+      {href ? <a href={href} className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">{action}</a> : null}
     </div>
   );
 }

@@ -194,14 +194,10 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.email ?? "—"}</a>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.lastLocation ?? "—"}</p>
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => void settingsApi.contactTechnician(device.id).then((res) => { toastSuccess(res.data.message); setContactOpen(false); }).catch(toastApiError)}
-                className="mt-4 rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
-              >
+            {device.phone ? (
+              <a href={`sms:${device.phone}`} className="mt-4 inline-block rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">
                 Message
-              </button>
+              </a>
             ) : null}
           </DialogContent>
         </Dialog>
