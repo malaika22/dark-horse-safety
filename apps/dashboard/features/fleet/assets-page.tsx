@@ -191,16 +191,18 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
   const columns: DashboardDataTableColumn<FleetAsset>[] = [
       {
         id: "asset",
-        header: "Asset",
-        className: "min-w-[180px] max-w-[260px]",
+        header: "Asset and type",
+        className: "min-w-[180px] max-w-[250px]",
         cell: (row) => (
           <div className="min-w-0">
             <div className="truncate text-[#E4E4E7]" title={sentenceCase(row.assetLabel)}>{sentenceCase(row.assetLabel)}</div>
-            <div className="text-[12px] text-[#E4E4E7] underline underline-offset-2">{row.assetCode}</div>
+            <div className="truncate text-[12px] text-[#A1A1AA]">
+              <span className="text-[#E4E4E7] underline underline-offset-2">{row.assetCode}</span>
+              {row.equipmentType ? ` · ${sentenceCase(row.equipmentType)}` : ""}
+            </div>
           </div>
         ),
       },
-      { id: "type", header: "Equipment type", className: "min-w-[110px] max-w-[150px]", cell: (row) => <span className="block truncate" title={sentenceCase(row.equipmentType) || undefined}>{sentenceCase(row.equipmentType) || "—"}</span> },
       { id: "truck", header: "Parent truck", className: "min-w-[90px] max-w-[110px]", cell: (row) => <span className="block truncate" title={row.parentTruck ?? undefined}>{row.parentTruck ?? "—"}</span> },
       ...(hasLocations
         ? [{ id: "location", header: "Location", className: "min-w-[90px] max-w-[130px]", cell: (row: FleetAsset) => <span className="block truncate" title={row.location ?? undefined}>{row.location ?? "—"}</span> }]
@@ -246,7 +248,7 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
         ),
       },
       ...(hasValues ? [{ id: "value", header: "Replacement value", cell: (row: FleetAsset) => row.valueLabel ?? "Not set" }] : []),
-      { id: "out", header: "Can it go out?", className: "min-w-[170px]", wrap: true, cell: (row) => row.checkoutLabel },
+      { id: "out", header: "Can it go out?", className: "min-w-[150px]", wrap: true, cell: (row) => <span className="block">{row.checkoutLabel}</span> },
       {
         id: "actions",
         header: "",
