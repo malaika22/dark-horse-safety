@@ -1,6 +1,6 @@
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
-import type { ApiList, CrmRecordEvent } from "@/lib/crm-api";
+import type { ApiList, CrmChoice, CrmRecordEvent } from "@/lib/crm-api";
 
 type ApiData<T> = { data: T };
 
@@ -138,6 +138,41 @@ export type SafetyFormPreview = {
   previewDate: string;
 };
 
+/** One of the forms the client used before this app. */
+export type ClientForm = {
+  id: string;
+  /** The client's own name: RIG_INSPECTION___AXIS. */
+  name: string;
+  category: string;
+  /** How many the client filed on it. */
+  count: number;
+  last: string | null;
+  /** Set when the list of filed forms holds `filed` of them, under this kind. */
+  kind: string | null;
+  filed: number | null;
+};
+
+export type FiledListItem = {
+  id: string;
+  /** The kind of form, "Rig Inspection"; `name` is the form itself. */
+  title: string;
+  name: string;
+  number: string;
+  /** YYYY-MM-DD */
+  day: string | null;
+  workOrder: { id: string | null; code: string } | null;
+  customer: string | null;
+  /** The location, or the asset it is about. */
+  place: string | null;
+  person: string | null;
+  result: string | null;
+  /** From the client's history, not from the phones. */
+  client: boolean;
+  href: string;
+};
+
+export type FiledListQuery = { q?: string; kind?: string; form?: string; result?: string; from?: string; to?: string; dir?: string; page?: number; pageSize?: number };
+
 export type UpdateSafetyFormInput = {
   title?: string;
   version?: string;
@@ -158,6 +193,19 @@ export const safetyApi = {
   getForm(id: string) {
     return api.get<ApiData<SafetyFormDetail>>(`/safety/forms/${id}`);
   },
+
+  /** A draft without questions (admins only). */
+  createForm(title: string) {
+    return api.post<ApiData<SafetyFormDetail>>("/safety/forms", { title });
+  },
+
+  /** The client's old forms by name, and how many filed forms there are in all. */
+  clientForms: () => api.get<ApiData<{ items: ClientForm[]; filed: number }>>("/safety/forms/client"),
+
+  filedForms: (params: FiledListQuery) =>
+    api.get<ApiList<FiledListItem> & ApiData<{ choices: Record<"kinds" | "names" | "results", CrmChoice[]> }>>(`/safety/forms/filed${q(params)}`),
+
+  exportFiledForms: (params: FiledListQuery) => api.get<ApiData<{ filename: string; csv: string; count: number }>>(`/safety/forms/filed/export${q(params)}`),
 
   updateForm(id: string, body: UpdateSafetyFormInput) {
     return api.patch<ApiData<SafetyFormDetail>>(`/safety/forms/${id}`, body);

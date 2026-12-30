@@ -18,10 +18,13 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from '../records/safety-input';
 import {
+  CreateSafetyFormDto,
+  FiledListQueryDto,
   SafetyFormListQueryDto,
   SafetySubmissionListQueryDto,
   UpdateSafetyFormDto,
 } from './dto/safety-form.dto';
+import { FiledListService } from './filed-list.service';
 import { SafetyFormsService } from './safety-forms.service';
 
 @ApiTags('safety-forms')
@@ -32,12 +35,57 @@ export class SafetyFormsController {
   constructor(
     private readonly service: SafetyFormsService,
     private readonly prisma: PrismaService,
+    private readonly filedList: FiledListService,
   ) {}
+
+  private async actor(user: AuthUser) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { firstName: true, lastName: true },
+    });
+    return actorLabel(row?.firstName, row?.lastName, user.email);
+  }
 
   @Get()
   @ApiOperation({ summary: 'List safety forms' })
   list(@Query() query: SafetyFormListQueryDto) {
     return this.service.list(query);
+  }
+
+  @UseGuards(AdminGuard)
+  @Post()
+  @ApiOperation({
+    summary:
+      'Start a form for technicians, as a draft without questions (admins only)',
+  })
+  async create(
+    @Body() dto: CreateSafetyFormDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.create(dto.title, await this.actor(user));
+  }
+
+  @Get('client')
+  @ApiOperation({
+    summary:
+      "The client's old forms by name, with how many were filed on each",
+  })
+  clientForms() {
+    return this.filedList.clientForms();
+  }
+
+  @Get('filed')
+  @ApiOperation({
+    summary: 'Every filed form, the client history included, newest first, paged',
+  })
+  filed(@Query() query: FiledListQueryDto) {
+    return this.filedList.list(query);
+  }
+
+  @Get('filed/export')
+  @ApiOperation({ summary: 'The filtered list of filed forms as CSV' })
+  filedCsv(@Query() query: FiledListQueryDto) {
+    return this.filedList.csv(query);
   }
 
   @Get(':id/submissions')
@@ -99,14 +147,6 @@ export class SafetyFormsController {
     @Body() dto: UpdateSafetyFormDto,
     @CurrentUser() user: AuthUser,
   ) {
-    const row = await this.prisma.user.findUnique({
-      where: { id: user.id },
-      select: { firstName: true, lastName: true },
-    });
-    return this.service.update(
-      id,
-      dto,
-      actorLabel(row?.firstName, row?.lastName, user.email),
-    );
+    return this.service.update(id, dto, await this.actor(user));
   }
 }

@@ -138,7 +138,6 @@ const PARENT_PAGES = [
   "safety/incidents/[id]",
   "safety/policies/[id]",
   "settings/access-control/users",
-  "settings/forms/builder",
 ].map((p) => p.split("/"));
 
 const isParentPage = (segments: string[]) =>
