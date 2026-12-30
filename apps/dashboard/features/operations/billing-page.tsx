@@ -253,7 +253,7 @@ function Billing() {
 
       <div className="font-sans text-[14px] leading-5">
         <h2 className="font-[590] text-[#E4E4E7]">
-          {count(total)} {billingListWords(data, q)}
+          {count(total)} {total === 1 ? billingListWords(data, q).replace(/(ticket|job)s/, "$1") : billingListWords(data, q)}
           {view === "noticket" || !total ? "" : `, ${money(data.amount)} in total`}
         </h2>
         <p className={quiet}>

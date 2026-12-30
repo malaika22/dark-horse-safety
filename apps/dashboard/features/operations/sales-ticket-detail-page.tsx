@@ -502,7 +502,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
             facts={[
               { label: "Customer", value: <RecordLink href={`/crm/accounts/${detail.customerId}`}>{detail.customerName}</RecordLink> },
               { label: "Job", value: detail.workOrderCode && d.hasJobPage ? <RecordLink href={`/operations/work-orders/${detail.workOrderId}`}>{detail.workOrderCode}</RecordLink> : null },
-              { label: "Date", value: d.jobDate ? formatYardDate(d.jobDate) : known(detail.jobDateLabel) },
+              { label: "Date", value: formatYardDate(d.jobDate ?? detail.jobDateLabel) },
               {
                 label: d.crew.length > 1 ? "Technicians" : "Technician",
                 value: d.crew.length
