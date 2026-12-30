@@ -143,6 +143,21 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     const reason = (await askPrompt({ title: "Allow the start without the forms", label: "Reason, kept in the job's history", confirmLabel: "Allow the start" }))?.trim();
     if (reason) await move(() => crmApi.allowWorkOrderStart(workOrderId, reason), "The technician can start this job");
   };
+  /** Office people put fleet items on a job of the app, and take them off, while it is not finished. */
+  const equipment = canWrite && !packet.imported ? {
+    add: async (code: string) => {
+      try {
+        const { warnings } = (await crmApi.addWorkOrderEquipment(workOrderId, code)).data;
+        toastSuccess([`${code} is on the job.`, ...warnings].join(" "));
+        reload();
+      } catch (err) {
+        toastApiError(err);
+      }
+    },
+    remove: async (code: string) => {
+      if (await confirm(`Take ${code} off ${packet.code}?`, { confirmLabel: "Take off" })) await move(() => crmApi.removeWorkOrderEquipment(workOrderId, code), `${code} is off the job`);
+    },
+  } : undefined;
   const ready = () => move(() => crmApi.updateWorkOrder(workOrderId, { status: "OPEN", expectedStatus: packet.status }), "Work order ready to dispatch");
 
   // The API checks the forms are filed (and stamps crew / equipment only when they are on the job).
@@ -297,14 +312,15 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
               id: "crew",
               label: "Crew & equipment",
               count: crewRows(packet),
-              empty: !crewRows(packet) && {
+              // An app job can be given equipment before anybody is on it.
+              empty: !crewRows(packet) && !equipment && {
                 icon: "lightning",
                 title: finished ? "No crew or equipment recorded" : "Nobody assigned yet",
                 why: packet.imported ? "The client's records name no technician, asset or time for this job." : null,
                 later: finished ? null : "The technicians, their hours and the equipment they take show here.",
                 action: canWrite && { label: assignAction.label, onClick: assignAction.onSelect },
               },
-              render: () => <CrewTab packet={packet} />,
+              render: () => <CrewTab packet={packet} equipment={equipment} />,
             },
             {
               id: "forms",

@@ -249,7 +249,7 @@ export function nextStep(
     case 'IN_PROGRESS':
       return technician(job.closeout === 'RETURNED' ? 'The technician corrects the returned closeout and sends it again' : 'The technician finishes the work and sends the closeout');
     case 'WAITING_REVIEW': {
-      if (job.closeout !== 'ACCEPTED') return office('Review the closeout', job.closeoutId ? `/hr/closeout-review?status=${job.closeout}&id=${job.closeoutId}` : null);
+      if (job.closeout !== 'ACCEPTED') return office('Review the closeout', job.closeoutId ? `/operations/review/closeouts/${job.closeoutId}` : null);
       const returned = job.tickets.find((ticket) => ticket.status === 'RETURNED');
       if (returned) return technician('The technician corrects the returned sales ticket');
       const open = job.tickets.find((ticket) => ticket.status === 'SUBMITTED' || ticket.status === 'UNDER_REVIEW');

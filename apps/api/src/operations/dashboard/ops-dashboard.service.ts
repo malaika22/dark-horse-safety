@@ -1,10 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
-  AdditionalFormStatus,
-  CloseoutStatus,
-  FormCorrectionStatus,
   HrGpsFlagDecision,
-  SalesTicketStatus,
   TimeEditRequestStatus,
   type PayCycle,
 } from '@prisma/client';
@@ -25,6 +21,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { lastRecordable } from '../../safety/records/safety-live.sync';
 import { SafetyOpsService } from '../../safety/records/safety-ops.service';
 import { safetyIncidents } from '../../safety/records/safety-records.service';
+import type { ReviewKind, ReviewState } from '../review/review.dto';
+import { ReviewService } from '../review/review.service';
 import { cycleGaps, cycleJobs, cycleTime, jobsNamed, tally, timeTotals } from './cycle-work';
 
 /** Pay cycles in the chart of the main dashboard: half a year. */
@@ -42,6 +40,7 @@ export class OpsDashboardService {
     private readonly workOrders: WorkOrdersService,
     private readonly assets: AssetsService,
     private readonly safety: SafetyOpsService,
+    private readonly review: ReviewService,
   ) {}
 
   /** Every pay cycle, newest first, for the cycle pickers. */
@@ -193,13 +192,15 @@ export class OpsDashboardService {
 
   /** The office's queues, each counted by the rule of the list it opens. Empty ones are left out. */
   private async waiting() {
+    const all = this.review.counts();
+    const review = async (kind: ReviewKind, state: ReviewState = 'waiting') => (await all).find((row) => row.kind === kind && row.state === state)?.n ?? 0;
     const queues = {
-      CLOSEOUTS: this.prisma.closeoutReview.count({ where: { status: CloseoutStatus.PENDING } }),
-      CLOSEOUTS_HELD: this.prisma.closeoutReview.count({ where: { status: CloseoutStatus.HELD } }),
-      TICKETS: this.prisma.salesTicket.count({ where: { archivedAt: null, status: SalesTicketStatus.SUBMITTED } }),
-      TICKETS_REVIEW: this.prisma.salesTicket.count({ where: { archivedAt: null, status: SalesTicketStatus.UNDER_REVIEW } }),
-      FORM_CORRECTIONS: this.prisma.formCorrectionRequest.count({ where: { status: FormCorrectionStatus.RESUBMITTED } }),
-      EXTRA_FORMS: this.prisma.additionalFormRequest.count({ where: { status: AdditionalFormStatus.PENDING } }),
+      FORMS: review('form'),
+      FORM_CORRECTIONS: review('correction'),
+      CLOSEOUTS: review('closeout'),
+      CLOSEOUTS_HELD: review('closeout', 'held'),
+      TICKETS: review('ticket'),
+      EXTRA_FORMS: review('request'),
       TIME_EDITS: this.prisma.timeEditRequest.count({ where: { status: { in: [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION] } } }),
       GPS_FLAGS: this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),
     };

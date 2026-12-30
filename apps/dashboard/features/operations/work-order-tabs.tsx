@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPanel, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardSelect, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import type { CrmJobPacket } from "@/lib/crm-api";
+import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { formText } from "@/features/forms/form-text";
 import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
@@ -59,7 +60,50 @@ export const crewRows = (packet: CrmJobPacket) =>
 /** The rows of the Billing tab: tickets and other documents, the quote, purchases for the job. */
 export const billingRows = (packet: CrmJobPacket) => packet.charges.documents.length + packet.vendorPos.length + (packet.quote ? 1 : 0);
 
-export function CrewTab({ packet }: { packet: CrmJobPacket }) {
+/** The fleet's items to pick from, without the trucks: a truck goes with its technician. */
+function AddEquipment({ taken, onAdd }: { taken: string[]; onAdd: (code: string) => Promise<void> }) {
+  const [items, setItems] = React.useState<FleetAsset[] | null>(null);
+  const [code, setCode] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let live = true;
+    fleetApi
+      .listAssets()
+      .then((res) => live && setItems(res.data.items))
+      .catch(() => live && setItems([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <DashboardSelect aria-label="Equipment to add" className="h-9 min-w-[220px] max-w-full rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[14px] text-[#E4E4E7]" value={code} loading={!items} emptyMessage="No equipment in the fleet yet" onChange={(event) => setCode(event.target.value)}>
+        <option value="">Choose equipment</option>
+        {(items ?? [])
+          .filter((item) => !["TRUCK", "TRUCKS & TRAILERS"].includes(item.equipmentType) && !taken.includes(item.assetCode))
+          .map((item) => (
+            <option key={item.assetCode} value={item.assetCode}>
+              {[...new Set([item.assetCode, item.assetLabel, item.equipmentType])].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+      </DashboardSelect>
+      <DashboardToolbarButton
+        disabled={!code || busy}
+        onClick={async () => {
+          setBusy(true);
+          await onAdd(code);
+          setBusy(false);
+          setCode("");
+        }}
+      >
+        Add
+      </DashboardToolbarButton>
+    </div>
+  );
+}
+
+/** `equipment`: only for someone who may change what is on the job. */
+export function CrewTab({ packet, equipment }: { packet: CrmJobPacket; equipment?: { add: (code: string) => Promise<void>; remove: (code: string) => Promise<void> } }) {
   const cycles = packet.hoursByPayCycle?.cycles ?? [];
   // This job's own inspection of each asset, newest first.
   const inspections = new Map<string, { result: string; href: string }>();
@@ -108,9 +152,14 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
               <RelatedRow
                 title={<RecordLink href={`/fleet/assets/${encodeURIComponent(code)}`}>{code}</RecordLink>}
                 trailing={
-                  inspection ? (
-                    <span className="text-[12px] text-[#A1A1AA]">
-                      <RecordLink href={inspection.href}>Inspected: {words(inspection.result)}</RecordLink>
+                  inspection || equipment ? (
+                    <span className="flex items-center gap-3 text-[12px] text-[#A1A1AA]">
+                      {inspection ? <RecordLink href={inspection.href}>Inspected: {words(inspection.result)}</RecordLink> : null}
+                      {equipment ? (
+                        <button type="button" aria-label={`Take ${code} off the job`} onClick={() => void equipment.remove(code)} className="underline underline-offset-2 hover:text-[#E4E4E7]">
+                          Take off
+                        </button>
+                      ) : null}
                     </span>
                   ) : null
                 }
@@ -118,6 +167,12 @@ export function CrewTab({ packet }: { packet: CrmJobPacket }) {
             );
           }}
         />
+        {equipment ? (
+          <RecordPanel title="Put equipment on this job" icon="document">
+            <AddEquipment taken={packet.fleetAssets ?? []} onAdd={equipment.add} />
+            <p className="mt-2 font-sans text-[13px] text-[#A1A1AA]">The technicians on this job see it on the phone, with its calibration date and any problem.</p>
+          </RecordPanel>
+        ) : null}
       </div>
       <div className="min-w-0 space-y-4">
         <RelatedList

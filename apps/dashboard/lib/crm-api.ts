@@ -993,6 +993,9 @@ export const crmApi = {
     api.post<ApiData<{ ok: boolean; id: string; code: string; status: string }>>(`/crm/work-orders/${id}/release`, body),
   /** Lets this one job start without its before-work forms. */
   allowWorkOrderStart: (id: string, reason: string) => api.post<ApiData<{ ok: boolean }>>(`/crm/work-orders/${id}/allow-start`, { reason }),
+  /** Refused, in the fleet's words, when the item can't go out. `warnings`: what is wrong with one that can. */
+  addWorkOrderEquipment: (id: string, assetCode: string) => api.post<ApiData<{ ok: boolean; assetCode: string; warnings: string[] }>>(`/crm/work-orders/${id}/equipment`, { assetCode }),
+  removeWorkOrderEquipment: (id: string, assetCode: string) => api.delete<ApiData<{ ok: boolean }>>(`/crm/work-orders/${id}/equipment/${encodeURIComponent(assetCode)}`),
   holdWorkOrder: (
     id: string,
     body: { reason: string; note?: string; expectedStatus?: string },

@@ -7,6 +7,7 @@ import { AuthModule } from '../auth/auth.module';
 import { JobFlowModule } from '../crm/work-orders/job-flow.service';
 import { MailService } from '../auth/mail.service';
 import { FleetModule } from '../fleet/fleet.module';
+import { ReadinessModule } from '../fleet/readiness/readiness.module';
 import { TimeOffModule } from '../hr/time-off/time-off.module';
 import { FormsModule } from '../forms/forms.module';
 import { MobileAuthController } from './mobile-auth.controller';
@@ -18,6 +19,7 @@ import { MobileFleetController } from './mobile-fleet.controller';
 import { MobileFleetService } from './mobile-fleet.service';
 import { MobileGeoService } from './mobile-geo.service';
 import { MobileFormsService } from './mobile-forms.service';
+import { MobileJobTabsService } from './mobile-job-tabs.service';
 import { MobileJobsService } from './mobile-jobs.service';
 import { MobileNotificationsService } from './mobile-notifications.service';
 import { MobileProfileService } from './mobile-profile.service';
@@ -31,7 +33,7 @@ import {
 /** Mobile app API. Fleet, time off, and time-edit flags go through the admin portal services. */
 @Module({
   imports: [
-    AuthModule, FleetModule, TimeOffModule, JobFlowModule, FormsModule,
+    AuthModule, FleetModule, ReadinessModule, TimeOffModule, JobFlowModule, FormsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -45,7 +47,7 @@ import {
   ],
   providers: [
     MailService, MobileSettingsLink, MobileContext, MobileAuthService, MobileProfileService, MobileClockService,
-    MobileJobsService, MobileFormsService, MobileTimeService, MobileNotificationsService,
+    MobileJobsService, MobileJobTabsService, MobileFormsService, MobileTimeService, MobileNotificationsService,
     MobileFleetService, MobileGeoService, RestrictedService,
     // Technician tokens may only call /mobile/v1 (and sign-in, health, docs, uploads).
     { provide: APP_GUARD, useClass: MobileRoleGuard },

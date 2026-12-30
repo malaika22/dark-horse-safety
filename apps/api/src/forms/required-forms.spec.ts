@@ -60,6 +60,12 @@ describe('the forms of a job', () => {
     ]);
   });
 
+  it('a request for an extra form asks for the form the office picked, an older one for whatever fits its words', async () => {
+    const added = (form: object | null) => [{ workOrderId: 'j1', formRequested: 'JSA', form }];
+    expect(await forms({ added: added(JSA), filings: [filing(JSA_RIG)] })).toMatchObject([{ formId: 'f1', name: 'QA JSA', filed: false }]);
+    expect(await forms({ added: added(null), filings: [filing(JSA_RIG)] })).toMatchObject([{ formId: null, name: 'JSA', filed: true }]);
+  });
+
   it('says where the form stands: a returned one is not filed, and of several filings the one furthest along counts', async () => {
     const state = async (...filings: object[]) => (await forms({ rules: [rule(JSA)], filings }))!.map((form) => [form.state, form.submissionId, form.filed])[0];
     expect(await state(filing(JSA, 'APPROVED'))).toEqual(['APPROVED', 's1', true]);

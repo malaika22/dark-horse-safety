@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+const REVIEW = "/operations/review";
+/** Closeout Review, Form Corrections and Additional Form Requests are one page now. An address with a status or a record opens the same thing there; the first that fits wins. */
+const toReview = (
+  [
+    ["/hr/closeout-review", `${REVIEW}/closeouts/:record`, "id", "(?<record>.+)"],
+    ["/hr/closeout-review", `${REVIEW}?type=closeout&state=held`, "status", "HELD"],
+    ["/hr/closeout-review", `${REVIEW}?type=closeout&state=returned`, "status", "RETURNED"],
+    ["/hr/closeout-review", `${REVIEW}?type=closeout`],
+    ["/operations/form-corrections", "/forms/:record", "submission", "(?<record>.+)"],
+    ["/operations/form-corrections", `${REVIEW}?type=correction&state=returned`, "status", "OPEN|NEEDS[ _]INFO"],
+    ["/operations/form-corrections", `${REVIEW}?type=correction&state=approved`, "status", "APPROVED"],
+    ["/operations/form-corrections", `${REVIEW}?type=correction&state=all`, "status", "REJECTED"],
+    ["/operations/form-corrections", `${REVIEW}?type=correction`],
+    ["/operations/form-corrections/:id", `${REVIEW}?type=correction&state=all`],
+    ["/operations/additional-form-requests", `${REVIEW}?type=request&state=returned`, "status", "NEEDS[ _]INFO"],
+    ["/operations/additional-form-requests", `${REVIEW}?type=request&state=approved`, "status", "APPROVED|FORM[ _]ADDED"],
+    ["/operations/additional-form-requests", `${REVIEW}?type=request&state=denied`, "status", "DENIED"],
+    ["/operations/additional-form-requests", `${REVIEW}?type=request`],
+    ["/operations/additional-form-requests/:id", `${REVIEW}/requests/:id`],
+  ] satisfies Array<[string, string, string?, string?]>
+).map(([source, destination, key, value]) => ({ source, destination, permanent: false, ...(key ? { has: [{ type: "query" as const, key, value }] } : {}) }));
+
 const nextConfig: NextConfig = {
   transpilePackages: [
     "@dark-horse-safety/ui",
@@ -51,6 +73,7 @@ const nextConfig: NextConfig = {
         ["/operations/netsuite", "/operations/billing"],
         ["/operations/netsuite/:id/error", "/operations/billing"],
       ].map(([source, destination]) => ({ source: source!, destination: destination!, permanent: false })),
+      ...toReview,
     ]),
 };
 

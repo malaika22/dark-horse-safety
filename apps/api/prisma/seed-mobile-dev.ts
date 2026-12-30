@@ -5,7 +5,6 @@ import {
   DispatchAssignmentStatus,
   DispatchJobType,
   EmployeeStatus,
-  FormCorrectionStatus,
   OnCallStatus,
   OnCallZone,
   HrGpsFlagType,
@@ -392,11 +391,13 @@ async function seedIssuesAccount(prisma: PrismaClient, passwordHash: string) {
   const permit = await prisma.safetyForm.findUnique({ where: { code: 'SF-MOBILE-PERMIT' } });
   const filed = byCode['WO-46005953'];
   if (jsa && filed) {
-    await prisma.safetyFormSubmission.upsert({
+    const back = await prisma.safetyFormSubmission.upsert({
       where: { code: 'SFS-M-4602' },
       update: { formId: jsa.id, workOrderId: filed.id, workOrderCode: filed.code, status: SafetySubmissionStatus.SUBMITTED, submittedById: employee.id, submittedByName: 'Sabih SK', values: { site: filed.location?.name ?? 'Wolfcamp 12-4H', h2s: true, crew_size: 2 }, submittedAt: utcDay(-2) },
       create: { code: 'SFS-M-4602', formId: jsa.id, workOrderId: filed.id, workOrderCode: filed.code, customerName: filed.customer.name, locationLabel: filed.location?.name, status: SafetySubmissionStatus.SUBMITTED, submittedById: employee.id, submittedByName: 'Sabih SK', values: { site: filed.location?.name ?? 'Wolfcamp 12-4H', h2s: true, crew_size: 2 }, submittedAt: utcDay(-2) },
     });
+    await prisma.formReview.deleteMany({ where: { submissionId: back.id } });
+    await prisma.formReview.create({ data: { submissionId: back.id, round: 1, decision: 'RETURNED', reason: 'Technician signature was not captured. Sign the JSA and send it again.', values: back.values ?? {}, decidedByName: 'J. Martinez' } });
   }
   if (permit) {
     await prisma.safetyFormSubmission.upsert({
@@ -407,15 +408,10 @@ async function seedIssuesAccount(prisma: PrismaClient, passwordHash: string) {
   }
   const returned = byCode['WO-46005953'];
   if (returned) {
-    await prisma.formCorrectionRequest.upsert({
-      where: { code: 'FCR-M-4602' },
-      update: { workOrderId: returned.id, customerName: returned.customer.name, submittedBy: 'Sabih SK', status: FormCorrectionStatus.OPEN, issueFlagged: 'Technician signature was not captured.', correctionInstruction: 'Re-sign the JSA and resubmit.' },
-      create: { code: 'FCR-M-4602', formLabel: 'JSA', formTitle: 'Job Safety Analysis', workOrderId: returned.id, customerName: returned.customer.name, locationLabel: returned.location?.name, reasonShort: 'Signature missing', requestedBy: 'J. Martinez', status: FormCorrectionStatus.OPEN, issueFlagged: 'Technician signature was not captured.', correctionInstruction: 'Re-sign the JSA and resubmit.', rule: 'JSA required before closeout', submittedBy: 'Sabih SK' },
-    });
     await prisma.additionalFormRequest.upsert({
       where: { code: 'AFR-M-4602' },
-      update: { workOrderId: returned.id, technicianName: 'Sabih SK', status: AdditionalFormStatus.NEEDS_INFO },
-      create: { code: 'AFR-M-4602', workOrderId: returned.id, customerName: returned.customer.name, locationLabel: returned.location?.name ?? 'Delaware', technicianName: 'Sabih SK', formRequested: 'Hot Work Permit', reasonShort: 'Hot work started', reason: 'Hot work was required after the JSA.', urgency: AdditionalFormUrgency.HIGH, status: AdditionalFormStatus.NEEDS_INFO, history: [{ when: utcDay(0).toISOString(), text: 'Reviewer asked for a photo of the permit board.' }], rule: 'Hot work requires a permit' },
+      update: { workOrderId: returned.id, technicianName: 'Sabih SK', technicianId: employee.id, status: AdditionalFormStatus.NEEDS_INFO },
+      create: { code: 'AFR-M-4602', workOrderId: returned.id, customerName: returned.customer.name, locationLabel: returned.location?.name ?? 'Delaware', technicianName: 'Sabih SK', technicianId: employee.id, formRequested: 'Hot Work Permit', reasonShort: 'Hot work started', reason: 'Hot work was required after the JSA.', urgency: AdditionalFormUrgency.HIGH, status: AdditionalFormStatus.NEEDS_INFO, history: [{ when: utcDay(0).toISOString(), text: 'Reviewer asked for a photo of the permit board.' }], rule: 'Hot work requires a permit' },
     });
     await prisma.salesTicket.upsert({
       where: { code: 'ST-M-4602' },

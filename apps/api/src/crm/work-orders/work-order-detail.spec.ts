@@ -258,7 +258,7 @@ describe('openItems', () => {
     expect(items.map((i) => [i.key, i.blocks, i.href])).toEqual([
       ['crew', false, null],
       ['forms', true, null],
-      ['closeout', false, '/hr/closeout-review?status=PENDING&id=c1'],
+      ['closeout', false, '/operations/review/closeouts/c1'],
       ['ticket', false, '/operations/sales-tickets/t1'],
       ['po', false, null],
     ]);

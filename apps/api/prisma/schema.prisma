@@ -1462,6 +1462,7 @@ model Employee {
   onCallSwapsFrom         OnCallSwapRequest[]   @relation("OnCallSwapFrom")
   onCallSwapsTo           OnCallSwapRequest[]   @relation("OnCallSwapTo")
   hrGpsFlags              HrGpsFlag[]
+  extraFormRequests       AdditionalFormRequest[]
   dispatchAssignments     DispatchAssignment[]
   salesTickets            SalesTicket[]
   closeoutReviews         CloseoutReview[]
@@ -2050,6 +2051,10 @@ model DispatchAssignment {
   notifyTechnician Boolean                  @default(true)
   /// The truck this technician takes: its fleet name ("DHS-1025"), as Employee.assignedTruck. No table of trucks exists yet.
   truckName        String?
+  /// Miles driven for this job, entered by the technician at the closeout. Null: not entered.
+  mileage          Decimal?                 @db.Decimal(8, 1)
+  /// [{ item, amount }]; null: not entered, [] : none.
+  extraCosts       Json?
   onCallShifts     OnCallAssignment[]
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
@@ -2290,6 +2295,7 @@ model SafetyForm {
   rules       FormRule[]
   /// Jobs that need this form on top of what the rules say.
   jobs        WorkOrderRequiredForm[]
+  extraFormRequests AdditionalFormRequest[]
 
   @@index([status])
   @@index([updatedAt])
@@ -2373,6 +2379,7 @@ enum AdditionalFormUrgency {
   LOW
 }
 
+/// No longer read or written: a correction is a returned form (FormReview). Kept so that nothing is lost.
 model FormCorrectionRequest {
   id                    String               @id @default(uuid())
   code                  String               @unique
@@ -2416,7 +2423,14 @@ model AdditionalFormRequest {
   customerName   String
   locationLabel  String
   technicianName String
+  /// Who asked. Null on a request from before this was kept: then only the name says it.
+  technicianId   String?
+  technician     Employee?             @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+  /// The technician's own words, or the title of the form they picked.
   formRequested  String
+  /// The form the technician picked; once approved, the one the office added to the job.
+  formId         String?
+  form           SafetyForm?           @relation(fields: [formId], references: [id], onDelete: SetNull)
   reasonShort    String
   reason         String
   urgency        AdditionalFormUrgency @default(MEDIUM)
@@ -2429,6 +2443,8 @@ model AdditionalFormRequest {
   updatedAt      DateTime              @updatedAt
 
   @@index([workOrderId])
+  @@index([technicianId])
+  @@index([formId])
   @@index([status])
   @@index([urgency])
   @@index([createdAt])
@@ -2911,6 +2927,10 @@ model SupervisorMessage {
   subject      String?
   /// What a JOB_HELP message is about: SAFETY_ISSUE, EQUIPMENT_ISSUE, ...
   issueType    String?
+  /// The number of a JOB_HELP message (ISS-000001).
+  code         String?  @unique
+  /// The photo sent with a JOB_HELP message.
+  photoUrl     String?
   body         String
   workOrderId  String?
   createdAt    DateTime @default(now())
