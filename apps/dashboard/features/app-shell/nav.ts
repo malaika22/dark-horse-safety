@@ -83,17 +83,7 @@ export const APP_NAV: NavItem[] = [
         href: "/crm/locations",
       },
       { id: "crm-price-list", label: "Price List", href: "/crm/price-list" },
-      {
-        id: "crm-requirements",
-        label: "Customer Requests",
-        href: "/crm/requirements",
-      },
       { id: "crm-form-rules", label: "Required Forms", href: "/crm/form-rules" },
-      {
-        id: "crm-route-rules",
-        label: "Route / Ops Rules",
-        href: "/crm/route-rules",
-      },
       // Pages not in the Figma sidebar — kept reachable.
       { id: "sales-quotes", label: "Quotes", href: "/crm/quotes" },
     ],
@@ -234,8 +224,6 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-payroll", label: "Payroll Rules", href: "/settings/payroll-rules" },
       { id: "settings-overrides", label: "Override Log", href: "/settings/override-log" },
       { id: "settings-users", label: "Users", href: "/settings/access-control/users", adminOnly: true },
-      { id: "settings-form-builder", label: "Form Builder", href: "/settings/forms/builder" },
-      { id: "settings-forms", label: "Form Library", href: "/settings/forms" },
       { id: "settings-notifications", label: "Notifications", href: "/settings/notifications" },
       { id: "settings-integrations", label: "Integrations", href: "/settings/integrations" },
       { id: "settings-audit", label: "Audit Log", href: "/settings/access-control/audit" },

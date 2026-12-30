@@ -319,6 +319,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
                 why: "The standard prices, forms and clock-in rules apply to this customer.",
                 later: "Agreed prices, required forms, route rules and requirements show here.",
                 action: { label: "Add price", href: `/crm/pricing-rules/new?customerId=${customerId}` },
+                link: canManage ? { label: "Add requirement", href: `/crm/requirements/new?customerId=${customerId}` } : undefined,
               },
               render: () => <RulesTab customer={customer} onChanged={reload} />,
             },

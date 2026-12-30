@@ -18,10 +18,19 @@ import { ChevronIcon, NavIcon } from "./icons";
 import { SidebarUserMenu } from "./app-header";
 import { useSession } from "./session-context";
 
+const LISTED_ON = [
+  ["/crm/eod-reports/", "/crm/accountability"],
+  ["/crm/requirements/", "/crm/accounts"],
+  ["/crm/route-rules/", "/crm/locations"],
+  ["/safety/permits/", "/safety/filed-forms"],
+  ["/safety/compliance-documents/", "/safety/filed-forms"],
+  ["/settings/mobile-sync/", "/settings/integrations"],
+] as const;
+
 function isActivePath(path: string, href?: string) {
   if (!href) return false;
-  // One EOD report belongs to Accountability, where the list is; a permit's review and a compliance document to Safety Forms; a sync error to Integrations.
-  const pathname = path.startsWith("/crm/eod-reports/") ? "/crm/accountability" : /^\/safety\/(permits|compliance-documents)\//.test(path) ? "/safety/filed-forms" : path.startsWith("/settings/mobile-sync/") ? "/settings/integrations" : path;
+  // A single record belongs to the page its list is on.
+  const pathname = LISTED_ON.find(([start]) => path.startsWith(start))?.[1] ?? path;
   if (href === "/dashboard") return pathname === "/dashboard";
 
   const matches = (h: string) =>

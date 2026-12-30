@@ -94,8 +94,18 @@ const nextConfig: NextConfig = {
         destination: `${destination}&status=`,
         permanent: false,
       })),
+      // Asked for one customer, their requirements are on the customer's own page.
+      {
+        source: "/crm/requirements",
+        has: [{ type: "query" as const, key: "customerId", value: "(?<customer>.+)" }],
+        destination: "/crm/accounts/:customer?tab=rules&customerId=",
+        permanent: false,
+      },
       ...[
         ["/crm/pricing-rules", "/crm/price-list?tab=customer-prices"],
+        ["/crm/requirements", "/crm/accounts?tab=requirements"],
+        // Its customer, site, radius, GPS, view and sort settings keep their names.
+        ["/crm/route-rules", "/crm/locations?tab=rules"],
         ["/crm/netsuite-item-mapping", "/crm/price-list"],
         ["/crm/item-rate-mapping", "/crm/price-list?price=set"],
         ["/crm/netsuite-customer-mapping", "/crm/accounts"],
@@ -125,6 +135,14 @@ const nextConfig: NextConfig = {
         ["/reports/runs", "/reports?tab=runs"],
         ["/reports/catalogue", "/reports"],
         ["/settings/forms/rules", "/crm/form-rules"],
+        // The form pages of Settings are the tabs of Safety, Form templates.
+        ["/settings/forms", "/safety/forms?tab=old-forms"],
+        ["/settings/forms/archived", "/safety/forms?tab=old-forms"],
+        ["/settings/forms/submissions", "/safety/forms?tab=filed"],
+        ["/settings/forms/builder", "/safety/forms?tab=templates"],
+        ["/settings/forms/builder/template/vendor-po", "/operations/purchase-orders"],
+        ["/settings/forms/builder/template/:kind", "/safety/forms?tab=filed&kind=:kind"],
+        ["/settings/forms/builder/print/:number", "/safety/forms?tab=filed&q=:number"],
         ["/crm/form-rules/new", "/crm/form-rules?rule=new"],
         ["/crm/form-rules/:id/edit", "/crm/form-rules?rule=:id"],
         ["/settings/business-rules", "/settings"],

@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -53,6 +54,31 @@ export class SafetySubmissionListQueryDto {
   @IsOptional()
   @IsNumberString()
   pageSize?: string;
+}
+
+/** The list of everything that was filed. */
+export class FiledListQueryDto extends SafetySubmissionListQueryDto {
+  /** "rig-inspection", or the code of a form made in the app. */
+  @IsOptional()
+  @IsString()
+  kind?: string;
+
+  /** The form's own name: RIG_INSPECTION___AXIS. */
+  @IsOptional()
+  @IsString()
+  form?: string;
+
+  /** What the form says (PASS, NOT COMPLETED), or NONE. */
+  @IsOptional()
+  @IsString()
+  result?: string;
+}
+
+export class CreateSafetyFormDto {
+  @IsString()
+  @Matches(/\S/, { message: 'Give the form a name' })
+  @MaxLength(120)
+  title!: string;
 }
 
 /** Asked only while another question has this answer. */
@@ -101,7 +127,7 @@ export class SafetyFormFieldDto {
   @IsObject()
   validation?: Record<string, unknown>;
 
-  // Kept as they came: a form made in Settings → Form Builder has these, and saving it here must not lose them.
+  // Kept as they came: a form made in the former Settings builder has these, and saving it here must not lose them.
   @Allow()
   value?: unknown;
 
@@ -130,7 +156,7 @@ export class SafetyFormSectionDto {
   @Type(() => SafetyFormFieldDto)
   fields!: SafetyFormFieldDto[];
 
-  // The Form Builder's screen settings, kept as they came.
+  // That builder's screen settings, kept as they came.
   @Allow()
   style?: unknown;
 
