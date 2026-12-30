@@ -154,10 +154,13 @@ describeWithDatabase('the steps of a job', () => {
 
     // Returned for correction: with the technician again. Sent again and accepted: the ticket is what is left.
     const closeoutId = (sent.body.data as { id: string }).id;
+    const sentAt = async () => (await prisma.closeoutReview.findUniqueOrThrow({ where: { id: closeoutId } })).submittedAt.getTime();
+    const firstSent = await sentAt();
     ok(await office('post', `/hr/closeouts/${closeoutId}/decision`, { decision: 'RETURN', note: 'QA ADD THE HOURS' }));
     expect(await packet(job.id)).toMatchObject({ shownStatus: 'IN_PROGRESS', nextStep: { by: 'TECHNICIAN', text: expect.stringMatching(/returned closeout/) as unknown } });
     expect(await listed(job.id, 'IN_PROGRESS')).toBe(true);
     ok(await call(phone.one, 'post', `/mobile/v1/jobs/${job.one}/closeout`, { notes: 'QA FIXED' }));
+    expect(await sentAt()).toBeGreaterThan(firstSent);
     ok(await office('post', `/hr/closeouts/${closeoutId}/decision`, { decision: 'ACCEPT' }));
     expect(await packet(job.id)).toMatchObject({ shownStatus: 'WAITING_REVIEW', nextStep: { by: 'OFFICE', text: 'Approve the sales ticket', completesOnce: ['the sales ticket is approved'] } });
 
