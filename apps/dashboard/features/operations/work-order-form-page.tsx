@@ -125,6 +125,7 @@ export function WorkOrderFormPage() {
   const [truckOf, setTruckOf] = React.useState<Record<string, string>>({});
   const truckChoices = useTruckChoices();
   const [forms, setForms] = React.useState<Record<string, boolean>>({});
+  const [title, setTitle] = React.useState("");
   const [scope, setScope] = React.useState("");
   const [recurring, setRecurring] = React.useState(false);
   const [frequency, setFrequency] = React.useState<Frequency>("MONTHLY");
@@ -223,6 +224,7 @@ export function WorkOrderFormPage() {
         setContact(cust && person);
         if (!packet.imported && packet.po.required !== Boolean(cust?.requiresPo)) setPoRequired(packet.po.required);
         setJobTypes(copiedJobTypes(packet.jobInfo.jobType, known.jobTypes.map((type) => type.value)));
+        if (!packet.imported) setTitle(job.title ?? "");
         setScope(packet.scope ?? "");
         setJobStart(times.start);
         setEstimatedEnd(times.end);
@@ -355,6 +357,7 @@ export function WorkOrderFormPage() {
         scheduledEnd: estimatedEnd || undefined,
         poNumber: poAfe.trim() || undefined,
         poRequired: poRequired ?? undefined,
+        title: title.trim() || undefined,
         scope: scope.trim() || undefined,
         requiredForms: requiredForms.length ? requiredForms : undefined,
         technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
@@ -506,6 +509,13 @@ export function WorkOrderFormPage() {
                     {tried && missing.jobType ? <p className="font-sans text-[12px] text-[#FF6467]">{missing.jobType}</p> : null}
                   </div>
                 ) : null}
+                <DashboardTextField
+                  label="Job title"
+                  value={title}
+                  maxLength={200}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Short name technicians see on the phone, e.g. Wellhead inspection"
+                />
                 <DashboardTextAreaField
                   label="What is to be done"
                   value={scope}

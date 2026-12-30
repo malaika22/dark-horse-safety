@@ -44,6 +44,12 @@ export class OnCallController {
     return this.service.getOne(id);
   }
 
+  @Get(':id/jobs')
+  @ApiOperation({ summary: 'Jobs the shift can be linked to' })
+  jobs(@Param('id') id: string) {
+    return this.service.jobs(id);
+  }
+
   @Patch(':id')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Update on-call assignment' })

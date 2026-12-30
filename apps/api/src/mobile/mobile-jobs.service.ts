@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
 import { CloseoutDto, DeclineDto, FileInput, JobPhotoDto, JobsQuery, RequestHelpDto, SalesTicketDto } from './dto/mobile.dto';
 import { MobileContext, dateOnly, employeeName, haversineMeters, isoDate, num } from './mobile-context.service';
-import { MobileSettingsLink } from './mobile-settings-link.service';
+import { CARD_JOB, MobileSettingsLink } from './mobile-settings-link.service';
 import { normalizeDefinition } from './mobile-form-schema';
 import { postedThread, settle } from './notices';
 import { shiftInstants } from './shift-instants';
@@ -31,33 +31,15 @@ function imageFile(file: FileInput) {
   return { fileName: `${file.fileName.replace(/\.[a-z0-9]+$/i, '').slice(0, 150) || 'photo'}.${ext}`, contentBase64: file.contentBase64, mimeType: PHOTO_TYPES[ext] };
 }
 
-const include = { workOrder: { include: { customer: true, contact: { select: { fullName: true } }, location: { include: { siteContactRef: { select: { fullName: true } } } } } } } satisfies Prisma.DispatchAssignmentInclude;
+const include = { workOrder: { include: CARD_JOB } } satisfies Prisma.DispatchAssignmentInclude;
 type Row = Prisma.DispatchAssignmentGetPayload<{ include: typeof include }>;
+
+/** The kind of work: the client's type, or the one picked on the create form. */
+export const serviceTypeOf = (job: { jobType: string | null; category: string | null }) => job.jobType?.trim() || job.category?.trim() || null;
 
 @Injectable()
 export class MobileJobsService {
   constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService) {}
-
-  /** Card extras that need other tables: form counts and the person to ask for. */
-  private async cardExtras(rows: Row[]) {
-    const [forms, contacts] = await Promise.all([
-      this.link.formProgress(rows.map((a) => a.workOrderId)),
-      this.prisma.contact.findMany({
-        where: { primaryCustomerId: { in: [...new Set(rows.map((a) => a.workOrder.customerId))] }, isPrimary: true, archivedAt: null },
-        select: { primaryCustomerId: true, fullName: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-    ]);
-    return (a: Row) => ({
-      // The contact chosen for this job, then the site's, then the customer's primary one.
-      contactName: a.workOrder.contact?.fullName
-        ?? a.workOrder.location?.siteContactRef?.fullName
-        ?? contacts.find((c) => c.primaryCustomerId === a.workOrder.customerId)?.fullName
-        ?? null,
-      formsRequired: forms.get(a.workOrderId)?.required ?? 0,
-      formsSubmitted: forms.get(a.workOrderId)?.submitted ?? 0,
-    });
-  }
 
   private card(a: Row) {
     return {
@@ -75,7 +57,7 @@ export class MobileJobsService {
       // The truck the office gave this technician for this job; null when none was picked.
       jobTruck: a.truckName,
       // The kind of work (jobType is the visit type: VISIT, CALL or TASK).
-      serviceType: a.workOrder.jobType?.trim() || a.workOrder.category?.trim() || null,
+      serviceType: serviceTypeOf(a.workOrder),
       timeZone: YARD_TZ,
     };
   }
@@ -102,7 +84,7 @@ export class MobileJobsService {
       this.prisma.dispatchAssignment.findMany({ where, include, orderBy: { scheduledDate: tab === 'ASSIGNED' || tab === 'ACCEPTED' ? 'asc' : 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.dispatchAssignment.count({ where }),
     ]);
-    const [photos, extras] = await Promise.all([linkedWorkOrderPhotosMap(this.prisma, rows.map((row) => row.workOrder.code)), this.cardExtras(rows)]);
+    const [photos, extras] = await Promise.all([linkedWorkOrderPhotosMap(this.prisma, rows.map((row) => row.workOrder.code)), this.link.cardExtras(rows)]);
     return {
       data: {
         items: rows.map((row) => ({ ...this.card(row), ...extras(row), photos: photos.get(row.workOrder.code) ?? [] })),
@@ -132,7 +114,7 @@ export class MobileJobsService {
     const parsedRadius = parseFloat(loc?.geofenceRadius ?? '');
     const geoFt = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 500;
     const expired = a.status === 'POSTED' && a.scheduledDate < dateOnly(new Date());
-    const [photos, extras] = await Promise.all([linkedWorkOrderPhotos(this.prisma, a.workOrder.code), this.cardExtras([a])]);
+    const [photos, extras] = await Promise.all([linkedWorkOrderPhotos(this.prisma, a.workOrder.code), this.link.cardExtras([a])]);
     return {
       data: {
         ...this.card(a),

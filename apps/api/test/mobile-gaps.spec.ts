@@ -184,6 +184,67 @@ describeWithDatabase('mobile day', () => {
     expect((await call('put', '/settings/on-call-rules', { ...saved, shiftStart: '8pm' }, office)).status).toBe(400);
   });
 
+  it('says on the home screen what the job is, which form it waits for and how far it is', async () => {
+    const day = new Date(`${yardTodayYmd()}T00:00:00.000Z`);
+    const form = await prisma.safetyForm.create({ data: { code: `${code}-F`, title: `${code} FIRST`, status: 'ACTIVE', definition: {} } });
+    const rule = await prisma.formRule.create({ data: { customerId, formId: form.id, stage: 'BEFORE_WORK', status: 'ACTIVE', code: `${code}-R` } });
+    await prisma.workOrder.update({ where: { id: job.workOrderId }, data: { status: 'OPEN' } });
+    await prisma.closeoutReview.deleteMany({ where: { workOrderId: job.workOrderId } });
+    await prisma.timeEntry.deleteMany({ where: { employeeId } });
+    const home = async () => (await mobile('get', `/home?date=${yardTodayYmd()}`)).data;
+    try {
+      const missing = [{ formId: form.id, state: 'NOT_FILED' }];
+      expect(await home()).toMatchObject({
+        nextJob: { title: 'QA Tubing inspection', serviceType: 'FALL PROTECTION', contactName: 'QA CONTACT', status: 'ACCEPTED', formsSubmitted: 0, formsMissingBeforeWork: missing },
+      });
+      const { data: forms } = await mobile('get', `/forms?tab=REQUIRED&workOrderId=${job.workOrderId}`);
+      expect(forms.items.find((item: Json) => item.formId === form.id)).toMatchObject({ required: true, stage: 'BEFORE_WORK' });
+
+      await prisma.workOrder.update({ where: { id: job.workOrderId }, data: { status: 'IN_PROGRESS' } });
+      expect((await home()).nextJob.status).toBe('IN_PROGRESS');
+      const review = await prisma.closeoutReview.create({ data: { workOrderId: job.workOrderId, customerId } });
+      expect(await home()).toMatchObject({ blockedReason: null, nextJob: null, schedule: [{ status: 'COMPLETED' }] });
+      await prisma.closeoutReview.update({ where: { id: review.id }, data: { status: 'RETURNED' } });
+      expect((await home()).nextJob.status).toBe('IN_PROGRESS');
+    } finally {
+      await prisma.closeoutReview.deleteMany({ where: { workOrderId: job.workOrderId } });
+      await prisma.formRule.delete({ where: { id: rule.id } });
+      await prisma.safetyForm.delete({ where: { id: form.id } });
+      await prisma.dispatchAssignment.updateMany({ where: { id: job.id }, data: { scheduledDate: day } });
+    }
+  });
+
+  it('puts a backup on standby once the day is published, as the next shift too, and remembers the check-in', async () => {
+    // Years ahead, so publishing the month touches no other row.
+    const [before, date] = ['2041-03-09', '2041-03-10'];
+    const shift = await prisma.onCallAssignment.create({ data: { date: new Date(`${date}T00:00:00.000Z`), backupId: employeeId, zone: 'NORTH' } });
+    try {
+      const home = async (day: string) => (await mobile('get', `/home?date=${day}`)).data;
+      // Still a draft in the office.
+      expect(await home(date)).toMatchObject({ mode: 'OFF_DUTY', onCall: null });
+      expect((await home(before)).nextShift).toBeNull();
+      expect((await call('post', '/hr/on-call/publish?year=2041&month=3', {}, office)).data).toEqual({ published: 1 });
+      expect(await home(date)).toMatchObject({ mode: 'STANDBY', onCall: { id: shift.id, role: 'BACKUP', checkedInAt: null } });
+      expect((await home(before)).nextShift).toMatchObject({ kind: 'ON_CALL', date, onCallShiftId: shift.id, role: 'BACKUP' });
+      await mobile('post', `/on-call/shifts/${shift.id}/check-in`, { lat: 32.001, lng: -102 });
+      expect((await home(date)).onCall).toMatchObject({ checkedInAt: expect.any(String) });
+      expect((await mobile('get', `/on-call?from=${date}&to=${date}`)).data.items).toMatchObject([{ id: shift.id, checkedInAt: expect.any(String) }]);
+
+      // A job that day comes before a shift with no start time, and can be linked while its technician is on the shift.
+      await prisma.dispatchAssignment.update({ where: { id: job.id }, data: { scheduledDate: new Date(`${date}T00:00:00.000Z`) } });
+      expect((await home(before)).nextShift).toMatchObject({ kind: 'JOB', date, startTime: '07:00', workOrderCode: code, title: 'QA Tubing inspection' });
+      expect((await call('get', `/hr/on-call/${shift.id}/jobs`, undefined, office)).data.jobs).toMatchObject([{ id: job.id, employeeId, code }]);
+      const edit = (body: object) => call('patch', `/hr/on-call/${shift.id}`, body, office);
+      expect((await edit({ dispatchAssignmentId: job.id })).data).toMatchObject({ dispatchAssignmentId: job.id, status: 'CONFIRMED', unassigned: true });
+      const other = (await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-TWO' } })).id;
+      expect((await edit({ employeeId: other, backupId: null })).data).toMatchObject({ status: 'CONFIRMED', dispatchAssignmentId: null });
+      expect((await edit({ dispatchAssignmentId: job.id })).status).toBe(400);
+    } finally {
+      await prisma.onCallAssignment.delete({ where: { id: shift.id } });
+      await prisma.dispatchAssignment.update({ where: { id: job.id }, data: { scheduledDate: new Date(`${yardTodayYmd()}T00:00:00.000Z`) } });
+    }
+  });
+
   it('says address lookup is not set up when there is no key', async () => {
     const before = process.env.GOOGLE_MAPS_API_KEY;
     process.env.GOOGLE_MAPS_API_KEY = '';

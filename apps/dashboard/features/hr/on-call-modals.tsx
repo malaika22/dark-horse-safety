@@ -11,6 +11,7 @@ import {
   hrApi,
   type HrOnCallAssignment,
   type HrOnCallGenerateBody,
+  type HrOnCallJob,
 } from "@/lib/hr-api";
 import { settingsApi, type OnCallRules } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -239,6 +240,12 @@ export function AssignmentDetailModal({
   const [status, setStatus] = React.useState("");
   const [backupId, setBackupId] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [startTime, setStartTime] = React.useState("");
+  const [endTime, setEndTime] = React.useState("");
+  const [minutes, setMinutes] = React.useState("");
+  const [jobId, setJobId] = React.useState("");
+  const [loaded, setLoaded] = React.useState<{ id: string; jobs: HrOnCallJob[] } | null>(null);
+  const [rules, setRules] = React.useState<OnCallRules | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   // The form starts from the saved assignment.
@@ -249,10 +256,45 @@ export function AssignmentDetailModal({
     setStatus(assignment.unassigned ? "" : assignment.status);
     setBackupId(assignment.backupId ?? "");
     setNotes(assignment.notes ?? "");
+    setStartTime(assignment.startTime ?? "");
+    setEndTime(assignment.endTime ?? "");
+    setMinutes(assignment.responseMinutes == null ? "" : String(assignment.responseMinutes));
+    setJobId(assignment.dispatchAssignmentId ?? "");
   }, [open, assignment]);
+
+  const assignmentId = assignment?.id;
+  React.useEffect(() => {
+    if (!open || !assignmentId) return;
+    let alive = true;
+    void Promise.all([hrApi.onCallJobs(assignmentId), settingsApi.onCallRules()])
+      .then(([found, saved]) => {
+        if (!alive) return;
+        setLoaded({ id: assignmentId, jobs: found.data.jobs });
+        setRules(saved.data);
+      })
+      .catch((err) => alive && toastApiError(err));
+    return () => {
+      alive = false;
+    };
+  }, [open, assignmentId]);
+
+  // The phone opens the linked job, so only the jobs of the people on this shift are offered.
+  const jobs = loaded?.id === assignmentId ? loaded?.jobs : undefined;
+  const crewJobs = (jobs ?? []).filter((job) => job.employeeId && [employeeId, backupId].includes(job.employeeId));
+  // Until the list is in, the saved link stays as it is.
+  const linkedJob = !jobs || crewJobs.some((job) => job.id === jobId) ? jobId : "";
+  const wrongMinutes = Boolean(minutes) && !(Number.isInteger(Number(minutes)) && Number(minutes) >= 1 && Number(minutes) <= 1440);
+  const usual = [
+    rules?.shiftStart && rules.shiftEnd ? `${rules.shiftStart} to ${rules.shiftEnd}` : null,
+    rules?.responseMinutes ? `${rules.responseMinutes} minutes to respond` : null,
+  ].filter(Boolean);
 
   async function save() {
     if (!assignment) return;
+    if (wrongMinutes) {
+      toastApiError(new Error("Response time must be 1 to 1440 minutes"));
+      return;
+    }
     // Only what changed is sent.
     const body = {
       ...(employeeId !== (assignment.employeeId ?? "") ? { employeeId: employeeId || null } : {}),
@@ -260,6 +302,10 @@ export function AssignmentDetailModal({
       ...(zone !== (assignment.zone ?? "") ? { zone: zone || null } : {}),
       ...(status && status !== assignment.status ? { status } : {}),
       ...(notes.trim() !== (assignment.notes ?? "") ? { notes: notes.trim() || null } : {}),
+      ...(startTime !== (assignment.startTime ?? "") ? { startTime: startTime || null } : {}),
+      ...(endTime !== (assignment.endTime ?? "") ? { endTime: endTime || null } : {}),
+      ...(minutes !== (assignment.responseMinutes == null ? "" : String(assignment.responseMinutes)) ? { responseMinutes: minutes ? Number(minutes) : null } : {}),
+      ...(linkedJob !== (assignment.dispatchAssignmentId ?? "") ? { dispatchAssignmentId: linkedJob || null } : {}),
     };
     if (!Object.keys(body).length) {
       onClose();
@@ -358,6 +404,39 @@ export function AssignmentDetailModal({
           options={technicians.map((t) => ({
             value: t.id,
             label: t.name,
+          }))}
+        />
+        <div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <DashboardTextField label="Start (CT)" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} readOnly={!canEdit} />
+            <DashboardTextField label="End (CT)" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} readOnly={!canEdit} />
+            <DashboardTextField
+              label="Respond in (min)"
+              type="number"
+              min={1}
+              max={1440}
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+              readOnly={!canEdit}
+              error={wrongMinutes ? "1 to 1440" : null}
+            />
+          </div>
+          <p className="mt-1.5 font-sans text-[12px] text-[#71717B]">
+            {usual.length
+              ? `Empty uses the on-call rules: ${usual.join(", ")}.`
+              : "Empty shows no time on the phone: the on-call rules in Settings have none yet."}
+          </p>
+        </div>
+        <DashboardSelectField
+          label="Job for this shift"
+          value={linkedJob}
+          onChange={(e) => setJobId(e.target.value)}
+          disabled={!canEdit}
+          placeholder="No job"
+          emptyMessage="No jobs that day for these technicians"
+          options={crewJobs.map((job) => ({
+            value: job.id,
+            label: [job.code, job.customer, job.startTime].filter(Boolean).join(" · "),
           }))}
         />
         <DashboardTextField

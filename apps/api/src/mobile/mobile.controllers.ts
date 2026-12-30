@@ -73,7 +73,13 @@ const jobCard = {
   contactName: 'Linda M.',
   formsRequired: 5,
   formsSubmitted: 3,
+  formsMissingBeforeWork: [missingForm],
   photos: [photo],
+};
+
+const homeJob = {
+  assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-100', title: 'Tubing inspection', serviceType: 'FALL PROTECTION', customer: 'Acme', location: 'Well 4',
+  startTime: '08:00', endTime: '16:00', status: 'ACCEPTED', contactName: 'Linda M.', formsRequired: 5, formsSubmitted: 3, formsMissingBeforeWork: [missingForm],
 };
 
 @ApiTags('mobile-profile')
@@ -167,7 +173,7 @@ export class MobileProfileController {
 
   @Get('home')
   @ApiQuery({ name: 'date', required: false, example: '2026-11-07' })
-  @MobileOp('HM-1 Home dashboard', {
+  @MobileOp('HM-1 Home dashboard. A job is ASSIGNED, ACCEPTED, IN_PROGRESS or COMPLETED. blockedReason is FORMS_MISSING_BEFORE_WORK when clock-in on nextJob would be refused. nextShift is the first job (JOB) or on-call shift (ON_CALL) after the date.', {
     date: '2026-11-07',
     timeZone: 'America/Chicago',
     mode: 'WORKING',
@@ -177,9 +183,10 @@ export class MobileProfileController {
     unreadNotifications: 3,
     pendingEditsCount: 0,
     unsyncedCount: 0,
-    nextJob: { assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-100', customer: 'Acme', location: 'Well 4', startTime: '08:00', endTime: '16:00', status: 'ACCEPTED' },
-    schedule: [],
-    onCall: { id: 'uuid', ...shiftWindow, zone: 'NORTH', status: 'CONFIRMED', role: 'PRIMARY' },
+    nextJob: homeJob,
+    schedule: [homeJob],
+    nextShift: { kind: 'JOB', date: '2026-11-08', startTime: '08:30', endTime: '16:00', startsAt: '2026-11-08T14:30:00.000Z', assignmentId: 'uuid', workOrderCode: 'WO-101', title: 'Wellhead inspection', serviceType: 'INSPECTIONS', location: 'Well 5', onCallShiftId: null, role: null },
+    onCall: { id: 'uuid', ...shiftWindow, zone: 'NORTH', status: 'CONFIRMED', role: 'PRIMARY', checkedInAt: null, withinArea: null },
   })
   homeDash(@CurrentUser() u: AuthUser, @Query('date') date?: string) { return this.s.home(u.id, date); }
 
@@ -196,7 +203,7 @@ export class MobileProfileController {
   @ApiQuery({ name: 'from', required: false, example: '2026-11-01' })
   @ApiQuery({ name: 'to', required: false, example: '2026-11-30' })
   @MobileOp('OC-1 My on-call shifts', {
-    items: [{ id: 'uuid', date: '2026-11-08', ...shiftWindow, zone: 'NORTH', status: 'CONFIRMED', role: 'PRIMARY', notes: 'Call Grace first' }],
+    items: [{ id: 'uuid', date: '2026-11-08', ...shiftWindow, zone: 'NORTH', status: 'CONFIRMED', role: 'PRIMARY', notes: 'Call Grace first', checkedInAt: null, withinArea: null }],
   })
   oc(@CurrentUser() u: AuthUser, @Query('from') f?: string, @Query('to') t?: string) { return this.s.onCall(u.id, f, t); }
 
@@ -213,6 +220,8 @@ export class MobileProfileController {
     role: 'PRIMARY',
     instructions: 'Call Grace first',
     supervisor: { name: 'Grace Hopper', phone: '15550108888' },
+    checkedInAt: '2026-11-08T14:35:00.000Z',
+    withinArea: true,
   })
   ocOne(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.onCallShift(u.id, id); }
 
@@ -443,7 +452,7 @@ export class MobileFormsController {
   @MobileOp('FM-1 Forms list', {
     activeJob: { workOrderId: 'uuid', workOrderCode: 'WO-100', title: 'Tubing inspection', location: 'Well 4' },
     progress: { required: 3, submitted: 2, drafts: 2 },
-    items: [{ formId: 'uuid', code: 'JSA', title: 'Job Safety Analysis', description: 'Hazard assessment for the work order', version: 'V1.0', required: true }],
+    items: [{ formId: 'uuid', code: 'JSA', title: 'Job Safety Analysis', description: 'Hazard assessment for the work order', version: 'V1.0', required: true, stage: 'BEFORE_WORK' }],
   })
   list(@CurrentUser() u: AuthUser, @Query() q: D.FormsQuery) { return this.s.list(u.id, q); }
 
