@@ -2333,6 +2333,8 @@ export type BillLine = {
   unit: "HOUR" | "DAY" | "MILE" | null;
   unitPrice: number | null;
   total: number | null;
+  /** Only on a line the office put on the ticket. */
+  office?: { id: string; kind: "CORRECTION" | "DISCOUNT"; reason: string; by: string; at: string };
 };
 
 /** A sales ticket, or a cash sale / field ticket / PO request (OTHER), with its lines and totals. */

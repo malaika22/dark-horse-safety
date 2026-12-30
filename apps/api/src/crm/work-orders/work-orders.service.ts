@@ -26,7 +26,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
-import { billedByJob, invoicedTotals } from '../common/job-billing';
+import { billedByJob, invoicedTotals, ticketTotals } from '../common/job-billing';
 import { allowCustomer, CUSTOMER_FACTS, customerChecks, customerNotes, customerWords, notePassedCustomer, type CustomerCheck } from '../common/customer-check';
 import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
@@ -46,6 +46,7 @@ import type { Check } from '../../operations/dispatch/checks';
 import { DispatchChecks, JOB_FACTS, type Asked } from '../../operations/dispatch/checks.service';
 import { clockTime } from '../../operations/dispatch/job-hours';
 import { poTotal } from '../../operations/common/po-total';
+import { OFFICE_LINES, ticketValue } from '../../operations/common/ticket-packet';
 import { MailService } from '../../auth/mail.service';
 import { yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/period.util';
@@ -1697,7 +1698,7 @@ export class WorkOrdersService {
       // The client's own ticket number(s), when the ticket came from the handoff.
       salesTicketNumber: ticket?.submissionNumber ?? null,
       /** What the ticket asks for while the office has not approved it. */
-      ticketValue: ticket ? Number(ticket.adjustedValue ?? ticket.submittedValue ?? 0) : null,
+      ticketValue: ticket ? ticketValue(ticket) : null,
       /** Forms the close-out asks for and how many are in; null when the job has no close-out. */
       closeoutForms: checklist.length
         ? { done: checklist.filter((form) => String(form.status ?? '').toUpperCase().includes('SUBMIT')).length, total: checklist.length }
@@ -2304,6 +2305,7 @@ export class WorkOrdersService {
           orderBy: { createdAt: 'desc' },
           include: {
             employee: { select: { firstName: true, lastName: true } },
+            officeLines: OFFICE_LINES,
           },
         },
         closeoutReviews: {
@@ -2380,11 +2382,12 @@ export class WorkOrdersService {
     const [gps] = gpsRows;
     const ticketNumbers = Array.isArray(handoff?.ticketNumbers) ? handoff.ticketNumbers.filter((n): n is string => typeof n === 'string') : [];
     const link = new MobileSettingsLink(this.prisma);
-    const [formsNeeded, startRefused, invoiced] = await Promise.all([
+    const [formsNeeded, startRefused, invoiced, totals] = await Promise.all([
       link.requiredForms(wo.id),
       wo.status === CrmRecordStatus.COMPLETE || wo.status === CrmRecordStatus.ARCHIVED || isClientRecord('JOB', wo) ? false : link.startRefused(wo.id),
       // The client's own invoiced figure per ticket (R3).
       invoicedTotals(this.prisma, ticketNumbers),
+      ticketTotals(this.prisma, wo.salesTickets.map((ticket) => ticket.id)),
     ]);
     const charges = jobCharges({
       client: handoff
@@ -2807,7 +2810,7 @@ export class WorkOrdersService {
           status: st.status,
           serviceItem: st.serviceItem,
           hours: Number(st.submittedHours),
-          value: Number(st.adjustedValue ?? st.submittedValue),
+          value: totals.get(st.id) ?? ticketValue(st),
           employee: shortEmployeeName(st.employee),
         })),
         technicians: uniqueTechs,

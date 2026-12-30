@@ -62,9 +62,14 @@ export class CloseoutsService {
     },
   } as const;
 
-  /** An open closeout with its sections worked out now (closeout-packet); any other as it was stored. */
-  private async current<T extends Parameters<typeof livePackets>[1][number] & Parameters<typeof isLive>[0]>(row: T): Promise<T & Partial<LivePacket>> {
-    return { ...row, ...(isLive(row) ? (await livePackets(this.prisma, [row])).get(row.id) : undefined) };
+  /**
+   * An open closeout with its sections worked out now (closeout-packet); any other as it was stored. Only the sales ticket
+   * of an accepted one is read again: the office can still change it until the ticket itself is approved.
+   */
+  private async current<T extends Parameters<typeof livePackets>[1][number] & Parameters<typeof isLive>[0]>(row: T): Promise<T> {
+    const packet = isClientRecord('JOB', row.workOrder) ? undefined : (await livePackets(this.prisma, [row])).get(row.id);
+    const shown: Partial<LivePacket> | undefined = isLive(row) || !packet ? packet : { salesLines: packet.salesLines, salesTotal: packet.salesTotal };
+    return { ...row, ...shown };
   }
 
   private mapDetail(

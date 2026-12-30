@@ -18,7 +18,7 @@ type Count = { kind: ReviewKind; state: State; n: number; found: number };
  * Everything from the phone that the office decides on, as one list. The client's own records are left out by the marks
  * of common/client-record, so history is never "waiting". The states repeat the rules of the routes that decide:
  * form-review reviewOf, closeouts decide, sales-tickets OPEN_STATUSES, form-requests FROM.
- * note: what the technician wrote. reason: what the office wrote last; on a form sent again, why it was returned.
+ * note: what the technician wrote. reason: what the office wrote last; on a form or ticket sent again, why it was returned.
  */
 const ITEMS = Prisma.sql`(
   SELECT item.kind, item.id, item.state, item.code, item.what, item.round, item.urgency, item.stopped,
@@ -42,9 +42,9 @@ const ITEMS = Prisma.sql`(
     ) sent
     UNION ALL
     SELECT 'ticket', t.id, CASE WHEN t.status IN ('SUBMITTED', 'UNDER_REVIEW', 'ADJUSTED') THEN 'waiting' WHEN t.status = 'RETURNED' THEN 'returned' WHEN t.status = 'CANCELLED' THEN 'denied' ELSE 'approved' END,
-      t.code, t."serviceItem", NULL, NULL, false,
+      t.code, t."serviceItem", past.version + 1, NULL, false,
       NULL, CASE t.status WHEN 'RETURNED' THEN COALESCE(NULLIF(t."returnNote", ''), (
-        SELECT string_agg(concat_ws(': ', one->>'field', one->>'issue'), '; ') FROM jsonb_array_elements(CASE jsonb_typeof(t.corrections) WHEN 'array' THEN t.corrections ELSE '[]' END) one)) END,
+        SELECT string_agg(concat_ws(': ', one->>'field', one->>'issue'), '; ') FROM jsonb_array_elements(CASE jsonb_typeof(t.corrections) WHEN 'array' THEN t.corrections ELSE '[]' END) one)) WHEN 'APPROVED' THEN NULL WHEN 'CANCELLED' THEN NULL ELSE past."returnNote" END,
       -- The phone writes when it was sent, and again when it was corrected.
       CASE WHEN t."detailPacket"->>'verifiedAt' ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}' THEN (t."detailPacket"->>'verifiedAt')::timestamp ELSE t."createdAt" END,
       CASE t.status WHEN 'RETURNED' THEN t."returnedByName" WHEN 'APPROVED' THEN accepted.by END,
@@ -56,6 +56,7 @@ const ITEMS = Prisma.sql`(
       SELECT one->>'detail' AS by, (one->>'when')::timestamp AS at FROM jsonb_array_elements(CASE jsonb_typeof(t."detailPacket"->'auditNotes') WHEN 'array' THEN t."detailPacket"->'auditNotes' ELSE '[]' END) one
       WHERE one->>'title' = 'Accepted for Billing' AND one->>'when' ~ '^\\d{4}-\\d{2}-\\d{2}T' LIMIT 1
     ) accepted ON true
+    LEFT JOIN LATERAL (SELECT v.version, v."returnNote" FROM "SalesTicketVersion" v WHERE v."salesTicketId" = t.id ORDER BY v.version DESC LIMIT 1) past ON true
     WHERE t."archivedAt" IS NULL AND t."netsuiteStatus" IS DISTINCT FROM 'PRE_PLATFORM' AND (j."recordKind" IS NULL OR t."detailPacket"->>'verifiedAt' IS NOT NULL)
     UNION ALL
     SELECT CASE WHEN past."returnedAt" IS NULL THEN 'form' ELSE 'correction' END, s.id,
@@ -198,7 +199,7 @@ const shown = (row: Row, flags: string[] = []) => ({
   workStopped: row.stopped,
   /** What the technician wrote with it. */
   note: row.note,
-  /** What the office wrote last; on a form sent again, why it was returned. */
+  /** What the office wrote last; on a form or ticket sent again, why it was returned. */
   reason: row.reason,
   /** What the checks found on a closeout. */
   flags,

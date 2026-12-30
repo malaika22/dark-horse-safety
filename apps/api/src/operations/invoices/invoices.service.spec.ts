@@ -6,7 +6,8 @@ describe('InvoicesService.send (mark as sent)', () => {
       id: 't1',
       code: 'ST-1001',
       detailPacket: {},
-      invoicedTotal: 100,
+      submittedValue: 100,
+      adjustedValue: null,
       customer: { name: 'ACME' },
     };
     const prisma = {
@@ -14,6 +15,7 @@ describe('InvoicesService.send (mark as sent)', () => {
         findFirst: jest.fn().mockResolvedValue(ticket),
         update: jest.fn().mockResolvedValue(ticket),
       },
+      $queryRaw: jest.fn().mockResolvedValue([]),
     };
     const service = new InvoicesService(prisma as never);
     const res = await service.send('t1', { recipient: 'AP - ap@acme.test', subject: 'Invoice' });

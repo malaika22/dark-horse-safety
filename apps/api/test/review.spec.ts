@@ -136,11 +136,11 @@ describeWithDatabase('the review list', () => {
     const job = await makeJob();
     const [form, slip, close] = [await file(job.id), await ticket(job.card), await closeout(job.card)];
     ok(await call(boss, 'post', `/forms/${form}/return`, { round: 1, reason: 'QA NAME THE HAZARD' }));
-    ok(await call(boss, 'post', `/operations/sales-tickets/${slip}/return-for-correction`, { corrections: [{ field: 'HOURS', issue: 'QA TOO MANY', expected: '1' }] }));
+    ok(await call(boss, 'post', `/operations/sales-tickets/${slip}/return-for-correction`, { corrections: [{ field: 'HOURS', issue: 'QA TOO MANY', expected: '1' }], note: 'QA TOO MANY HOURS' }));
     ok(await call(boss, 'post', `/hr/closeouts/${close}/decision`, { decision: 'HOLD', note: 'QA ASKING THE CUSTOMER' }));
     expect(await waiting()).toBe(before);
     expect(await row(form, 'returned')).toMatchObject({ kind: 'correction', reason: 'QA NAME THE HAZARD', round: 1, decidedBy: expect.any(String) as unknown });
-    expect(await row(slip, 'returned')).toMatchObject({ kind: 'ticket', reason: 'HOURS: QA TOO MANY' });
+    expect(await row(slip, 'returned')).toMatchObject({ kind: 'ticket', reason: 'QA TOO MANY HOURS' });
     expect(await row(close, 'held')).toMatchObject({ kind: 'closeout', reason: 'QA ASKING THE CUSTOMER' });
 
     // FM-6 and FM-7, as the phone uses them today.

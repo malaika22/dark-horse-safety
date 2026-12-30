@@ -673,7 +673,7 @@ export const operationsApi = {
       .then(
         whole<SalesTicketDetail>({
           corrections: [],
-          detail: { documents: [], clientNumbers: [], crew: [], company: {}, site: {}, techTime: [], vendorPos: { items: [] }, photos: [] },
+          detail: { documents: [], clientNumbers: [], crew: [], company: {}, site: {}, techTime: [], vendorPos: { items: [] }, photos: [], versions: [] },
         }),
       ),
 
@@ -701,20 +701,27 @@ export const operationsApi = {
       `/operations/sales-tickets/correction-fields`,
     ),
 
-  adjustSalesTicketRate: (
+  /** A line of the office on the ticket. `amount` is signed: a discount is below zero. */
+  addTicketOfficeLine: (
     id: string,
-    body: { adjustedRate: number; reason: string },
+    body: { kind: "CORRECTION" | "DISCOUNT"; amount: number; reason: string },
   ) =>
-    api.post<ApiData<SalesTicket>>(
-      `/operations/sales-tickets/${id}/adjust-rate`,
+    api.post<ApiData<SalesTicketDetail>>(
+      `/operations/sales-tickets/${id}/office-lines`,
       body,
+    ),
+
+  removeTicketOfficeLine: (id: string, lineId: string) =>
+    api.delete<ApiData<SalesTicketDetail>>(
+      `/operations/sales-tickets/${id}/office-lines/${lineId}`,
     ),
 
   returnSalesTicket: (
     id: string,
     body: {
-      corrections: Array<{ field: string; issue: string; expected: string }>;
-      note?: string;
+      /** `field` is a correction field, or LINE for one line of the ticket: `issue` then names it. */
+      corrections: Array<{ field: string; issue?: string; expected?: string }>;
+      note: string;
       dueBackBy?: string;
     },
   ) =>
@@ -1120,7 +1127,8 @@ export type InvoicePreview = {
   totalLabel: string;
   lineItems: Array<{
     item: string;
-    qty: number;
+    /** Null on a line that is only an amount, like a discount. */
+    qty: number | null;
     qtyDelta?: number;
     rate?: number;
     rateLabel?: string;
@@ -1241,14 +1249,7 @@ export type SalesTicket = {
   rateSource: string | null;
   submittedValue: number;
   submittedValueLabel: string;
-  adjustedRate?: number | null;
-  adjustedValue?: number | null;
-  rateDifference?: number | null;
-  rateDifferenceLabel?: string | null;
-  rateAdjustReason?: string | null;
-  rateAdjustedAt?: string | null;
-  rateAdjustedByName?: string | null;
-  corrections: Array<{ field: string; issue: string; expected: string }>;
+  corrections: TicketCorrection[];
   returnNote?: string | null;
   dueBackBy?: string | null;
   notifyPush: boolean;
@@ -1259,6 +1260,22 @@ export type SalesTicket = {
   returnHeaderLabel: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** One thing the technician has to fix. */
+export type TicketCorrection = { field: string; issue: string; expected: string };
+
+/** The ticket as it was before the technician sent it again. */
+export type SalesTicketVersion = {
+  version: number;
+  sentAt: string;
+  sentBy: string | null;
+  notes: string | null;
+  document: BillDocument;
+  /** Office corrections that were for this version: they came off when the ticket was sent again. */
+  takenOff: Array<{ id: string; label: string; amount: number; reason: string; by: string; at: string }>;
+  /** Null when the technician sent it again without a return. */
+  returned: { at: string; by: string | null; note: string | null; dueBackBy: string | null; corrections: TicketCorrection[] } | null;
 };
 
 export type SalesTicketDetail = SalesTicket & {
@@ -1317,6 +1334,8 @@ export type SalesTicketDetail = SalesTicket & {
     verifiedAt?: string | null;
     netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
+    /** Newest first. */
+    versions: SalesTicketVersion[];
     stepper?: string[];
   };
 };

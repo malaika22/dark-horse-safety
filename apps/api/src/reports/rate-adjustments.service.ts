@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { yardDayRangeWhere, yardYmd } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExportService } from '../common/services/export.service';
 import { RateAdjustmentsQueryDto } from './dto/rate-adjustments.dto';
@@ -26,44 +27,16 @@ function shortName(first?: string | null, last?: string | null) {
   return (l || f || '—').toUpperCase();
 }
 
-function parseDay(iso?: string | null) {
-  if (!iso?.trim()) return null;
-  const d = new Date(`${iso.trim().slice(0, 10)}T12:00:00.000Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function formatDate(d: Date) {
-  return d
-    .toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    })
-    .toUpperCase();
-}
-
-function reasonTone(reason: string, delta: number): 'solid' | 'outline' {
-  const r = reason.toUpperCase();
-  if (
-    r.includes('PREMIUM') ||
-    r.includes('GOODWILL') ||
-    r.includes('LATE') ||
-    r.includes('CONFINED')
-  ) {
-    return 'solid';
-  }
-  if (delta < 0 || r.includes('REDUCED') || r.includes('WEATHER') || r.includes('STANDBY')) {
-    return 'outline';
-  }
-  return delta >= 0 ? 'solid' : 'outline';
-}
-
-function adjusterTone(name: string): 'green' | 'gold' | 'red' {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash + name.charCodeAt(i) * (i + 1)) % 3;
-  return hash === 0 ? 'green' : hash === 1 ? 'gold' : 'red';
-}
-
+const ROW = {
+  salesTicket: {
+    select: {
+      id: true, code: true,
+      customer: { select: { id: true, name: true } },
+      employee: { select: { firstName: true, lastName: true } },
+    },
+  },
+} satisfies Prisma.SalesTicketOfficeLineInclude;
+type Row = Prisma.SalesTicketOfficeLineGetPayload<{ include: typeof ROW }>;
 
 @Injectable()
 export class RateAdjustmentsService {
@@ -72,101 +45,48 @@ export class RateAdjustmentsService {
     private readonly exportService: ExportService,
   ) {}
 
-  /** Seed a few adjustments from live tickets when none exist yet. */
-  private buildWhere(query: RateAdjustmentsQueryDto): Prisma.SalesTicketWhereInput {
-    const where: Prisma.SalesTicketWhereInput = {
-      archivedAt: null,
-      adjustedRate: { not: null },
-    };
-
-    const adjustedAt: Prisma.DateTimeFilter = {};
-    const from = parseDay(query.from);
-    const to = parseDay(query.to);
-    if (from) adjustedAt.gte = from;
-    if (to) {
-      const end = new Date(to);
-      end.setUTCHours(23, 59, 59, 999);
-      adjustedAt.lte = end;
-    }
-    where.rateAdjustedAt =
-      Object.keys(adjustedAt).length > 0
-        ? adjustedAt
-        : { not: null };
-
-    if (query.customerId?.trim()) where.customerId = query.customerId.trim();
-    if (query.adjustedById?.trim()) {
-      where.rateAdjustedById = query.adjustedById.trim();
-    }
-    if (query.q?.trim()) {
-      const q = query.q.trim();
-      where.OR = [
-        { code: { contains: q, mode: 'insensitive' } },
-        { customer: { name: { contains: q, mode: 'insensitive' } } },
-        { serviceItem: { contains: q, mode: 'insensitive' } },
-        {
-          employee: {
+  private buildWhere(query: RateAdjustmentsQueryDto): Prisma.SalesTicketOfficeLineWhereInput {
+    const q = query.q?.trim() ? { contains: query.q.trim(), mode: 'insensitive' as const } : null;
+    return {
+      AND: query.from || query.to ? yardDayRangeWhere('createdAt', query.from?.slice(0, 10) || '1900-01-01', query.to?.slice(0, 10) || '2999-12-31') : [],
+      createdById: query.adjustedById?.trim() || undefined,
+      salesTicket: { archivedAt: null, customerId: query.customerId?.trim() || undefined },
+      ...(q
+        ? {
             OR: [
-              { firstName: { contains: q, mode: 'insensitive' } },
-              { lastName: { contains: q, mode: 'insensitive' } },
+              { reason: q },
+              { createdByName: q },
+              { salesTicket: { OR: [{ code: q }, { serviceItem: q }, { customer: { name: q } }, { employee: { OR: [{ firstName: q }, { lastName: q }] } }] } },
             ],
-          },
-        },
-        { rateAdjustedByName: { contains: q, mode: 'insensitive' } },
-        { rateAdjustReason: { contains: q, mode: 'insensitive' } },
-      ];
-    }
-    return where;
+          }
+        : {}),
+    };
   }
 
-  private mapRow(row: {
-    id: string;
-    code: string;
-    submittedRate: Prisma.Decimal;
-    adjustedRate: Prisma.Decimal | null;
-    submittedHours: Prisma.Decimal;
-    rateDifference: Prisma.Decimal | null;
-    rateAdjustReason: string | null;
-    rateAdjustedAt: Date | null;
-    rateAdjustedByName: string | null;
-    rateAdjustedById: string | null;
-    customer: { id: string; name: string };
-    employee: { firstName: string; lastName: string } | null;
-  }) {
-    const submitted = money(row.submittedRate);
-    const adjusted = money(row.adjustedRate);
-    const hours = money(row.submittedHours);
-    const delta = money(row.rateDifference);
-    const reason = (row.rateAdjustReason ?? 'RATE ADJUSTED').toUpperCase();
-    const adjustedBy = (row.rateAdjustedByName ?? '—').toUpperCase();
-    const customerShort = row.customer.name
-      .replace(/\s+(Energy|Well Services|Co\.|LLC|Inc\.?)$/i, '')
-      .trim()
-      .toUpperCase();
-
+  private mapRow(row: Row) {
+    const { salesTicket: ticket } = row;
+    const delta = money(row.amount);
     return {
       id: row.id,
-      date: row.rateAdjustedAt?.toISOString() ?? null,
-      dateLabel: row.rateAdjustedAt ? formatDate(row.rateAdjustedAt) : '—',
-      ticketCode: row.code,
-      customerId: row.customer.id,
-      customerName: row.customer.name,
-      customerShort,
-      technician: row.employee
-        ? shortName(row.employee.firstName, row.employee.lastName)
+      ticketId: ticket.id,
+      date: row.createdAt.toISOString(),
+      dateLabel: yardYmd(row.createdAt),
+      ticketCode: ticket.code,
+      customerId: ticket.customer.id,
+      customerName: ticket.customer.name,
+      technician: ticket.employee
+        ? shortName(ticket.employee.firstName, ticket.employee.lastName)
         : '—',
-      submittedRate: submitted,
-      adjustedRate: adjusted,
-      rateChangeLabel: `$${submitted.toFixed(0)} → $${adjusted.toFixed(0)} /HR`,
-      hours,
-      hoursLabel: `${hours.toFixed(1)} H LOGGED`,
+      kind: row.kind === 'DISCOUNT' ? 'Discount' : 'Correction',
       delta,
       deltaLabel: moneySigned(delta),
       deltaTone: delta < 0 ? 'neg' : delta > 0 ? 'pos' : 'neutral',
-      reason,
-      reasonTone: reasonTone(reason, delta),
-      adjustedBy,
-      adjustedById: row.rateAdjustedById,
-      adjustedByTone: adjusterTone(adjustedBy),
+      reason: row.reason,
+      adjustedBy: row.createdByName,
+      adjustedById: row.createdById,
+      /** When it was taken off again; it no longer counts in the ticket. */
+      takenOffAt: row.removedAt?.toISOString() ?? null,
+      takenOffBy: row.removedByName,
     };
   }
 
@@ -175,28 +95,21 @@ export class RateAdjustmentsService {
       this.prisma.customer.findMany({
         where: {
           archivedAt: null,
-          salesTickets: { some: { rateAdjustedAt: { not: null } } },
+          salesTickets: { some: { officeLines: { some: {} } } },
         },
         orderBy: { name: 'asc' },
         take: 200,
         select: { id: true, name: true },
       }),
-      this.prisma.salesTicket.findMany({
-        where: { archivedAt: null, rateAdjustedAt: { not: null } },
-        distinct: ['rateAdjustedById'],
-        select: {
-          rateAdjustedById: true,
-          rateAdjustedByName: true,
-        },
+      this.prisma.salesTicketOfficeLine.findMany({
+        where: { createdById: { not: null }, salesTicket: { archivedAt: null } },
+        distinct: ['createdById'],
+        select: { createdById: true, createdByName: true },
       }),
     ]);
 
     const adjusterOpts = adjusters
-      .filter((a) => a.rateAdjustedById)
-      .map((a) => ({
-        value: a.rateAdjustedById!,
-        label: (a.rateAdjustedByName ?? '—').toUpperCase(),
-      }))
+      .map((a) => ({ value: a.createdById!, label: a.createdByName.toUpperCase() }))
       .sort((a, b) => a.label.localeCompare(b.label));
 
     return {
@@ -220,16 +133,9 @@ export class RateAdjustmentsService {
     };
   }
 
+  /** Every correction and discount the office put on a ticket. Ones taken off again are listed, but not counted. */
   async report(query: RateAdjustmentsQueryDto) {
-    const where = this.buildWhere(query);
-
-    const rowsRaw = await this.prisma.salesTicket.findMany({
-      where,
-      include: {
-        customer: { select: { id: true, name: true } },
-        employee: { select: { firstName: true, lastName: true } },
-      },
-    });
+    const rowsRaw = await this.prisma.salesTicketOfficeLine.findMany({ where: this.buildWhere(query), include: ROW });
 
     let rows = rowsRaw.map((r) => this.mapRow(r));
 
@@ -246,23 +152,23 @@ export class RateAdjustmentsService {
     rows.sort((a, b) => {
       if (sort === 'delta') return (a.delta - b.delta) * dir;
       if (sort === 'customer')
-        return a.customerShort.localeCompare(b.customerShort) * dir;
+        return a.customerName.localeCompare(b.customerName) * dir;
       if (sort === 'ticket')
         return a.ticketCode.localeCompare(b.ticketCode) * dir;
-      const ad = a.date ? new Date(a.date).getTime() : 0;
-      const bd = b.date ? new Date(b.date).getTime() : 0;
-      return (ad - bd) * dir;
+      return a.date.localeCompare(b.date) * dir;
     });
 
-    const count = rows.length;
-    const netImpact = Math.round(rows.reduce((s, r) => s + r.delta, 0) * 100) / 100;
-    const largest = rows.reduce<(typeof rows)[0] | null>((best, r) => {
+    const live = rows.filter((r) => !r.takenOffAt);
+    const count = live.length;
+    const tickets = new Set(live.map((r) => r.ticketId)).size;
+    const netImpact = Math.round(live.reduce((s, r) => s + r.delta, 0) * 100) / 100;
+    const largest = live.reduce<(typeof rows)[0] | null>((best, r) => {
       if (!best) return r;
       return Math.abs(r.delta) > Math.abs(best.delta) ? r : best;
     }, null);
 
     const byAdjuster = new Map<string, number>();
-    for (const r of rows) {
+    for (const r of live) {
       byAdjuster.set(r.adjustedBy, (byAdjuster.get(r.adjustedBy) ?? 0) + 1);
     }
     let topAdjuster = '—';
@@ -278,10 +184,10 @@ export class RateAdjustmentsService {
       data: {
         kpis: {
           adjustmentsThisCycle: count,
-          adjustmentsMeta: 'Logged',
+          adjustmentsMeta: rows.length > count ? `${rows.length - count} more taken off again` : 'On tickets now',
           totalDollarImpact: netImpact,
           totalDollarImpactLabel: moneySigned(netImpact),
-          totalDollarImpactMeta: `Net across ${count} ticket${count === 1 ? '' : 's'}`,
+          totalDollarImpactMeta: `Net across ${tickets} ticket${tickets === 1 ? '' : 's'}`,
           largestAdjustment: largest?.delta ?? 0,
           largestAdjustmentLabel: largest
             ? moneySigned(largest.delta)
@@ -291,7 +197,7 @@ export class RateAdjustmentsService {
           mostAdjustmentsMeta: `${topCount} adjustment${topCount === 1 ? '' : 's'}`,
         },
         rows,
-        total: count,
+        total: rows.length,
       },
     };
   }
@@ -303,16 +209,17 @@ export class RateAdjustmentsService {
       { key: 'ticket', header: 'Ticket', value: (r) => r.ticketCode },
       { key: 'customer', header: 'Customer', value: (r) => r.customerName },
       { key: 'tech', header: 'Technician', value: (r) => r.technician },
-      { key: 'rate', header: 'Rate Change', value: (r) => r.rateChangeLabel },
-      { key: 'hours', header: 'Hours', value: (r) => r.hoursLabel },
-      { key: 'delta', header: 'Delta $', value: (r) => r.deltaLabel },
+      { key: 'kind', header: 'Type', value: (r) => r.kind },
+      { key: 'delta', header: 'Amount', value: (r) => r.deltaLabel },
       { key: 'reason', header: 'Reason', value: (r) => r.reason },
-      { key: 'by', header: 'Adjusted By', value: (r) => r.adjustedBy },
+      { key: 'by', header: 'By', value: (r) => r.adjustedBy },
+      { key: 'off', header: 'Taken off', value: (r) => r.takenOffAt },
+      { key: 'offBy', header: 'Taken off by', value: (r) => r.takenOffBy },
     ]);
     return {
       data: {
         csv,
-        filename: `rate-adjustments-${new Date().toISOString().slice(0, 10)}.csv`,
+        filename: `ticket-adjustments-${new Date().toISOString().slice(0, 10)}.csv`,
       },
     };
   }

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DispatchAssignmentStatus, Prisma } from '@prisma/client';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
+  CHARGED_TICKET,
   jobCharges,
   type ClientBilling,
 } from '../../crm/work-orders/work-order-detail';
@@ -210,14 +211,7 @@ export class EmployeeRecordService {
         take,
         orderBy: [{ workOrder: { serviceDate: 'desc' } }, { code: 'desc' }],
         select: {
-          id: true,
-          code: true,
-          status: true,
-          submissionNumber: true,
-          submittedValue: true,
-          adjustedValue: true,
-          detailPacket: true,
-          createdAt: true,
+          ...CHARGED_TICKET,
           customer: { select: { id: true, name: true } },
           workOrder: {
             select: {

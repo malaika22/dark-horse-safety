@@ -26,7 +26,7 @@ import { loadBook, type Book } from '../common/customer-book';
 import { quotesToFollowUp } from './quote-follow-up';
 import { countQuotes, quoteFacts } from './quote-list';
 import { billedByJob } from '../common/job-billing';
-import { jobCharges, lineUnit, type ClientBilling } from '../work-orders/work-order-detail';
+import { CHARGED_TICKET, jobCharges, lineUnit, type ClientBilling } from '../work-orders/work-order-detail';
 import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type QuoteForm, type QuoteFormRow } from './quote-form.util';
 import { byLikelihood, daysBetween, matchContacts, mayHaveComeFrom, sameItems } from './quote-jobs.util';
 import { quoteSubject } from './quote-subject.util';
@@ -555,7 +555,7 @@ export class QuotesService {
         id: true, submissionNumber: true,
         salesTickets: {
           where: { archivedAt: null },
-          select: { id: true, code: true, status: true, submissionNumber: true, submittedValue: true, adjustedValue: true, detailPacket: true, createdAt: true },
+          select: CHARGED_TICKET,
         },
       },
     });

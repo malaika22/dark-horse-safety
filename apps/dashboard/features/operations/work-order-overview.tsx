@@ -219,7 +219,7 @@ function Billed({ packet, openTab }: { packet: CrmJobPacket; openTab: Props["ope
             <RelatedRow
               title={sentenceCase(splitItem(line.item).name)}
               meta={[
-                [quantityLabel(line), line.unitPrice == null ? null : money(line.unitPrice)].filter(Boolean).join(" × "),
+                line.office ? `By the office: ${line.office.reason}` : [quantityLabel(line), line.unitPrice == null ? null : money(line.unitPrice)].filter(Boolean).join(" × "),
                 <RecordLink key="ticket" href={line.ticketId ? `/operations/sales-tickets/${line.ticketId}` : null}>
                   {line.document}
                 </RecordLink>,
