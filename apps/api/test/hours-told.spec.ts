@@ -142,7 +142,7 @@ describeWithDatabase('hours, places and times', () => {
   it('a clock-out the office fills in on Payroll Review is a change too', async () => {
     const { id } = await makeEntry({ clockOut: null, hours: 0 });
     const seen = await told(async () => ok(await call(admin, 'post', `/hr/payroll-review/resolve/clock-out/${id}`, { clockOut: '17:00' })));
-    expect(seen).toEqual([expect.objectContaining({ type: 'TIME_ENTRY_CHANGED', body: 'The office changed your time on Thu, Dec 3: clock-out set to 5:00 PM.' })]);
+    expect(seen).toEqual([expect.objectContaining({ type: 'TIME_ENTRY_CHANGED', body: 'The office changed your time on Thu, Dec 3: hours from 0 to 9, clock-out set to 5:00 PM.' })]);
   });
 
   it('a correction asked: opens the entry, and closes when the technician answers', async () => {
