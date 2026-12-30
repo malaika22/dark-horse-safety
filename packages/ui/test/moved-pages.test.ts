@@ -24,6 +24,15 @@ describe("pages that became a tab of another page", () => {
     }
   });
 
+  it("are the ones that Training replaced, too", () => {
+    expect(moved).toEqual(
+      expect.arrayContaining([
+        { from: "/hr/sse-programme", to: "/hr/training", tab: "sse" },
+        { from: "/safety/certifications", to: "/hr/training", tab: "records" },
+      ]),
+    );
+  });
+
   it("have no link or menu entry left", () => {
     const left = [...texts, ...apiTexts].flatMap(({ file, text }) => moved.filter(({ from }) => new RegExp(`["'\`]${from}["'\`?]`).test(text)).map(({ from }) => `${file}: ${from}`));
     expect(left).toEqual([]);

@@ -25,7 +25,7 @@ export class TrainingController {
   ) {}
 
   @Get('dashboard')
-  @ApiOperation({ summary: 'Training dashboard KPIs, records, widgets' })
+  @ApiOperation({ summary: 'Training totals, most-taken courses, open assignments and certificates added in the app' })
   dashboard() {
     return this.service.getDashboard();
   }
@@ -34,6 +34,12 @@ export class TrainingController {
   @ApiOperation({ summary: 'List training records' })
   async listRecords(@Query() query: TrainingQueryDto, @CurrentUser() user: AuthUser) {
     return this.service.listRecords(query, await isManager(this.prisma, user.id));
+  }
+
+  @Get('records/filters')
+  @ApiOperation({ summary: 'How many training records each filter choice gives, with the other filters as they are' })
+  recordFilters(@Query() query: TrainingQueryDto) {
+    return this.service.recordFilters(query);
   }
 
   @Get('records/export')
@@ -70,7 +76,7 @@ export class TrainingController {
   }
 
   @Get('sse')
-  @ApiOperation({ summary: 'SSE programme dashboard; ratings and comments for admins and supervisors only' })
+  @ApiOperation({ summary: 'SSE rating forms, pairs and mentor averages; ratings and comments for admins and supervisors only' })
   async sseDashboard(@CurrentUser() user: AuthUser) {
     return this.service.getSseDashboard(await isManager(this.prisma, user.id));
   }

@@ -115,11 +115,6 @@ export const APP_NAV: NavItem[] = [
       { id: "hr-payroll", label: "Payroll", href: "/hr/payroll", adminOnly: true },
       { id: "hr-training", label: "Training", href: "/hr/training" },
       {
-        id: "hr-sse",
-        label: "SSE Programme",
-        href: "/hr/sse-programme",
-      },
-      {
         id: "hr-on-call",
         label: "On-Call",
         href: "/hr/on-call-rotation",

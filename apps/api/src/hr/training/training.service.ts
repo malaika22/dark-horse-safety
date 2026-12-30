@@ -33,6 +33,8 @@ function parseDate(value?: string | null) {
   return d;
 }
 
+const ASSIGNED_SHOWN = 200;
+
 /** "A. LEE"; a person with one name (some trainees) shows that name. */
 export function shortName(first: string, last: string) {
   const f = first.trim();
@@ -92,7 +94,7 @@ const RECORD_SORT: Record<string, (dir: Prisma.SortOrder) => RecordOrder | Recor
 };
 
 /**
- * Safety / Certifications result groups. Only completed or current-at-check records whose expiry (if any) has not
+ * The Result filter of Training. Only completed or current-at-check records whose expiry (if any) has not
  * passed count as certified; rostered (signed up), failed and not-current records are listed apart.
  */
 export function resultWhere(
@@ -131,6 +133,20 @@ export function resultWhere(
   }
 }
 
+/** The groups of resultWhere: every record is in exactly one. */
+const RESULTS = ['certified', 'rostered', 'failed', 'not_current', 'expired'];
+const KINDS = [TrainingTopicKind.GENERAL, TrainingTopicKind.FIT_TEST, TrainingTopicKind.SSE, TrainingTopicKind.BBS];
+
+/**
+ * Certificates that no training record shows already. The client's certificates have no file and no expiry, and repeat
+ * the record of the same person and course (as `history-fingerprint.config.cjs` tells them apart).
+ */
+const CERTIFICATE_ADDED = Prisma.sql`NOT EXISTS (
+  SELECT 1 FROM "TrainingRecord" r
+  WHERE r."employeeId" = c."employeeId" AND r."topicCode" LIKE 'HO-%' AND r.topic = c.label
+    AND r."expiryAt" IS NOT DISTINCT FROM c."expiryAt" AND c."fileUrl" IS NULL
+    AND (c."fileName" IS NULL OR r."submissionNumber" = c."fileName"))`;
+
 const RECORD_INCLUDE = {
   employee: { select: { id: true, code: true, firstName: true, lastName: true } },
 } satisfies Prisma.TrainingRecordInclude;
@@ -157,11 +173,11 @@ export class TrainingService {
       assignmentTotal,
       assignmentDone,
       overdueCount,
-      overdue,
-      certificates,
+      openAssignments,
+      certificateTotal,
+      certificatesAdded,
       topCourses,
       topScored,
-      expiryRows,
     ] = await Promise.all([
       // Same active rule as the Employees page (training-only and external people are not staff).
       this.prisma.employee.count({ where: ACTIVE_STAFF }),
@@ -175,12 +191,14 @@ export class TrainingService {
       this.prisma.trainingAssignment.count({ where: { status: { in: ASSIGNMENT_DONE } } }),
       this.prisma.trainingAssignment.count({ where: { status: { notIn: ASSIGNMENT_DONE }, dueDate: { lt: now } } }),
       this.prisma.trainingAssignment.findMany({
-        where: { status: { notIn: ASSIGNMENT_DONE }, dueDate: { lt: now } },
-        take: 10,
-        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
+        where: { status: { notIn: ASSIGNMENT_DONE } },
+        // shortcut: only the 200 due first, page the list once more than that are open.
+        take: ASSIGNED_SHOWN,
+        orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
         include: { employee: { select: { firstName: true, lastName: true } } },
       }),
-      this.newestCertificates(),
+      this.prisma.trainingCertificate.count(),
+      this.certificatesAdded(),
       // The most-taken courses, by record count.
       this.prisma.trainingRecord.groupBy({
         by: ['courseId'],
@@ -196,15 +214,6 @@ export class TrainingService {
         _count: { _all: true },
         orderBy: [{ _count: { courseId: 'desc' } }, { courseId: 'asc' }],
         take: 3,
-      }),
-      this.prisma.trainingRecord.findMany({
-        where: { expiryAt: { not: null } },
-        take: 3,
-        orderBy: [{ expiryAt: 'asc' }, { id: 'asc' }],
-        include: {
-          employee: { select: { firstName: true, lastName: true } },
-          course: { select: { name: true } },
-        },
       }),
     ]);
 
@@ -256,32 +265,34 @@ export class TrainingService {
           assignments: {
             completed: assignmentDone,
             total: assignmentTotal,
-            summaryLabel: assignmentTotal ? 'Assignments completed' : 'No training assigned yet',
             overdueLabel: `${n(overdueCount)} overdue`,
-            rows: overdue.map((a) => ({
+            rows: openAssignments.map((a) => ({
               id: a.id,
-              name: `${shortName(a.employee.firstName, a.employee.lastName)} · ${a.courseName}${a.dueDate ? ` · due ${yardYmd(a.dueDate)}` : ''}`,
+              employeeId: a.employeeId,
+              employee: shortName(a.employee.firstName, a.employee.lastName),
+              course: a.courseName,
+              dueDate: a.dueDate ? yardYmd(a.dueDate) : null,
+              overdue: Boolean(a.dueDate && a.dueDate < now),
+              reason: a.reason,
+              linkedSource: a.linkedSource,
               status: a.status,
             })),
           },
-          certificates: certificates.map((c) => ({
-            id: c.id,
-            label: `${c.label} · ${shortName(c.employee.firstName, c.employee.lastName)}`,
-            subtitle: `${c.issuingBody || 'Issuer not set'} · ${c.expiryAt ? `Expires ${yardYmd(c.expiryAt)}` : 'No expiry on file'}`,
-            verification: c.verification,
-            verificationLabel: c.verification,
-            fileUrl: c.fileUrl,
-          })),
-          expiry: expiryRows.map((r) => {
-            const days = Math.round((r.expiryAt!.getTime() - now.getTime()) / DAY);
-            const expiredRow = days < 0;
-            return {
-              id: r.id,
-              title: `${shortName(r.employee.firstName, r.employee.lastName)} · ${r.course?.name ?? r.topic}`,
-              subtitle: `${expiredRow ? 'Expired' : 'Expires'} ${yardYmd(r.expiryAt!)} · ${Math.abs(days)}d`,
-              action: expiredRow || days <= 14 ? 'RENEW' : 'PLAN',
-            };
-          }),
+          certificates: {
+            total: certificateTotal,
+            added: certificatesAdded.map((c) => ({
+              id: c.id,
+              employeeId: c.employeeId,
+              employee: shortName(c.employee.firstName, c.employee.lastName),
+              label: c.label,
+              issuer: c.issuingBody,
+              expiry: c.expiryAt ? yardYmd(c.expiryAt) : null,
+              verification: c.verification,
+              fileName: c.fileName,
+              fileUrl: c.fileUrl,
+              addedOn: yardYmd(c.createdAt),
+            })),
+          },
           quizzes: topScored.map((c) => {
             const id = c.courseId!;
             const pass = scoreOf(id, 'PASS');
@@ -300,25 +311,15 @@ export class TrainingService {
     };
   }
 
-  /**
-   * The 10 newest certificates by completion date: imported ones share a load time, so take the date of the
-   * training record they came from; one added in the app (no record) counts from the day it was added.
-   */
-  private async newestCertificates() {
-    const ids = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT c.id FROM "TrainingCertificate" c
-      LEFT JOIN LATERAL (
-        SELECT max(t."completedAt") AS d FROM "TrainingRecord" t
-        WHERE t."employeeId" = c."employeeId" AND t.topic = c.label AND (c."fileName" IS NULL OR t."submissionNumber" = c."fileName")
-      ) r ON true
-      ORDER BY COALESCE(r.d, c."createdAt"::date) DESC, c.id DESC
-      LIMIT 10`;
-    const rows = await this.prisma.trainingCertificate.findMany({
+  /** The certificates added in the app, newest first. */
+  private async certificatesAdded() {
+    const ids = await this.prisma.$queryRaw<Array<{ id: string }>>`SELECT c.id FROM "TrainingCertificate" c WHERE ${CERTIFICATE_ADDED}`;
+    if (!ids.length) return [];
+    return this.prisma.trainingCertificate.findMany({
       where: { id: { in: ids.map((r) => r.id) } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       include: { employee: { select: { firstName: true, lastName: true } } },
     });
-    const at = new Map(ids.map((r, i) => [r.id, i]));
-    return rows.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
   }
 
   /** SSE scores are ratings of a person: null unless `manager`. */
@@ -328,6 +329,8 @@ export class TrainingService {
       employee: shortName(r.employee.firstName, r.employee.lastName),
       employeeId: r.employeeId,
       employeeCode: r.employee.code,
+      /** Not an employee: a customer's worker (EXT-), or somebody on the training file who is not on payroll (TRN-). */
+      outside: /^(EXT|TRN)-/.test(r.employee.code),
       type: kindLabel(r.kind, r.topic),
       topic: r.topic,
       // The client's submission number; the loader's HO-<hash> key means nothing to a user.
@@ -342,6 +345,7 @@ export class TrainingService {
       status: r.status,
       kind: r.kind,
       source: r.issuingBody,
+      certificateName: r.certificateName,
       certificateUrl: r.certificateUrl,
       certType: r.certType,
       // The loader keeps an imported trainee's companies in notes; app records' notes are free text.
@@ -388,18 +392,37 @@ export class TrainingService {
     return { data: paginate(rows.map((r) => this.mapRecord(r, manager)), total, page, pageSize) };
   }
 
+  /** What each choice of a filter gives, with the search and the other filters as they are. */
+  async recordFilters(query: TrainingQueryDto) {
+    const where = (patch: Partial<TrainingQueryDto>) => this.recordsWhere({ ...query, ...patch });
+    const count = (patch: Partial<TrainingQueryDto>) => this.prisma.trainingRecord.count({ where: where(patch) });
+    const people = (group: string) => this.prisma.employee.count({ where: { trainingRecords: { some: where({ people: group }) } } });
+    const choices = (values: string[], key: 'result' | 'kind') =>
+      Promise.all(values.map(async (value) => ({ value, label: value, n: await count({ [key]: value }) })));
+    const [everyone, employees, outside, employeePeople, outsidePeople, results, kinds] = await Promise.all([
+      count({ people: undefined }),
+      count({ people: 'employees' }),
+      count({ people: 'outside' }),
+      people('employees'),
+      people('outside'),
+      choices(RESULTS, 'result'),
+      choices(KINDS, 'kind'),
+    ]);
+    return { data: { people: { everyone, employees, outside, employeePeople, outsidePeople }, results, kinds } };
+  }
+
   /** Every record matching the list's filters as CSV, read in pages so the whole table is never loaded at once. */
   async exportRecords(query: TrainingQueryDto, manager: boolean) {
     const where = this.recordsWhere(query);
     const orderBy = this.recordsOrder(query, manager);
     const lines = [
-      ['Employee', 'Employee code', 'Type', 'Topic', 'Submission', 'Date', 'Instructor', 'Score', 'Verification', 'Status', 'Source form'].join(','),
+      ['Employee', 'Employee code', 'Type', 'Topic', 'Submission', 'Date', 'Instructor', 'Score', 'Verification', 'Status', 'Source form', 'Client type', 'Expires', 'Person is', 'Company'].join(','),
     ];
     for (let skip = 0; ; skip += 2000) {
       const rows = await this.prisma.trainingRecord.findMany({ where, orderBy, skip, take: 2000, include: RECORD_INCLUDE });
       for (const r of rows.map((row) => this.mapRecord(row, manager))) {
         lines.push(
-          [r.employee, r.employeeCode, r.type, r.topic, r.reference, r.dateRaw, r.mentor, r.score, r.verification, r.status, r.source]
+          [r.employee, r.employeeCode, r.type, r.topic, r.reference, r.dateRaw, r.mentor, r.score, r.verification, r.status, r.source, r.certType, r.expiry, r.outside ? 'Outside trainee' : 'Employee', r.company]
             .map(csvCell)
             .join(','),
         );
@@ -543,44 +566,24 @@ export class TrainingService {
       }),
     ]);
     const view = sseProgrammeFromForms(forms, weekStart(today()), manager);
-    if (!pairings.length) return { data: view };
-
-    const { kpis, widgets } = view;
-    const due = pairings.filter((p) => p.evalStatus === 'DUE');
-    kpis.activePairings += pairings.length;
-    kpis.pairingsLabel = `${kpis.pairingsLabel} · ${pairings.length} set up in app`;
-    widgets.pairings.unshift(
+    view.pairs.unshift(
       ...pairings.map((p) => ({
         id: p.id,
-        label: `${shortName(p.mentor.firstName, p.mentor.lastName)} <-> ${shortName(p.mentee.firstName, p.mentee.lastName)}`,
-        status: `Set up in app ${yardYmd(p.createdAt)} · ${p.status.replace(/_/g, ' ')}`,
-        action: '',
-        employeeId: p.menteeId,
+        mentor: shortName(p.mentor.firstName, p.mentor.lastName),
+        mentorId: p.mentorId,
+        sse: shortName(p.mentee.firstName, p.mentee.lastName),
+        sseId: p.menteeId,
+        forms: 0,
+        latest: null,
+        app: {
+          since: yardYmd(p.createdAt),
+          status: p.status,
+          evaluation: p.evalStatus === 'DUE' ? (p.evalDueLabel ?? 'Evaluation due') : null,
+          graduation: p.graduationLabel ?? `In progress — ${p.progressPct}%`,
+          decision: manager ? p.decisionLabel : null,
+          updated: yardYmd(p.updatedAt),
+        },
       })),
-    );
-    widgets.evaluationsDue.total += due.length;
-    widgets.evaluationsDue.rows.unshift(
-      ...due.map((p) => ({
-        id: p.id,
-        label: `${shortName(p.mentee.firstName, p.mentee.lastName)} — ${p.evalDueLabel ?? 'Evaluation'}`,
-        status: p.evalStatus,
-        action: '',
-        employeeId: p.menteeId,
-      })),
-    );
-    widgets.graduation.push(
-      ...pairings.map((p) => ({
-        id: p.id,
-        name: shortName(p.mentee.firstName, p.mentee.lastName),
-        label: p.graduationLabel ?? `In progress — ${p.progressPct}%`,
-        action: '',
-        employeeId: p.menteeId,
-      })),
-    );
-    widgets.decisions.push(
-      ...pairings
-        .filter((p) => manager && p.decisionLabel)
-        .map((p) => ({ id: p.id, label: p.decisionLabel!, detail: `Updated ${yardYmd(p.updatedAt)}`, action: '' })),
     );
     return { data: view };
   }

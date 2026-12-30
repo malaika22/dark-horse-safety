@@ -2,709 +2,433 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  DashboardDataTable,
-  DashboardFilterTabs,
+  DashboardBadge,
+  DashboardExportMenu,
   DashboardPagination,
-  DashboardPanelTitle,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
-  type DashboardDataTableColumn,
-  type DashboardSortDirection,
+  personCase,
+  sentenceCase,
+  type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
-import {
-  downloadCsv,
-  hrApi,
-  type HrTrainingDashboard,
-  type HrTrainingRecord,
-} from "@/lib/hr-api";
+import { downloadCsv, hrApi, type HrTrainingDashboard, type HrTrainingRecord } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
-import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { PageLoader } from "@/features/loading/brand-loader";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
+import { openListTab, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
-import {
-  AssignTrainingModal,
-  CertificateRecordModal,
-} from "@/features/hr/training-modals";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { FilterChoice, FilterFigures, RecordLoad, useRecordData } from "@/features/records/record-list";
+import { EmptyLine, RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
+import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { AssignTrainingModal, CertificateRecordModal } from "@/features/hr/training-modals";
+import { SseForms, SsePairs } from "./training-sse";
 
-type KindFilter = "ALL" | "GENERAL" | "BBS" | "FIT_TEST" | "SSE";
-
-/** Tab, search sort and page as they sit in the URL (?kind=SSE&sort=employee&dir=asc&page=2). */
-const URL_DEFAULTS = { kind: "ALL", sort: "date", dir: "desc", page: "1", pageSize: "25" };
-const SORT_OPTIONS = [
+// Filters, sort and page live in the URL, so refresh, Back and shared links keep them. `people` empty: our own people.
+const FILTERS = { people: "", result: "", kind: "" };
+const URL_DEFAULTS = { ...FILTERS, sort: "date", dir: "desc", page: "1", pageSize: "25" };
+const SORTS = [
   { id: "date", label: "Date" },
-  { id: "employee", label: "Employee" },
-  { id: "topic", label: "Topic" },
-  { id: "type", label: "Type" },
+  { id: "employee", label: "Person" },
+  { id: "topic", label: "Course" },
+  { id: "type", label: "Kind" },
   { id: "score", label: "Score" },
+  { id: "status", label: "Result" },
   { id: "verification", label: "Verification" },
-  { id: "status", label: "Status" },
+  { id: "expiry", label: "Expiry" },
 ];
-
-const EMPTY_DASH: HrTrainingDashboard = {
-  kpis: {
-    activeEmployees: 0,
-    enrolledLabel: "",
-    recordsOnFile: 0,
-    topicsLabel: "",
-    expiringSoon: 0,
-    dueLabel: "",
-  },
-  widgets: {
-    completion: [],
-    assignments: {
-      completed: 0,
-      total: 0,
-      summaryLabel: "",
-      overdueLabel: "",
-      rows: [],
-    },
-    certificates: [],
-    expiry: [],
-    quizzes: [],
-  },
+const RESULT_WORDS: Record<string, string> = { certified: "Completed or current", rostered: "Rostered, not completed", failed: "Failed", not_current: "Not current", expired: "Expired" };
+const KIND_WORDS: Record<string, string> = { GENERAL: "General", FIT_TEST: "Fit test", SSE: "SSE", BBS: "BBS" };
+/** Imported PENDING records are the client's ROSTERED: signed up, not completed. */
+const STATUS: Record<string, { label: string; variant: DashboardBadgeVariant }> = {
+  COMPLETE: { label: "Completed", variant: "success" },
+  CURRENT: { label: "Current at check", variant: "success" },
+  PENDING: { label: "Rostered", variant: "offline" },
+  NEEDS_REVIEW: { label: "Not current at check", variant: "warning" },
+  BBS_MISSING: { label: "BBS missing", variant: "warning" },
+  FAILED: { label: "Failed", variant: "error" },
+  EXPIRED: { label: "Expired", variant: "error" },
 };
 
-function GlobeIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.75" />
-      <path
-        d="M4.5 12h15M12 4c2.5 2.8 3.8 5.5 3.8 8s-1.3 5.2-3.8 8c-2.5-2.8-3.8-5.5-3.8-8s1.3-5.2 3.8-8z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-    </svg>
+const count = (n: number) => n.toLocaleString("en-US");
+const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+const words = (text: string) => sentenceCase(text.replace(/_/g, " ").toUpperCase());
+const quiet = "text-[#A1A1AA]";
+const act = "text-[#FFB900]";
+const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3";
+
+type Assigned = HrTrainingDashboard["widgets"]["assignments"]["rows"][number];
+type Certificate = HrTrainingDashboard["widgets"]["certificates"]["added"][number];
+
+/** HR → Training: every training record, the SSE rating forms with their pairs, what is assigned, and certificates added here. */
+export function TrainingPage() {
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <Training /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+}
+
+function Training() {
+  const { user } = useSession();
+  const router = useRouter();
+  // The API takes training writes, and sends ratings of a person, to admins and supervisors only.
+  const manager = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const tab = useUrlValue("tab");
+  const [open, setOpen] = React.useState<"assign" | "certificate" | null>(null);
+  const totals = useRecordData("totals", () =>
+    hrApi.trainingDashboard().then((res) => {
+      // The dashboard and the server are updated one after the other.
+      if (!res.data.widgets.certificates.added) throw new Error("The app is being updated. Try again in a few minutes.");
+      return res;
+    }),
   );
-}
-
-function BlocksIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect x="4" y="4" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.75" />
-      <rect x="14" y="4" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.75" />
-      <rect x="4" y="14" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.75" />
-      <rect x="14" y="14" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.75" />
-    </svg>
+  const sse = useRecordData("sse", () =>
+    hrApi.sseDashboard().then((res) => {
+      if (!res.data.forms) throw new Error("The app is being updated. Try again in a few minutes.");
+      return res;
+    }),
   );
-}
+  const { assignments, certificates } = totals.data?.widgets ?? {};
+  const totalsLoad = <RecordLoad what="training" error={totals.error} onRetry={totals.reload} />;
+  const sseLoad = <RecordLoad what="the SSE forms" error={sse.error} onRetry={sse.reload} />;
 
-/** Filled status pills used in the training records table. */
-function StatusPill({
-  label,
-  tone,
-}: {
-  label: string;
-  tone: "success" | "warning" | "danger" | "neutral";
-}) {
-  const cls =
-    tone === "success"
-      ? "bg-[#203B2C] text-[#ACEBCE]"
-      : tone === "warning"
-        ? "bg-[#2A2618] text-[#CAC897]"
-        : tone === "danger"
-          ? "bg-[#3B2020] text-[#E8A0A0]"
-          : "bg-[#18181B] text-[#C8C8C8]";
   return (
-    <span
-      className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
-        cls,
-      )}
-    >
-      {label.replace(/_/g, " ")}
-    </span>
-  );
-}
-
-/** Outlined chips used in bottom widgets (PLAN / RENEW / MISSING / VERIFIED). */
-function OutlineChip({
-  label,
-  tone = "plan",
-}: {
-  label: string;
-  tone?: "plan" | "renew" | "missing";
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 rounded-md border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
-        tone === "renew" || tone === "missing"
-          ? "border-[#6B3030] text-[#E8A0A0]"
-          : "border-[#5A4A28] text-[#CAC897]",
-      )}
-    >
-      {label.replace(/_/g, " ")}
-    </span>
-  );
-}
-
-function verificationTone(v: string): "success" | "warning" | "danger" | "neutral" {
-  const s = v.toUpperCase();
-  if (s === "VERIFIED") return "success";
-  if (s === "PENDING") return "warning";
-  if (s === "REJECTED" || s === "EXPIRED" || s === "MISSING") return "danger";
-  return "neutral";
-}
-
-function statusTone(v: string): "success" | "warning" | "danger" | "neutral" {
-  const s = v.toUpperCase();
-  if (s === "COMPLETE" || s === "CURRENT") return "success";
-  if (s === "PENDING" || s === "NEEDS_REVIEW" || s === "BBS_MISSING")
-    return "warning";
-  if (s === "EXPIRED" || s === "FAILED") return "danger";
-  return "neutral";
-}
-
-/** Imported PENDING records are the client's ROSTERED (signed up, not yet completed). */
-function statusLabel(v: string) {
-  if (v === "PENDING") return "Rostered";
-  if (v === "NEEDS_REVIEW") return "Not current";
-  return v;
-}
-
-function certChipTone(label: string): "plan" | "renew" | "missing" {
-  const s = label.toUpperCase();
-  if (s === "MISSING" || s === "REJECTED") return "missing";
-  return "plan";
-}
-
-function WidgetCard({
-  title,
-  children,
-  footer,
-  empty,
-}: {
-  title: string;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
-  /** Shown when the card has no rows. */
-  empty?: string;
-}) {
-  return (
-    <section className="flex min-h-0 flex-col rounded-lg border-[0.5px] border-[#27272A] bg-panel">
-      <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
-        <DashboardPanelTitle icon="lightning" title={title} titleClassName="text-[13px] md:text-[13px]" />
-      </div>
-      <div className="flex-1 px-4 py-2">
-        {empty && React.Children.toArray(children).filter(Boolean).length === 0 ? (
-          <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">{empty}</p>
-        ) : (
-          children
-        )}
-      </div>
-      {footer ? (
-        <div className="border-t-[0.5px] border-[#18181B] px-4 py-3">{footer}</div>
-      ) : null}
-    </section>
-  );
-}
-
-function WidgetRow({
-  title,
-  subtitle,
-  subtitleTone,
-  right,
-  href,
-}: {
-  title: string;
-  subtitle?: string | null;
-  subtitleTone?: "muted" | "warn" | "danger";
-  right?: React.ReactNode;
-  /** Opens the uploaded file. */
-  href?: string | null;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-          {href ? (
-            <a href={href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-              {title}
-            </a>
-          ) : (
-            title
-          )}
-        </p>
-        {subtitle ? (
-          <p
-            className={cn(
-              "mt-0.5 truncate font-sans text-[12px] uppercase tracking-[-0.01em]",
-              subtitleTone === "warn"
-                ? "text-[#CAC897]"
-                : subtitleTone === "danger"
-                  ? "text-[#E8A0A0]"
-                  : "text-[#71717B]",
-            )}
-          >
-            {subtitle}
-          </p>
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Training</h1>
+        {manager ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <DashboardToolbarButton onClick={() => setOpen("assign")}>Assign training</DashboardToolbarButton>
+            <DashboardToolbarButton onClick={() => setOpen("certificate")}>Add certificate</DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" onClick={() => router.push("/hr/training/new")}>
+              New record
+            </DashboardToolbarButton>
+          </div>
         ) : null}
       </div>
-      {right ? <div className="shrink-0">{right}</div> : null}
+      <RecordTabs
+        label="Training"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "records", label: "Training records", count: totals.data?.kpis.recordsOnFile, render: () => <Records totals={totals.data} manager={manager} /> },
+          { id: "sse", label: "SSE forms", count: sse.data?.forms.length, render: () => (sse.data ? <SseForms sse={sse.data} manager={manager} /> : sseLoad) },
+          { id: "pairs", label: "SSE pairs", count: sse.data?.pairs.length, render: () => (sse.data ? <SsePairs sse={sse.data} manager={manager} onChanged={sse.reload} /> : sseLoad) },
+          {
+            id: "assigned",
+            label: "Assigned",
+            count: assignments ? assignments.total - assignments.completed : undefined,
+            render: () => (assignments ? <AssignedList {...assignments} onAssign={manager ? () => setOpen("assign") : undefined} /> : totalsLoad),
+          },
+          {
+            id: "certificates",
+            label: "Certificates added here",
+            count: certificates?.added.length,
+            render: () => (certificates ? <CertificateList {...certificates} onAdd={manager ? () => setOpen("certificate") : undefined} /> : totalsLoad),
+          },
+        ]}
+      />
+      <AssignTrainingModal open={open === "assign"} onClose={() => setOpen(null)} onSaved={totals.reload} defaultReason={tab === "sse" || tab === "pairs" ? "SSE" : undefined} />
+      <CertificateRecordModal open={open === "certificate"} onClose={() => setOpen(null)} onSaved={totals.reload} />
     </div>
   );
 }
 
-export function TrainingPage() {
-  const router = useRouter();
-  const { user } = useSession();
-  const canWrite = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
-  const [dash, setDash] = React.useState<HrTrainingDashboard>(EMPTY_DASH);
-  // Tab, sort and page live in the URL, so refresh, Back and shared links keep them.
-  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
-  const urlReady = useUrlReady();
-  const [query, setQuery] = useUrlSearch();
-  const q = useDebouncedValue(query.trim());
-  const kind = url.kind as KindFilter;
-  const page = Math.max(1, Number(url.page) || 1);
-  const pageSize = Number(url.pageSize) || 25;
-  const sortDirection: DashboardSortDirection = url.dir === "asc" ? "asc" : "desc";
-  const [records, setRecords] = React.useState<HrTrainingRecord[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [loading, setLoading] = React.useState(true);
-  const [loaded, setLoaded] = React.useState(false);
+function Records({ totals, manager }: { totals: HrTrainingDashboard | null; manager: boolean }) {
+  const [raw, setUrl] = useUrlParams(URL_DEFAULTS);
+  const [typed, setTyped] = useUrlSearch();
+  useRememberListUrl();
   const [exporting, setExporting] = React.useState(false);
-  const [reloadKey, setReloadKey] = React.useState(0);
-  const [assignOpen, setAssignOpen] = React.useState(false);
-  const [bbsOpen, setBbsOpen] = React.useState(false);
-  const [certOpen, setCertOpen] = React.useState(false);
+  const q = useDebouncedValue(typed.trim());
+  // Links to the old pages say ALL or "all" for no filter; "all" people is a choice of its own here.
+  const people = ["all", "outside"].includes(raw.people) ? raw.people : "";
+  const result = RESULT_WORDS[raw.result] ? raw.result : "";
+  const kind = KIND_WORDS[raw.kind] ? raw.kind : "";
+  const page = Math.max(1, Number(raw.page) || 1);
+  const pageSize = Number(raw.pageSize) || 25;
+  const direction = raw.dir === "asc" ? ("asc" as const) : ("desc" as const);
+  const filters = { q: q || undefined, people: people === "all" ? undefined : people || "employees", result: result || undefined, kind: kind || undefined };
+  const query = { ...filters, sort: raw.sort, direction };
+  const list = useRecordData(JSON.stringify([query, page, pageSize]), () => hrApi.listTrainingRecords({ ...query, page, pageSize }));
+  const choices = useRecordData(JSON.stringify(filters), () => hrApi.trainingRecordFilters(filters));
 
-  useSetHeaderBreadcrumb("Employees & HR / Training");
-
-  React.useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    void (async () => {
-      try {
-        const res = await hrApi.trainingDashboard();
-        if (!cancelled) {
-          setDash(res.data);
-          setLoaded(true);
-        }
-      } catch (err) {
-        toastApiError(err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
-
-  // The table pages the full list server-side by kind, search and sort.
-  React.useEffect(() => {
-    if (!urlReady) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await hrApi.listTrainingRecords({
-          kind: kind === "ALL" ? undefined : kind,
-          q: q || undefined,
-          sort: url.sort,
-          direction: sortDirection,
-          page,
-          pageSize,
-        });
-        if (!cancelled) {
-          setRecords(res.data.items ?? []);
-          setTotal(res.data.total ?? 0);
-        }
-      } catch (err) {
-        toastApiError(err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [urlReady, kind, q, url.sort, sortDirection, page, pageSize, reloadKey]);
-
-  const openNew = React.useCallback(() => {
-    router.push("/hr/training/new");
-  }, [router]);
-
-  // Every training record matching the tab and search (not only the page on screen), for auditors.
-  const exportCompliance = React.useCallback(async () => {
+  /** Another filter starts at the first page. */
+  const filter = (patch: Partial<typeof URL_DEFAULTS>) => setUrl({ ...patch, page: "1" });
+  const clear = () => {
+    setTyped("");
+    filter(FILTERS);
+  };
+  const exportAll = async () => {
     setExporting(true);
     try {
-      const res = await hrApi.exportTrainingRecords({
-        kind: kind === "ALL" ? undefined : kind,
-        q: q || undefined,
-        sort: url.sort,
-        direction: sortDirection,
-      });
-      downloadCsv(res.data.csv, res.data.filename);
+      const { data } = await hrApi.exportTrainingRecords(query);
+      downloadCsv(data.csv, data.filename);
     } catch (err) {
       toastApiError(err);
     } finally {
       setExporting(false);
     }
-  }, [kind, q, url.sort, sortDirection]);
+  };
 
-  useSetHeaderActions(
-    <div className="flex flex-wrap items-center gap-2">
-      <DashboardToolbarButton
-        leftIcon={<GlobeIcon />}
-        onClick={() => void exportCompliance()}
-        disabled={exporting}
-      >
-        {exporting ? "Exporting…" : "Export Compliance"}
-      </DashboardToolbarButton>
-      {/* The API takes training writes from admins and supervisors only. */}
-      {canWrite ? (
-        <>
-          <DashboardToolbarButton onClick={() => setBbsOpen(true)}>
-            BBS Retrain
-          </DashboardToolbarButton>
-          <DashboardToolbarButton onClick={() => setAssignOpen(true)}>
-            Assign
-          </DashboardToolbarButton>
-          <DashboardToolbarButton
-            variant="primary"
-            leftIcon={<BlocksIcon />}
-            onClick={openNew}
-          >
-            New Record
-          </DashboardToolbarButton>
-        </>
-      ) : null}
-    </div>,
-    [openNew, exportCompliance, exporting, canWrite],
-  );
-
-  const columns = React.useMemo<DashboardDataTableColumn<HrTrainingRecord>[]>(
-    () => [
-      {
-        id: "employee",
-        header: "Employee",
-        cell: (row) => (
-          <div className="min-w-0">
-            <Link
-              href={`/hr/employees/${row.employeeId}`}
-              className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:underline"
-            >
-              {row.employee}
-            </Link>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.employeeCode}</p>
-          </div>
-        ),
-      },
-      {
-        id: "type",
-        header: "Type",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.type}
-          </span>
-        ),
-      },
-      {
-        id: "topic",
-        header: "Topic",
-        cell: (row) => (
-          <div className="min-w-0">
-            <p className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
-              {row.topic}
-            </p>
-            {row.reference || row.source ? (
-              <p className="truncate font-sans text-[12px] uppercase text-[#71717B]">
-                {[row.reference ? `No. ${row.reference}` : null, row.source].filter(Boolean).join(" · ")}
-              </p>
-            ) : null}
-            {row.certificateUrl ? (
-              <a
-                href={row.certificateUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
-              >
-                Certificate
-              </a>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        id: "date",
-        header: "Date",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.date || "—"}
-          </span>
-        ),
-      },
-      {
-        id: "mentor",
-        header: "Mentor / Instructor",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {row.mentor || "—"}
-          </span>
-        ),
-      },
-      // SSE scores are ratings of a person: the API sends them to admins and supervisors only.
-      ...(canWrite || kind !== "SSE" ? [{
-        id: "score",
-        header: "Score",
-        cell: (row: HrTrainingRecord) => (
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {row.score || "—"}
-          </span>
-        ),
-      }] : []),
-      {
-        id: "verification",
-        header: "Verification",
-        cell: (row) => (
-          <StatusPill
-            label={row.verification}
-            tone={verificationTone(row.verification)}
-          />
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        cell: (row) => (
-          <StatusPill label={statusLabel(row.status)} tone={statusTone(row.status)} />
-        ),
-      },
-    ],
-    [canWrite, kind],
-  );
-
-  if (loading && !loaded) {
-    return (
-      <PageLoader />
-    );
+  if (!list.data || !choices.data) {
+    const error = list.error ?? choices.error;
+    const retry = () => {
+      list.reload();
+      choices.reload();
+    };
+    return <RecordLoad what="the training records" error={error} onRetry={retry} />;
   }
-
-  const { kpis, widgets } = dash;
+  const { items, total } = list.data;
+  const groups = choices.data.people;
+  const figures = [
+    { id: "", title: "Our people", n: groups.employees, meta: plural(groups.employeePeople, "person", "people") },
+    { id: "outside", title: "Outside trainees", n: groups.outside, meta: `${plural(groups.outsidePeople, "person", "people")}, not on our payroll` },
+    { id: "all", title: "Everyone", n: groups.everyone, meta: "Our people and outside trainees" },
+  ];
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
-          <DashboardStatCell
-            title="Active Employees"
-            value={kpis.activeEmployees.toLocaleString("en-US")}
-            meta={kpis.enrolledLabel}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Records on File"
-            value={kpis.recordsOnFile.toLocaleString("en-US")}
-            meta={kpis.topicsLabel}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Expiring Soon"
-            value={kpis.expiringSoon.toLocaleString("en-US")}
-            meta={kpis.dueLabel}
-            icon="time"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+    <div className="space-y-4">
+      {totals ? (
+        <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>
+          {plural(totals.kpis.activeEmployees, "active employee")}, {totals.kpis.enrolledLabel}. {plural(totals.kpis.expiringSoon, "record")} {totals.kpis.expiringSoon === 1 ? "expires" : "expire"} in the next 30 days. {totals.kpis.dueLabel}.
+        </p>
+      ) : null}
+      <FilterFigures parts figures={figures.map(({ id, title, n, meta }) => ({ title, value: count(n), meta, on: people === id, onPick: () => filter({ people: id }) }))} />
 
-      <section className="rounded-lg border-[0.5px] border-[#27272A] bg-panel">
-        <div className="border-b-[0.5px] border-[#18181B] px-4 py-3">
-          <DashboardPanelTitle
-            icon="lightning"
-            title="Training Records"
-            trailing={
-              <DashboardFilterTabs
-                tabs={[
-                  { id: "ALL", label: "All" },
-                  { id: "GENERAL", label: "General" },
-                  { id: "BBS", label: "BBS" },
-                  { id: "FIT_TEST", label: "Fit Test" },
-                  { id: "SSE", label: "SSE" },
-                ]}
-                value={kind}
-                onChange={(id) => setUrl({ kind: id, page: "1" })}
-                className="w-auto shrink-0"
-              />
-            }
-          />
-        </div>
-        <div className="flex flex-col gap-2 border-b-[0.5px] border-[#18181B] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 flex-1 sm:max-w-md">
-            <DashboardSearchInput
-              placeholder="Search employee, code, topic, instructor or submission no."
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                if (page !== 1) setUrl({ page: "1" });
-              }}
-            />
-          </div>
-          <DashboardSortMenu
-            options={canWrite ? SORT_OPTIONS : SORT_OPTIONS.filter((o) => o.id !== "score")}
-            field={url.sort}
-            direction={sortDirection}
-            onFieldChange={(sort) => setUrl({ sort, page: "1" })}
-            onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
-            directionFormat="long"
-          />
-        </div>
-        <DashboardDataTable
-          columns={columns}
-          rows={records}
-          getRowId={(r) => r.id}
-          onRowClick={(r) => router.push(`/hr/employees/${r.employeeId}`)}
-          rowHref={(r) => `/hr/employees/${r.employeeId}`}
-          emptyMessage={q ? "No training records match this search" : "No training records"}
-          embedded
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput
+          containerClassName="w-full flex-none sm:w-[340px]"
+          aria-label="Search name, code, course, instructor or form number"
+          placeholder="Search name, course, instructor or form no."
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            if (page !== 1) setUrl({ page: "1" });
+          }}
         />
-        <DashboardPagination
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          onPageChange={(next) => setUrl({ page: String(next) })}
-          onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+        <FilterChoice label="Result" all="Any result" value={result} choices={choices.data.results} words={(value) => RESULT_WORDS[value] ?? value} onChange={(next) => filter({ result: next })} />
+        <FilterChoice label="Kind" all="Any kind" value={kind} choices={choices.data.kinds} words={(value) => KIND_WORDS[value] ?? value} onChange={(next) => filter({ kind: next })} />
+        <DashboardSortMenu
+          options={manager ? SORTS : SORTS.filter(({ id }) => id !== "score")}
+          field={raw.sort}
+          direction={direction}
+          onFieldChange={(sort) => filter({ sort })}
+          onDirectionChange={(dir) => filter({ dir })}
+          directionFormat="long"
         />
-      </section>
-
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
-          <WidgetCard title="Training Completion · most-taken courses" empty="No training records">
-            {widgets.completion.map((row) => (
-              <WidgetRow key={row.id} title={row.title} subtitle={row.subtitle} />
-            ))}
-          </WidgetCard>
-
-          <WidgetCard
-            title="Training Assignments"
-            footer={
-              <DashboardToolbarButton
-                leftIcon={<GlobeIcon />}
-                className="w-full justify-center"
-                onClick={() => void exportCompliance()}
-                disabled={exporting}
-              >
-                {exporting ? "Exporting…" : "Export Compliance"}
-              </DashboardToolbarButton>
-            }
-          >
-            <div className="border-b-[0.5px] border-[#27272A] py-3">
-              <p className="font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7]">
-                {widgets.assignments.completed} / {widgets.assignments.total}
-              </p>
-              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
-                {widgets.assignments.summaryLabel}
-              </p>
-            </div>
-            <p className="pt-3 pb-1 font-sans text-[12px] uppercase text-[#71717B]">
-              {widgets.assignments.overdueLabel}
-            </p>
-            {widgets.assignments.rows.length === 0 ? (
-              <p className="py-3 font-sans text-[12px] uppercase text-[#71717B]">Nothing overdue</p>
-            ) : (
-              widgets.assignments.rows.map((row) => (
-                <WidgetRow
-                  key={row.id}
-                  title={row.name}
-                  right={<OutlineChip label={row.status} tone="missing" />}
-                />
-              ))
-            )}
-          </WidgetCard>
-
-          <WidgetCard
-            title="Certificate Documents"
-            empty="No certificates on file"
-            footer={
-              canWrite ? (
-                <div className="flex flex-wrap gap-2">
-                  <DashboardToolbarButton onClick={() => setCertOpen(true)}>
-                    Add Certificate
-                  </DashboardToolbarButton>
-                </div>
-              ) : undefined
-            }
-          >
-            {widgets.certificates.map((row) => {
-              const label = row.verificationLabel || row.verification;
-              return (
-                <WidgetRow
-                  key={row.id}
-                  title={row.label}
-                  subtitle={row.subtitle}
-                  href={row.fileUrl}
-                  right={
-                    <OutlineChip
-                      label={label}
-                      tone={certChipTone(label)}
-                    />
-                  }
-                />
-              );
-            })}
-          </WidgetCard>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <WidgetCard
-            title="Certification Expiry"
-            empty="No expiry dates on file"
-          >
-            {widgets.expiry.map((row) => (
-              <WidgetRow
-                key={row.id}
-                title={row.title}
-                subtitle={row.subtitle}
-                subtitleTone={
-                  row.action === "RENEW" ||
-                  row.subtitle?.toLowerCase().startsWith("expired")
-                    ? "danger"
-                    : "warn"
-                }
-                right={
-                  <OutlineChip
-                    label={row.action}
-                    tone={row.action === "RENEW" ? "renew" : "plan"}
-                  />
-                }
-              />
-            ))}
-          </WidgetCard>
-
-          <WidgetCard title="Quizzes · scored results" empty="No scores on file">
-            {widgets.quizzes.map((row) => (
-              <WidgetRow key={row.id} title={row.title} subtitle={row.subtitle} />
-            ))}
-          </WidgetCard>
+        {q || result || kind ? <DashboardToolbarButton onClick={clear}>Clear filters</DashboardToolbarButton> : null}
+        <div className="sm:ml-auto">
+          <DashboardExportMenu triggerLabel={exporting ? "Exporting…" : "Export"} items={[{ id: "csv", label: `Export ${plural(total, "record")} (CSV)`, onSelect: () => void exportAll() }]} />
         </div>
       </div>
 
-      <AssignTrainingModal
-        open={assignOpen}
-        onClose={() => setAssignOpen(false)}
-        onSaved={() => setReloadKey((k) => k + 1)}
-      />
-      <AssignTrainingModal
-        open={bbsOpen}
-        onClose={() => setBbsOpen(false)}
-        onSaved={() => setReloadKey((k) => k + 1)}
-        defaultReason="BBS_RETRAIN"
-        title="BBS Retrain"
-      />
-      <CertificateRecordModal
-        open={certOpen}
-        onClose={() => setCertOpen(false)}
-        onSaved={() => setReloadKey((k) => k + 1)}
-      />
+      {items.length ? (
+        <>
+          {/* Old rows stay readable but dimmed while the next page loads. */}
+          <div aria-busy={list.busy} className={cn(table, "transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+            <RecordTable
+              label="Training records"
+              className="sm:min-w-[1060px]"
+              columns={recordColumns((code) => {
+                setTyped(code);
+                filter({ ...FILTERS, people: "outside" });
+              })}
+              rows={items}
+              getKey={(row) => row.id}
+            />
+          </div>
+          <DashboardPagination page={page} pageSize={pageSize} total={total} onPageChange={(next) => setUrl({ page: String(next) })} onPageSizeChange={(size) => filter({ pageSize: String(size) })} />
+        </>
+      ) : total ? (
+        <RecordEmpty title="Nothing on this page" action={{ label: "First page", onClick: () => setUrl({ page: "1" }) }} />
+      ) : people !== "all" && groups.everyone ? (
+        <RecordEmpty title={people ? "No outside trainee matches" : "None of our people match"} why={`Among everyone, ${plural(groups.everyone, "record")} ${groups.everyone === 1 ? "matches" : "match"}.`} action={{ label: "Show everyone", onClick: () => filter({ people: "all" }) }} />
+      ) : q || result || kind ? (
+        <RecordEmpty title="No training record matches" why={q ? `Nothing found for “${q}” with these filters.` : "No record matches these filters together."} action={{ label: "Clear filters", onClick: clear }} />
+      ) : (
+        <RecordEmpty title="No training on file" later="Records added here or loaded from the client's training file show in this list." />
+      )}
+
+      {totals ? (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <CourseSummary title={`Most-taken of ${totals.kpis.topicsLabel.replace(/^Across /, "")}`} rows={totals.widgets.completion} empty="No training records" />
+          <CourseSummary title="Courses with the most scores" rows={totals.widgets.quizzes} empty="No scores on file" />
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function CourseSummary({ title, rows, empty }: { title: string; rows: HrTrainingDashboard["widgets"]["quizzes"]; empty: string }) {
+  return (
+    <RecordPanel title={title} icon="document">
+      {rows.length ? (
+        <ul className="divide-y-[0.5px] divide-[#27272A] font-sans text-[14px] leading-5 text-[#E4E4E7]">
+          {rows.map((row) => (
+            <li key={row.id} className="py-2">
+              {row.title.split(" · ").map(sentenceCase).join(" · ")}
+              <span className={cn("block text-[13px]", quiet)}>{row.subtitle}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyLine>{empty}</EmptyLine>
+      )}
+    </RecordPanel>
+  );
+}
+
+const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrainingRecord>[] => [
+  { id: "date", header: "Date", className: "w-[115px]", cell: (row) => (row.dateRaw ? formatYardDate(row.dateRaw) : <span className={quiet}>No date</span>) },
+  {
+    id: "person",
+    header: "Person",
+    className: "w-[210px]",
+    cell: (row) => (
+      <>
+        {row.outside ? (
+          // Not an employee, so no employee page: all their training is in this list.
+          <button type="button" className="text-left font-[510] hover:underline" title="Show all training of this person" onClick={() => showPerson(row.employeeCode)}>
+            {personCase(row.employee)}
+          </button>
+        ) : (
+          <RecordLink href={`/hr/employees/${row.employeeId}`} className="font-[510]">
+            {personCase(row.employee)}
+          </RecordLink>
+        )}
+        <span className={cn("block text-[13px]", quiet)}>
+          {row.employeeCode}
+          {row.outside ? " · Outside trainee" : null}
+        </span>
+        {row.outside && row.company ? (
+          <span className={cn("line-clamp-2 text-[13px]", quiet)} title={row.company}>
+            {row.company}
+          </span>
+        ) : null}
+      </>
+    ),
+  },
+  {
+    id: "course",
+    header: "Course",
+    cell: (row) => (
+      <>
+        {sentenceCase(row.topic)}
+        {row.certificateUrl ? (
+          <a href={row.certificateUrl} target="_blank" rel="noreferrer" className="block underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+            {row.certificateName || "Certificate"}
+          </a>
+        ) : null}
+      </>
+    ),
+  },
+  {
+    id: "kind",
+    header: "Kind",
+    className: "w-[150px]",
+    cell: (row) => (
+      <>
+        {row.type}
+        {row.certType ? <span className={cn("block text-[13px]", quiet)}>{words(row.certType)}</span> : null}
+      </>
+    ),
+  },
+  { id: "instructor", header: "Instructor", className: "w-[150px]", cell: (row) => (row.mentor ? personCase(row.mentor) : null) },
+  {
+    id: "result",
+    header: "Result",
+    className: "w-[170px]",
+    cell: (row) => (
+      <>
+        <DashboardBadge variant={STATUS[row.status]?.variant ?? "offline"}>{STATUS[row.status]?.label ?? words(row.status)}</DashboardBadge>
+        <span className={cn("mt-1 block text-[13px]", quiet)}>{[row.score ? `Score ${row.score}` : null, words(row.verification)].filter(Boolean).join(" · ")}</span>
+        {row.expiry ? <span className={cn("block text-[13px]", quiet)}>Valid until {formatYardDate(row.expiry)}</span> : null}
+      </>
+    ),
+  },
+  {
+    id: "source",
+    header: "Source form",
+    className: "w-[190px]",
+    cell: (row) =>
+      row.source || row.reference ? (
+        <>
+          {row.source ? sentenceCase(row.source) : null}
+          {row.reference ? <span className={cn("block text-[13px]", quiet)}>No. {row.reference}</span> : null}
+        </>
+      ) : null,
+  },
+];
+
+function AssignedList({ completed, total, overdueLabel, rows, onAssign }: HrTrainingDashboard["widgets"]["assignments"] & { onAssign?: () => void }) {
+  if (!rows.length) {
+    return (
+      <RecordEmpty
+        title={total ? "All assigned training is completed" : "No training assigned yet"}
+        why={total ? `${count(completed)} of ${plural(total, "assignment")} completed.` : null}
+        later="Training a manager assigns shows here until it is completed."
+        action={onAssign && { label: "Assign training", onClick: onAssign }}
+      />
+    );
+  }
+  const columns: RecordColumn<Assigned>[] = [
+    { id: "person", header: "Person", cell: (row) => <RecordLink href={`/hr/employees/${row.employeeId}`} className="font-[510]">{personCase(row.employee)}</RecordLink> },
+    { id: "course", header: "Course", cell: (row) => sentenceCase(row.course) },
+    {
+      id: "due",
+      header: "Due",
+      cell: (row) => (row.dueDate ? <span className={row.overdue ? act : undefined}>{formatYardDate(row.dueDate)}{row.overdue ? " · Overdue" : ""}</span> : <span className={quiet}>No due date</span>),
+    },
+    { id: "reason", header: "Reason", cell: (row) => (/^(SSE|BBS)/.test(row.reason) ? row.reason.replace("BBS_RETRAIN", "BBS retrain") : words(row.reason)) },
+    { id: "source", header: "Linked record", cell: (row) => row.linkedSource },
+    { id: "status", header: "Status", cell: (row) => words(row.status) },
+  ];
+  return (
+    <>
+      <p className={cn("font-sans text-[14px] leading-5", quiet)}>
+        {count(completed)} of {plural(total, "assignment")} completed. {overdueLabel}.
+        {rows.length < total - completed ? ` The ${count(rows.length)} due first are listed.` : null}
+      </p>
+      <div className={table}>
+        <RecordTable label="Assigned training" className="sm:min-w-[820px]" columns={columns} rows={rows} getKey={(row) => row.id} />
+      </div>
+    </>
+  );
+}
+
+function CertificateList({ total, added, onAdd }: HrTrainingDashboard["widgets"]["certificates"] & { onAdd?: () => void }) {
+  const repeated = total - added.length;
+  const why = repeated ? `The client's ${plural(repeated, "certificate")} ${repeated === 1 ? "is" : "are"} not repeated here: ${repeated === 1 ? "it is" : "each one is"} for a course in Training records.` : null;
+  if (!added.length) {
+    return <RecordEmpty title="No certificate added here yet" why={why} later="A certificate you add shows here with its file and expiry date." action={onAdd && { label: "Add certificate", onClick: onAdd }} />;
+  }
+  const columns: RecordColumn<Certificate>[] = [
+    { id: "person", header: "Person", cell: (row) => <RecordLink href={`/hr/employees/${row.employeeId}`} className="font-[510]">{personCase(row.employee)}</RecordLink> },
+    { id: "label", header: "Certificate", cell: (row) => sentenceCase(row.label) },
+    { id: "issuer", header: "Issued by", cell: (row) => row.issuer },
+    { id: "expiry", header: "Valid until", cell: (row) => (row.expiry ? formatYardDate(row.expiry) : <span className={quiet}>No expiry date</span>) },
+    { id: "verification", header: "Verification", cell: (row) => words(row.verification) },
+    {
+      id: "file",
+      header: "File",
+      cell: (row) =>
+        row.fileUrl ? (
+          <a href={row.fileUrl} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+            {row.fileName || "Open"}
+          </a>
+        ) : (
+          <span className={quiet}>No file</span>
+        ),
+    },
+    { id: "added", header: "Added", cell: (row) => formatYardDate(row.addedOn) },
+  ];
+  return (
+    <>
+      {why ? <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>{why}</p> : null}
+      <div className={table}>
+        <RecordTable label="Certificates added here" className="sm:min-w-[900px]" columns={columns} rows={added} getKey={(row) => row.id} />
+      </div>
+    </>
   );
 }
