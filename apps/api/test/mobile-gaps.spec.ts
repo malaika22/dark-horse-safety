@@ -223,6 +223,23 @@ describeWithDatabase('mobile day', () => {
     }
   });
 
+  it('tells the phone the overtime limit Payroll Review counts with', async () => {
+    const before = await prisma.payCycleSettings.findUnique({ where: { id: 'default' } });
+    const limit = async () => {
+      const settings = await call('get', '/settings/payroll-rules', undefined, office);
+      return [settings.data.overtimeThreshold, (await mobile('get', '/settings')).data.payroll.overtimeThreshold];
+    };
+    try {
+      for (const weeklyOtThresholdHrs of [37.5, 40]) {
+        await prisma.payCycleSettings.upsert({ where: { id: 'default' }, update: { weeklyOtThresholdHrs }, create: { weeklyOtThresholdHrs } });
+        expect(await limit()).toEqual([`AFTER ${weeklyOtThresholdHrs}H / WEEK`, `AFTER ${weeklyOtThresholdHrs}H / WEEK`]);
+      }
+    } finally {
+      if (before) await prisma.payCycleSettings.update({ where: { id: 'default' }, data: { weeklyOtThresholdHrs: before.weeklyOtThresholdHrs } });
+      else await prisma.payCycleSettings.delete({ where: { id: 'default' } });
+    }
+  });
+
   it('puts the miles and extra costs the technician entered in the closeout, and locks them once it is accepted', async () => {
     const path = `/jobs/${job.id}/travel`;
     await prisma.salesTicket.deleteMany({ where: { workOrderId: job.workOrderId } });
@@ -257,8 +274,15 @@ describeWithDatabase('mobile day', () => {
     const back = await call('post', `/operations/sales-tickets/${made.data.id}/return-for-correction`, { corrections: [{ field: 'Hours', issue: 'Too many', expected: '1' }], note: 'Please fix' }, office);
     expect(back.status).toBeLessThan(300);
     expect((await mobile('get', path)).data).toMatchObject({ status: 'RETURNED', canCorrect: true, returned: { note: 'Please fix', by: expect.any(String), corrections: [{ field: 'HOURS', issue: 'Too many', expected: '1' }] } });
+    // The closeout waits for the correction.
+    const flags = async () => (await mobile('get', `/jobs/${job.id}/closeout`)).data.flaggedItems.map((item: Json) => item.code);
+    expect(await flags()).toContain('SALES_TICKET_RETURNED');
+    const early = await mobile('post', `/jobs/${job.id}/closeout`, { notes: 'Too early' });
+    expect([early.status, early.error.code]).toEqual([422, 'CLOSEOUT_INCOMPLETE']);
+    expect(early.error.details.items.map((item: Json) => item.code)).toContain('SALES_TICKET_RETURNED');
     expect((await mobile('put', path, { lineItems: [{ item: 'Labor', hours: 1, rate: 95 }] })).status).toBe(200);
     expect((await mobile('get', path)).data).toMatchObject({ status: 'SUBMITTED', amount: 95, returned: null });
+    expect(await flags()).not.toContain('SALES_TICKET_RETURNED');
   });
 
   it('lists every form of the job with where it stands, and the time on it', async () => {

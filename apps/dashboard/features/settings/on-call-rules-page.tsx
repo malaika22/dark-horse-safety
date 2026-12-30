@@ -4,7 +4,7 @@ import * as React from "react";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { settingsApi, type OnCallRules, type OnCallZoneAreas, type OnCallZoneName } from "@/lib/settings-api";
 import { useSession } from "@/features/app-shell/session-context";
-import { LockedFields, SettingsPanel, settingsPageClass } from "./settings-frame";
+import { LockedFields, SettingsPanel } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -44,6 +44,7 @@ function parseAreas(form: AreaForm): OnCallZoneAreas | string {
   return out;
 }
 
+/** On-Call, Rules. */
 export function OnCallRulesPage() {
   const { user } = useSession();
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
@@ -78,8 +79,8 @@ export function OnCallRulesPage() {
   if (!form) return null;
 
   return (
-    <LockedFields locked={!canManage} className={settingsPageClass}>
-      {canManage ? null : <p className="font-sans text-[12px] uppercase text-[#CAC897]">Read only · an admin or supervisor can change this page</p>}
+    <LockedFields locked={!canManage} className="space-y-5">
+      {canManage ? null : <p className="font-sans text-[12px] uppercase text-[#CAC897]">Read only · an admin or supervisor can change these rules</p>}
       <div className="grid gap-3 sm:grid-cols-3">
         <NumberCard label="Max consecutive on-call days" unit="days" value={form.maxConsecutiveDays} onChange={(maxConsecutiveDays) => setForm({ ...form, maxConsecutiveDays })} />
         <NumberCard label="Min rest days between rotations" unit="days" value={form.minRestDays} onChange={(minRestDays) => setForm({ ...form, minRestDays })} />

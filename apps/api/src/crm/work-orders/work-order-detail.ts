@@ -1,6 +1,8 @@
 import type { Prisma, SalesTicketOfficeLine, SalesTicketStatus } from '@prisma/client';
 import { recordFormId } from '../../forms/form-records';
-import { OFFICE_LINES, officeLinesOf, packetOf, ticketLines, ticketValue, type OfficeLine, type TicketLine } from '../../operations/common/ticket-packet';
+import { lineUnit, OFFICE_LINES, officeLinesOf, packetOf, ticketLines, ticketValue, type BillUnit, type OfficeLine, type TicketLine } from '../../operations/common/ticket-packet';
+
+export { lineUnit };
 
 type Row = Record<string, unknown>;
 
@@ -13,8 +15,6 @@ const num = (value: unknown) =>
 const text = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 const cents = (n: number) => Math.round(n * 100) / 100;
-
-export type BillUnit = 'HOUR' | 'DAY' | 'MILE';
 
 export type BillLine = {
   item: string;
@@ -46,13 +46,6 @@ export type BillDocument = {
   /** The lines are on file and do not add up to the ticket's own total. */
   linesDiffer: boolean;
 };
-
-export function lineUnit(item: string): BillUnit | null {
-  if (/PER HOUR|HOURLY|TECH TIME|HRS|\/HR/i.test(item)) return 'HOUR';
-  if (/PER DAY|DAY RATE|DAILY|PER SHIFT/i.test(item)) return 'DAY';
-  if (/MILEAGE|PER MILE|MILES/i.test(item)) return 'MILE';
-  return null;
-}
 
 const billLine = (
   item: unknown,

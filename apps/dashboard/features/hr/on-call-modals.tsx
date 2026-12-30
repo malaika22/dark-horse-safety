@@ -424,7 +424,7 @@ export function AssignmentDetailModal({
           <p className="mt-1.5 font-sans text-[12px] text-[#71717B]">
             {usual.length
               ? `Empty uses the on-call rules: ${usual.join(", ")}.`
-              : "Empty shows no time on the phone: the on-call rules in Settings have none yet."}
+              : "Empty shows no time on the phone: the on-call rules have none yet."}
           </p>
         </div>
         <DashboardSelectField

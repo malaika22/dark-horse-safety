@@ -152,7 +152,7 @@ export function ResolveClockOutModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onAskEmployee} disabled={busy}>
             Ask Employee
@@ -188,12 +188,12 @@ export function ResolveClockOutModal({
       {entering ? (
         <label className="mt-4 block">
           <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
-            Enter Clock-Out
+            Clock-out time (CT)
           </span>
           <input
+            type="time"
             value={clockOut}
             onChange={(e) => setClockOut(e.target.value)}
-            placeholder="05:00 PM CT"
             className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
           />
         </label>
@@ -236,7 +236,7 @@ export function ResolveEditRequestModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onClarify} disabled={busy}>
             Ask for Clarification
@@ -290,7 +290,7 @@ export function ResolveDocsModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <PayrollPrimaryButton disabled={busy} onClick={onMarkResolved}>
             Mark Resolved
@@ -350,7 +350,7 @@ export function ResolveFormModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onNotify} disabled={busy}>
             Notify Employee
@@ -401,7 +401,7 @@ export function ResolveGpsModal({
       footer={
         <FooterRow>
           <DashboardToolbarButton onClick={onClose} disabled={busy}>
-            Return to Payroll Review
+            Return to Review
           </DashboardToolbarButton>
           <DashboardToolbarButton onClick={onMarkError} disabled={busy}>
             Mark as GPS Error

@@ -109,14 +109,14 @@ export function lockProblems(
       waiting.edits,
       'time edit request is waiting',
       'time edit requests are waiting',
-      '/hr/time-edit-requests?status=OPEN',
+      '/hr/time-entries?tab=edit-requests&status=OPEN',
     ),
     problem(
       'gps',
       sum(entries.map((e) => e.gpsFlagged)),
       'GPS flag is open',
       'GPS flags are open',
-      '/hr/gps-flag-review',
+      '/hr/time-entries?tab=gps-flags',
     ),
     problem(
       'document',
@@ -130,7 +130,7 @@ export function lockProblems(
       ),
       'time entry is marked with a missing form',
       'time entries are marked with a missing form',
-      `/hr/payroll-review?cycle=${cycleId}&status=BLOCK`,
+      `/hr/payroll?cycle=${cycleId}&status=BLOCK`,
     ),
     problem(
       'form',

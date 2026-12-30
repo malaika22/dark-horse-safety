@@ -122,7 +122,7 @@ describe('other routes that change time', () => {
   it('payroll review cannot fill in a clock-out on a client row', async () => {
     const prisma = fake();
     const service = new PayrollReviewService(prisma as never);
-    await expect(service.resolveClockOut('t1', '17:00', 'u1')).rejects.toMatchObject(
+    await expect(service.resolveClockOut('t1', '17:00', { id: 'u1' } as never)).rejects.toMatchObject(
       refused,
     );
     expect(prisma.timeEntry.update).not.toHaveBeenCalled();

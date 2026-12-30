@@ -145,6 +145,20 @@ describe('mobile sales ticket', () => {
     expect(db.ticket).toMatchObject({ status: 'SUBMITTED', submittedValue: 810 });
   });
 
+  it('counts neither miles nor days as hours, and takes the hourly rate from the first hourly line', async () => {
+    const { service, db } = setup(null);
+    const mixed = [
+      { item: 'Mileage 42.5 mi', hours: 42.5, rate: 1 },
+      { item: 'Trailer (per day)', hours: 3, rate: 50 },
+      { item: 'Technician labor', hours: 2, rate: 95 },
+    ];
+    await service.createTicket('u1', 'a1', { lineItems: mixed });
+    expect(db.ticket).toMatchObject({ submittedHours: 2, submittedRate: 95, submittedValue: 382.5 });
+    const milesOnly = setup(existing());
+    await milesOnly.service.correctTicket('u1', 'a1', { lineItems: mixed.slice(0, 1) });
+    expect(milesOnly.db.ticket).toMatchObject({ submittedHours: 0, submittedRate: 0, submittedValue: 42.5 });
+  });
+
   it('keeps the office packet and adds to its audit notes', async () => {
     const { service, db } = setup(
       existing({
@@ -243,9 +257,12 @@ describe('mobile closeout', () => {
   });
 
   it.each([null, 'PENDING', 'RETURNED', 'HELD'])('still submits when the closeout is %s', async (status) => {
-    const { service, db } = setup(null, status ? { id: 'r1', status } : null);
+    const before = Date.now();
+    const { service, db } = setup(null, status ? { id: 'r1', status, submittedAt: new Date(0) } : null);
     const res = await service.submitCloseout('u1', 'a1', { notes: 'Done' });
     expect(res.data).toEqual({ id: status ? 'r1' : 'new', status: 'SUBMITTED' });
     expect(db.closeout).toMatchObject({ status: 'PENDING', submissionNote: 'Done' });
+    // Sent again: the office reads the time of this round.
+    expect((db.closeout!.submittedAt as Date).getTime()).toBeGreaterThanOrEqual(before);
   });
 });

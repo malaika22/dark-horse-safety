@@ -942,9 +942,9 @@ export function EmployeesPage() {
           </div>
           <DashboardToolbarButton
             leftIcon={<DocIcon />}
-            onClick={() => router.push("/hr/payroll-review")}
+            onClick={() => router.push("/hr/payroll")}
           >
-            Payroll Review
+            Payroll
           </DashboardToolbarButton>
           <div className="relative">
             <DashboardToolbarButton

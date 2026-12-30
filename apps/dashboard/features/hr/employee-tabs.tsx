@@ -363,7 +363,7 @@ export function FormsTab({ employeeId }: { employeeId: string }) {
             getKey={(edit) => edit.id}
             render={(edit) => (
               <RelatedRow
-                title={<RecordLink href={`/hr/time-edit-requests?status=${/^(APPROVED|REJECTED)$/.test(edit.status) ? "DECIDED" : "OPEN"}&id=${edit.id}`}>{formatYardDate(edit.date)}</RecordLink>}
+                title={<RecordLink href={`/hr/time-entries?tab=edit-requests&status=${/^(APPROVED|REJECTED)$/.test(edit.status) ? "DECIDED" : "OPEN"}&id=${edit.id}`}>{formatYardDate(edit.date)}</RecordLink>}
                 meta={[sentenceCase(edit.type.replace(/_/g, " ").toUpperCase()), words(edit.status), edit.workOrderCode ? `Job ${edit.workOrderCode}` : null]}
               />
             )}

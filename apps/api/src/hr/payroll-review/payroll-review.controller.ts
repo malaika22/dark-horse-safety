@@ -145,7 +145,7 @@ export class PayrollReviewController {
   @Post('resolve/clock-out/:id')
   @ApiOperation({ summary: 'Enter clock-out for missing entry' })
   resolveClockOut(@Param('id') id: string, @Body() dto: ResolveClockOutDto, @CurrentUser() user: AuthUser) {
-    return this.service.resolveClockOut(id, dto.clockOut, user.id);
+    return this.service.resolveClockOut(id, dto.clockOut, user);
   }
 
   @Post('resolve/ask/:id')
