@@ -80,7 +80,7 @@ class ChargeTechnicianDto {
 }
 
 @ApiTags('fleet-unaccounted')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/unaccounted')
 export class UnaccountedController {

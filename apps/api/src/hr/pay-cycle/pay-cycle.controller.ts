@@ -27,7 +27,7 @@ import {
 import { PayCycleService } from './pay-cycle.service';
 
 @ApiTags('hr-pay-cycle')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 // Cycle pay totals and the pay rules are for admins only, like Payroll Review.
 @UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('hr/pay-cycle')

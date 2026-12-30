@@ -14,6 +14,7 @@ import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { EmployeeAccess } from "@/features/hr/employee-access";
 import { OffboardingChecklistModal, TerminationConfirmModal } from "@/features/hr/employee-offboarding-modals";
 import { PayTab } from "@/features/hr/employee-pay-tab";
+import { PhoneTab } from "@/features/hr/employee-phone-tab";
 import { EquipmentTab, FormsTab, HistoryTab, OverviewTab, TicketsTab, TimeOffTab, TimeTab, TrainingTab, WorkTab } from "@/features/hr/employee-tabs";
 import { employeeListParams } from "@/features/hr/employees-page";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
@@ -306,6 +307,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
             },
             // The API refuses both to anyone but admins.
             { id: "pay", label: "Pay", show: isAdmin, empty: notOurs("Not paid by you"), render: () => <PayTab employeeId={employeeId} /> },
+            { id: "phone", label: "Phone & locations", show: isAdmin, empty: notOurs("No phone app"), render: () => <PhoneTab employeeId={employeeId} /> },
             {
               id: "access",
               label: "Access",

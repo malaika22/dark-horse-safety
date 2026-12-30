@@ -15,6 +15,7 @@ import {
   type AuthUser,
 } from '../common/decorators/current-user.decorator';
 import {
+  ApproveNewSignUpDto,
   ChangeLoginRoleDto,
   CreateOfficeLoginDto,
   EnableLoginDto,
@@ -95,6 +96,19 @@ export class LoginsController {
   ) {
     await this.access.changeRole({ userId: id }, dto.role, user);
     return this.logins.show(id, user);
+  }
+
+  @Post(':id/approve-new')
+  @ApiOperation({
+    summary:
+      'Approve a waiting sign-up as a new technician: makes the employee from it. The temporary password is in this answer only, never again',
+  })
+  approveNew(
+    @Param('id') id: string,
+    @Body() dto: ApproveNewSignUpDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.access.approveNew(id, dto, user);
   }
 
   @Post(':id/refuse')

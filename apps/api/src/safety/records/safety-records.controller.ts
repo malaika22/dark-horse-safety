@@ -15,7 +15,7 @@ import type { PermitRecord } from './permits.data';
 import { appPermits, liveDashboard, oshaFacts } from './safety-live.sync';
 
 @ApiTags('safety-records')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(SafetySaveInterceptor)
 @Controller('safety')

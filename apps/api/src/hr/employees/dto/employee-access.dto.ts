@@ -76,6 +76,38 @@ export class ApproveSignUpDto extends ChangeLoginRoleDto {
   signInName!: string;
 }
 
+/** A sign-up of someone who is not on the employee list yet. */
+export class ApproveNewSignUpDto {
+  @ApiProperty({
+    example: 'name@example.com',
+    description:
+      'The email the person says they signed up with (the mobile number when there was no email), typed in full. It has to match the sign-up.',
+  })
+  @IsLoginIdentifier()
+  signInName!: string;
+
+  @ApiProperty({ example: 'Alex' })
+  @Matches(/\S/, { message: 'First name is required' })
+  @MaxLength(80)
+  firstName!: string;
+
+  @ApiProperty({ example: 'Rivera' })
+  @Matches(/\S/, { message: 'Last name is required' })
+  @MaxLength(80)
+  lastName!: string;
+
+  @ApiProperty({ example: 'Field Technician' })
+  @Matches(/\S/, { message: 'Role is required' })
+  @MaxLength(80)
+  roleTitle!: string;
+
+  @ApiPropertyOptional({ description: 'The employee who supervises them' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  supervisorId?: string;
+}
+
 export class EnableLoginDto {
   @ApiPropertyOptional({ description: 'Also turn the phone app back on' })
   @IsOptional()

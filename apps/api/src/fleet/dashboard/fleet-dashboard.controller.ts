@@ -4,7 +4,7 @@ import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { FleetDashboardService } from './fleet-dashboard.service';
 
 @ApiTags('fleet-dashboard')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/dashboard')
 export class FleetDashboardController {

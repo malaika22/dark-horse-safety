@@ -191,6 +191,10 @@ export class LoginsService {
     return {
       data: {
         ...login,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phone: user.phone,
         phoneApp: employee?.mobileAppAccess ?? false,
         refusal: employee && loginRefusal(employee),
         history: events.map(({ old, new: next, ...event }) => ({

@@ -99,6 +99,50 @@ function ApproveDialog({
   );
 }
 
+/** For a technician who is not on the employee list yet: what they typed at sign-up is filled in, except how they sign in. */
+function NewTechnicianDialog({ login, onClose, onDone }: { login: LoginDetail; onClose: () => void; onDone: (secret: HrTemporaryPassword, phoneNotSaved: string | null) => void }) {
+  const [firstName, setFirstName] = React.useState(login.firstName ?? "");
+  const [lastName, setLastName] = React.useState(login.lastName ?? "");
+  const [roleTitle, setRoleTitle] = React.useState("Field Technician");
+  const [signInName, setSignInName] = React.useState("");
+  const field = (label: string, value: string, onChange: (value: string) => void) => (
+    <label className="block">
+      <span className={LABEL}>{label}</span>
+      <input value={value} maxLength={80} onChange={(e) => onChange(e.target.value)} autoComplete="off" className={INPUT} />
+    </label>
+  );
+  return (
+    <FormDialog
+      title="Approve as a New Technician"
+      confirmLabel="Create Technician"
+      onClose={onClose}
+      onConfirm={async () => {
+        if (!firstName.trim() || !lastName.trim()) throw new Error("Enter the first and the last name");
+        if (!roleTitle.trim()) throw new Error("Enter the role");
+        const problem = validateSignInName(signInName);
+        if (problem) throw new Error(problem);
+        const { data } = await settingsApi.approveNewSignUp(login.id, { firstName, lastName, roleTitle, signInName: signInName.trim() });
+        onDone(data, data.phoneNotSaved);
+      }}
+    >
+      <p className={NOTE}>
+        This adds them to the employee list. If they are on it already, cancel and choose &quot;Approve for an Employee&quot;.
+        Anyone can sign up under any name, so ask the person which email or mobile number they used.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("First name", firstName, setFirstName)}
+        {field("Last name", lastName, setLastName)}
+      </div>
+      {field("Role", roleTitle, setRoleTitle)}
+      <label className="block">
+        <span className={LABEL}>Their email or mobile number, in full</span>
+        <input value={signInName} onChange={(e) => setSignInName(e.target.value)} autoComplete="off" className={INPUT} />
+      </label>
+      <p className={NOTE}>The password they chose stops working. You get a temporary one to hand over.</p>
+    </FormDialog>
+  );
+}
+
 export function LoginDetailPage({ id }: { id: string }) {
   return (
     <AdminsOnly>
@@ -111,7 +155,7 @@ function LoginView({ id }: { id: string }) {
   const { askConfirm, dialogs } = useCrmDialogs();
   const [login, setLogin] = React.useState<LoginDetail | null>(null);
   const [problem, setProblem] = React.useState<"missing" | "failed" | null>(null);
-  const [dialog, setDialog] = React.useState<"tie" | "approve" | "refuse" | null>(null);
+  const [dialog, setDialog] = React.useState<"tie" | "approve" | "new" | "refuse" | null>(null);
   const [secret, setSecret] = React.useState<HrTemporaryPassword | null>(null);
 
   const load = React.useCallback(
@@ -178,10 +222,12 @@ function LoginView({ id }: { id: string }) {
             <div className="grid gap-3 sm:grid-cols-3">
               <Item label="Status" value={loginStatus(login)} />
               <Item label="Signed up with" value={login.signInName ?? "—"} />
+              {login.email && login.phone ? <Item label="Mobile number typed" value={login.phone} /> : null}
               <Item label="Signed up" value={formatYardDateTime(login.createdAt)} />
             </div>
             <div className="flex flex-wrap gap-2">
-              <DashboardToolbarButton variant="primary" onClick={() => setDialog("approve")}>Approve for an Employee</DashboardToolbarButton>
+              <DashboardToolbarButton variant="primary" onClick={() => setDialog("new")}>Approve as a New Technician</DashboardToolbarButton>
+              <DashboardToolbarButton onClick={() => setDialog("approve")}>Approve for an Employee</DashboardToolbarButton>
               <DashboardToolbarButton onClick={() => setDialog("refuse")}>Refuse</DashboardToolbarButton>
             </div>
           </>
@@ -259,6 +305,18 @@ function LoginView({ id }: { id: string }) {
           onDone={(next) => {
             setDialog(null);
             setSecret(next);
+            void load();
+          }}
+        />
+      ) : null}
+      {dialog === "new" ? (
+        <NewTechnicianDialog
+          login={login}
+          onClose={() => setDialog(null)}
+          onDone={(next, phoneNotSaved) => {
+            setDialog(null);
+            setSecret(next);
+            if (phoneNotSaved) toastApiError(new Error(`The mobile number ${phoneNotSaved} could not be saved. Write it down.`));
             void load();
           }}
         />

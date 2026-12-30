@@ -22,7 +22,7 @@ import {
 import { EquipmentRulesService } from './equipment-rules.service';
 
 @ApiTags('fleet-equipment-rules')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/equipment-rules')
 export class EquipmentRulesController {

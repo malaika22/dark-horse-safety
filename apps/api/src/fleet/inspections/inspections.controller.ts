@@ -30,7 +30,7 @@ import {
 import { InspectionsService } from './inspections.service';
 
 @ApiTags('fleet-inspections')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/inspections')
 export class InspectionsController {

@@ -11,7 +11,7 @@ class ReadinessQuery {
 }
 
 @ApiTags('fleet-readiness')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/readiness')
 export class ReadinessController {

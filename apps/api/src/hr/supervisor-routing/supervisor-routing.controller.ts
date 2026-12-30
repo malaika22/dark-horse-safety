@@ -9,7 +9,7 @@ import {
 import { SupervisorRoutingService } from './supervisor-routing.service';
 
 @ApiTags('hr-supervisor-routing')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('hr/supervisor-routing')
 export class SupervisorRoutingController {

@@ -5,7 +5,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { HrCockpitService } from './hr-cockpit.service';
 
 @ApiTags('hr-dashboard')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('hr/dashboard')
 export class HrDashboardController {

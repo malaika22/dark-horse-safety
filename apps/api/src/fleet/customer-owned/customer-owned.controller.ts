@@ -25,7 +25,7 @@ import {
 import { CustomerOwnedService } from './customer-owned.service';
 
 @ApiTags('fleet-customer-owned')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/customer-owned')
 export class CustomerOwnedController {

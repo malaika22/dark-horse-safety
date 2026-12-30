@@ -26,7 +26,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { TimeOffService, requestFor } from './time-off.service';
 
 @ApiTags('hr-time-off')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 // Operators see who is off and when (dispatch needs it), never the leave type or reason (safe default, client question).
 @Controller('hr/time-off')

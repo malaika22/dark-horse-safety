@@ -24,7 +24,7 @@ import {
 import { SalesTicketsService } from './sales-tickets.service';
 
 @ApiTags('operations-sales-tickets')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations/sales-tickets')
 export class SalesTicketsController {

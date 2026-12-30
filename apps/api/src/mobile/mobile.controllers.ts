@@ -92,7 +92,7 @@ export class MobileProfileController {
   upd(@CurrentUser() u: AuthUser, @Body() d: D.UpdateProfileDto) { return this.s.update(u.id, d); }
 
   @Put('me/home-location')
-  @MobileOp('PR-3a Set home location (first time)', {
+  @MobileOp('PR-3a Set home location (first time). lat and lng are left out together when the address was typed by hand.', {
     homeLocation: { address: '1 Main St, Dallas, TX', lat: 32.78, lng: -96.8 },
     status: 'ACTIVE',
   })
@@ -231,7 +231,7 @@ export class MobileGeoController {
   @Get('places/autocomplete')
   @ApiQuery({ name: 'q', required: true, example: '410 W Texas Ave' })
   @MobileOp('GEO-1 Address suggestions. Fewer than 3 characters returns no items. 503 ADDRESS_LOOKUP_NOT_CONFIGURED until the server has a key.', {
-    items: [{ description: '410 W Texas Ave, Midland, TX 79701, USA', placeId: 'place-id', lat: 31.9973, lng: -102.0779 }],
+    items: [{ title: '410 W Texas Ave', description: '410 W Texas Ave, Midland, TX 79701, USA', placeId: 'place-id', lat: 31.9973, lng: -102.0779 }],
   })
   places(@CurrentUser() u: AuthUser, @Query('q') q?: string) { return this.s.autocomplete(u.id, q); }
 

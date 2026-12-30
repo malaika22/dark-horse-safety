@@ -25,7 +25,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('operations-finance')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations')
 export class OpsFinanceController {

@@ -17,6 +17,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { IsStrongPassword } from '../../common/validators/is-strong-password.decorator';
@@ -59,6 +60,10 @@ export class ResetPasswordDto {
   @ApiProperty({ example: 'Newpass1', description: '7–128 chars, at least one letter and one number.' })
   @IsStrongPassword() newPassword!: string;
 }
+export class LockedHelpDto {
+  @ApiProperty({ example: 'tech@example.com', description: 'The email or phone the person tried to sign in with.' })
+  @IsString() @IsNotEmpty() @MaxLength(255) identifier!: string;
+}
 export class LogoutDto {
   @ApiPropertyOptional({ example: 'install-uuid' })
   @IsOptional() @IsString() deviceId?: string;
@@ -74,11 +79,11 @@ export class UpdateProfileDto {
 }
 export class HomeLocationDto {
   @ApiProperty({ example: '1 Main St, Dallas, TX' })
-  @IsString() @IsNotEmpty() @MaxLength(300) address!: string;
-  @ApiProperty({ example: 32.78, minimum: -90, maximum: 90 })
-  @IsNumber() @Min(-90) @Max(90) lat!: number;
-  @ApiProperty({ example: -96.8, minimum: -180, maximum: 180 })
-  @IsNumber() @Min(-180) @Max(180) lng!: number;
+  @IsString() @Matches(/\S/, { message: 'address should not be empty' }) @MaxLength(300) address!: string;
+  @ApiPropertyOptional({ example: 32.78, minimum: -90, maximum: 90, description: 'With lng, or neither: an address typed by hand has no map pin.' })
+  @ValidateIf((dto: HomeLocationDto) => dto.lat != null || dto.lng != null) @IsNumber() @Min(-90) @Max(90) lat?: number | null;
+  @ApiPropertyOptional({ example: -96.8, minimum: -180, maximum: 180 })
+  @ValidateIf((dto: HomeLocationDto) => dto.lat != null || dto.lng != null) @IsNumber() @Min(-180) @Max(180) lng?: number | null;
 }
 export class HomeLocationChangeDto extends HomeLocationDto {
   @ApiPropertyOptional({ example: 'a1b2c3', description: 'Makes a double tap safe.' })

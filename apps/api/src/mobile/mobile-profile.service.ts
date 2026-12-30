@@ -59,7 +59,7 @@ export class MobileProfileService {
         supervisor: supervisor
           ? { id: supervisor.id, name: supervisor.displayName ?? `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null }
           : null,
-        homeLocation: p.homeLat != null ? { address: p.homeAddress, lat: p.homeLat, lng: p.homeLng, setAt: p.homeLocationSetAt } : null,
+        homeLocation: p.homeAddress != null || p.homeLat != null ? { address: p.homeAddress, lat: p.homeLat, lng: p.homeLng, setAt: p.homeLocationSetAt } : null,
         settings: { defaultTimeCategory: e.defaultTimeCategory ?? 'REGULAR', notificationsEnabled: p.notificationsEnabled },
       },
     };
@@ -92,12 +92,12 @@ export class MobileProfileService {
   async setHome(userId: string, dto: HomeLocationDto) {
     await this.ctx.actor(userId);
     const p = await this.profile(userId);
-    if (p.homeLat != null) {
+    if (p.homeAddress != null || p.homeLat != null) {
       throw new ConflictException({ code: 'HOME_LOCATION_EXISTS', message: 'Home location is already set. Submit a change request instead.' });
     }
     const saved = await this.prisma.mobileProfile.update({
       where: { userId },
-      data: { homeAddress: dto.address, homeLat: dto.lat, homeLng: dto.lng, homeLocationSetAt: new Date() },
+      data: { homeAddress: dto.address, homeLat: dto.lat ?? null, homeLng: dto.lng ?? null, homeLocationSetAt: new Date() },
     });
     return { data: { homeLocation: { address: saved.homeAddress, lat: saved.homeLat, lng: saved.homeLng }, status: 'ACTIVE' } };
   }

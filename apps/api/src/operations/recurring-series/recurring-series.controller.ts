@@ -24,7 +24,7 @@ import {
 import { RecurringSeriesService } from './recurring-series.service';
 
 @ApiTags('operations-recurring-series')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations/recurring-series')
 export class RecurringSeriesController {

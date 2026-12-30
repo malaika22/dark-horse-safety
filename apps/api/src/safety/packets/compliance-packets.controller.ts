@@ -19,7 +19,7 @@ import { actorLabel } from '../records/safety-input';
 import { CompliancePacketsService } from './compliance-packets.service';
 
 @ApiTags('safety-compliance-packets')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('safety/compliance-packets')
 export class CompliancePacketsController {

@@ -21,6 +21,7 @@ import { SafetyRecordsController } from '../safety/records/safety-records.contro
 import { SafetyRecordsService } from '../safety/records/safety-records.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
+import { EmployeePhoneService } from './employees/employee-phone.service';
 import { EmployeeRecordService } from './employees/employee-record.service';
 import { EmployeesController } from './employees/employees.controller';
 import { EmployeesService } from './employees/employees.service';
@@ -316,6 +317,7 @@ describe('private details', () => {
             new EmployeesService(prisma, {} as never, {} as never, restricted, records),
           inject: [RestrictedService, EmployeeRecordService],
         },
+        { provide: EmployeePhoneService, useValue: { show: () => ({}) } },
         {
           provide: EmployeeRecordService,
           useValue: new EmployeeRecordService(prisma, {} as never),
@@ -384,7 +386,7 @@ describe('private details', () => {
     expect((search.body as { data: { total: number } }).data.total).toBe(1);
   });
 
-  it.each(['/hr/employees/e1/restricted', '/hr/employees/e1/pay-checks'])(
+  it.each(['/hr/employees/e1/restricted', '/hr/employees/e1/pay-checks', '/hr/employees/e1/phone-app'])(
     '%s: admins only, without a parameter and without an audit entry',
     async (path) => {
       for (const role of ['SUPERVISOR', 'OPERATOR'])

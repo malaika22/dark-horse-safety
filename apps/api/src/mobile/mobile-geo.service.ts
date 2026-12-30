@@ -1,7 +1,7 @@
 import { BadGatewayException, BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { MobileContext } from './mobile-context.service';
 
-type GooglePlace = { id?: string; formattedAddress?: string; location?: { latitude?: number; longitude?: number } };
+type GooglePlace = { id?: string; displayName?: { text?: string }; formattedAddress?: string; location?: { latitude?: number; longitude?: number } };
 
 /** Address search and pin lookup for the home address screen. Uses Google Maps with GOOGLE_MAPS_API_KEY. */
 @Injectable()
@@ -45,12 +45,12 @@ export class MobileGeoService {
     // Text Search answers with coordinates in one call; Autocomplete would need a details call per suggestion.
     const body = await this.call<{ places?: GooglePlace[] }>('Address search', 'https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': this.key(), 'X-Goog-FieldMask': 'places.id,places.formattedAddress,places.location' },
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': this.key(), 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location' },
       body: JSON.stringify({ textQuery: text, regionCode: 'US', languageCode: 'en', pageSize: 6 }),
     });
     const items = (body.places ?? []).flatMap((p) =>
       p.id && p.formattedAddress && p.location?.latitude != null && p.location.longitude != null
-        ? [{ description: p.formattedAddress, placeId: p.id, lat: p.location.latitude, lng: p.location.longitude }]
+        ? [{ title: p.displayName?.text?.trim() || null, description: p.formattedAddress, placeId: p.id, lat: p.location.latitude, lng: p.location.longitude }]
         : [],
     );
     return { data: { items } };

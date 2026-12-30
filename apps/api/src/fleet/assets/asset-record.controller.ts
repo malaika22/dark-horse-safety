@@ -13,7 +13,7 @@ class AssetInspectionsQueryDto extends ListQueryDto {
 
 /** The asset page: header and Overview in one read, then one read per tab. Dashboard only; the phone app uses `GET fleet/assets/:code`. */
 @ApiTags('fleet-assets')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/assets/:code')
 export class AssetRecordController {

@@ -22,6 +22,7 @@ import { RecordEventsService } from '../common/services/record-events.service';
 import { UploadsService } from '../common/services/uploads.service';
 import { EmployeeAccessController } from '../hr/employees/employee-access.controller';
 import { EmployeeAccessService } from '../hr/employees/employee-access.service';
+import { RestrictedService } from '../hr/employees/restricted.service';
 import { MobileContext } from '../mobile/mobile-context.service';
 import { MobileRoleGuard } from '../mobile/mobile-role.guard';
 import { MobileTimeService } from '../mobile/mobile-time.service';
@@ -82,6 +83,7 @@ describe('Settings → Users: the real logins', () => {
         MobileContext,
         MobileTimeService,
         EmployeeAccessService,
+        { provide: RestrictedService, useValue: {} },
         LoginsService,
         RecordEventsService,
         { provide: APP_GUARD, useClass: MobileRoleGuard },

@@ -10,7 +10,7 @@ import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
 import { CloseoutsService } from './closeouts.service';
 
 @ApiTags('hr-closeouts')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('hr/closeouts')
 export class CloseoutsController {

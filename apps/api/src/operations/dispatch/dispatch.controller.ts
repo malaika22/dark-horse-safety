@@ -33,7 +33,7 @@ import {
 } from './dto/dispatch.dto';
 
 @ApiTags('operations-dispatch')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations/dispatch')
 export class DispatchController {

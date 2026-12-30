@@ -2,7 +2,7 @@ import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
-import { LogoutDto, OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
+import { LockedHelpDto, LogoutDto, OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
 import { MobileAuthService } from './mobile-auth.service';
 import { MobileOp } from './mobile-swagger';
 
@@ -54,6 +54,13 @@ export class MobileAuthController {
   @MobileOp('AU-4 Set a new password using a resetToken', { reset: true })
   reset(@Body() dto: ResetPasswordDto) {
     return this.svc.resetPassword(dto);
+  }
+
+  @Post('contact-supervisor')
+  @HttpCode(200)
+  @MobileOp('AU-7 Account locked: ask the office for help without signing in. Same answer whether or not the account exists.', { sent: true })
+  contactSupervisor(@Body() dto: LockedHelpDto) {
+    return this.svc.contactSupervisor(dto);
   }
 
   @Post('refresh')

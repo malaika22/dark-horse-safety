@@ -24,8 +24,11 @@ import {
   canResetPassword,
   parseLoginIdentifier,
 } from '../../common/utils/user-lookup.util';
+import { nextCode } from '../../common/services/next-code';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RestrictedService } from './restricted.service';
 import type {
+  ApproveNewSignUpDto,
   ApproveSignUpDto,
   CreateLoginDto,
   CreateOfficeLoginDto,
@@ -85,6 +88,7 @@ export class EmployeeAccessService {
     private readonly prisma: PrismaService,
     private readonly events: RecordEventsService,
     private readonly auth: AuthService,
+    private readonly restricted: RestrictedService,
   ) {}
 
   async show(id: string, actor: AuthUser) {
@@ -178,32 +182,115 @@ export class EmployeeAccessService {
       dto.role,
       actor,
       'APPROVE_SIGN_UP',
-      async (tx) => {
-        const signUp = await tx.user.findFirst({
-          where: { id: dto.signUpId, ...WAITING },
-        });
-        if (!signUp)
-          throw new NotFoundException('This sign-up is no longer waiting');
-        const typed = parseLoginIdentifier(dto.signInName);
-        const matches = signUp.email
-          ? signUp.email.toLowerCase() === typed.email
-          : digits(signUp.phone) === digits(typed.phone);
-        if (!matches) {
-          const message = `This is not the ${signUp.email ? 'email' : 'mobile number'} of the chosen sign-up. Ask the person which one they used.`;
-          throw new BadRequestException({
-            code: 'VALIDATION_ERROR',
-            message,
-            details: { signInName: [message] },
-          });
-        }
-        return (data) =>
-          tx.user.update({
-            where: { id: signUp.id, status: AccountStatus.INVITED },
-            // A phone number nobody checked must not stay as a second way in.
-            data: { ...data, ...(signUp.email && { phone: null }) },
-          });
-      },
+      async (tx) =>
+        this.takeSignUp(
+          tx,
+          await this.checkedSignUp(tx, dto.signUpId, dto.signInName),
+        ),
     );
+  }
+
+  /**
+   * The same approval for someone who is not on the employee list yet: the employee is made from the sign-up, in the
+   * same step as the login, so a failure leaves neither. Always a technician: only the phone app lets people sign up.
+   */
+  async approveNew(
+    signUpId: string,
+    dto: ApproveNewSignUpDto,
+    actor: AuthUser,
+  ) {
+    const code = await nextCode(this.prisma, 'employee');
+    let signUp: User | undefined;
+    let employeeId = '';
+    const { data } = await this.giveLogin(
+      async (tx) => {
+        signUp = await this.checkedSignUp(tx, signUpId, dto.signInName);
+        if (
+          dto.supervisorId &&
+          !(await tx.employee.count({
+            where: { id: dto.supervisorId, archivedAt: null },
+          }))
+        )
+          throw new BadRequestException('This supervisor does not exist');
+        const roleTitle = dto.roleTitle.trim();
+        ({ id: employeeId } = await tx.employee.create({
+          data: {
+            code,
+            firstName: dto.firstName.trim(),
+            lastName: dto.lastName.trim(),
+            roleTitle,
+            jobTitle: roleTitle,
+            email: signUp.email,
+            supervisorId: dto.supervisorId || null,
+            certExpiringLabel: 'N/A',
+            certExpiringTone: 'na',
+            auditHistory: [
+              {
+                id: `audit-${Date.now()}`,
+                when: 'Just now',
+                label: 'Employee created from a phone app sign-up',
+              },
+            ],
+          },
+        }));
+        return employeeId;
+      },
+      UserRole.TECHNICIAN,
+      actor,
+      'APPROVE_SIGN_UP',
+      (tx) => Promise.resolve(this.takeSignUp(tx, signUp!)),
+    );
+    return {
+      data: {
+        ...data,
+        employeeId,
+        phoneNotSaved: await this.keepPhone(employeeId, signUp!, actor),
+      },
+    };
+  }
+
+  /** The number typed beside an email is no way in any more; it stays as the personal phone, sealed. Returned when it could not be kept. */
+  private async keepPhone(employeeId: string, signUp: User, actor: AuthUser) {
+    if (!signUp.email || !signUp.phone) return null;
+    try {
+      await this.restricted.update(employeeId, actor, {
+        personal_phone: signUp.phone,
+      });
+      return null;
+    } catch {
+      // Without the data key on the server nothing private can be stored. The employee and login are made already.
+      return signUp.phone;
+    }
+  }
+
+  private async checkedSignUp(tx: Tx, signUpId: string, signInName: string) {
+    const signUp = await tx.user.findFirst({
+      where: { id: signUpId, ...WAITING },
+    });
+    if (!signUp)
+      throw new NotFoundException('This sign-up is no longer waiting');
+    const typed = parseLoginIdentifier(signInName);
+    const matches = signUp.email
+      ? signUp.email.toLowerCase() === typed.email
+      : digits(signUp.phone) === digits(typed.phone);
+    if (!matches) {
+      const message = `This is not the ${signUp.email ? 'email' : 'mobile number'} of the chosen sign-up. Ask the person which one they used.`;
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message,
+        details: { signInName: [message] },
+      });
+    }
+    return signUp;
+  }
+
+  private takeSignUp(tx: Tx, signUp: User): SaveLogin {
+    return (data) =>
+      tx.user.update({
+        where: { id: signUp.id, status: AccountStatus.INVITED },
+        // A phone number nobody checked must not stay as a second way in.
+        data: { ...data, ...(signUp.email && { phone: null }) },
+      });
   }
 
   async reset(target: LoginTarget, actor: AuthUser) {
@@ -421,7 +508,8 @@ export class EmployeeAccessService {
 
   /** Creates or takes over the user, ties it to the employee, if any, and starts the temporary password. */
   private async giveLogin(
-    id: string | null,
+    /** The employee, how to make one in the same step, or null for office people. */
+    who: string | null | ((tx: Tx) => Promise<string>),
     role: UserRole,
     actor: AuthUser,
     action: 'CREATE_LOGIN' | 'APPROVE_SIGN_UP',
@@ -433,6 +521,7 @@ export class EmployeeAccessService {
     const passwordHash = await bcrypt.hash(password, 12);
     const { user, expiresAt } = await this.prisma
       .$transaction(async (tx) => {
+        const id = typeof who === 'function' ? await who(tx) : who;
         const person = id === null ? null : await this.person(tx, id);
         this.assertMayHaveLogin(person);
         if (person?.userId) throw this.hasLogin();

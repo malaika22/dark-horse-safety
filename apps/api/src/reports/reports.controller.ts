@@ -11,7 +11,7 @@ import { QuoteVarianceService } from './quote-variance.service';
 import { RateAdjustmentsService } from './rate-adjustments.service';
 
 @ApiTags('reports')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('reports')
 export class ReportsController {

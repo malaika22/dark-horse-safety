@@ -27,7 +27,7 @@ import {
 import { RepairRequestsService } from './repair-requests.service';
 
 @ApiTags('fleet-repair-requests')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('fleet/repair-requests')
 export class RepairRequestsController {

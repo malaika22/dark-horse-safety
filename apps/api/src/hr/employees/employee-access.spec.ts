@@ -31,6 +31,7 @@ import { MobileTimeController } from '../../mobile/mobile.controllers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmployeeAccessController } from './employee-access.controller';
 import { EmployeeAccessService } from './employee-access.service';
+import { RestrictedService } from './restricted.service';
 import { emptyRows, loginsDb, type Row } from '../../../test/logins-db';
 
 const JWT_SECRET = 'unit-test-only-value-'.repeat(2);
@@ -103,6 +104,7 @@ describe('app access from the employee page', () => {
         MobileContext,
         MobileTimeService,
         EmployeeAccessService,
+        { provide: RestrictedService, useValue: {} },
         RecordEventsService,
         { provide: APP_GUARD, useClass: MobileRoleGuard },
         { provide: ConfigService, useValue: config },

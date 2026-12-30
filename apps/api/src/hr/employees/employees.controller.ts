@@ -25,6 +25,7 @@ import {
   UpdateOffboardingDto,
 } from './dto/employee.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EmployeePhoneService } from './employee-phone.service';
 import { EmployeeRecordService } from './employee-record.service';
 import { EmployeesService } from './employees.service';
 import { RestrictedService } from './restricted.service';
@@ -34,7 +35,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('hr-employees')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(HidePayInterceptor)
 // Writes are ManagerGuard (admins and supervisors); reads stay open to portal roles (client question).
@@ -43,6 +44,7 @@ export class EmployeesController {
   constructor(
     private readonly service: EmployeesService,
     private readonly records: EmployeeRecordService,
+    private readonly phone: EmployeePhoneService,
     private readonly restricted: RestrictedService,
     private readonly prisma: PrismaService,
   ) {}
@@ -120,6 +122,14 @@ export class EmployeesController {
   @ApiOperation({ summary: "Assets on the person's truck, and equipment noted as given to them" })
   equipment(@Param('id') id: string) {
     return this.records.equipment(id);
+  }
+
+  @Get(':id/phone-app')
+  // Where someone lives and has been: admins only, as for home address requests.
+  @UseGuards(AdminGuard)
+  @ApiOperation({ summary: 'What the phone app holds of the person: sign-up, home location, requests, phones and the places sent' })
+  phoneApp(@Param('id') id: string) {
+    return this.phone.show(id);
   }
 
   @Post()

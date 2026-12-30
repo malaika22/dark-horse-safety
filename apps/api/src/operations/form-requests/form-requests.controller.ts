@@ -23,7 +23,7 @@ import { FormRequestsService } from './form-requests.service';
 
 /** Reading requests: any signed-in user. Raising a correction, approve / deny / send back: admins and supervisors. */
 @ApiTags('operations-form-requests')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('operations')
 export class FormRequestsController {

@@ -20,7 +20,7 @@ import {
 import { OnCallService } from './on-call.service';
 
 @ApiTags('hr-on-call')
-@ApiBearerAuth()
+@ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @Controller('hr/on-call')
 export class OnCallController {
