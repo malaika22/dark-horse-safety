@@ -131,6 +131,7 @@ export function DispatchCalendarPage() {
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [assignDefaults, setAssignDefaults] = React.useState<{
     employeeId?: string;
+    employeeName?: string;
     scheduledDate?: string;
   }>({});
   const [eligibilityWoId, setEligibilityWoId] = React.useState<string | null>(null);
@@ -370,7 +371,9 @@ export function DispatchCalendarPage() {
       ),
     );
   const scheduleEmpty =
-    tab === "SCHEDULE" && !loading && !loadError && board && !boardHasJobs;
+    tab === "SCHEDULE" && !loading && !loadError && board && !boardHasJobs &&
+    // The board still shows its people in a week without jobs: that is where they are given one.
+    !(view === "BOARD" && board.rows.length);
   const acceptanceEmpty =
     tab === "ACCEPTANCE" && !loading && !loadError && acceptance.length === 0;
 
@@ -635,6 +638,7 @@ export function DispatchCalendarPage() {
             <OpsAllCaughtUpState />
           ) : tab === "SCHEDULE" && view === "BOARD" && board ? (
             <div className="overflow-x-auto">
+              {boardHasJobs || loading ? null : <p className="p-2 font-sans text-[13px] text-[#A1A1AA]">No jobs planned this week.</p>}
               <div
                 className="min-w-[900px]"
                 style={{
@@ -662,7 +666,7 @@ export function DispatchCalendarPage() {
                       className="border-b-[0.5px] border-[#18181B] p-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] enabled:hover:bg-[#18181B]"
                       onClick={() => {
                         // The name is no day: the job brings its own.
-                        setAssignDefaults({ employeeId: row.employeeId });
+                        setAssignDefaults({ employeeId: row.employeeId, employeeName: row.employeeName });
                         setAssignOpen(true);
                       }}
                     >
@@ -671,11 +675,12 @@ export function DispatchCalendarPage() {
                     {row.cells.map((cell) => (
                       <div
                         key={`${row.employeeId}-${cell.date}`}
-                        className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
+                        className="min-h-[52px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
                         onDoubleClick={() => {
                           if (!canManage) return;
                           setAssignDefaults({
                             employeeId: row.employeeId,
+                            employeeName: row.employeeName,
                             scheduledDate: cell.date,
                           });
                           setAssignOpen(true);
@@ -695,7 +700,7 @@ export function DispatchCalendarPage() {
                     {board.days.map((d) => (
                       <div
                         key={`unassigned-${d.date}`}
-                        className="min-h-[88px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
+                        className="min-h-[52px] space-y-1.5 border-b-[0.5px] border-l-[0.5px] border-[#18181B] p-1.5"
                       >
                         {renderCards(board.unassigned.filter((c) => c.scheduledDate === d.date))}
                       </div>
@@ -841,7 +846,6 @@ export function DispatchCalendarPage() {
 
       <ConfirmRescheduleModal
         card={rescheduleCard}
-        technicians={options?.technicians ?? []}
         onClose={() => setRescheduleCard(null)}
         onDone={refresh}
       />

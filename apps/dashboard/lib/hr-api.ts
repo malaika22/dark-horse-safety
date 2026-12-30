@@ -1139,8 +1139,12 @@ export const hrApi = {
   employeeEquipment: (id: string) => api.get<ApiData<HrEmployeeEquipment>>(`/hr/employees/${id}/equipment`),
   /** Admins only: home, phones and the places sent. */
   employeePhoneApp: (id: string) => api.get<ApiData<HrPhoneApp>>(`/hr/employees/${id}/phone-app`),
-  /** Admins only: who gave, changed or ended this person's login. */
-  employeeHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/EMPLOYEE_ACCESS/${id}?pageSize=100`),
+  /** Admins only: who gave, changed or ended this person's login, and the dispatch checks a manager let past for them. */
+  employeeHistory: async (id: string): Promise<ApiList<CrmRecordEvent>> => {
+    const [access, dispatch] = await Promise.all(["EMPLOYEE_ACCESS", "EMPLOYEE"].map((type) => api.get<ApiList<CrmRecordEvent>>(`/history/${type}/${id}?pageSize=100`)));
+    const items = [...access!.data.items, ...dispatch!.data.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { data: { ...access!.data, items, total: access!.data.total + dispatch!.data.total } };
+  },
   /** `shared`: another employee has the same name, so the card expenses can't be told apart. */
   employeeExpenses: (id: string) =>
     api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),

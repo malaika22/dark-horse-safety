@@ -141,6 +141,14 @@ export class RescheduleDispatchDto {
   @IsBoolean()
   force?: boolean;
 
+  /**
+   * When the card leaves the job's own date: true moves the job with everybody on it by the same days, false only this
+   * technician. Left out: only this technician.
+   */
+  @IsOptional()
+  @IsBoolean()
+  moveJob?: boolean;
+
   /** Required when force is true (the confirmed move). */
   @IsOptional()
   @IsString()
@@ -237,15 +245,6 @@ export class ReassignDispatchDto {
   @IsString()
   @MaxLength(2000)
   overrideReason?: string;
-}
-
-export class RequestReassignOverrideDto {
-  @IsUUID()
-  employeeId!: string;
-
-  @IsString()
-  @MaxLength(2000)
-  justification!: string;
 }
 
 export class OverrideDispatchDto {

@@ -344,12 +344,12 @@ function TruckPage({ id }: { id: string }) {
             {
               id: "history",
               label: "History",
-              count: truck.audit.length,
-              empty: !truck.audit.length && {
+              count: truck.audit.length + truck.overrides.length,
+              empty: !truck.audit.length && !truck.overrides.length && {
                 icon: "activity",
                 title: "No changes made in the app",
                 why: "Everything shown here still stands as it came from the client.",
-                later: "A new driver or a corrected stock count shows here, with who did it and when.",
+                later: "A new driver, a corrected stock count, or a job the truck was sent to against a check shows here, with who did it and when.",
               },
               render: () => <TruckHistoryTab truck={truck} />,
             },

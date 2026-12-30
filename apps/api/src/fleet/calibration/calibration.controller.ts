@@ -66,7 +66,7 @@ export class CalibrationController {
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Record a calibration (admins and supervisors)' })
   async create(@Body() dto: SaveCalibrationDto, @CurrentUser() user: AuthUser) {
-    return this.service.create(dto, await this.actor(user));
+    return this.service.create(dto, await this.actor(user), user);
   }
 
   @Get(':id')
@@ -95,7 +95,7 @@ export class CalibrationController {
     @Body() dto: SaveCalibrationDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.update(id, dto, await this.actor(user));
+    return this.service.update(id, dto, await this.actor(user), user);
   }
 
   @Post(':id/notes')

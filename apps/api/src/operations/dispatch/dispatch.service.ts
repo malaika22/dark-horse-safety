@@ -20,16 +20,19 @@ import {
   yardTodayYmd,
   yardYmd,
 } from '../../common/utils/yard-time.util';
-import { NOT_STAFF } from '../../hr/employees/staff';
+import { ACTIVE_STAFF, fieldStaffWhere, namedLike } from '../../hr/employees/staff';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
 import { NOT_CLIENT } from '../../common/client-record';
 import { dispatchRefusal } from '../../crm/work-orders/job-flow';
 import { cardTrucks, noteTruck, type JobTruck } from '../../crm/work-orders/job-trucks';
 import { chosenTrucks, truckKey } from '../../fleet/trucks/trucks.snapshot';
-import { assignmentChanged, jobPosted } from '../../mobile/notices';
+import { jobPosted } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
-import { blocksOf, onTimeOff, personName, sentences, type Check } from './checks';
+import { appendNote, CARD_INCLUDE, changeAssignment, INACTIVE, movedTo, shortName, type AssignmentRow } from './assignment-change';
+import { blocksOf, byOutcome, checkId, onTimeOff, personName, sentences, type Check } from './checks';
 import { blockedBy, DispatchChecks, JOB_FACTS, type Asked } from './checks.service';
+import { addDaysYmd, daysToMove, jobDays } from './job-date';
+import { dateRefusal, JobDateService } from './job-date.service';
 import { clockTime } from './job-hours';
 import {
   AssignDispatchJobDto,
@@ -40,50 +43,8 @@ import {
   DispatchRangeQueryDto,
   OverrideDispatchDto,
   ReassignDispatchDto,
-  RequestReassignOverrideDto,
   RescheduleDispatchDto,
 } from './dto/dispatch.dto';
-
-/** Real staff: active employees without the EXT-/TRN- contact records (same rule as the HR screens). */
-const STAFF: Prisma.EmployeeWhereInput = {
-  archivedAt: null,
-  status: 'ACTIVE',
-  NOT: NOT_STAFF,
-};
-
-const CARD_INCLUDE = {
-  employee: {
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      crew: true,
-      certificationHeld: true,
-      onLeave: true,
-      assignedTruck: true,
-    },
-  },
-  workOrder: {
-    include: {
-      customer: { select: { id: true, name: true } },
-      location: { select: { id: true, name: true, county: true } },
-    },
-  },
-} satisfies Prisma.DispatchAssignmentInclude;
-
-type AssignmentRow = Prisma.DispatchAssignmentGetPayload<{
-  include: typeof CARD_INCLUDE;
-}>;
-
-const INACTIVE = [
-  DispatchAssignmentStatus.CANCELLED,
-  DispatchAssignmentStatus.REASSIGNED,
-];
-
-function shortName(first: string, last: string) {
-  const initial = first.trim().charAt(0).toUpperCase();
-  return `${initial}. ${last.trim().toUpperCase()}`;
-}
 
 /** A yard day ("YYYY-MM-DD", or an instant's yard day) as the UTC midnight that @db.Date columns compare with. */
 export function parseDay(value?: string | null) {
@@ -172,17 +133,6 @@ export function filterWhere(query: {
   return and;
 }
 
-/** Appends "[TAG · 2026-09-14 · R. SMITH] reason" to the assignment notes. */
-function appendNote(
-  notes: string | null,
-  tag: string,
-  actor: string,
-  reason: string,
-) {
-  const line = `[${tag} · ${yardTodayYmd()} · ${actor}] ${reason}`;
-  return notes ? `${notes}\n${line}` : line;
-}
-
 /** The statuses of a job that can still take people (job-flow: dispatchRefusal). */
 const DISPATCHABLE: CrmRecordStatus[] = [CrmRecordStatus.DRAFT, CrmRecordStatus.PENDING, CrmRecordStatus.OPEN, CrmRecordStatus.IN_PROGRESS];
 
@@ -202,6 +152,7 @@ export class DispatchService {
     private readonly prisma: PrismaService,
     private readonly events: RecordEventsService,
     private readonly checks: DispatchChecks,
+    private readonly jobDate: JobDateService,
   ) {}
 
   /** Cards to show, each with the trucks the job page and the work order list show for that job. */
@@ -265,7 +216,7 @@ export class DispatchService {
     row: { status: DispatchAssignmentStatus; workOrder: { code: string; status: CrmRecordStatus; recordKind: string | null } },
     assigning = false,
   ) {
-    if (INACTIVE.includes(row.status as (typeof INACTIVE)[number])) {
+    if (INACTIVE.includes(row.status)) {
       throw new ConflictException(
         `This assignment is already ${row.status.toLowerCase()}.`,
       );
@@ -277,38 +228,6 @@ export class DispatchService {
     }
     const refusal = assigning ? dispatchRefusal(row.workOrder) : null;
     if (refusal) throw new ConflictException({ code: 'JOB_NOT_OPEN', message: refusal });
-  }
-
-  /**
-   * Changes one assignment and tells the technician, both or neither. Only if it is still as it was read: when two
-   * people decide at once the second is refused, so nobody is told twice.
-   */
-  private async change(
-    tx: Prisma.TransactionClient,
-    row: AssignmentRow,
-    user: AuthUser,
-    data: Prisma.DispatchAssignmentUncheckedUpdateManyInput,
-  ) {
-    const { count } = await tx.dispatchAssignment.updateMany({
-      where: {
-        id: row.id,
-        status: row.status,
-        employeeId: row.employeeId,
-        scheduledDate: row.scheduledDate,
-        truckName: row.truckName,
-      },
-      data,
-    });
-    if (!count)
-      throw new ConflictException(
-        'This assignment was just changed by someone else. Open it again.',
-      );
-    const saved = await tx.dispatchAssignment.findUniqueOrThrow({
-      where: { id: row.id },
-      include: CARD_INCLUDE,
-    });
-    await assignmentChanged(tx, user.id, row, saved);
-    return saved;
   }
 
   private async findRow(id: string) {
@@ -513,6 +432,7 @@ export class DispatchService {
       days.push(new Date(d));
 
     const and = filterWhere(query);
+    const [q, crew] = [query.q?.trim(), query.crew?.trim()];
     const where: Prisma.DispatchAssignmentWhereInput = {
       scheduledDate: { gte: from, lte: to },
       status: { not: DispatchAssignmentStatus.CANCELLED },
@@ -529,11 +449,12 @@ export class DispatchService {
         ],
         include: CARD_INCLUDE,
       }),
-      // The tech roster: staff who have dispatch history. Under a search or filter, only techs with matching jobs.
-      and.length
+      // Everybody who does field work, with or without a job that week. Under a filter only the people with matching
+      // jobs, and whoever the search names: that is how somebody who is not in the list is found.
+      and.length && (!q || query.customerId?.trim())
         ? Promise.resolve([])
         : this.prisma.employee.findMany({
-            where: { ...STAFF, dispatchAssignments: { some: {} } },
+            where: q ? { AND: [ACTIVE_STAFF, namedLike(q), crew ? { crew: { equals: crew, mode: 'insensitive' } } : {}] } : await fieldStaffWhere(this.prisma),
             orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
             select: { id: true, firstName: true, lastName: true, crew: true },
           }),
@@ -752,7 +673,7 @@ export class DispatchService {
       : [[]];
     const override = blocks.length ? await this.overrideData(blocks, dto.overrideReason, user) : {};
     const updated = await this.prisma.$transaction(async (tx) => {
-      const saved = await this.change(tx, row, user, { truckName, ...override });
+      const saved = await changeAssignment(tx, row, user, { truckName, ...override });
       await this.noteTruck(tx, user, saved, row.truckName);
       await this.noteOverride(tx, user, saved, blocks, dto.overrideReason);
       return saved;
@@ -1036,7 +957,11 @@ export class DispatchService {
     if (!nextEmpId) throw new BadRequestException('Technician is required');
 
     const tech = await this.findTech(nextEmpId);
-    const asked = await this.askedOf(row, { employeeId: nextEmpId, date: nextDate });
+    const to = dayKey(nextDate);
+    const job = await this.jobDates(row, to);
+    // Left out, or nothing to move the job by: only this card moves.
+    const plan = dto.moveJob && job?.days ? await this.jobDate.plan(row.workOrderId, job.days, { id, day: to, employeeId: nextEmpId }) : null;
+    const asked = plan?.asked ?? [await this.askedOf(row, { employeeId: nextEmpId, date: nextDate })];
 
     // Without force this only previews; the move is written only on the confirmed call.
     if (!dto.force) {
@@ -1046,54 +971,87 @@ export class DispatchService {
           jobLabel: `${row.workOrder.location?.name ?? row.workOrder.title ?? 'Job'} · ${row.workOrder.code}`,
           fromLabel: `${row.employee ? shortName(row.employee.firstName, row.employee.lastName) : 'Unassigned'} · ${fmtDayLabel(row.scheduledDate)}`,
           toLabel: `${tech.name} · ${fmtDayLabel(nextDate)}`,
-          checks: (await this.checks.check([asked]))[0],
+          job,
+          checks: byOutcome([...new Map((await this.checks.check(asked)).flat().map((check) => [checkId(check), check])).values()]),
         },
       };
     }
     const reason = dto.reason?.trim();
     if (!reason) throw new BadRequestException('Reason is required');
 
-    const [blocks] = await this.checks.allow([asked], dto.overrideReason);
+    const blocks = await this.checks.allow(asked, dto.overrideReason);
     const actor = await actorName(this.prisma, user);
-    const override = await this.overrideData(blocks, dto.overrideReason, user);
+    if (plan) {
+      const saved = await this.prisma.$transaction((tx) => this.jobDate.save(tx, plan, blocks, { user, actor, reason, overrideReason: dto.overrideReason }));
+      return { data: { preview: false, assignment: this.mapCard(saved.find((one) => one.id === id)!), movedJob: { ...plan.after, cards: saved.length } } };
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
-      await this.checks.lockPeople(tx, [asked], [blocks]);
-      const saved = await this.change(tx, row, user, {
+      await this.checks.lockPeople(tx, asked, blocks);
+      const saved = await changeAssignment(tx, row, user, {
+        ...movedTo(row, nextDate, actor, reason),
         employeeId: nextEmpId,
-        scheduledDate: nextDate,
-        status:
-          row.status === DispatchAssignmentStatus.POSTED ||
-          row.status === DispatchAssignmentStatus.ACCEPTED
-            ? row.status
-            : DispatchAssignmentStatus.TO_DISPATCH,
-        conflictKind: DispatchConflictKind.NONE,
-        conflictLabel: null,
-        ...override,
-        notes: appendNote(
-          row.notes,
-          `RESCHEDULED ${dayKey(row.scheduledDate)} → ${dayKey(nextDate)}`,
-          actor,
-          reason,
-        ),
+        ...this.checks.overrideColumns(blocks[0], dto.overrideReason, actor),
       });
-      await this.noteOverride(tx, user, saved, blocks, dto.overrideReason);
+      await this.noteOverride(tx, user, saved, blocks[0], dto.overrideReason);
       return saved;
     });
 
-    return { data: { preview: false, assignment: this.mapCard(updated) } };
+    return { data: { preview: false, assignment: this.mapCard(updated), movedJob: null } };
   }
 
-  async reassignCandidates(id: string) {
-    const row = await this.findRow(id);
-    const techs = await this.prisma.employee.findMany({
-      where: {
-        ...STAFF,
-        ...(row.employeeId ? { id: { not: row.employeeId } } : {}),
-      },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
-      take: 100,
-      select: { id: true, firstName: true, lastName: true, assignedTruck: true },
+  /** For the question of the Reschedule dialog: does the job's own date move with this card? Null when the card stays on its day, or the job has no date. */
+  private async jobDates(row: AssignmentRow, to: string) {
+    const from = dayKey(row.scheduledDate);
+    const dates = from === to ? null : jobDays(row.workOrder);
+    if (!dates) return null;
+    const rows = await this.prisma.dispatchAssignment.findMany({
+      where: { workOrderId: row.workOrderId, id: { not: row.id }, employeeId: { not: null }, status: { notIn: [...INACTIVE, DispatchAssignmentStatus.DECLINED] } },
+      orderBy: [{ scheduledDate: 'asc' }, { id: 'asc' }],
+      select: { employeeId: true, scheduledDate: true, employee: { select: { firstName: true, lastName: true } } },
     });
+    const days = daysToMove(dates, from, to);
+    const why = dateRefusal(row.workOrder);
+    // Inside the job's days nothing disagrees, so there is nothing to ask.
+    const ask = !why && (to < dates.start || to > dates.end);
+    const alone = rows.every((one) => one.employeeId === row.employeeId);
+    return {
+      ...dates,
+      days,
+      next: { start: addDaysYmd(dates.start, days), end: addDaysYmd(dates.end, days) },
+      ask,
+      /** Why the job keeps its date (work has started). */
+      why,
+      suggested: ask && alone && dates.start === dates.end ? ('JOB' as const) : null,
+      others: rows.map((one) => ({ name: shortName(one.employee!.firstName, one.employee!.lastName), date: dayKey(one.scheduledDate), next: addDaysYmd(dayKey(one.scheduledDate), days) })),
+    };
+  }
+
+  /** The people of a dialog's list: those who do field work, or everybody who works here whose name is searched. `total` says when the list is cut. */
+  private async people(q?: string, not?: string | null) {
+    const where: Prisma.EmployeeWhereInput = {
+      AND: [q?.trim() ? { AND: [ACTIVE_STAFF, namedLike(q)] } : await fieldStaffWhere(this.prisma), not ? { id: { not } } : {}],
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.employee.count({ where }),
+      this.prisma.employee.findMany({
+        where,
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+        take: 100,
+        select: { id: true, firstName: true, lastName: true, crew: true, assignedTruck: true },
+      }),
+    ]);
+    return { total, rows };
+  }
+
+  /** For the technician field of the dialogs. */
+  async technicians(q?: string) {
+    const { total, rows } = await this.people(q);
+    return { data: { total, items: rows.map((row) => ({ value: row.id, label: shortName(row.firstName, row.lastName), crew: row.crew })) } };
+  }
+
+  async reassignCandidates(id: string, q?: string) {
+    const row = await this.findRow(id);
+    const { total, rows: techs } = await this.people(q, row.employeeId);
     // Everybody in one read. The truck is picked in the dialog, so only what is about the person counts here.
     const asked = await this.askedOf(row, { truck: null });
     const found = await this.checks.check(techs.map((tech) => ({ ...asked, employeeId: tech.id })));
@@ -1141,6 +1099,8 @@ export class DispatchService {
             : null,
         eligibleCount: eligible.length,
         blockedCount: candidates.length - eligible.length,
+        /** More than the list holds: searching finds the others. */
+        total,
         candidates,
       },
     };
@@ -1172,7 +1132,7 @@ export class DispatchService {
     // One leaves and the other comes, both or neither.
     await this.prisma.$transaction(async (tx) => {
       await this.checks.lockPeople(tx, [plan.asked], [plan.blocks]);
-      await this.change(tx, row, user, {
+      await changeAssignment(tx, row, user, {
         status: DispatchAssignmentStatus.REASSIGNED,
       });
       await this.saveAssign(tx, next, plan, user, {
@@ -1197,53 +1157,11 @@ export class DispatchService {
     };
   }
 
-  async requestReassignOverride(
-    id: string,
-    dto: RequestReassignOverrideDto,
-    user: AuthUser,
-  ) {
-    const justification = dto.justification?.trim();
-    if (!justification)
-      throw new BadRequestException('Justification is required');
-    const row = await this.findRow(id);
-    this.assertActive(row, true);
-
-    const tech = await this.findTech(dto.employeeId);
-    const actor = await actorName(this.prisma, user);
-    await this.prisma.$transaction((tx) =>
-      this.change(tx, row, user, {
-        overrideReason: justification,
-        overrideByName: actor,
-        overriddenAt: new Date(),
-        notes: appendNote(
-          row.notes,
-          `OVERRIDE REQUEST ${tech.name}`,
-          actor,
-          justification,
-        ),
-        // Keep unassigned / declined — do not reassign yet
-        employeeId: null,
-        status: DispatchAssignmentStatus.TO_DISPATCH,
-      }),
-    );
-
-    return {
-      data: {
-        ok: true,
-        workOrderId: row.workOrderId,
-        workOrderCode: row.workOrder.code,
-        technicianName: tech.name.toUpperCase(),
-        message: 'ADMIN REVIEW QUEUED. NO TECHNICIAN HAS BEEN REASSIGNED.',
-        banner: `${row.workOrder.code} REMAINS UNASSIGNED · AWAITING APPROVAL`,
-      },
-    };
-  }
-
   async leaveUnassigned(id: string, user: AuthUser) {
     const row = await this.findRow(id);
     this.assertActive(row);
     const updated = await this.prisma.$transaction((tx) =>
-      this.change(tx, row, user, {
+      changeAssignment(tx, row, user, {
         employeeId: null,
         status: DispatchAssignmentStatus.TO_DISPATCH,
         declineReason: null,
@@ -1280,7 +1198,7 @@ export class DispatchService {
     const [blocks] = await this.checks.allow([asked], reason);
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.checks.lockPeople(tx, [asked], [blocks]);
-      const saved = await this.change(tx, row, user, {
+      const saved = await changeAssignment(tx, row, user, {
         conflictKind: DispatchConflictKind.NONE,
         conflictLabel: null,
         overrideReason: reason,
@@ -1290,7 +1208,7 @@ export class DispatchService {
           ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
           : {}),
       });
-      await this.noteOverride(tx, user, saved, blocks, reason, { dispatchStatus: row.status, conflict: row.conflictLabel ?? (sentences(blocks) || null) });
+      await this.noteOverride(tx, user, saved, blocks, reason, { dispatchStatus: row.status, conflict: sentences(blocks) || row.conflictLabel });
       return saved;
     });
 
@@ -1310,7 +1228,7 @@ export class DispatchService {
     this.assertActive(row);
     const actor = await actorName(this.prisma, user);
     const updated = await this.prisma.$transaction((tx) =>
-      this.change(tx, row, user, {
+      changeAssignment(tx, row, user, {
         status: DispatchAssignmentStatus.CANCELLED,
         notes: appendNote(row.notes, 'CANCELLED', actor, reason),
       }),
@@ -1332,13 +1250,8 @@ export class DispatchService {
       customer: { select: { name: true } },
       location: { select: { name: true } },
     } satisfies Prisma.WorkOrderSelect;
-    const [employees, found, asked, crews, customers] = await Promise.all([
-      this.prisma.employee.findMany({
-        where: STAFF,
-        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
-        take: 500,
-        select: { id: true, firstName: true, lastName: true, crew: true },
-      }),
+    const [technicians, found, asked, crews, customers] = await Promise.all([
+      this.technicians(),
       // Jobs still to be worked only: nobody is put on a held, cancelled, finished or client job.
       this.prisma.workOrder.findMany({
         where: {
@@ -1362,7 +1275,7 @@ export class DispatchService {
       }),
       jobId ? this.prisma.workOrder.findFirst({ where: { ...open, id: jobId }, select }) : null,
       this.prisma.employee.findMany({
-        where: { ...STAFF, crew: { not: null } },
+        where: { ...ACTIVE_STAFF, crew: { not: null } },
         distinct: ['crew'],
         select: { crew: true },
       }),
@@ -1385,11 +1298,7 @@ export class DispatchService {
 
     return {
       data: {
-        technicians: employees.map((e) => ({
-          value: e.id,
-          label: shortName(e.firstName, e.lastName),
-          crew: e.crew,
-        })),
+        technicians: technicians.data.items,
         workOrders: workOrders.map((w) => ({
           value: w.id,
           label: `${w.code} · ${w.customer.name}${w.location?.name ? ` · ${w.location.name}` : ''}`,

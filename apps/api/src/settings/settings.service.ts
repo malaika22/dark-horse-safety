@@ -201,28 +201,6 @@ export class SettingsService implements OnModuleInit {
     return { data: row };
   }
 
-  async overrides(q?: string, domain?: string, days?: string) {
-    await this.ensure();
-    const where: Prisma.RuleOverrideWhereInput = {};
-    const window = Number(days);
-    if (Number.isFinite(window) && window > 0) {
-      where.occurredAt = { gte: new Date(Date.now() - window * 86_400_000) };
-    }
-    if (domain && domain !== 'ALL') where.domain = domain;
-    if (q?.trim()) {
-      const contains = q.trim();
-      where.OR = [
-        { record: { contains, mode: 'insensitive' } },
-        { ruleDomain: { contains, mode: 'insensitive' } },
-        { approvedBy: { contains, mode: 'insensitive' } },
-        { change: { contains, mode: 'insensitive' } },
-      ];
-    }
-    const items = await this.prisma.ruleOverride.findMany({ where, orderBy: { occurredAt: 'desc' } });
-    const domains = await this.prisma.ruleOverride.findMany({ select: { domain: true }, distinct: ['domain'] });
-    return { data: { items, domains: ['ALL', ...domains.map((row) => row.domain)] } };
-  }
-
   async retention() {
     await this.ensure();
     const [policy, items] = await Promise.all([

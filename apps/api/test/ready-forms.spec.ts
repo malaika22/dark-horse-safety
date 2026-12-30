@@ -5,7 +5,7 @@ import request from 'supertest';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import type { MobileDefinition, MobileField } from '../src/mobile/mobile-form-schema';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { createDatabaseTestApp, describeWithDatabase } from './test-app';
+import { createDatabaseTestApp, describeWithDatabase, forgetOverrides } from './test-app';
 import { signInAs, type QaName } from './test-users';
 
 type Answer = { status: number; body: { error?: { code?: string; message?: string; details?: Record<string, unknown> }; data?: Record<string, unknown> } };
@@ -113,6 +113,7 @@ describeWithDatabase('ready-made safety forms', () => {
       const entries = (await prisma.timeEntry.findMany({ where: { employeeId: tech.id, workOrderCode: { in: codes } }, select: { id: true } })).map((row) => row.id);
       await prisma.hrGpsFlag.deleteMany({ where: { timeEntryId: { in: entries } } });
       await prisma.timeEntry.deleteMany({ where: { id: { in: entries } } });
+      await forgetOverrides(prisma, jobIds);
       await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...ruleIds, ...filed, ...forms.formId.in] } } });
       await prisma.recordEvent.deleteMany({ where: { recordType: 'FORM_RULE', recordId: 'start-check', createdAt: { gte: started } } });
       await prisma.formRule.deleteMany({ where: { id: { in: ruleIds } } });

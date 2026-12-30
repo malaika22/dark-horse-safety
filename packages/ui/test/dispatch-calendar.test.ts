@@ -1,4 +1,4 @@
-import { dateForJob, otherDayNote, shownWeek } from "../../../apps/dashboard/lib/dispatch-calendar";
+import { dateForJob, jobDateQuestion, otherDayNote, shownWeek } from "../../../apps/dashboard/lib/dispatch-calendar";
 
 const oneDay = { serviceDate: "2026-09-24", serviceEndDate: null };
 const other = { serviceDate: "2026-10-02", serviceEndDate: null };
@@ -32,4 +32,26 @@ it("opens the calendar on the Monday of the day a link names", () => {
   expect(shownWeek("2026-09-24", "2026-12-30")).toBe("2026-09-21");
   expect(shownWeek("2026-09-21", "2026-12-30")).toBe("2026-09-21");
   expect([shownWeek("", "2026-12-30"), shownWeek("soon", "2026-12-30"), shownWeek("2026-13-45", "2026-12-30")]).toEqual(["2026-12-28", "2026-12-28", "2026-12-28"]);
+});
+
+describe("the question when a card leaves its job's date", () => {
+  const job = { start: "2027-03-05", end: "2027-03-05", next: { start: "2027-03-08", end: "2027-03-08" }, ask: true, why: null, suggested: null, others: [] };
+
+  it("says where the job goes, and who goes with it", () => {
+    expect(jobDateQuestion(job)).toEqual({
+      planned: "The job itself is planned for Mar 5, 2027. What moves?",
+      whole: "The job moves to Mar 8, 2027 and keeps its hours.",
+      alone: "The job stays on Mar 5, 2027.",
+    });
+    const several = { ...job, end: "2027-03-06", next: { start: "2027-03-08", end: "2027-03-09" }, others: [{ name: "Ann B.", date: "2027-03-06", next: "2027-03-09" }] };
+    expect(jobDateQuestion(several)).toEqual({
+      planned: "The job itself is planned for Mar 5, 2027 to Mar 6, 2027. What moves?",
+      whole: "The job moves to Mar 8, 2027 to Mar 9, 2027 and keeps its hours. Also moved: Ann B. (Mar 6, 2027 to Mar 9, 2027).",
+      alone: "The job stays on Mar 5, 2027 to Mar 6, 2027. So do the others on it.",
+    });
+  });
+
+  it("is not asked when the date still fits or the job can't move", () => {
+    expect([jobDateQuestion(null), jobDateQuestion(undefined), jobDateQuestion({ ...job, ask: false, why: "Work has started." })]).toEqual([null, null, null]);
+  });
 });

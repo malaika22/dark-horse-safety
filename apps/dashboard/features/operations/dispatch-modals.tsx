@@ -21,13 +21,14 @@ import {
 } from "@/lib/operations-api";
 import { canOverride, isBlocked, notAboutJob, type DispatchCheck } from "@/lib/dispatch-checks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { formatYardDate } from "@/lib/yard-time";
-import { dateForJob, otherDayNote, type AssignDate } from "@/lib/dispatch-calendar";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { dateForJob, jobDateQuestion, otherDayNote, type AssignDate, type DispatchJobDates } from "@/lib/dispatch-calendar";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { RecordLink } from "@/features/records/record-parts";
 import { trucksText } from "@/lib/job-trucks";
 import { DispatchChecks, OverrideReason, useDispatchChecks } from "./dispatch-checks";
+import { PeopleNote, TechnicianPicker } from "./technician-picker";
 import { TruckSelect, useTruckChoices } from "./truck-select";
 
 const fieldClass =
@@ -295,6 +296,8 @@ export function DispatchWorkOrderCardModal({
             {card.employeeName}
             {card.shownStatus === "ACCEPTED" ? <span className="text-[#22C55E]">✓</span> : null}
           </span>
+          {card.postedAt ? <span className="font-sans text-[12px] text-[#A1A1AA]">Posted to the phone {formatYardDateTime(card.postedAt)}</span> : null}
+          {card.acceptedAt ? <span className="font-sans text-[12px] text-[#A1A1AA]">Accepted {formatYardDateTime(card.acceptedAt)}</span> : null}
         </div>
         {canEdit && onTruck ? (
           <div className="space-y-2">
@@ -523,24 +526,32 @@ export function HardGateOverrideModal({
 /** Pick the new day (and tech), see its checks, give a reason, then confirm. Nothing is written before Confirm. */
 export function ConfirmRescheduleModal({
   card,
-  technicians,
   onClose,
   onDone,
 }: {
   card: DispatchCard | null;
-  technicians: DispatchOptions["technicians"];
   onClose: () => void;
   onDone: () => void;
 }) {
   const [date, setDate] = React.useState("");
   const [employeeId, setEmployeeId] = React.useState("");
   const [reason, setReason] = React.useState("");
+  /** What moves, once the card leaves the job's own date. Null: not answered yet. */
+  const [moves, setMoves] = React.useState<"JOB" | "TECHNICIAN" | null>(null);
   const [preview, setPreview] = React.useState<{
+    key: string;
     jobLabel?: string;
     fromLabel?: string;
     toLabel?: string;
+    job?: DispatchJobDates | null;
     checks?: DispatchCheck[];
   } | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
+  const [failed, setFailed] = React.useState(false);
+  const key = [date, employeeId, moves].join(" ");
+  // The answer on screen is about the choice before this one.
+  const ready = preview?.key === key;
+  const question = date ? jobDateQuestion(preview?.job) : null;
   const blocked = isBlocked(preview?.checks ?? []);
   const [busy, setBusy] = React.useState(false);
   // Prefill from the card each time one opens (state adjusted during render, not in an effect).
@@ -550,20 +561,32 @@ export function ConfirmRescheduleModal({
     setDate(card?.scheduledDate ?? "");
     setEmployeeId(card?.employeeId ?? "");
     setReason("");
+    setMoves(null);
     setPreview(null);
   }
 
   React.useEffect(() => {
-    if (!card || !date) return;
+    if (!card || !date || !employeeId) return;
     let cancelled = false;
+    setFailed(false);
     void operationsApi
-      .rescheduleDispatch(card.id, { scheduledDate: date, employeeId: employeeId || undefined, force: false })
-      .then((res) => !cancelled && setPreview(res.data))
-      .catch((err) => !cancelled && toastApiError(err));
+      .rescheduleDispatch(card.id, { scheduledDate: date, employeeId: employeeId || undefined, force: false, moveJob: moves === "JOB" || undefined })
+      .then((res) => {
+        if (cancelled) return;
+        setPreview({ ...res.data, key });
+        // Alone on a job of one day: the job goes along, unless they say otherwise.
+        if (!moves && res.data.job?.suggested) setMoves(res.data.job.suggested);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        toastApiError(err);
+        // Not confirmed without it: whether the job moves too has to be asked first.
+        setFailed(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [card, date, employeeId]);
+  }, [card, date, employeeId, moves, key, attempt]);
 
   const unchanged = date === card?.scheduledDate && employeeId === (card?.employeeId ?? "");
 
@@ -575,15 +598,16 @@ export function ConfirmRescheduleModal({
     }
     setBusy(true);
     try {
-      await operationsApi.rescheduleDispatch(card.id, {
+      const { data } = await operationsApi.rescheduleDispatch(card.id, {
         scheduledDate: date,
         employeeId: employeeId || undefined,
         force: true,
+        moveJob: question ? moves === "JOB" : undefined,
         reason: reason.trim(),
         // One reason says both why it moves and why it moves in spite of what stops it.
         overrideReason: blocked ? reason.trim() : undefined,
       });
-      toastSuccess("Reschedule confirmed");
+      toastSuccess(data.movedJob ? `Job moved to ${formatYardDate(data.movedJob.start)}` : "Reschedule confirmed");
       onDone();
       onClose();
     } catch (err) {
@@ -602,7 +626,7 @@ export function ConfirmRescheduleModal({
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryBtn onClick={onClose}>Cancel</SecondaryBtn>
-          <PayrollPrimaryButton disabled={busy || !date || unchanged || (blocked && !canOverride(preview?.checks ?? []))} onClick={() => void confirm()}>
+          <PayrollPrimaryButton disabled={busy || !date || unchanged || !ready || (Boolean(question) && !moves) || (blocked && !canOverride(preview?.checks ?? []))} onClick={() => void confirm()}>
             {blocked ? "Reschedule Anyway" : "Confirm Reschedule"}
           </PayrollPrimaryButton>
         </div>
@@ -623,22 +647,42 @@ export function ConfirmRescheduleModal({
         </div>
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">New Date</span>
-          <DashboardDateInput className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DashboardDateInput
+            className={fieldClass}
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value);
+              setMoves(null);
+            }}
+          />
         </label>
-        <label className="flex flex-col gap-2">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
-          <DashboardSelect className={fieldClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            {card?.employeeId && !technicians.some((t) => t.value === card.employeeId) ? (
-              <option value={card.employeeId}>{card.employeeName}</option>
-            ) : null}
-            {technicians.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
+        {question ? (
+          <fieldset className="space-y-1">
+            <legend className="mb-2 font-sans text-[13px] text-[#E4E4E7]">{question.planned}</legend>
+            {([["JOB", "Move the whole job", question.whole], ["TECHNICIAN", "Only this technician", question.alone]] as const).map(([id, label, text]) => (
+              <label key={id} className={cn("flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5", moves === id ? "bg-[#27272A]" : "bg-[#161616] hover:bg-[#18181B]")}>
+                <input type="radio" name="what-moves" className="mt-0.5 accent-[#E4E4E7]" checked={moves === id} onChange={() => setMoves(id)} />
+                <span className="font-sans text-[13px]">
+                  <span className="block text-[#E4E4E7]">{label}</span>
+                  <span className="mt-0.5 block text-[12px] text-[#A1A1AA]">{text}</span>
+                </span>
+              </label>
             ))}
-          </DashboardSelect>
-        </label>
-        <DispatchChecks checks={preview?.checks} />
+          </fieldset>
+        ) : preview?.job?.why ? (
+          <p className="font-sans text-[13px] text-[#CAC897]">{preview.job.why}</p>
+        ) : null}
+        <TechnicianPicker open={Boolean(card)} value={employeeId} name={employeeId === card?.employeeId ? card?.employeeName : null} onChange={setEmployeeId} />
+        {failed ? (
+          <p role="alert" className="flex flex-wrap items-center gap-3 font-sans text-[13px] text-[#FF6467]">
+            This day could not be checked.
+            <button type="button" className="text-[#E4E4E7] underline" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <DispatchChecks checks={date && employeeId ? preview?.checks : undefined} ready={ready || !date || !employeeId} />
+        )}
         <ReasonField label={blocked ? "Why move it anyway?" : "Reason"} value={reason} onChange={setReason} />
       </div>
     </DashboardModal>
@@ -656,6 +700,8 @@ export function AssignJobModal({
   options: DispatchOptions | null;
   defaults?: {
     employeeId?: string;
+    /** Somebody on the board may not be in the list of the field staff. */
+    employeeName?: string;
     scheduledDate?: string;
     /** Opened for this job: it is chosen, with its own date. */
     workOrderId?: string;
@@ -673,7 +719,7 @@ export function AssignJobModal({
   const [notOpen, setNotOpen] = React.useState(false);
   const [woSearch, setWoSearch] = React.useState("");
   const woQ = useDebouncedValue(woSearch.trim());
-  const [workOrders, setWorkOrders] = React.useState<DispatchOptions["workOrders"] | null>(null);
+  const [workOrders, setWorkOrders] = React.useState<{ q: string; rows: DispatchOptions["workOrders"] } | null>(null);
   const [notes, setNotes] = React.useState("");
   const [truck, setTruck] = React.useState("");
   const truckChoices = useTruckChoices(open);
@@ -724,8 +770,13 @@ export function AssignJobModal({
     let cancelled = false;
     void operationsApi
       .dispatchOptions({ woQ: woQ || undefined })
-      .then((res) => !cancelled && setWorkOrders(res.data.workOrders))
-      .catch((err) => !cancelled && toastApiError(err));
+      .then((res) => !cancelled && setWorkOrders({ q: woQ, rows: res.data.workOrders }))
+      .catch((err) => {
+        if (cancelled) return;
+        // The last list stays, and is no longer "searching".
+        setWorkOrders((last) => ({ q: woQ, rows: last?.rows ?? [] }));
+        toastApiError(err);
+      });
     return () => {
       cancelled = true;
     };
@@ -757,7 +808,7 @@ export function AssignJobModal({
     }
   }
 
-  const found = workOrders ?? options?.workOrders ?? [];
+  const found = workOrders?.rows ?? options?.workOrders ?? [];
   // The chosen job stays in the list while another one is searched.
   const woList = job && !found.some((row) => row.value === job.value) ? [job, ...found] : found;
   const dateNote = otherDayNote(scheduledDate, job);
@@ -781,23 +832,7 @@ export function AssignJobModal({
       }
     >
       <div className="space-y-3">
-        <label className="flex flex-col gap-2">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Technician
-          </span>
-          <DashboardSelect
-            className={fieldClass}
-            value={employeeId}
-            onChange={(e) => setEmployeeId(e.target.value)}
-          >
-            <option value="">Select technician</option>
-            {(options?.technicians ?? []).map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </DashboardSelect>
-        </label>
+        <TechnicianPicker open={open} value={employeeId} name={employeeId === defaults?.employeeId ? defaults?.employeeName : null} onChange={setEmployeeId} />
         <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />
         <label className="flex flex-col gap-2">
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
@@ -836,21 +871,17 @@ export function AssignJobModal({
           <span className="font-sans text-[12px] uppercase text-[#71717B]">
             Work Order
           </span>
-          <input
-            className={fieldClass}
-            value={woSearch}
-            onChange={(e) => setWoSearch(e.target.value)}
-            placeholder="Search WO #, customer, location"
-            aria-label="Search work orders"
-          />
           <DashboardSelect
             aria-label="Work order"
             className={fieldClass}
             value={workOrderId}
+            onSearch={setWoSearch}
+            loading={workOrders?.q !== woSearch.trim()}
+            emptyMessage="No open work orders match"
             onChange={(e) => choose(woList.find((row) => row.value === e.target.value) ?? null)}
           >
             <option value="">
-              {woList.length ? "Select work order" : woQ ? "No open work orders match" : "No open work orders"}
+              {woList.length || workOrders?.q !== "" ? "Select work order" : "No open work orders"}
             </option>
             {woList.map((w) => (
               <option key={w.value} value={w.value}>
@@ -922,6 +953,10 @@ export function ReassignModal({
   const router = useRouter();
   const [data, setData] = React.useState<DispatchReassignData | null>(null);
   const [selected, setSelected] = React.useState("");
+  const [search, setSearch] = React.useState("");
+  const q = useDebouncedValue(search.trim());
+  /** The chosen person, who stays on screen while another name is searched. */
+  const [picked, setPicked] = React.useState<DispatchReassignData["candidates"][number] | null>(null);
   const [notifyNew, setNotifyNew] = React.useState(true);
   const [note, setNote] = React.useState("");
   const [truck, setTruck] = React.useState("");
@@ -932,25 +967,40 @@ export function ReassignModal({
 
   React.useEffect(() => {
     if (!open || !assignmentId) return;
-    let cancelled = false;
     setData(null);
     setSelected("");
+    setPicked(null);
+    setSearch("");
     setNote("");
     setNotifyNew(true);
     setReason("");
     setResult(null);
+  }, [open, assignmentId]);
+
+  React.useEffect(() => {
+    if (!open || !assignmentId) return;
+    let cancelled = false;
     void operationsApi
-      .reassignCandidates(assignmentId)
+      .reassignCandidates(assignmentId, q || undefined)
       .then((res) => {
         if (cancelled) return;
-        setData(res.data);
-        setTruck(res.data.truck ?? "");
+        setData((shown) => {
+          // Only the first answer fills the truck in: later ones are searches.
+          if (!shown) setTruck(res.data.truck ?? "");
+          return res.data;
+        });
       })
       .catch((err) => !cancelled && toastApiError(err));
     return () => {
       cancelled = true;
     };
-  }, [open, assignmentId]);
+  }, [open, assignmentId, q]);
+
+  const people = picked && data && !data.candidates.some((person) => person.employeeId === picked.employeeId) ? [picked, ...data.candidates] : (data?.candidates ?? []);
+  function select(employeeId: string) {
+    setSelected(employeeId);
+    setPicked(people.find((person) => person.employeeId === employeeId) ?? null);
+  }
 
   const { ready, results } = useDispatchChecks(
     open && data && selected ? [{ workOrderId: data.workOrderId, employeeId: selected, date: data.scheduledDate, truck: truck || undefined, assignmentId: data.assignmentId }] : [],
@@ -1032,10 +1082,14 @@ export function ReassignModal({
             <p className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">{data.currentBanner}</p>
             {data.declineReason ? <p className="mt-1 font-sans text-[12px] text-[#E8A0A0]">Declined: {data.declineReason}</p> : null}
           </div>
+          <div className="flex flex-col gap-2">
+            <input className={fieldClass} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name" aria-label="Search people" autoComplete="off" />
+            <PeopleNote q={q} shown={data.candidates.length} total={data.total} />
+          </div>
           <div className="max-h-72 space-y-4 overflow-y-auto">
-            <CandidateList title="Can take it" people={data.candidates.filter((person) => person.eligible)} selected={selected} onSelect={setSelected} />
-            <CandidateList title="Blocked · needs a reason" people={data.candidates.filter((person) => !person.eligible)} selected={selected} onSelect={setSelected} />
-            {data.candidates.length ? null : <p className="font-sans text-[13px] text-[#A1A1AA]">There is no other active technician.</p>}
+            <CandidateList title="Can take it" people={people.filter((person) => person.eligible)} selected={selected} onSelect={select} />
+            <CandidateList title="Blocked · needs a reason" people={people.filter((person) => !person.eligible)} selected={selected} onSelect={select} />
+            {data.candidates.length ? null : <p className="font-sans text-[13px] text-[#A1A1AA]">{q ? "Nobody else who works here has that name." : "There is no other active technician."}</p>}
           </div>
 
           <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />

@@ -28,7 +28,6 @@ import {
   OverrideDispatchDto,
   PostNotifyDispatchDto,
   ReassignDispatchDto,
-  RequestReassignOverrideDto,
   RescheduleDispatchDto,
 } from './dto/dispatch.dto';
 
@@ -73,6 +72,12 @@ export class DispatchController {
     return this.service.options(woQ, jobId);
   }
 
+  @Get('technicians')
+  @ApiOperation({ summary: 'People who do field work; with q, everybody who works here with that name. total: how many there are' })
+  technicians(@Query('q') q?: string) {
+    return this.service.technicians(q);
+  }
+
   @Get('checks')
   @ApiOperation({ summary: 'The checks of one choice (job, technician, day, truck) before it is saved: Block, Warning, Not checked or OK' })
   checks(@Query() query: DispatchChecksQueryDto) {
@@ -86,9 +91,9 @@ export class DispatchController {
   }
 
   @Get(':id/reassign-candidates')
-  @ApiOperation({ summary: 'Eligible techs after decline' })
-  reassignCandidates(@Param('id') id: string) {
-    return this.service.reassignCandidates(id);
+  @ApiOperation({ summary: 'Who can take over, each checked for that day: people who do field work; with q, everybody who works here with that name' })
+  reassignCandidates(@Param('id') id: string, @Query('q') q?: string) {
+    return this.service.reassignCandidates(id, q);
   }
 
   @Get(':id')
@@ -133,7 +138,7 @@ export class DispatchController {
   @UseGuards(ManagerGuard)
   @ApiOperation({
     summary:
-      'Preview (force false) or confirm (force true, with reason) reschedule',
+      'Preview (force false) or confirm (force true, with reason) reschedule. moveJob: true moves the job and everybody on it too',
   })
   reschedule(
     @Param('id') id: string,
@@ -152,19 +157,6 @@ export class DispatchController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.service.reassign(id, dto, user);
-  }
-
-  @Post(':id/request-override')
-  @UseGuards(ManagerGuard)
-  @ApiOperation({
-    summary: 'Request eligibility override (admin review queue)',
-  })
-  requestOverride(
-    @Param('id') id: string,
-    @Body() dto: RequestReassignOverrideDto,
-    @CurrentUser() user: AuthUser,
-  ) {
-    return this.service.requestReassignOverride(id, dto, user);
   }
 
   @Post(':id/leave-unassigned')

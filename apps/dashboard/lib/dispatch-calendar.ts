@@ -26,3 +26,29 @@ export function otherDayNote(date: string, job: JobDays | null) {
     ? `The job is planned for ${formatYardDate(job.serviceDate)}.`
     : `The job is planned from ${formatYardDate(job.serviceDate)} to ${formatYardDate(last)}.`;
 }
+
+/** A job's own date while one of its cards goes to another day (API operations/dispatch jobDates). */
+export type DispatchJobDates = {
+  start: string;
+  end: string;
+  /** Where the job goes when it moves along. */
+  next: { start: string; end: string };
+  /** The card leaves the job's days: somebody has to say whether the job goes too. */
+  ask: boolean;
+  /** Why the job keeps its date. */
+  why: string | null;
+  suggested: "JOB" | null;
+  others: Array<{ name: string; date: string; next: string }>;
+};
+const daysText = (start: string, end: string) => (start === end ? formatYardDate(start) : `${formatYardDate(start)} to ${formatYardDate(end)}`);
+
+/** The question of the Reschedule dialog in words, or null when there is nothing to ask. */
+export function jobDateQuestion(job: DispatchJobDates | null | undefined) {
+  if (!job?.ask) return null;
+  const people = job.others.map((one) => `${one.name} (${formatYardDate(one.date)} to ${formatYardDate(one.next)})`);
+  return {
+    planned: `The job itself is planned for ${daysText(job.start, job.end)}. What moves?`,
+    whole: `The job moves to ${daysText(job.next.start, job.next.end)} and keeps its hours.${people.length ? ` Also moved: ${people.join(", ")}.` : ""}`,
+    alone: `The job stays on ${daysText(job.start, job.end)}.${people.length ? " So do the others on it." : ""}`,
+  };
+}

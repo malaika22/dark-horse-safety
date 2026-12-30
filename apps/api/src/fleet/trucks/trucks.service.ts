@@ -9,7 +9,7 @@ import { ensureFleetTables } from '../ensure-fleet-tables';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
-import { currentTrucks, equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, loadTruckForms, locationData, slug, truckCards } from './trucks.snapshot';
+import { currentTrucks, equipmentOn, fleetDetail, inventoryStatus, loadFleetPlaces, loadTruckForms, locationData, slug, truckCards, truckKey } from './trucks.snapshot';
 import { linkedRecordPhotos, linkedRecordPhotosFor, type LinkedPhoto } from '../../common/r2-media';
 import { clientMovements } from '../common/client-movements';
 import { employeeIdsByName, linked } from '../common/record-links';
@@ -115,7 +115,7 @@ export class TrucksService {
     const { name } = base.data.card;
     const nameOf = new Map(base.data.children.map((row) => [row.assetCode, row.name] as const));
     const codes = [...nameOf.keys()];
-    const [profile, register, photos, seen, equipmentRepairs, equipmentJobs, jobs] = await Promise.all([
+    const [profile, register, photos, seen, equipmentRepairs, equipmentJobs, jobs, overrides] = await Promise.all([
       this.readProfile(name),
       this.registerSummary(name),
       linkedRecordPhotos(this.prisma, 'dhs_fleet_seed', name.toUpperCase()),
@@ -125,6 +125,8 @@ export class TrucksService {
       codes.length ? this.prisma.workOrder.count({ where: this.equipmentJobWhere(name, codes) }) : 0,
       // The jobs the truck itself was on: listed by GET /fleet/assets/:code/jobs, with the same rule.
       this.prisma.workOrder.count({ where: truckJobs(name) }),
+      // Dispatch rules a manager let past for this truck (dispatch: noteOverride).
+      this.prisma.recordEvent.findMany({ where: { recordType: 'TRUCK', recordId: truckKey(name)! }, orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, old: true, new: true, reason: true, userName: true, createdAt: true } }),
     ]);
     // Moves made in the app first, then the moves seen in the client's records.
     const moves = [...profile.movements.map((move) => ({ ...move, source: 'app' as const })), ...seen.map((move) => ({ ...move, source: 'client' as const }))];
@@ -140,6 +142,10 @@ export class TrucksService {
         documents: profile.documents,
         inventory: profile.inventory,
         audit: profile.audit,
+        overrides: overrides.map((event) => {
+          const { job, jobId, day } = event.new as { job: string; jobId: string; day: string };
+          return { id: event.id, passed: (event.old as { conflict: string }).conflict, job: { id: jobId, code: job }, day, reason: event.reason, who: event.userName, when: event.createdAt.toISOString() };
+        }),
         movements: moves.map((move) => ({ ...move, person: linked(people, move.who) })),
       },
     };

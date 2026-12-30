@@ -68,3 +68,12 @@ export async function createDatabaseTestApp() {
   await assertTestDatabase(app.get(PrismaService));
   return app;
 }
+
+/** An override leaves a line on the person and on the truck too; these go with the jobs a test made. */
+export const forgetOverrides = (prisma: PrismaService, jobIds: string[]) =>
+  prisma.recordEvent.deleteMany({
+    where: {
+      recordType: { in: ['EMPLOYEE', 'TRUCK'] },
+      OR: jobIds.map((id) => ({ new: { path: ['jobId'], equals: id } })),
+    },
+  });

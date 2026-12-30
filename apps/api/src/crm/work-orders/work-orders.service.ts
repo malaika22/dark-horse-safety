@@ -1305,9 +1305,10 @@ export class WorkOrdersService {
       throw new ConflictException({ code: 'QUOTE_ARCHIVED', message: 'Archived quotes cannot be converted' });
     }
     if (quote.status === CrmRecordStatus.CONVERTED || quote.convertedAt) throw quoteUsed();
-    const stop = (await this.buildEligibilityChecks(quote, jobType)).find((check) => check.stops);
+    const stops = (await this.buildEligibilityChecks(quote, jobType)).filter((check) => check.stops);
+    const stop = stops.at(0);
     const statusOk = CONVERTIBLE_QUOTE_STATUSES.includes(quote.status) || quote.approvalStatus === 'APPROVED';
-    if (statusOk && !stop) return { ...quote, overrideReason: undefined };
+    if (statusOk && !stop) return { ...quote, overrideReason: undefined, passed: undefined };
     if (!overrideReason) {
       throw new ForbiddenException({
         code: 'CONVERT_BLOCKED',
@@ -1321,13 +1322,18 @@ export class WorkOrdersService {
     if (user?.role !== 'ADMIN' && user?.role !== 'SUPERVISOR') {
       throw new ForbiddenException({ code: 'OVERRIDE_FORBIDDEN', message: 'Override is shown only to permitted roles' });
     }
-    return { ...quote, overrideReason };
+    // For the Override Log: everything the reason let past, not only the first.
+    const passed = [
+      ...(statusOk ? [] : [`The quote was not accepted or approved (${quote.status.toLowerCase().replace(/_/g, ' ')}).`]),
+      ...stops.map(({ key, label, detail }) => (key === 'msa' ? `The customer's MSA ${detail[0].toLowerCase()}${detail.slice(1)}.` : key === 'customer' ? `The customer is ${detail.toLowerCase()}.` : `${label}: ${detail}.`)),
+    ].join(' ');
+    return { ...quote, overrideReason, passed };
   }
 
   /** The quote became a job: saved with that job, and only once when two people do it at the same moment. */
   private async closeQuote(
     tx: Prisma.TransactionClient,
-    quote: { id: string; quoteNumber: string; customerId: string; overrideReason?: string },
+    quote: { id: string; quoteNumber: string; customerId: string; overrideReason?: string; passed?: string },
     job: { id: string; code: string; jobType?: string; site?: string; day?: string; user?: AuthUser; at: Date },
   ) {
     const { count } = await tx.quote.updateMany({
@@ -1358,7 +1364,7 @@ export class WorkOrdersService {
       },
     });
     if (job.user) {
-      await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'MADE_FROM_QUOTE', new: { quote: quote.quoteNumber }, reason: quote.overrideReason, user: job.user });
+      await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'MADE_FROM_QUOTE', ...(quote.passed ? { old: { conflict: quote.passed } } : {}), new: { quote: quote.quoteNumber }, reason: quote.overrideReason, user: job.user });
     }
   }
 

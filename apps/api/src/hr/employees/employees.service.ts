@@ -870,7 +870,7 @@ export class EmployeesService {
       this.records.formCount(id, row.displayName, manager),
       this.prisma.trainingRecord.count({ where: { employeeId: id } }),
       this.prisma.timeOffRequest.count({ where: { employeeId: id, archivedAt: null } }),
-      admin ? this.prisma.recordEvent.count({ where: { recordType: 'EMPLOYEE_ACCESS', recordId: id } }) : 0,
+      admin ? this.prisma.recordEvent.count({ where: { recordType: { in: ['EMPLOYEE_ACCESS', 'EMPLOYEE'] }, recordId: id } }) : 0,
       this.records.equipmentCount(row),
     ]);
     const link = (p: { id: string; code: string; firstName: string; lastName: string; displayName: string | null }) => ({

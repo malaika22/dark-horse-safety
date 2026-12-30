@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import type { ApiList, CrmRecordEvent } from "@/lib/crm-api";
+import type { ApiList, CrmChoice, CrmRecordEvent } from "@/lib/crm-api";
 import type { HrLoginRole, HrTemporaryPassword } from "@/lib/hr-api";
 
 export type DispatchCheckLevel = "OFF" | "WARNING" | "BLOCK";
@@ -53,22 +53,26 @@ export type RuleSummary = {
   pendingReview: number;
 };
 
-export type RuleOverride = {
+type RecordRef = { label: string; href: string | null };
+/** One time a manager let something past a check, with why. */
+export type OverrideRow = {
   id: string;
-  code: string;
-  whenLabel: string;
-  ruleDomain: string;
-  record: string;
-  change: string;
-  approvedBy: string;
-  status: string;
-  statusLabel: string;
-  domain: string;
+  at: string;
+  /** What was in the way, in sentences. */
+  passed: string;
+  kinds: Array<{ value: string; label: string }>;
+  record: RecordRef;
+  /** The job a quote became. */
+  alsoOn: RecordRef | null;
+  /** The person, customer or asset. */
+  about: RecordRef | null;
+  /** The day the person was put on the job for. */
+  day: string | null;
   reason: string;
-  requestedBy: string;
-  effectiveLabel: string;
-  note: string;
+  by: string;
 };
+/** `any`: false when there is no override at all, whatever is searched. */
+export type OverrideLog = { items: OverrideRow[]; total: number; page: number; pageSize: number; kinds: CrmChoice[]; any: boolean };
 
 export type RetentionClass = {
   id: string;
@@ -143,10 +147,8 @@ export const settingsApi = {
   setDispatchCheck: (body: { id: string; level: DispatchCheckLevel }) =>
     api.patch<{ data: { items: DispatchCheckSetting[] } }>("/settings/dispatch-checks", body),
   dispatchCheckHistory: () => api.get<ApiList<CrmRecordEvent>>("/history/SETTING/dispatch-checks?pageSize=20"),
-  overrides: (params: { q?: string; domain?: string; days?: string }) =>
-    api.get<{ data: { items: RuleOverride[]; domains: string[] } }>(
-      `/settings/overrides${query(params)}`,
-    ),
+  overrides: (params: { q?: string; kind?: string; days?: string; page?: string; pageSize?: string }) =>
+    api.get<{ data: OverrideLog }>(`/settings/overrides${query(params)}`),
   retention: () =>
     api.get<{ data: { policy: RetentionPolicy; items: RetentionClass[] } }>("/settings/retention"),
   updateRetention: (id: string, body: Partial<Pick<RetentionClass, "proposedPeriod" | "afterExpiry" | "legalHold" | "owner">>) =>

@@ -6,7 +6,7 @@ import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { JobFlowService } from '../src/crm/work-orders/job-flow.service';
 import * as notices from '../src/mobile/notices';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { createDatabaseTestApp, describeWithDatabase } from './test-app';
+import { createDatabaseTestApp, describeWithDatabase, forgetOverrides } from './test-app';
 import { qaEmail, signInAs } from './test-users';
 
 type Answer = { status: number; body: { error?: { code?: string; message?: string }; data?: Record<string, unknown> } };
@@ -102,6 +102,7 @@ describeWithDatabase('technicians are told', () => {
       await prisma.mobileNotification.deleteMany({ where: { userId: { in: people.map((person) => person.userId) } } });
       await prisma.mobileProfile.deleteMany({ where: { userId: boss.userId } });
       await prisma.mobileProfile.updateMany({ where: { userId: one.userId }, data: { notificationsEnabled: true } });
+      await forgetOverrides(prisma, jobIds);
       await prisma.recordEvent.deleteMany({ where: { recordType: 'WORK_ORDER', recordId: workOrderId } });
       await prisma.hrGpsFlag.deleteMany({ where: { workOrder: { startsWith: tag } } });
       await prisma.timeEditRequest.deleteMany({ where: { dateLabel: tag } });

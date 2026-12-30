@@ -195,3 +195,12 @@ export class CalendarSettingsDto {
   @IsBoolean() includeFollowUps!: boolean;
   @IsIn(['5 min before', '15 min before', '30 min before', '1 hour before']) defaultReminder!: string;
 }
+
+export class OverrideLogQueryDto {
+  @IsOptional() @IsString() @MaxLength(120) q?: string;
+  @IsOptional() @IsIn(['PERSON', 'TRUCK', 'EQUIPMENT', 'FORM', 'QUOTE', 'PO', 'CONFLICT']) kind?: string;
+  /** Left out: all of it. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(3650) days?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageSize?: number;
+}

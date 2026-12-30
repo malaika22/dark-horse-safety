@@ -85,7 +85,7 @@ export function OverrideReason({ label = "Reason to go ahead anyway", value, onC
         maxLength={2000}
         className="min-h-[72px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
       />
-      <span className="font-sans text-[12px] text-[#A1A1AA]">Kept in the job&apos;s history with your name.</span>
+      <span className="font-sans text-[12px] text-[#A1A1AA]">Kept with your name in the job&apos;s history and in Settings, Override Log.</span>
     </label>
   );
 }

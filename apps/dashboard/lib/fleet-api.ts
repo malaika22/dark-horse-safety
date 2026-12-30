@@ -618,7 +618,7 @@ export const fleetApi = {
   truckDetail: (id: string) =>
     api
       .get<ApiData<FleetTruckDetail>>(`/fleet/trucks/${id}`)
-      .then(whole<FleetTruckDetail>({ card: {}, status: {}, children: [], trucks: [], equipmentRepairs: [], counts: {}, documents: [], inventory: [], audit: [], movements: [], employees: [] })),
+      .then(whole<FleetTruckDetail>({ card: {}, status: {}, children: [], trucks: [], equipmentRepairs: [], counts: {}, documents: [], inventory: [], audit: [], overrides: [], movements: [], employees: [] })),
 
   listTruckEquipmentJobs: (id: string, params: { q?: string; page: number; pageSize: number }) =>
     api.get<ApiList<FleetEquipmentJob>>(`/fleet/trucks/${id}/equipment-jobs${q(params)}`),
@@ -1636,6 +1636,8 @@ export type FleetTruckDetail = {
   documents: Array<{ id: string; name: string; url: string; at: string }>;
   inventory: FleetInventoryItem[];
   audit: Array<{ id: string; field: string; from: string; to: string; who: string; when: string }>;
+  /** Dispatch checks of this truck that a manager let past. */
+  overrides: Array<{ id: string; passed: string; job: { id: string; code: string }; day: string; reason: string | null; who: string; when: string }>;
   movements: FleetTruckMove[];
   employees: Array<{ id: string; name: string; assignedTruck: string | null }>;
   location: FleetLocationRecord | null;

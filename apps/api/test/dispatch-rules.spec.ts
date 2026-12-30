@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import request from 'supertest';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { createDatabaseTestApp, describeWithDatabase } from './test-app';
+import { createDatabaseTestApp, describeWithDatabase, forgetOverrides } from './test-app';
 import { signInAs } from './test-users';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
@@ -81,6 +81,7 @@ describeWithDatabase('the rules of dispatch', () => {
 
   afterAll(async () => {
     if (prisma && customerId) {
+      await forgetOverrides(prisma, jobIds);
       await prisma.recordEvent.deleteMany({ where: { OR: [{ recordId: { in: jobIds } }, { recordType: 'SETTING', recordId: 'dispatch-checks' }] } });
       await prisma.globalDefaults.updateMany({ where: { id: 'default' }, data: { dispatchChecks: before?.dispatchChecks ?? Prisma.DbNull } });
       await prisma.customer.deleteMany({ where: { id: customerId } });

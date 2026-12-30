@@ -10,6 +10,8 @@ import {
   FleetCalibrationStatus,
   Prisma,
 } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
   yardDayRangeWhere,
@@ -123,6 +125,18 @@ function cleanReadings(readings: SaveCalibrationDto['readings']) {
       expected: reading.expected ? asciiSafe(reading.expected.trim()) : '',
       result: reading.result ? asciiSafe(reading.result.trim()) : '',
     }));
+}
+
+const isPass = (result?: string | null) => result === 'PASS' || result === 'PASS_WITH_ADJUSTMENT';
+
+/** What a manager's own result let past: a pass although a sensor failed, or although nothing was measured. Null when it let nothing past. */
+export function passedAnyway(dto: Pick<SaveCalibrationDto, 'result' | 'overrideReason' | 'bumpResult' | 'readings'>) {
+  if (!dto.overrideReason?.trim() || !isPass(dto.result)) return null;
+  const measured = cleanReadings(dto.readings).filter((reading) => /^(PASS|FAIL)/i.test(reading.result));
+  const failed = measured.filter((reading) => /^FAIL/i.test(reading.result));
+  if (/^FAIL/i.test(dto.bumpResult?.trim() ?? '')) return 'The bump test failed.';
+  if (failed.length) return `${failed.length} of ${measured.length} sensors failed the calibration (${failed.map((reading) => reading.gas).join(', ')}).`;
+  return measured.length || dto.bumpResult?.trim() ? null : 'No readings were entered.';
 }
 
 @Injectable()
@@ -625,7 +639,12 @@ export class CalibrationService {
     ]);
   }
 
-  async create(dto: SaveCalibrationDto, by?: string) {
+  /** The line of the Override Log. */
+  private noteOverride(tx: Prisma.TransactionClient, row: { id: string; code: string; assetCode: string }, passed: string, result: string, reason: string, user: AuthUser) {
+    return new RecordEventsService(this.prisma).record(tx, { type: 'CALIBRATION', id: row.id, action: 'OVERRIDE', old: { conflict: passed }, new: { code: row.code, asset: row.assetCode, result }, reason, user });
+  }
+
+  async create(dto: SaveCalibrationDto, by?: string, user?: AuthUser) {
     const assetCode = asciiSafe(dto.assetCode.trim());
     if (!assetCode) throw new BadRequestException('Asset is required');
     const latest = await latestCalibrationOf(this.prisma, assetCode);
@@ -647,29 +666,35 @@ export class CalibrationService {
     const nextDueAt = frequencyDays
       ? dueDateFor(lastCalAt, frequencyDays)
       : null;
-    const created = await this.prisma.fleetCalibration.create({
-      data: {
-        code: await nextCode(this.prisma, 'calibration'),
-        assetCode,
-        assetLabel: asciiSafe(
-          (dto.assetLabel || known?.assetLabel || assetCode).trim(),
-        ),
-        model: dto.model
-          ? asciiSafe(dto.model.trim())
-          : (known?.model ?? asciiSafe((dto.assetLabel || assetCode).trim())),
-        serial: dto.serial
-          ? asciiSafe(dto.serial.trim())
-          : (known?.serial ?? null),
-        parentTruck: dto.parentTruck
-          ? asciiSafe(dto.parentTruck.trim())
-          : (known?.parentTruck ?? null),
-        lastCalAt,
-        nextDueAt,
-        frequencyDays,
-        // No result given = not done; never an assumed pass.
-        result: dto.result ?? 'NOT_DONE',
-        status: storedCalStatus(undefined, nextDueAt),
-      },
+    const code = await nextCode(this.prisma, 'calibration');
+    const passed = user && passedAnyway(dto);
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.fleetCalibration.create({
+        data: {
+          code,
+          assetCode,
+          assetLabel: asciiSafe(
+            (dto.assetLabel || known?.assetLabel || assetCode).trim(),
+          ),
+          model: dto.model
+            ? asciiSafe(dto.model.trim())
+            : (known?.model ?? asciiSafe((dto.assetLabel || assetCode).trim())),
+          serial: dto.serial
+            ? asciiSafe(dto.serial.trim())
+            : (known?.serial ?? null),
+          parentTruck: dto.parentTruck
+            ? asciiSafe(dto.parentTruck.trim())
+            : (known?.parentTruck ?? null),
+          lastCalAt,
+          nextDueAt,
+          frequencyDays,
+          // No result given = not done; never an assumed pass.
+          result: dto.result ?? 'NOT_DONE',
+          status: storedCalStatus(undefined, nextDueAt),
+        },
+      });
+      if (passed) await this.noteOverride(tx, row, passed, row.result, dto.overrideReason!, user);
+      return row;
     });
     await this.writeExtra(created.id, {
       method: dto.method ? asciiSafe(dto.method.trim()) : '',
@@ -700,7 +725,7 @@ export class CalibrationService {
     return { data: await this.present(created) };
   }
 
-  async update(id: string, dto: SaveCalibrationDto, by?: string) {
+  async update(id: string, dto: SaveCalibrationDto, by?: string, user?: AuthUser) {
     const reason = dto.reason?.trim();
     if (!reason)
       throw new BadRequestException(
@@ -724,7 +749,7 @@ export class CalibrationService {
       lastCalAt && frequencyDays
         ? dueDateFor(lastCalAt, frequencyDays)
         : existing.nextDueAt;
-    const row = await this.prisma.fleetCalibration.update({
+    const change: Prisma.FleetCalibrationUpdateArgs = {
       where: { id: existing.id },
       data: {
         assetLabel: dto.assetLabel
@@ -740,7 +765,15 @@ export class CalibrationService {
         nextDueAt,
         status: storedCalStatus(existing.status, nextDueAt),
       },
-    });
+    };
+    // A failed calibration made a pass lets the asset past its block: for the Override Log.
+    const row =
+      user && existing.result === 'FAILED' && isPass(dto.result)
+        ? await this.prisma.$transaction(async (tx) => {
+            await this.noteOverride(tx, existing, 'The calibration had failed.', dto.result!, reason, user);
+            return tx.fleetCalibration.update(change);
+          })
+        : await this.prisma.fleetCalibration.update(change);
     const typed = cleanReadings(dto.readings);
     await this.writeExtra(existing.id, {
       ...extra,

@@ -3,7 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { createDatabaseTestApp, describeWithDatabase } from './test-app';
+import { createDatabaseTestApp, describeWithDatabase, forgetOverrides } from './test-app';
 import { signInAs } from './test-users';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
@@ -93,6 +93,7 @@ describeWithDatabase('a truck on the job', () => {
   // Only what this file made. A customer takes its jobs and their rows with it.
   afterAll(async () => {
     if (prisma && customerId) {
+      await forgetOverrides(prisma, jobIds);
       await prisma.recordEvent.deleteMany({ where: { recordType: 'WORK_ORDER', recordId: { in: jobIds } } });
       await prisma.fleetInspection.deleteMany({ where: { code: { startsWith: tag } } });
       await prisma.handoffRecord.deleteMany({ where: { recordKey: { startsWith: tag } } });

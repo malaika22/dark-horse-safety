@@ -18,10 +18,12 @@ import {
   TimeCategoryDto,
   RecordStatusMappingDto,
   CalendarSettingsDto,
+  OverrideLogQueryDto,
   UpdateBusinessRuleDto,
   UpdateRecipientsDto,
   UpdateRetentionClassDto,
 } from './dto/settings.dto';
+import { OverrideLogService } from './override-log.service';
 import { SettingsService } from './settings.service';
 
 @ApiTags('settings')
@@ -29,7 +31,10 @@ import { SettingsService } from './settings.service';
 @UseGuards(JwtAuthGuard)
 @Controller('settings')
 export class SettingsController {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly overrideLog: OverrideLogService,
+  ) {}
 
   @Get('company-profile')
   @ApiOperation({ summary: 'Company profile used on OSHA packets and report headers' })
@@ -58,9 +63,9 @@ export class SettingsController {
   }
 
   @Get('overrides')
-  @ApiOperation({ summary: 'Immutable override log' })
-  overrides(@Query('q') q?: string, @Query('domain') domain?: string, @Query('days') days?: string) {
-    return this.settings.overrides(q, domain, days);
+  @ApiOperation({ summary: 'Every rule a manager let something past with a written reason, from the history' })
+  overrides(@Query() query: OverrideLogQueryDto) {
+    return this.overrideLog.list(query);
   }
 
   @Get('retention')

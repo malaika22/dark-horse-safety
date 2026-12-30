@@ -3,7 +3,7 @@
 import * as React from "react";
 import { DashboardToolbarButton, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import type { CrmRecordEvent } from "@/lib/crm-api";
-import { formatYardDateTime } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, RecordEmpty, RecordPanel } from "./record-parts";
 
 /** "Sep 25, 2026, 1:57 PM CT · 95d ago": the date, then how long ago. */
@@ -62,9 +62,15 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
   return typeof next?.technician === "string" ? `${what} · ${personCase(next.technician)}` : what;
 }
 
+/** "Mar 5, 2027", or the first and the last day. */
+const daysOf = (dates: CrmRecordEvent["old"]) => [...new Set([dates?.start, dates?.end].filter((day) => typeof day === "string"))].map((day) => formatYardDate(day)).join(" to ");
+
 function eventLabel(event: CrmRecordEvent) {
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
+  if (event.action === "DATE_CHANGED") return `Job moved from ${daysOf(event.old)} to ${daysOf(event.new)}`;
+  // In the person's own history: what was let past, and for which job.
+  if (event.action === "OVERRIDE" && typeof event.new?.job === "string") return `Put on ${event.new.job} for ${formatYardDate(String(event.new.day))} anyway: ${String(event.old?.conflict ?? "")}`;
   // An override of a job that was still waiting sends it to the phone in the same step.
   const what = event.action === "OVERRIDE" && event.new?.dispatchStatus === "POSTED" ? "Dispatch override, posted to the phone" : ACTIONS[event.action] ?? sentenceCase(event.action.replace(/_/g, " "));
   if (event.action === "STATUS" && typeof event.new?.status === "string") {
