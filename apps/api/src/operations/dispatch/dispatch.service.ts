@@ -26,7 +26,7 @@ import { NOT_CLIENT } from '../../common/client-record';
 import { dispatchRefusal } from '../../crm/work-orders/job-flow';
 import { cardTrucks, noteTruck, type JobTruck } from '../../crm/work-orders/job-trucks';
 import { chosenTrucks, truckKey } from '../../fleet/trucks/trucks.snapshot';
-import { jobPosted } from '../../mobile/notices';
+import { jobPosted, postedThread, settle } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { appendNote, CARD_INCLUDE, changeAssignment, INACTIVE, movedTo, shortName, type AssignmentRow } from './assignment-change';
 import { blocksOf, byOutcome, checkId, onTimeOff, personName, sentences, type Check } from './checks';
@@ -34,6 +34,7 @@ import { blockedBy, DispatchChecks, JOB_FACTS, type Asked } from './checks.servi
 import { addDaysYmd, daysToMove, jobDays } from './job-date';
 import { dateRefusal, JobDateService } from './job-date.service';
 import { clockTime } from './job-hours';
+import { answerStatus, declineOf, isUnanswered, postedNow, unanswered } from './response-window';
 import {
   AssignDispatchJobDto,
   AssignmentTruckDto,
@@ -186,13 +187,16 @@ export class DispatchService {
       startTime: row.startTime,
       endTime: row.endTime,
       status: row.status,
-      /** What to show: COMPLETED on a finished job, else the status. */
-      shownStatus: shownAssignment(row.status, wo.status),
+      /** What to show: COMPLETED on a finished job, NO_RESPONSE once the time to answer has passed, else the status. */
+      shownStatus: shownAssignment(answerStatus(row), wo.status),
       conflictKind: row.conflictKind,
       conflictLabel: row.conflictLabel,
-      declineReason: row.declineReason,
+      highPriority: wo.highPriority,
+      declineReason: row.status === DispatchAssignmentStatus.DECLINED ? (declineOf(row.declineReason)?.text ?? null) : null,
       notes: row.notes,
       postedAt: row.postedAt?.toISOString() ?? null,
+      /** Until when the technician has to answer; null when answered, or without a limit. */
+      respondBy: row.status === DispatchAssignmentStatus.POSTED ? (row.respondBy?.toISOString() ?? null) : null,
       acceptedAt: row.acceptedAt?.toISOString() ?? null,
       responseMinutes: row.responseMinutes,
       employeeId: emp?.id ?? null,
@@ -322,7 +326,7 @@ export class DispatchService {
         employeeId: row.employeeId!,
         name: shortName(row.employee!.firstName, row.employee!.lastName),
         assignmentId: row.id,
-        assignmentStatus: row.status,
+        assignmentStatus: answerStatus(row),
         scheduledDate: dayKey(row.scheduledDate),
         truck: row.truckName,
         blocked: blocksOf(checks).length > 0,
@@ -348,7 +352,6 @@ export class DispatchService {
   async kpi(query: DispatchRangeQueryDto) {
     const { from, to } = this.resolveRange(query);
     const today = parseDay(yardTodayYmd())!;
-    const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000);
     // A finished or cancelled job needs nothing any more, whatever the technician answered.
     const and = [...filterWhere(query), { workOrder: { status: { notIn: JOB_OVER } } }];
 
@@ -368,7 +371,7 @@ export class DispatchService {
           },
         }),
         this.prisma.dispatchAssignment.count({
-          where: { ...base, status: DispatchAssignmentStatus.POSTED },
+          where: { ...base, status: DispatchAssignmentStatus.POSTED, NOT: unanswered() },
         }),
         this.prisma.dispatchAssignment.count({
           where: { ...base, status: DispatchAssignmentStatus.ACCEPTED },
@@ -376,21 +379,13 @@ export class DispatchService {
         this.prisma.dispatchAssignment.count({
           where: {
             ...base,
-            status: {
-              in: [
-                DispatchAssignmentStatus.DECLINED,
-                DispatchAssignmentStatus.NO_RESPONSE,
-              ],
-            },
+            OR: [{ status: { in: [DispatchAssignmentStatus.DECLINED, DispatchAssignmentStatus.NO_RESPONSE] } }, unanswered()],
           },
         }),
         this.prisma.dispatchAssignment.count({
           where: {
             ...base,
-            status: DispatchAssignmentStatus.POSTED,
-            postedAt: { lte: twoHoursAgo },
-            acceptedAt: null,
-            declinedAt: null,
+            ...unanswered(),
           },
         }),
         this.prisma.dispatchAssignment.count({
@@ -415,7 +410,7 @@ export class DispatchService {
         needsReassign,
         needsReassignMeta: 'Declined · No response',
         noResponse,
-        noResponseMeta: 'Over 2 hrs',
+        noResponseMeta: 'Not answered in time',
         conflicts,
         conflictsMeta: 'Cert · Asset · Overlap',
         rangeLabel: fmtRangeLabel(from, to),
@@ -520,9 +515,11 @@ export class DispatchService {
                 shownStatus: DispatchAssignmentStatus.PTO,
                 conflictKind: DispatchConflictKind.PTO,
                 conflictLabel: 'Time Off',
+                highPriority: false,
                 declineReason: null,
                 notes: null,
                 postedAt: null,
+                respondBy: null,
                 acceptedAt: null,
                 responseMinutes: null,
                 employeeId: emp.id,
@@ -576,6 +573,12 @@ export class DispatchService {
       },
       AND: filterWhere(query),
     };
+    // Not answered in time is worked out from the posted ones.
+    if (query.status === DispatchAssignmentStatus.POSTED) where.NOT = unanswered();
+    if (query.status === DispatchAssignmentStatus.NO_RESPONSE) {
+      delete where.status;
+      where.OR = [{ status: DispatchAssignmentStatus.NO_RESPONSE }, unanswered()];
+    }
     if (query.from || query.to) {
       where.scheduledDate = {};
       if (query.from) where.scheduledDate.gte = parseDay(query.from)!;
@@ -621,8 +624,8 @@ export class DispatchService {
               r.responseMinutes != null ? `${r.responseMinutes} MIN` : '—',
             reasonLabel:
               r.conflictLabel ||
-              r.declineReason ||
-              (r.status === DispatchAssignmentStatus.NO_RESPONSE
+              card.declineReason ||
+              (card.shownStatus === DispatchAssignmentStatus.NO_RESPONSE
                 ? 'Timed out'
                 : null),
           };
@@ -761,8 +764,7 @@ export class DispatchService {
         status,
         notes: dto.notes?.trim() || null,
         truckName: truck.to,
-        postedAt:
-          status === DispatchAssignmentStatus.POSTED ? new Date() : null,
+        ...(status === DispatchAssignmentStatus.POSTED ? await postedNow(tx) : {}),
         ...(await this.overrideData(blocks, dto.overrideReason, user)),
       },
       include: CARD_INCLUDE,
@@ -910,7 +912,7 @@ export class DispatchService {
           status: DispatchAssignmentStatus.TO_DISPATCH,
           employeeId: { not: null },
         },
-        data: { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() },
+        data: { status: DispatchAssignmentStatus.POSTED, ...(await postedNow(tx)) },
         include: { workOrder: true, employee: { select: { firstName: true, lastName: true } } },
       });
       await jobPosted(tx, user.id, rows);
@@ -940,6 +942,35 @@ export class DispatchService {
         leftOut: preview.leftOut,
       },
     };
+  }
+
+  /** Asks the same technician again after the time to answer has passed: a new notice and a new deadline. */
+  async postAgain(id: string, user: AuthUser) {
+    const row = await this.findRow(id);
+    this.assertActive(row, true);
+    if (!isUnanswered(row)) {
+      throw new ConflictException({ code: 'INVALID_STATE', message: 'Only a job that was not answered in time can be posted again.' });
+    }
+    if (dayKey(row.scheduledDate) < yardTodayYmd()) {
+      throw new ConflictException({ code: 'DAY_PASSED', message: 'The day of this job has passed. Reschedule it instead.' });
+    }
+    const asked = await this.askedOf(row);
+    // What a manager let past when it was sent the first time does not have to be let past again.
+    const [blocks] = await this.checks.allow([asked], row.overrideReason ?? undefined);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.checks.lockPeople(tx, [asked], [blocks]);
+      // Not if it was answered, given away or posted again a moment ago.
+      const { count } = await tx.dispatchAssignment.updateMany({
+        where: { id, status: DispatchAssignmentStatus.POSTED, employeeId: row.employeeId, scheduledDate: row.scheduledDate, respondBy: row.respondBy },
+        data: await postedNow(tx),
+      });
+      if (!count) throw new ConflictException('This assignment was just changed by someone else. Open it again.');
+      await settle(tx, [row.employeeId], [postedThread(id)]);
+      await jobPosted(tx, user.id, [row]);
+      await this.notePosted(tx, user, [row]);
+      return tx.dispatchAssignment.findUniqueOrThrow({ where: { id }, include: CARD_INCLUDE });
+    });
+    return { data: this.mapCard(updated) };
   }
 
   notifyTechs() {
@@ -1092,10 +1123,10 @@ export class DispatchService {
         scheduleLine: `${dateLabel} · ${jobType}`,
         truck: row.truckName,
         originally,
-        currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${row.status.replace(/_/g, ' ')}`,
+        currentBanner: `CURRENTLY: ${originally.toUpperCase()} · ${answerStatus(row).replace(/_/g, ' ')}`,
         declineReason:
           row.status === 'DECLINED'
-            ? (row.declineReason || 'No reason given').toUpperCase()
+            ? (declineOf(row.declineReason)?.text ?? 'No reason given').toUpperCase()
             : null,
         eligibleCount: eligible.length,
         blockedCount: candidates.length - eligible.length,
@@ -1134,11 +1165,13 @@ export class DispatchService {
       await this.checks.lockPeople(tx, [plan.asked], [plan.blocks]);
       await changeAssignment(tx, row, user, {
         status: DispatchAssignmentStatus.REASSIGNED,
+        reassignedAt: new Date(),
       });
-      await this.saveAssign(tx, next, plan, user, {
+      const taken = await this.saveAssign(tx, next, plan, user, {
         from: row.truckName,
         to: truck,
       });
+      await tx.dispatchAssignment.update({ where: { id: row.id }, data: { replacedById: taken.id } });
     });
 
     return {
@@ -1205,7 +1238,7 @@ export class DispatchService {
         overrideByName,
         overriddenAt: new Date(),
         ...(posts
-          ? { status: DispatchAssignmentStatus.POSTED, postedAt: new Date() }
+          ? { status: DispatchAssignmentStatus.POSTED }
           : {}),
       });
       await this.noteOverride(tx, user, saved, blocks, reason, { dispatchStatus: row.status, conflict: sentences(blocks) || row.conflictLabel });

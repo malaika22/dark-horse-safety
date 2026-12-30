@@ -7,6 +7,7 @@ import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrde
 import { poTotal } from '../operations/common/po-total';
 import { fieldLine, hourly, linesTotal, packetOf, ticketLines, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
+import { declineOf, isUnanswered, unanswered } from '../operations/dispatch/response-window';
 import { nextCode } from '../common/services/next-code';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder } from '../settings/form-handoff.filings';
@@ -32,6 +33,10 @@ function imageFile(file: FileInput) {
   }
   return { fileName: `${file.fileName.replace(/\.[a-z0-9]+$/i, '').slice(0, 150) || 'photo'}.${ext}`, contentBase64: file.contentBase64, mimeType: PHOTO_TYPES[ext] };
 }
+
+/** The time to answer has passed: the office decides who does the job. */
+const expired = (code: string) =>
+  new ConflictException({ code: 'ASSIGNMENT_EXPIRED', message: `The time to answer ${code} has passed. Contact your dispatcher.` });
 
 /** The history line that holds a technician's note on a job. */
 const JOB_NOTE = 'JOB_NOTE';
@@ -64,6 +69,11 @@ export class MobileJobsService {
       startTime: a.startTime,
       endTime: a.endTime,
       status: a.status,
+      // How the question ended: ACCEPTED, DECLINED, REASSIGNED, or EXPIRED when it was not answered in time; null while it is open.
+      outcome: isUnanswered(a) ? 'EXPIRED' : ['ACCEPTED', 'DECLINED', 'REASSIGNED'].includes(a.status) ? a.status : null,
+      // Until when to answer. Without a time limit: the day of the job.
+      respondBy: a.status === 'POSTED' ? (a.respondBy ?? a.scheduledDate) : null,
+      priority: a.workOrder.highPriority ? 'HIGH' : 'NORMAL',
       // Where the job itself is: OPEN, IN_PROGRESS, ON_HOLD, COMPLETE or ARCHIVED (cancelled); (`status` is this technician's answer).
       jobStatus: a.workOrder.status,
       jobType: a.jobType,
@@ -83,9 +93,17 @@ export class MobileJobsService {
     const tab = q.tab ?? 'ASSIGNED';
     const base: Prisma.DispatchAssignmentWhereInput = { employeeId: e.id };
     const tabWhere: Prisma.DispatchAssignmentWhereInput =
-      tab === 'ASSIGNED' ? { ...base, status: 'POSTED' }
+      tab === 'ASSIGNED' ? { ...base, status: 'POSTED', NOT: unanswered() }
       : tab === 'ACCEPTED' ? { ...base, status: 'ACCEPTED', scheduledDate: { gte: today } }
-      : tab === 'RECENT' ? { ...base, scheduledDate: { gte: week, lte: today }, status: { in: ['ACCEPTED', 'DECLINED', 'REASSIGNED', 'CANCELLED'] } }
+      : tab === 'RECENT' ? {
+          ...base,
+          OR: [
+            { scheduledDate: { gte: week, lte: today }, status: { in: ['ACCEPTED', 'DECLINED', 'REASSIGNED', 'CANCELLED'] } },
+            // Off the phone for a day still to come, or not answered in time: no other tab has these.
+            { scheduledDate: { gt: today }, status: { in: ['DECLINED', 'REASSIGNED', 'CANCELLED'] } },
+            { scheduledDate: { gte: week }, ...unanswered() },
+          ],
+        }
       : { ...base, status: 'ACCEPTED', workOrder: { closeoutReviews: { some: {} } } };
     const text = q.q?.trim() ? { contains: q.q.trim(), mode: 'insensitive' as const } : null;
     const where: Prisma.DispatchAssignmentWhereInput = text
@@ -117,23 +135,24 @@ export class MobileJobsService {
   /** JB-2 */
   async detail(userId: string, id: string) {
     const { employee, a } = await this.own(userId, id);
-    const [profile, supervisor] = await Promise.all([
+    const [profile, supervisor, company, taken] = await Promise.all([
       this.prisma.mobileProfile.findUnique({ where: { userId } }),
       employee.supervisorId ? this.prisma.employee.findUnique({ where: { id: employee.supervisorId }, include: { user: { select: { phone: true } } } }) : null,
+      this.prisma.companyProfile.findUnique({ where: { id: 'default' }, select: { phone: true } }),
+      a.replacedById ? this.prisma.dispatchAssignment.findUnique({ where: { id: a.replacedById }, select: { employee: { select: { firstName: true, lastName: true } } } }) : null,
     ]);
     const loc = a.workOrder.location;
     const dist = profile?.homeLat != null && loc?.latitude != null && loc.longitude != null
       ? Math.round(haversineMeters(profile.homeLat, profile.homeLng!, loc.latitude, loc.longitude)) : null;
     const parsedRadius = parseFloat(loc?.geofenceRadius ?? '');
     const geoFt = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 500;
-    const expired = a.status === 'POSTED' && a.scheduledDate < dateOnly(new Date());
+    const decline = a.status === 'DECLINED' ? declineOf(a.declineReason) : null;
     const [photos, extras] = await Promise.all([linkedWorkOrderPhotos(this.prisma, a.workOrder.code), this.link.cardExtras([a])]);
     return {
       data: {
         ...this.card(a),
         ...extras(a),
         photos,
-        outcome: expired ? 'EXPIRED' : a.status === 'ACCEPTED' ? 'ACCEPTED' : a.status === 'DECLINED' ? 'DECLINED' : a.status === 'REASSIGNED' ? 'REASSIGNED' : null,
         // The scope was typed into the work order's notes until it got its own field: the phone still reads it here.
         notes: a.notes ?? ([a.workOrder.scope, a.workOrder.notes].filter(Boolean).join('\n') || null),
         scope: a.workOrder.scope,
@@ -142,7 +161,16 @@ export class MobileJobsService {
         certificationWarning: a.conflictKind === 'CERT' ? a.conflictLabel : null,
         distanceFromHomeMeters: dist,
         supervisor: supervisor ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null } : null,
-        respondBy: a.status === 'POSTED' ? a.scheduledDate : null,
+        // Who to call about the assignment: the supervisor, else the company's own number (Settings, Company profile).
+        dispatchContact: supervisor?.user?.phone
+          ? { name: `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user.phone }
+          : { name: 'Dispatch office', phone: company?.phone?.trim() || null },
+        assignedAt: a.postedAt ?? a.createdAt,
+        // The time there was to answer, in minutes; null without a limit.
+        responseWindowMinutes: a.postedAt && a.respondBy ? Math.round((a.respondBy.getTime() - a.postedAt.getTime()) / 60_000) : null,
+        decline: decline && { reason: decline.reason, notes: decline.notes, declinedAt: a.declinedAt },
+        // `newTechnician` is null on jobs given away before this was kept.
+        reassigned: a.status === 'REASSIGNED' ? { reassignedAt: a.reassignedAt ?? a.updatedAt, newTechnician: taken?.employee ? `${taken.employee.firstName} ${taken.employee.lastName}` : null } : null,
       },
     };
   }
@@ -152,12 +180,13 @@ export class MobileJobsService {
     const { a } = await this.own(userId, id);
     return this.ctx.idempotent(userId, clientRequestId, async () => {
       if (a.status !== 'POSTED') throw new ConflictException({ code: 'INVALID_STATE', message: `Job is ${a.status}, not awaiting a response.` });
+      if (isUnanswered(a)) throw expired(a.workOrder.code);
       const now = new Date();
       // The job must still be open to work (not held, cancelled or finished), and only one answer counts.
       await this.flow.run(async (tx) => {
         await this.flow.move(tx, a.workOrderId, 'ACCEPT', { by: 'TECHNICIAN', user: technicianUser(userId) });
         const { count } = await tx.dispatchAssignment.updateMany({
-          where: { id, status: 'POSTED' },
+          where: { id, status: 'POSTED', employeeId: a.employeeId },
           data: { status: 'ACCEPTED', acceptedAt: now, responseMinutes: a.postedAt ? Math.max(0, Math.round((now.getTime() - a.postedAt.getTime()) / 60000)) : null },
         });
         if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'This job is no longer awaiting a response.' });
@@ -172,14 +201,17 @@ export class MobileJobsService {
     const { a } = await this.own(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       if (a.status !== 'POSTED') throw new ConflictException({ code: 'INVALID_STATE', message: `Job is ${a.status}, not awaiting a response.` });
+      if (isUnanswered(a)) throw expired(a.workOrder.code);
       if (dto.reason === 'OTHER' && !dto.notes?.trim()) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Notes are required for OTHER.', details: { notes: 'Required' } });
       const updated = await this.flow.run(async (tx) => {
-        const saved = await tx.dispatchAssignment.update({
-          where: { id },
-          data: { status: 'DECLINED', declinedAt: new Date(), declineReason: dto.notes ? `${dto.reason}: ${dto.notes}` : dto.reason },
-        });
+        const declinedAt = new Date();
+        const declineReason = dto.notes?.trim() ? `${dto.reason}: ${dto.notes.trim()}` : dto.reason;
+        // Only one answer counts, and none after the office gave the job to someone else.
+        const { count } = await tx.dispatchAssignment.updateMany({ where: { id, status: 'POSTED', employeeId: a.employeeId }, data: { status: 'DECLINED', declinedAt, declineReason } });
+        if (!count) throw new ConflictException({ code: 'INVALID_STATE', message: 'This job is no longer awaiting a response.' });
         await settle(tx, [a.employeeId], [postedThread(id)]);
-        return saved;
+        await this.flow.note(tx, a.workOrderId, 'DECLINE', technicianUser(userId), { reason: declineOf(declineReason)?.text });
+        return { status: 'DECLINED', declinedAt };
       });
       return { data: { assignmentId: id, status: updated.status, declinedAt: updated.declinedAt } };
     });

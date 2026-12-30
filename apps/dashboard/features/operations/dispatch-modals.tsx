@@ -21,7 +21,7 @@ import {
 } from "@/lib/operations-api";
 import { canOverride, isBlocked, notAboutJob, type DispatchCheck } from "@/lib/dispatch-checks";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 import { dateForJob, jobDateQuestion, otherDayNote, type AssignDate, type DispatchJobDates } from "@/lib/dispatch-calendar";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
@@ -124,6 +124,7 @@ export function DispatchWorkOrderCardModal({
   onReschedule,
   onChecks,
   onPost,
+  onPostAgain,
   onTruck,
   onCancel,
 }: {
@@ -141,6 +142,8 @@ export function DispatchWorkOrderCardModal({
   onChecks?: (card: DispatchCard) => void;
   /** Sends this one assignment to the phone; answers with what stopped it, nothing when it was posted. */
   onPost?: (card: DispatchCard) => Promise<DispatchLeftOut[]>;
+  /** Asks the same technician again after the time to answer has passed. */
+  onPostAgain?: (card: DispatchCard) => Promise<void>;
   /** Null takes the truck off. */
   onTruck?: (card: DispatchCard, truck: string | null, overrideReason?: string) => Promise<void>;
   onCancel?: (card: DispatchCard, reason: string) => Promise<void>;
@@ -188,6 +191,20 @@ export function DispatchWorkOrderCardModal({
     setBusy(true);
     try {
       setNotPosted(await onPost(card));
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canPostAgain = canEdit && Boolean(onPostAgain) && card.shownStatus === "NO_RESPONSE" && card.scheduledDate.slice(0, 10) >= yardTodayYmd();
+
+  async function postAgain() {
+    if (!card || !onPostAgain) return;
+    setBusy(true);
+    try {
+      await onPostAgain(card);
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -258,11 +275,11 @@ export function DispatchWorkOrderCardModal({
               <>
                 <SecondaryBtn onClick={() => onChecks?.(card)}>Checks</SecondaryBtn>
                 <SecondaryBtn onClick={() => onReassign?.(card)}>Reassign</SecondaryBtn>
-                {canPost ? (
+                {canPost || canPostAgain ? (
                   <>
                     <SecondaryBtn onClick={() => onReschedule?.(card)}>Reschedule</SecondaryBtn>
-                    <PayrollPrimaryButton disabled={busy} onClick={() => void post()}>
-                      Post to phone
+                    <PayrollPrimaryButton disabled={busy} onClick={() => void (canPost ? post() : postAgain())}>
+                      {canPost ? "Post to phone" : "Post again"}
                     </PayrollPrimaryButton>
                   </>
                 ) : (
@@ -297,8 +314,14 @@ export function DispatchWorkOrderCardModal({
             {card.shownStatus === "ACCEPTED" ? <span className="text-[#22C55E]">✓</span> : null}
           </span>
           {card.postedAt ? <span className="font-sans text-[12px] text-[#A1A1AA]">Posted to the phone {formatYardDateTime(card.postedAt)}</span> : null}
+          {card.shownStatus === "POSTED" && card.respondBy ? <span className="font-sans text-[12px] text-[#A1A1AA]">Answer due by {formatYardDateTime(card.respondBy)}</span> : null}
           {card.acceptedAt ? <span className="font-sans text-[12px] text-[#A1A1AA]">Accepted {formatYardDateTime(card.acceptedAt)}</span> : null}
         </div>
+        {card.highPriority ? <p className="font-sans text-[12px] text-[#FFB900]">High priority</p> : null}
+        {card.shownStatus === "DECLINED" ? <p className="break-words font-sans text-[13px] text-[#E8A0A0]">Declined: {card.declineReason ?? "no reason given"}</p> : null}
+        {card.shownStatus === "NO_RESPONSE" ? (
+          <p className="font-sans text-[13px] text-[#E8A0A0]">{card.respondBy ? `Not answered by ${formatYardDateTime(card.respondBy)}` : "Not answered before the day of the job"}. Post it again or assign someone else.</p>
+        ) : null}
         {canEdit && onTruck ? (
           <div className="space-y-2">
             <TruckSelect value={truck} onChange={setTruck} trucks={truckChoices} />

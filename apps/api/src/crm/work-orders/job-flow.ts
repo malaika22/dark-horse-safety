@@ -241,9 +241,10 @@ export function nextStep(
     case 'OPEN':
       if (has('POSTED')) return technician('The technician accepts the job on the phone');
       if (has('TO_DISPATCH')) return office('Post the job to the technician’s phone', onCalendar((status) => status === 'TO_DISPATCH'));
+      if (has('NO_RESPONSE')) return office('The technician did not answer in time: post the job again or assign someone else', onCalendar((status) => status === 'NO_RESPONSE'));
       if (has('DECLINED')) return office('The technician declined: assign someone else', assignHref(job.calendar));
       if (!job.assignments.length) return office('Assign a technician', assignHref(job.calendar));
-      return office('Fix the dispatch problem, then post the job', onCalendar((status) => status === 'CONFLICT' || status === 'NO_RESPONSE'));
+      return office('Fix the dispatch problem, then post the job', onCalendar((status) => status === 'CONFLICT'));
     case 'SCHEDULED':
       return technician('The technician starts the job by clocking in on it');
     case 'IN_PROGRESS':

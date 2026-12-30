@@ -117,6 +117,7 @@ export function WorkOrderFormPage() {
   const [contact, setContact] = React.useState<CrmWorkOrderPickerOption | null>(null);
   /** Null until the office says otherwise: the customer's own setting is the default. */
   const [poRequired, setPoRequired] = React.useState<boolean | null>(null);
+  const [highPriority, setHighPriority] = React.useState(false);
   const [jobTypes, setJobTypes] = React.useState<string[]>([]);
   const jobType = jobTypes.join("; ");
   const [jobStart, setJobStart] = React.useState("");
@@ -227,6 +228,7 @@ export function WorkOrderFormPage() {
         setJobTypes(copiedJobTypes(packet.jobInfo.jobType, known.jobTypes.map((type) => type.value)));
         if (!packet.imported) setTitle(job.title ?? "");
         setScope(packet.scope ?? "");
+        setHighPriority(Boolean(packet.highPriority));
         setJobStart(times.start);
         setEstimatedEnd(times.end);
         setTechs(people.flatMap((found) => found ?? []));
@@ -362,6 +364,7 @@ export function WorkOrderFormPage() {
         poRequired: poRequired ?? undefined,
         title: title.trim() || undefined,
         scope: scope.trim() || undefined,
+        highPriority: highPriority || undefined,
         requiredForms: requiredForms.length ? requiredForms : undefined,
         technicianIds: techs.length ? techs.map((t) => t.value) : undefined,
         trucks: trucks.length ? trucks : undefined,
@@ -527,6 +530,16 @@ export function WorkOrderFormPage() {
                   placeholder="Scope, hazards, what the customer asks for"
                 />
                 <DashboardFormGrid className="gap-x-4 gap-y-5">
+                  <DashboardSelectField
+                    label="Priority"
+                    value={highPriority ? "high" : "normal"}
+                    onChange={(e) => setHighPriority(e.target.value === "high")}
+                    options={[
+                      { value: "normal", label: "Normal" },
+                      { value: "high", label: "High" },
+                    ]}
+                    hint="The technician sees High priority on the phone"
+                  />
                   <DashboardSelectField
                     label="Customer contact"
                     value={contact?.value ?? ""}

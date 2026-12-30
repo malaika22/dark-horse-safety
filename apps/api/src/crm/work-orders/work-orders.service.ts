@@ -31,6 +31,7 @@ import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
 import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from './job-list';
+import { answerStatus, declinedJobs, unansweredJobs } from '../../operations/dispatch/response-window';
 import { MOVE_TO, SHOWN_ONLY, assignHref, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere, type JobOnCalendar } from './job-flow';
 import { JobFlowService } from './job-flow.service';
 import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
@@ -396,9 +397,8 @@ export class WorkOrdersService {
       if (exceptions.includes('UNDERBILLED')) exceptionOr.push({ salesTickets: { some: { archivedAt: null, status: SalesTicketStatus.UNDER_REVIEW } } });
       // Same source as the Assigned Tech column: no live dispatch.
       if (exceptions.includes('UNASSIGNED')) exceptionOr.push({ dispatchAssignments: { none: { status: { not: DispatchAssignmentStatus.CANCELLED } } } });
-      const askedOrOn = [DispatchAssignmentStatus.POSTED, DispatchAssignmentStatus.ACCEPTED];
-      if (exceptions.includes('DECLINED'))
-        exceptionOr.push({ dispatchAssignments: { some: { status: DispatchAssignmentStatus.DECLINED }, none: { status: { in: askedOrOn } } } });
+      if (exceptions.includes('DECLINED')) exceptionOr.push(declinedJobs());
+      if (exceptions.includes('NOT ANSWERED IN TIME')) exceptionOr.push(unansweredJobs());
       if (exceptions.includes('NO ANSWER'))
         exceptionOr.push({ dispatchAssignments: { some: { status: { in: [DispatchAssignmentStatus.POSTED, DispatchAssignmentStatus.NO_RESPONSE] } } } });
       if (exceptions.includes('MISSING PO')) exceptionOr.push({ id: { in: [...(await jobsMissingPo(this.prisma, REAL_WORK_ORDER))] } });
@@ -796,6 +796,7 @@ export class WorkOrdersService {
           scheduledEnd: dto.scheduledEnd,
           notes: dto.notes,
           scope: dto.scope?.trim() || undefined,
+          highPriority: dto.highPriority,
           locationId: dto.locationId,
           contactId: dto.contactId,
           quoteId: quote?.id,
@@ -1014,6 +1015,7 @@ export class WorkOrdersService {
       ...(dto.poRequired !== undefined ? { poRequired: dto.poRequired } : {}),
       ...(poDate ? { poDate } : {}),
       ...(dto.contactId !== undefined ? { contactId: dto.contactId } : {}),
+      ...(dto.highPriority !== undefined ? { highPriority: dto.highPriority } : {}),
       ...(dto.scope !== undefined ? { scope: dto.scope.trim() || null } : {}),
       ...(dto.serviceDate !== undefined
         ? { serviceDate: dto.serviceDate ? new Date(dto.serviceDate) : null }
@@ -1049,6 +1051,9 @@ export class WorkOrdersService {
       if (move) {
         const old = Object.fromEntries(Object.keys(data).map((key) => [key, existing[key as keyof typeof existing]]));
         await this.flow.move(tx, id, move, { by: 'MANAGER', user, expectedStatus: dto.expectedStatus, old, new: data });
+      }
+      if (user && dto.highPriority !== undefined && dto.highPriority !== existing.highPriority) {
+        await this.flow.note(tx, id, dto.highPriority ? 'PRIORITY_HIGH' : 'PRIORITY_NORMAL', user);
       }
       const saved = await tx.workOrder.update({
         where: { id },
@@ -2371,9 +2376,9 @@ export class WorkOrdersService {
       id: wo.id,
       code: wo.code,
       day: wo.serviceDate ? yardYmd(wo.serviceDate) : null,
-      assignments: wo.dispatchAssignments.map((d) => ({ status: d.status, day: d.scheduledDate.toISOString().slice(0, 10) })),
+      assignments: wo.dispatchAssignments.map((d) => ({ status: answerStatus(d), day: d.scheduledDate.toISOString().slice(0, 10) })),
     };
-    const flowFacts = { status: wo.status, assignments: wo.dispatchAssignments.map((d) => d.status), closeout: closeout?.status ?? null };
+    const flowFacts = { status: wo.status, assignments: wo.dispatchAssignments.map(answerStatus), closeout: closeout?.status ?? null };
     const [filedForms, linkedPhotos, entries, handoffRows, assetLinks, extrasRows, gpsRows, hoursByCycle, vendorPos, labels, trucks] = await Promise.all([
       this.filedDocuments(wo.id, wo.code),
       linkedWorkOrderPhotos(this.prisma, wo.code),
@@ -2554,7 +2559,7 @@ export class WorkOrdersService {
         id: d.employee!.id,
         name: shortEmployeeName(d.employee),
         role: d.employee!.roleTitle ?? 'Technician',
-        status: d.status,
+        status: answerStatus(d),
         crew: d.employee!.crew,
       }));
 
@@ -2587,7 +2592,7 @@ export class WorkOrdersService {
       return row;
     };
     for (const d of wo.dispatchAssignments) {
-      if (d.employee) member(d.employee).dispatches.push({ date: d.scheduledDate.toISOString(), start: d.startTime, end: d.endTime, status: d.status, truck: d.status === 'REASSIGNED' ? null : d.truckName });
+      if (d.employee) member(d.employee).dispatches.push({ date: d.scheduledDate.toISOString(), start: d.startTime, end: d.endTime, status: answerStatus(d), truck: d.status === 'REASSIGNED' ? null : d.truckName });
     }
     for (const e of entries) {
       const row = member(e.employee);
@@ -2704,6 +2709,7 @@ export class WorkOrdersService {
         /** The job's contact: chosen on the create form, or linked by name for a client job (data step job-contacts). */
         contactId: wo.contactId,
         scope: wo.scope,
+        highPriority: wo.highPriority,
         /** The forms this one job needs besides the rules' forms. */
         requiredForms: wo.requiredForms.map((form) => form.formName),
         /** The phone is refused to start this job until these forms are in; a manager can allow it (allowStart). */

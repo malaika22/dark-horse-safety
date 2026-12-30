@@ -1,12 +1,13 @@
 import { BadRequestException, Body, Controller, Get, Injectable, Patch, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsIn } from 'class-validator';
+import { IsIn, IsInt, Max, Min } from 'class-validator';
 import { AdminGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GLOBAL_DEFAULTS } from '../../settings/settings.defaults';
+import { RESPONSE_MINUTES } from './response-window';
 import { CHECK_SETTINGS, LEVEL_WORDS, LEVELS, levelsFrom, levelsOf, SETTING_IDS, type Level, type SettingId } from './check-levels';
 
 /** The history of these settings: /history/SETTING/dispatch-checks. */
@@ -22,6 +23,16 @@ export class CheckLevelDto {
   level!: Level;
 }
 
+export class ResponseTimeDto {
+  @ApiProperty({ description: 'Minutes a technician has to answer a posted job; 0 for no limit', example: RESPONSE_MINUTES })
+  @IsInt()
+  @Min(0)
+  @Max(7 * 1440)
+  minutes!: number;
+}
+
+const timeWords = (minutes: number) => (!minutes ? 'no limit' : minutes % 60 ? `${minutes} minutes` : `${minutes / 60} hour${minutes === 60 ? '' : 's'}`);
+
 @Injectable()
 export class CheckSettingsService {
   constructor(
@@ -30,10 +41,12 @@ export class CheckSettingsService {
   ) {}
 
   async list() {
-    const row = await this.prisma.globalDefaults.findUnique({ where: { id: 'default' }, select: { dispatchChecks: true } });
+    const row = await this.prisma.globalDefaults.findUnique({ where: { id: 'default' }, select: { dispatchChecks: true, dispatchResponseMinutes: true } });
     const levels = levelsFrom(row?.dispatchChecks);
     return {
       data: {
+        /** Minutes a technician has to answer a posted job. 0: no limit. */
+        responseMinutes: row?.dispatchResponseMinutes ?? RESPONSE_MINUTES,
         items: CHECK_SETTINGS.map(({ id, label, standard, ...one }) => ({ id, label, note: 'note' in one ? one.note : null, level: levels[id], standard, levels: levelsOf(id) })),
       },
     };
@@ -50,6 +63,18 @@ export class CheckSettingsService {
       if (before[id] === level) return;
       await tx.globalDefaults.update({ where: { id: 'default' }, data: { dispatchChecks: { ...before, [id]: level } } });
       await this.events.record(tx, { type: 'SETTING', id: HISTORY_ID, action: 'SETTING_CHANGED', old: { level: LEVEL_WORDS[before[id]] }, new: { check: label, level: LEVEL_WORDS[level] }, user });
+    });
+    return this.list();
+  }
+
+  /** For jobs posted from now on; those already sent keep their time. */
+  async setResponseTime({ minutes }: ResponseTimeDto, user: AuthUser) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.globalDefaults.upsert({ where: { id: 'default' }, update: {}, create: GLOBAL_DEFAULTS });
+      const [row] = await tx.$queryRaw<Array<{ minutes: number }>>`SELECT "dispatchResponseMinutes" AS minutes FROM "GlobalDefaults" WHERE id = 'default' FOR UPDATE`;
+      if (row.minutes === minutes) return;
+      await tx.globalDefaults.update({ where: { id: 'default' }, data: { dispatchResponseMinutes: minutes } });
+      await this.events.record(tx, { type: 'SETTING', id: HISTORY_ID, action: 'SETTING_CHANGED', old: { level: timeWords(row.minutes) }, new: { check: 'Time to answer a posted job', level: timeWords(minutes) }, user });
     });
     return this.list();
   }
@@ -73,5 +98,12 @@ export class CheckSettingsController {
   @ApiOperation({ summary: 'Set one check to off, warn or block' })
   set(@Body() dto: CheckLevelDto, @CurrentUser() user: AuthUser) {
     return this.settings.set(dto, user);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch('response-time')
+  @ApiOperation({ summary: 'Set how long a technician has to answer a posted job' })
+  setResponseTime(@Body() dto: ResponseTimeDto, @CurrentUser() user: AuthUser) {
+    return this.settings.setResponseTime(dto, user);
   }
 }
