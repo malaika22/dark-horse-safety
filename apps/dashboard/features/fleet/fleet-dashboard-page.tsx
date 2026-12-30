@@ -102,8 +102,8 @@ function NeedsAction({ data }: { data: FleetCockpit }) {
               <>
                 <Counts
                   items={[
-                    { n: unplaced.missing, words: "reported missing", to: href("/fleet/unaccounted", { status: "OPEN" }) },
-                    { n: unconfirmed, words: "not confirmed", to: href("/fleet/unaccounted", { status: "UNCONFIRMED" }) },
+                    { n: unplaced.missing, words: "reported missing", to: assets("MISSING") },
+                    { n: unconfirmed, words: "not confirmed", to: assets("UNCONFIRMED") },
                   ]}
                 />
                 {unconfirmed ? ". Not confirmed: not on the truck's last inventory" : null}

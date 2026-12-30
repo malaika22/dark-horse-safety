@@ -14,6 +14,7 @@ import { toastApiError } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { listBackHref } from "@/lib/use-url-search";
+import { RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 type Photo = { url: string; columnName: string | null; kind: string | null };
@@ -89,9 +90,11 @@ export function AuditDetailPage() {
   const index = selected >= 0 ? selected : Math.max(0, audit.items.findIndex((item) => item.status === "OPEN"));
   const finding: AuditItem | undefined = audit.items[index];
   const detail = audit.detail;
+  const links = audit.links;
+  const person = (name?: string) => (name ? links?.people[name] : null);
   const passed = audit.items.filter((item) => item.status === "PASS").length;
   const na = audit.items.filter((item) => item.status === "N/A").length;
-  const done = (res: { data: AuditRecord }) => { setAudit(res.data); setModal(""); };
+  const done = (res: { data: AuditRecord }) => { setAudit((prev) => ({ links: prev?.links, ...res.data })); setModal(""); };
   const columns: DashboardDataTableColumn<AuditItem>[] = [
     { id: "id", className: "w-[64px]", header: "#", cell: (row) => <span className="whitespace-nowrap">{row.id}</span> },
     { id: "text", className: "w-[55%]", header: "Question / finding", cell: (row) => <p className="whitespace-normal">{row.text}</p> },
@@ -102,7 +105,7 @@ export function AuditDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{audit.id}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{audit.name} · {audit.type} · auditor {audit.auditor} · {formatYardDate(audit.dateOn)} · scope {audit.scope || "—"}</p>
+        <p className="text-xs uppercase text-[#71717B]">{audit.name} · {audit.type} · auditor <RecordLink href={person(detail?.names?.auditor)}>{audit.auditor}</RecordLink> · {formatYardDate(audit.dateOn)} · scope {audit.scope || "—"}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <DashboardBadge pill variant={tone(audit.status)}>{audit.status}</DashboardBadge>
           <span className="text-xs text-[#71717B]">{audit.findings} finding{audit.findings === 1 ? "" : "s"} · {audit.open} open</span>
@@ -126,10 +129,11 @@ export function AuditDetailPage() {
             <KV label="Form" value={audit.name} />
             <KV label="Date" value={formatYardDate(audit.dateOn)} />
             <KV label="Status on form" value={audit.client ? audit.formStatus || "Not recorded" : "—"} />
-            <KV label="Company audited" value={detail?.company} />
-            <KV label="Employee audited" value={detail?.employeeAudited} />
-            <KV label="Work order" value={detail?.wo} />
-            <KV label="Asset on location" value={detail?.asset} />
+            <KV label="Company audited" value={detail?.company && <RecordLink href={links?.customer}>{detail.company}</RecordLink>} />
+            <KV label="Employee audited" value={detail?.employeeAudited && <RecordLink href={person(detail.names?.employeeAudited)}>{detail.employeeAudited}</RecordLink>} />
+            <KV label="Work order" value={detail?.wo && <RecordLink href={links?.job}>{detail.wo}</RecordLink>} />
+            {links?.jobCustomer ? <KV label="Customer of the job" value={<RecordLink href={links.jobCustomer.href}>{links.jobCustomer.name}</RecordLink>} /> : null}
+            <KV label="Asset on location" value={detail?.asset && <RecordLink href={links?.assets[detail.asset]}>{detail.asset}</RecordLink>} />
           </Panel>
           {detail?.comments || detail?.issues.length ? (
             <Panel title="Comments and issues · as written">

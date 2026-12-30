@@ -6,6 +6,7 @@ import type { DispatchJobDates } from "@/lib/dispatch-calendar";
 import type { DispatchCheck } from "@/lib/dispatch-checks";
 import type { LastPositions } from "@/lib/last-positions";
 import type { JobTruck } from "@/lib/job-trucks";
+import type { RecordPages } from "@/lib/record-pages";
 
 type ApiData<T> = { data: T };
 type ApiList<T> = {
@@ -486,8 +487,9 @@ export const operationsApi = {
       }>
     >(`/operations/billing${q(params)}`),
 
-  getBillingDetail: (id: string) =>
-    api.get<ApiData<BillingDetail>>(`/operations/billing/${id}`),
+  /** list: the filters of the list the ticket was opened from, so Previous / Next stay inside it. */
+  getBillingDetail: (id: string, list?: Record<string, string | undefined>) =>
+    api.get<ApiData<BillingDetail>>(`/operations/billing/${id}${q(list)}`),
 
   markBillingReviewed: (
     id: string,
@@ -882,16 +884,16 @@ export type BillingDetail = {
   headerBreadcrumb: string;
   title: string;
   subtitle: string;
-  exceptionIndex: number;
-  exceptionTotal: number;
-  exceptionIds: string[];
+  /** Its place in the list it was opened from; position 0 = not in it. */
+  neighbors: { position: number; total: number; previousId: string | null; nextId: string | null };
   workOrder: {
     id?: string | null;
     code: string;
     location: string;
     serviceDate: string;
     customer: string;
-    assigned: string[];
+    customerId: string;
+    assigned: Array<{ name: string; id: string | null }>;
     jobStart: string;
     jobEnd: string;
   };
@@ -925,6 +927,7 @@ export type BillingDetail = {
   };
   techTime: Array<{
     name: string;
+    employeeId?: string;
     date?: string;
     clockIn?: string;
     clockOut?: string;
@@ -994,6 +997,7 @@ export type OpsPurchaseOrderItem = {
 };
 
 export type PurchaseOrderDetail = {
+  links: RecordPages;
   key: string;
   code: string;
   source: "CLIENT" | "APP";
@@ -1085,6 +1089,7 @@ export type NetsuiteErrorDetail = {
   workOrder: string;
   workOrderId?: string | null;
   customer: string;
+  customerId?: string | null;
   errorCode: string;
   message: string;
   syncLog: Array<{ when: string; text: string }>;
@@ -1116,6 +1121,7 @@ export type InvoicePreview = {
   jobRef: {
     ticketCode: string;
     customer: string;
+    customerId?: string | null;
     location: string;
     dateRange: string;
   };

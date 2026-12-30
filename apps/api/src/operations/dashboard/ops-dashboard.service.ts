@@ -133,7 +133,7 @@ export class OpsDashboardService {
   /** The main dashboard's "Now": what keeps equipment in the yard, and safety. Its own call, so the page doesn't wait for it. */
   async now(user: Pick<AuthUser, 'id'>) {
     const [admin, readiness] = await Promise.all([isAdmin(this.prisma, user.id), this.assets.readiness()]);
-    // One row per asset and issue; the Asset Readiness page filters the same rows by issue.
+    // One row per asset and issue; the Assets list filters the same assets by issue, as from the Fleet dashboard.
     const blocked = readiness.data.items.flatMap((item) => checkoutBlocks([item.exception]).map((words) => ({ ...item, words })));
     const issues = tally(blocked.map((item) => item.exception)).map(({ id, n }) => {
       const rows = blocked.filter((item) => item.exception === id);

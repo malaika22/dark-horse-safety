@@ -319,16 +319,16 @@ export class TrucksService {
       where: { archivedAt: null },
       orderBy: { name: 'asc' },
     });
-    const snap = await loadFleetPlaces(this.prisma);
+    const [snap, catalog] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog()]);
     return {
       data: {
         items: rows.map((row) => {
-          const card = snap.cards.find(
-            (item) => item.name === asciiSafe(row.name).toUpperCase(),
-          );
+          const name = asciiSafe(row.name).toUpperCase();
+          const card = snap.cards.find((item) => item.name === name);
           return {
             ...locationData(row),
-            assets: card?.assets ?? 0,
+            // The assets its own page lists.
+            assets: equipmentOn(catalog, name).length,
             repairs: card?.repairs ?? 0,
             lastAudit: card?.lastAudit ?? null,
             cardStatus: card?.status ?? row.status,

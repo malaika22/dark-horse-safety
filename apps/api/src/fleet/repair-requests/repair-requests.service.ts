@@ -36,6 +36,7 @@ import {
   ResolveRepairDto,
   UpdateRepairDto,
 } from './dto/repair-request.dto';
+import { recordPages } from '../common/record-pages';
 import { pickSerial, registerSerials } from '../inspections/serial.util';
 import { yardRangeWhere } from '../inspections/date-range.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -1023,8 +1024,32 @@ export class RepairRequestsService {
             by: info.reportedBy ?? undefined,
           },
         ];
+    const [links, parts] = await Promise.all([
+      recordPages(this.prisma, {
+        assets: [row.parentTruck, extra.location, extra.returnTo],
+        people: [
+          info.reportedBy,
+          row.assignedName,
+          extra.resolvedBy,
+          ...timeline.map((event) => event.by),
+        ],
+      }),
+      Promise.all(
+        (extra.parts ?? []).map(async (part) => ({
+          ...part,
+          links:
+            part.workOrder || part.customer
+              ? await recordPages(this.prisma, {
+                  job: part.workOrder,
+                  customer: part.customer,
+                })
+              : null,
+        })),
+      ),
+    ]);
     return {
       ...this.mapRow(row, info),
+      links,
       ...pickSerial(
         row.assetCode,
         extra.serial,
@@ -1036,7 +1061,7 @@ export class RepairRequestsService {
       location: extra.location || extra.returnTo || row.parentTruck,
       notes: extra.notes ?? null,
       photos: extra.photos ?? [],
-      parts: extra.parts ?? [],
+      parts,
       timeline,
       resolution: extra.resolution ?? null,
       outcome: extra.outcome ?? null,

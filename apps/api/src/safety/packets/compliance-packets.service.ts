@@ -136,7 +136,8 @@ export class CompliancePacketsService {
   }
 
   /**
-   * Read only: one row per customer with work orders in the month, plus packets generated for the month.
+   * Read only: one row per customer with work orders in the month, plus packets generated for the month. Without a
+   * month it is the last one that has work orders.
    * Never-generated packets of customers with no work that month (the empty ones the old list created) are left out.
    */
   async list(query: {
@@ -146,8 +147,19 @@ export class CompliancePacketsService {
     page?: string;
     pageSize?: string;
   }) {
-    const p = parsePeriod(query.period);
-    const [byCustomer, packets, latest] = await Promise.all([
+    // Jobs planned for a later month do not make it the latest.
+    const latest = await this.prisma.workOrder.aggregate({
+      where: {
+        archivedAt: null,
+        ...yardDayRangeWhere('serviceDate', '2000-01-01', parsePeriod(undefined).last),
+      },
+      _max: { serviceDate: true },
+    });
+    const latestPeriod = latest._max.serviceDate
+      ? yardYmd(latest._max.serviceDate).slice(0, 7)
+      : null;
+    const p = parsePeriod(query.period || (latestPeriod ?? undefined));
+    const [byCustomer, packets] = await Promise.all([
       this.prisma.workOrder.groupBy({
         by: ['customerId'],
         where: this.workOrderWhere(p),
@@ -155,10 +167,6 @@ export class CompliancePacketsService {
       }),
       this.prisma.compliancePacket.findMany({
         where: { packetType: PACKET_TYPE, periodLabel: p.label },
-      }),
-      this.prisma.workOrder.aggregate({
-        where: { archivedAt: null, serviceDate: { not: null } },
-        _max: { serviceDate: true },
       }),
     ]);
     const woCount = new Map(
@@ -206,14 +214,11 @@ export class CompliancePacketsService {
       items = items.filter((i) => i.status === query.status!.toUpperCase());
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 24));
     const page = Math.max(1, Number(query.page) || 1);
-    const latestDay = latest._max.serviceDate
-      ? yardYmd(latest._max.serviceDate)
-      : null;
     return {
       data: {
         period: p.period,
         periodLabel: p.label,
-        latestPeriod: latestDay ? latestDay.slice(0, 7) : null,
+        latestPeriod,
         kpi,
         total: items.length,
         page,

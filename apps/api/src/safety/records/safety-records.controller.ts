@@ -12,7 +12,9 @@ import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
 import { BbsDetailsService } from './bbs-details';
 import type { PermitRecord } from './permits.data';
+import type { CorrectiveAction } from './safety-ops.data';
 import { appPermits, liveDashboard, oshaFacts } from './safety-live.sync';
+import { recordPages } from '../../fleet/common/record-pages';
 
 @ApiTags('safety-records')
 @ApiBearerAuth('access-token')
@@ -28,6 +30,13 @@ export class SafetyRecordsController {
     private readonly jsa: JsaDetailsService,
     private readonly bbsDetails: BbsDetailsService,
   ) {}
+
+  /** An action with its owner's employee page: the user picked here, or the name the client's incident form gives. */
+  private async ownedAction(row: CorrectiveAction) {
+    const employee = row.ownerId ? await this.prisma.employee.findFirst({ where: { userId: row.ownerId, archivedAt: null }, select: { id: true } }) : null;
+    const { people } = await recordPages(this.prisma, { people: row.ownerId ? [] : [row.ownerName] });
+    return { ...row, ownerHref: employee ? `/hr/employees/${employee.id}` : (people[row.ownerName ?? ''] ?? null) };
+  }
 
   /** The signed-in user as the safety screens show people ("R. CRAWFORD"). */
   private async actor(user: AuthUser) {
@@ -97,8 +106,9 @@ export class SafetyRecordsController {
   }
 
   /** The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. */
-  private shownPermit<T extends PermitRecord>(row: T) {
-    return this.jsa.enrich(row);
+  private async shownPermit<T extends PermitRecord>(row: T) {
+    const [shown, links] = await Promise.all([this.jsa.enrich(row), recordPages(this.prisma, { job: row.wo, customer: row.customer })]);
+    return { ...shown, links };
   }
 
   @Get('permits/:id')
@@ -205,7 +215,7 @@ export class SafetyRecordsController {
 
   @Get('corrective-actions/:id')
   async correctiveAction(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: this.ops.action(id, await isAdmin(this.prisma, user.id)) };
+    return { data: await this.ownedAction(this.ops.action(id, await isAdmin(this.prisma, user.id))) };
   }
 
   @UseGuards(ManagerGuard)
@@ -223,7 +233,7 @@ export class SafetyRecordsController {
   @UseGuards(ManagerGuard)
   @Post('corrective-actions/:id/reassign')
   async reassign(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { ownerId?: string }) {
-    return { data: this.ops.reassign(id, await this.ownerById(body.ownerId), await this.who(user)) };
+    return { data: await this.ownedAction(this.ops.reassign(id, await this.ownerById(body.ownerId), await this.who(user))) };
   }
 
   @UseGuards(ManagerGuard)
@@ -238,8 +248,10 @@ export class SafetyRecordsController {
   }
 
   @Get('audits/:id')
-  audit(@Param('id') id: string) {
-    return { data: this.ops.audit(id) };
+  async audit(@Param('id') id: string) {
+    const row = this.ops.audit(id);
+    const { wo, company, asset, names } = row.detail ?? {};
+    return { data: { ...row, links: await recordPages(this.prisma, { job: wo, customer: company, assets: [asset], people: Object.values(names ?? {}) }) } };
   }
 
   @UseGuards(ManagerGuard)
@@ -254,8 +266,9 @@ export class SafetyRecordsController {
   }
 
   @Get('toolbox-talks/:id')
-  talk(@Param('id') id: string) {
-    return { data: this.ops.talk(id) };
+  async talk(@Param('id') id: string) {
+    const row = this.ops.talk(id);
+    return { data: { ...row, links: await recordPages(this.prisma, { people: [row.instructor ?? row.facilitator] }) } };
   }
 
   @UseGuards(ManagerGuard)
@@ -314,8 +327,9 @@ export class SafetyRecordsController {
   }
 
   @Get('compliance-documents/:id')
-  document(@Param('id') id: string) {
-    return { data: this.service.document(id) };
+  async document(@Param('id') id: string) {
+    const doc = this.service.document(id);
+    return { data: { ...doc, links: await recordPages(this.prisma, { job: doc.woNumber, customer: doc.customer, people: [doc.technician] }) } };
   }
 
   @UseGuards(ManagerGuard)
@@ -431,7 +445,13 @@ export class SafetyRecordsController {
   @Get('incidents/:id')
   async incident(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     const admin = await isAdmin(this.prisma, user.id);
-    return { data: { ...this.service.incident(id, admin), notes: this.ops.notesFor(id) } };
+    const row = this.service.incident(id, admin);
+    const links = await recordPages(this.prisma, {
+      customer: row.customer,
+      site: row.location,
+      people: [...row.detail.people.map((person) => person.name), row.names?.investigator ?? row.investigator, row.names?.supervisor],
+    });
+    return { data: { ...row, links, notes: this.ops.notesFor(id) } };
   }
 
   @UseGuards(ManagerGuard)

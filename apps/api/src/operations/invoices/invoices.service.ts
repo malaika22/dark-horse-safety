@@ -174,6 +174,7 @@ export class InvoicesService {
         jobRef: {
           ticketCode: row.code,
           customer: row.customer.name.toUpperCase(),
+          customerId: row.customer.id,
           location: (row.locationLabel ?? packet.summary?.location ?? '—')
             .toString()
             .toUpperCase(),

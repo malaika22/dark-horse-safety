@@ -31,7 +31,7 @@ const STATUS_TABS = [
   { id: "ready", label: "Generated" },
   { id: "sent", label: "Marked sent" },
 ];
-/** Month, status tab and page as they sit in the URL ("" month = the current yard month). */
+/** Month, status tab and page as they sit in the URL ("" month = the last month with work orders). */
 const URL_DEFAULTS = { period: "", status: "all", page: "1", pageSize: "24" };
 
 const meta = "font-sans text-[12px] uppercase leading-4 text-[#71717B]";
@@ -59,14 +59,14 @@ export function CompliancePacketsPage() {
   const urlReady = useUrlReady();
   const [query, setQuery] = useUrlSearch();
   const q = useDebouncedValue(query.trim(), 250);
-  const period = url.period || yardTodayYmd().slice(0, 7);
-  const page = Math.max(1, Number(url.page) || 1);
+    const page = Math.max(1, Number(url.page) || 1);
   const pageSize = Number(url.pageSize) || 24;
   const [data, setData] = React.useState<CompliancePacketsResponse | null>(null);
+  const period = url.period || data?.period || "";
   const [busy, setBusy] = React.useState<string | null>(null);
   const [reload, setReload] = React.useState(0);
   // Loading until the response for the current month, filters and page is in (no setState in the effect body).
-  const key = JSON.stringify([period, q, url.status, page, pageSize, reload]);
+  const key = JSON.stringify([url.period, q, url.status, page, pageSize, reload]);
   const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
   const loading = loadedKey !== key;
 
@@ -75,7 +75,7 @@ export function CompliancePacketsPage() {
     let cancelled = false;
     safetyRecordsApi
       .compliancePackets({
-        period,
+        period: url.period || undefined,
         q: q || undefined,
         status: url.status === "all" ? undefined : url.status,
         page: String(page),
@@ -94,7 +94,7 @@ export function CompliancePacketsPage() {
     return () => {
       cancelled = true;
     };
-  }, [urlReady, key, period, q, url.status, page, pageSize]);
+  }, [urlReady, key, url.period, q, url.status, page, pageSize]);
 
   async function run(p: CompliancePacket, action: "generate" | "send" | "download") {
     setBusy(p.customerId);

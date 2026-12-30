@@ -13,6 +13,7 @@ import { SectionHead } from "@/features/dashboard/cockpit-ui";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { sourceHref, useStaffUsers } from "@/features/safety/corrective-actions-page";
 import { listBackHref } from "@/lib/use-url-search";
+import { RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 const CLIENT_REASON = "From the client's records · read-only";
@@ -41,7 +42,7 @@ export function CorrectiveActionDetailPage() {
   const editable = Boolean(row && canManage && !row.client && row.open);
   const reason = row?.client ? CLIENT_REASON : row && !row.open ? `${row.status.toLowerCase()}` : "";
   const pending = row?.status === "PENDING CLOSURE";
-  const done = (res: { data: CorrectiveAction }) => { setRow(res.data); setModal(""); };
+  const done = (res: { data: CorrectiveAction }) => { setRow((prev) => ({ ownerHref: prev?.ownerHref, ...res.data })); setModal(""); };
 
   useSetHeaderActions(
     row && canManage ? (
@@ -86,7 +87,7 @@ export function CorrectiveActionDetailPage() {
               <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{pending ? <DashboardBadge pill variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
               <KV label="Source record" value={source ? <Link href={source} className="text-[#E6D7A2]">{row.source} {row.sourceRef}</Link> : `${row.source} ${row.sourceRef}`} />
               <KV label="Description" value={row.description} />
-              <KV label="Owner" value={row.owner} />
+              <KV label="Owner" value={<RecordLink href={row.ownerHref}>{row.owner}</RecordLink>} />
               <KV label="Source date" value={formatYardDate(row.assignedOn)} />
               <KV label="Due date" value={formatYardDate(row.dueOn)} />
               <KV label="Equipment" value={row.equipment || "—"} />

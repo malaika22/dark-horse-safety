@@ -25,6 +25,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { RecordLink } from "@/features/records/record-parts";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
@@ -422,7 +423,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
         className: "min-w-[140px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.workOrderCode}
+            <RecordLink href={row.workOrderId && `/operations/work-orders/${row.workOrderId}`}>{row.workOrderCode}</RecordLink>
           </span>
         ),
       },
@@ -510,7 +511,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
           <div className="grid grid-cols-2 gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#1C1C1C] p-4 sm:grid-cols-3 lg:grid-cols-5">
             {(
               [
-                { label: "Customer", value: detail.customerName },
+                { label: "Customer", value: <RecordLink href={`/crm/accounts/${detail.customerId}`}>{detail.customerName}</RecordLink> },
                 {
                   label: "Next Occurrence",
                   value: detail.nextOccurrenceLongLabel ?? "—",
