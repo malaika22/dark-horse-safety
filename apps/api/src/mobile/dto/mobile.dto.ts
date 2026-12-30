@@ -327,13 +327,15 @@ export class TimesheetQuery {
   @ApiPropertyOptional({ example: '2026-11-08' })
   @IsOptional() @IsDateString() to?: string;
 }
-export class EditRequestDto extends Idem {
+export class EditPreviewDto extends Idem {
   @ApiProperty({ example: 'time-entry-uuid' })
   @IsString() @IsNotEmpty() timeEntryId!: string;
   @ApiPropertyOptional({ example: '07:00', description: 'HH:mm. At least one of clock in or clock out is required.' })
   @IsOptional() @IsString() @MaxLength(5) requestedClockIn?: string;
   @ApiPropertyOptional({ example: '17:30' })
   @IsOptional() @IsString() @MaxLength(5) requestedClockOut?: string;
+}
+export class EditRequestDto extends EditPreviewDto {
   @ApiProperty({ example: 'FORGOT_CLOCK_OUT' })
   @IsString() @IsNotEmpty() @MaxLength(60) reasonCode!: string;
   @ApiPropertyOptional({ example: 'Radio was dead' })
@@ -366,6 +368,10 @@ export class TimeOffPreviewDto {
   @IsOptional() @IsBoolean() partialDay?: boolean;
   @ApiPropertyOptional({ example: 4, minimum: 0.5, maximum: 24 })
   @IsOptional() @IsNumber() @Min(0.5) @Max(24) partialHours?: number;
+  @ApiPropertyOptional({ example: '07:00', description: 'HH:mm, for a part day. With endTime it gives the hours.' })
+  @IsOptional() @IsString() @MaxLength(5) startTime?: string;
+  @ApiPropertyOptional({ example: '11:00' })
+  @IsOptional() @IsString() @MaxLength(5) endTime?: string;
 }
 export class TimeOffCreateDto extends TimeOffPreviewDto {
   @ApiPropertyOptional({ example: '3f1c2a40-7b1e-4d2a-9c11-0a1b2c3d4e5f' })

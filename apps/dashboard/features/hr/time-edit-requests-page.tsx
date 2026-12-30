@@ -216,6 +216,31 @@ function RequestList({
   );
 }
 
+/** What the office asked and the technician answered, oldest first. */
+function Conversation({ messages }: { messages: NonNullable<HrTimeEditRequest["messages"]> }) {
+  return (
+    <div>
+      <h3 className={cn("mb-1", muted)}>Questions and answers</h3>
+      <ul className="divide-y-[0.5px] divide-[#27272A] rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
+        {messages.map((message, index) => (
+          <li key={index} className="py-2.5 text-[14px] leading-5 text-[#E4E4E7]">
+            <p className="break-words">{message.text}</p>
+            {message.attachmentUrl ? (
+              <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className="break-all underline underline-offset-2">
+                {message.attachmentName || "Open the file"}
+              </a>
+            ) : null}
+            <p className={muted}>
+              {message.from === "OFFICE" ? "Asked" : "Answered"}
+              {message.name ? ` by ${personCase(message.name)}` : ""}, {formatYardDateTime(message.at)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onChanged: () => void }) {
   const { user } = useSession();
   // The locked-cycle override is admin-only (the API refuses anyone else).
@@ -317,15 +342,19 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
       </div>
 
       {block("Reason from the technician", request.technicianReason ?? "No reason was given")}
+      {request.messages?.length ? <Conversation messages={request.messages} /> : null}
       {locked ? block("Before you change a locked cycle", request.auditWarning, "border-[#7F1D1D] bg-[#2A1212] text-[#FCA5A5]") : block("Phone position", request.gpsContext)}
       {open ? (
         <DashboardTextAreaField label="Office note (optional)" rows={3} placeholder="Only the office sees this" value={note} onChange={(event) => setNote(event.target.value)} />
       ) : (
-        block("Office note", request.adminNote)
+        <>
+          {block(request.status === "APPROVED" ? "Note for the technician" : "Reason given to the technician", request.decisionNote)}
+          {block("Office note", request.adminNote)}
+        </>
       )}
       {open ? null : (
         <p className={muted}>
-          {[request.resolvedAt ? `Decided ${formatYardDateTime(request.resolvedAt)}` : null, request.overrideByName ? `by ${personCase(request.overrideByName)}` : null].filter(Boolean).join(" ")}
+          {[request.resolvedAt ? `Decided ${formatYardDateTime(request.resolvedAt)}` : null, (request.decidedByName ?? request.overrideByName) ? `by ${personCase((request.decidedByName ?? request.overrideByName)!)}` : null].filter(Boolean).join(" ")}
         </p>
       )}
 
@@ -369,7 +398,7 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
         request={request}
         busy={busy}
         onClose={() => setModal(null)}
-        onConfirm={(text) => void run(() => hrApi.approveTimeEditRequest(request.id, text || note || undefined), "Request approved")}
+        onConfirm={(text) => void run(() => hrApi.approveTimeEditRequest(request.id, { note: text || undefined, adminNote: note }), "Request approved")}
       />
       <RejectRequestModal
         open={modal === "reject"}

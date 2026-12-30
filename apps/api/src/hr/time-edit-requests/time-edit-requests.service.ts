@@ -7,13 +7,14 @@ import {
   Prisma,
   TimeEditRequestStatus,
   TimeEditRequestType,
-  TimeEntryStatus,
 } from '@prisma/client';
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
 import { filterForms, formChoices, loadForms, personValue } from './correction-forms';
+import { applyCorrection, messagesOf } from './correction';
+import { personWhere } from '../../common/utils/person-search.util';
 import { tell, timeEditsDecided } from '../../mobile/notices';
 import { moneyLabel } from '../payroll-review/payroll-review.service';
 import {
@@ -121,6 +122,9 @@ export class TimeEditRequestsService {
       technicianReason: row.technicianReason,
       gpsContext: row.gpsContext,
       adminNote: row.adminNote,
+      messages: messagesOf(row),
+      decisionNote: row.decisionNote,
+      decidedByName: row.decidedByName,
       needsClarification: row.needsClarification,
       lockedCycle: row.lockedCycle,
       payrollCycleLabel: row.payrollCycleLabel,
@@ -231,9 +235,7 @@ export class TimeEditRequestsService {
       const q = query.q.trim();
       and.push({
         OR: [
-          { employee: { displayName: { contains: q, mode: 'insensitive' } } },
-          { employee: { firstName: { contains: q, mode: 'insensitive' } } },
-          { employee: { lastName: { contains: q, mode: 'insensitive' } } },
+          { employee: personWhere(q) },
           { workOrderCode: { contains: q, mode: 'insensitive' } },
           { customerName: { contains: q, mode: 'insensitive' } },
         ],
@@ -359,7 +361,8 @@ export class TimeEditRequestsService {
     }
   }
 
-  async approve(id: string, userId: string, adminNote?: string) {
+  /** `note` goes to the technician; `adminNote` stays in the office. */
+  async approve(id: string, userId: string, dto: AdminOverrideTimeEditDto = {}) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -374,28 +377,18 @@ export class TimeEditRequestsService {
     }
 
     await this.refuseClientEntry(row.timeEntryId);
-    const note = adminNote?.trim();
+    const note = dto.note?.trim() || null;
+    const decidedByName = await this.userName(userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.APPROVED,
         needsClarification: false,
         resolvedAt: new Date(),
-        adminNote: note ?? row.adminNote,
+        decisionNote: note,
+        decidedByName,
+        adminNote: dto.adminNote?.trim() ?? row.adminNote,
       });
-      if (row.timeEntryId) {
-        await tx.timeEntry.updateMany({
-          where: { id: row.timeEntryId },
-          data: {
-            clockIn: row.requestedClockIn ?? undefined,
-            clockOut: row.requestedClockOut ?? undefined,
-            hours: row.requestedHours ?? undefined,
-            correctionApplied: true,
-            correctionReason: row.technicianReason ?? undefined,
-            correctionRequested: false,
-            status: TimeEntryStatus.APPROVED,
-          },
-        });
-      }
+      await applyCorrection(tx, row, decidedByName);
       await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
     });
 
@@ -423,7 +416,7 @@ export class TimeEditRequestsService {
 
     const now = new Date();
     await this.refuseClientEntry(row.timeEntryId);
-    const note = dto.adminNote?.trim();
+    const note = dto.note?.trim() || null;
     // The audit trail names whoever confirmed it, never a name sent by the page.
     const overrideByName = await this.userName(userId);
     await this.prisma.$transaction(async (tx) => {
@@ -433,23 +426,11 @@ export class TimeEditRequestsService {
         resolvedAt: now,
         overrideAt: now,
         overrideByName,
-        adminNote: note ?? row.adminNote,
+        decisionNote: note,
+        decidedByName: overrideByName,
+        adminNote: dto.adminNote?.trim() ?? row.adminNote,
       });
-      if (row.timeEntryId) {
-        await tx.timeEntry.updateMany({
-          where: { id: row.timeEntryId },
-          data: {
-            clockIn: row.requestedClockIn ?? undefined,
-            clockOut: row.requestedClockOut ?? undefined,
-            hours: row.requestedHours ?? undefined,
-            correctionApplied: true,
-            correctionReason: row.technicianReason ?? undefined,
-            correctionRequested: false,
-            status: TimeEntryStatus.APPROVED,
-            locked: false,
-          },
-        });
-      }
+      await applyCorrection(tx, row, overrideByName, { locked: false });
       await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
     });
 
@@ -466,15 +447,15 @@ export class TimeEditRequestsService {
       throw new BadRequestException('Request already resolved');
     }
 
-    const note = dto.reason?.trim();
+    const note = dto.reason?.trim() || null;
+    const decidedByName = await this.userName(userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.REJECTED,
         needsClarification: false,
         resolvedAt: new Date(),
-        adminNote: note
-          ? [row.adminNote, note].filter(Boolean).join('\n')
-          : row.adminNote,
+        decisionNote: note,
+        decidedByName,
       });
       if (row.timeEntryId) {
         await tx.timeEntry.updateMany({
@@ -499,15 +480,14 @@ export class TimeEditRequestsService {
     }
 
     const message = dto.message?.trim();
+    const name = await this.userName(userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.NEEDS_CLARIFICATION,
         needsClarification: true,
-        adminNote: message
-          ? [row.adminNote, `Clarification: ${message}`]
-              .filter(Boolean)
-              .join('\n')
-          : row.adminNote,
+        messages: message
+          ? [...messagesOf(row), { at: new Date().toISOString(), from: 'OFFICE', name, text: message }]
+          : undefined,
       });
       await tell(tx, userId, [
         {
