@@ -158,11 +158,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Operations",
     pageTitle: "Purchase Orders",
   },
-  {
-    path: "/operations/billing",
-    breadcrumb: "Operations",
-    pageTitle: "Billing",
-  },
+  { path: "/operations/billing", breadcrumb: "Operations / Billing", pageTitle: null },
   {
     path: "/operations/sales-tickets",
     breadcrumb: "Operations",
