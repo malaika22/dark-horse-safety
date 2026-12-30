@@ -467,7 +467,7 @@ export class QuotesService {
     // The day it was written: sending a quote again moves sentAt.
     const day = yardYmd(quote.createdAt);
     const typed = quote.sourceContact;
-    const [customerJobs, others, contacts, activities, tasks] = await Promise.all([
+    const [customerJobs, others, contacts, activities, tasks, cancelledJobs] = await Promise.all([
       this.prisma.workOrder.findMany({
         where: { AND: [{ customerId, archivedAt: null }, REAL_WORK_ORDER] },
         orderBy: [{ serviceDate: 'asc' }, { id: 'asc' }],
@@ -499,6 +499,7 @@ export class QuotesService {
         orderBy: { createdAt: 'desc' },
         select: { id: true, title: true, status: true, dueAt: true },
       }),
+      this.prisma.workOrder.findMany({ where: { quoteId: id, archivedAt: { not: null } }, orderBy: { archivedAt: 'desc' }, select: { id: true, code: true } }),
     ]);
     const dated = customerJobs.map(({ quoteId, ...job }) => ({ ...job, quoteId, day: job.serviceDate ? yardYmd(job.serviceDate) : null }));
     const free = dated.filter((job) => !job.quoteId);
@@ -539,6 +540,8 @@ export class QuotesService {
         contactMatches: typed ? matchContacts(contacts, typed).map(({ contact, by }) => ({ ...contact, by })) : [],
         activities,
         tasks,
+        /** Jobs that were made from it and cancelled, newest first. */
+        cancelledJobs,
       },
     };
   }

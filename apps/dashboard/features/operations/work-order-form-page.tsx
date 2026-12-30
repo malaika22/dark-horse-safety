@@ -59,7 +59,7 @@ function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
 }
 
 /** Server-searched options for one picker (no capped first page). */
-function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true, /** Raise it to read the list again. */ refresh = 0) {
+export function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true, /** Raise it to read the list again. */ refresh = 0) {
   const q = useDebouncedValue(query.trim());
   const [options, setOptions] = React.useState<CrmWorkOrderPickerOption[]>([]);
   const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
@@ -83,7 +83,7 @@ function usePickerSearch(kind: PickerKind, query: string, customerId?: string, e
   return { options, loading: enabled && loadedFor !== `${kind}|${query.trim()}|${customerId ?? ""}` };
 }
 
-function withChosen(options: CrmWorkOrderPickerOption[], chosen: CrmWorkOrderPickerOption | null) {
+export function withChosen(options: CrmWorkOrderPickerOption[], chosen: CrmWorkOrderPickerOption | null) {
   return chosen && !options.some((o) => o.value === chosen.value) ? [chosen, ...options] : options;
 }
 
@@ -294,6 +294,9 @@ export function WorkOrderFormPage() {
   const quoteStopped = Boolean(quoteAnswer && !quoteAnswer.canConvert);
   const quoteWarnings = quoteAnswer?.checks.filter((check) => !check.ok && !check.stops) ?? [];
 
+  // With a quote, its own check says the same about the customer.
+  const customerStop = quote ? null : customer?.stop;
+
   const startDay = jobStart.slice(0, 10);
   const nextRuns = React.useMemo(() => nextRunDays(startDay, frequency, Math.max(0, Number(endsAfter) - 1)), [startDay, frequency, endsAfter]);
 
@@ -337,7 +340,7 @@ export function WorkOrderFormPage() {
     saving.current = true;
     setSubmitting(true);
     try {
-      const stopped = quoteStopped || (techs.length > 0 && (await readDispatchChecks(asked)).some(isBlocked));
+      const stopped = quoteStopped || Boolean(customerStop) || (techs.length > 0 && (await readDispatchChecks(asked)).some(isBlocked));
       if (stopped && !overrideReason.trim()) {
         toastApiError(new Error("Something in red stops this job. Change it, or write a reason to go ahead anyway."));
         saving.current = false;
@@ -567,6 +570,8 @@ export function WorkOrderFormPage() {
                     hint={customer && poRequired === null ? "From the customer's setting" : null}
                   />
                 </DashboardFormGrid>
+                {customerStop ? <p className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-2.5 font-sans text-[13px] text-[#E8A0A0]">{customerStop} The job needs a manager&apos;s reason, below under Crew.</p> : null}
+                {!quote && customer?.warning ? <p className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[13px] text-[#CAC897]">{customer.warning} You can still go ahead.</p> : null}
                 {quoteStopped ? <p className="rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#3B2020] px-3 py-2.5 font-sans text-[13px] text-[#E8A0A0]">{quoteAnswer?.blockerMessage ?? "This quote can't become a job."}</p> : null}
                 {quoteWarnings.length ? (
                   <p className="rounded-lg border-[0.5px] border-[#CAC897]/40 bg-[#2A2618] px-3 py-2.5 font-sans text-[13px] text-[#CAC897]">
@@ -628,7 +633,7 @@ export function WorkOrderFormPage() {
                     <DispatchChecks checks={checked.results[0]} ready={checked.ready} />
                   </div>
                 ) : null}
-                {canOverride(checked.results.flat()) || quoteStopped ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
+                {canOverride(checked.results.flat()) || quoteStopped || customerStop ? <OverrideReason value={overrideReason} onChange={setOverrideReason} /> : null}
               </div>
             ),
           },

@@ -23,6 +23,7 @@ import {
   UpdateWorkOrderDto,
   WorkOrderListQueryDto,
 } from './dto/work-order.dto';
+import { JobEditService } from './job-edit.service';
 import { WorkOrdersService } from './work-orders.service';
 import { isAdmin, ManagerGuard } from '../../auth/guards/admin.guard';
 import {
@@ -39,6 +40,7 @@ export class WorkOrdersController {
   constructor(
     private readonly workOrders: WorkOrdersService,
     private readonly prisma: PrismaService,
+    private readonly edits: JobEditService,
   ) {}
 
   @Get()
@@ -123,6 +125,13 @@ export class WorkOrdersController {
   @ApiOperation({ summary: 'Cancel work order preview / blocked gate' })
   cancelPreview(@Param('id') id: string) {
     return this.workOrders.cancelPreview(id);
+  }
+
+  @Get(':id/edit')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'What the Edit work order dialog starts from, and what can\'t be changed any more' })
+  openEdit(@Param('id') id: string) {
+    return this.edits.open(id);
   }
 
   @Post(':id/hold')

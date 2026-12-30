@@ -30,8 +30,11 @@ function shiftText(text: string | null | undefined, days: number) {
   return day ? `${addDaysYmd(day, days)}${text!.slice(10)}` : (text ?? null);
 }
 
+/** Every date and time kept on a job. */
+export type JobTimes = { serviceDate: Date | null; serviceEndDate: Date | null; scheduledStart: string | null; scheduledEnd: string | null };
+
 /** All of a job's dates, moved by the same number of days. */
-export const shiftJob = (job: JobDates, days: number) => ({
+export const shiftJob = (job: JobDates, days: number): JobTimes => ({
   serviceDate: shiftDate(job.serviceDate, days),
   serviceEndDate: shiftDate(job.serviceEndDate, days),
   scheduledStart: shiftText(job.scheduledStart, days),

@@ -12,6 +12,7 @@ export const OVERRIDE_KINDS = {
   FORM: 'Form',
   QUOTE: 'Quote',
   PO: 'Customer PO',
+  CUSTOMER: 'Customer',
   CONFLICT: 'Earlier conflict',
 } as const;
 export type OverrideKind = keyof typeof OVERRIDE_KINDS;
@@ -60,14 +61,15 @@ const LOG = Prisma.sql`
              CASE WHEN (e.new->'blocks')::text ~ '"(TRUCK_EQUIPMENT|TRUCK_CALIBRATION|EQUIPMENT_NEEDED):' THEN 'EQUIPMENT' END,
              CASE WHEN (e.new->'blocks')::text ~ '"FORMS_BEFORE_WORK:' THEN 'FORM' END,
              CASE WHEN (e.new->'blocks')::text ~ '"CUSTOMER_PO:' THEN 'PO' END,
+             CASE WHEN (e.new->'blocks')::text ~ '"CUSTOMER:' THEN 'CUSTOMER' END,
              -- Everything else is about the truck itself.
-             CASE WHEN (e.new->'blocks')::text ~ '"(?!PERSON:|TIME_OFF:|ON_LEAVE:|OTHER_JOB:|CERTIFICATE:|CERTIFICATES_NEEDED:|TRUCK_EQUIPMENT:|TRUCK_CALIBRATION:|EQUIPMENT_NEEDED:|FORMS_BEFORE_WORK:|CUSTOMER_PO:)[A-Z_]+:' THEN 'TRUCK' END
+             CASE WHEN (e.new->'blocks')::text ~ '"(?!PERSON:|TIME_OFF:|ON_LEAVE:|OTHER_JOB:|CERTIFICATE:|CERTIFICATES_NEEDED:|TRUCK_EQUIPMENT:|TRUCK_CALIBRATION:|EQUIPMENT_NEEDED:|FORMS_BEFORE_WORK:|CUSTOMER_PO:|CUSTOMER:)[A-Z_]+:' THEN 'TRUCK' END
            ], NULL)
          END AS kinds
   FROM "RecordEvent" e
   LEFT JOIN "WorkOrder" w ON e."recordType" = 'WORK_ORDER' AND w.id = e."recordId"
   LEFT JOIN "Quote" q ON e.action = 'MADE_FROM_QUOTE' AND q.id = w."quoteId"
-  LEFT JOIN "Customer" c ON c.id = q."customerId"
+  LEFT JOIN "Customer" c ON c.id = COALESCE(q."customerId", e.new->>'customerId')
   WHERE e.reason IS NOT NULL
     AND ((e."recordType" IN ('WORK_ORDER', 'CALIBRATION') AND e.action = 'OVERRIDE' AND e.old->>'conflict' IS NOT NULL)
       OR (e."recordType" = 'WORK_ORDER' AND e.action IN ('START_ALLOWED', 'MADE_FROM_QUOTE')))`;
