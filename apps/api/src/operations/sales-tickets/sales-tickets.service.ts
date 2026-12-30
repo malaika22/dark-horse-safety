@@ -1135,7 +1135,7 @@ export class SalesTicketsService {
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.salesTicketOfficeLine.create({ data: { salesTicketId: row.id, kind, amount, reason, createdById: user.id, createdByName: by } });
       return this.revalue(tx, user, row, [...row.officeLines, { amount }], {
-        title: `Office ${word} added`, detail: `${by} - ${signedUsd(amount)} - ${reason}`, told: `put a ${word} on`,
+        title: `Office ${word} added`, detail: `${by}: ${signedUsd(amount)}, ${reason}`, told: `put a ${word} on`,
       });
     });
     return { data: await this.detailOf(updated) };
@@ -1150,7 +1150,7 @@ export class SalesTicketsService {
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.salesTicketOfficeLine.update({ where: { id: line.id }, data: { removedAt: new Date(), removedByName: by } });
       return this.revalue(tx, user, row, row.officeLines.filter((one) => one.id !== line.id), {
-        title: `Office ${word} taken off`, detail: `${by} - ${signedUsd(Number(line.amount))} - ${line.reason}`, told: `took a ${word} off`,
+        title: `Office ${word} taken off`, detail: `${by}: ${signedUsd(Number(line.amount))}, ${line.reason}`, told: `took a ${word} off`,
       });
     });
     return { data: await this.detailOf(updated) };
