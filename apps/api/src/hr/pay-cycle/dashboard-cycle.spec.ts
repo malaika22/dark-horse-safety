@@ -86,7 +86,7 @@ describe('dashboardCycle', () => {
   it('puts the HR and Operations dashboards, payroll and billing on the same older cycle', async () => {
     const prisma = fakePrisma([both('c19')]);
     const hr = await new HrCockpitService(prisma).cockpit({ id: 'u1' } as never);
-    const ops = await new OpsDashboardService(prisma, { count: () => Promise.resolve(0) } as never, {} as never, {} as never).operations();
+    const ops = await new OpsDashboardService(prisma, { count: () => Promise.resolve(0) } as never, {} as never, {} as never, { counts: () => Promise.resolve([]) } as never).operations();
     expect(hr.data.period).toMatchObject({ id: 'c19', state: 'LOCKED', isCurrent: false });
     expect(ops.data.period).toEqual(hr.data.period);
     expect(hr.data.cycle).toMatchObject({ code: 'c19', lockIn: 'LOCKED' });
@@ -113,7 +113,7 @@ describe('dashboardCycle', () => {
         },
         restrictedRecord: { findMany: () => Promise.resolve([]) },
       });
-      return (await new OpsDashboardService(prisma, {} as never, {} as never, {} as never).main({ id: 'u1' })).data;
+      return (await new OpsDashboardService(prisma, {} as never, {} as never, {} as never, {} as never).main({ id: 'u1' })).data;
     };
     expect((await answer('ADMIN')).gross).toMatchObject({ value: 31337, source: 'PAY_CHECKS', people: 1 });
     for (const role of ['SUPERVISOR', 'OPERATOR']) {

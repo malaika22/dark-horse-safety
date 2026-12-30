@@ -188,6 +188,8 @@ export class FormsService {
         filledIn: app && {
           at: app.filledAt && sentAt && Math.abs(sentAt.getTime() - app.filledAt.getTime()) >= 60_000 ? app.filledAt : null,
           place: app.place && { ...app.place, milesFromSite: milesBetween(app.place, job?.location) },
+          /** What the technician wrote when sending it again. */
+          note: app.note,
         },
         links: {
           workOrder: job ? { id: job.id, code: job.code } : row.workOrderCode ? { id: null, code: row.workOrderCode } : null,
@@ -443,8 +445,8 @@ export class FormsService {
     return answers;
   }
 
-  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound & { place: Place | null; filledAt: Date | null } {
-    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string; capturedAt?: unknown; gps?: { lat?: unknown; lng?: unknown } | null };
+  private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound & { place: Place | null; filledAt: Date | null; note: string | null } {
+    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string; capturedAt?: unknown; note?: string; gps?: { lat?: unknown; lng?: unknown } | null };
     const { lat, lng } = kept.gps ?? {};
     return {
       // As the form was when it was filled in; later versions may ask other things.
@@ -453,6 +455,7 @@ export class FormsService {
       signatureUrl: kept.signatureUrl,
       place: typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null,
       filledAt: day(kept.capturedAt),
+      note: kept.note ?? null,
     };
   }
 

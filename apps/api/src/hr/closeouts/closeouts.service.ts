@@ -9,8 +9,8 @@ import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { isClientRecord } from '../../common/client-record';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { assignmentOf, tell } from '../../mobile/notices';
-import { CloseoutDecisionDto, CloseoutListQueryDto } from './dto/closeout.dto';
-import { isLive, livePackets, money, shortName, type FlagItem, type FormItem, type LivePacket, type PhotoItem, type PoItem, type SalesLine, type TimeRow } from './closeout-packet';
+import { CloseoutDecisionDto } from './dto/closeout.dto';
+import { isLive, livePackets, money, type FlagItem, type FormItem, type LivePacket, type PhotoItem, type PoItem, type SalesLine, type TimeRow } from './closeout-packet';
 
 function displayUser(user: {
   firstName?: string | null;
@@ -20,45 +20,6 @@ function displayUser(user: {
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
   if (name) return name;
   return user.email?.split('@')[0] ?? 'Admin';
-}
-
-function formatAge(d: Date) {
-  const hours = Math.max(
-    0,
-    Math.floor((Date.now() - d.getTime()) / 3_600_000),
-  );
-  if (hours < 24) return `${hours} HR${hours === 1 ? '' : 'S'} AGO`;
-  // Whole days, like the Oldest KPI.
-  const days = Math.floor(hours / 24);
-  return `${days} DAY${days === 1 ? '' : 'S'} AGO`;
-}
-
-function formatServiceDate(d: Date | null | undefined) {
-  if (!d) return '—';
-  return d
-    .toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    })
-    .toUpperCase();
-}
-
-function formatSubmittedAt(d: Date) {
-  return (
-    d
-      .toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-        timeZone: 'America/Chicago',
-      })
-      .replace(',', '')
-      .toUpperCase() + ' CT'
-  );
 }
 
 function relativeActionedAgo(d: Date | null | undefined) {
@@ -91,9 +52,6 @@ export class CloseoutsService {
       select: {
         id: true,
         code: true,
-        title: true,
-        category: true,
-        amount: true,
         recordKind: true,
         location: { select: { name: true } },
       },
@@ -103,39 +61,9 @@ export class CloseoutsService {
     },
   } as const;
 
-  private mapList(row: {
-    id: string;
-    flagCount: number;
-    submittedAt: Date;
-    status: CloseoutStatus;
-    locationLabel: string | null;
-    customer: { name: string };
-    workOrder: { code: string };
-    submittedBy: { firstName: string; lastName: string } | null;
-  }) {
-    const customerShort = row.customer.name
-      .replace(/\s+(Energy|Well Services|Co\.|LLC|Inc\.?)$/i, '')
-      .trim()
-      .toUpperCase();
-    return {
-      id: row.id,
-      workOrderCode: row.workOrder.code,
-      customerShort,
-      customerName: row.customer.name,
-      technician: row.submittedBy
-        ? shortName(row.submittedBy.firstName, row.submittedBy.lastName)
-        : '—',
-      ageLabel: formatAge(row.submittedAt),
-      flagCount: row.flagCount,
-      status: row.status,
-      locationLabel: row.locationLabel,
-    };
-  }
-
-  /** Open closeouts with their sections worked out now (closeout-packet); the others as they were stored. */
-  private async current<T extends Parameters<typeof livePackets>[1][number] & Parameters<typeof isLive>[0]>(rows: T[], withPhotos = true) {
-    const live = await livePackets(this.prisma, rows.filter(isLive), withPhotos);
-    return rows.map((row): T & Partial<LivePacket> => ({ ...row, ...live.get(row.id) }));
+  /** An open closeout with its sections worked out now (closeout-packet); any other as it was stored. */
+  private async current<T extends Parameters<typeof livePackets>[1][number] & Parameters<typeof isLive>[0]>(row: T): Promise<T & Partial<LivePacket>> {
+    return { ...row, ...(isLive(row) ? (await livePackets(this.prisma, [row])).get(row.id) : undefined) };
   }
 
   private mapDetail(
@@ -149,8 +77,8 @@ export class CloseoutsService {
       status: CloseoutStatus;
       locationLabel: string | null;
       flagCount: number;
-      flags: unknown;
       avgDistanceMi: Prisma.Decimal | number | null;
+      flags: unknown;
       timeRows: unknown;
       forms: unknown;
       photos: unknown;
@@ -166,9 +94,6 @@ export class CloseoutsService {
       workOrder: {
         id: string;
         code: string;
-        title: string | null;
-        category: string | null;
-        amount: Prisma.Decimal | null;
         location: { name: string } | null;
       };
       submittedBy: { id: string; firstName: string; lastName: string } | null;
@@ -180,108 +105,35 @@ export class CloseoutsService {
     const photos = asArray<PhotoItem>(row.photos);
     const salesLines = asArray<SalesLine>(row.salesLines);
     const purchaseOrders = asArray<PoItem>(row.purchaseOrders);
-    const tech = row.submittedBy
-      ? shortName(row.submittedBy.firstName, row.submittedBy.lastName)
-      : '—';
-    const location =
-      row.locationLabel ||
-      row.workOrder.location?.name ||
-      row.workOrder.title ||
-      '—';
-
+    const tech = row.submittedBy ? `${row.submittedBy.firstName} ${row.submittedBy.lastName}`.trim() : null;
     return {
       id: row.id,
       workOrderId: row.workOrderId,
       workOrderCode: row.workOrder.code,
       customerId: row.customerId,
       customerName: row.customer.name,
-      locationLabel: location,
-      headerLabel: `${row.workOrder.code} · ${row.customer.name} · ${location}`,
-      serviceDateLabel: formatServiceDate(row.serviceDate),
+      location: row.locationLabel || row.workOrder.location?.name || null,
+      serviceDate: row.serviceDate?.toISOString() ?? null,
       submittedBy: tech,
-      submittedAtLabel: formatSubmittedAt(row.submittedAt),
+      submittedById: row.submittedById,
+      submittedAt: row.submittedAt.toISOString(),
       status: row.status,
       flagCount: row.flagCount,
+      avgDistanceMi: row.avgDistanceMi == null ? null : money(row.avgDistanceMi),
       flags,
       /** False on one that was accepted before closeouts kept what the office saw: its sections are not known, not empty. */
       recordsKept: row.flags != null || row.timeRows != null,
-      avgDistanceMi: row.avgDistanceMi != null ? money(row.avgDistanceMi) : null,
       timeRows,
       forms,
       photos,
-      salesLines: salesLines.map((l) => ({
-        ...l,
-        totalLabel: `$${l.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        hoursLabel: l.hours == null ? '—' : l.hours.toFixed(1),
-      })),
+      salesLines,
       salesTotal: money(row.salesTotal),
-      salesTotalLabel: `$${money(row.salesTotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      purchaseOrders: purchaseOrders.map((p) => ({
-        ...p,
-        amountLabel: `$${p.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      })),
+      purchaseOrders,
       salesTicketId: row.salesTicketId,
       submissionNote: row.submissionNote,
       decisionNote: row.decisionNote,
       decidedAt: row.decidedAt?.toISOString() ?? null,
       decidedByName: row.decidedByName,
-      actionedAgo:
-        row.status !== CloseoutStatus.PENDING
-          ? relativeActionedAgo(row.decidedAt)
-          : null,
-    };
-  }
-
-  /** One queue per status (Pending by default; Held and Returned stay open on the HR dashboard too). */
-  async overview(query: CloseoutListQueryDto = {}) {
-    const status = query.status ?? CloseoutStatus.PENDING;
-    const [stored, grouped] = await Promise.all([
-      this.prisma.closeoutReview.findMany({
-        where: { status },
-        orderBy: { submittedAt: 'asc' },
-        include: this.include,
-        take: 200,
-      }),
-      this.prisma.closeoutReview.groupBy({
-        by: ['status'],
-        where: { status: { in: [CloseoutStatus.PENDING, CloseoutStatus.HELD, CloseoutStatus.RETURNED] } },
-        _count: { _all: true },
-      }),
-    ]);
-    const counts = Object.fromEntries(grouped.map((g) => [g.status, g._count._all]));
-    const rows = await this.current(stored, false);
-
-    const openFlags = rows.reduce((s, r) => s + r.flagCount, 0);
-    const distances = rows
-      .map((r) => (r.avgDistanceMi != null ? money(r.avgDistanceMi) : null))
-      .filter((d): d is number => d != null);
-    const avgDistance = distances.length
-      ? `${(Math.round((distances.reduce((a, b) => a + b, 0) / distances.length) * 10) / 10).toFixed(1)} MI`
-      : '—';
-    const oldest = rows[0];
-    const oldestDays = oldest
-      ? Math.max(0, Math.floor((Date.now() - oldest.submittedAt.getTime()) / 86_400_000))
-      : 0;
-
-    return {
-      data: {
-        status,
-        kpis: {
-          openFlags,
-          openMeta: 'Unresolved',
-          avgDistance,
-          avgMeta: distances.length ? 'Clock-in from job site' : 'No GPS distance recorded',
-          oldestFlag: `${oldestDays}D`,
-          oldestMeta: 'Awaiting review',
-        },
-        pending: rows.map((r) => this.mapList(r)),
-        pendingCount: counts[CloseoutStatus.PENDING] ?? 0,
-        counts: {
-          PENDING: counts[CloseoutStatus.PENDING] ?? 0,
-          HELD: counts[CloseoutStatus.HELD] ?? 0,
-          RETURNED: counts[CloseoutStatus.RETURNED] ?? 0,
-        },
-      },
     };
   }
 
@@ -292,7 +144,7 @@ export class CloseoutsService {
     });
     if (!row) throw new NotFoundException('Closeout not found');
     // Every time it was sent and every answer, with the reason: a corrected closeout keeps what was returned and why.
-    const [current] = await this.current([row]);
+    const current = await this.current(row);
     return { data: { ...this.mapDetail(current), rounds: await this.flow.closeoutRounds(this.prisma, row.workOrderId) } };
   }
 
@@ -300,9 +152,7 @@ export class CloseoutsService {
     const row = await this.prisma.closeoutReview.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Closeout not found');
     const note = dto.note?.trim() || null;
-    if (dto.decision === 'RETURN' && !note) {
-      throw new BadRequestException('Give the technician a reason for the return');
-    }
+    if (dto.decision !== 'ACCEPT' && !note) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Write down a reason.' });
 
     const status =
       dto.decision === 'ACCEPT'
@@ -376,7 +226,7 @@ export class CloseoutsService {
     const text = {
       ACCEPTED: { type: 'CLOSEOUT_ACCEPTED', title: 'Closeout accepted', body: `Your closeout for ${code} was accepted.` },
       RETURNED: { type: 'CLOSEOUT_NEEDS_REVIEW', title: 'Closeout returned', body: `Your closeout for ${code} came back: ${note}`, actionLabel: 'Review' },
-      HELD: { type: 'CLOSEOUT_HELD', title: 'Closeout on hold', body: `The office is holding your closeout for ${code}${note ? `: ${note}` : '.'}` },
+      HELD: { type: 'CLOSEOUT_HELD', title: 'Closeout on hold', body: `The office is holding your closeout for ${code}: ${note}` },
     }[status];
     const reference = { type: 'CLOSEOUT', id: workOrderId, workOrderId, assignmentId: await assignmentOf(tx, submittedById, workOrderId) };
     await tell(tx, user.id, [{ to: submittedById, thread: `co:${id}`, at, ...text, reference }]);

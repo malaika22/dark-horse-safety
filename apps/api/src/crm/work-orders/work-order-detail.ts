@@ -274,7 +274,7 @@ export function openItems(job: {
     add(
       'closeout',
       state[job.closeout.status] ?? 'Closeout waiting for review',
-      `/hr/closeout-review?status=${job.closeout.status}&id=${job.closeout.id}`,
+      `/operations/review/closeouts/${job.closeout.id}`,
     );
   }
   const live = job.tickets.filter((t) => t.status !== 'CANCELLED');
