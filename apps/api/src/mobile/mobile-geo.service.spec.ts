@@ -35,16 +35,19 @@ describe('mobile address lookup', () => {
   });
 
   it('finds the address of a pin, or null when there is none', async () => {
-    reply({ status: 'OK', results: [{ formatted_address: '410 W Texas Ave' }] });
+    const fetched = reply({ results: [{ formattedAddress: '410 W Texas Ave' }, { formattedAddress: 'Midland, TX' }] });
     expect((await service.reverse('u', '31.9', '-102.1')).data).toEqual({ address: '410 W Texas Ave', lat: 31.9, lng: -102.1 });
-    reply({ status: 'ZERO_RESULTS', results: [] });
+    const [url, init] = fetched.mock.calls[0];
+    expect(url).toBe('https://geocode.googleapis.com/v4/geocode/location/31.9,-102.1?languageCode=en&regionCode=US');
+    expect(init?.headers).toEqual({ 'X-Goog-Api-Key': 'test-key', 'X-Goog-FieldMask': 'results.formattedAddress' });
+    reply({});
     expect((await service.reverse('u', '0', '0')).data.address).toBeNull();
   });
 
   it('refuses a missing coordinate and reports a provider failure', async () => {
     await expect(service.reverse('u', '', '-102.1')).rejects.toMatchObject({ status: 400 });
     await expect(service.reverse('u', '91', '-102.1')).rejects.toMatchObject({ status: 400 });
-    reply({ status: 'REQUEST_DENIED' });
+    reply({ error: { code: 403, status: 'PERMISSION_DENIED' } }, 403);
     await expect(service.reverse('u', '31.9', '-102.1')).rejects.toMatchObject({ status: 502 });
     reply({}, 500);
     await expect(service.autocomplete('u', '410 W Texas')).rejects.toMatchObject({ status: 502 });

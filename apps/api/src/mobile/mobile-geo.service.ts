@@ -18,7 +18,7 @@ export class MobileGeoService {
     return key;
   }
 
-  /** The provider's error is logged by status only: its URL holds the key and the technician's address. */
+  /** The provider's error is logged by status only: its URL holds the technician's location. */
   private async call<T>(what: string, url: string, init?: RequestInit): Promise<T> {
     let status = 'no response';
     try {
@@ -28,10 +28,6 @@ export class MobileGeoService {
     } catch {
       // timeout or network error
     }
-    return this.failed(what, status);
-  }
-
-  private failed(what: string, status: string): never {
     this.log.error(`${what} failed: ${status}`);
     throw new BadGatewayException({ code: 'ADDRESS_LOOKUP_FAILED', message: 'Address lookup is not available right now. Try again.' });
   }
@@ -65,9 +61,10 @@ export class MobileGeoService {
     if (!(Math.abs(lat) <= 90)) details.lat = 'lat must be a number from -90 to 90.';
     if (!(Math.abs(lng) <= 180)) details.lng = 'lng must be a number from -180 to 180.';
     if (Object.keys(details).length) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'lat and lng are required.', details });
-    const params = new URLSearchParams({ latlng: `${lat},${lng}`, language: 'en', key: this.key() });
-    const body = await this.call<{ status: string; results?: { formatted_address?: string }[] }>('Pin lookup', `https://maps.googleapis.com/maps/api/geocode/json?${params}`);
-    if (body.status !== 'OK' && body.status !== 'ZERO_RESULTS') this.failed('Pin lookup', body.status);
-    return { data: { address: body.results?.[0]?.formatted_address ?? null, lat, lng } };
+    // Geocoding v4: the older /maps/api/geocode refuses Google's free demo key. Nothing found is an empty answer.
+    const body = await this.call<{ results?: { formattedAddress?: string }[] }>('Pin lookup', `https://geocode.googleapis.com/v4/geocode/location/${lat},${lng}?languageCode=en&regionCode=US`, {
+      headers: { 'X-Goog-Api-Key': this.key(), 'X-Goog-FieldMask': 'results.formattedAddress' },
+    });
+    return { data: { address: body.results?.[0]?.formattedAddress ?? null, lat, lng } };
   }
 }
