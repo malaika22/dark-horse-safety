@@ -415,6 +415,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /settings/forms/builder | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.SettingsController.saveFormDraft",
   "POST /settings/forms/submissions/mark-reviewed | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.SettingsController.markSubmissionsReviewed",
   "POST /settings/logins | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.LoginsController.create",
+  "POST /settings/logins/:id/approve-new | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.LoginsController.approveNew",
   "POST /settings/logins/:id/disable | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.LoginsController.disable",
   "POST /settings/logins/:id/enable | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.LoginsController.enable",
   "POST /settings/logins/:id/refuse | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.LoginsController.refuse",

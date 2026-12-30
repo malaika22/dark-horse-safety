@@ -213,4 +213,155 @@ describeWithDatabase('Settings → Users: the real logins', () => {
       await prisma.user.count({ where: { role: 'ADMIN', status: 'ACTIVE' } }),
     ).toBe(1);
   });
+
+  it('makes a technician from a phone sign-up, and shows the admin what the phone sent', async () => {
+    const email = `signup-${tail}`;
+    const sent = await call('post', '/auth/register', {
+      email,
+      phone: `+1432${String(Date.now()).slice(-7)}`,
+      firstName: 'Typed',
+      lastName: 'Person',
+      role: 'technician',
+      password: 'Qa-signup-1',
+      confirmPassword: 'Qa-signup-1',
+    });
+    expect(sent.status).toBe(201);
+    const { id, phone } = await prisma.user.findUniqueOrThrow({
+      where: { email },
+    });
+    expect((await call('get', `/settings/logins/${id}`)).data).toMatchObject({
+      status: 'WAITING',
+      firstName: 'Typed',
+      lastName: 'Person',
+      email,
+      phone,
+    });
+
+    const body = {
+      signInName: email,
+      firstName: 'Typed',
+      lastName: 'Person',
+      roleTitle: 'Field Technician',
+    };
+    const path = `/settings/logins/${id}/approve-new`;
+    const people = () => prisma.employee.count({ where: { email } });
+    const supervisor = await signInAs(app, 'SUPERVISOR');
+    expect((await call('post', path, body, supervisor)).status).toBe(403);
+    // The wrong address, or a supervisor who does not exist: no employee is left behind.
+    expect(
+      (await call('post', path, { ...body, signInName: 'other@qa.invalid' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await call('post', path, { ...body, supervisorId: 'nobody' })).status,
+    ).toBe(400);
+    expect(await people()).toBe(0);
+
+    // Twice at once: one technician.
+    const both = await Promise.all([
+      call('post', path, body),
+      call('post', path, body),
+    ]);
+    expect(both.map(({ status }) => status).sort()).toEqual([201, 404]);
+    expect(await people()).toBe(1);
+    const made = both.find(({ status }) => status === 201)!.data!;
+    const personId = made.employeeId as string;
+    try {
+      expect(made.temporaryPassword).toEqual(expect.any(String));
+      const personal = (
+        await call('get', `/hr/employees/${personId}/restricted`)
+      ).data as { available: boolean; fields: { key: string; value: string }[] };
+      // Kept sealed when the server has the data key, else handed back to the admin.
+      expect(made.phoneNotSaved).toBe(personal.available ? null : phone);
+      if (personal.available)
+        expect(
+          personal.fields.find(({ key }) => key === 'personal_phone')?.value,
+        ).toBe(phone);
+
+      await prisma.mobileProfile.create({
+        data: {
+          userId: id,
+          homeAddress: '1 QA Street',
+          homeLat: 31.5,
+          homeLng: -102.5,
+          homeLocationSetAt: new Date(),
+        },
+      });
+      await prisma.mobileDevice.create({
+        data: {
+          userId: id,
+          deviceId: code,
+          platform: 'android',
+          pushToken: 'qa-secret-token',
+          locationPermission: 'WHILE_USING',
+        },
+      });
+      await prisma.homeLocationChangeRequest.create({
+        data: { userId: id, employeeId: personId, address: '2 QA Street' },
+      });
+      await prisma.locationAccessRequest.create({
+        data: { userId: id, employeeId: personId, note: 'QA off' },
+      });
+      await prisma.supervisorMessage.create({
+        data: {
+          userId: id,
+          employeeId: personId,
+          kind: 'ONCALL_CHECKIN',
+          body: 'On-call check-in at 32.1,-101.9 (inside the area)',
+        },
+      });
+      await prisma.timeEntry.create({
+        data: {
+          employeeId: personId,
+          workDate: new Date('2026-12-03T00:00:00Z'),
+          cycleLabel: 'QA',
+          clockIn: '07:05',
+          clockInLat: 31.9,
+          clockInLng: -102.1,
+          clockInDistanceMi: 0.2,
+          workOrderCode: 'QA-WO',
+        },
+      });
+      const phoneApp = `/hr/employees/${personId}/phone-app`;
+      expect((await call('get', phoneApp, undefined, supervisor)).status).toBe(403);
+      const shown = await call('get', phoneApp);
+      expect(shown.data).toMatchObject({
+        phoneApp: true,
+        login: { name: 'Typed Person', email, phone: null, signUp: {} },
+        home: { address: '1 QA Street', lat: 31.5, lng: -102.5 },
+        homeRequests: [
+          { address: '2 QA Street', lat: null, status: 'PENDING_REVIEW' },
+        ],
+        accessRequests: [{ text: 'QA off', status: 'SENT' }],
+        phones: [{ platform: 'android', locationPermission: 'WHILE_USING' }],
+        places: [
+          { kind: 'CHECK_IN', lat: 32.1, lng: -101.9 },
+          {
+            kind: 'CLOCK_IN',
+            at: '2026-12-03T13:05:00.000Z',
+            lat: 31.9,
+            distanceMi: 0.2,
+            job: 'QA-WO',
+          },
+        ],
+        morePlaces: false,
+      });
+      expect(JSON.stringify(shown)).not.toContain('qa-secret-token');
+    } finally {
+      const mine = { where: { userId: id } };
+      await prisma.mobileProfile.deleteMany(mine);
+      await prisma.mobileDevice.deleteMany(mine);
+      await prisma.homeLocationChangeRequest.deleteMany(mine);
+      await prisma.locationAccessRequest.deleteMany(mine);
+      await prisma.supervisorMessage.deleteMany(mine);
+      await prisma.recordEvent.deleteMany({ where: { recordId: personId } });
+      const { code: number } = await prisma.employee.delete({
+        where: { id: personId },
+      });
+      await prisma.restrictedRecord.deleteMany({ where: { recordKey: number } });
+      await prisma.accessAuditEvent.deleteMany({
+        where: { target: `EMPLOYEE ${number}` },
+      });
+    }
+  });
 });

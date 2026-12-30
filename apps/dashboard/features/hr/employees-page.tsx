@@ -31,6 +31,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { WaitingSignUps } from "@/features/settings/waiting-sign-ups";
 import { rangeText } from "@/features/dashboard/period-picker";
 import type { DashboardPeriod } from "@/lib/operations-api";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
@@ -792,6 +793,7 @@ export function EmployeesPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      {user?.role?.toUpperCase() === "ADMIN" ? <WaitingSignUps /> : null}
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell

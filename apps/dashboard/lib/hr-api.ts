@@ -340,6 +340,50 @@ export type HrEmployeeAccess =
       self: boolean;
     };
 
+/** What the phone app holds of one person. Admins only. */
+export type HrPhoneApp = {
+  phoneApp: boolean;
+  login: {
+    name: string;
+    email: string | null;
+    phone: string | null;
+    madeAt: string;
+    lastSignInAt: string | null;
+    /** Null: the office made this login. */
+    signUp: { approvedAt: string; approvedBy: string } | null;
+  } | null;
+  notificationsEnabled: boolean | null;
+  /** lat and lng are null when the address was typed by hand. */
+  home: { address: string | null; lat: number | null; lng: number | null; setAt: string | null } | null;
+  homeRequests: Array<HrPhoneRequest & { address: string; lat: number | null; lng: number | null; reason: string | null }>;
+  accessRequests: Array<HrPhoneRequest & { text: string | null }>;
+  phones: Array<{
+    id: string;
+    platform: string;
+    appVersion: string | null;
+    locationPermission: string | null;
+    pushEnabled: boolean;
+    firstSeenAt: string;
+    lastSeenAt: string;
+  }>;
+  places: Array<{
+    id: string;
+    kind: "CLOCK_IN" | "CLOCK_OUT" | "CHECK_IN";
+    at: string | null;
+    day: string;
+    lat: number;
+    lng: number;
+    distanceMi: number | null;
+    site: string | null;
+    job: string | null;
+    timeEntryId: string | null;
+    flagged: boolean;
+  }>;
+  /** There may be older places than these. */
+  morePlaces: boolean;
+};
+type HrPhoneRequest = { id: string; status: string; sentAt: string; decidedAt: string | null; decidedBy: string | null; note: string | null };
+
 /** Shown once: the API keeps no copy of the password. */
 export type HrTemporaryPassword = {
   signInName: string;
@@ -1091,6 +1135,8 @@ export const hrApi = {
   employeeTraining: (id: string) => api.get<ApiData<HrEmployeeTraining[]>>(`/hr/employees/${id}/training`),
   employeeTimeOff: (id: string) => api.get<ApiData<HrEmployeeTimeOff>>(`/hr/employees/${id}/time-off`),
   employeeEquipment: (id: string) => api.get<ApiData<HrEmployeeEquipment>>(`/hr/employees/${id}/equipment`),
+  /** Admins only: home, phones and the places sent. */
+  employeePhoneApp: (id: string) => api.get<ApiData<HrPhoneApp>>(`/hr/employees/${id}/phone-app`),
   /** Admins only: who gave, changed or ended this person's login. */
   employeeHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/EMPLOYEE_ACCESS/${id}?pageSize=100`),
   /** `shared`: another employee has the same name, so the card expenses can't be told apart. */

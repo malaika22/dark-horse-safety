@@ -217,6 +217,9 @@ export const settingsApi = {
   disableLogin: (id: string, reason: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/disable`, { reason }),
   enableLogin: (id: string, phoneApp: boolean) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/enable`, { phoneApp }),
   changeLoginRole: (id: string, role: HrLoginRole) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/role`, { role }),
+  /** Makes the employee from the sign-up. `phoneNotSaved`: the typed number, when the server could not store it. */
+  approveNewSignUp: (id: string, body: { signInName: string; firstName: string; lastName: string; roleTitle: string }) =>
+    api.post<{ data: HrTemporaryPassword & { employeeId: string; phoneNotSaved: string | null } }>(`/settings/logins/${id}/approve-new`, body),
   refuseSignUp: (id: string, reason: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/refuse`, { reason }),
   tieLogin: (id: string, employeeId: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/tie`, { employeeId }),
   untieLogin: (id: string) => api.post<{ data: LoginDetail }>(`/settings/logins/${id}/untie`, {}),
@@ -416,6 +419,10 @@ export type LoginsPage = {
 };
 
 export type LoginDetail = LoginRow & {
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  phone: string | null;
   phoneApp: boolean;
   /** Why its employee may not have a login. */
   refusal: string | null;

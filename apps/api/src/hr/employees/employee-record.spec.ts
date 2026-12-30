@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EmployeePhoneService } from './employee-phone.service';
 import { EmployeeRecordService } from './employee-record.service';
 import { EmployeesController } from './employees.controller';
 import { EmployeesService } from './employees.service';
@@ -340,6 +341,7 @@ describe('employee page', () => {
       providers: [
         { provide: PrismaService, useValue: prisma },
         { provide: RestrictedService, useValue: restricted },
+        { provide: EmployeePhoneService, useValue: { show: () => ({}) } },
         { provide: EmployeeRecordService, useValue: records },
         {
           provide: EmployeesService,
