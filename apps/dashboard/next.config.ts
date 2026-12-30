@@ -94,8 +94,16 @@ const nextConfig: NextConfig = {
         destination: `${destination}&status=`,
         permanent: false,
       })),
+      // Asked for one customer, their requirements are on the customer's own page.
+      {
+        source: "/crm/requirements",
+        has: [{ type: "query" as const, key: "customerId", value: "(?<customer>.+)" }],
+        destination: "/crm/accounts/:customer?tab=rules&customerId=",
+        permanent: false,
+      },
       ...[
         ["/crm/pricing-rules", "/crm/price-list?tab=customer-prices"],
+        ["/crm/requirements", "/crm/accounts?tab=requirements"],
         ["/crm/netsuite-item-mapping", "/crm/price-list"],
         ["/crm/item-rate-mapping", "/crm/price-list?price=set"],
         ["/crm/netsuite-customer-mapping", "/crm/accounts"],

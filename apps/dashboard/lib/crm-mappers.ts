@@ -1,4 +1,4 @@
-import type { DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import type {
   CrmContact,
   CrmCustomerListItem,
@@ -267,6 +267,8 @@ export function mapRequirementRow(r: CrmRequirement): RequirementRow {
     owner: shortUserName(r.owner),
     due: fmtIsoDate(r.dueDate),
     evidence: requirementEvidenceBadge(r),
+    recordStatus: sentenceCase((r.status ?? "").replace(/_/g, " ")),
+    notes: r.notes,
   };
 }
 

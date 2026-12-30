@@ -36,7 +36,10 @@ function AddHeaderButton({
   );
 }
 
+/** Customers adds a customer, or a requirement on that tab. */
 export function AddCustomerHeaderButton() {
+  const canManage = useCanManage();
+  if (useUrlValue("tab") === "requirements") return canManage ? <AddHeaderButton href="/crm/requirements/new" label="Add requirement" shortLabel="Add" /> : null;
   return (
     <AddHeaderButton
       href="/crm/accounts/new"
@@ -80,17 +83,6 @@ export function PriceListHeaderButton() {
     >
       Add an item
     </DashboardToolbarButton>
-  );
-}
-
-export function AddRequirementHeaderButton() {
-  if (!useCanManage()) return null;
-  return (
-    <AddHeaderButton
-      href="/crm/requirements/new"
-      label="Add Requirement"
-      shortLabel="Add"
-    />
   );
 }
 
@@ -233,7 +225,6 @@ export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> 
   "/crm/contacts/new": LinkExistingContactHeaderButton,
   "/crm/locations": AddLocationHeaderButton,
   "/crm/price-list": PriceListHeaderButton,
-  "/crm/requirements": AddRequirementHeaderButton,
   "/crm/form-rules": AddFormRuleHeaderButton,
   "/crm/route-rules": AddRouteRuleHeaderButton,
   "/crm/sales-calendar": LogActivityHeaderButton,

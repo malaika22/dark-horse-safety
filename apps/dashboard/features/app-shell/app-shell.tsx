@@ -27,7 +27,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts/new", breadcrumb: "Accounts / Contacts / Add Contact", pageTitle: null },
   {
     path: "/crm/requirements/new",
-    breadcrumb: "CRM / Customer / Customer Requests / Add Requirement",
+    breadcrumb: "Accounts / Customers / Requirements / Add Requirement",
     pageTitle: null,
   },
   {
@@ -47,11 +47,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/crm/accounts", breadcrumb: "Accounts / Customers", pageTitle: "Customers" },
   { path: "/crm/contacts", breadcrumb: "Accounts / Contacts", pageTitle: "Contacts" },
-  {
-    path: "/crm/requirements",
-    breadcrumb: "CRM / Customer / Customer Requests",
-    pageTitle: "Customer Requests",
-  },
   {
     path: "/crm/price-list",
     breadcrumb: "CRM / Customer / Price List",
@@ -311,7 +306,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Customer Requests / Edit Requirement",
+      breadcrumb: "Accounts / Customers / Requirements / Edit Requirement",
       pageTitle: null,
     };
   }

@@ -73,9 +73,9 @@ export function RequirementFormPage({
     [overrideRoleOptions],
   );
 
-  // Opened from a customer page (?customerId=): preselect it and go back there afterwards.
+  // Opened from a customer page (?customerId=): a new one is for that customer, and both go back there afterwards.
   const [customerFromUrl] = useUrlSearch("customerId");
-  const backHref = !isEdit && customerFromUrl ? `/crm/accounts/${customerFromUrl}` : "/crm/requirements";
+  const backHref = customerFromUrl ? `/crm/accounts/${customerFromUrl}?tab=rules` : "/crm/accounts?tab=requirements";
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
   const [notFound, setNotFound] = React.useState(false);
@@ -383,8 +383,8 @@ export function RequirementFormPage({
     return (
       <div className="space-y-3 bg-shell p-6 font-sans text-[13px] uppercase text-[#71717B]">
         <p>Requirement not found. It may have been removed.</p>
-        <DashboardToolbarButton onClick={() => router.push("/crm/requirements")}>
-          Back to customer requests
+        <DashboardToolbarButton onClick={() => router.push(backHref)}>
+          Back to requirements
         </DashboardToolbarButton>
       </div>
     );

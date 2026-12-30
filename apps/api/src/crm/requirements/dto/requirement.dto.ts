@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/swagger';
+import { PartialType, PickType } from '@nestjs/swagger';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -42,6 +42,9 @@ export class RequirementListQueryDto extends ListQueryDto {
   @Type(() => Boolean)
   includeArchived?: boolean;
 }
+
+/** The figures and lists over the requirements: of one customer, or of all. */
+export class RequirementScopeQueryDto extends PickType(RequirementListQueryDto, ['customerId'] as const) {}
 
 export class CreateRequirementDto {
   @ApiProperty()

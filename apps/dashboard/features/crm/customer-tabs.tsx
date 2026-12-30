@@ -36,6 +36,7 @@ import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, 
 import { TicketLines } from "@/features/records/ticket-lines";
 import { CrmHistoryModal } from "./crm-action-modals";
 import { ruleFormName, ruleStage } from "./form-rules-page";
+import { RequirementsPage } from "./requirements-page";
 import { useCrmDialogs } from "./use-crm-dialogs";
 
 type Customer = CrmCustomerOverview;
@@ -655,21 +656,42 @@ export function EquipmentTab({ customer }: { customer: Customer }) {
 }
 
 export function RulesTab({ customer, onChanged }: TabProps) {
+  const canManage = useCanManage();
   const { data, error, reload } = useRecordData(customer.id, () => crmApi.getCustomerRules(customer.id));
   const refresh = () => {
     reload();
     onChanged();
   };
   if (!data) return <RecordLoad what="rules" error={error} onRetry={reload} />;
+  const { requirements } = customer.counts;
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <PriceList rules={data.pricingRules} onChanged={refresh} />
-      <RuleLists customerId={customer.id} rules={data} />
-      {customer.clockInRadius ? (
-        <RecordPanel title="Clock-in radius" icon="activity">
-          <Facts items={[{ label: "For this customer's sites", value: customer.clockInRadius }]} />
-        </RecordPanel>
+    <div className="space-y-6">
+      {data.pricingRules.length || data.formRules.length || data.routeRules.length || customer.clockInRadius ? (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <PriceList rules={data.pricingRules} onChanged={refresh} />
+          <RuleLists customerId={customer.id} rules={data} />
+          {customer.clockInRadius ? (
+            <RecordPanel title="Clock-in radius" icon="activity">
+              <Facts items={[{ label: "For this customer's sites", value: customer.clockInRadius }]} />
+            </RecordPanel>
+          ) : null}
+        </div>
       ) : null}
+      <section aria-labelledby="customer-requirements" className="space-y-3">
+        <h2 id="customer-requirements" className="font-sans text-[15px] font-[510] text-[#E4E4E7]">
+          Requirements <span className="tabular-nums text-[#A1A1AA]">{requirements.toLocaleString("en-US")}</span>
+        </h2>
+        {requirements ? (
+          <RequirementsPage customerId={customer.id} onChanged={onChanged} />
+        ) : (
+          <RecordEmpty
+            icon="clipboard"
+            title="No requirements"
+            later="What this customer asks of you before work starts, like a certificate or a form, shows here."
+            action={canManage ? { label: "Add requirement", href: `/crm/requirements/new?customerId=${customer.id}` } : undefined}
+          />
+        )}
+      </section>
     </div>
   );
 }
@@ -805,30 +827,6 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
             )}
           />
           {all(`/crm/route-rules?customer=${customerId}`, "Open in Route rules")}
-        </div>
-      ) : null}
-      {rules.requirements.length ? (
-        <div>
-          <RelatedList
-            title="Requirements"
-            icon="clipboard"
-            items={rules.requirements}
-            first={10}
-            getKey={(item) => item.id}
-            render={(item) => (
-              <RelatedRow
-                title={<RecordLink href={edit("requirements", item.id)}>{item.name}</RecordLink>}
-                meta={[
-                  item.requirementType,
-                  item.enforcementLevel ? words(item.enforcementLevel) : null,
-                  item.dueDate ? `Due ${formatYardDate(item.dueDate)}` : null,
-                  words(item.status),
-                  item.notes,
-                ]}
-              />
-            )}
-          />
-          {all(`/crm/requirements?customerId=${customerId}`, "Open in Requirements")}
         </div>
       ) : null}
     </div>

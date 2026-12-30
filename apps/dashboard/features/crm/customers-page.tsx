@@ -39,14 +39,17 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { RecordSelect } from "@/features/records/record-list";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { RecordSelect, useRecordData } from "@/features/records/record-list";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { RequirementsPage } from "./requirements-page";
 import { useCustomerNetSuite } from "./customer-netsuite";
 import {
   CUSTOMERS_KPI_SHELL,
   CUSTOMERS_SORT_OPTIONS,
 } from "./crm-constants";
 import type { CustomerRow } from "./crm-types";
-import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { openListTab, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { money } from "@/features/dashboard/cockpit-ui";
 import { dayText, rangeText } from "@/features/dashboard/period-picker";
@@ -194,7 +197,40 @@ function figureColumns(work: boolean, quiet: boolean): DashboardDataTableColumn<
   ];
 }
 
+/** CRM → Customers: the customers, and what they ask of you (each customer's own are on its Rules tab). */
 export function CustomersPage() {
+  useRememberListUrl();
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <CustomersTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+}
+
+function CustomersTabs() {
+  const tab = useUrlValue("tab");
+  // The whole lists, whatever the filters under the tabs.
+  const customers = useRecordData("customers", () => crmApi.listCustomers({ page: 1, pageSize: 1 }));
+  const requirements = useRecordData("requirements", () => crmApi.listRequirements({ page: 1, pageSize: 1 }));
+  const recount = React.useCallback(() => {
+    customers.reload();
+    requirements.reload();
+    // Both only bump a counter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="space-y-4 overflow-x-hidden bg-[#09090B] p-5">
+      <RecordTabs
+        label="Customers"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "customers", label: "Customers", count: customers.data?.total, render: () => <CustomerList onChanged={recount} /> },
+          { id: "requirements", label: "Requirements", count: requirements.data?.total, render: () => <RequirementsPage onChanged={recount} /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+function CustomerList({ onChanged }: { onChanged: () => void }) {
   const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, askPick, dialogs } = useCrmDialogs();
@@ -202,8 +238,6 @@ export function CustomersPage() {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   // Filters, sort and page live in the URL, so refresh, Back and shared links keep them.
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
-  const urlReady = useUrlReady();
-  useRememberListUrl();
   const appliedFilters = React.useMemo(() => filtersFromUrl(url), [url]);
   const setAppliedFilters = (f: DashboardListFiltersState) => setUrl(filtersToUrl(f));
   const [draftFilters, setDraftFilters] =
@@ -267,7 +301,7 @@ export function CustomersPage() {
     return Object.keys(params).length ? params : undefined;
   }, [appliedFilters, url]);
 
-  const { rows, total, totals, kpiData, loading, initialLoading, error, reload } = useCrmList({
+  const { rows, total, totals, kpiData, loading, initialLoading, error, reload: reloadList } = useCrmList({
     list: (p) => crmApi.listCustomers(p),
     mapRow: mapCustomerRow,
     kpi: () => crmApi.customersKpi(),
@@ -277,8 +311,12 @@ export function CustomersPage() {
     sort: sortField,
     direction: sortDirection,
     extraParams,
-    enabled: urlReady,
   });
+
+  const reload = React.useCallback(() => {
+    reloadList();
+    onChanged();
+  }, [reloadList, onChanged]);
 
   const netsuite = useCustomerNetSuite(reload);
 
@@ -666,7 +704,7 @@ export function CustomersPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+    <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (
