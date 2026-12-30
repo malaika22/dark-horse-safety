@@ -24,7 +24,7 @@ function badgeTone(value: string): DashboardBadgeVariant {
   return "operations";
 }
 
-const LIST = "/safety/compliance-documents";
+const LIST = "/safety/filed-forms";
 
 export function ComplianceDocumentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -116,7 +116,7 @@ export function ComplianceDocumentDetailPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Compliance document {id} doesn&apos;t exist.</p>
-        <Link href={listBackHref(LIST)} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to compliance documents</Link>
+        <Link href={listBackHref(LIST)} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to Safety Forms</Link>
       </div>
     );
   }

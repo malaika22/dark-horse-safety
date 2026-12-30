@@ -210,11 +210,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Safety & Compliance / Toolbox Talks",
     pageTitle: "Toolbox Talks",
   },
-  {
-    path: "/safety/permits",
-    breadcrumb: "Safety & Compliance / JSA ∕ PTW Review", // "∕" (U+2215): the breadcrumb splits on every "/".
-    pageTitle: "JSA / PTW Review",
-  },
+  { path: "/safety/filed-forms", breadcrumb: "Safety & Compliance / Safety Forms", pageTitle: null },
   {
     path: "/safety/audits",
     breadcrumb: "Safety & Compliance / Audit Findings",
@@ -236,11 +232,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "OSHA Log",
   },
   { path: "/safety/compliance-packets", breadcrumb: "Safety & Compliance / Customer Compliance Packets", pageTitle: null },
-  {
-    path: "/safety/compliance-documents",
-    breadcrumb: "Safety & Compliance / Compliance Documents",
-    pageTitle: "Compliance Documents",
-  },
   {
     path: "/safety/bbs",
     breadcrumb: "Safety & Compliance / BBS",
@@ -527,11 +518,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     const code = decodeURIComponent(action[1] ?? "").toUpperCase();
     return { breadcrumb: `Safety & Compliance / Corrective Actions / ${code}`, pageTitle: null };
   }
-  const permit = pathname.match(/^\/safety\/permits\/([^/]+)$/);
-  if (permit) {
-    const code = decodeURIComponent(permit[1] ?? "").toUpperCase();
-    return { breadcrumb: `Safety & Compliance / JSA ∕ PTW Review / ${code}`, pageTitle: null };
-  }
   const audit = pathname.match(/^\/safety\/audits\/([^/]+)$/);
   if (audit) {
     const code = decodeURIComponent(audit[1] ?? "").toUpperCase();
@@ -546,10 +532,11 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   if (policy) {
     return { breadcrumb: "Safety & Compliance / Safety Policies", pageTitle: null };
   }
-  const complianceDoc = pathname.match(/^\/safety\/compliance-documents\/([^/]+)$/);
-  if (complianceDoc) {
-    const code = decodeURIComponent(complianceDoc[1] ?? "").toUpperCase();
-    return { breadcrumb: `Safety & Compliance / Compliance Documents / ${code}`, pageTitle: null };
+  // A compliance document, or the review of a JSA or permit: single records of the Safety Forms list.
+  const filedForm = pathname.match(/^\/safety\/(?:compliance-documents|permits)\/([^/]+)$/);
+  if (filedForm) {
+    const code = decodeURIComponent(filedForm[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Safety Forms / ${code}`, pageTitle: null };
   }
   const incident = pathname.match(/^\/safety\/incidents\/([^/]+)$/);
   if (incident) {

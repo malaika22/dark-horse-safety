@@ -1,11 +1,15 @@
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
+import nextConfig from "../../../apps/dashboard/next.config";
 
 // Reads the files as text: no page needs to run for this.
 const DASHBOARD = join(__dirname, "../../../apps/dashboard");
 const config = readFileSync(join(DASHBOARD, "next.config.ts"), "utf8");
 /** The pages merged into another one, as a tab or as the problem filter of Assets: ["/hr/gps-flag-review", "/hr/time-entries?tab=gps-flags"]. */
 const moved = [...config.matchAll(/\["(\/[\w/:-]+)", "(\/[^"]+\?(?:tab|issue)=([\w-]+))"\]/g)].map((match) => ({ from: match[1]!, to: match[2]!.split("?")[0]!, tab: match[3]! }));
+/** Two lists that became one list with a filter for the kind; their single records keep their address. */
+const FILED_FORMS = "/safety/filed-forms";
+const merged = ["/safety/permits", "/safety/compliance-documents"];
 const files = readdirSync(join(DASHBOARD, "features"), { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
 const texts = files.map((file) => ({ file, text: readFileSync(join(DASHBOARD, "features", file), "utf8") }));
 // The API sends links too: what stops a lock, checks on a crew, waiting requests.
@@ -38,7 +42,49 @@ describe("pages that became a tab of another page", () => {
   });
 
   it("have no link or menu entry left", () => {
-    const left = [...texts, ...apiTexts].flatMap(({ file, text }) => moved.filter(({ from }) => new RegExp(`["'\`]${from}["'\`?]`).test(text)).map(({ from }) => `${file}: ${from}`));
+    const gone = [...moved.map(({ from }) => from), ...merged];
+    const left = [...texts, ...apiTexts].flatMap(({ file, text }) => gone.filter((from) => new RegExp(`["'\`]${from}["'\`?]`).test(text)).map((from) => `${file}: ${from}`));
     expect(left).toEqual([]);
+  });
+});
+
+describe("the JSA / PTW Review and Compliance Documents lists, now Safety Forms", () => {
+  /** The first redirect that fits, as Next picks it, without the settings that keep their names. */
+  const opens = async (address: string) => {
+    const url = new URL(address, "http://localhost");
+    for (const { source, destination, has = [] } of await nextConfig.redirects!()) {
+      if (source !== url.pathname) continue;
+      const found = has.map((one) => new RegExp(`^${one.value}$`).exec(url.searchParams.get(one.key ?? "") ?? ""));
+      if (found.includes(null)) continue;
+      return Object.entries(Object.assign({}, ...found.map((match) => match!.groups)) as Record<string, string>).reduce((to, [name, value]) => to.replace(`:${name}`, value), destination);
+    }
+    return null;
+  };
+
+  it("are gone; single records are not", () => {
+    for (const from of merged) {
+      expect([from, existsSync(join(DASHBOARD, "app/(app)", from, "page.tsx"))]).toEqual([from, false]);
+      expect([from, existsSync(join(DASHBOARD, "app/(app)", from, "[id]/page.tsx"))]).toEqual([from, true]);
+    }
+    expect(existsSync(join(DASHBOARD, "app/(app)", FILED_FORMS, "page.tsx"))).toBe(true);
+  });
+
+  it("open the forms they listed, with their filters", async () => {
+    const addresses = {
+      "/safety/permits": "kind=jsa,permit",
+      "/safety/permits?q=28000431&page=2": "kind=jsa,permit",
+      "/safety/permits?type=PTW": "kind=permit&type=",
+      "/safety/permits?type=JSA&chip=not-completed": "kind=jsa&type=&problem=not-completed",
+      "/safety/permits?chip=pending": "kind=jsa,permit&problem=waiting",
+      "/safety/permits?chip=expiring": "kind=jsa,permit&due=ending",
+      "/safety/permits?chip=rejected": "kind=jsa,permit&status=REJECTED",
+      "/safety/compliance-documents": "kind=air,site,submittal",
+      "/safety/compliance-documents?chip=expiring": "kind=air,site,submittal&problem=expiring",
+      "/safety/compliance-documents?chip=mismatch&expiringWithin=60": "kind=air,site,submittal&problem=mismatch&due=60",
+      // Neither ever had a form in it.
+      "/safety/compliance-documents?chip=missing": "kind=air,site,submittal",
+    };
+    for (const [address, settings] of Object.entries(addresses)) expect([address, await opens(address)]).toEqual([address, `${FILED_FORMS}?${settings}`]);
+    expect(await opens("/safety/permits/SFS-1")).toBeNull();
   });
 });

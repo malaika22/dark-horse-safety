@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard, isAdmin, ManagerGuard } from '../../auth/guards/admin.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -11,6 +11,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
 import { BbsDetailsService } from './bbs-details';
+import { FiledFormsService } from './filed-forms';
+import { FiledFormsQueryDto } from './filed-forms.dto';
 import type { PermitRecord } from './permits.data';
 import type { CorrectiveAction } from './safety-ops.data';
 import { appPermits, liveDashboard, oshaFacts } from './safety-live.sync';
@@ -29,6 +31,7 @@ export class SafetyRecordsController {
     private readonly prisma: PrismaService,
     private readonly jsa: JsaDetailsService,
     private readonly bbsDetails: BbsDetailsService,
+    private readonly forms: FiledFormsService,
   ) {}
 
   /** An action with its owner's employee page: the user picked here, or the name the client's incident form gives. */
@@ -94,9 +97,16 @@ export class SafetyRecordsController {
     return { data: this.hub.schedule(id, body) };
   }
 
-  @Get('permits')
-  async permits(@Query() query: Record<string, string | undefined>) {
-    return { data: this.ops.permitsList(query, await appPermits(this.prisma)) };
+  @Get('filed-forms')
+  @ApiOperation({ summary: 'Every filed safety form as one list: JSAs, permits, compliance documents and other forms from the app' })
+  filedForms(@Query() query: FiledFormsQueryDto) {
+    return this.forms.list(query);
+  }
+
+  @Get('filed-forms/export')
+  @ApiOperation({ summary: 'The same list with its filters, as a CSV file' })
+  exportFiledForms(@Query() query: FiledFormsQueryDto) {
+    return this.forms.export(query);
   }
 
   @UseGuards(ManagerGuard)
@@ -314,16 +324,6 @@ export class SafetyRecordsController {
   async note(@Param('id') id: string, @Body() body: { note?: string }, @CurrentUser() user: AuthUser) {
     this.service.incident(id);
     return { data: this.ops.addNote(id, body.note, await this.actor(user)) };
-  }
-
-  @Get('compliance-documents')
-  documents(@Query() query: Record<string, string | undefined>) {
-    return { data: this.service.documents(query) };
-  }
-
-  @Get('compliance-documents/export')
-  exportDocuments(@Query() query: Record<string, string | undefined>) {
-    return { data: this.service.documentsCsv(query) };
   }
 
   @Get('compliance-documents/:id')

@@ -3,21 +3,6 @@ import type { RecordPages } from "@/lib/record-pages";
 
 type ApiData<T> = { data: T };
 
-export type ComplianceSummary = {
-  required: number;
-  requiredMeta: string;
-  blocksPayroll: number;
-  blocksMeta: string;
-  missing: number;
-  missingMeta: string;
-  expired: number;
-  expiredMeta: string;
-  mismatch: number;
-  mismatchMeta: string;
-  /** Forms with an item OUT OF SERVICE / REQUIRES REPAIR / REQUIRES SERVICE / FAIL. */
-  actionNeeded: number;
-};
-
 export type ComplianceDoc = {
   id: string;
   woNumber: string;
@@ -271,17 +256,8 @@ export const safetyRecordsApi = {
     api.get<{ data: { csv: string; filename: string } }>(`/safety/compliance-packets/${id}/export`),
   markCompliancePacketSent: (id: string) =>
     api.post<{ data: CompliancePacket }>(`/safety/compliance-packets/${id}/mark-sent`, {}),
-  documents(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: ComplianceSummary; items: ComplianceDoc[]; total: number; page: number; pageSize: number; filters: { types: string[]; statuses: string[]; customers: string[]; workOrders: string[] } }>>(
-      `/safety/compliance-documents${q(params)}`,
-    );
-  },
   document(id: string) {
     return api.get<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${encodeURIComponent(id)}`);
-  },
-  /** Every document in the list's current view (filters, search, sort) as CSV. */
-  exportDocuments(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ csv: string; filename: string }>>(`/safety/compliance-documents/export${q(params)}`);
   },
   resolveDocument(id: string) {
     return api.post<ApiData<ComplianceDoc>>(`/safety/compliance-documents/${id}/resolve`, {});
@@ -490,14 +466,8 @@ export const safetyRecordsApi = {
   addIncidentNote(id: string, note: string) {
     return api.post<ApiData<{ incidentId: string; notes: Array<{ text: string; meta: string }> }>>(`/safety/incidents/${encodeURIComponent(id)}/notes`, { note });
   },
-  permits(params?: Record<string, string | undefined>) {
-    return api.get<ApiData<{ summary: PermitSummary; items: PermitRecord[]; total: number; page: number; pageSize: number; customers: string[]; reviewers: string[]; statuses: string[] }>>(`/safety/permits${q(params)}`);
-  },
   permit(id: string) {
     return api.get<ApiData<PermitDetail>>(`/safety/permits/${id}`);
-  },
-  createPermit(type: "JSA" | "PTW") {
-    return api.post<ApiData<PermitDetail>>("/safety/permits", { type });
   },
   approvePermit(id: string) {
     return api.post<ApiData<PermitDetail>>(`/safety/permits/${id}/approve`, {});
@@ -514,20 +484,6 @@ export const safetyRecordsApi = {
   overridePermit(id: string, reason: string) {
     return api.post<ApiData<PermitDetail & { denied?: boolean }>>(`/safety/permits/${id}/override`, { reason });
   },
-};
-
-export type PermitSummary = {
-  pending: number;
-  notCompleted: number;
-  completed: number;
-  notApplicable: number;
-  submitted: number;
-  approved: number;
-  rejected: number;
-  active: number;
-  expiring: number;
-  jsa: number;
-  ptw: number;
 };
 
 export type PermitRecord = {

@@ -113,42 +113,6 @@ function shownDocument(stored: ComplianceDoc) {
   };
 }
 
-/** The documents a list request asks for, filtered and sorted (the list pages them, the export takes them all). */
-function documentRows(query: Record<string, string | undefined>) {
-  const q = text(query.q);
-  const now = today();
-  const within = query.expiringWithin ?? '';
-  const days = /^\d+$/.test(within) ? addDays(now, Number(within)) : null;
-  const items = documents.filter((row) => {
-    if (query.chip === 'missing' && !row.missing) return false;
-    if (query.chip === 'expiring' && !(row.expiresOn && row.expiresOn <= addDays(now, 30))) return false;
-    if (query.chip === 'payroll' && !row.blocksPayroll) return false;
-    if (query.chip === 'mismatch' && !row.mismatch) return false;
-    if (query.chip === 'action' && row.status !== 'ACTION NEEDED') return false;
-    if (query.type && query.type !== 'ALL' && row.documentType !== query.type) return false;
-    if (query.status && query.status !== 'ANY' && row.status !== query.status) return false;
-    if (query.customer && query.customer !== 'ALL' && row.customer !== query.customer) return false;
-    if (query.wo && query.wo !== 'ALL' && row.woNumber !== query.wo) return false;
-    if (query.blocksPayroll === 'yes' && !row.blocksPayroll) return false;
-    if (within === 'expired' && !(row.expiresOn && row.expiresOn < now)) return false;
-    if (days && !(row.expiresOn && row.expiresOn >= now && row.expiresOn <= days)) return false;
-    if (!q) return true;
-    // The type as the screen shows it ("air quality testing") as well as stored ("air_quality_testing").
-    return [row.woNumber, row.documentType, row.documentType.replace(/_/g, ' '), row.customer, row.formNumber, row.status, row.technician, row.source]
-      .some((part) => text(part).includes(q));
-  });
-  const sort = query.sort ?? 'submitted';
-  const desc = (query.direction ?? (sort === 'submitted' ? 'desc' : 'asc')) === 'desc';
-  const key = (row: ComplianceDoc) =>
-    sort === 'status' ? row.status : sort === 'customer' ? row.customer : sort === 'expiry' ? (row.expiresOn ?? '') : row.submittedAt;
-  return items.sort((a, b) => {
-    // Forms with no readable expiry stay last either way.
-    if (sort === 'expiry' && !a.expiresOn !== !b.expiresOn) return a.expiresOn ? -1 : 1;
-    const order = key(a).localeCompare(key(b)) || a.id.localeCompare(b.id);
-    return desc ? -order : order;
-  });
-}
-
 const FOLLOW_TYPES: Array<BbsRecord['follow']['type']> = ['COACHING', 'RETRAIN', 'WORK ORDER', 'NONE'];
 
 /** Client cards are history: refused with their reason. */
@@ -231,63 +195,6 @@ function aged(row: IncidentRecord): IncidentRecord {
 
 @Injectable()
 export class SafetyRecordsService {
-  documents(query: Record<string, string | undefined>) {
-    const items = documentRows(query);
-    const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize)) || 50));
-    const page = Math.max(1, Math.floor(Number(query.page)) || 1);
-    const now = today();
-    const soon = addDays(now, 30);
-    const expired = documents.filter((row) => row.expiresOn && row.expiresOn < now).length;
-    const dueSoon = documents.filter((row) => row.expiresOn && row.expiresOn >= now && row.expiresOn <= soon).length;
-    const mismatch = documents.filter((row) => row.mismatch).length;
-    const noWo = documents.filter((row) => row.mismatch && row.woNumber === '—').length;
-    const summary = {
-      required: documents.length,
-      requiredMeta: 'CLIENT FORMS AND SUBMITTALS',
-      blocksPayroll: documents.filter((row) => row.blocksPayroll).length,
-      blocksMeta: 'NO PAYROLL RULE IN THE CLIENT DATA',
-      missing: documents.filter((row) => row.missing).length,
-      missingMeta: 'NO MISSING-DOCUMENT RULE IN THE DATA',
-      expired: expired + dueSoon,
-      expiredMeta: `${expired} EXPIRED · ${dueSoon} DUE IN 30 DAYS`,
-      mismatch,
-      mismatchMeta: `${mismatch - noWo} WO NOT IN THE LIST · ${noWo} NO WO`,
-      actionNeeded: documents.filter((row) => row.status === 'ACTION NEEDED').length,
-    };
-    return {
-      summary,
-      // List rows only: the detail (and the contact on it) is sent when one document is opened.
-      items: items.slice((page - 1) * pageSize, page * pageSize).map((row) => ({ ...row, detail: undefined })),
-      total: items.length,
-      page,
-      pageSize,
-      filters: {
-        types: ['ALL DOCUMENT TYPES', ...new Set(documents.map((row) => row.documentType))],
-        statuses: ['ANY STATUS', ...new Set(documents.map((row) => row.status))],
-        customers: ['ALL CUSTOMERS', ...[...new Set(documents.map((row) => row.customer))].sort()],
-        workOrders: ['ALL WORK ORDERS', ...[...new Set(documents.map((row) => row.woNumber))].sort()],
-      },
-    };
-  }
-
-  /** Every document in the current view as CSV. */
-  documentsCsv(query: Record<string, string | undefined>) {
-    const csv = new ExportService().toCsv(documentRows(query), [
-      { key: 'id', header: 'Form #', value: (row) => row.formNumber ?? row.id },
-      { key: 'date', header: 'Date', value: (row) => row.submittedAt },
-      { key: 'type', header: 'Document type', value: (row) => row.documentType.replace(/_/g, ' ') },
-      { key: 'wo', header: 'WO', value: (row) => row.woNumber },
-      { key: 'customer', header: 'Customer', value: (row) => row.customer },
-      { key: 'technician', header: 'Technician', value: (row) => row.technician ?? '' },
-      { key: 'source', header: 'Source', value: (row) => row.source ?? '' },
-      { key: 'status', header: 'Status', value: (row) => row.status },
-      { key: 'mismatch', header: 'WO mismatch', value: (row) => (row.mismatch ? 'YES' : 'NO') },
-      { key: 'expiry', header: 'Earliest expiry / due', value: (row) => row.expiresAt ?? '' },
-      { key: 'gps', header: 'GPS', value: (row) => row.gps ?? '' },
-    ]);
-    return { csv, filename: `compliance-documents-${today()}.csv` };
-  }
-
   document(id: string) {
     return shownDocument(storedDocument(id));
   }

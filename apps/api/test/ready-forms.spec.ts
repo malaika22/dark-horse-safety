@@ -17,7 +17,7 @@ type Shown = {
   sections: Array<{ title: string; items: Array<{ question: string; text: string | null }>; table?: { columns: Array<{ question: string }>; rows: unknown[] } }>;
 };
 type Packet = { status: string; missingForms: string[]; forms: Array<{ id: string; kind: string; name: string; href: string | null }> };
-type Permit = { submissionId: string; type: string; job: string; expiresAt: string; wo: string };
+type Filed = { href: string; kind: string; expiryAt: string };
 
 const { run } = jest.requireActual<{ run: (prisma: PrismaClient) => Promise<{ added: number; alreadyThere: number }> }>('../scripts/add-ready-forms.cjs');
 const CODES = ['SF-READY-JSA', 'SF-READY-PTW', 'SF-READY-PTW-HOT-WORK', 'SF-READY-PTW-CONFINED-SPACE', 'SF-READY-PTW-RESCUE-PLAN'];
@@ -224,9 +224,9 @@ describeWithDatabase('ready-made safety forms', () => {
 
     const list = ok(await office('get', `/forms?q=${job.code}`)) as unknown as { items: Array<{ id: string }> };
     expect(list.items.map((form) => form.id).sort()).toEqual(Object.values(filed).sort());
-    const permits = ok(await office('get', `/safety/permits?q=${job.code}&pageSize=50`)) as unknown as { items: Permit[] };
-    const found = Object.fromEntries(permits.items.map((row) => [row.submissionId, [row.type, Boolean(row.expiresAt)]]));
-    expect(found).toEqual({ [filed.jsa]: ['JSA', false], [filed.permit]: ['PTW', true], [filed.hot]: ['PTW', true], [filed.confined]: ['PTW', true], [filed.rescue]: ['PTW', false] });
+    const permits = ok(await office('get', `/safety/filed-forms?q=${job.code}&pageSize=50`)) as unknown as { items: Filed[] };
+    const found = Object.fromEntries(permits.items.map((row) => [row.href.replace('/forms/', ''), [row.kind, Boolean(row.expiryAt)]]));
+    expect(found).toEqual({ [filed.jsa]: ['jsa', false], [filed.permit]: ['permit', true], [filed.hot]: ['permit', true], [filed.confined]: ['permit', true], [filed.rescue]: ['permit', false] });
   });
 
   it('hold a job until they are filed, and stay on the phones while a job or a rule needs them', async () => {

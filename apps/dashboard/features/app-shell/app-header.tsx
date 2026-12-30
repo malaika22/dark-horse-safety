@@ -157,13 +157,13 @@ function HeaderBackButton() {
     if (pathname !== first.current) navigated.current = true;
   }, [pathname]);
   const segments = pathname.split("/").filter(Boolean);
-  // A filed form (/forms/<id>) is a detail page too; the list it belongs to is the JSA and permit list.
-  const form = segments[0] === "forms";
+  // A filed form (/forms/<id>), its review and a compliance document are detail pages too; their list is Safety Forms.
+  const form = segments[0] === "forms" || (segments[0] === "safety" && ["permits", "compliance-documents"].includes(segments[1] ?? ""));
   if (segments.length < 3 && !form) return null;
   // Up to the nearest ancestor that is a page (/operations/netsuite/<id>/error has no /operations/netsuite/<id>),
   // else the module list as the user left it.
   const goUp = () => {
-    if (form) return router.push(listBackHref("/safety/permits"));
+    if (form) return router.push(listBackHref("/safety/filed-forms"));
     for (let n = segments.length - 1; n > 2; n -= 1) {
       if (isParentPage(segments.slice(0, n))) return router.push("/" + segments.slice(0, n).join("/"));
     }
