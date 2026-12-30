@@ -198,10 +198,6 @@ export const settingsApi = {
     api.post<{ data: { deferred: boolean; technician: string; deviceId: string } }>(`/settings/mobile-sync/${id}/force`, {}),
   resetDevice: (id: string, reason: string) =>
     api.post<{ data: { id: string; reason: string } }>(`/settings/mobile-sync/${id}/reset`, { reason }),
-  contactTechnician: (id: string) =>
-    api.post<{ data: { message: string; phone: string | null; email: string | null } }>(`/settings/mobile-sync/${id}/contact`, {}),
-  contactTechnicians: (ids: string[]) =>
-    api.post<{ data: { message: string; count: number } }>("/settings/mobile-sync/contact", { ids }),
   deviceHistory: (id: string) => api.get<{ data: DeviceHistory }>(`/settings/mobile-sync/${id}/history`),
   syncIncident: (code: string) => api.get<{ data: SyncIncident }>(`/settings/mobile-sync/errors/${code}`),
   setIncidentStep: (code: string, stepId: string, done: boolean) =>

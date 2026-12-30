@@ -13,6 +13,8 @@ import { LogIncidentDialog } from "./log-incident-dialog";
 
 /** Safety & Compliance → Safety Dashboard (Figma 98018:84959). */
 
+const DOCUMENTS = "/safety/filed-forms?kind=air,site,submittal";
+
 function statusTone(s: string): "green" | "amber" | "red" | "grey" {
   const v = s.toUpperCase();
   if (v.includes("OVERDUE") || v.includes("NOT ")) return "red";
@@ -46,7 +48,7 @@ export function SafetyDashboardPage() {
       </span>
       <div className="order-2 flex gap-2">
         <DashboardToolbarButton onClick={() => setLogOpen(true)}>Log incident</DashboardToolbarButton>
-        <DashboardToolbarButton variant="primary" onClick={() => router.push("/safety/permits")}>
+        <DashboardToolbarButton variant="primary" onClick={() => router.push("/safety/filed-forms?kind=jsa,permit")}>
           Review permits
         </DashboardToolbarButton>
       </div>
@@ -119,7 +121,7 @@ export function SafetyDashboardPage() {
           <StatCard icon={EyeIcon} title="BBS submitted" value={leading.bbs} tone={AMBER} meta={bbsMissing != null ? `${bbsMissing} staff missing · cycle ${leading.cycle ?? "—"}` : undefined} href="/safety/bbs" />
           <StatCard icon={CheckListIcon} title="Inspections" value={leading.inspections} tone={leadTone(leading.inspections)} meta={`Completion · cycle ${leading.cycle ?? "—"}`} href="/fleet/inspections" />
           <StatCard icon={Certificate01Icon} title="Training enrolled" value={leading.training} tone={GREEN} meta="Payroll staff with a training record" href="/hr/training" />
-          <StatCard icon={Cancel01Icon} title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="All time" href="/safety/permits" />
+          <StatCard icon={Cancel01Icon} title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="All time" href="/safety/filed-forms?status=REJECTED" />
         </div>
       </section>
 
@@ -182,12 +184,12 @@ export function SafetyDashboardPage() {
 
       {/* compliance documents */}
       <section>
-        <SectionHead title="Compliance documents · cycle" href="/safety/compliance-documents" action="View documents" />
+        <SectionHead title="Compliance documents · cycle" href={DOCUMENTS} action="View documents" />
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={FileValidationIcon} title="Submitted" value={documents.submitted.split(" ")[0]} tone={GREEN} meta={documents.submitted.split(" ").slice(1).join(" ")} href="/safety/compliance-documents" />
-          <StatCard icon={Alert02Icon} title="Missing" value={documents.missing} tone={RED} meta="Work orders with no forms · block payroll" href="/safety/compliance-documents" />
-          <StatCard icon={Clock01Icon} title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/compliance-documents" />
-          <StatCard icon={FileUnknownIcon} title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/compliance-documents" />
+          <StatCard icon={FileValidationIcon} title="Submitted" value={documents.submitted.split(" ")[0]} tone={GREEN} meta={documents.submitted.split(" ").slice(1).join(" ")} href={DOCUMENTS} />
+          <StatCard icon={Alert02Icon} title="Missing" value={documents.missing} tone={RED} meta="Work orders with no forms · block payroll" href={DOCUMENTS} />
+          <StatCard icon={Clock01Icon} title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/filed-forms?problem=expiring" />
+          <StatCard icon={FileUnknownIcon} title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/filed-forms?problem=mismatch" />
         </div>
       </section>
 

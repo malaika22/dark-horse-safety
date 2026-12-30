@@ -10,19 +10,25 @@ import {
   DashboardModal,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatRow,
   DashboardToolbarButton,
+  personCase,
+  sentenceCase,
   useConfirm,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
-import { fleetApi, type FleetAsset, type FleetKpiCell } from "@/lib/fleet-api";
+import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
-import { fleetBadgeTone } from "./fleet-ui";
-import { AssetFiltersDrawer, NO_TYPE, UNUSABLE, type AssetFilterState } from "./asset-filters";
-import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
-import { useSession } from "@/features/app-shell/session-context";
+import { FilterChip, FilterFigures, useRecordData } from "@/features/records/record-list";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useCanManage } from "@/features/app-shell/managers-only";
+import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
+import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS } from "./asset-filters";
+import { ANY_PROBLEM, assetFigures, matchesAsset, type AssetFilterState } from "./asset-list";
+import { MissingEquipment } from "./missing-equipment";
+import { PROBLEMS } from "./truck-tabs";
+import { openListTab, pushUrl, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 
 /** List state kept in the URL, so refresh and Back keep it. */
 const LIST_DEFAULTS = {
@@ -38,52 +44,94 @@ const LIST_DEFAULTS = {
   pageSize: "25",
 };
 
+const count = (n: number) => n.toLocaleString("en-US");
+const plural = (n: number, one: string) => `${count(n)} ${n === 1 ? one : `${one}s`}`;
+
 function barColor(readiness: number) {
   if (readiness < 75) return "bg-[#E06A7A]";
   if (readiness < 90) return "bg-[#C9A227]";
   return "bg-[#3DDC97]";
 }
 
-function download(rows: FleetAsset[]) {
-  const header = ["Asset", "Code", "Type", "Parent", "Location", "Readiness", "Calibration", "Repair", "Status"];
-  const body = rows.map((row) =>
-    [row.assetLabel, row.assetCode, row.equipmentType, row.parentTruck ?? "", row.location ?? "", row.readiness ?? "", row.calibration, row.repair, row.statusLabel]
-      .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-      .join(","),
+const problemsOf = (row: FleetAsset) => PROBLEMS.filter(({ key }) => row.exceptions?.includes(key));
+/** "Last seen Jun 2, 2026 by Ann Tester", or "Reported Jun 9, 2026, last seen by Ann Tester": where the search for it starts. */
+function lastSeen(row: FleetAsset) {
+  const day = sentenceCase(row.markedOn ?? "");
+  const person = row.lastSeenBy ? personCase(row.lastSeenBy) : null;
+  if (row.exceptions?.includes("MISSING")) return `Reported ${day}${person ? `, last seen by ${person}` : ""}`;
+  return `Last seen ${day}${person ? ` by ${person}` : ""}`;
+}
+
+const download = (rows: FleetAsset[]) =>
+  downloadCsv(
+    "fleet-assets.csv",
+    ["Asset", "Code", "Type", "Parent", "Location", "Readiness", "Calibration", "Repair", "Status", "Problems", "Can it go out?", "Value", "Missing or last seen", "Last seen by"],
+    rows.map((row) => [
+      row.assetLabel, row.assetCode, row.equipmentType, row.parentTruck, row.location, row.readiness, row.calibration, row.repair, row.statusLabel,
+      problemsOf(row).map(({ label }) => label).join("; "), row.checkoutLabel, row.valueLabel, row.markedOn, row.lastSeenBy,
+    ]),
   );
-  const blob = new Blob([[header.join(","), ...body].join("\n")], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "fleet-assets.csv";
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
-function matches(row: FleetAsset, filters: AssetFilterState, query: string) {
-  const below = Number(filters.readinessBelow);
-  if (filters.readinessBelow && (row.readiness == null || row.readiness >= below)) return false;
-  if (filters.issue === "UNUSABLE" ? !row.exceptions?.some((key) => UNUSABLE.includes(key)) : filters.issue && !(row.exceptions ?? []).includes(filters.issue) && row.exception !== filters.issue) return false;
-  if (filters.parent && row.parentTruck !== filters.parent) return false;
-  if (filters.location && row.location !== filters.location) return false;
-  if (filters.type && row.equipmentType !== (filters.type === NO_TYPE ? "" : filters.type)) return false;
-  if (!query) return true;
-  return [row.assetLabel, row.assetCode, row.equipmentType, row.serial, row.model, row.parentTruck, row.location]
-    .filter(Boolean)
-    .some((value) => String(value).toLowerCase().includes(query));
-}
-
+/** Fleet → Assets: every asset with what is wrong with it, and the items nobody could place. */
 export function AssetsPage() {
+  // The first render may still read the previous page's URL: wait for this page's tab and filters.
+  return useUrlReady() ? <AssetTabs /> : <PageLoader label="Loading assets" />;
+}
+
+function AssetTabs() {
   const router = useRouter();
-  const [loading, setLoading] = React.useState(true);
-  const [items, setItems] = React.useState<FleetAsset[]>([]);
-  const [cells, setCells] = React.useState<FleetKpiCell[]>([]);
+  const canManage = useCanManage();
+  const tab = useUrlValue("tab");
+  // The whole lists, whatever the filters under the tabs.
+  const assets = useRecordData("assets", fleetApi.listAssets);
+  const cases = useRecordData("cases", () => fleetApi.listUnaccounted({ pageSize: 1 }));
+  return (
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Assets</h1>
+        {canManage ? <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton> : null}
+      </div>
+      <RecordTabs
+        label="Assets"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          {
+            id: "assets",
+            label: "All assets",
+            count: assets.data?.items.length,
+            render: () => (
+              <OpsDetailStateGate loading={!assets.data && !assets.error} error={assets.error ?? undefined} onRetry={assets.reload}>
+                {assets.data ? <AssetList items={assets.data.items} load={assets.reload} /> : null}
+              </OpsDetailStateGate>
+            ),
+          },
+          {
+            id: "missing",
+            label: "Missing or not confirmed",
+            count: cases.data?.total,
+            render: () => (
+              <MissingEquipment
+                onChanged={() => {
+                  cases.reload();
+                  assets.reload();
+                }}
+              />
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
+  const router = useRouter();
   const [q, setQ] = useUrlSearch();
   const [params, setParams] = useUrlParams(LIST_DEFAULTS);
   useRememberListUrl();
-  const { user } = useSession();
   // Asset writes are admins and supervisors only (the API refuses others too).
-  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const canManage = useCanManage();
   const [confirm, confirmDialog] = useConfirm();
   const { status, group, sort } = params;
   const page = Number(params.page) || 1;
@@ -102,31 +150,10 @@ export function AssetsPage() {
   const [destination, setDestination] = React.useState("");
   const [places, setPlaces] = React.useState<Array<{ id: string; name: string; kind: string }>>([]);
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fleetApi.listAssets();
-      setItems(res.data.items);
-      setCells(res.data.cells);
-    } catch (err) {
-      toastApiError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
+  const view = { ...filters, status, q };
+  const figures = assetFigures(items, view);
   const filtered = items
-    .filter((row) => {
-      if (status === "READY" && row.status !== "READY") return false;
-      if (status === "NEEDS_REVIEW" && row.status !== "NEEDS_REVIEW") return false;
-      if (status === "OUT_OF_SERVICE" && row.status !== "OUT_OF_SERVICE") return false;
-      if (status === "CHECKED_OUT" && row.status !== "CHECKED_OUT") return false;
-      return matches(row, filters, q.trim().toLowerCase());
-    })
+    .filter((row) => matchesAsset(row, view))
     .sort((a, b) => {
       const left = a.readiness ?? (sort === "LOW" ? -1 : 101);
       const right = b.readiness ?? (sort === "LOW" ? -1 : 101);
@@ -137,24 +164,45 @@ export function AssetsPage() {
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pages);
   const slice = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
-  const activeFilters = Object.values(filters).filter(Boolean).length + (status ? 1 : 0);
+  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const narrowed = Boolean(activeFilters || q.trim());
+  const clear = () => {
+    setQ("");
+    setParams({ ...EMPTY_ASSET_FILTERS, status: "", page: "1" });
+  };
   // No asset sits at a yard or shop today; the column shows only once one does.
   const hasLocations = items.some((row) => row.location);
+  // The client gave no replacement values either.
+  const hasValues = items.some((row) => row.valueLabel);
 
-  const columns = React.useMemo<DashboardDataTableColumn<FleetAsset>[]>(
-    () => [
+  async function createRepair(row: FleetAsset) {
+    const ok = await confirm(`Open a repair request for ${row.assetCode} from its failed inspection?`, { confirmLabel: "Create repair" });
+    if (!ok) return;
+    try {
+      // The inspection's findings become the issue (server default).
+      const res = await fleetApi.createRepairFromInspection(row.inspectionId!, {});
+      toastSuccess(res.data.message || `${res.data.code} opened`);
+      load();
+    } catch (err) {
+      toastApiError(err);
+    }
+  }
+
+  const columns: DashboardDataTableColumn<FleetAsset>[] = [
       {
         id: "asset",
-        header: "Asset",
-        className: "min-w-[180px] max-w-[260px]",
+        header: "Asset and type",
+        className: "min-w-[180px] max-w-[250px]",
         cell: (row) => (
           <div className="min-w-0">
-            <div className="truncate text-[#E4E4E7]" title={row.assetLabel}>{row.assetLabel}</div>
-            <div className="text-[12px] text-[#E4E4E7] underline underline-offset-2">{row.assetCode}</div>
+            <div className="truncate text-[#E4E4E7]" title={sentenceCase(row.assetLabel)}>{sentenceCase(row.assetLabel)}</div>
+            <div className="truncate text-[12px] text-[#A1A1AA]">
+              <span className="text-[#E4E4E7] underline underline-offset-2">{row.assetCode}</span>
+              {row.equipmentType ? ` · ${sentenceCase(row.equipmentType)}` : ""}
+            </div>
           </div>
         ),
       },
-      { id: "type", header: "Equipment type", className: "min-w-[110px] max-w-[150px]", cell: (row) => <span className="block truncate" title={row.equipmentType || undefined}>{row.equipmentType || "—"}</span> },
       { id: "truck", header: "Parent truck", className: "min-w-[90px] max-w-[110px]", cell: (row) => <span className="block truncate" title={row.parentTruck ?? undefined}>{row.parentTruck ?? "—"}</span> },
       ...(hasLocations
         ? [{ id: "location", header: "Location", className: "min-w-[90px] max-w-[130px]", cell: (row: FleetAsset) => <span className="block truncate" title={row.location ?? undefined}>{row.location ?? "—"}</span> }]
@@ -165,7 +213,7 @@ export function AssetsPage() {
         className: "min-w-[90px]",
         cell: (row) =>
           row.readiness == null ? (
-            <span className="text-[12px] uppercase text-[#71717B]">Excluded</span>
+            <span className="text-[12px] text-[#A1A1AA]" title="Not part of its truck's score while nobody knows where it is">Not scored</span>
           ) : (
             <div className="flex flex-col gap-1">
               <span className="text-[#E4E4E7]">{row.readiness}%</span>
@@ -178,24 +226,45 @@ export function AssetsPage() {
       {
         id: "cal",
         header: "Calibration",
-        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.calibrationTone || "neutral")}>{row.calibration}</DashboardBadge>,
-      },
-      {
-        id: "repair",
-        header: "Repair",
-        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.repairTone || "neutral")}>{row.repair}</DashboardBadge>,
+        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.calibrationTone || "neutral")}>{sentenceCase(row.calibration)}</DashboardBadge>,
       },
       {
         id: "status",
         header: "Status",
-        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>,
+        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>,
       },
+      {
+        id: "problems",
+        header: "Problem",
+        className: "min-w-[190px]",
+        wrap: true,
+        cell: (row) => (
+          <>
+            {problemsOf(row).map(({ key, label, tone }) => (
+              <span key={key} className={`block ${tone === "error" ? "text-[#FF6467]" : "text-[#FFB900]"}`}>{label}</span>
+            ))}
+            {row.unaccountedId ? <span className="block text-[12px] text-[#A1A1AA]">{lastSeen(row)}</span> : null}
+          </>
+        ),
+      },
+      ...(hasValues ? [{ id: "value", header: "Replacement value", cell: (row: FleetAsset) => row.valueLabel ?? "Not set" }] : []),
+      { id: "out", header: "Can it go out?", className: "min-w-[150px]", wrap: true, cell: (row) => <span className="block">{row.checkoutLabel}</span> },
       {
         id: "actions",
         header: "",
         cell: (row) => (
           <DashboardRowActionMenu
             items={[
+              // What puts it right comes first.
+              ...(canManage && row.exceptions?.includes("UNCONFIRMED")
+                ? [{ id: "found", label: "Confirm location", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}?action=found`) }]
+                : []),
+              ...(canManage && row.exceptions?.includes("FAILED_INSPECTION") && row.inspectionId && !row.repairId
+                ? [{ id: "failed", label: "Create repair from the failed inspection", onSelect: () => void createRepair(row) }]
+                : []),
+              ...(row.unaccountedId
+                ? [{ id: "case", label: "Open its case", onSelect: () => pushUrl({ ...Object.fromEntries(Object.keys(LIST_DEFAULTS).map((key) => [key, ""])), tab: "missing", q: row.assetCode }) }]
+                : []),
               { id: "open", label: "Open asset", onSelect: () => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`) },
               ...(canManage
                 ? [
@@ -218,15 +287,7 @@ export function AssetsPage() {
           />
         ),
       },
-    ],
-    [router, canManage, hasLocations],
-  );
-
-  if (loading && items.length === 0) {
-    return (
-      <PageLoader label="Loading assets" />
-    );
-  }
+  ];
 
   async function openBulk(action: "MOVE" | "ASSIGN") {
     setBulk(action);
@@ -247,7 +308,7 @@ export function AssetsPage() {
       toastSuccess(res.data.message);
       setSelectedIds([]);
       setBulk(null);
-      await load();
+      load();
     } catch (err) {
       toastApiError(err);
     }
@@ -263,7 +324,7 @@ export function AssetsPage() {
       const res = await fleetApi.bulkAssets({ codes: selectedIds, action: "OUT_OF_SERVICE" });
       toastSuccess(res.data.message);
       setSelectedIds([]);
-      await load();
+      load();
     } catch (err) {
       toastApiError(err);
     }
@@ -280,32 +341,61 @@ export function AssetsPage() {
   const groupRank = (name: string) => (name === "NO TRUCK" ? 2 : name === "CHECKED OUT" ? 1 : 0);
   const groupList = [...groups.entries()].sort(([a], [b]) => groupRank(a) - groupRank(b) || a.localeCompare(b));
 
+  const statusFigure = (key: string, title: string, meta: string) => ({
+    title,
+    value: count(figures.status(key)),
+    meta,
+    on: status === key,
+    onPick: () => setParams({ status: status === key ? "" : key, page: "1" }),
+  });
+  const pickIssue = (issue: string) => setParams({ issue: params.issue === issue ? "" : issue, page: "1" });
+  const chips = [
+    { key: ANY_PROBLEM, label: "Any problem" },
+    // Only the dashboards and the filter panel ask for this one.
+    ...(params.issue === "UNUSABLE" ? [{ key: "UNUSABLE", label: "Out of service or failed" }] : []),
+    ...PROBLEMS,
+  ];
+
   return (
-    <div className="space-y-5 bg-[#09090B] p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-[590] uppercase text-[#E4E4E7] md:text-[22px]">Assets</h1>
-        {canManage ? <DashboardToolbarButton variant="primary" onClick={() => router.push("/fleet/assets/new")}>Add asset</DashboardToolbarButton> : null}
-      </div>
-      <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
-        <DashboardStatRow columns={5}>
-          {cells.map((cell) => {
-            const key =
-              cell.title === "Ready"
-                ? "READY"
-                : cell.title === "Needs Review"
-                  ? "NEEDS_REVIEW"
-                  : cell.title === "Out of Service"
-                    ? "OUT_OF_SERVICE"
-                    : cell.title === "Checked Out"
-                      ? "CHECKED_OUT"
-                      : "";
-            return (
-              <button key={cell.title} type="button" className={`text-left ${key && status === key ? "bg-[#18181B]" : ""}`} aria-pressed={key ? status === key : undefined} onClick={() => setParams({ status: status === key ? "" : key, page: "1" })}>
-                <DashboardStatCell title={cell.title} value={cell.value} meta={cell.meta} />
-              </button>
-            );
-          })}
-        </DashboardStatRow>
+    <div className="space-y-4">
+      <FilterFigures
+        figures={[
+          {
+            title: narrowed ? "Assets found" : "Assets",
+            value: count(figures.total),
+            meta: narrowed ? `Of all ${count(items.length)}` : "The whole list",
+            on: !status,
+            onPick: () => setParams({ status: "", page: "1" }),
+          },
+          statusFigure("READY", "Ready", "No problem on record"),
+          statusFigure("NEEDS_REVIEW", "Needs review", "Something to look at"),
+          statusFigure("OUT_OF_SERVICE", "Out of service", "Not to be used"),
+          statusFigure("CHECKED_OUT", "Checked out or missing", "With a person, or reported missing"),
+        ]}
+      />
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {chips.map(({ key, label }) => (
+            <FilterChip key={key} on={params.issue === key} onClick={() => pickIssue(key)}>
+              {label} ({count(figures.issue(key))})
+            </FilterChip>
+          ))}
+        </div>
+        {figures.problems ? (
+          <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
+            {narrowed ? "Any problem: " : null}
+            {plural(figures.issue(ANY_PROBLEM), "asset")} with {plural(figures.problems, "problem")}
+            {figures.trucks ? (
+              <>
+                {", on "}
+                <button type="button" className="text-[#E4E4E7] underline underline-offset-2" onClick={() => setParams({ issue: ANY_PROBLEM, group: "TRUCK", page: "1" })}>
+                  {plural(figures.trucks, "truck")}
+                </button>
+              </>
+            ) : null}
+            . An asset with two problems counts under both.
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Asset ID, serial, model, truck, location" containerClassName="min-w-[240px] flex-1" />
@@ -315,6 +405,7 @@ export function AssetsPage() {
         <DashboardToolbarButton onClick={() => setParams({ sort: sort === "LOW" ? "HIGH" : "LOW", page: "1" })}>
           Sort: readiness {sort === "LOW" ? "lowest first" : "highest first"}
         </DashboardToolbarButton>
+        {narrowed || status ? <DashboardToolbarButton onClick={clear}>Clear filters</DashboardToolbarButton> : null}
         <DashboardToolbarButton onClick={() => download(filtered)}>Export</DashboardToolbarButton>
       </div>
       {selectedIds.length > 0 ? (
@@ -335,7 +426,7 @@ export function AssetsPage() {
         />
       ) : null}
       {group === "FLAT" ? (
-        <DashboardDataTable columns={columns} rows={slice} getRowId={(row) => row.assetCode} emptyMessage="No assets match these filters." selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} rowHref={(row) => `/fleet/assets/${encodeURIComponent(row.assetCode)}`} />
+        <DashboardDataTable columns={columns} rows={slice} getRowId={(row) => row.assetCode} emptyMessage={params.issue === "LOW_STOCK" && !figures.issue("LOW_STOCK") ? "No stock item on file is below its minimum." : "No assets match these filters."} selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} rowHref={(row) => `/fleet/assets/${encodeURIComponent(row.assetCode)}`} />
       ) : (
         <div className="space-y-4">
           {groupList.map(([name, rows]) => (
@@ -346,7 +437,7 @@ export function AssetsPage() {
               <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.assetCode} embedded emptyMessage="No assets" selectable selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onRowClick={(row) => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)} rowHref={(row) => `/fleet/assets/${encodeURIComponent(row.assetCode)}`} />
             </section>
           ))}
-          {groups.size === 0 ? <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets match these filters.</p> : null}
+          {groups.size === 0 ? <p className="font-sans text-[13px] text-[#A1A1AA]">No assets match these filters.</p> : null}
         </div>
       )}
       {group === "FLAT" ? (

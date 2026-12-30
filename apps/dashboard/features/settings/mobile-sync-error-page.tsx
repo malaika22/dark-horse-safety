@@ -164,7 +164,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Related records</h3>
             <Detail label="Work order" value={`${incident.workOrder}${incident.workOrderNote ? ` · ${incident.workOrderNote}` : ""}`} href="/operations/work-orders" />
             <Detail label="Queued with it" value={incident.queuedWith} />
-            <Detail label="Device" value={`${device.deviceId} · view queue`} href={`/settings/mobile-sync?open=${device.id}`} />
+            <Detail label="Device" value={`${device.deviceId} · view queue`} href={`/settings/integrations?tab=mobile-sync&open=${device.id}`} />
             <Detail label="Technician" value={`${device.technician} · contact`} onClick={() => setContactOpen(true)} />
           </SettingsPanel>
 
@@ -194,14 +194,10 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.email ?? "—"}</a>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.lastLocation ?? "—"}</p>
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={() => void settingsApi.contactTechnician(device.id).then((res) => { toastSuccess(res.data.message); setContactOpen(false); }).catch(toastApiError)}
-                className="mt-4 rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
-              >
+            {device.phone ? (
+              <a href={`sms:${device.phone}`} className="mt-4 inline-block rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">
                 Message
-              </button>
+              </a>
             ) : null}
           </DialogContent>
         </Dialog>

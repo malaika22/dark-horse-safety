@@ -295,37 +295,36 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
   }
 }
 
-/** The JSAs and permits filed in the app, each with the office's decisions on it (forms/form-review). */
-export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]> {
+/** Every form filed in the app, each with the office's decisions on it (forms/form-review). */
+export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
+  // shortcut: reads a row for every form filed in the app (the client's are in memory); page it in SQL when those are tens of thousands.
   const rows = await prisma.safetyFormSubmission.findMany({
-    where: {
-      status: { in: ['SUBMITTED', 'LOCKED'] },
-      // The handoff's own JSA / PTW copies (load-handoff-links) are already listed from the work orders.
-      form: { code: { notIn: ['SF-HANDOFF-JSA', 'SF-HANDOFF-PTW'] } },
-      OR: [
-        { form: { title: { contains: 'JSA', mode: 'insensitive' } } },
-        { form: { title: { contains: 'JOB SAFETY', mode: 'insensitive' } } },
-        { form: { title: { contains: 'PERMIT', mode: 'insensitive' } } },
-        { form: { title: { contains: 'PTW', mode: 'insensitive' } } },
-        { form: { code: { contains: 'JSA', mode: 'insensitive' } } },
-        { form: { code: { contains: 'PTW', mode: 'insensitive' } } },
-      ],
-    },
+    // The handoff's own JSA / PTW copies (load-handoff-links) are already listed from the work orders.
+    where: { status: { in: ['SUBMITTED', 'LOCKED'] }, form: { code: { not: { startsWith: 'SF-HANDOFF-' } } } },
+    omit: { values: true, meta: true },
     include: { form: { select: { title: true, code: true } }, reviews: { omit: { values: true, meta: true }, orderBy: { decidedAt: 'desc' } } },
     orderBy: { submittedAt: 'desc' },
-    take: 8000,
   });
+  const typeOf = ({ form }: (typeof rows)[number]): PermitRecord['type'] => {
+    const title = `${form.title} ${form.code}`.toUpperCase();
+    return /PERMIT|PTW/.test(title) ? 'PTW' : /JSA|JOB SAFETY/.test(title) ? 'JSA' : 'OTHER';
+  };
+  // Only a permit says how long it holds, so only a permit's answers are read.
+  const permits = rows.filter((row) => typeOf(row) === 'PTW').map((row) => row.id);
+  const filled = new Map(
+    permits.length ? (await prisma.safetyFormSubmission.findMany({ where: { id: { in: permits } }, select: { id: true, values: true, meta: true } })).map((row) => [row.id, row]) : [],
+  );
   return rows.map((row) => {
-    const title = `${row.form.title} ${row.form.code}`.toUpperCase();
-    const type: 'JSA' | 'PTW' = title.includes('PERMIT') || title.includes('PTW') ? 'PTW' : 'JSA';
+    const type = typeOf(row);
     const at = row.submittedAt ?? row.createdAt;
     const when = yardYmd(at);
     const { state, round, standing } = reviewOf(row.reviews);
     const waits = !standing && row.status !== 'LOCKED';
     // How long it holds, when the form asks it: read as on the client's permits (mapPtw).
-    const { definition } = (row.meta ?? {}) as { definition?: MobileDefinition };
+    const answers = filled.get(row.id);
+    const { definition } = (answers?.meta ?? {}) as { definition?: MobileDefinition };
     const answer = (...questions: string[]) =>
-      type === 'PTW' && Array.isArray(definition?.sections) ? appAnswerTo({ definition, values: (row.values ?? {}) as Record<string, unknown> }, questions) : '';
+      Array.isArray(definition?.sections) ? appAnswerTo({ definition, values: (answers?.values ?? {}) as Record<string, unknown> }, questions) : '';
     const start = answer('ENTRY START TIME', 'START TIME', 'JOB START TIME');
     const until = answer('EXPIRATION TIME');
     const expiresAt = permitExpiresAt(when, start, until);
@@ -336,6 +335,8 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
       customer: row.customerName || '—',
       location: row.locationLabel || '—',
       job: row.form.title,
+      form: row.form.title,
+      person: row.submittedByName ?? '',
       submittedBy: shortName(row.submittedByName),
       // Without a decision: SUBMITTED waits for review; LOCKED is locked on the mobile side, not an approval.
       status: standing ? state : waits ? 'PENDING' : 'LOCKED',
@@ -366,6 +367,9 @@ export async function appPermits(prisma: PrismaService): Promise<PermitRecord[]>
     });
   });
 }
+
+/** The JSAs and permits among them: what the review page (/safety/permits/<number>) opens. */
+export const appPermits = async (prisma: PrismaService) => (await appForms(prisma)).filter((row) => row.type !== 'OTHER');
 
 function permit(row: Partial<PermitRecord> & Pick<PermitRecord, 'id' | 'type' | 'wo' | 'customer' | 'submittedBy' | 'status'>): PermitRecord {
   return {
@@ -705,7 +709,7 @@ export function dashboardFigures(
         ? `${Math.round(((counts.cycleWorkOrders - counts.docsMissing) / counts.cycleWorkOrders) * 100)}% ${counts.cycleWorkOrders - counts.docsMissing} of ${counts.cycleWorkOrders} work orders filed`
         : '—',
       missing: counts.docsMissing,
-      // Same rule as the documents list's "Expiring" chip, as of today (yard time).
+      // Same rule as the Safety Forms list's "Expired or due in 30 days", as of today (yard time).
       expiring: documents.filter((row) => row.expiresOn && row.expiresOn <= addDays(day, 30)).length,
       mismatch: documents.filter((row) => row.mismatch).length,
     },
@@ -935,6 +939,7 @@ const ACTION_CONDITIONS = new Set(['OUT OF SERVICE', 'REQUIRES REPAIR', 'REQUIRE
 
 function complianceDoc(row: {
   id: string;
+  kind: ComplianceDoc['kind'];
   woNumber: string;
   documentType: string;
   customer: string;
@@ -962,7 +967,7 @@ function complianceDoc(row: {
     status,
     blocksPayroll: false,
     missing: false,
-    // At load, for the dashboard; the documents list works it out per request.
+    // At load; the lists and the dashboard work it out per request.
     expiring: Boolean(expiry && expiry.on <= addDays(today(), 30)),
     mismatch,
     expiresAt: expiry?.label ?? null,
@@ -1057,6 +1062,7 @@ function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
   const id = String(row.report_id || row.id || '');
   return complianceDoc({
     id,
+    kind: 'air',
     gps: gpsOf(row),
     photos: photoCards(photos, id),
     woNumber: String(row.wo_number || '—'),
@@ -1088,6 +1094,7 @@ function mapEquipment(row: Record<string, unknown>, photos: PhotoMap): Complianc
     .join(' · ');
   return complianceDoc({
     id,
+    kind: 'site',
     gps: gpsOf(row),
     photos: photoCards(photos, id),
     woNumber: String(row.wo_number || '—'),
@@ -1136,6 +1143,7 @@ function mapSubmittal(row: Record<string, unknown>, customer: string | null, see
   const coord = /^-?\d+(\.\d+)?$/;
   return complianceDoc({
     id: n === 1 ? base : `${base}-${n}`,
+    kind: 'submittal',
     gps: coord.test(lat ?? '') && coord.test(lng ?? '') ? `${lat}, ${lng}` : null,
     photos: (Array.isArray(row.photo_storage_keys) ? row.photo_storage_keys : []).flatMap((key, index) => {
       const url = r2ObjectUrl(textOf(key));
@@ -1167,6 +1175,8 @@ function mapJsa(form: Record<string, unknown>, order: Record<string, unknown>, c
     customer,
     location,
     job: job || 'JOB SAFETY ANALYSIS',
+    form: 'JOB SAFETY ANALYSIS',
+    person: textOf(form.technician),
     submittedBy: shortName(form.technician),
     status,
     date: permitDay(form.date),
@@ -1289,6 +1299,8 @@ function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, c
     customer: String(form.company_name || customer),
     location: String(form.location_name_well_number_rig || location),
     job: String(form.purpose_of_entry || permitType),
+    form: textOf(form.source_form) || permitType,
+    person: textOf(technician),
     submittedBy: shortName(technician),
     // The data has no status or approver for permits: it is on file as submitted (whether PTWs are approved is a client question).
     status: 'SUBMITTED',

@@ -13,7 +13,7 @@ import { RecordLoad, RecordSelect, useRecordData } from "@/features/records/reco
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
-import { NO_TYPE, UNUSABLE } from "./asset-filters";
+import { NO_TYPE, UNUSABLE } from "./asset-list";
 import { monthName } from "./fleet-ui";
 import { PROBLEMS, assetHref, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
 
@@ -113,7 +113,7 @@ function NeedsAction({ data }: { data: FleetCockpit }) {
             )
           }
           total={unplaced.total}
-          all="/fleet/unaccounted"
+          all="/fleet/assets?tab=missing"
         >
           {unplaced.rows.length ? (
             <RecordRows

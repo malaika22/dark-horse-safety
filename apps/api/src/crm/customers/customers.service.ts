@@ -480,16 +480,15 @@ export class CustomersService {
     return { data: paginate(items, total, page, pageSize) };
   }
 
-  /** Every price, form rule, clock-in rule and requirement kept for a customer. */
+  /** Every price, form rule and clock-in rule kept for a customer. Its requirements are a list of their own: /crm/requirements?customerId=. */
   async rules(id: string) {
     const where = { customerId: id, archivedAt: null };
-    const [pricingRules, formRules, routeRules, requirements] = await Promise.all([
+    const [pricingRules, formRules, routeRules] = await Promise.all([
       this.prisma.pricingRule.findMany({ where, orderBy: [{ serviceItem: 'asc' }, { id: 'asc' }] }),
       customerFormRules(this.prisma, id),
       this.prisma.routeRule.findMany({ where, orderBy: { code: 'asc' }, include: { location: { select: { id: true, name: true } } } }),
-      this.prisma.customerRequirement.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
     ]);
-    return { data: { pricingRules, formRules, routeRules, requirements } };
+    return { data: { pricingRules, formRules, routeRules } };
   }
 
   /** Previous / next live customer in the list's name order (id breaks ties), for the detail page's pager. */

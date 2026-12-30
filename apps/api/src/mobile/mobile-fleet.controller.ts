@@ -62,7 +62,7 @@ export class MobileFleetController {
   }
 
   @Post('assets/:code/missing')
-  @MobileOp('FL-6 Report an asset missing. It appears on Fleet → Unaccounted.', { assetCode: 'GAS-001', status: 'LOCATING' })
+  @MobileOp('FL-6 Report an asset missing. It appears on Fleet → Assets, Missing or not confirmed.', { assetCode: 'GAS-001', status: 'LOCATING' })
   missing(@CurrentUser() user: AuthUser, @Param('code') code: string, @Query('clientRequestId') clientRequestId?: string) {
     return this.fleet.reportMissing(user.id, code, clientRequestId);
   }

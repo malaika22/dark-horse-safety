@@ -36,6 +36,7 @@ import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, 
 import { TicketLines } from "@/features/records/ticket-lines";
 import { CrmHistoryModal } from "./crm-action-modals";
 import { ruleFormName, ruleStage } from "./form-rules-page";
+import { RequirementsPage } from "./requirements-page";
 import { useCrmDialogs } from "./use-crm-dialogs";
 
 type Customer = CrmCustomerOverview;
@@ -655,21 +656,45 @@ export function EquipmentTab({ customer }: { customer: Customer }) {
 }
 
 export function RulesTab({ customer, onChanged }: TabProps) {
+  const canManage = useCanManage();
   const { data, error, reload } = useRecordData(customer.id, () => crmApi.getCustomerRules(customer.id));
   const refresh = () => {
     reload();
     onChanged();
   };
   if (!data) return <RecordLoad what="rules" error={error} onRetry={reload} />;
+  const { requirements } = customer.counts;
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <PriceList rules={data.pricingRules} onChanged={refresh} />
-      <RuleLists customerId={customer.id} rules={data} />
-      {customer.clockInRadius ? (
-        <RecordPanel title="Clock-in radius" icon="activity">
-          <Facts items={[{ label: "For this customer's sites", value: customer.clockInRadius }]} />
-        </RecordPanel>
+    <div className="space-y-6">
+      {data.pricingRules.length || data.formRules.length || data.routeRules.length || customer.clockInRadius ? (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <PriceList rules={data.pricingRules} onChanged={refresh} />
+          <RuleLists customerId={customer.id} rules={data} />
+          {customer.clockInRadius ? (
+            <RecordPanel title="Clock-in radius" icon="activity">
+              <Facts items={[{ label: "For this customer's sites", value: customer.clockInRadius }]} />
+            </RecordPanel>
+          ) : null}
+        </div>
       ) : null}
+      <section aria-labelledby="customer-requirements" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-3 font-sans">
+          <h2 id="customer-requirements" className="text-[15px] font-[510] text-[#E4E4E7]">
+            Requirements <span className="tabular-nums text-[#A1A1AA]">{requirements.toLocaleString("en-US")}</span>
+          </h2>
+          {requirements && canManage ? <RecordLink href={`/crm/requirements/new?customerId=${customer.id}`}>Add requirement</RecordLink> : null}
+        </div>
+        {requirements ? (
+          <RequirementsPage customerId={customer.id} onChanged={onChanged} />
+        ) : (
+          <RecordEmpty
+            icon="clipboard"
+            title="No requirements"
+            later="What this customer asks of you before work starts, like a certificate or a form, shows here."
+            action={canManage ? { label: "Add requirement", href: `/crm/requirements/new?customerId=${customer.id}` } : undefined}
+          />
+        )}
+      </section>
     </div>
   );
 }
@@ -759,7 +784,6 @@ function PriceList({ rules, onChanged }: { rules: CrmPricingRule[]; onChanged: (
 /** Managers open a rule to change it; everyone else sees it as text. */
 function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustomerRules }) {
   const canManage = useCanManage();
-  const edit = (path: string, id: string) => (canManage ? `/crm/${path}/${id}/edit` : null);
   const all = (href: string, label: string) => (
     <div className="mt-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
       <RecordLink href={href}>{label}</RecordLink>
@@ -795,40 +819,16 @@ function RuleLists({ customerId, rules }: { customerId: string; rules: CrmCustom
             getKey={(rule) => rule.id}
             render={(rule) => (
               <RelatedRow
-                title={<RecordLink href={edit("route-rules", rule.id)}>{rule.routeLabel ?? rule.code}</RecordLink>}
+                title={<RecordLink href={canManage ? `/crm/route-rules/${rule.id}/edit?customerId=${customerId}` : null}>{rule.routeLabel ?? rule.code}</RecordLink>}
                 meta={[
-                  rule.location ? <RecordLink href={`/crm/locations/${rule.location.id}`}>{nameCase(rule.location.name)}</RecordLink> : null,
+                  rule.location ? <RecordLink href={`/crm/locations/${rule.location.id}?tab=rules`}>{nameCase(rule.location.name)}</RecordLink> : "All sites",
                   rule.geofenceRadius ? `${rule.geofenceRadius} radius` : null,
                   rule.gpsRequired ? "GPS required" : null,
                 ]}
               />
             )}
           />
-          {all(`/crm/route-rules?customer=${customerId}`, "Open in Route rules")}
-        </div>
-      ) : null}
-      {rules.requirements.length ? (
-        <div>
-          <RelatedList
-            title="Requirements"
-            icon="clipboard"
-            items={rules.requirements}
-            first={10}
-            getKey={(item) => item.id}
-            render={(item) => (
-              <RelatedRow
-                title={<RecordLink href={edit("requirements", item.id)}>{item.name}</RecordLink>}
-                meta={[
-                  item.requirementType,
-                  item.enforcementLevel ? words(item.enforcementLevel) : null,
-                  item.dueDate ? `Due ${formatYardDate(item.dueDate)}` : null,
-                  words(item.status),
-                  item.notes,
-                ]}
-              />
-            )}
-          />
-          {all(`/crm/requirements?customerId=${customerId}`, "Open in Requirements")}
+          {all(`/crm/locations?tab=rules&customer=${customerId}`, "Open in Route rules")}
         </div>
       ) : null}
     </div>

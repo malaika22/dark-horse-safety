@@ -324,7 +324,7 @@ export class FormsService {
   }
 
   private async readRecord(kind: RecordKind, ref: string): Promise<ReadRecord | null> {
-    const page = (path: string) => `${path}/${encodeURIComponent(ref)}`;
+    const page = (path: string) => path + encodeURIComponent(ref);
     const base = (row: ClientRecord) => ({
       number: ref, wo: text(row.wo_number), technician: text(row.technician) || text(row.auditor) || text(row.employee_name),
       filedAt: day(row.date) ?? day(row.submission_date), location: text(row.location) || null, customer: text(row.customer) || text(row.company) || null,
@@ -343,7 +343,7 @@ export class FormsService {
       if (!found) return null;
       const row = found.payload as ClientRecord;
       const name = (text(row.monitoring_type) || text(row.inspection_category) || text(row.source_form)).replace(/_/g, ' ');
-      return { ...base(row), name, pageHref: page(kind === 'audit' ? '/safety/audits' : '/safety/compliance-documents'), body: read(row, byNumber(photos.get(ref) ?? [])) };
+      return { ...base(row), name, pageHref: page(kind === 'audit' ? '/safety/audits/' : '/safety/compliance-documents/'), body: read(row, byNumber(photos.get(ref) ?? [])) };
     }
     if (kind === 'submittal') {
       // The number the job page and the compliance documents know it by: "-2", "-3" ... for the later rows of one paper form.
@@ -357,7 +357,7 @@ export class FormsService {
       if (!found) return null;
       const keys = Array.isArray(found.payload.photo_storage_keys) ? found.payload.photo_storage_keys : [];
       const pages = keys.map((key) => r2ObjectUrl(text(key))).filter((url): url is string => Boolean(url));
-      return { ...base(found.payload), name: 'Documentation submittal', pageHref: page('/safety/compliance-documents'), body: submittalBody(found.payload, pages) };
+      return { ...base(found.payload), name: 'Documentation submittal', pageHref: page('/safety/compliance-documents/'), body: submittalBody(found.payload, pages) };
     }
     if (kind === 'calibration') {
       const lines = await this.prisma.$queryRaw<Array<{ payload: ClientRecord }>>`

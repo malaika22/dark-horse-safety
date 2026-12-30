@@ -83,17 +83,7 @@ export const APP_NAV: NavItem[] = [
         href: "/crm/locations",
       },
       { id: "crm-price-list", label: "Price List", href: "/crm/price-list" },
-      {
-        id: "crm-requirements",
-        label: "Customer Requests",
-        href: "/crm/requirements",
-      },
       { id: "crm-form-rules", label: "Required Forms", href: "/crm/form-rules" },
-      {
-        id: "crm-route-rules",
-        label: "Route / Ops Rules",
-        href: "/crm/route-rules",
-      },
       // Pages not in the Figma sidebar — kept reachable.
       { id: "sales-quotes", label: "Quotes", href: "/crm/quotes" },
       {
@@ -115,11 +105,6 @@ export const APP_NAV: NavItem[] = [
       { id: "hr-payroll", label: "Payroll", href: "/hr/payroll", adminOnly: true },
       { id: "hr-training", label: "Training", href: "/hr/training" },
       {
-        id: "hr-sse",
-        label: "SSE Programme",
-        href: "/hr/sse-programme",
-      },
-      {
         id: "hr-on-call",
         label: "On-Call",
         href: "/hr/on-call-rotation",
@@ -132,7 +117,6 @@ export const APP_NAV: NavItem[] = [
     icon: "fleet",
     children: [
       { id: "fleet-hub", label: "Fleet Dashboard", href: "/fleet" },
-      { id: "fleet-readiness", label: "Asset Readiness", href: "/fleet/asset-readiness" },
       { id: "fleet-assets", label: "Assets", href: "/fleet/assets" },
       { id: "fleet-checkout", label: "Checkout", href: "/fleet/checkout" },
       {
@@ -141,11 +125,6 @@ export const APP_NAV: NavItem[] = [
         href: "/fleet/inventory",
       },
       { id: "fleet-trucks", label: "Trucks & Locations", href: "/fleet/trucks" },
-      {
-        id: "fleet-unaccounted",
-        label: "Unaccounted Equipment",
-        href: "/fleet/unaccounted",
-      },
       {
         id: "fleet-inspections",
         label: "Inspections",
@@ -221,10 +200,9 @@ export const APP_NAV: NavItem[] = [
       { id: "safety-dashboard", label: "Safety Dashboard", href: "/safety" },
       { id: "safety-bbs", label: "BBS", href: "/safety/bbs" },
       { id: "safety-incidents", label: "Incident Investigation", href: "/safety/incidents" },
-      { id: "safety-permits", label: "JSA / PTW Review", href: "/safety/permits" },
+      { id: "safety-filed-forms", label: "Safety Forms", href: "/safety/filed-forms" },
       { id: "safety-actions", label: "Corrective Actions", href: "/safety/corrective-actions" },
       { id: "safety-audits", label: "Audit Findings", href: "/safety/audits" },
-      { id: "safety-compliance", label: "Compliance Documents", href: "/safety/compliance-documents" },
       { id: "safety-packets", label: "Compliance Packets", href: "/safety/compliance-packets" },
       { id: "safety-policies", label: "Safety Policies", href: "/safety/policies" },
       { id: "safety-talks", label: "Toolbox Talks", href: "/safety/toolbox-talks" },
@@ -238,7 +216,6 @@ export const APP_NAV: NavItem[] = [
     icon: "report",
     children: [
       { id: "reports-hub", label: "All Reports", href: "/reports" },
-      { id: "reports-history", label: "Run History", href: "/reports/runs" },
       { id: "reports-quote-variance", label: "Quote Variance", href: "/reports/quote-variance" },
     ],
   },
@@ -251,7 +228,6 @@ export const APP_NAV: NavItem[] = [
       { id: "settings-company", label: "Company Profile", href: "/settings/company-profile" },
       { id: "settings-payroll", label: "Payroll Rules", href: "/settings/payroll-rules" },
       { id: "settings-overrides", label: "Override Log", href: "/settings/override-log" },
-      { id: "settings-mobile-sync", label: "Mobile Sync", href: "/settings/mobile-sync" },
       { id: "settings-users", label: "Users", href: "/settings/access-control/users", adminOnly: true },
       { id: "settings-notifications", label: "Notifications", href: "/settings/notifications" },
       { id: "settings-integrations", label: "Integrations", href: "/settings/integrations" },

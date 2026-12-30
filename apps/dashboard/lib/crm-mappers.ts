@@ -1,4 +1,4 @@
-import type { DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import type {
   CrmContact,
   CrmCustomerListItem,
@@ -267,6 +267,8 @@ export function mapRequirementRow(r: CrmRequirement): RequirementRow {
     owner: shortUserName(r.owner),
     due: fmtIsoDate(r.dueDate),
     evidence: requirementEvidenceBadge(r),
+    recordStatus: sentenceCase((r.status ?? "").replace(/_/g, " ")),
+    notes: r.notes,
   };
 }
 
@@ -307,9 +309,8 @@ function requirementEvidenceBadge(r: CrmRequirement): {
   if (due && due < yardTodayYmd() && s !== "COMPLETE") {
     return { label: "OVERDUE", variant: "error" };
   }
-  if (!docsNeeded || s === "COMPLETE" || Boolean(r.evidenceUrl?.trim())) {
-    return { label: "ON FILE", variant: "success" };
-  }
+  if (r.evidenceUrl?.trim()) return { label: "ON FILE", variant: "success" };
+  if (!docsNeeded || s === "COMPLETE") return { label: "NOT NEEDED", variant: "neutral" };
   if (s === "PENDING" || s === "NEEDS_REVIEW" || s === "IN_PROGRESS") {
     return { label: "PENDING", variant: "warning" };
   }

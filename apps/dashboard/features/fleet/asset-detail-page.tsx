@@ -317,7 +317,7 @@ function AssetHeader({
     ...(found ? [found] : []),
     ...(canManage ? [go("inspection", "Add inspection", `/fleet/inspections/new?asset=${codeParam}`), ...(calibrate ? [calibrate] : []), newRepair, ...act("note", "Add note")] : []),
     ...(openRepair ? [openRepair] : []),
-    ...(has("MISSING") || has("UNCONFIRMED") ? [go("case", "Open its case", `/fleet/unaccounted?q=${codeParam}`)] : []),
+    ...(has("MISSING") || has("UNCONFIRMED") ? [go("case", "Open its case", `/fleet/assets?tab=missing&q=${codeParam}`)] : []),
     ...(truck ? [go("truck", "View truck", truck)] : []),
     ...act("oos", "Mark out of service", true),
     ...act("missing", "Mark missing", true),

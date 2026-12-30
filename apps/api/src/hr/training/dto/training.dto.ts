@@ -21,7 +21,7 @@ export class TrainingQueryDto extends ListQueryDto {
   @IsEnum(TrainingTopicKind)
   kind?: TrainingTopicKind;
 
-  /** Safety / Certifications tabs: the record's result group (unset = every record). */
+  /** The record's result group (unset = every record). */
   @IsOptional()
   @IsIn(['certified', 'rostered', 'failed', 'not_current', 'expired'])
   result?: string;

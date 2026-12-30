@@ -6,7 +6,10 @@ import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowAction
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type HubReport, type HubSummary } from "@/lib/safety-records-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useUrlSearch } from "@/lib/use-url-search";
+import { openListTab, pushUrl, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
+import { useRecordData } from "@/features/records/record-list";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { ReportRuns } from "./report-runs-page";
 
 function tone(status: string): DashboardBadgeVariant {
   if (status === "FAILED" || status === "NEEDS MODULE") return "error";
@@ -15,7 +18,32 @@ function tone(status: string): DashboardBadgeVariant {
   return "success";
 }
 
+/** Reports: the reports themselves, and every time one was run. */
 export function ReportsHubPage() {
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <ReportTabs /> : null;
+}
+
+function ReportTabs() {
+  const tab = useUrlValue("tab");
+  const reports = useRecordData("reports", () => safetyRecordsApi.reportsHub());
+  const runs = useRecordData("runs", () => safetyRecordsApi.reportRuns());
+  return (
+    <div className="overflow-x-hidden bg-[#09090B] p-5">
+      <RecordTabs
+        label="Reports"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "reports", label: "Reports", count: reports.data?.summary.catalogue, render: () => <ReportList onRun={runs.reload} /> },
+          { id: "runs", label: "Run history", count: runs.data?.summary.total, render: () => <ReportRuns /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+function ReportList({ onRun }: { onRun: () => void }) {
   const router = useRouter();
   const [items, setItems] = React.useState<HubReport[]>([]);
   const [summary, setSummary] = React.useState<HubSummary | null>(null);
@@ -51,7 +79,6 @@ export function ReportsHubPage() {
 
   useSetHeaderActions(
     <div className="relative flex gap-2">
-      <DashboardToolbarButton onClick={() => router.push("/reports/runs")}>Run history</DashboardToolbarButton>
       <DashboardToolbarButton variant="primary" showChevron onClick={() => setNewOpen((open) => !open)}>New report</DashboardToolbarButton>
       {newOpen ? (
         <div className="absolute right-0 top-11 z-30 w-64 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
@@ -74,18 +101,18 @@ export function ReportsHubPage() {
     { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
-        { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess("We'll notify you when it's ready"); load(); }).catch((error) => toastApiError(error)) },
+        { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess("We'll notify you when it's ready"); load(); onRun(); }).catch((error) => toastApiError(error)) },
         { id: "options", label: "Generate with options", onSelect: () => setGenerate(row) },
         { id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); setSchedCadence(row.cadence.toUpperCase()); setSchedFormat(/csv/i.test(row.format) ? "CSV" : /xls|excel/i.test(row.format) ? "EXCEL" : "PDF"); } },
         { id: "preview", label: "Preview last run", onSelect: () => router.push("/reports/r/" + row.id) },
-        { id: "history", label: "View run history", onSelect: () => router.push("/reports/runs?report=" + row.id) },
+        { id: "history", label: "View run history", onSelect: () => pushUrl({ q: "", tab: "runs", report: row.id }) },
         { id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) },
       ]} />
     ) },
   ];
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+    <div className="space-y-5">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           <DashboardStatCell icon="lightning" title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />

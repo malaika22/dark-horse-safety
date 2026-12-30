@@ -27,7 +27,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts/new", breadcrumb: "Accounts / Contacts / Add Contact", pageTitle: null },
   {
     path: "/crm/requirements/new",
-    breadcrumb: "CRM / Customer / Customer Requests / Add Requirement",
+    breadcrumb: "Accounts / Customers / Requirements / Add Requirement",
     pageTitle: null,
   },
   {
@@ -37,7 +37,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/route-rules/new",
-    breadcrumb: "CRM / Customer / Route & Ops Rules / Add Route Rule",
+    breadcrumb: "Accounts / Locations / Route Rules / Add Route Rule",
     pageTitle: "Add Route Rule",
   },
   {
@@ -48,11 +48,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/accounts", breadcrumb: "Accounts / Customers", pageTitle: "Customers" },
   { path: "/crm/contacts", breadcrumb: "Accounts / Contacts", pageTitle: "Contacts" },
   {
-    path: "/crm/requirements",
-    breadcrumb: "CRM / Customer / Customer Requests",
-    pageTitle: "Customer Requests",
-  },
-  {
     path: "/crm/price-list",
     breadcrumb: "CRM / Customer / Price List",
     pageTitle: "Price List",
@@ -61,12 +56,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/crm/form-rules",
     breadcrumb: "CRM / Customer / Required Forms",
     pageTitle: "Required Forms",
-  },
-  {
-    path: "/crm/route-rules",
-    // "&": the breadcrumb splits on every "/".
-    breadcrumb: "CRM / Customer / Route & Ops Rules",
-    pageTitle: "Route / Ops Rules",
   },
   {
     path: "/crm/locations",
@@ -99,18 +88,13 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/hr/training",
-    breadcrumb: "Employees & HR",
-    pageTitle: "Training",
+    breadcrumb: "Employees & HR / Training",
+    pageTitle: null,
   },
   {
     path: "/hr/training/new",
     breadcrumb: "Employees & HR / Training",
     pageTitle: "New Training Record",
-  },
-  {
-    path: "/hr/sse-programme",
-    breadcrumb: "Employees & HR",
-    pageTitle: "SSE Programme",
   },
   {
     path: "/hr/on-call-rotation",
@@ -134,11 +118,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/fleet/customer-owned-equipment",
     breadcrumb: "Fleet & Assets",
     pageTitle: "Customer-Owned Equipment",
-  },
-  {
-    path: "/fleet/unaccounted",
-    breadcrumb: "Fleet & Assets",
-    pageTitle: null,
   },
   {
     path: "/fleet/trucks/locations/new",
@@ -220,11 +199,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Safety & Compliance / Toolbox Talks",
     pageTitle: "Toolbox Talks",
   },
-  {
-    path: "/safety/permits",
-    breadcrumb: "Safety & Compliance / JSA ∕ PTW Review", // "∕" (U+2215): the breadcrumb splits on every "/".
-    pageTitle: "JSA / PTW Review",
-  },
+  { path: "/safety/filed-forms", breadcrumb: "Safety & Compliance / Safety Forms", pageTitle: null },
   {
     path: "/safety/audits",
     breadcrumb: "Safety & Compliance / Audit Findings",
@@ -247,11 +222,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   { path: "/safety/compliance-packets", breadcrumb: "Safety & Compliance / Customer Compliance Packets", pageTitle: null },
   {
-    path: "/safety/compliance-documents",
-    breadcrumb: "Safety & Compliance / Compliance Documents",
-    pageTitle: "Compliance Documents",
-  },
-  {
     path: "/safety/bbs",
     breadcrumb: "Safety & Compliance / BBS",
     pageTitle: "BBS Observations",
@@ -260,11 +230,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/safety/forms",
     breadcrumb: "Safety & Comp.",
     pageTitle: "Form templates",
-  },
-  {
-    path: "/safety/certifications",
-    breadcrumb: "Safety & Comp.",
-    pageTitle: "Certifications",
   },
   {
     path: "/safety/incidents",
@@ -283,9 +248,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: "Ticket Adjustments",
   },
   { path: "/reports/build", breadcrumb: "Reports / All Reports / Build Custom Report", pageTitle: "Build Custom Report" },
-  { path: "/reports/runs", breadcrumb: "Reports / Run History", pageTitle: "Run History" },
   { path: "/reports", breadcrumb: "Reports / All Reports", pageTitle: "All Reports" },
-  { path: "/settings/mobile-sync", breadcrumb: "Settings / Mobile Sync", pageTitle: "Mobile Sync" },
   { path: "/settings/access-control/users", breadcrumb: "Settings / Users", pageTitle: "Users" },
   { path: "/settings/access-control/audit", breadcrumb: "Settings / Audit Log", pageTitle: "Audit Log" },
   { path: "/settings/company-profile", breadcrumb: "Settings / Company Profile", pageTitle: "Company Profile" },
@@ -331,13 +294,13 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Customer Requests / Edit Requirement",
+      breadcrumb: "Accounts / Customers / Requirements / Edit Requirement",
       pageTitle: null,
     };
   }
   if (/^\/crm\/route-rules\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Route & Ops Rules / Edit Route Rule",
+      breadcrumb: "Accounts / Locations / Route Rules / Edit Route Rule",
       pageTitle: "Edit Route Rule",
     };
   }
@@ -472,9 +435,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   if (/^\/fleet\/repair-requests\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Fleet & Assets / Repair Requests", pageTitle: null };
   }
-  if (pathname === "/fleet/asset-readiness") {
-    return { breadcrumb: "Fleet & Assets / Asset Readiness", pageTitle: null };
-  }
   if (pathname === "/fleet/inspections/new") {
     return { breadcrumb: "Fleet & Assets / Inspections / Add Record", pageTitle: null };
   }
@@ -524,7 +484,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Settings / Users", pageTitle: "Login" };
   }
   if (/^\/settings\/mobile-sync\/errors\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Settings", pageTitle: "Sync Error" };
+    return { breadcrumb: "Settings / Integrations", pageTitle: "Sync Error" };
   }
 
   const rootCause = pathname.match(/^\/safety\/incidents\/([^/]+)\/root-cause$/);
@@ -541,11 +501,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     const code = decodeURIComponent(action[1] ?? "").toUpperCase();
     return { breadcrumb: `Safety & Compliance / Corrective Actions / ${code}`, pageTitle: null };
   }
-  const permit = pathname.match(/^\/safety\/permits\/([^/]+)$/);
-  if (permit) {
-    const code = decodeURIComponent(permit[1] ?? "").toUpperCase();
-    return { breadcrumb: `Safety & Compliance / JSA ∕ PTW Review / ${code}`, pageTitle: null };
-  }
   const audit = pathname.match(/^\/safety\/audits\/([^/]+)$/);
   if (audit) {
     const code = decodeURIComponent(audit[1] ?? "").toUpperCase();
@@ -560,10 +515,11 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   if (policy) {
     return { breadcrumb: "Safety & Compliance / Safety Policies", pageTitle: null };
   }
-  const complianceDoc = pathname.match(/^\/safety\/compliance-documents\/([^/]+)$/);
-  if (complianceDoc) {
-    const code = decodeURIComponent(complianceDoc[1] ?? "").toUpperCase();
-    return { breadcrumb: `Safety & Compliance / Compliance Documents / ${code}`, pageTitle: null };
+  // A compliance document, or the review of a JSA or permit: single records of the Safety Forms list.
+  const filedForm = pathname.match(/^\/safety\/(?:compliance-documents|permits)\/([^/]+)$/);
+  if (filedForm) {
+    const code = decodeURIComponent(filedForm[1] ?? "").toUpperCase();
+    return { breadcrumb: `Safety & Compliance / Safety Forms / ${code}`, pageTitle: null };
   }
   const incident = pathname.match(/^\/safety\/incidents\/([^/]+)$/);
   if (incident) {

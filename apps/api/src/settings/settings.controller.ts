@@ -263,13 +263,6 @@ export class SettingsController {
   }
 
   @UseGuards(AdminGuard)
-  @Post('mobile-sync/contact')
-  @ApiOperation({ summary: 'Queue a message to the selected technicians' })
-  contactTechnicians(@Body() dto: DeviceIdsDto) {
-    return this.settings.contactTechnicians(dto.ids ?? []);
-  }
-
-  @UseGuards(AdminGuard)
   @Post('mobile-sync/:id/force')
   @ApiOperation({ summary: 'Force sync one device' })
   forceSyncDevice(@Param('id') id: string) {
@@ -287,13 +280,6 @@ export class SettingsController {
   @ApiOperation({ summary: 'Reset a field device queue' })
   resetDevice(@Param('id') id: string, @Body() dto: ResetDeviceDto, @CurrentUser() user: AuthUser) {
     return this.settings.resetDevice(id, dto.reason, user);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('mobile-sync/:id/contact')
-  @ApiOperation({ summary: 'Queue a message to the technician on a device' })
-  contactTechnician(@Param('id') id: string) {
-    return this.settings.contactTechnician(id);
   }
 
   @Get('staff-names')

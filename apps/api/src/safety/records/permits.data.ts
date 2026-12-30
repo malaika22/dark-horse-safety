@@ -86,7 +86,11 @@ export type PermitSection = { title: string; items: PermitCheck[] };
 
 export type PermitRecord = {
   id: string;
-  type: 'JSA' | 'PTW';
+  /** OTHER: a form filed in the app that is neither; only on the Safety Forms list. */
+  type: 'JSA' | 'PTW' | 'OTHER';
+  /** The form's own name, and who filed it in full; a review started here has neither. */
+  form?: string;
+  person?: string;
   wo: string;
   customer: string;
   location: string;

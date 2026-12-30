@@ -40,7 +40,11 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { LOCATIONS_KPI_SHELL, LOCATIONS_SORT_OPTIONS } from "./crm-constants";
-import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { openListTab, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useRecordData } from "@/features/records/record-list";
+import { RecordTabs } from "@/features/records/record-tabs";
+import { RouteRulesPage } from "./route-rules-page";
 import { useCanManage } from "@/features/app-shell/managers-only";
 
 type LocationFilters = {
@@ -320,7 +324,40 @@ function LocationsFiltersDrawer({
   );
 }
 
+/** CRM → Locations: the sites, and the clock-in and route rules (each site's own are on its Rules tab). */
 export function LocationsPage() {
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <LocationsTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+}
+
+function LocationsTabs() {
+  const tab = useUrlValue("tab");
+  // The whole lists, whatever the filters under the tabs.
+  const sites = useRecordData("sites", () => crmApi.listLocations({ page: 1, pageSize: 1 }));
+  const rules = useRecordData("rules", () => crmApi.listRouteRules({ page: 1, pageSize: 1 }));
+  const recount = React.useCallback(() => {
+    sites.reload();
+    rules.reload();
+    // Both only bump a counter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="space-y-4 overflow-x-hidden bg-shell p-5">
+      <RecordTabs
+        label="Locations"
+        value={tab}
+        onChange={openListTab}
+        tabs={[
+          { id: "locations", label: "Locations", count: sites.data?.total, render: () => <LocationList onChanged={recount} /> },
+          // A tab, not a filter of the sites: a rule for all sites of a customer has no site of its own.
+          { id: "rules", label: "Route rules", count: rules.data?.total, render: () => <RouteRulesPage onChanged={recount} /> },
+        ]}
+      />
+    </div>
+  );
+}
+
+function LocationList({ onChanged }: { onChanged: () => void }) {
   const canManage = useCanManage();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -328,7 +365,6 @@ export function LocationsPage() {
   const [query, setQuery] = useUrlSearch();
   // Filters, sort, page and view live in the URL, so refresh, Back and shared links keep them.
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
-  const urlReady = useUrlReady();
   const viewMode = VIEW_MODES.find((m) => m === url.view) ?? "split";
   const setViewMode = (view: (typeof VIEW_MODES)[number]) => setUrl({ view });
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
@@ -383,7 +419,6 @@ export function LocationsPage() {
     sort: sortField,
     direction: sortDirection,
     extraParams,
-    enabled: urlReady,
   });
 
   const kpiCells = React.useMemo(() => {
@@ -432,7 +467,6 @@ export function LocationsPage() {
 
   const [mapPins, setMapPins] = React.useState<CrmMapPin[]>([]);
   React.useEffect(() => {
-    if (!urlReady) return;
     let cancelled = false;
     (async () => {
       try {
@@ -476,7 +510,7 @@ export function LocationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [query, extraParams, urlReady]);
+  }, [query, extraParams]);
 
   const displayPins = React.useMemo(() => {
     const enriched =
@@ -568,6 +602,7 @@ export function LocationsPage() {
       await crmApi.archiveLocation(id);
       toastSuccess("Location archived");
       reload();
+      onChanged();
     } catch (err) {
       toastApiError(err);
     }
@@ -616,7 +651,7 @@ export function LocationsPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+    <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (

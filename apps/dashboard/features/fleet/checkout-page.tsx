@@ -97,7 +97,7 @@ export function CheckoutPage() {
     const blob = `${row.assetCode} ${row.assetLabel} ${row.holder ?? ""} ${row.parentTruck ?? ""} ${row.checkoutRef ?? ""}`.toLowerCase();
     return blob.includes(needle);
   });
-  // Missing assets are on Unaccounted Equipment, not on a technician: no Check in for them here.
+  // A missing asset is on the Missing or not confirmed tab of Assets, not with a technician: no Check in for them here.
   const isAppOut = (row: FleetAsset) => row.status === "CHECKED_OUT" && !row.unaccountedId;
   const today = yardTodayYmd();
   const checkedOut = filtered.filter(isAppOut);
@@ -179,7 +179,7 @@ export function CheckoutPage() {
   async function markMissing(row: FleetAsset) {
     const ok = await askConfirm({
       title: `Report ${row.assetCode} missing?`,
-      description: "This opens an unaccounted equipment case for the asset and takes it off this board.",
+      description: "This opens a missing equipment case for the asset and takes it off this board.",
       confirmLabel: "Report missing",
       destructive: true,
     });

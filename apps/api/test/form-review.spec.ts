@@ -301,21 +301,21 @@ describeWithDatabase('approve or return a filed form', () => {
     expect((await read(id)).review?.returnBlocked).toMatch(/already complete/);
   });
 
-  it('the waiting filter counts every JSA and permit from the app until it is decided, whatever the form is called', async () => {
-    const list = async () => ok(await call(boss, 'get', `/safety/permits?chip=pending&pageSize=100`)) as unknown as { summary: { pending: number }; total: number; items: Array<{ submissionId?: string; version: string }> };
+  it('the waiting filter counts every form from the app until it is decided, whatever the form is called', async () => {
+    const list = async () => ok(await call(boss, 'get', `/safety/filed-forms?problem=waiting&pageSize=100`)) as unknown as { summary: { waiting: number }; total: number; items: Array<{ href: string }> };
     const named = await prisma.safetyForm.create({ data: { code: `${tag}-NAMED`, title: 'JOB SAFETY ANALYSIS', status: 'ACTIVE', definition: [] } });
     try {
       const before = await list();
       const id = await file();
       const other = await prisma.safetyFormSubmission.create({ data: { code: `${tag}-S-${(made += 1)}`, formId: named.id, status: 'SUBMITTED', submittedById: one.id, submittedAt: new Date(), values: {} } });
       const waiting = await list();
-      expect([waiting.summary.pending, waiting.total]).toEqual([before.summary.pending + 2, before.total + 2]);
-      for (const form of [id, other.id]) expect(waiting.items.find((item) => item.submissionId === form)).toMatchObject({ version: 'V1' });
+      expect([waiting.summary.waiting, waiting.total]).toEqual([before.summary.waiting + 2, before.total + 2]);
+      for (const form of [id, other.id]) expect(waiting.items.map((item) => item.href)).toContain(`/forms/${form}`);
       ok(await approve(other.id, { round: 1 }));
       ok(await giveBack(id, 'QA', boss, 1));
-      expect((await list()).summary.pending).toBe(before.summary.pending);
+      expect((await list()).summary.waiting).toBe(before.summary.waiting);
       ok(await again(id, { note: 'QA SECOND' }));
-      expect((await list()).items.find((item) => item.submissionId === id)).toMatchObject({ version: 'V2' });
+      expect((await list()).items.map((item) => item.href)).toContain(`/forms/${id}`);
     } finally {
       const ids = (await prisma.safetyFormSubmission.findMany({ where: { formId: named.id }, select: { id: true } })).map((row) => row.id);
       await prisma.recordEvent.deleteMany({ where: { recordId: { in: ids } } });

@@ -362,7 +362,7 @@ export class FleetDashboardService {
         orderBy: [{ reportedAt: 'desc' }, { id: 'asc' }],
         select: { id: true, code: true, assetCode: true, assetLabel: true, parentTruck: true, issue: true, reportedAt: true },
       }),
-      // The rows and the order the Unaccounted list opens with.
+      // The rows and the order the Missing or not confirmed tab of Assets opens with.
       this.prisma.unaccountedAsset.findMany({
         where: { archivedAt: null, ...statusWhere() },
         orderBy: [{ markedMissingAt: 'desc' }, { id: 'asc' }],

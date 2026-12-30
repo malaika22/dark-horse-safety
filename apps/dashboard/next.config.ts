@@ -22,6 +22,42 @@ const toReview = (
   ] satisfies Array<[string, string, string?, string?]>
 ).map(([source, destination, key, value]) => ({ source, destination, permanent: false, ...(key ? { has: [{ type: "query" as const, key, value }] } : {}) }));
 
+const FILED = "/safety/filed-forms";
+/** The filters of the JSA / PTW Review and Compliance Documents by their new names, picked one from each list; the first redirect that fits wins, so the bare ones come last. */
+type OldFilter = [key: string, value: string, becomes: string];
+const old = (key: string, ...values: Array<[value: string, becomes: string]>): Array<OldFilter | null> => [...values.map(([value, becomes]): OldFilter => [key, value, becomes]), null];
+const toSafetyForms = [
+  {
+    source: "/safety/permits",
+    kinds: "jsa,permit",
+    filters: [
+      old("type", ["JSA", "kind=jsa&type="], ["PTW", "kind=permit&type="]),
+      old("chip", ["pending", "problem=waiting"], ["not-completed", "problem=not-completed"], ["active", "due=active"], ["expiring", "due=ending"], ["rejected", "status=REJECTED"]),
+    ],
+  },
+  {
+    source: "/safety/compliance-documents",
+    kinds: "air,site,submittal",
+    filters: [
+      old("chip", ["action", "problem=action"], ["expiring", "problem=expiring"], ["mismatch", "problem=mismatch"]),
+      old("expiringWithin", ["(?<within>expired|30|60|90)", "due=:within"]),
+    ],
+  },
+].flatMap(({ source, kinds, filters: [first, second] }) =>
+  first!.flatMap((a) =>
+    second!.map((b) => {
+      const found = [a, b].filter((one) => one !== null);
+      const becomes = found.map(([, , one]) => one).join("&");
+      return {
+        source,
+        destination: `${FILED}?${[becomes.includes("kind=") ? "" : `kind=${kinds}`, becomes].filter(Boolean).join("&")}`,
+        permanent: false,
+        ...(found.length ? { has: found.map(([key, value]) => ({ type: "query" as const, key, value })) } : {}),
+      };
+    }),
+  ),
+);
+
 const nextConfig: NextConfig = {
   transpilePackages: [
     "@dark-horse-safety/ui",
@@ -32,6 +68,15 @@ const nextConfig: NextConfig = {
   // Pages that were merged or taken out of the menu open the page that replaces them; ?rep=, ?from= and the like carry over.
   redirects: () =>
     Promise.resolve([
+      // Certifications opened on everybody's completed records, and left both out of its address.
+      ...[["people", "result"], ["people"], ["result"]].map((missing) => ({
+        source: "/safety/certifications",
+        missing: missing.map((key) => ({ type: "query" as const, key })),
+        destination: `/hr/training?tab=records&${missing.map((key) => (key === "people" ? "people=all" : "result=certified")).join("&")}`,
+        permanent: false,
+      })),
+      // A problem in the address (?issue=) stays; without one, everything with a problem shows, as on the old page.
+      { source: "/fleet/asset-readiness", has: [{ type: "query" as const, key: "issue" }], destination: "/fleet/assets", permanent: false },
       // The mapping pages' status filter, by its new name. An empty status takes the old one off the address.
       ...[
         ["/crm/netsuite-item-mapping", "UNMATCHED", "/crm/price-list?netsuite=no"],
@@ -49,8 +94,18 @@ const nextConfig: NextConfig = {
         destination: `${destination}&status=`,
         permanent: false,
       })),
+      // Asked for one customer, their requirements are on the customer's own page.
+      {
+        source: "/crm/requirements",
+        has: [{ type: "query" as const, key: "customerId", value: "(?<customer>.+)" }],
+        destination: "/crm/accounts/:customer?tab=rules&customerId=",
+        permanent: false,
+      },
       ...[
         ["/crm/pricing-rules", "/crm/price-list?tab=customer-prices"],
+        ["/crm/requirements", "/crm/accounts?tab=requirements"],
+        // Its customer, site, radius, GPS, view and sort settings keep their names.
+        ["/crm/route-rules", "/crm/locations?tab=rules"],
         ["/crm/netsuite-item-mapping", "/crm/price-list"],
         ["/crm/item-rate-mapping", "/crm/price-list?price=set"],
         ["/crm/netsuite-customer-mapping", "/crm/accounts"],
@@ -67,9 +122,15 @@ const nextConfig: NextConfig = {
         ["/hr/payroll-review", "/hr/payroll?tab=review"],
         ["/hr/payroll-export", "/hr/payroll?tab=export"],
         ["/hr/payroll-export/off-cycle", "/hr/payroll?tab=off-cycle"],
+        ["/hr/sse-programme", "/hr/training?tab=sse"],
+        ["/safety/certifications", "/hr/training?tab=records"],
         ["/hr/pay-cycle", "/settings/payroll-rules?tab=pay-cycles"],
         ["/settings/time-categories", "/settings/payroll-rules?tab=time-categories"],
         ["/settings/on-call-rules", "/hr/on-call-rotation?tab=rules"],
+        // ?open= (one device) and ?q= carry over; a sync error keeps its own page.
+        ["/settings/mobile-sync", "/settings/integrations?tab=mobile-sync"],
+        // ?report= and ?q= carry over; a failed run keeps its own page.
+        ["/reports/runs", "/reports?tab=runs"],
         ["/reports/catalogue", "/reports"],
         ["/settings/forms/rules", "/crm/form-rules"],
         // The form pages of Settings are the tabs of Safety, Form templates.
@@ -87,12 +148,15 @@ const nextConfig: NextConfig = {
         ["/settings/global-defaults", "/settings"],
         ["/settings/record-statuses", "/settings"],
         ["/settings/notification-recipients", "/settings/notifications"],
+        ["/fleet/asset-readiness", "/fleet/assets?issue=ANY"],
+        ["/fleet/unaccounted", "/fleet/assets?tab=missing"],
         // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],
         ["/operations/netsuite/:id/error", "/operations/billing"],
       ].map(([source, destination]) => ({ source: source!, destination: destination!, permanent: false })),
       ...toReview,
+      ...toSafetyForms,
     ]),
 };
 
