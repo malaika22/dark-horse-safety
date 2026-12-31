@@ -688,7 +688,7 @@ export async function billingDetail(
           worked == null
             ? noWorked
             : basis
-              ? `CLIENT R3: ${basis.toUpperCase()}`
+              ? `CLIENT'S RECORD: ${basis.toUpperCase()}`
               : techs.length
                 ? `${techs.length} TECH${techs.length > 1 ? 'S' : ''} · ${jobDate}`
                 : 'APP-LOGGED TIME',

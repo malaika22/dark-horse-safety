@@ -32,9 +32,10 @@ import {
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
-import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { STATUS_OPTIONS, ticketHref } from "./billing-list";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -58,25 +59,12 @@ const SORT_OPTIONS = [
   { id: "amount", label: "Amount" },
 ];
 
-/** Status filter: "" = every exception, "ALL" = every ticket. */
-export const STATUS_OPTIONS = [
-  { id: "", label: "All exceptions" },
-  { id: "UNDER_BILLED", label: "Under billed" },
-  { id: "OVER_BILLED", label: "Over billed" },
-  { id: "MISSING_TIME", label: "Missing time" },
-  { id: "NOT_BILL", label: "Not bill" },
-  { id: "MATCHED", label: "Matched" },
-  { id: "NOT_RECONCILED", label: "Not reconciled" },
-  { id: "ALL", label: "All tickets" },
-];
-
 /** List state in the URL; cycle "" = the current pay cycle, "all" = every ticket. */
 const URL_DEFAULTS = { status: "", sort: "date", dir: "desc", page: "1", pageSize: "25", cycle: "" };
 
 export function BillingReconciliationPage() {
   const router = useRouter();
   const urlReady = useUrlReady();
-  useRememberListUrl();
   const [initialLoading, setInitialLoading] = React.useState(true);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -108,10 +96,11 @@ export function BillingReconciliationPage() {
   );
 
   // The ticket page gets the list it was opened from, so its Previous / Next stay inside it.
-  const ticketHref = (id: string) => {
-    const list = { q: debouncedQ, status: url.status, sort: url.sort, dir: sortDir, cycle: url.cycle || "current" };
-    return `/operations/billing/${id}?${new URLSearchParams(Object.entries(list).filter(([, value]) => value))}`;
-  };
+  const { status, sort, cycle } = url;
+  const opens = React.useCallback(
+    (id: string) => ticketHref(id, { q: debouncedQ, status, sort, dir: sortDir, cycle: cycle || "current", pageSize: String(pageSize) }),
+    [debouncedQ, status, sort, sortDir, cycle, pageSize],
+  );
 
   const requestId = React.useRef(0);
   const load = React.useCallback(async () => {
@@ -209,7 +198,7 @@ export function BillingReconciliationPage() {
         cell: (row) => (
           <div className="space-y-0.5">
             <Link
-              href={`/operations/sales-tickets/${row.id}`}
+              href={opens(row.id)}
               onClick={(e) => e.stopPropagation()}
               className="font-sans text-[13px] uppercase text-[#A1A1AA] underline"
             >
@@ -301,7 +290,7 @@ export function BillingReconciliationPage() {
         ),
       },
     ],
-    [],
+    [opens],
   );
 
   // No KPI numbers until a load succeeds, so a failed load never shows made-up zeros.
@@ -399,8 +388,8 @@ export function BillingReconciliationPage() {
               rows={items}
               getRowId={(r) => r.id}
               emptyMessage="No tickets match this search or filter."
-              onRowClick={(row) => router.push(ticketHref(row.id))}
-              rowHref={(row) => ticketHref(row.id)}
+              onRowClick={(row) => router.push(opens(row.id))}
+              rowHref={(row) => opens(row.id)}
             />
           </div>
           <DashboardPagination

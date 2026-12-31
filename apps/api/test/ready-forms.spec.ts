@@ -120,7 +120,6 @@ describeWithDatabase('ready-made safety forms', () => {
       await prisma.safetyFormSubmission.deleteMany({ where: forms });
       await prisma.salesTicket.deleteMany({ where: { customerId } });
       await prisma.customer.delete({ where: { id: customerId } });
-      await prisma.formTemplate.deleteMany({ where: { name: { startsWith: tag } } });
       await prisma.safetyForm.deleteMany({ where: { id: { in: forms.formId.in } } });
       for (const { id, code } of setAside) await prisma.safetyForm.update({ where: { id }, data: { code } });
     }
@@ -275,34 +274,32 @@ describeWithDatabase('ready-made safety forms', () => {
     expect((await prisma.recordEvent.findMany({ where: { recordType: 'SAFETY_FORM', recordId: id }, orderBy: { createdAt: 'asc' } })).map((event) => event.action)).toEqual(['PUBLISHED', 'TAKEN_OFF_PHONES', 'PUBLISHED']);
   });
 
-  it('a form generated in Settings is a draft too, and leaves a form of that name alone', async () => {
-    const draft = await prisma.formDraft.findUnique({ where: { id: 'current' } });
-    const field = { id: 'note', label: 'QA NOTE', kind: 'text', placeholder: '', config: JSON.stringify({ required: true, style: 'QA' }) };
-    const generate = (title: string, label = 'QA NOTE') => call('ADMIN', 'post', '/settings/forms/builder', { title, sections: [{ id: 'main', title: 'QA', required: true, config: '{}', fields: [{ ...field, label }] }] });
+  it('a new form is a draft without questions, made by admins, and leaves a form of that name alone', async () => {
+    const add = (title: string, role: QaName = 'ADMIN') => call(role, 'post', '/safety/forms', { title });
     // The code holds the first 24 letters of the title.
-    const title = `${tag.slice(9, 25)} NEW`;
-    try {
-      const { mobileCode } = ok(await generate(title)) as { mobileCode: string };
-      const form = await stored(mobileCode);
-      ownForms.push(form.id);
-      expect(form.status).toBe('DRAFT');
-      ok(await generate(title, 'QA OTHER NOTE'));
-      expect(JSON.stringify((await stored(mobileCode)).definition)).toContain('QA OTHER NOTE');
+    const title = `${tag.slice(9, 25)} New`;
+    refused(await add(title, 'SUPERVISOR'), 403, 'FORBIDDEN');
+    refused(await add(title, 'OPERATOR'), 403, 'FORBIDDEN');
+    refused(await add('  '), 400, 'VALIDATION_ERROR');
+    const { id, code } = ok(await add(`  ${title} `)) as { id: string; code: string };
+    ownForms.push(id);
+    expect(await stored(code)).toMatchObject({ title, status: 'DRAFT', definition: [] });
+    refused(await add(title.toLowerCase()), 409, 'FORM_EXISTS', /is a draft/);
+    refused(await publish(id), 409, 'NOT_PUBLISHABLE', /no questions/);
 
-      // Opened and saved on the Safety page as it is, its Form Builder settings stay.
-      const { sections } = ok(await office('get', `/safety/forms/${form.id}`)) as { sections: object[] };
-      ok(await office('patch', `/safety/forms/${form.id}`, { sections }));
-      expect((await stored(mobileCode)).definition).toEqual(sections);
+    // What the former Settings builder kept with a question stays when the form is saved here.
+    const field = { id: 'note', type: 'TEXT', label: 'QA NOTE', required: true, options: [], style: 'QA' };
+    const sections = [{ id: 'main', title: 'QA', required: true, style: 'QA', fields: [field] }];
+    ok(await office('patch', `/safety/forms/${id}`, { sections }));
+    expect((await stored(code)).definition).toMatchObject(sections);
 
-      ok(await publish(form.id));
-      refused(await generate(title, 'QA THIRD NOTE'), 409, 'FORM_EXISTS', /on the phones.*Form templates/);
-      expect(await stored(mobileCode)).toMatchObject({ status: 'ACTIVE' });
-      expect(JSON.stringify((await stored(mobileCode)).definition)).toContain('QA OTHER NOTE');
-      refused(await generate('Hot Work Permit'), 409, 'FORM_EXISTS');
-    } finally {
-      await prisma.formTemplate.deleteMany({ where: { name: title } });
-      if (draft) await prisma.formDraft.update({ where: { id: 'current' }, data: { title: draft.title, sectionsJson: draft.sectionsJson } });
-      else await prisma.formDraft.deleteMany({ where: { id: 'current' } });
-    }
+    ok(await publish(id));
+    refused(await add(title), 409, 'FORM_EXISTS', /on the phones/);
+    // Another name with the same first letters gets a code of its own.
+    const other = ok(await add(`${title.padEnd(26, 'x')} two`)) as { id: string; code: string };
+    const third = ok(await add(`${title.padEnd(26, 'x')} three`)) as { id: string; code: string };
+    ownForms.push(other.id, third.id);
+    expect(third.code).not.toBe(other.code);
+    refused(await add('Hot Work Permit'), 409, 'FORM_EXISTS');
   });
 });

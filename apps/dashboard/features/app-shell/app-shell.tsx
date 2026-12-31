@@ -27,7 +27,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts/new", breadcrumb: "Accounts / Contacts / Add Contact", pageTitle: null },
   {
     path: "/crm/requirements/new",
-    breadcrumb: "CRM / Customer / Customer Requests / Add Requirement",
+    breadcrumb: "Accounts / Customers / Requirements / Add Requirement",
     pageTitle: null,
   },
   {
@@ -37,7 +37,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/route-rules/new",
-    breadcrumb: "CRM / Customer / Route & Ops Rules / Add Route Rule",
+    breadcrumb: "Accounts / Locations / Route Rules / Add Route Rule",
     pageTitle: "Add Route Rule",
   },
   {
@@ -48,11 +48,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/accounts", breadcrumb: "Accounts / Customers", pageTitle: "Customers" },
   { path: "/crm/contacts", breadcrumb: "Accounts / Contacts", pageTitle: "Contacts" },
   {
-    path: "/crm/requirements",
-    breadcrumb: "CRM / Customer / Customer Requests",
-    pageTitle: "Customer Requests",
-  },
-  {
     path: "/crm/price-list",
     breadcrumb: "CRM / Customer / Price List",
     pageTitle: "Price List",
@@ -61,12 +56,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/crm/form-rules",
     breadcrumb: "CRM / Customer / Required Forms",
     pageTitle: "Required Forms",
-  },
-  {
-    path: "/crm/route-rules",
-    // "&": the breadcrumb splits on every "/".
-    breadcrumb: "CRM / Customer / Route & Ops Rules",
-    pageTitle: "Route / Ops Rules",
   },
   {
     path: "/crm/locations",
@@ -86,11 +75,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: null,
   },
   { path: "/crm/sales", breadcrumb: "Sales / Sales Activity", pageTitle: "Sales Activity" },
-  {
-    path: "/crm/sales-calendar",
-    breadcrumb: "Sales / Sales Calendar",
-    pageTitle: "Sales Calendar",
-  },
   { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
   {
     path: "/hr/payroll",
@@ -262,10 +246,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/reports", breadcrumb: "Reports / All Reports", pageTitle: "All Reports" },
   { path: "/settings/access-control/users", breadcrumb: "Settings / Users", pageTitle: "Users" },
   { path: "/settings/access-control/audit", breadcrumb: "Settings / Audit Log", pageTitle: "Audit Log" },
-  { path: "/settings/forms/submissions", breadcrumb: "Settings / Form Submissions", pageTitle: "Form Submissions" },
-  { path: "/settings/forms/archived", breadcrumb: "Settings / Archived Forms", pageTitle: "Archived Forms" },
-  { path: "/settings/forms/builder", breadcrumb: "Settings / Form Builder", pageTitle: "Form Builder" },
-  { path: "/settings/forms", breadcrumb: "Settings / Form Library", pageTitle: "Form Library" },
   { path: "/settings/company-profile", breadcrumb: "Settings / Company Profile", pageTitle: "Company Profile" },
   { path: "/settings/payroll-rules", breadcrumb: "Settings / Payroll Rules", pageTitle: "Payroll Rules" },
   { path: "/settings/override-log", breadcrumb: "Settings / Override Log", pageTitle: "Override Log" },
@@ -309,13 +289,13 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Customer Requests / Edit Requirement",
+      breadcrumb: "Accounts / Customers / Requirements / Edit Requirement",
       pageTitle: null,
     };
   }
   if (/^\/crm\/route-rules\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Route & Ops Rules / Edit Route Rule",
+      breadcrumb: "Accounts / Locations / Route Rules / Edit Route Rule",
       pageTitle: "Edit Route Rule",
     };
   }

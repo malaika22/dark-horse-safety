@@ -189,15 +189,6 @@ export function SendInvoiceModal({
           <GhostBtn onClick={handleClose} disabled={busy}>
             Cancel
           </GhostBtn>
-          <button
-            type="button"
-            className="rounded-lg bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]"
-            onClick={() => {
-              /* preview stays on page behind modal */
-            }}
-          >
-            Preview
-          </button>
           <PayrollPrimaryButton
             disabled={busy || !recipient.trim() || !subject.trim()}
             onClick={() => void doSend()}

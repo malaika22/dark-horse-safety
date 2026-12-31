@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
+import { WAITING_FOR_DECISION } from '../../hr/time-off/time-off-status';
 import { previousPeriod } from '../../common/utils/period.util';
 import { loadBook } from '../common/customer-book';
 import { APP_REMINDER, followUpDue, REP_ACTIVITY } from '../common/rep-activity';
@@ -109,7 +110,7 @@ export class DashboardService {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, declined, unanswered] =
+    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, declined, unanswered, timeEdits, timeOff] =
       await Promise.all([
       this.prisma.eodReport.count({
         where: {
@@ -147,6 +148,9 @@ export class DashboardService {
       // As the work order list counts them, so the link opens the same jobs.
       manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'DECLINED' }) : 0,
       manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'NOT ANSWERED IN TIME' }) : 0,
+      // Waiting for the office: not the ones waiting for the technician's answer.
+      manager ? this.prisma.timeEditRequest.count({ where: { status: 'PENDING' } }) : 0,
+      manager ? this.prisma.timeOffRequest.count({ where: WAITING_FOR_DECISION }) : 0,
     ]);
 
     const items = [
@@ -169,6 +173,20 @@ export class DashboardService {
             id: 'jobs-not-answered',
             title: `${unanswered} job${unanswered === 1 ? '' : 's'} not answered in time by the technician`,
             href: '/operations/work-orders?status=OPEN&exceptions=NOT%20ANSWERED%20IN%20TIME',
+          }
+        : null,
+      timeEdits > 0
+        ? {
+            id: 'time-edits',
+            title: `${timeEdits} time correction${timeEdits === 1 ? '' : 's'} from technicians to decide`,
+            href: '/hr/time-entries?tab=edit-requests&status=OPEN',
+          }
+        : null,
+      timeOff > 0
+        ? {
+            id: 'time-off',
+            title: `${timeOff} time off request${timeOff === 1 ? '' : 's'} to decide`,
+            href: '/hr/time-off?status=PENDING',
           }
         : null,
       pendingEod > 0

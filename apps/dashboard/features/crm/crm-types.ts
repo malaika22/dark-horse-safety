@@ -111,6 +111,9 @@ export type RequirementRow = {
   owner: string;
   due: string;
   evidence: StatusBadge;
+  /** As saved ("On hold"); `status` is what it comes to. */
+  recordStatus: string;
+  notes?: string | null;
 };
 
 export type RouteRuleRow = {

@@ -5,12 +5,13 @@ import { nextCode } from '../common/services/next-code';
 import { JobFlowService, jobOnHold, technicianUser } from '../crm/work-orders/job-flow.service';
 import { tieJobTime } from '../hr/time-entries/job-time';
 import { PrismaService } from '../prisma/prisma.service';
-import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
+import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, QueueReportDto, ResumeDto, SyncDto } from './dto/mobile.dto';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, hhmm, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { shiftInstants } from './shift-instants';
-import { DEFAULT_GEOFENCE_FT, effectiveRadius, parseRadiusFt } from '../common/utils/geofence-radius.util';
+import { siteRadiusFt } from './site-radius';
+import { DEFAULT_GEOFENCE_FT, parseRadiusFt } from '../common/utils/geofence-radius.util';
 
 const FT_PER_M = 3.28084;
 
@@ -30,17 +31,6 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 @Injectable()
 export class MobileClockService {
   constructor(private readonly ctx: MobileContext, private readonly prisma: PrismaService, private readonly link: MobileSettingsLink, private readonly flow: JobFlowService) {}
-
-  /** The site's geofence in feet, resolved the same way CRM Route Rules shows it. */
-  private async siteRadiusFt(loc: { id: string; customerId: string; geofenceRadius: string | null } | null) {
-    if (!loc) return DEFAULT_GEOFENCE_FT;
-    const [siteRule, customerRule, customer] = await Promise.all([
-      this.prisma.routeRule.findFirst({ where: { locationId: loc.id, archivedAt: null }, orderBy: { updatedAt: 'desc' }, select: { geofenceRadius: true } }),
-      this.prisma.routeRule.findFirst({ where: { customerId: loc.customerId, locationId: null, archivedAt: null }, orderBy: { updatedAt: 'desc' }, select: { geofenceRadius: true } }),
-      this.prisma.customer.findUnique({ where: { id: loc.customerId }, select: { clockInRadius: true } }),
-    ]);
-    return effectiveRadius(siteRule?.geofenceRadius, loc.geofenceRadius, customerRule?.geofenceRadius, customer?.clockInRadius).ft;
-  }
 
   private openEntry(employeeId: string) {
     // Never one of the client's own entries: some have no clock-out, and the phone must not close or change them.
@@ -83,7 +73,7 @@ export class MobileClockService {
     await this.ctx.actor(userId);
     const wo = await this.ctx.mustFind(this.prisma.workOrder.findUnique({ where: { id: workOrderId }, include: { location: true } }), 'Work order');
     const loc = wo.location;
-    const r = await this.siteRadiusFt(loc);
+    const r = await siteRadiusFt(this.prisma, loc);
     if (!loc || loc.latitude == null || loc.longitude == null) {
       return { data: { withinGeofence: null, radiusFeet: r, distanceMeters: null, gpsRequired: loc?.gpsRequired ?? false } };
     }
@@ -99,7 +89,10 @@ export class MobileClockService {
         throw new ConflictException({ code: 'ALREADY_CLOCKED_IN', message: 'You are already clocked in.' });
       }
       const category = (dto.category ?? e.defaultTimeCategory ?? 'REGULAR') as TimeEntryCategory;
-      if (category === 'NON_BILLABLE' && !dto.nonBillableReason?.trim()) {
+      const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
+      // The reason they chose with their default category stands in for one that was not typed.
+      const nonBillableReason = dto.nonBillableReason?.trim() || (e.defaultTimeCategory === 'NON_BILLABLE' ? profile?.nonBillableReason : null);
+      if (category === 'NON_BILLABLE' && !nonBillableReason) {
         throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A reason is required for non-billable time.', details: { nonBillableReason: 'Required' } });
       }
       const at = dto.capturedAt ? new Date(dto.capturedAt) : new Date();
@@ -117,10 +110,9 @@ export class MobileClockService {
       const loc = wo?.location ?? null;
       const hasGps = dto.lat != null && dto.lng != null;
       const jobHasCoords = loc?.latitude != null && loc?.longitude != null;
-      const distM = hasGps && jobHasCoords ? haversineMeters(dto.lat!, dto.lng!, loc!.latitude!, loc!.longitude!) : null;
-      const r = await this.siteRadiusFt(loc);
+      const distM = hasGps && jobHasCoords ? haversineMeters(dto.lat!, dto.lng!, loc.latitude!, loc.longitude!) : null;
+      const r = await siteRadiusFt(this.prisma, loc);
 
-      const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
       const fromHome =
         hasGps && profile?.homeLat != null && profile.homeLng != null &&
         haversineMeters(dto.lat!, dto.lng!, profile.homeLat, profile.homeLng) * FT_PER_M <= r &&
@@ -148,7 +140,7 @@ export class MobileClockService {
             notes: noteText(dto.note) ? [newNote(noteText(dto.note), at, 'CLOCK_IN')] : undefined,
             source: 'MOBILE',
             billable: category !== 'NON_BILLABLE',
-            nonBillableReason: category === 'NON_BILLABLE' ? dto.nonBillableReason : undefined,
+            nonBillableReason: category === 'NON_BILLABLE' ? nonBillableReason : undefined,
             customerName: wo?.customer.name,
             jobLocation: loc?.name,
             jobSiteLabel: loc?.name,
@@ -237,7 +229,7 @@ export class MobileClockService {
         ? await this.prisma.workOrder.findUnique({ where: { code: entry.workOrderCode }, include: { location: true } })
         : null;
       const noGps = dto.lat == null || dto.lng == null;
-      const geofenceFt = noGps ? Math.round(await this.siteRadiusFt(wo?.location ?? null)) : 0;
+      const geofenceFt = noGps ? Math.round(await siteRadiusFt(this.prisma, wo?.location ?? null)) : 0;
 
       const update = {
         where: { id: entry.id },
@@ -337,7 +329,14 @@ export class MobileClockService {
     const { employee } = await this.ctx.actor(userId);
     const failed = results.filter((row) => !(row as { ok: boolean }).ok);
     await this.link.recordHeartbeat(employee);
-    await this.link.recordSyncFailures(employee, failed.map((row) => ({ detail: String((row as { error?: { message?: string } }).error?.message ?? 'Sync failed') })));
+    await this.link.recordSync(
+      userId,
+      dto.events.map((event, i) => {
+        const result = results[i] as { ok: boolean; error?: { message?: string } };
+        return { clientRequestId: event.clientRequestId, type: event.type, error: result.ok ? null : String(result.error?.message ?? 'Sync failed') };
+      }),
+      dto.deviceId,
+    );
     if (failed.length) {
       await this.ctx.notify(this.prisma, userId, {
         thread: `sync:${Date.now()}`,
@@ -422,7 +421,14 @@ export class MobileClockService {
 
   /** SYNC-1 */
   async syncStatus(userId: string) {
+    await this.ctx.actor(userId);
+    return { data: await this.link.syncSnapshot(userId) };
+  }
+
+  /** SYNC-2. What the phone still holds, for the office. */
+  async reportQueue(userId: string, dto: QueueReportDto) {
     const { employee } = await this.ctx.actor(userId);
-    return { data: await this.link.syncSnapshot(employee, userId) };
+    await this.link.saveQueue(employee, userId, dto);
+    return this.syncStatus(userId);
   }
 }

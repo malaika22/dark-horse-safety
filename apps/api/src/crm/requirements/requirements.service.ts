@@ -131,9 +131,9 @@ export class RequirementsService {
     return { data: paginate(items, total, page, pageSize) };
   }
 
-  async kpi() {
+  async kpi(customerId?: string) {
     const win = expiringWindowYmd();
-    const base = { archivedAt: null } as const;
+    const base = { archivedAt: null, customerId };
 
     const [total, needsReview, expiring, missingDocs] = await Promise.all([
       this.prisma.customerRequirement.count({ where: base }),
@@ -659,9 +659,9 @@ export class RequirementsService {
     return { data: summary };
   }
 
-  async affectedSummary() {
+  async affectedSummary(customerId?: string) {
     const requirements = await this.prisma.customerRequirement.findMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, customerId },
       select: {
         id: true,
         name: true,
@@ -673,7 +673,6 @@ export class RequirementsService {
         enforcementLevel: true,
       },
       orderBy: { name: 'asc' },
-      take: 100,
     });
 
     const customerIds = Array.from(

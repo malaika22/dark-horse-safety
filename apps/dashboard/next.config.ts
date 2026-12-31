@@ -94,15 +94,27 @@ const nextConfig: NextConfig = {
         destination: `${destination}&status=`,
         permanent: false,
       })),
+      // Asked for one customer, their requirements are on the customer's own page.
+      {
+        source: "/crm/requirements",
+        has: [{ type: "query" as const, key: "customerId", value: "(?<customer>.+)" }],
+        destination: "/crm/accounts/:customer?tab=rules&customerId=",
+        permanent: false,
+      },
       ...[
         ["/crm/pricing-rules", "/crm/price-list?tab=customer-prices"],
+        ["/crm/requirements", "/crm/accounts?tab=requirements"],
+        // Its customer, site, radius, GPS, view and sort settings keep their names.
+        ["/crm/route-rules", "/crm/locations?tab=rules"],
         ["/crm/netsuite-item-mapping", "/crm/price-list"],
         ["/crm/item-rate-mapping", "/crm/price-list?price=set"],
         ["/crm/netsuite-customer-mapping", "/crm/accounts"],
         ["/crm/rep-dashboard", "/crm"],
         ["/crm/sales-summary", "/crm"],
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
-        ["/crm/calendar-settings", "/crm/sales-calendar"],
+        ["/crm/calendar-settings", "/crm/sales?tab=calendar"],
+        // ?view=, ?date= and ?rep= keep their names.
+        ["/crm/sales-calendar", "/crm/sales?tab=calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],
         // The status, person, year and record id of these keep their names on the new page.
         ["/hr/time-edit-requests", "/hr/time-entries?tab=edit-requests"],
@@ -123,6 +135,14 @@ const nextConfig: NextConfig = {
         ["/reports/runs", "/reports?tab=runs"],
         ["/reports/catalogue", "/reports"],
         ["/settings/forms/rules", "/crm/form-rules"],
+        // The form pages of Settings are the tabs of Safety, Form templates.
+        ["/settings/forms", "/safety/forms?tab=old-forms"],
+        ["/settings/forms/archived", "/safety/forms?tab=old-forms"],
+        ["/settings/forms/submissions", "/safety/forms?tab=filed"],
+        ["/settings/forms/builder", "/safety/forms?tab=templates"],
+        ["/settings/forms/builder/template/vendor-po", "/operations/purchase-orders"],
+        ["/settings/forms/builder/template/:kind", "/safety/forms?tab=filed&kind=:kind"],
+        ["/settings/forms/builder/print/:number", "/safety/forms?tab=filed&q=:number"],
         ["/crm/form-rules/new", "/crm/form-rules?rule=new"],
         ["/crm/form-rules/:id/edit", "/crm/form-rules?rule=:id"],
         ["/settings/business-rules", "/settings"],
@@ -132,6 +152,9 @@ const nextConfig: NextConfig = {
         ["/settings/notification-recipients", "/settings/notifications"],
         ["/fleet/asset-readiness", "/fleet/assets?issue=ANY"],
         ["/fleet/unaccounted", "/fleet/assets?tab=missing"],
+        // A ticket's id, or its job's: the job's opens its ticket when it has one. ?q=, ?status=, ?sort=, ?dir= and ?cycle= of the billing list carry over, so Next stays in it.
+        ["/operations/billing/:id", "/operations/sales-tickets/:id?tab=billing"],
+        ["/operations/invoices/:id", "/operations/sales-tickets/:id?tab=billing"],
         // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],

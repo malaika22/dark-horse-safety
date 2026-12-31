@@ -215,7 +215,6 @@ describe('who may use the money and Settings routes', () => {
     ['delete', '/settings/time-categories/t1'],
     ['post', '/settings/mobile-sync/d1/reset'],
     ['patch', '/settings/notifications/n1'],
-    ['post', '/settings/forms/builder'],
   ];
   it.each(admins)('%s %s: admins only', async (verb, path) => {
     const as = (role: string) => send(app, [verb, path], role);

@@ -146,7 +146,11 @@ export function MobileSync() {
       return;
     }
     void settingsApi.forceSyncDevice(row.id).then((res) => {
-      toastSuccess(`Sync started · ${res.data.technician} · ${res.data.deviceId}. Online devices sync right away.`);
+      toastSuccess(
+        res.data.deferred
+          ? `Asked the phone of ${res.data.technician} to sync. It sends its items the next time the app connects.`
+          : `Sync started · ${res.data.technician} · ${res.data.deviceId}. Online devices sync right away.`,
+      );
       load(page);
     }).catch(toastApiError);
   }
@@ -207,7 +211,7 @@ export function MobileSync() {
                 type="button"
                 onClick={() => void settingsApi.forceSyncAll().then((res) => {
                   setData(res.data);
-                  const held = res.data.deferred.length ? ` ${res.data.deferred.length} offline device${res.data.deferred.length === 1 ? "" : "s"} will sync on reconnect.` : "";
+                  const held = res.data.deferred.length ? ` ${res.data.deferred.length} device${res.data.deferred.length === 1 ? "" : "s"} will sync the next time the app connects.` : "";
                   toastSuccess(`Sync requested.${held}`);
                 }).catch(toastApiError)}
                 className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]"
@@ -299,7 +303,7 @@ export function MobileSync() {
                 onClick={() => void settingsApi.forceSyncAll(selectedRows.map((row) => row.id)).then((res) => {
                   setData(res.data);
                   setSelected({});
-                  toastSuccess(res.data.deferred.length ? "Offline devices will sync when they reconnect" : "Sync started for the selected devices");
+                  toastSuccess(res.data.deferred.length ? "The phones will sync the next time the app connects" : "Sync started for the selected devices");
                 }).catch(toastApiError)}
                 className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black"
               >

@@ -259,8 +259,9 @@ export const crmApi = {
   // ── Requirements ─────────────────────────────────────────────────────────
   listRequirements: (params?: CrmListParams) =>
     api.get<ApiList<CrmRequirement>>(`/crm/requirements${q(params)}`),
-  requirementsKpi: () =>
-    api.get<ApiData<Record<string, number>>>("/crm/requirements/kpi"),
+  /** Of one customer, or of all. */
+  requirementsKpi: (customerId?: string) =>
+    api.get<ApiData<Record<string, number>>>(`/crm/requirements/kpi${q({ customerId })}`),
   getRequirement: (id: string) =>
     api.get<ApiData<CrmRequirement>>(`/crm/requirements/${id}`),
   createRequirement: (body: Record<string, unknown>) =>
@@ -306,7 +307,7 @@ export const crmApi = {
       })}`,
     );
   },
-  requirementsAffectedSummary: () =>
+  requirementsAffectedSummary: (customerId?: string) =>
     api.get<
       ApiData<{
         technicians: {
@@ -350,7 +351,7 @@ export const crmApi = {
           status: { label: string; variant: string };
         }[];
       }>
-    >("/crm/requirements/affected-summary"),
+    >(`/crm/requirements/affected-summary${q({ customerId })}`),
   requirementAffected: (id: string) =>
     api.get<
       ApiData<{
@@ -1358,7 +1359,6 @@ export type CrmCustomerRules = {
   pricingRules: CrmPricingRule[];
   formRules: CrmFormRule[];
   routeRules: CrmRouteRule[];
-  requirements: CrmRequirement[];
 };
 
 export type CrmContact = {
