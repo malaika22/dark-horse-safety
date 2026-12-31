@@ -219,6 +219,18 @@ export class MobileFormsService {
     return this.ctx.idempotent(userId, dto.clientRequestId, () => this.persist(a, formId, dto, 'SUBMITTED'));
   }
 
+  /** FM-9. Takes a draft off the server for good. Never a form that was sent: that is the office's record. */
+  async discardDraft(userId: string, id: string) {
+    const { employee } = await this.ctx.actor(userId);
+    // The status is part of the delete, so a draft that is being sent at this moment is not lost.
+    const { count } = await this.prisma.safetyFormSubmission.deleteMany({ where: { id, submittedById: employee.id, status: 'DRAFT' } });
+    if (!count) {
+      await this.ctx.mustFind(this.prisma.safetyFormSubmission.findFirst({ where: { id, submittedById: employee.id }, select: { id: true } }), 'Draft');
+      throw new ConflictException({ code: 'INVALID_STATE', message: 'This form was already sent, so it cannot be discarded.' });
+    }
+    return { data: { submissionId: id, discarded: true } };
+  }
+
   /** FM-8. A returned form with corrected answers, checked against the form as it was when it was first filled in. */
   async sendAgain(userId: string, id: string, dto: FormResubmitDto) {
     const { employee } = await this.ctx.actor(userId);
@@ -407,6 +419,8 @@ export class MobileFormsService {
         id: s.id, code: s.code, formTitle: s.form.title, workOrderId: s.workOrderId, customerName: s.customerName ?? '—',
         issueFlagged: standing!.reason ?? '', instruction: CORRECT_IT, status: round === 1 ? 'OPEN' : 'NEEDS_INFO', createdAt: standing!.decidedAt,
         submissionId: s.id, formId: s.formId, round,
+        // For the head of the correction screen: the form as it was first sent, and who asks for the correction.
+        workOrderCode: s.workOrderCode, submittedAt: s.submittedAt, returnedBy: standing!.decidedByName,
         ...answersForPhone(s.values, fileFieldKeys(definitionOf((s.meta ?? {}) as Snapshot, s.form))),
       };
     });

@@ -505,7 +505,7 @@ export class MobileJobsController {
 
   @Get(':id/closeout/status')
   @MobileOp('CO-3 Closeout status', {
-    status: 'NEEDS_REVIEW', workOrderCode: 'WO-100', decisionNote: 'Add the pressure readings.', flaggedItems: [], submittedAt: '2026-11-07T22:50:00.000Z', submittedBy: 'Ada Lovelace',
+    status: 'NEEDS_REVIEW', workOrderCode: 'WO-100', decisionNote: 'Add the pressure readings.', flaggedItems: [{ code: 'HOURS_VARIANCE', message: 'Hours variance: 7.0 H worked vs 8.0 H on ticket (+1.0 H)' }], submittedAt: '2026-11-07T22:50:00.000Z', submittedBy: 'Ada Lovelace',
     notes: 'Job complete.', onHold: false, decidedAt: '2026-11-08T14:00:00.000Z', decidedBy: 'Grace Hopper',
   })
   cos(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.closeoutStatus(u.id, id); }
@@ -545,13 +545,13 @@ export class MobileFormsController {
 
   @Get('forms/corrections')
   @MobileOp('FM-6 Returned forms, as a list of corrections. id is the submissionId.', {
-    items: [{ id: 'uuid', code: 'SFS-M-100', formTitle: 'Job Safety Analysis', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Name the hazard', instruction: 'Correct the form and send it again.', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z', submissionId: 'uuid', formId: 'uuid', round: 1, values: { hazard: '' }, keptFiles: [] }],
+    items: [{ id: 'uuid', code: 'SFS-M-100', formTitle: 'Job Safety Analysis', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Name the hazard', instruction: 'Correct the form and send it again.', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z', submissionId: 'uuid', formId: 'uuid', round: 1, workOrderCode: 'WO-100', submittedAt: '2026-11-07T18:00:00.000Z', returnedBy: 'Grace Hopper', values: { hazard: '' }, keptFiles: [] }],
   })
   cor(@CurrentUser() u: AuthUser) { return this.s.corrections(u.id); }
 
   @Post('forms/corrections/:id/resubmit')
   @HttpCode(200)
-  @MobileOp('FM-7 Send a returned form again. Answers left out stay as they were.', { id: 'uuid', status: 'RESUBMITTED', review: { state: 'WAITING', round: 2, reason: null, decidedAt: null } })
+  @MobileOp('FM-7 Send a returned form again. Answers left out stay as they were.', { id: 'uuid', status: 'RESUBMITTED', review: { state: 'WAITING', round: 2, reason: null, decidedAt: null, decidedBy: null } })
   re(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.CorrectionResubmitDto) { return this.s.resubmit(u.id, id, d); }
 
   @Get('forms/submissions/:id')
@@ -563,16 +563,20 @@ export class MobileFormsController {
     values: { hazard: 'H2S' },
     meta: { employee: 'Ada Lovelace', hasSignature: false, capturedAt: '2026-11-07T18:00:00.000Z', gps: { lat: 32.78, lng: -96.8 }, source: 'MOBILE' },
     submittedAt: '2026-11-07T18:00:00.000Z',
-    review: { state: 'RETURNED', round: 1, reason: 'Name the hazard', decidedAt: '2026-11-07T20:00:00.000Z' },
+    review: { state: 'RETURNED', round: 1, reason: 'Name the hazard', decidedAt: '2026-11-07T20:00:00.000Z', decidedBy: 'Grace Hopper' },
     keptFiles: [],
   })
   sub(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.submission(u.id, id); }
+
+  @Delete('forms/submissions/:id')
+  @MobileOp('FM-9 Discard a saved draft. Only a draft: 409 for a form that was sent.', { submissionId: 'uuid', discarded: true })
+  drop(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.discardDraft(u.id, id); }
 
   @Post('forms/submissions/:id/resubmit')
   @HttpCode(200)
   @MobileOp('FM-8 Send a returned form again', {
     submissionId: 'uuid', code: 'SFS-M-100', status: 'SUBMITTED', formVersion: 'V1.0',
-    review: { state: 'WAITING', round: 2, reason: null, decidedAt: null },
+    review: { state: 'WAITING', round: 2, reason: null, decidedAt: null, decidedBy: null },
   })
   again(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.FormResubmitDto) { return this.s.sendAgain(u.id, id, d); }
 

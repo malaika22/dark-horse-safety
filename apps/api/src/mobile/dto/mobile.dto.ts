@@ -138,7 +138,7 @@ export class SupervisorMessageDto extends Idem {
   @ApiPropertyOptional({ example: 'Gate code' })
   @IsOptional() @IsString() @MaxLength(150) subject?: string;
   @ApiProperty({ example: 'Customer changed the muster point.' })
-  @IsString() @IsNotEmpty() @MaxLength(1000) body!: string;
+  @IsString() @Matches(/\S/, { message: 'body should not be empty' }) @MaxLength(1000) body!: string;
   @ApiPropertyOptional({ example: 'work-order-uuid' })
   @IsOptional() @IsString() workOrderId?: string;
 }

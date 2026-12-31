@@ -110,7 +110,7 @@ export class DashboardService {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, declined, unanswered, timeEdits, timeOff] =
+    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, messages, declined, unanswered, timeEdits, timeOff] =
       await Promise.all([
       this.prisma.eodReport.count({
         where: {
@@ -145,6 +145,7 @@ export class DashboardService {
       }),
       manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null } }) : 0,
       manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null, issueType: 'SAFETY_ISSUE' } }) : 0,
+      manager ? this.prisma.supervisorMessage.count({ where: { kind: 'MESSAGE', doneAt: null } }) : 0,
       // As the work order list counts them, so the link opens the same jobs.
       manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'DECLINED' }) : 0,
       manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'NOT ANSWERED IN TIME' }) : 0,
@@ -159,6 +160,13 @@ export class DashboardService {
             id: 'help-calls',
             title: `${helpCalls} open call${helpCalls === 1 ? '' : 's'} for help from technicians${safetyCalls ? `, ${safetyCalls} about safety` : ''}`,
             href: '/operations/tech-messages?state=open&kind=HELP',
+          }
+        : null,
+      messages > 0
+        ? {
+            id: 'tech-messages',
+            title: `${messages} open message${messages === 1 ? '' : 's'} from technicians`,
+            href: '/operations/tech-messages?state=open&kind=MESSAGE',
           }
         : null,
       declined > 0

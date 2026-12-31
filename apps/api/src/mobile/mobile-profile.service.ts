@@ -256,8 +256,18 @@ export class MobileProfileService {
   async messageSupervisor(userId: string, dto: SupervisorMessageDto) {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
+      // A job they have or had, a declined one too: the office opens it from the message.
+      if (dto.workOrderId) {
+        await this.ctx.mustFind(
+          this.prisma.workOrder.findFirst({
+            where: { id: dto.workOrderId, OR: [{ dispatchAssignments: { some: { employeeId: employee.id } } }, { timeEntries: { some: { employeeId: employee.id, archivedAt: null } } }] },
+            select: { id: true },
+          }),
+          'Work order',
+        );
+      }
       const row = await this.prisma.supervisorMessage.create({
-        data: { userId, employeeId: employee.id, supervisorId: employee.supervisorId, subject: dto.subject, body: dto.body, workOrderId: dto.workOrderId },
+        data: { userId, employeeId: employee.id, supervisorId: employee.supervisorId, subject: dto.subject?.trim() || null, body: dto.body.trim(), workOrderId: dto.workOrderId || null },
       });
       return { data: { id: row.id, sentAt: row.createdAt } };
     });

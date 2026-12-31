@@ -92,7 +92,7 @@ export class FormReviewService {
       await this.note(tx, form, 'FORM_SENT_AGAIN', user, round);
       await settle(tx, [form.submittedById], [threadOf(form.id)]);
       if (form.workOrderId) await this.flow.completeIfDone(tx, form.workOrderId, 'FORM_FILED', user);
-      return { state: 'WAITING' as const, round, reason: null, decidedAt: null };
+      return { state: 'WAITING' as const, round, reason: null, decidedAt: null, decidedBy: null };
     });
   }
 

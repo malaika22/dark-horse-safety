@@ -419,6 +419,8 @@ Idempotent.
 { "data": { "id": "uuid", "sentAt": "2026-11-07T14:22:00.000Z" } }
 ```
 
+The office reads it under Technician messages, and its bell counts the open ones. `400` when `body` is empty or only spaces. `404` when `workOrderId` is not a job this technician is or was on (a declined or reassigned one is fine).
+
 ### `GET /supervisor/messages?page=1&pageSize=25`
 
 New. What this technician sent, newest first, with the answers of the office: messages, calls for help (`POST /jobs/:id/request-help`) and on-call check-ins.
@@ -1366,7 +1368,7 @@ The job completes by itself once its forms are filed, the closeout is accepted a
     "status": "NEEDS_REVIEW",
     "workOrderCode": "WO-100",
     "decisionNote": "Add the pressure readings.",
-    "flaggedItems": [],
+    "flaggedItems": [{ "code": "HOURS_VARIANCE", "message": "Hours variance: 7.0 H worked vs 8.0 H on ticket (+1.0 H)" }],
     "submittedAt": "2026-11-07T22:50:00.000Z",
     "submittedBy": "Ada Lovelace",
     "notes": "Job complete.",
@@ -1379,7 +1381,7 @@ The job completes by itself once its forms are filed, the closeout is accepted a
 
 Mapped status: no review → `NOT_SUBMITTED`. Review `ACCEPTED` → `APPROVED`. Review `RETURNED` → `NEEDS_REVIEW`. Anything else → `SUBMITTED`. When nothing has been submitted, only `status`, `workOrderCode` and an empty `flaggedItems` come back.
 
-`submittedAt` is when it was last sent. `decidedAt` and `decidedBy` are the office’s last answer, `null` while it waits for one. `onHold` is `true` while the office keeps a sent closeout waiting. For `NEEDS_REVIEW`, `decisionNote` is what the office wrote and `flaggedItems` what the job still misses now; it may be empty.
+`submittedAt` is when it was last sent. `decidedAt` and `decidedBy` are the office’s last answer, `null` while it waits for one. `onHold` is `true` while the office keeps a sent closeout waiting. For `NEEDS_REVIEW`, and while `onHold` is `true`, `decisionNote` is what the office wrote and `flaggedItems` what the job still misses now plus what the office's checks say: `HOURS_VARIANCE` (clocked time and sales tickets differ by half an hour or more) and `PO_OVER_THRESHOLD`. It may be empty. Those two do not stop a new closeout: `canSubmit` does not look at them.
 
 ### `GET /jobs/:id/sales-ticket`
 
@@ -1494,7 +1496,7 @@ Every tab also returns the job the screen is about and its counts:
   "workOrderCode": "WO-100",
   "submittedAt": "2026-11-07T18:00:00.000Z",
   "updatedAt": "2026-11-07T18:00:00.000Z",
-  "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z" }
+  "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z", "decidedBy": "Grace Hopper" }
 }
 ```
 
@@ -1504,7 +1506,7 @@ Every tab also returns the job the screen is about and its counts:
 
 | `review.state` | Meaning |
 |---|---|
-| `WAITING` | Nobody decided yet, or it was sent again. `reason` and `decidedAt` are `null` |
+| `WAITING` | Nobody decided yet, or it was sent again. `reason`, `decidedAt` and `decidedBy` are `null` |
 | `RETURNED` | It came back. `reason` says what to correct. Send it again (below) |
 | `APPROVED` | Nothing to do |
 
@@ -1630,7 +1632,7 @@ A form sent for a work order can be the last thing the job was waiting for. The 
         "columnName": "Site photo"
       }
     ],
-    "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z" },
+    "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z", "decidedBy": "Grace Hopper" },
     "keptFiles": ["sitePhoto"]
   }
 }
@@ -1639,6 +1641,16 @@ A form sent for a work order can be the last thing the job was waiting for. The 
 `review` is the same object as in the list. `keptFiles` holds the keys of the file answers that are on record but come back as `null` in `values`.
 
 `meta.hasSignature` is true when a signature file was stored. The response does not include `signatureUrl` or any `/uploads` path. A file-field value stored as `/uploads`, or as a URL outside the photo bucket, comes back as `null`. A bucket photo URL is returned as stored. `photos` lists that job’s bucket photos whose form name matches this form.
+
+### `DELETE /forms/submissions/:id` — discard a draft
+
+New. Takes a saved draft off the server for good. `:id` is the `submissionId` of `PUT /forms/:formId/draft` or `GET /forms?tab=DRAFT`. Call it when the technician discards a form that was saved as a draft before; answers that were never saved are only on the phone.
+
+```json
+{ "data": { "submissionId": "uuid", "discarded": true } }
+```
+
+`409 INVALID_STATE` when the form was sent already: it stays. `404` when there is no such draft: treat it as discarded.
 
 ### `POST /forms/submissions/:id/resubmit` — send a returned form again
 
@@ -1668,7 +1680,7 @@ Open the form with `GET /forms/submissions/:id`: it has the earlier answers, the
     "code": "SFS-M-…",
     "status": "SUBMITTED",
     "formVersion": "V1.0",
-    "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null }
+    "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null, "decidedBy": null }
   }
 }
 ```
@@ -1679,7 +1691,7 @@ The two routes below are the same thing for a phone that has not moved to `FORM_
 
 ### `GET /forms/corrections`
 
-The forms this employee filed that the office returned and that were not sent again yet. Every field from before is still there; the last five are new.
+The forms this employee filed that the office returned and that were not sent again yet. `submittedAt` is when the form was first sent, `returnedBy` who in the office asks for the correction.
 
 ```json
 {
@@ -1698,6 +1710,9 @@ The forms this employee filed that the office returned and that were not sent ag
         "submissionId": "uuid",
         "formId": "uuid",
         "round": 1,
+        "workOrderCode": "WO-100",
+        "submittedAt": "2026-11-07T18:00:00.000Z",
+        "returnedBy": "Grace Hopper",
         "values": { "site": "Wolfcamp 12-4H", "hazard": "" },
         "keptFiles": ["sitePhoto"]
       }
@@ -1723,7 +1738,7 @@ Idempotent. `:id` is the `id` of the list. Only while the form is returned; othe
 Answers that are left out stay as they were. The result is checked against the form like a first submission, so this can now answer `400 VALIDATION_ERROR` with the fields that need attention.
 
 ```json
-{ "data": { "id": "uuid", "status": "RESUBMITTED", "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null } } }
+{ "data": { "id": "uuid", "status": "RESUBMITTED", "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null, "decidedBy": null } } }
 ```
 
 ### `POST /additional-form-requests`

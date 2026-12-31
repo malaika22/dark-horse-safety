@@ -18,7 +18,7 @@ describe('where a filed form stands', () => {
     ['approved after a correction', [row(1, 'RETURNED', true), row(2, 'APPROVED')], 'APPROVED', 2, null],
     ['approved after all, never sent again', [row(1, 'RETURNED', true), row(1, 'APPROVED')], 'APPROVED', 1, null],
   ])('%s', (_name, rows, state, round, reason) => {
-    expect(phoneReview(rows)).toEqual({ state, round, reason, decidedAt: state === 'WAITING' ? null : at });
+    expect(phoneReview(rows)).toEqual({ state, round, reason, decidedAt: state === 'WAITING' ? null : at, decidedBy: state === 'WAITING' ? null : expect.any(String) });
   });
 
   it('a decision made on something that has moved is refused, and says who was first', () => {
