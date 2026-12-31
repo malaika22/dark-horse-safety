@@ -117,8 +117,8 @@ const JOB_MISSING: Prisma.TimeEntryWhereInput = {
 const REJECTED = 'Rejected by admin';
 /** The history lines that are a decision on the entry, by the status they gave it. */
 const DECISIONS: Partial<Record<TimeEntryStatus, string[]>> = {
-  APPROVED: ['Approved by admin', 'Time change approved'],
-  LOCKED: ['Approved by admin', 'Time change approved'],
+  APPROVED: ['Approved by admin', 'Correction approved'],
+  LOCKED: ['Approved by admin', 'Correction approved'],
   REJECTED: [REJECTED],
 };
 /** Who gave the entry its status and when; null while it waits for a decision. */

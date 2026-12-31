@@ -10,6 +10,7 @@ import {
   paginate,
   parsePage,
 } from '../../common/utils/pagination.util';
+import { personWhere } from '../../common/utils/person-search.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { tell } from '../../mobile/notices';
@@ -408,9 +409,7 @@ export class TimeOffService {
     const q = text.trim();
     const like = containsCi(q);
     const or: Prisma.TimeOffRequestWhereInput[] = [
-      { employee: { displayName: like } },
-      { employee: { firstName: like } },
-      { employee: { lastName: like } },
+      { employee: personWhere(q) },
       { employee: { code: like } },
       { startLabel: like },
       { endLabel: like },

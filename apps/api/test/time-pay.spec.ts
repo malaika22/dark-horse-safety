@@ -131,8 +131,8 @@ describeWithDatabase('time and payroll', () => {
     const { id } = await makeRequest(people[0], { status: 'NEEDS_CLARIFICATION', needsClarification: true });
     const attachment = { fileName: 'qa.png', mimeType: 'image/png', contentBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' };
     await ok(call('phone', 'post', `/mobile/v1/time-edit-requests/${id}/respond`, { message: 'QA see photo', attachment }));
-    const { attachments } = await ok(call('SUPERVISOR', 'get', `/hr/time-edit-requests/${id}`));
-    expect(attachments).toEqual([{ url: expect.stringMatching(/\S/), at: expect.stringMatching(/^\d{4}-/) }]);
+    const { messages } = await ok(call('SUPERVISOR', 'get', `/hr/time-edit-requests/${id}`));
+    expect((messages as Json[]).at(-1)).toMatchObject({ from: 'EMPLOYEE', attachmentUrl: expect.stringMatching(/\S/), at: expect.stringMatching(/^\d{4}-/) });
   });
 
   it('a clock-in on a job of somebody else is flagged, never refused, and decided once', async () => {

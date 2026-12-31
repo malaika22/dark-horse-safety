@@ -47,7 +47,7 @@ export function shiftInstants(e: ShiftRow): { clockInAt: Date | null; clockOutAt
 }
 
 type Pause = { startedAt: Date; endedAt: Date | null };
-type WorkedRow = ShiftRow & { billable: boolean; payrollHours?: unknown };
+type WorkedRow = ShiftRow & { billable: boolean; nonBillableHours?: unknown; payrollHours?: unknown };
 
 /** Hours from start to end without the pauses in between, to two decimals. A pause never ended runs until the end. */
 export function workedHours(from: Date, to: Date, pauses: Pause[]) {
@@ -57,10 +57,10 @@ export function workedHours(from: Date, to: Date, pauses: Pause[]) {
 }
 
 /** Every field of an entry that holds its hours, so what is shown, billed and paid never differ after a change of time. */
-export const hoursData = (entry: Pick<WorkedRow, 'billable' | 'payrollHours'>, hours: number) => ({
+export const hoursData = (entry: Pick<WorkedRow, 'billable' | 'nonBillableHours' | 'payrollHours'>, hours: number) => ({
   hours,
   workHours: hours,
-  billableHours: entry.billable ? hours : 0,
+  billableHours: entry.billable ? Math.round(Math.max(0, hours - Number(entry.nonBillableHours ?? 0)) * 100) / 100 : 0,
   nonBillableHours: entry.billable ? undefined : hours,
   // Only over hours the office had set for pay before.
   payrollHours: entry.payrollHours == null ? undefined : hours,

@@ -3,10 +3,6 @@
 ALTER TYPE "HrGpsFlagType" ADD VALUE 'NOT_ASSIGNED';
 
 -- AlterTable
-ALTER TABLE "TimeEditRequest" ADD COLUMN     "attachments" JSONB,
-ADD COLUMN     "decidedByName" TEXT;
-
--- AlterTable
 ALTER TABLE "HrGpsFlag" ADD COLUMN     "decidedByName" TEXT;
 
 -- CreateTable

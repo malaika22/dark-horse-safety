@@ -1779,11 +1779,13 @@ Up to 12 most recent cycles, newest first.
 {
   "data": {
     "items": [
-      { "id": "uuid", "label": "Nov 1–14", "code": "2026-22", "startDate": "2026-11-01", "endDate": "2026-11-14", "status": "OPEN" }
+      { "id": "uuid", "label": "Nov 1–14", "code": "2026-22", "startDate": "2026-11-01", "endDate": "2026-11-14", "status": "OPEN", "state": "OPEN" }
     ]
   }
 }
 ```
+
+Show `state`: `OPEN` | `ENDED` (over, not locked yet) | `LOCKED` | `PAID` | `UPCOMING`. `status` is the stored value and can lag behind.
 
 ### `GET /timesheet`
 
@@ -1791,16 +1793,16 @@ Query, all optional:
 
 | Param | Effect |
 |---|---|
-| `range=CURRENT_WEEK` | Monday–Sunday containing today. This is the default |
+| `range=CURRENT_WEEK` | Sunday–Saturday containing today, like the pay weeks. This is the default |
 | `range=PREVIOUS_DAY` | Yesterday only |
-| `range=LAST_WEEK` | The Monday–Sunday before the current week |
+| `range=LAST_WEEK` | The Sunday–Saturday before the current week |
 | `from` + `to` | Explicit calendar dates. Used when both are set. Wins over `range` |
 
 ```json
 {
   "data": {
-    "from": "2026-11-02",
-    "to": "2026-11-08",
+    "from": "2026-11-01",
+    "to": "2026-11-07",
     "totals": {
       "regularHours": 40,
       "overtimeHours": 2,
@@ -1809,6 +1811,13 @@ Query, all optional:
       "ptoHours": 8,
       "totalHours": 43
     },
+    "payCycle": {
+      "id": "uuid", "code": "2026-22", "startDate": "2026-11-01", "endDate": "2026-11-14", "state": "OPEN",
+      "totals": { "regularHours": 40, "overtimeHours": 2, "nonBillableHours": 1, "sickHours": 0, "ptoHours": 8, "totalHours": 43 },
+      "weeks": [{ "week": 1, "from": "2026-11-01", "to": "2026-11-07", "hours": 43 }, { "week": 2, "from": "2026-11-08", "to": "2026-11-14", "hours": 0 }],
+      "days": [{ "date": "2026-11-01", "hours": 0 }, { "date": "2026-11-02", "hours": 8.5 }]
+    },
+    "openEditRequests": { "count": 1, "items": [{ "id": "uuid", "timeEntryId": "uuid", "workDate": "2026-11-07", "status": "PENDING" }] },
     "timeZone": "America/Chicago",
     "items": [
       {
@@ -1821,19 +1830,25 @@ Query, all optional:
         "inProgress": false,
         "hours": 8.5,
         "category": "REGULAR",
+        "billable": true,
+        "nonBillableReason": null,
+        "title": "Tubing inspection",
         "workOrderCode": "WO-100",
         "customerName": "Acme",
         "status": "PENDING",
         "locked": false,
         "gpsFlagged": false,
-        "editRequestStatus": null
+        "editRequestStatus": null,
+        "editRequestId": null
       }
     ]
   }
 }
 ```
 
-`regularHours` includes `REGULAR` and `ON_JOB_TRAINING`. `sickHours` and `ptoHours` are approved time off that overlaps the range, not timesheet rows, and are not in `totalHours`. `inProgress` is true while the shift is open: show “IN PROGRESS” for it. `editRequestStatus` is `PENDING` or `NEEDS_CLARIFICATION` when an edit is open, otherwise `null`. `clockOut` is `null` while the shift is open.
+`payCycle` is the pay cycle that holds `from`, whatever part of it the range shows; `days` has every day of it (use the seven of the shown week for the bars). It is `null` when no cycle is set up for that day. `openEditRequests` is for the “edit request pending” banner. `editRequestId` opens `GET /time-edit-requests/:id`.
+
+`regularHours` includes `REGULAR` and `ON_JOB_TRAINING`. `sickHours` and `ptoHours` are approved time off (its days inside the range), not timesheet rows, and are not in `totalHours`. `inProgress` is true while the shift is open: show “IN PROGRESS” for it. `editRequestStatus` is `PENDING` or `NEEDS_CLARIFICATION` when an edit is open, otherwise `null`. `clockOut` is `null` while the shift is open.
 
 Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_CO`, `LOCKED`.
 
@@ -1857,6 +1872,12 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
     "workOrderCode": "WO-100",
     "customerName": "Acme",
     "jobLocation": "Well 4",
+    "jobCounty": "Loving",
+    "jobState": "TX",
+    "submittedAt": "2026-11-07T23:00:00.000Z",
+    "approvedAt": null,
+    "approvedBy": null,
+    "editRequest": null,
     "hours": 8.5,
     "billableMinutes": 510,
     "billableBreakdown": [{ "category": "REGULAR", "minutes": 450 }, { "category": "TRAVEL", "minutes": 60 }],
@@ -1865,8 +1886,8 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
     "gpsRecord": {
       "flagged": false,
       "label": "CLEAR",
-      "clockIn": { "lat": 32.78, "lng": -96.8, "distanceMi": 0.2 },
-      "clockOut": { "lat": 32.78, "lng": -96.8, "distanceMi": 0.2 },
+      "clockIn": { "lat": 32.78, "lng": -96.8, "distanceMi": 0.2, "onSite": true },
+      "clockOut": { "lat": 32.78, "lng": -96.8, "distanceMi": 0.2, "onSite": true },
       "job": { "lat": 32.79, "lng": -96.81 },
       "travelHours": 1,
       "travelMinutes": 60,
@@ -1882,7 +1903,7 @@ Entry `status` values you will see: `PENDING`, `APPROVED`, `REJECTED`, `MISSING_
 }
 ```
 
-GPS points are `null` when they were not captured. Notes are newest first; `by` is `EMPLOYEE`, or `OFFICE` for what the office asked or added. The office's private note is not in this list.
+GPS points are `null` when they were not captured. `onSite` is `null` when the job has no position on file. `submittedAt` is the clock-out. `approvedAt` / `approvedBy` are filled once the office approved the entry. `editRequest` is the newest correction request of the entry, `{ "id", "status" }`. Notes are newest first; `by` is `EMPLOYEE`, or `OFFICE` for what the office asked or added. The office's private note is not in this list.
 
 `travelDistanceMi` is a straight line from the saved home pin to the job, or `null` without both points; it is not miles driven. `travelMinutes` is `null` until the office enters travel time. `trackingActive` is true when every clock event so far had a position. The app sends no trail between them. `activity` is oldest first; `actor` is `null` on office events from before names were kept.
 
@@ -1933,6 +1954,27 @@ Load this for the correction picker. Send `code` back, not the label.
 }
 ```
 
+### `POST /time-edit-requests/preview`
+
+For the confirm screen. Saves nothing. Send only these fields:
+
+```json
+{ "timeEntryId": "uuid", "requestedClockIn": "07:00", "requestedClockOut": "17:30" }
+```
+
+```json
+{
+  "data": {
+    "original": { "clockIn": "07:05", "clockOut": "17:00", "hours": 9.42 },
+    "requested": { "clockIn": "07:00", "clockOut": "17:30", "hours": 10 },
+    "deltaHours": 0.58,
+    "deltaLabel": "+0.58h"
+  }
+}
+```
+
+Hours are without breaks and pauses. `requested.hours` is `null` while the shift has no clock-out.
+
 ### `POST /time-edit-requests`
 
 Idempotent. Does not change the timesheet. HR approves it.
@@ -1948,7 +1990,7 @@ Idempotent. Does not change the timesheet. HR approves it.
 }
 ```
 
-Times are `HH:mm`, max 5 characters. At least one of `requestedClockIn` or `requestedClockOut` is required. Omit a field to keep the original.
+Times are `HH:mm`, max 5 characters. At least one of `requestedClockIn` or `requestedClockOut` is required. Omit a field to keep the original. `400 VALIDATION_ERROR` when a time is not `HH:mm`, when nothing changes, or when the time has not come yet.
 
 `423 ENTRY_LOCKED` when the entry is locked or its status is `LOCKED`. `409 EDIT_ALREADY_PENDING` when a `PENDING` or `NEEDS_CLARIFICATION` request already exists.
 
@@ -1965,16 +2007,28 @@ Times are `HH:mm`, max 5 characters. At least one of `requestedClockIn` or `requ
       {
         "id": "uuid",
         "timeEntryId": "uuid",
+        "timeEntryCode": "TE-000421",
         "workDate": "2026-11-07",
         "status": "NEEDS_CLARIFICATION",
+        "workOrderCode": "WO-100",
+        "customerName": "Acme",
+        "title": "Tubing inspection",
         "originalClockIn": "07:05",
         "originalClockOut": "17:00",
+        "originalHours": 9.42,
         "requestedClockIn": "07:00",
         "requestedClockOut": null,
-        "deltaLabel": "+0.1h",
+        "requestedHours": 9.5,
+        "timeZone": "America/Chicago",
+        "deltaLabel": "+0.08h",
         "reason": "Forgot to clock in: radio was dead",
+        "gpsStatus": "VERIFIED",
         "adminNote": "What time did you arrive?",
         "needsClarification": true,
+        "question": { "at": "2026-11-07T20:00:00.000Z", "from": "OFFICE", "name": "Mike Johnson", "text": "What time did you arrive?" },
+        "messages": [{ "at": "2026-11-07T20:00:00.000Z", "from": "OFFICE", "name": "Mike Johnson", "text": "What time did you arrive?" }],
+        "decision": null,
+        "reviewerName": "Mike Johnson",
         "createdAt": "2026-11-07T19:00:00.000Z"
       }
     ]
@@ -1983,6 +2037,26 @@ Times are `HH:mm`, max 5 characters. At least one of `requestedClockIn` or `requ
 ```
 
 `status`: `PENDING` | `NEEDS_CLARIFICATION` | `APPROVED` | `REJECTED`. `needsClarification` is true only for `NEEDS_CLARIFICATION`. Show the reply action in that state.
+
+- `messages`: questions (`OFFICE`) and your answers (`EMPLOYEE`, with `attachmentUrl` and `attachmentName` when a file was sent), oldest first. `question` is the one still to answer.
+- `decision`: `{ "status": "APPROVED" | "REJECTED", "at", "by", "note" }` once decided.
+- `adminNote`: the last thing the office wrote to the technician (the note of the decision, else the question). The office's own notes are never sent.
+- `gpsStatus`: `VERIFIED` | `FLAGGED` | `NO_GPS`.
+- `reviewerName`: the technician's supervisor, `null` when none is set.
+
+### `GET /time-edit-requests/:id`
+
+The same fields as one item of the list, plus `timeline`, oldest first:
+
+```json
+[
+  { "at": "2026-11-07T19:00:00.000Z", "event": "SUBMITTED", "by": "Ada Lovelace" },
+  { "at": "2026-11-07T20:00:00.000Z", "event": "QUESTION", "by": "Mike Johnson" },
+  { "at": null, "event": "WAITING_FOR_YOU", "by": null }
+]
+```
+
+`event`: `SUBMITTED` | `QUESTION` | `REPLY`, and last `PENDING_REVIEW` | `WAITING_FOR_YOU` | `APPROVED` | `REJECTED`. A notification with `reference.type` `EDIT_REQUEST` opens this with `reference.id`.
 
 ### `POST /time-edit-requests/:id/respond`
 
@@ -2028,8 +2102,14 @@ Hours. `UNPAID` has no balance.
         "endDate": "2026-11-21",
         "dayCount": 2,
         "hoursRequested": 16,
+        "partialDay": false,
+        "partDayDetail": null,
+        "balanceAfter": 24,
         "reason": "Family",
+        "signatureUrl": "https://…/signature.png",
         "adminNote": null,
+        "decidedAt": null,
+        "decidedBy": null,
         "requestedAt": "2026-11-07T19:00:00.000Z"
       }
     ]
@@ -2039,7 +2119,11 @@ Hours. `UNPAID` has no balance.
 
 `type`: `PTO` | `SICK` | `HOLIDAY` | `UNPAID` | `BEREAVEMENT`. The create route only accepts `PTO`, `SICK`, `HOLIDAY`, `UNPAID`.
 
-`status`: `PENDING` | `APPROVED` | `DENIED`.
+`status`: `PENDING` | `APPROVED` | `DENIED`. `adminNote` is the note of the decision, for a denied request the reason. `balanceAfter` is `null` when no balance is on file.
+
+### `GET /time-off/:id`
+
+The same fields as one item, plus `timeline`: `SUBMITTED`, then `PENDING_APPROVAL` | `APPROVED` | `DENIED` (`at`, `event`, `by`). A cancelled request is `404`.
 
 ### `POST /time-off/preview`
 
@@ -2050,12 +2134,13 @@ Does not create a request. Use it to drive the confirm screen.
   "type": "PTO",
   "startAt": "2026-11-20",
   "endAt": "2026-11-21",
-  "partialDay": false,
-  "partialHours": 4
+  "partialDay": true,
+  "startTime": "07:00",
+  "endTime": "11:00"
 }
 ```
 
-`startAt` / `endAt` are ISO dates (or full timestamps; only the calendar date is used). End before start → `400`. A full day is 8 hours. A partial day uses `partialHours` (0.5–24), defaulting to 4 if omitted. `UNPAID` has no balance, so `balanceBefore` and `balanceAfter` are `null` and `sufficient` is true.
+`startAt` / `endAt` are ISO dates (or full timestamps; only the calendar date is used). End before start → `400`. A full day is 8 hours. A partial day uses `startTime` and `endTime` (`HH:mm`, the end after the start), else `partialHours` (0.5–24), else 4. The office sees the times as “07:00 to 11:00”. `UNPAID` has no balance, so `balanceBefore` and `balanceAfter` are `null` and `sufficient` is true.
 
 ```json
 {

@@ -7,15 +7,15 @@ import {
   Prisma,
   TimeEditRequestStatus,
   TimeEditRequestType,
-  TimeEntryStatus,
 } from '@prisma/client';
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
 import { filterForms, formChoices, loadForms, personValue } from './correction-forms';
+import { applyCorrection, messagesOf } from './correction';
+import { personWhere } from '../../common/utils/person-search.util';
 import { tell, timeEditsDecided } from '../../mobile/notices';
-import { changedTime, hoursData } from '../../mobile/shift-instants';
 import { moneyLabel } from '../payroll-review/payroll-review.service';
 import {
   AddTimeEditNoteDto,
@@ -142,6 +142,8 @@ export class TimeEditRequestsService {
       technicianReason: row.technicianReason,
       gpsContext: row.gpsContext,
       adminNote: row.adminNote,
+      messages: messagesOf(row),
+      decisionNote: row.decisionNote,
       needsClarification: row.needsClarification,
       lockedCycle: row.lockedCycle,
       payrollCycleLabel: row.payrollCycleLabel,
@@ -153,7 +155,6 @@ export class TimeEditRequestsService {
       auditWarning: row.auditWarning,
       offCycleRunLabel: row.offCycleRunLabel,
       decidedByName: row.decidedByName ?? row.overrideByName,
-      attachments: (row.attachments ?? []) as Array<{ url: string; at: string }>,
       overrideByName: row.overrideByName,
       overrideAt: row.overrideAt?.toISOString() ?? null,
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
@@ -254,9 +255,7 @@ export class TimeEditRequestsService {
       const q = query.q.trim();
       and.push({
         OR: [
-          { employee: { displayName: { contains: q, mode: 'insensitive' } } },
-          { employee: { firstName: { contains: q, mode: 'insensitive' } } },
-          { employee: { lastName: { contains: q, mode: 'insensitive' } } },
+          { employee: personWhere(q) },
           { workOrderCode: { contains: q, mode: 'insensitive' } },
           { customerName: { contains: q, mode: 'insensitive' } },
         ],
@@ -382,47 +381,8 @@ export class TimeEditRequestsService {
     }
   }
 
-  /**
-   * Writes the approved times on the entry, with the hours they give (without the pauses) in every field that holds
-   * hours, so what is paid follows what was approved.
-   */
-  private async applyToEntry(tx: Prisma.TransactionClient, row: Row, actor: string, more: Prisma.TimeEntryUpdateInput = {}) {
-    const entry = row.timeEntryId ? await tx.timeEntry.findUnique({ where: { id: row.timeEntryId } }) : null;
-    if (!entry) return;
-    const pauses = await tx.timeEntryPause.findMany({ where: { timeEntryId: entry.id } });
-    const change = { clockIn: row.requestedClockIn, clockOut: row.requestedClockOut };
-    // A request for other hours only keeps the times.
-    const time = ((change.clockIn || change.clockOut) && changedTime(entry, change, pauses)) || {
-      clockIn: change.clockIn ?? undefined,
-      clockOut: change.clockOut ?? undefined,
-      ...(row.requestedHours == null ? { hours: undefined } : hoursData(entry, dec(row.requestedHours))),
-    };
-    const history = Array.isArray(entry.editHistory) ? entry.editHistory : [];
-    await tx.timeEntry.update({
-      where: { id: entry.id },
-      data: {
-        ...time,
-        correctionApplied: true,
-        correctionReason: row.technicianReason ?? undefined,
-        correctionRequested: false,
-        // Still without a clock-out it is not finished, so it is not approved either.
-        status: entry.clockIn && !entry.clockOut && !change.clockOut ? undefined : TimeEntryStatus.APPROVED,
-        ...more,
-        editHistory: [
-          {
-            id: `h-${Date.now()}`,
-            at: new Date().toISOString(),
-            label: 'Time change approved',
-            detail: `${dec(entry.hours)} to ${time.hours ?? dec(entry.hours)} hours`,
-            actor,
-          },
-          ...history,
-        ],
-      },
-    });
-  }
-
-  async approve(id: string, userId: string, adminNote?: string) {
+  /** `note` goes to the technician; `adminNote` stays in the office. */
+  async approve(id: string, userId: string, dto: AdminOverrideTimeEditDto = {}) {
     const row = await this.load(id);
     if (
       row.status === TimeEditRequestStatus.APPROVED ||
@@ -437,19 +397,19 @@ export class TimeEditRequestsService {
     }
 
     await this.refuseClientEntry(row.timeEntryId);
-    const note = adminNote?.trim();
+    const note = dto.note?.trim() || null;
     const decidedByName = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.APPROVED,
         needsClarification: false,
         resolvedAt: new Date(),
+        decisionNote: note,
         decidedByName,
-        adminNote: note ?? row.adminNote,
+        adminNote: dto.adminNote?.trim() ?? row.adminNote,
       });
-      await this.applyToEntry(tx, row, decidedByName);
-      // Without the office note: the page promises that only the office reads it.
-      await timeEditsDecided(tx, userId, [row], 'APPROVED');
+      await applyCorrection(tx, row, decidedByName);
+      await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
     });
 
     await this.syncEmployeeOpenFlag(row.employeeId);
@@ -476,7 +436,8 @@ export class TimeEditRequestsService {
 
     const now = new Date();
     await this.refuseClientEntry(row.timeEntryId);
-    const note = required(dto.adminNote, 'Write down why this locked cycle is changed.');
+    const note = dto.note?.trim() || null;
+    const adminNote = required(dto.adminNote, 'Write down why this locked cycle is changed.');
     // The audit trail names whoever confirmed it, never a name sent by the page.
     const overrideByName = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
@@ -486,12 +447,12 @@ export class TimeEditRequestsService {
         resolvedAt: now,
         overrideAt: now,
         overrideByName,
+        decisionNote: note,
         decidedByName: overrideByName,
-        adminNote: note,
+        adminNote,
       });
-      await this.applyToEntry(tx, row, overrideByName, { locked: false });
-      // Without the office note: the page promises that only the office reads it.
-      await timeEditsDecided(tx, userId, [row], 'APPROVED');
+      await applyCorrection(tx, row, overrideByName, { locked: false });
+      await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
     });
 
     await this.syncEmployeeOpenFlag(row.employeeId);
@@ -514,8 +475,8 @@ export class TimeEditRequestsService {
         status: TimeEditRequestStatus.REJECTED,
         needsClarification: false,
         resolvedAt: new Date(),
+        decisionNote: note,
         decidedByName,
-        adminNote: [row.adminNote, note].filter(Boolean).join('\n'),
       });
       if (row.timeEntryId) {
         await tx.timeEntry.updateMany({
@@ -540,13 +501,12 @@ export class TimeEditRequestsService {
     }
 
     const message = required(dto.message, 'Write the question for the technician.');
+    const name = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.NEEDS_CLARIFICATION,
         needsClarification: true,
-        adminNote: [row.adminNote, `Clarification: ${message}`]
-          .filter(Boolean)
-          .join('\n'),
+        messages: [...messagesOf(row), { at: new Date().toISOString(), from: 'OFFICE', name, text: message }],
       });
       await tell(tx, userId, [
         {

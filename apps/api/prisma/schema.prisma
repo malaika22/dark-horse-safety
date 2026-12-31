@@ -1655,19 +1655,26 @@ model TimeEditRequest {
   customerName       String?
   type               TimeEditRequestType
   status             TimeEditRequestStatus @default(PENDING)
-  deltaHours         Decimal               @default(0) @db.Decimal(10, 1)
+  deltaHours         Decimal               @default(0) @db.Decimal(10, 2)
   deltaLabel         String
   differenceKind     String                @default("REGULAR TIME")
   relativeTime       String?
   originalClockIn    String?
   originalClockOut   String?
-  originalHours      Decimal?              @db.Decimal(10, 1)
+  originalHours      Decimal?              @db.Decimal(10, 2)
   requestedClockIn   String?
   requestedClockOut  String?
-  requestedHours     Decimal?              @db.Decimal(10, 1)
+  requestedHours     Decimal?              @db.Decimal(10, 2)
   technicianReason   String?
   gpsContext         String?
+  /// The office's own note. Never sent to the phone.
   adminNote          String?
+  /// Questions and answers, oldest first: [{ at, from, name, text, attachmentUrl?, attachmentName? }].
+  messages           Json?
+  /// What the technician is told with the decision.
+  decisionNote       String?
+  /// Who approved or rejected it.
+  decidedByName      String?
   needsClarification Boolean               @default(false)
   lockedCycle        Boolean               @default(false)
   payrollCycleLabel  String?
@@ -1677,10 +1684,6 @@ model TimeEditRequest {
   auditWarning       String?
   offCycleRunLabel   String?
   overrideByName     String?
-  /// Who approved or rejected it.
-  decidedByName      String?
-  /// Files the technician sent with an answer: [{ url, at }].
-  attachments        Json?
   overrideAt         DateTime?
   resolvedAt         DateTime?
   createdAt          DateTime              @default(now())

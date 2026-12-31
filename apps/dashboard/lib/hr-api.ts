@@ -621,7 +621,13 @@ export type HrTimeEditRequest = {
   requestedHours?: number | null;
   technicianReason?: string | null;
   gpsContext?: string | null;
+  /** Only the office sees this. */
   adminNote?: string | null;
+  /** Questions and answers, oldest first. */
+  messages?: { at: string; from: "OFFICE" | "EMPLOYEE"; name: string | null; text: string; attachmentUrl?: string; attachmentName?: string }[];
+  /** What the technician was told with the decision. */
+  decisionNote?: string | null;
+  decidedByName?: string | null;
   needsClarification: boolean;
   lockedCycle?: boolean;
   payrollCycleLabel?: string | null;
@@ -631,9 +637,6 @@ export type HrTimeEditRequest = {
   dollarDeltaLabel?: string | null;
   auditWarning?: string | null;
   offCycleRunLabel?: string | null;
-  decidedByName?: string | null;
-  /** Files the technician sent with an answer. */
-  attachments?: Array<{ url: string; at: string }>;
   overrideByName?: string | null;
   overrideAt?: string | null;
   resolvedAt?: string | null;
@@ -1352,10 +1355,11 @@ export const hrApi = {
     api.get<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}`,
     ),
-  approveTimeEditRequest: (id: string, adminNote?: string) =>
+  /** `note` is sent to the technician; `adminNote` stays in the office. */
+  approveTimeEditRequest: (id: string, body: { note?: string; adminNote?: string } = {}) =>
     api.post<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}/approve`,
-      { adminNote },
+      body,
     ),
   adminOverrideTimeEditRequest: (
     id: string,

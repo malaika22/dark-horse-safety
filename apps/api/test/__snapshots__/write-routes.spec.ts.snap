@@ -315,6 +315,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /mobile/v1/supervisor/messages | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileProfileController.msg",
   "POST /mobile/v1/time-edit-requests | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileTimeController.ce",
   "POST /mobile/v1/time-edit-requests/:id/respond | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileTimeController.re",
+  "POST /mobile/v1/time-edit-requests/preview | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileTimeController.cp",
   "POST /mobile/v1/time-off | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileTimeController.co",
   "POST /mobile/v1/time-off/:id/cancel | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileTimeController.ca",
   "POST /mobile/v1/time-off/preview | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileTimeController.pv",
