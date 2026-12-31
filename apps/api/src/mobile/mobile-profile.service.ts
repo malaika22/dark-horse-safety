@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { OnCallRules, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { NOT_CLIENT } from '../common/client-record';
@@ -19,6 +19,12 @@ import { CARD_JOB, MobileSettingsLink } from './mobile-settings-link.service';
 type Area = { lat: number; lng: number; radiusFt: number };
 type OnCallRow = Prisma.OnCallAssignmentGetPayload<object>;
 type HomeJob = Prisma.DispatchAssignmentGetPayload<{ include: { workOrder: { include: typeof CARD_JOB & { closeoutReviews: { select: { status: true } } } } } }>;
+
+const ACCESS_SUBJECT = 'App access';
+const ACCESS_BODY = 'Asks for access to the phone app. It is turned off on the employee record: turn it on there, or answer the person.';
+const accessRequest = (row: { id: string; createdAt: Date; doneAt: Date | null; doneByName: string | null; doneNote: string | null }) => ({
+  id: row.id, status: row.doneAt ? 'HANDLED' : 'SENT', createdAt: row.createdAt, reviewer: row.doneByName, decidedAt: row.doneAt, decisionNote: row.doneNote,
+});
 
 const INSIDE = ' (inside the area)';
 const OUTSIDE = ' (outside the area)';
@@ -50,16 +56,18 @@ export class MobileProfileService {
   /** PR-1 */
   async me(userId: string) {
     const { employee: e } = await this.ctx.actor(userId);
-    const [p, user, supervisor] = await Promise.all([
+    const [p, user, supervisor, approvedHome] = await Promise.all([
       this.profile(userId),
       this.prisma.user.findUnique({ where: { id: userId } }),
       e.supervisorId ? this.prisma.employee.findUnique({ where: { id: e.supervisorId }, include: { user: { select: { phone: true } } } }) : null,
+      this.prisma.homeLocationChangeRequest.findFirst({ where: { userId, status: 'APPROVED' }, orderBy: { decidedAt: 'desc' }, select: { decidedAt: true } }),
     ]);
     return {
       data: {
         id: userId,
         employeeId: e.id,
         employeeCode: e.code,
+        status: e.status,
         name: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.displayName,
         firstName: e.firstName,
         lastName: e.lastName,
@@ -73,8 +81,13 @@ export class MobileProfileService {
         supervisor: supervisor
           ? { id: supervisor.id, name: supervisor.displayName ?? `${supervisor.firstName} ${supervisor.lastName}`, phone: supervisor.user?.phone ?? null }
           : null,
-        homeLocation: p.homeAddress != null || p.homeLat != null ? { address: p.homeAddress, lat: p.homeLat, lng: p.homeLng, setAt: p.homeLocationSetAt } : null,
-        settings: { defaultTimeCategory: e.defaultTimeCategory ?? 'REGULAR', notificationsEnabled: p.notificationsEnabled },
+        homeLocation: p.homeAddress != null || p.homeLat != null ? { address: p.homeAddress, lat: p.homeLat, lng: p.homeLng, setAt: p.homeLocationSetAt,
+              // The office approved this very address; the first one, set on the phone, was never checked.
+              verified: !!approvedHome?.decidedAt && approvedHome.decidedAt.getTime() === p.homeLocationSetAt?.getTime() } : null,
+        settings: {
+          defaultTimeCategory: e.defaultTimeCategory ?? 'REGULAR', defaultNonBillableReason: p.nonBillableReason,
+          notificationsEnabled: p.notificationsEnabled, autoSync: p.autoSync, syncEveryMinutes: p.syncEveryMinutes,
+        },
       },
     };
   }
@@ -189,10 +202,14 @@ export class MobileProfileService {
     if (dto.defaultTimeCategory) {
       await this.prisma.employee.update({ where: { id: employee.id }, data: { defaultTimeCategory: dto.defaultTimeCategory } });
     }
-    if (dto.notificationsEnabled !== undefined) {
-      await this.profile(userId);
-      await this.prisma.mobileProfile.update({ where: { userId }, data: { notificationsEnabled: dto.notificationsEnabled } });
-    }
+    await this.profile(userId);
+    await this.prisma.mobileProfile.update({
+      where: { userId },
+      data: {
+        notificationsEnabled: dto.notificationsEnabled, autoSync: dto.autoSync, syncEveryMinutes: dto.syncEveryMinutes,
+        nonBillableReason: dto.defaultNonBillableReason === undefined ? undefined : dto.defaultNonBillableReason.trim() || null,
+      },
+    });
     return { data: (await this.me(userId)).data.settings };
   }
 
@@ -201,8 +218,38 @@ export class MobileProfileService {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
       const row = await this.prisma.locationAccessRequest.create({ data: { userId, employeeId: employee.id, note: dto.note } });
-      return { data: { id: row.id, status: row.status } };
+      return { data: { id: row.id, status: row.status, createdAt: row.createdAt } };
     });
+  }
+
+  /**
+   * PR-9. "Request access" on the Permission denied screen: the one thing a person whose app access is off can still do.
+   * The office reads it with the other messages from technicians. One open request per person.
+   */
+  async requestAppAccess(userId: string) {
+    const employee = await this.unchecked(userId);
+    if (employee.mobileAppAccess) throw new ConflictException({ code: 'ACCESS_ALREADY_ON', message: 'Your app access is on. Load your profile again.' });
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Two taps at once: the second waits here and then finds the first one's request.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const open = await tx.supervisorMessage.findFirst({ where: { userId, kind: 'MESSAGE', subject: ACCESS_SUBJECT, doneAt: null }, orderBy: { createdAt: 'desc' } });
+      return open ?? tx.supervisorMessage.create({ data: { userId, employeeId: employee.id, supervisorId: employee.supervisorId, subject: ACCESS_SUBJECT, body: ACCESS_BODY } });
+    });
+    return { data: accessRequest(row) };
+  }
+
+  /** PR-9b. */
+  async appAccessRequests(userId: string) {
+    await this.unchecked(userId);
+    const rows = await this.prisma.supervisorMessage.findMany({ where: { userId, kind: 'MESSAGE', subject: ACCESS_SUBJECT }, orderBy: { createdAt: 'desc' }, take: 20 });
+    return { data: { items: rows.map(accessRequest) } };
+  }
+
+  /** The person of this login, also with app access off. Everything else asks MobileContext.actor. */
+  private async unchecked(userId: string) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId } });
+    if (!employee || employee.archivedAt) throw new ForbiddenException({ code: 'EMPLOYEE_NOT_LINKED', message: 'Your login is not linked to an active employee record. Ask the office to link it.' });
+    return employee;
   }
 
   /** MSG-1 */
@@ -268,8 +315,7 @@ export class MobileProfileService {
   /** DV-2 */
   async removeDevice(userId: string, deviceId: string) {
     await this.ctx.actor(userId);
-    await this.prisma.mobileDevice.deleteMany({ where: { userId, deviceId } });
-    await this.link.signOutDevice(deviceId);
+    await this.link.signOutDevice(userId, deviceId);
     return { data: { removed: true } };
   }
 
@@ -291,7 +337,7 @@ export class MobileProfileService {
       this.prisma.mobileNotification.count({ where: { userId, requiresAction: true, resolved: false } }),
       this.prisma.onCallAssignment.findFirst({ where: { date: day, published: true, OR: [{ employeeId: e.id }, { backupId: e.id }] } }),
       this.prisma.timeEntryPause.findFirst({ where: { employeeId: e.id, endedAt: null } }),
-      this.link.syncSnapshot(e, userId),
+      this.link.syncSnapshot(userId),
     ]);
 
     const [rules, extras, checkIns] = await Promise.all([this.onCallRules(), this.link.cardExtras(assignments), this.checkIns(userId, oncall ? [oncall.id] : [])]);

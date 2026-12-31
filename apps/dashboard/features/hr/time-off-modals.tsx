@@ -514,7 +514,7 @@ export function ApproveTimeOffModal({
 
           <div>
             <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
-              Admin Note (Optional)
+              Note to the Employee (Optional)
             </p>
             <textarea
               value={note}

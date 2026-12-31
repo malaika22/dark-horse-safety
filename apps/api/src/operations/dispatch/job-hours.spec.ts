@@ -42,10 +42,10 @@ describe('the hours of a job', () => {
 
   it('says the hours, the days when they matter, and what is missing', () => {
     const words = (...of: Parameters<typeof span>) => hoursWords(span(...of), '2030-03-10');
-    expect(words('2030-03-10', '06:00', '11:00')).toBe('06:00 to 11:00');
-    expect(words('2030-03-10', null, '11:00')).toBe('until 11:00, no start time');
+    expect(words('2030-03-10', '06:00', '11:00')).toBe('6:00 AM to 11:00 AM');
+    expect(words('2030-03-10', null, '11:00')).toBe('until 11:00 AM, no start time');
     expect(words('2030-03-10', null, null)).toBe('no hours set');
-    expect(words('2030-03-09', '22:00', '06:00')).toBe('Mar 9 22:00 to Mar 10 06:00');
+    expect(words('2030-03-09', '22:00', '06:00')).toBe('Mar 9 10:00 PM to Mar 10 6:00 AM');
     expect(words('2030-03-10', null, null, threeDays)).toBe('Mar 10 to Mar 12, no hours set');
   });
 });

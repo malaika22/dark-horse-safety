@@ -6,7 +6,7 @@ import { PinsMap, type MapPinSpec } from "@/features/maps/site-maps";
 import { FilterChip, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordPanel, RecordRows } from "@/features/records/record-parts";
 import { agoWords, awayWords, clockText, sentWords, type LastPositions } from "@/lib/last-positions";
-import { operationsApi } from "@/lib/operations-api";
+import { operationsApi, type DispatchFilters } from "@/lib/operations-api";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 
 const PERSON = "#ACEBCE";
@@ -64,7 +64,7 @@ export function DispatchMap({ day, week, onDay, filters, version, onClearFilters
   /** The Monday of the week shown. */
   week: string;
   onDay: (day: string) => void;
-  filters: { crew?: string; customerId?: string; q?: string };
+  filters: DispatchFilters;
   /** Goes up when something was changed on the page. */
   version: number;
   /** Null when nothing is filtered. */
