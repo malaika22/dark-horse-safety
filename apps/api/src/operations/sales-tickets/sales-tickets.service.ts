@@ -25,7 +25,7 @@ import { ticketPoNumber } from '../common/ticket-hours';
 import { billingWords, hoursWords, isInvoiced, ticketBilling, ticketFacts, type TicketFacts } from '../common/ticket-billing';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { assignmentOf, tell, type NoticeText } from '../../mobile/notices';
-import { OFFICE_LINES, ticketLines, ticketValue, valueWith, withAudit, type OfficeLine, type TicketLine } from '../common/ticket-packet';
+import { OFFICE_LINES, packetOf, sentForm, ticketLines, ticketValue, valueWith, withAudit, type OfficeLine, type TicketLine } from '../common/ticket-packet';
 import {
   ReturnSalesTicketDto,
   SalesTicketListQueryDto,
@@ -422,6 +422,8 @@ export class SalesTicketsService {
       (p, i, all): p is NonNullable<typeof p> =>
         !!p && all.findIndex((other) => other?.id === p.id) === i,
     );
+    const form = sentForm(packetOf(row));
+    const own = (url: string | null | undefined, kind: string, columnName: string) => (url ? [{ url, kind, formName: 'SALES TICKET', columnName }] : []);
     const crew: Array<{ id: string | null; name: string }> = people.length
       ? people.map((p) => ({ id: p.id, name: fullName(p) }))
       : facts.technician
@@ -432,6 +434,8 @@ export class SalesTicketsService {
       detail: {
         ...facts.detail,
         ...base.detail,
+        poNumber: facts.detail.poNumber ?? form.details?.purchaseOrder ?? null,
+        photos: [...own(form.signatureUrl, 'signature', 'SIGNATURE'), ...own(form.locationSignUrl, 'photo', 'LOCATION SIGN'), ...facts.detail.photos],
         documents,
         /** What the ticket comes to: billed, else waiting for approval. */
         total: billed ?? waiting ?? base.amount,

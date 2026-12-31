@@ -29,7 +29,7 @@ export type FormSection = {
 export type FormPlace = { section: number; item?: number; row?: number; column?: number; label: string };
 export type FormProblem = { kind: "GAS" | "NO" | "SIGNATURE" | "ITEM" | "EMPTY"; text: string; places: FormPlace[] };
 
-export type FormRoundDecision = { decision: "APPROVED" | "RETURNED"; reason: string | null; decidedBy: string; decidedAt: string };
+export type FormRoundDecision = { decision: "APPROVED" | "RETURNED"; reason: string | null; /** The titles of the sections a return names. */ sections: string[]; decidedBy: string; decidedAt: string };
 export type FormReview = {
   state: "WAITING" | "APPROVED" | "RETURNED";
   /** The newest round; a decision is always about this one. */
@@ -41,6 +41,8 @@ export type FormReview = {
   returnBlocked: string | null;
   /** Newest first. */
   rounds: Array<{ round: number; sentAt: string | null; decisions: FormRoundDecision[] }>;
+  /** The sections a return can name. */
+  parts: Array<{ key: string; title: string }>;
 };
 export type FormChange = { section: string; question: string; kind: QuestionKind; before: FormAnswer; after: FormAnswer };
 
@@ -108,9 +110,9 @@ export const formsApi = {
   /** By number, code or id; or the newest one filed of a form. */
   find: (by: { number: string } | { form: string }) => api.get<ApiData<FormLine[]>>(`/forms/find${ApiClient.query(by)}`),
   /** `round`: the one on the screen; refused when the form was sent again since. `state`: RETURNED approves a form after all that is still with the technician. */
-  approve: (id: string, round: number, state?: "RETURNED") => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/approve`, { round, expectedState: state }),
+  approve: (id: string, round: number, note?: string, state?: "RETURNED") => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/approve`, { round, expectedState: state, note: note || undefined }),
   /** Back to the technician, who is told why and sends it again. */
-  returnForm: (id: string, round: number, reason: string) => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/return`, { round, reason }),
+  returnForm: (id: string, round: number, reason: string, sections: string[] = []) => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/return`, { round, reason, sections }),
   list: (params: { customerId?: string; locationId?: string; q?: string; page?: number; pageSize?: number }) =>
     api.get<ApiList<FormLine>>(`/forms${ApiClient.query(params)}`),
 };

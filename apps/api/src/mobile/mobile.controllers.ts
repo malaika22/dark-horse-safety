@@ -505,7 +505,7 @@ export class MobileJobsController {
 
   @Get(':id/closeout/status')
   @MobileOp('CO-3 Closeout status', {
-    status: 'NEEDS_REVIEW', workOrderCode: 'WO-100', decisionNote: 'Add the pressure readings.', flaggedItems: [], submittedAt: '2026-11-07T22:50:00.000Z', submittedBy: 'Ada Lovelace',
+    status: 'NEEDS_REVIEW', workOrderCode: 'WO-100', decisionNote: 'Add the pressure readings.', flaggedItems: [{ code: 'HOURS_VARIANCE', message: 'Hours variance: 7.0 H worked vs 8.0 H on ticket (+1.0 H)' }], submittedAt: '2026-11-07T22:50:00.000Z', submittedBy: 'Ada Lovelace',
     notes: 'Job complete.', onHold: false, decidedAt: '2026-11-08T14:00:00.000Z', decidedBy: 'Grace Hopper',
   })
   cos(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.closeoutStatus(u.id, id); }
@@ -537,21 +537,25 @@ export class MobileFormsController {
 
   @Get('forms')
   @MobileOp('FM-1 Forms list', {
-    activeJob: { workOrderId: 'uuid', workOrderCode: 'WO-100', title: 'Tubing inspection', location: 'Well 4' },
+    activeJob: { assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-100', title: 'Tubing inspection', location: 'Well 4' },
     progress: { required: 3, submitted: 2, drafts: 2 },
-    items: [{ formId: 'uuid', code: 'JSA', title: 'Job Safety Analysis', description: 'Hazard assessment for the work order', version: 'V1.0', required: true, stage: 'BEFORE_WORK' }],
+    items: [{ formId: 'uuid', code: 'JSA', title: 'Job Safety Analysis', description: 'Hazard assessment for the work order', version: 'V1.0', required: true, stage: 'BEFORE_WORK', workOrderId: 'uuid', workOrderCode: 'WO-100', state: 'NOT_STARTED', submissionId: null }],
   })
   list(@CurrentUser() u: AuthUser, @Query() q: D.FormsQuery) { return this.s.list(u.id, q); }
 
   @Get('forms/corrections')
   @MobileOp('FM-6 Returned forms, as a list of corrections. id is the submissionId.', {
-    items: [{ id: 'uuid', code: 'SFS-M-100', formTitle: 'Job Safety Analysis', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Name the hazard', instruction: 'Correct the form and send it again.', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z', submissionId: 'uuid', formId: 'uuid', round: 1, values: { hazard: '' }, keptFiles: [] }],
+    items: [{ id: 'uuid', code: 'SFS-M-100', formTitle: 'Job Safety Analysis', workOrderId: 'uuid', customerName: 'Acme', issueFlagged: 'Name the hazard', instruction: 'Correct the form and send it again.', status: 'OPEN', createdAt: '2026-11-07T18:00:00.000Z', submissionId: 'uuid', formId: 'uuid', round: 1, workOrderCode: 'WO-100', submittedAt: '2026-11-07T18:00:00.000Z', submittedBy: 'Ada Lovelace', returnedBy: 'Grace Hopper', sectionsToCorrect: [{ key: 'hazards', title: 'Hazards' }], values: { hazard: '' }, keptFiles: [], draft: { values: { hazard: 'H2S' }, keptFiles: [], note: null, savedAt: '2026-11-07T21:00:00.000Z' } }],
   })
   cor(@CurrentUser() u: AuthUser) { return this.s.corrections(u.id); }
 
+  @Put('forms/corrections/:id/draft')
+  @MobileOp('FM-10 Save a correction without sending it. GET /forms/corrections gives it back as draft.', { id: 'uuid', status: 'DRAFT', savedAt: '2026-11-07T21:00:00.000Z' })
+  keep(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.CorrectionDraftDto) { return this.s.saveCorrection(u.id, id, d); }
+
   @Post('forms/corrections/:id/resubmit')
   @HttpCode(200)
-  @MobileOp('FM-7 Send a returned form again. Answers left out stay as they were.', { id: 'uuid', status: 'RESUBMITTED', review: { state: 'WAITING', round: 2, reason: null, decidedAt: null } })
+  @MobileOp('FM-7 Send a returned form again. Answers left out stay as they were.', { id: 'uuid', code: 'SFS-M-100', resubmissionCode: 'SFS-M-100-R1', workOrderCode: 'WO-100', status: 'RESUBMITTED', submittedAt: '2026-11-07T21:10:00.000Z', review: { state: 'WAITING', round: 2, reason: null, decidedAt: null, decidedBy: null } })
   re(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.CorrectionResubmitDto) { return this.s.resubmit(u.id, id, d); }
 
   @Get('forms/submissions/:id')
@@ -560,19 +564,26 @@ export class MobileFormsController {
     code: 'SFS-M-100',
     status: 'SUBMITTED',
     form: { id: 'uuid', title: 'Job Safety Analysis', definition: {} },
+    workOrderId: 'uuid', workOrderCode: 'WO-100', customerName: 'Acme', location: 'Well 4', submittedBy: 'Ada Lovelace', signatureUrl: null,
+    sections: [{ key: 'hazards', title: 'Hazards', state: 'NEEDS_CORRECTION' }],
+    rounds: [{ round: 1, sentAt: '2026-11-07T18:00:00.000Z', decisions: [{ decision: 'RETURNED', reason: 'Name the hazard', sections: ['hazards'], decidedBy: 'Grace Hopper', decidedAt: '2026-11-07T20:00:00.000Z' }] }],
     values: { hazard: 'H2S' },
     meta: { employee: 'Ada Lovelace', hasSignature: false, capturedAt: '2026-11-07T18:00:00.000Z', gps: { lat: 32.78, lng: -96.8 }, source: 'MOBILE' },
     submittedAt: '2026-11-07T18:00:00.000Z',
-    review: { state: 'RETURNED', round: 1, reason: 'Name the hazard', decidedAt: '2026-11-07T20:00:00.000Z' },
+    review: { state: 'RETURNED', round: 1, reason: 'Name the hazard', decidedAt: '2026-11-07T20:00:00.000Z', decidedBy: 'Grace Hopper' },
     keptFiles: [],
   })
   sub(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.submission(u.id, id); }
 
+  @Delete('forms/submissions/:id')
+  @MobileOp('FM-9 Discard a saved draft. Only a draft: 409 for a form that was sent.', { submissionId: 'uuid', discarded: true })
+  drop(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.discardDraft(u.id, id); }
+
   @Post('forms/submissions/:id/resubmit')
   @HttpCode(200)
   @MobileOp('FM-8 Send a returned form again', {
-    submissionId: 'uuid', code: 'SFS-M-100', status: 'SUBMITTED', formVersion: 'V1.0',
-    review: { state: 'WAITING', round: 2, reason: null, decidedAt: null },
+    submissionId: 'uuid', code: 'SFS-M-100', status: 'SUBMITTED', formVersion: 'V1.0', resubmissionCode: 'SFS-M-100-R1',
+    review: { state: 'WAITING', round: 2, reason: null, decidedAt: null, decidedBy: null },
   })
   again(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() d: D.FormResubmitDto) { return this.s.sendAgain(u.id, id, d); }
 
@@ -599,11 +610,11 @@ export class MobileFormsController {
   tpl(@CurrentUser() u: AuthUser, @Param('formId') id: string) { return this.s.template(u.id, id); }
 
   @Put('forms/:formId/draft')
-  @MobileOp('FM-3 Save draft', { submissionId: 'uuid', code: 'SFS-M-100', status: 'DRAFT' })
+  @MobileOp('FM-3 Save draft', { submissionId: 'uuid', code: 'SFS-M-100', status: 'DRAFT', formVersion: 'V1.0', title: 'Job Safety Analysis', workOrderCode: 'WO-100', submittedAt: null, submittedBy: 'Ada Lovelace', savedAt: '2026-11-07T17:40:00.000Z' })
   draft(@CurrentUser() u: AuthUser, @Param('formId') id: string, @Body() d: D.FormSubmitDto) { return this.s.saveDraft(u.id, id, d); }
 
   @Post('forms/:formId/submissions')
-  @MobileOp('FM-4 Submit form. Same body as the draft. status is SUBMITTED.', { submissionId: 'uuid', code: 'SFS-M-100', status: 'SUBMITTED' })
+  @MobileOp('FM-4 Submit form. Same body as the draft. status is SUBMITTED.', { submissionId: 'uuid', code: 'SFS-M-100', status: 'SUBMITTED', formVersion: 'V1.0', title: 'Job Safety Analysis', workOrderCode: 'WO-100', submittedAt: '2026-11-07T18:00:00.000Z', submittedBy: 'Ada Lovelace', savedAt: '2026-11-07T18:00:00.000Z' })
   submit(@CurrentUser() u: AuthUser, @Param('formId') id: string, @Body() d: D.FormSubmitDto) { return this.s.submit(u.id, id, d); }
 
   @Post('additional-form-requests')
@@ -612,22 +623,28 @@ export class MobileFormsController {
 
   @Get('additional-form-requests')
   @MobileOp('SC-2 My additional form requests', {
-    items: [{ id: 'uuid', code: 'AFR-M-100', workOrderId: 'uuid', formRequested: 'Confined space', urgency: 'HIGH', status: 'PENDING', createdAt: '2026-11-07T18:00:00.000Z' }],
+    items: [{ id: 'uuid', code: 'AFR-M-100', workOrderId: 'uuid', workOrderCode: 'WO-000123', formRequested: 'Confined space', urgency: 'HIGH', workStopped: false, status: 'PENDING', createdAt: '2026-11-07T18:00:00.000Z' }],
   })
   l(@CurrentUser() u: AuthUser) { return this.s.listAdditional(u.id); }
 
   @Get('additional-form-requests/:id')
-  @MobileOp('SC-5 Request detail and timeline', {
-    id: 'uuid',
-    code: 'AFR-M-100',
-    formRequested: 'Confined space',
-    reason: 'Customer added a vessel',
-    urgency: 'HIGH',
-    status: 'NEEDS_INFO',
-    reviewer: 'Grace Hopper',
-    timeline: [{ when: '2026-11-07T18:00:00.000Z', text: 'Requested by Ada Lovelace' }],
-    newFormAvailable: false,
-    form: { formId: 'uuid', title: 'Confined Space Permit' },
+  @MobileOp('SC-5 One request with its steps, questions, decision and form', {
+    id: 'uuid', code: 'AFR-M-100', formRequested: 'Confined Space Permit', urgency: 'HIGH', workStopped: true, status: 'FORM_ADDED', createdAt: '2026-11-07T18:00:00.000Z',
+    assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-000123', customer: 'Atlas Energy Services', location: 'Pad 14', jobType: 'ROUTINE MAINTENANCE',
+    requestReason: 'Confined space entry required', scopeChangeDescription: 'Customer added a vessel', reason: 'Customer added a vessel', reviewer: 'G. HOPPER',
+    attachments: [{ kind: 'PHOTO', url: 'https://…/scope.jpg', at: '2026-11-07T18:00:00.000Z' }],
+    questions: [{ text: 'Which vessel?', by: 'G. HOPPER', at: '2026-11-07T18:10:00.000Z', answer: { text: 'The west one', at: '2026-11-07T18:20:00.000Z', attachmentUrl: null } }],
+    decision: { result: 'APPROVED', by: 'G. HOPPER', at: '2026-11-07T18:30:00.000Z', note: null },
+    steps: [
+      { key: 'SUBMITTED', state: 'DONE', at: '2026-11-07T18:00:00.000Z' },
+      { key: 'RECEIVED', state: 'DONE', at: '2026-11-07T18:00:00.000Z' },
+      { key: 'REVIEW', state: 'DONE', at: '2026-11-07T18:30:00.000Z' },
+      { key: 'FORM_ADDED', state: 'DONE', at: '2026-11-07T18:30:00.000Z' },
+    ],
+    timeline: [{ when: '2026-11-07T18:00:00.000Z', text: 'Requested by Ada Lovelace — WORK STOPPED: Confined space entry required' }],
+    newFormAvailable: true,
+    form: { formId: 'uuid', title: 'Confined Space Permit', required: true, stage: 'BEFORE_WORK', blocksWork: true, state: 'NOT_FILED' },
+    jobForms: { required: 5, submitted: 4 },
   })
   g(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.getAdditional(u.id, id); }
 

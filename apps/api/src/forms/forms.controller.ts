@@ -46,7 +46,7 @@ export class FormsController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Approve a form filed in the app. 409 when someone else decided first, when it was sent again since, or for a client form' })
   approve(@Param('id') id: string, @Body() dto: ApproveFormDto, @CurrentUser() user: AuthUser) {
-    return this.reviews.approve(id, user, dto.expectedState, dto.round);
+    return this.reviews.approve(id, user, dto.expectedState, dto.round, dto.note);
   }
 
   @UseGuards(ManagerGuard)
@@ -54,6 +54,6 @@ export class FormsController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Return a form filed in the app to the technician, with a reason. It counts as not filed until it is sent again' })
   returnForm(@Param('id') id: string, @Body() dto: ReturnFormDto, @CurrentUser() user: AuthUser) {
-    return this.reviews.returnToTechnician(id, user, dto.reason, dto.round);
+    return this.reviews.returnToTechnician(id, user, dto.reason, dto.round, dto.sections);
   }
 }

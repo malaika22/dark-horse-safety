@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardModal, DashboardPanel, DashboardToolbarButton, personCase, useConfirm, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardModal, DashboardPanel, DashboardToolbarButton, personCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { formsApi, type FiledForm, type FormReview, type FormRoundDecision } from "@/lib/forms-api";
 import { refreshReviewCount } from "@/lib/review-count";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -21,15 +21,15 @@ export const REVIEW_STATE: Record<FormReview["state"], { label: string; variant:
 
 const roundHref = (form: FiledForm, round: number) =>
   `/forms/${encodeURIComponent(form.id)}${form.review && round < form.review.round ? `?round=${round}` : ""}`;
-const said = ({ decision, decidedBy, decidedAt, reason }: FormRoundDecision) =>
-  `${decision === "APPROVED" ? "Approved" : "Returned"} by ${personCase(decidedBy)}, ${formatYardDateTime(decidedAt)}${reason ? `: ${reason}` : ""}`;
+const said = ({ decision, decidedBy, decidedAt, reason, sections }: FormRoundDecision) =>
+  `${decision === "APPROVED" ? "Approved" : "Returned"} by ${personCase(decidedBy)}, ${formatYardDateTime(decidedAt)}${reason ? `: ${reason}` : ""}${sections.length ? ` (${sections.join(", ")})` : ""}`;
 const returnOf = (review: FormReview, round: number) => review.rounds.find((one) => one.round === round)?.decisions.find((one) => one.decision === "RETURNED");
 
 /** Where the form stands and why, with the two decisions for managers. On an earlier round: what it is, and the way back. */
 export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided: () => void }) {
   const canManage = useCanManage();
-  const [confirm, confirmDialog] = useConfirm();
-  const [returning, setReturning] = React.useState(false);
+  const [asking, setAsking] = React.useState<"return" | "approve" | null>(null);
+  const [marked, setMarked] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
   const { review, round } = form;
   if (!review || !round) return null;
@@ -57,15 +57,11 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
     } finally {
       setBusy(false);
     }
-    setReturning(false);
+    setAsking(null);
     void refreshReviewCount();
     onDecided();
   };
-  const approve = async () => {
-    const returned = review.state === "RETURNED";
-    const question = returned ? "Approve this form as it is? The technician has not sent a correction yet, and will not be asked for one any more." : "Approve this form? It can't be returned after that.";
-    if (await confirm(question, { confirmLabel: "Approve" })) await decide(() => formsApi.approve(form.id, review.round, returned ? "RETURNED" : undefined), "Form approved");
-  };
+  const returned = review.state === "RETURNED";
 
   const { state, returnBlocked } = review;
   const which = review.round > 1 ? `, round ${review.round}` : "";
@@ -86,29 +82,59 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
           canManage && state !== "APPROVED" ? (
             <>
               {state === "WAITING" && !returnBlocked ? (
-                <DashboardToolbarButton disabled={busy} onClick={() => setReturning(true)}>
+                <DashboardToolbarButton disabled={busy} onClick={() => { setMarked([]); setAsking("return"); }}>
                   Return form
                 </DashboardToolbarButton>
               ) : null}
-              <DashboardToolbarButton variant={state === "WAITING" ? "primary" : undefined} disabled={busy} onClick={() => void approve()}>
+              <DashboardToolbarButton variant={state === "WAITING" ? "primary" : undefined} disabled={busy} onClick={() => setAsking("approve")}>
                 {state === "WAITING" ? "Approve form" : "Approve form anyway"}
               </DashboardToolbarButton>
             </>
           ) : null
         }
       />
-      {returning ? (
+      {asking === "approve" ? (
+        <ReasonDialog
+          title="Approve this form"
+          label="Note to the technician (optional)"
+          hint={returned ? "The technician has not sent a correction yet, and will not be asked for one any more. The note shows on the phone." : "It can't be returned after that. The note shows on the phone."}
+          confirm="Approve"
+          optional
+          busy={busy}
+          onClose={() => setAsking(null)}
+          onSend={(note) => void decide(() => formsApi.approve(form.id, review.round, note, returned ? "RETURNED" : undefined), "Form approved")}
+        />
+      ) : null}
+      {asking === "return" ? (
         <ReasonDialog
           title="Return this form"
           label="What has to be corrected?"
           hint="The technician reads this on the phone, corrects the form and sends it again. Until then it counts as not filed."
           confirm="Return to the technician"
           busy={busy}
-          onClose={() => setReturning(false)}
-          onSend={(reason) => void decide(() => formsApi.returnForm(form.id, review.round, reason), "Form returned to the technician")}
-        />
+          onClose={() => setAsking(null)}
+          onSend={(reason) => void decide(() => formsApi.returnForm(form.id, review.round, reason, marked), "Form returned to the technician")}
+        >
+          {review.parts.length > 1 ? (
+            <fieldset className="mb-4 font-sans text-[14px] normal-case leading-5 text-[#E4E4E7]">
+              <legend className="mb-2">Which sections? (optional, the phone marks them)</legend>
+              <div className="grid max-h-[220px] grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto sm:grid-cols-2">
+                {review.parts.map((part) => (
+                  <label key={part.key} className="flex min-w-0 items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      checked={marked.includes(part.key)}
+                      onChange={(event) => setMarked((now) => (event.target.checked ? [...now, part.key] : now.filter((key) => key !== part.key)))}
+                    />
+                    <span className="min-w-0 break-words">{part.title}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+        </ReasonDialog>
       ) : null}
-      {confirmDialog}
     </>
   );
 }

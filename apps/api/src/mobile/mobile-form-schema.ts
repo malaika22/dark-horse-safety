@@ -19,7 +19,7 @@ export type MobileFieldType = (typeof MOBILE_FIELD_TYPES)[number];
 
 /** Types that display something but collect no answer. */
 const DISPLAY_ONLY = new Set<string>(['STATIC_TEXT', 'STATIC_IMAGE', 'LINK', 'MIRROR', 'CALCULATOR']);
-/** Types whose answer is a file (URL string, or an inline { fileName, contentBase64 }). */
+/** Types whose answer is a file (URL string, or an inline { fileName, contentBase64 }); a PHOTO can also be a list of them. */
 export const FILE_TYPES = new Set<string>(['PHOTO', 'SIGNATURE', 'DRAWING']);
 const CHOICE_TYPES = new Set<string>(['DROPDOWN', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES']);
 
@@ -85,11 +85,35 @@ export function normalizeDefinition(raw: unknown): MobileDefinition {
   };
 }
 
+/** The form as it was when it was filled in (kept in the submission's meta), else as it is now. */
+export function definitionOf(meta: unknown, form: { definition: unknown }): MobileDefinition {
+  const kept = (meta as { definition?: MobileDefinition } | null)?.definition;
+  return Array.isArray(kept?.sections) ? kept : normalizeDefinition(form.definition);
+}
+
 const empty = (v: unknown) =>
   v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
+/** How many pictures one PHOTO answer can hold, unless the question says fewer (`validation.maxPhotos`). */
+export const MAX_PHOTOS = 10;
+
+/** The line a numbered question belongs to: "crew__2" of `crew__2__name`. */
+const lineKey = (key: string) => /^(.+?__\d+)__./.exec(key)?.[1] ?? null;
+
+/**
+ * Whether a question has to be answered: always, or (`validation.requiredInLine`) once anything else on its line is.
+ * A line nobody started asks for nothing.
+ */
+export function requiredWith(fields: MobileField[], values: Record<string, unknown>) {
+  const started = new Set(fields.filter((f) => !empty(values[f.key])).map((f) => lineKey(f.key)));
+  return (f: MobileField) => f.required || (f.validation.requiredInLine === true && started.has(lineKey(f.key)));
+}
+
+const maxPhotos = ({ validation }: MobileField) => (typeof validation.maxPhotos === 'number' ? Math.min(validation.maxPhotos, MAX_PHOTOS) : MAX_PHOTOS);
+
+/** A new file, or the address of one that is stored already. */
 const isFileValue = (v: unknown) =>
-  typeof v === 'string' ||
+  (typeof v === 'string' && /^(https?:\/\/|\/uploads\/)\S+$/i.test(v)) ||
   (typeof v === 'object' && v !== null && typeof (v as { contentBase64?: unknown }).contentBase64 === 'string');
 
 /** Returns { fieldKey: [messages] }. Empty object means valid. Drafts skip required checks. */
@@ -98,6 +122,7 @@ export function validateValues(def: MobileDefinition, values: Record<string, unk
   const add = (k: string, m: string) => { (errors[k] ??= []).push(m); };
   const fields = def.sections.flatMap((s) => s.fields);
   const byKey = new Map(fields.map((f) => [f.key, f]));
+  const required = requiredWith(fields, values);
 
   for (const k of Object.keys(values)) {
     if (!byKey.has(k)) add(k, 'Unknown field for this form version.');
@@ -108,7 +133,7 @@ export function validateValues(def: MobileDefinition, values: Record<string, unk
     if (f.visibleWhen && values[f.visibleWhen.field] !== f.visibleWhen.equals) continue; // hidden
     const v = values[f.key];
     if (empty(v)) {
-      if (f.required && !opts.draft) add(f.key, `${f.label || f.key} is required.`);
+      if (required(f) && !opts.draft) add(f.key, `${f.label || f.key} is required.`);
       continue;
     }
     switch (f.type) {
@@ -145,7 +170,9 @@ export function validateValues(def: MobileDefinition, values: Record<string, unk
         break;
       default:
         if (FILE_TYPES.has(f.type)) {
-          if (!isFileValue(v)) add(f.key, 'Attach a file.');
+          const files = Array.isArray(v) && f.type === 'PHOTO' ? (v as unknown[]) : [v];
+          if (!files.every(isFileValue)) add(f.key, 'Attach a file.');
+          else if (files.length > maxPhotos(f)) add(f.key, `Attach at most ${maxPhotos(f)} ${maxPhotos(f) === 1 ? 'photo' : 'photos'}.`);
         } else if (typeof v !== 'string') {
           add(f.key, 'Enter text.');
         } else {

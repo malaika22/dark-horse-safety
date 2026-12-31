@@ -1,7 +1,7 @@
 import { normalizeDefinition, wouldEmpty } from '../mobile/mobile-form-schema';
 import type { PermitRecord } from '../safety/records/permits.data';
 import { withForms } from '../safety/records/safety-ops.service';
-import { phoneReview, reviewOf, roundsOf, tooLate } from './form-review';
+import { phoneReview, reviewOf, roundsOf, sectionsOf, sectionStates, tooLate } from './form-review';
 import { formChanges, type AppRound } from './form-view';
 
 const at = new Date('2099-01-02T12:00:00.000Z');
@@ -18,7 +18,7 @@ describe('where a filed form stands', () => {
     ['approved after a correction', [row(1, 'RETURNED', true), row(2, 'APPROVED')], 'APPROVED', 2, null],
     ['approved after all, never sent again', [row(1, 'RETURNED', true), row(1, 'APPROVED')], 'APPROVED', 1, null],
   ])('%s', (_name, rows, state, round, reason) => {
-    expect(phoneReview(rows)).toEqual({ state, round, reason, decidedAt: state === 'WAITING' ? null : at });
+    expect(phoneReview(rows)).toEqual({ state, round, reason, decidedAt: state === 'WAITING' ? null : at, decidedBy: state === 'WAITING' ? null : expect.any(String) });
   });
 
   it('a decision made on something that has moved is refused, and says who was first', () => {
@@ -52,6 +52,27 @@ describe('where a filed form stands', () => {
       [2, at, ['RETURNED', 'APPROVED']],
       [1, filed, ['RETURNED']],
     ]);
+  });
+});
+
+describe('the sections of a filed form', () => {
+  const definition = normalizeDefinition([
+    { id: 'job', title: 'Job', fields: [{ id: 'site', type: 'TEXT', label: 'Site', required: true }] },
+    { id: 'risk', title: 'Hazards', fields: [{ id: 'h2s', type: 'TEXT', label: 'H2S', required: true }] },
+    { id: 'sign', title: 'Sign-off', fields: [{ id: 'by', type: 'SIGNATURE', label: 'Signature', required: true }] },
+    { id: 'read', title: 'Read this', fields: [{ id: 'text', type: 'STATIC_TEXT', label: 'Words' }] },
+  ]);
+  const keys = definition.sections.map((section) => section.key);
+
+  it('say how each one stands; one with nothing to answer is left out', () => {
+    const states = (values: object, toCorrect: string[] = []) => sectionStates(definition, values as Record<string, unknown>, toCorrect).map((section) => [section.title, section.state]);
+    expect(states({ site: 'QA', h2s: 'QA', by: '/uploads/s.png' })).toEqual([['Job', 'COMPLETE'], ['Hazards', 'COMPLETE'], ['Sign-off', 'COMPLETE']]);
+    expect(states({ site: '' }, [keys[1]])).toEqual([['Job', 'INCOMPLETE'], ['Hazards', 'NEEDS_CORRECTION'], ['Sign-off', 'NOT_SIGNED']]);
+  });
+
+  it('are named in the order of the form, and one it no longer has is left out', () => {
+    expect(sectionsOf(definition, [keys[1], 'gone', keys[0]]).map((section) => section.title)).toEqual(['Job', 'Hazards']);
+    expect(sectionsOf(definition)).toEqual([]);
   });
 });
 

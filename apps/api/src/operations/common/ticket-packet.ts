@@ -7,6 +7,8 @@ export type TicketLine = {
   qty: number;
   rate: number;
   amount: number;
+  /** As the phone said it; else it is read from the item's name (lineUnit). */
+  unit?: BillUnit | 'EACH';
 };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -33,12 +35,14 @@ export function fieldLine(l: {
   item: string;
   hours: number;
   rate: number;
+  unit?: BillUnit | 'EACH';
 }): TicketLine {
   return {
     item: l.item,
     qty: l.hours,
     rate: l.rate,
     amount: cents(l.hours * l.rate),
+    ...(l.unit ? { unit: l.unit } : {}),
   };
 }
 
@@ -58,9 +62,31 @@ export const lineUnit = (item: string): BillUnit | null =>
 /** The same test in a query, on a column `item`. */
 export const itemIs = (unit: BillUnit) => Prisma.sql`item ~* ${UNIT_NAMES[unit].source}`;
 
-/** The ticket's hours and hourly rate. Miles and days are priced per item, so they are never hours. */
+/** For the app's own lines, which can say their unit (column `unit`). */
+export const lineIs = (unit: BillUnit) => Prisma.sql`(CASE WHEN l.unit IS NULL THEN l.${itemIs(unit)} ELSE l.unit = ${unit} END)`;
+
+/** What the ticket form asks besides the lines: stored on the packet as `fieldForm`. */
+export type TicketForm = {
+  details?: {
+    employeeType?: string;
+    purchaseType?: string;
+    shippingMethod?: string;
+    purchaseOrder?: string;
+    serviceType?: string;
+    serviceStart?: string;
+    serviceEnd?: string;
+    customerComments?: string;
+  } | null;
+  locationSignUrl?: string | null;
+  signatureUrl?: string | null;
+};
+
+export const sentForm = (packet: Record<string, unknown>): TicketForm =>
+  packet.fieldForm && typeof packet.fieldForm === 'object' ? packet.fieldForm : {};
+
+/** The ticket's hours and hourly rate. Miles, days and parts are never hours. */
 export function hourly(lines: TicketLine[]) {
-  const timed = lines.filter((l) => !['MILE', 'DAY'].includes(lineUnit(l.item) ?? ''));
+  const timed = lines.filter((l) => !['MILE', 'DAY', 'EACH'].includes(l.unit ?? lineUnit(l.item) ?? ''));
   return {
     hours: +timed.reduce((sum, l) => sum + l.qty, 0).toFixed(1),
     rate: timed[0]?.rate ?? 0,
