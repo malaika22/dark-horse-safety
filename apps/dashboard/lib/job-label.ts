@@ -7,7 +7,7 @@ type Badge = { label: string; variant: DashboardBadgeVariant };
 
 const LABELS: Record<JobLabel, Badge> = {
   NO_PAPERWORK: { label: "No paperwork on file", variant: "neutral" },
-  SCHEDULED: { label: "Scheduled", variant: "neutral" },
+  SCHEDULED: { label: "Scheduled", variant: "info" },
 };
 
 /** What to show instead of the job's stored status; null when the stored one stands. Rules keep using the stored status. */
