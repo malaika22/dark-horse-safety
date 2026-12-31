@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../../prisma/prisma.service';
 import { r2ObjectUrl, recordPhotosMap, type LinkedPhoto } from '../../common/r2-media';
 import { reviewOf } from '../../forms/form-review';
+import { filingIn, isFilingFact } from '../../forms/filing-facts';
 import { appAnswerTo } from '../../forms/form-view';
 import type { MobileDefinition } from '../../mobile/mobile-form-schema';
 import { applyLiveSafetyOps, withForms } from './safety-ops.service';
@@ -213,16 +214,12 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
       ORDER BY COALESCE(payload->>'job_date', '') DESC
       LIMIT 4000
     `;
-    // JSA extras from the client's supplement (v7.11): the monitor calibration due date the crew wrote, and the form's GPS.
+    // From the client's supplement (v7.11): the monitor calibration due date the crew wrote on the JSA.
     const jsaExtras = new Map<string, Array<{ label: string; value: string }>>();
     const extraRows = await this.prisma.$queryRaw<Array<{ sub: string; label: string; value: string }>>`
       SELECT payload->>'submission_number' sub, 'MONITOR CALIBRATION DUE' label,
              COALESCE(NULLIF(payload->>'calibration_due_date', ''), payload->>'calibration_due_raw') value
       FROM "HandoffRecord" WHERE dataset = 'supp_jsa_calibration_due_dates'
-      UNION ALL
-      SELECT payload->>'submission_number', 'GPS', concat(payload->>'latitude', ', ', payload->>'longitude')
-      FROM "HandoffRecord"
-      WHERE dataset = 'supp_form_gps' AND payload->>'form_name' = 'JOB SAFETY ANALYSIS' AND payload->>'parsed' = 'true'
     `;
     // Hazards per JSA, counted in the database the way the review screen counts them (jsaDetail: distinct job step,
     // hazard and control, plus the ticked "other hazards"), so the list needn't hold the 55k detail rows.
@@ -944,6 +941,7 @@ function complianceDoc(row: {
   documentType: string;
   customer: string;
   submittedAt: string;
+  submittedTime?: string | null;
   technician: string;
   gps: string | null;
   photos: ReturnType<typeof photoCards>;
@@ -978,11 +976,8 @@ function complianceDoc(row: {
       payrollBanner: null,
       mismatchBanner: noWo ? 'NO WORK ORDER ON THIS FORM.' : woUnknown ? `WO ${row.woNumber} ISN'T IN THE CLIENT'S WORK ORDER LIST.` : null,
       fileName: row.documentType,
-      preview: [
-        { label: 'TECHNICIAN', value: row.technician || '—' },
-        { label: 'DATE', value: row.submittedAt || '—' },
-        ...extra.filter((item) => item.value),
-      ],
+      // Who sent it, when and where are at the top of the page.
+      preview: extra.filter((item) => item.value),
       fields: [
         { label: 'DOCUMENT TYPE', value: row.documentType },
         { label: 'WORK ORDER', value: row.woNumber || '—', badge: mismatch ? 'WO MISMATCH' : undefined },
@@ -1139,12 +1134,11 @@ function mapSubmittal(row: Record<string, unknown>, customer: string | null, see
   const base = `${paper ? 'PDS ' : ''}${textOf(row.submission_number)}`;
   const n = (seen.get(base) ?? 0) + 1;
   seen.set(base, n);
-  const [lat, lng] = textOf(fields.LOCATION).split(',').map((part) => part.trim());
-  const coord = /^-?\d+(\.\d+)?$/;
+  const sent = filingIn([fields]);
   return complianceDoc({
     id: n === 1 ? base : `${base}-${n}`,
     kind: 'submittal',
-    gps: coord.test(lat ?? '') && coord.test(lng ?? '') ? `${lat}, ${lng}` : null,
+    gps: sent.place ? `${sent.place.lat}, ${sent.place.lng}` : null,
     photos: (Array.isArray(row.photo_storage_keys) ? row.photo_storage_keys : []).flatMap((key, index) => {
       const url = r2ObjectUrl(textOf(key));
       return url ? [{ url, name: `DOCUMENT #${index + 1}`, meta: textOf(row.form_name).toUpperCase() }] : [];
@@ -1155,12 +1149,11 @@ function mapSubmittal(row: Record<string, unknown>, customer: string | null, see
     documentType: `${textOf(fields['DOCUMENTATION TYPE']).toUpperCase() || 'DOCUMENT'} · DOCUMENTATION SUBMITTAL`,
     customer: customer || '—',
     submittedAt: textOf(row.submission_date),
+    submittedTime: sent.time,
     technician: textOf(row.employee_name),
     source: paper ? 'PAPER SUBMITTAL' : 'DEVON SUBMITTAL',
     extra: [
-      { label: 'TIME', value: textOf(fields.TIME) },
-      { label: 'LOCATION', value: textOf(fields.LOCATION) },
-      { label: 'COMMENTS', value: textOf(fields.COMMENTS) },
+      ...['LOCATION', 'COMMENTS'].map((label) => ({ label, value: isFilingFact(label, fields[label], sent) ? '' : textOf(fields[label]) })),
     ],
   });
 }
@@ -1188,7 +1181,6 @@ function mapJsa(form: Record<string, unknown>, order: Record<string, unknown>, c
     fields: [
       { label: 'JOB DESCRIPTION', value: job || 'JOB SAFETY ANALYSIS' },
       { label: 'LOCATION / WELL', value: location || '—' },
-      { label: 'TECHNICIAN', value: String(form.technician || '—') },
     ],
     // The crew's own sign-offs come from the form's details when it is opened (JsaDetailsService).
     signoffs: form.technician ? [{ name: shortName(form.technician), role: 'TECHNICIAN', meta: permitDay(form.date), status: 'SUBMITTED' }] : [],
@@ -1308,6 +1300,7 @@ function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, c
     dateOn: textOf(form.date),
     submittedMeta: form.submission_time ? `AT ${textOf(form.submission_time)}` : '',
     submittedWhen: joined(permitDay(form.date), form.submission_time),
+    gps: textOf(form.submission_location),
     expiry: expiresAt ? yardStamp(expiresAt) : textOf(form.expiration_time),
     expiresAt,
     hazards: 0,
@@ -1317,7 +1310,6 @@ function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, c
       { label: 'LOCATION / WELL', value: String(form.location_name_well_number_rig || location || '—') },
       field('VALID FROM', joined(permitDay(form.date), start)),
       field('VALID UNTIL', joined(form.expiration_time, expiresAt && `READ AS ${yardStamp(expiresAt)}`)),
-      field('SUBMITTED AT', form.submission_time),
       field('SUPERVISOR ON SITE', form.name_of_supervisor_in_charge_of_crew_phone_number),
       field('COMPANY REP', form.company_rep_name),
       field('CONTACT', form.contact_name_phone_number),
@@ -1337,7 +1329,6 @@ function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, c
       field('EQUIPMENT / LOCKOUT LOCATION', form.equipment_id_location),
       field('ADDITIONAL INFORMATION', joined(form.additional_information, form.additional_information_2)),
       field('COMMENTS', form.comment_section),
-      field('GPS', form.submission_location),
     ].filter((item, index) => index < 4 || item.value !== '—'),
     sections,
     // The crew and the form's signature boxes; with neither, the technician who submitted it (no signature claimed).

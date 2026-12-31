@@ -54,7 +54,7 @@ function itemsOf(from: ClientRecord, pictures: Pictures, signer: string | null =
 }
 
 // What says which line it is comes first, pictures last.
-const FIRST = ['testing_time', 'sample_location', 'location', 'check', 'asset_number', 'serial', 'device_serial', 'description', 'BRAND', 'brand', 'size', 'agent', 'condition', 'pass_fail'];
+const FIRST = ['testing_time', 'sample_location', 'location', 'check', 'asset_number', 'serial', 'device_serial', 'description', 'BRAND', 'brand', 'size', 'agent', 'condition', 'pass_fail', 'o2_pct', 'lel_pct', 'h2s_ppm', 'co_ppm'];
 const place = (key: string) => (FIRST.includes(key) ? FIRST.indexOf(key) : key === 'photos' ? 99 : 50);
 
 /** Lines as a table of the columns that have an answer on some line. */
@@ -77,6 +77,9 @@ function tableOf(lines: ClientRecord[], pictures: Pictures, skip: string[] = [])
 const section = (title: string, items: FormItem[], table?: FormSection['table']): FormSection[] =>
   items.length || table ? [{ title, items, ...(table ? { table } : {}), blank: [], notHeld: [] }] : [];
 const body = (...sections: FormSection[][]): FormBody => ({ sections: sections.flat(), unused: [] });
+/** What was typed as the work number, when it is no job's number: the top of the form has no job to show then. */
+const typedWorkNumber = (row: ClientRecord): FormItem[] =>
+  words(row.wo_number) || !words(row.wo_reference_raw) ? [] : [{ question: 'WORK NUMBER', kind: 'text', text: words(row.wo_reference_raw), photos: [] }];
 const splitItems = (items: FormItem[]) => {
   const at = (kind: QuestionKind) => items.filter((item) => item.kind === kind);
   return { answers: items.filter((item) => item.kind !== 'photo' && item.kind !== 'signature'), photos: at('photo'), signed: at('signature') };
@@ -91,6 +94,7 @@ export function airBody(row: ClientRecord, pictures: Pictures): FormBody {
   const meters = readings.filter((line) => line.reading_kind !== 'detector_tube');
   return body(
     section('Job details', [
+      ...typedWorkNumber(row),
       ...itemsOf(row, pictures, signer, ['company', 'contact']),
       ...answers,
     ]),
@@ -122,7 +126,10 @@ export function siteBody(row: ClientRecord, pictures: Pictures): FormBody {
   const lines = records(row.items);
   const known = ITEM_TYPES.map(([type]) => type);
   return body(
-    section('Job details', itemsOf(row, pictures, signer, ['customer', 'rig_number', 'job_number', 'contact', 'approved_by'])),
+    section('Job details', [
+      ...typedWorkNumber(row),
+      ...itemsOf(row, pictures, signer, ['customer', 'inspection_date', 'rig_number', 'job_number', 'contact', 'approved_by']),
+    ]),
     ...ITEM_TYPES.map(([type, title]) => section(title, [], tableOf(lines.filter((line) => line.item_type === type), pictures, ['item_type']))),
     section('Other equipment', [], tableOf(lines.filter((line) => !known.includes(words(line.item_type))), pictures, ['item_type'])),
     section('Calibration gas', gas),
@@ -136,6 +143,7 @@ export function auditBody(row: ClientRecord, pictures: Pictures): FormBody {
   const issues = Array.isArray(row.issues) ? row.issues : [];
   return body(
     section('Audit details', [
+      ...typedWorkNumber(row),
       ...itemsOf(row, pictures, null, ['company_audited', 'employee_audited', 'employee_name', 'asset_on_location_raw', 'status']).filter(
         (item, i, all) => all.findIndex((other) => other.text === item.text) === i,
       ),
@@ -167,7 +175,10 @@ export function submittalBody(row: ClientRecord, pages: string[]): FormBody {
   );
 }
 
-export function calibrationBody(lines: ClientRecord[]): FormBody {
+/** Who the equipment was for, as typed: the top of the form shows the customer of the job instead when there is one. */
+const companyOf = (company: string | null): FormItem[] => (company ? [{ question: 'COMPANY NAME', kind: 'text', text: company, photos: [] }] : []);
+
+export function calibrationBody(lines: ClientRecord[], company: string | null = null): FormBody {
   const shared = ['cal_gas_lot_number', 'cal_gas_expiry_date'].filter((key) => new Set(lines.map((line) => words(line[key]))).size === 1);
   const rows = lines.map(({ fields, ...line }) => ({
     ...Object.fromEntries(
@@ -177,22 +188,20 @@ export function calibrationBody(lines: ClientRecord[]): FormBody {
     ),
     BRAND: isRecord(fields) ? fields.BRAND : null,
   }));
-  return body(section('Calibration gas', itemsOf(lines[0] ?? {}, new Map(), null, shared)), section('Devices', [], tableOf(rows, new Map())));
+  return body(section('Job details', companyOf(company)), section('Calibration gas', itemsOf(lines[0] ?? {}, new Map(), null, shared)), section('Devices', [], tableOf(rows, new Map())));
 }
 
 const ASSET_TITLES: Record<string, string> = { Lines: 'Equipment on the form', 'More details': 'Pictures and comments' };
-/** Said at the top of the form already. */
-const FILED = ['EMPLOYEE NAME', 'SUBMISSION DATE'];
 
 /** `href`: its page, when that is not the inspection's. */
 export type InspectedAsset = { id: string; assetCode: string; assetLabel: string; result: string; flags: unknown; href?: string };
 
 /** The assets on one inspection form, with the client's own word for the state of each, and the answers of the form. */
-export function assetBody(assets: InspectedAsset[], answers: FormSection[], title = 'Assets inspected'): FormBody {
+export function assetBody(assets: InspectedAsset[], answers: FormSection[], title = 'Assets inspected', company: string | null = null): FormBody {
   const cell = (value: string, href?: string): FormAnswer => ({ text: value || null, photos: [], ...(href ? { href } : {}) });
   const result = ({ flags, result }: InspectedAsset) => (isRecord(flags) && words(flags.clientResult)) || result.replace(/_/g, ' ');
   return body(
-    section(title, [], assets.length
+    section(title, companyOf(company), assets.length
       ? {
           columns: [{ question: 'ASSET', kind: 'text' }, { question: 'DESCRIPTION', kind: 'text' }, { question: 'RESULT', kind: 'choice' }],
           rows: assets.map((asset) => [cell(asset.assetCode, asset.href ?? `/fleet/inspections/${asset.id}`), cell(asset.assetLabel), cell(result(asset))]),
@@ -200,12 +209,11 @@ export function assetBody(assets: InspectedAsset[], answers: FormSection[], titl
       : undefined),
     // The packed answers leave out the asset number, condition and signature, so an empty question says nothing here.
     answers.flatMap(({ title, items, table }) => {
-      const kept = title === 'Other answers' ? items.filter((item) => !FILED.includes(item.question)) : items;
       // A line that is only a picture reads better as a row of pictures than as a table.
       const pictures = table?.columns.every((column) => column.kind === 'photo') ? table.rows.flat().flatMap((cell) => cell.photos) : null;
       return section(
         ASSET_TITLES[title] ?? title,
-        pictures ? [...kept, { question: 'PICTURES', kind: 'photo', text: null, photos: pictures }] : kept,
+        pictures ? [...items, { question: 'PICTURES', kind: 'photo', text: null, photos: pictures }] : items,
         pictures ? undefined : table,
       );
     }),

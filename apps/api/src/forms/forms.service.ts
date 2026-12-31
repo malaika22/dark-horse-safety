@@ -2,11 +2,13 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SafetyFormSubmission } from '@prisma/client';
 import { isClientRecord } from '../common/client-record';
 import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedPhoto } from '../common/r2-media';
+import { yardYmd } from '../common/utils/yard-time.util';
 import { customerIdsByName, linked } from '../fleet/common/record-links';
 import { MILES_PER_METER, haversineMeters } from '../mobile/mobile-context.service';
 import { definitionOf } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { formProblems, formSummary, markForm } from './form-checks';
+import { filingIn, filingOnRecord, placeOf, type Filing, type Place } from './filing-facts';
 import { formLayout, type FormLayout } from './form-layouts';
 import {
   airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, submittalBody, type ClientRecord, type RecordKind,
@@ -43,13 +45,13 @@ const day = (value: unknown) => {
   const at = text(value) ? new Date(text(value)) : null;
   return at && !Number.isNaN(at.getTime()) ? at : null;
 };
-type Place = { lat: number; lng: number };
 const milesBetween = (place: Place, site?: { latitude: number | null; longitude: number | null } | null) =>
   site?.latitude == null || site.longitude == null ? null : +(haversineMeters(place.lat, place.lng, site.latitude, site.longitude) * MILES_PER_METER).toFixed(1);
-/** A point the client's record has; an empty or zero one is no place. */
-export const placeOf = (lat: unknown, lng: unknown): Place | null => (Number(lat) && Number(lng) ? { lat: Number(lat), lng: Number(lng) } : null);
-const filledInAt = (place: Place | null | undefined, site?: Parameters<typeof milesBetween>[1]) =>
-  place ? { at: null, place: { ...place, milesFromSite: milesBetween(place, site) }, note: null } : null;
+const filledInAt = (place: Place | null | undefined, site?: Parameters<typeof milesBetween>[1], sentFrom: Place | null = null) =>
+  place ? { at: null, place: { ...place, milesFromSite: milesBetween(place, site) }, note: null, sentFrom } : null;
+const dayOf = (at: Date | null) => at?.toISOString().slice(0, 10) ?? null;
+/** Two readings of one place by a phone are this close; further apart, the form was sent from somewhere else. */
+const SAME_PLACE_METERS = 200;
 /** The forms a permit's "valid from / until" is about; a JSA has the times of the job. A form made in the app may be renamed, its code stays. */
 const isPermit = ({ form, formName: name }: Pick<Submission, 'form' | 'formName'>) =>
   isClient(form.code) ? /PERMIT/i.test(formName(form, name)) : /PERMIT|PTW/i.test(`${form.title} ${form.code}`);
@@ -69,7 +71,8 @@ const numberOf = (row: Submission) => row.submissionNumber ?? text((row.values a
 const inspected = { id: true, assetCode: true, assetLabel: true, result: true, flags: true } satisfies Prisma.FleetInspectionSelect;
 type ReadRecord = {
   number: string; name: string; wo: string; technician: string; filedAt: Date | null; location: string | null; customer: string | null;
-  /** Where the report was filled in, when the client's record has it. */
+  /** When it was sent and where it was filled in, when the client's record has it. */
+  time?: string | null;
   place?: Place | null;
   /** The page this record already has in the app. */
   pageHref: string | null;
@@ -178,8 +181,8 @@ export class FormsService {
     const client = isClient(row.form.code);
     const values = (row.values ?? {}) as Record<string, unknown>;
     const app = client ? null : (review?.answers ?? this.appRound(row, row));
-    const body = app ? this.appForm(row, app) : await this.clientForm(row, values);
     const sentAt = review?.review.rounds.find((one) => one.round === review.round)?.sentAt ?? row.submittedAt;
+    const { body, filing, sentFrom } = app ? { body: this.appForm(row, app, sentAt), filing: null, sentFrom: null } : await this.clientForm(row, values, await filingOnRecord(this.prisma, numberOf(row), dayOf(row.submittedAt)));
     return {
       data: {
         id: row.id,
@@ -189,11 +192,11 @@ export class FormsService {
         // The client's own word for it; their permits carry none.
         status: client ? text(values.status) || null : row.status,
         filedAt: row.submittedAt,
-        filedTime: text(values.submission_time) || null,
+        filedTime: filing?.time ?? null,
         filedBy: row.submittedByName ? { name: row.submittedByName, employeeId: employee?.id ?? null } : null,
         location: row.locationLabel,
-        /** When, if that was not the moment it was sent, and where the phone was; the client's permits have only the place. */
-        filledIn: !app ? filledInAt(placeOf(...(text(values.submission_location).split(',') as [string, string])), job?.location) : {
+        /** When, if that was not the moment it was sent, and where the phone was; the client's forms have only the place, and where they were sent from if that was elsewhere. */
+        filledIn: !app ? filledInAt(filing?.place, job?.location, sentFrom) : {
           at: app.filledAt && sentAt && Math.abs(sentAt.getTime() - app.filledAt.getTime()) >= 60_000 ? app.filledAt : null,
           place: app.place && { ...app.place, milesFromSite: milesBetween(app.place, job?.location) },
           /** What the technician wrote when sending it again. */
@@ -273,7 +276,7 @@ export class FormsService {
     };
     for (const row of rows) {
       const values = (row.values ?? {}) as Record<string, unknown>;
-      add(row.id, isClient(row.form.code) ? await this.clientForm(row, values, details, new Map()) : this.appForm(row, this.appRound(row, row)));
+      add(row.id, isClient(row.form.code) ? (await this.clientForm(row, values, null, details, new Map())).body : this.appForm(row, this.appRound(row, row)));
     }
     const groups = new Map<string, ClientRecord[]>();
     for (const { dataset, key, payload } of records) {
@@ -297,7 +300,8 @@ export class FormsService {
   private async record(kind: RecordKind, ref: string) {
     const found = await this.readRecord(kind, ref);
     if (!found) throw new NotFoundException('Form not found');
-    const { wo, technician, body, place, ...form } = found;
+    const { wo, technician, body, ...form } = found;
+    const onRecord = form.time && form.place ? null : await filingOnRecord(this.prisma, ref, dayOf(form.filedAt));
     const [job, people, customers] = await Promise.all([
       wo ? this.prisma.workOrder.findFirst({ where: { code: wo }, select: { id: true, code: true, customer: { select: { id: true, name: true } }, location: { select: { latitude: true, longitude: true } } } }) : null,
       technician
@@ -311,10 +315,10 @@ export class FormsService {
         id: recordFormId(kind, ref),
         source: 'CLIENT_HISTORY' as const,
         status: null as string | null,
-        filedTime: null as string | null,
+        filedTime: form.time ?? onRecord?.time ?? null,
         // Two people of one name: the form does not say which.
         filedBy: technician ? { name: technician, employeeId: people.length === 1 ? people[0].id : null } : null,
-        filledIn: filledInAt(place, job?.location),
+        filledIn: filledInAt(form.place ?? onRecord?.place, job?.location),
         links: {
           workOrder: job ? { id: job.id, code: job.code } : wo ? { id: null, code: wo } : null,
           customer: job?.customer ?? linked(customers, form.customer),
@@ -363,14 +367,15 @@ export class FormsService {
       if (!found) return null;
       const keys = Array.isArray(found.payload.photo_storage_keys) ? found.payload.photo_storage_keys : [];
       const pages = keys.map((key) => r2ObjectUrl(text(key))).filter((url): url is string => Boolean(url));
-      return { ...base(found.payload), name: 'Documentation submittal', pageHref: page('/safety/compliance-documents/'), body: submittalBody(found.payload, pages) };
+      return { ...base(found.payload), ...filingIn([found.payload.fields as ClientRecord]), name: 'Documentation submittal', pageHref: page('/safety/compliance-documents/'), body: submittalBody(found.payload, pages) };
     }
     if (kind === 'calibration') {
       const lines = await this.prisma.$queryRaw<Array<{ payload: ClientRecord }>>`
         SELECT payload FROM "HandoffRecord" WHERE dataset = 'supp_calibration_gas_readings' AND payload->>'submission_number' = ${ref}
         ORDER BY (payload->>'source_row')::int`;
       if (!lines.length) return null;
-      return { ...base(lines[0].payload), customer: (await this.linesOnAssets(ref)).customer, name: 'Calibration report', pageHref: null, body: calibrationBody(lines.map((line) => line.payload)) };
+      const { customer, technician } = await this.linesOnAssets(ref);
+      return { ...base(lines[0].payload), customer, technician: technician ?? '', name: 'Calibration report', pageHref: null, body: calibrationBody(lines.map((line) => line.payload), customer) };
     }
     const assets = await this.prisma.fleetInspection.findMany({
       where: { submissionNumber: ref, archivedAt: null },
@@ -402,33 +407,40 @@ export class FormsService {
       id: code, assetCode: code, assetLabel: type ?? '', result: condition ?? '', flags: null, href: listed ? `/fleet/assets/${encodeURIComponent(code)}` : '',
     }));
     const known = layout ?? { sections: [] };
-    const answers = formBody(known, answersFromRows(known, rows.map((row) => row.payload)), null, byNumber([...photos.values()].flat()));
+    const own = base(row ?? {});
+    const sent = filingIn(rows.map((row) => row.payload.fields));
+    const [technician, filedAt] = first ? [first.inspectorName, first.inspectedAt] : [own.technician, own.filedAt];
+    const answers = formBody(known, answersFromRows(known, rows.map((row) => row.payload)), null, byNumber([...photos.values()].flat()), undefined, { ...sent, by: technician, day: dayOf(filedAt) });
     return {
-      ...base(row ?? {}),
+      ...own,
+      ...sent,
+      technician,
+      filedAt,
       customer: onAssets.customer,
       name,
-      ...(first
-        ? { wo: first.workOrderCode ?? '', technician: first.inspectorName, filedAt: first.inspectedAt, location: first.locationLabel, ...(first.customerName ? { customer: first.customerName } : {}) }
-        : {}),
+      ...(first ? { wo: first.workOrderCode ?? '', location: first.locationLabel, ...(first.customerName ? { customer: first.customerName } : {}) } : {}),
       pageHref: assets.length === 1 ? `/fleet/inspections/${first.id}` : null,
-      body: first ? assetBody(assets, answers.sections) : assetBody(rented, answers.sections, 'Equipment on the report'),
+      body: first ? assetBody(assets, answers.sections) : assetBody(rented, answers.sections, 'Equipment on the report', onAssets.customer),
     };
   }
 
-  /** The equipment on a calibration or rental report, its state and the customer: only the client's asset records have them. */
+  /** The equipment on a calibration or rental report, its state, the customer and who filed it: only the client's asset records have them. */
   private async linesOnAssets(ref: string) {
-    const lines = await this.prisma.$queryRaw<Array<{ code: string; type: string | null; customer: string | null; condition: string | null; listed: boolean }>>`
-      SELECT DISTINCT code, type, EXISTS (SELECT 1 FROM "FleetAssetProfile" p WHERE p."assetCode" = code) AS listed, NULLIF(trim(entry->>'customer_name'), '') AS customer, entry->>'condition' AS condition
+    const lines = await this.prisma.$queryRaw<Array<{ code: string; type: string | null; customer: string | null; condition: string | null; technician: string | null; listed: boolean }>>`
+      SELECT DISTINCT code, type, EXISTS (SELECT 1 FROM "FleetAssetProfile" p WHERE p."assetCode" = code) AS listed, NULLIF(trim(entry->>'customer_name'), '') AS customer, entry->>'condition' AS condition, NULLIF(trim(entry->>'technician'), '') AS technician
       FROM (SELECT "recordKey" AS code, payload->>'asset_type' AS type, payload FROM "HandoffRecord"
             WHERE dataset = 'fleet_asset' AND strpos(payload::text, ${`"${ref}"`}) > 0) asset,
         LATERAL (SELECT payload->'calibration_history' AS list UNION ALL SELECT payload->'rental_usage') lists,
         LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(list) = 'array' THEN list ELSE '[]'::jsonb END) entry
       WHERE entry->>'submission_number' = ${ref} ORDER BY code`;
-    const customers = new Set(lines.flatMap((line) => line.customer ?? []));
-    return { lines, customer: customers.size === 1 ? [...customers][0] : null };
+    const only = (names: Array<string | null>) => {
+      const [name, ...others] = new Set(names.filter(Boolean));
+      return others.length ? null : (name ?? null);
+    };
+    return { lines, customer: only(lines.map((line) => line.customer)), technician: only(lines.map((line) => line.technician)) };
   }
 
-  private async clientForm(row: Submission, values: Record<string, unknown>, details?: DetailRow[], known?: Map<string, string>): Promise<FormBody> {
+  private async clientForm(row: Submission, values: Record<string, unknown>, onRecord: Pick<Filing, 'time' | 'place'> | null, details?: DetailRow[], known?: Map<string, string>) {
     const kind = kindOf(row);
     const layout: FormLayout = (await formLayout(CLIENT_FORMS[kind]?.[0] ?? kind)) ?? { sections: [] };
     const [rows, pictures] = await Promise.all([
@@ -437,11 +449,20 @@ export class FormsService {
     ]);
     const answers = this.answers(kind, layout, row, values, rows);
     const { header } = answers;
-    return formBody(layout, answers, row.submittedAt?.toISOString().slice(0, 10) ?? null, pictures, (question) => {
+    const own = filingIn([
+      header, Object.fromEntries(answers.other.map((one) => [one.question, one.text])),
+      { 'SUBMISSION TIME': values.submission_time, 'SUBMISSION LOCATION': values.submission_location },
+    ]);
+    const filedOn = dayOf(row.submittedAt);
+    const filing: Filing = { by: row.submittedByName, day: filedOn, time: own.time ?? onRecord?.time, place: own.place ?? onRecord?.place };
+    const body = formBody(layout, answers, filedOn, pictures, (question) => {
       if (question === 'TECHNICIAN SIGNATURE') return header['TECHNICIAN NAME'] || row.submittedByName;
       if (question === 'COMPANY REP SIGNATURE') return header['COMPANY REP NAME'] || null;
       return null;
-    });
+    }, filing);
+    const sent = onRecord?.place;
+    const elsewhere = own.place && sent && haversineMeters(own.place.lat, own.place.lng, sent.lat, sent.lng) > SAME_PLACE_METERS;
+    return { body, filing, sentFrom: elsewhere ? sent : null };
   }
 
   /** The client's rows of these JSAs and permits to work, in one read. */
@@ -492,8 +513,8 @@ export class FormsService {
     };
   }
 
-  private appForm(row: Submission, { definition, values, signatureUrl }: AppRound): FormBody {
-    const body = appFormBody(definition, values, row.submittedByName);
+  private appForm(row: Submission, { definition, values, signatureUrl, place }: ReturnType<FormsService['appRound']>, sentAt = row.submittedAt): FormBody {
+    const body = appFormBody(definition, values, row.submittedByName, { by: row.submittedByName, day: sentAt && yardYmd(sentAt), place });
     if (signatureUrl) {
       body.sections.push({
         title: 'Signature',

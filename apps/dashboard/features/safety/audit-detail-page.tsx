@@ -14,7 +14,7 @@ import { toastApiError } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { listBackHref } from "@/lib/use-url-search";
-import { RecordLink } from "@/features/records/record-parts";
+import { PointLink, RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 type Photo = { url: string; columnName: string | null; kind: string | null };
@@ -105,7 +105,7 @@ export function AuditDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{audit.id}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{audit.name} · {audit.type} · auditor <RecordLink href={person(detail?.names?.auditor)}>{audit.auditor}</RecordLink> · {formatYardDate(audit.dateOn)} · scope {audit.scope || "—"}</p>
+        <p className="text-xs uppercase text-[#71717B]">{audit.name} · {audit.type} · auditor <RecordLink href={person(detail?.names?.auditor)}>{audit.auditor}</RecordLink> · {[formatYardDate(audit.dateOn), audit.sent?.time].filter(Boolean).join(", ")} · scope {audit.scope || "—"} <PointLink point={audit.sent?.gps}>Where it was filled in</PointLink></p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <DashboardBadge pill variant={tone(audit.status)}>{audit.status}</DashboardBadge>
           <span className="text-xs text-[#71717B]">{audit.findings} finding{audit.findings === 1 ? "" : "s"} · {audit.open} open</span>

@@ -12,7 +12,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
-import { RecordLink } from "@/features/records/record-parts";
+import { EmptyLine, PointLink, RecordLink } from "@/features/records/record-parts";
 import { incidentTone as tone } from "./incidents-page";
 
 const TABS = ["OVERVIEW", "PEOPLE", "INVESTIGATION", "CORRECTIVE ACTIONS", "EVIDENCE", "OSHA", "AUDIT LOG"] as const;
@@ -118,6 +118,11 @@ export function IncidentDetailPage() {
       <div>
         <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{row.id}</h1>
         <p className="mt-1 font-sans text-[14px] uppercase text-[#A1A1AA]">{[detail.where, when].filter((x) => x && x !== "—").join(" · ")}</p>
+        {row.sent?.day ? (
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+            Form sent {[formatYardDate(row.sent.day), row.sent.time].filter(Boolean).join(", ")} <PointLink point={row.sent.gps}>Where it was sent from</PointLink>
+          </p>
+        ) : null}
         <div className="mt-2 flex flex-wrap gap-2">
           <DashboardBadge pill variant="warning">{row.type.replace(/_/g, " ")}</DashboardBadge>
           <DashboardBadge pill variant={tone(row.severity)}>{row.severity} SEVERITY</DashboardBadge>
@@ -250,7 +255,7 @@ export function IncidentDetailPage() {
           </div>
           <div className="space-y-4">
             <DashboardPanel className="space-y-2 p-4"><PanelTitle>Equipment involved</PanelTitle>{detail.equipment.length === 0 ? <p className="text-[12px] uppercase text-[#71717B]">None recorded on the form</p> : null}{detail.equipment.map((item) => <div key={item.name} className="flex justify-between"><div><p className="text-[12px] uppercase text-[#E4E4E7]">{item.name}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div>{item.badge ? <DashboardBadge pill variant={item.badge === "IN SERVICE" ? "success" : "error"}>{item.badge}</DashboardBadge> : null}</div>)}</DashboardPanel>
-            <DashboardPanel className="p-4"><PanelTitle>GPS</PanelTitle><p className="mt-2 text-sm text-white">{detail.gps}</p></DashboardPanel>
+            <DashboardPanel className="p-4"><PanelTitle>Position on the form</PanelTitle><div className="mt-2 text-sm text-white">{/\d/.test(detail.gps) ? <PointLink point={detail.gps}>{detail.gps}</PointLink> : <EmptyLine>No position</EmptyLine>}</div></DashboardPanel>
           </div>
         </div>
       ) : null}

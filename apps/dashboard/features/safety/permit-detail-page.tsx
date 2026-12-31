@@ -11,7 +11,7 @@ import { safetyRecordsApi, type PermitDetail } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { RecordLink } from "@/features/records/record-parts";
+import { PointLink, RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
 
 function tone(status: string): DashboardBadgeVariant {
@@ -150,7 +150,7 @@ export function PermitDetailPage() {
         {row.overridden ? <DashboardBadge pill variant="warning">Overridden</DashboardBadge> : null}
         {row.nonCompliant ? <DashboardBadge pill variant="error">Non-compliant</DashboardBadge> : null}
         {row.expiring ? <DashboardBadge pill variant="error">{row.expiresIn}</DashboardBadge> : null}
-        <span className="text-[12px] uppercase text-[#71717B]">{[`Technician ${row.technician}`, row.truck && row.truck !== "—" ? row.truck : "", row.submittedWhen ? `submitted ${row.submittedWhen}` : ""].filter(Boolean).join(" · ")}</span>
+        <span className="text-[12px] uppercase text-[#71717B]">{[`Technician ${row.person || row.technician}`, row.truck && row.truck !== "—" ? row.truck : "", row.submittedWhen ? `submitted ${row.submittedWhen}` : ""].filter(Boolean).join(" · ")} <PointLink point={row.gps}>Where it was filled in</PointLink></span>
         <span className="ml-auto text-[12px] uppercase text-[#71717B]">{row.queueIndex ? `${row.queueIndex} of ${row.queueTotal} in review · oldest first${row.nextId ? ` · next ${row.nextId} · ${row.nextTechnician}` : ""}` : timing}</span>
         {row.nextId ? <DashboardToolbarButton onClick={() => { if (row.nextId) router.push(row.nextFormId ? `/forms/${row.nextFormId}` : "/safety/permits/" + encodeURIComponent(row.nextId)); }}>Next</DashboardToolbarButton> : null}
       </div>

@@ -44,6 +44,12 @@ export function MapLink({ lat, lng, children }: { lat: number; lng: number; chil
   );
 }
 
+/** The map link of a point kept as text ("31.5, -102.2"); nothing when the text is no point. */
+export function PointLink({ point, children }: { point?: string | null; children: React.ReactNode }) {
+  const [, lat, lng] = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(point ?? "") ?? [];
+  return lat && lng ? <MapLink lat={Number(lat)} lng={Number(lng)}>{children}</MapLink> : null;
+}
+
 /** The one honest line for something this record doesn't have ("Not billed", "No forms filed"). */
 export function EmptyLine({ children }: { children: React.ReactNode }) {
   return <p className="font-sans text-[12px] uppercase readable:text-[13px] readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">{children}</p>;

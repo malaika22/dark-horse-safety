@@ -5,6 +5,7 @@ import type {
   LayoutSection,
   QuestionKind,
 } from './form-layouts';
+import { PERMIT_FACTS, isFilingFact, isNeverShown, type Filing } from './filing-facts';
 
 /** A picture on the form. No url: the form names a picture the client's files don't hold. */
 export type FormPhoto = { url: string | null };
@@ -76,7 +77,7 @@ export function answersFromRows(
     const lines: Record<string, Record<string, string>> = {};
     for (const [q, raw] of Object.entries(fields)) {
       const value = text(raw);
-      if (!value || q === 'Section Name') continue;
+      if (!value) continue;
       const group = groupOf.get(q);
       if (group) (lines[group] ??= {})[q] = value;
       else if (group === null) answers.header[q] ??= value;
@@ -91,19 +92,13 @@ export function answersFromRows(
   return answers;
 }
 
-// Facts of the filing, shown at the top of the page.
-const FILING = new Set([
-  'submission_number', 'date', 'technician', 'status', 'permit_type', 'source_form', 'wo_number', 'source_file',
-  'form_version', 'submission_time', 'submission_location',
-]);
-
 /** The older permits: the answers under short keys, a list per repeating group. */
 export function answersFromPermit(
   layout: FormLayout,
   values: Record<string, unknown>,
 ): FormAnswers {
   const answers: FormAnswers = { header: {}, rows: {}, other: [] };
-  const known = new Set(FILING);
+  const known = new Set(PERMIT_FACTS);
   const pick = (section: LayoutSection, from: Record<string, unknown>, used: Set<string>) => {
     const line: Record<string, string> = {};
     for (const { q, keys = [] } of section.questions)
@@ -148,15 +143,20 @@ export function answerOf(value: string | undefined, pictures: Map<string, string
 const has = (header: Record<string, string>, [question, answer]: [string, string]) =>
   answer.split('|').some((one) => (header[question] ?? '').toUpperCase().includes(one));
 
-/** The form as it was filled in: its sections in order, each question with its answer. `day`: the day it was filed. */
+/**
+ * The form as it was filled in: its sections in order, each question with its answer. `day`: the day it was filed;
+ * `filing`: what the top of the form says, so the answers don't say it again.
+ */
 export function formBody(
   layout: FormLayout,
   answers: FormAnswers,
   day: string | null,
   pictures: Map<string, string>,
   signerOf: (question: string) => string | null = () => null,
+  filing: Filing = { day },
 ): FormBody {
-  const { header } = answers;
+  const header = Object.fromEntries(Object.entries(answers.header).filter(([question, value]) => !isFilingFact(question, value, filing)));
+  const other = answers.other.filter(({ question, text: value }) => !isFilingFact(question, value, filing));
   const body: FormBody = { sections: [], unused: [] };
   const asked = (q: LayoutQuestion) =>
     !q.inHeader &&
@@ -164,7 +164,8 @@ export function formBody(
     (!q.askedWhen || has(header, q.askedWhen));
 
   for (const layoutSection of layout.sections) {
-    const { title, group, safety, questions } = layoutSection;
+    const { title, group, safety } = layoutSection;
+    const questions = layoutSection.questions.filter(({ q }) => (group ? !isNeverShown(q) : header[q] || !isFilingFact(q, answers.header[q], filing)));
     const rows = group ? (answers.rows[group] ?? []) : [];
     const filled = (q: LayoutQuestion) => (group ? rows.some((row) => row[q.q]) : Boolean(header[q.q]));
     const section: FormSection = { title, items: [], blank: [], notHeld: [] };
@@ -207,10 +208,10 @@ export function formBody(
       body.sections.push(section);
   }
   // Nothing the client sent is dropped: an answer no layout knows still shows.
-  if (answers.other.length)
+  if (other.length)
     body.sections.push({
       title: 'Other answers',
-      items: answers.other.map(({ question, text: value }) => ({ question, kind: 'text', ...answerOf(value, pictures) })),
+      items: other.map(({ question, text: value }) => ({ question, kind: 'text', ...answerOf(value, pictures) })),
       blank: [],
       notHeld: [],
     });
@@ -319,7 +320,7 @@ export function formChanges(before: AppRound, after: AppRound): FormChange[] {
 const SOMEONE_ELSE = /CUSTOMER|COMPANY REP|APPROVED BY|SUPERVISOR|INVESTIGATOR|TRANSLATOR|TECHNICIAN #[2-9]/i;
 
 /** A form filed in the phone app, read by the version of the form it was filled in on. */
-export function appFormBody(definition: MobileDefinition, values: Record<string, unknown>, signer: string | null): FormBody {
+export function appFormBody(definition: MobileDefinition, values: Record<string, unknown>, signer: string | null, filing: Filing = {}): FormBody {
   const known = new Set<string>();
   const sections = definition.sections.map((part) => {
     const section: FormSection = { title: part.title || 'Details', items: [], blank: [], notHeld: [] };
@@ -331,6 +332,7 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
       const value = values[field.key];
       if (field.displayOnly || inTable(field)) continue;
       const answer = show(value);
+      if (isFilingFact(field.label || field.key, answer, filing)) continue;
       if (!answer) {
         if (hidden(field, values)) continue;
         if (!field.required) {
@@ -353,7 +355,7 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
     }
     return section;
   });
-  const other = Object.entries(values).filter(([key, value]) => !known.has(key) && show(value));
+  const other = Object.entries(values).filter(([key, value]) => !known.has(key) && show(value) && !isFilingFact(key, show(value), filing));
   if (other.length)
     sections.push({
       title: 'Other answers',

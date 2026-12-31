@@ -15,7 +15,7 @@ import { listBackHref } from "@/lib/use-url-search";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
-import { RecordLink } from "@/features/records/record-parts";
+import { PointLink, RecordLink } from "@/features/records/record-parts";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -130,9 +130,8 @@ export function ComplianceDocumentDetailPage() {
   }
   const detail = doc.detail;
   const links = doc.links;
-  const pages: Record<string, string | null | undefined> = { "WORK ORDER": links?.job, CUSTOMER: links?.customer, "CUSTOMER OF THE JOB": links?.jobCustomer?.href, TECHNICIAN: links?.people[doc.technician ?? ""] };
+  const pages: Record<string, string | null | undefined> = { "WORK ORDER": links?.job, CUSTOMER: links?.customer, "CUSTOMER OF THE JOB": links?.jobCustomer?.href };
   const fields = detail.fields.flatMap((field) => (field.label === "CUSTOMER" && links?.jobCustomer ? [field, { label: "CUSTOMER OF THE JOB", value: links.jobCustomer.name, badge: undefined }] : [field]));
-  const technician = detail.preview.find((row) => row.label === "TECHNICIAN")?.value;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -141,7 +140,7 @@ export function ComplianceDocumentDetailPage() {
         <p className="mt-1 break-words font-sans text-[14px] uppercase text-[#A1A1AA]">{detail.subtitle.replace(/_/g, " ")}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {detail.badges.map((badge) => <DashboardBadge pill key={badge} variant={badgeTone(badge)}>{badge}</DashboardBadge>)}
-          <span className="text-xs uppercase text-[#71717B]">Submitted {formatYardDate(doc.submittedAt)}{technician && technician !== "—" ? ` · by ${technician}` : ""}</span>
+          <span className="text-xs uppercase text-[#71717B]">Submitted {[formatYardDate(doc.submittedAt), doc.submittedTime].filter(Boolean).join(", ")}{doc.technician ? <> · by <RecordLink href={links?.people[doc.technician]}>{doc.technician}</RecordLink></> : null} <PointLink point={doc.gps}>Where it was filled in</PointLink></span>
         </div>
         {locked ? <p className="mt-2 text-[12px] uppercase text-[#71717B]">{locked}</p> : null}
       </div>

@@ -9,13 +9,13 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { FilterChip } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMissing, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
-import { safetyRecordsApi, type BbsCardLine, type BbsJob, type BbsLinks, type BbsRecord } from "@/lib/safety-records-api";
+import { safetyRecordsApi, type BbsCardLine, type BbsJob, type BbsLinks, type BbsRecord, type FormSent } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
 import { useStaffNames } from "@/lib/use-staff-names";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 
-type Card = BbsRecord & { links: BbsLinks };
+type Card = BbsRecord & { links: BbsLinks; sent?: FormSent | null };
 type FollowType = BbsRecord["follow"]["type"];
 
 const TEXT = "whitespace-pre-wrap break-words font-sans text-[15px] leading-6 text-[#E4E4E7]";
@@ -111,7 +111,7 @@ function CardPage({ id }: { id: string }) {
           facts={[
             { label: "Observer", value: <RecordLink href={links.observerId && `/hr/employees/${links.observerId}`}>{personCase(observer)}</RecordLink> },
             { label: "Person observed", value: card.technician && personCase(card.technician) },
-            { label: "Date", value: card.dateOn ? formatYardDate(card.dateOn) : personCase(card.date) },
+            { label: "Date", value: card.dateOn ? [formatYardDate(card.dateOn), card.sent?.time].filter(Boolean).join(", ") : personCase(card.date) },
             {
               label: "Customer",
               value: links.customer ? <RecordLink href={customerHref(links.customer.id)}>{nameCase(links.customer.name)}</RecordLink> : card.customer && nameCase(card.customer),

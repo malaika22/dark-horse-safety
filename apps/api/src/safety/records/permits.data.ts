@@ -111,6 +111,8 @@ export type PermitRecord = {
   technician: string;
   truck: string;
   submittedWhen: string;
+  /** Where the form was filled in: "31.5, -102.2"; absent when nobody knows. */
+  gps?: string;
   overridden: boolean;
   nonCompliant: boolean;
   overrideReason: string;

@@ -1,10 +1,11 @@
+import { isFilingFact } from '../../forms/filing-facts';
 import { splitQuoteContact } from './quote-contact.util';
 
 /**
  * One row of the client's CUSTOMER QUOTE form (supp_customer_quotes), a row per line. The quote's own answers, COMMENTS
  * among them, repeat on every row; ADDITIONAL INFORMATION is about its own line.
  */
-export type QuoteFormRow = { fields: Record<string, unknown> };
+export type QuoteFormRow = { fields: Record<string, unknown>; /** When it was filed: the day at the top of the quote. */ day?: string | null };
 
 const LINE_FIELDS = [
   'PRODUCT OR SERVICE DESCRIPTION',
@@ -72,7 +73,7 @@ export function readQuoteForm(rows: QuoteFormRow[]): QuoteForm | null {
   return {
     answers: [...known, ...others].flatMap((field) => {
       const value = first(field);
-      return value ? [{ label: LABELS[field] ?? field, value }] : [];
+      return value && !isFilingFact(field, value, { day: rows[0].day }) ? [{ label: LABELS[field] ?? field, value }] : [];
     }),
     contact: {
       typed: contact,
