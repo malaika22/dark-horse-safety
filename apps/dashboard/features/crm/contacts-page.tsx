@@ -83,7 +83,7 @@ const COLUMNS: RecordColumn<CrmContact>[] = [
     className: "w-[170px]",
     cell: ({ mobile, officePhone }) => (mobile || officePhone ? <PhoneLink phone={mobile || officePhone} /> : <span className={quiet}>No phone</span>),
   },
-  { id: "email", header: "Email", cell: ({ email }) => <EmailLink email={email} /> },
+  { id: "email", header: "Email", cell: ({ email }) => (email ? <EmailLink email={email} /> : <span className={quiet}>No email</span>) },
   { id: "area", header: "Area", className: "w-[180px]", cell: ({ locationLabel }) => (locationLabel ? nameCase(locationLabel) : null) },
 ];
 
