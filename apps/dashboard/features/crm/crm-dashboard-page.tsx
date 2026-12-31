@@ -23,6 +23,7 @@ import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/record
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
 import { FigureTiles } from "@/features/records/figures";
+import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 
 type Summary = CrmDashboardSummary;
 
@@ -446,10 +447,30 @@ export function CrmDashboardPage() {
   const go = (patch: Partial<PeriodPick & { rep: string }>) => router.push(href("/crm", { ...params, ...patch }), { scroll: false });
 
   if (!data) {
-    return (
+    return error ? (
       <div className="p-5">
         <RecordLoad what="the CRM dashboard" error={error} onRetry={reload} />
       </div>
+    ) : (
+      <Skeleton what="the CRM dashboard" look="dashboard">
+        <HeadingBones actions={1} />
+        <TileBones kind="dashboard" count={5} />
+        <SectionBones>
+          <ChartBones />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={3} className="gap-2 md:grid-cols-1 lg:grid-cols-3" />
+        </SectionBones>
+        <SectionBones>
+          <TableBones records cols={5} rows={5} />
+        </SectionBones>
+        <SectionBones>
+          <TableBones records cols={6} rows={5} />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+        </SectionBones>
+      </Skeleton>
     );
   }
   const { period, rep, tiles } = data;

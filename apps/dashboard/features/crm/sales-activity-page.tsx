@@ -61,6 +61,7 @@ import { addDaysYmd, yardDateTimeToIso, yardTodayYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { FigureRow, type Figure } from "@/features/records/figures";
 import { KindDot } from "@/features/records/kinds";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 /** The figures on top set one of these; pressing one replaces the other. */
 const NO_FIGURE = { way: "", show: "" };
@@ -312,8 +313,10 @@ export function SalesActivityPage() {
     window.history.replaceState(window.history.state, "", address);
   }, []);
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <SalesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <SalesList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="sales activity" look="records" heading tiles={[6, 4]} filterTabs={3} filters={7} cols={7} />;
 
 function SalesList() {
   const canManage = useCanManage();
@@ -581,7 +584,7 @@ function SalesList() {
   if ((!list.data && !calendar) || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -738,7 +741,7 @@ function SalesList() {
           {rows.length ? (
             <>
               {/* Old rows stay readable but dimmed while the next page loads. */}
-              <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+              <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
                 <RecordTable
                   label="Sales activity"
                   className="sm:min-w-[1040px]"

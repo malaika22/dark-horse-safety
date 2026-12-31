@@ -10,10 +10,10 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
 import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 export function LocationsPage() {
   const router = useRouter();
@@ -49,11 +49,7 @@ export function LocationsPage() {
   const active = rows.filter((row) => row.status === "ACTIVE").length;
   const holding = rows.filter((row) => (row.assets ?? 0) > 0).length;
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading locations" />
-    );
-  }
+  if (loading) return <ListSkeleton what="locations" className="space-y-4 bg-shell p-5" heading tiles={4} filters={0} cols={6} />;
 
   return (
     <div className="space-y-4 bg-shell p-5">

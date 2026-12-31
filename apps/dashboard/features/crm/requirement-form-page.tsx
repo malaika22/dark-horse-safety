@@ -19,6 +19,7 @@ import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions, withoutPlaceholderCustomer } from "./use-customer-options";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -373,11 +374,7 @@ export function RequirementFormPage({
   const typeHintOptions: DashboardSelectOption[] = typeOptions;
 
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">
-        Loading requirement…
-      </div>
-    );
+    return <FormSkeleton what="the requirement" divided sections={[10]} />;
   }
   if (notFound) {
     return (

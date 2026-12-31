@@ -12,6 +12,7 @@ import { useIsAdmin } from "@/features/settings/settings-frame";
 import { safetyApi, type FormTemplate, type SafetyFormDetail } from "@/lib/safety-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { pushUrl, useUrlValue } from "@/lib/use-url-search";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 import { FormQuestions, askedQuestions, formStatus } from "./safety-form-questions";
 
 /** Two of the approved papers are parts of the app, not forms to fill in. `form`: one there is for the same paper, and what to know about it. */
@@ -70,7 +71,7 @@ function Chooser() {
   if (!data) {
     return (
       <DashboardPanel className="p-4">
-        <RecordLoad what="the approved forms" error={error} onRetry={reload} />
+        <RecordLoad what="the approved forms" error={error} onRetry={reload} skeleton={<LinesSkeleton what="the approved forms" lines={10} />} />
       </DashboardPanel>
     );
   }

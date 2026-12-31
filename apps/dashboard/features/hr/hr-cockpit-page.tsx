@@ -7,12 +7,12 @@ import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { hrApi, type HrCockpit } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { PageLoader } from "@/features/loading/brand-loader";
-import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, money, payLabel } from "@/features/dashboard/cockpit-ui";
+import { AMBER, BLUE, GREEN, Legend, Pill, RED, Row, SectionHead, SegBar, money, payLabel } from "@/features/dashboard/cockpit-ui";
 import { CYCLE_URL_DEFAULTS, CycleHeading, cycleWords } from "@/features/dashboard/cycle-heading";
 import { FigureTiles } from "@/features/records/figures";
 import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardTime } from "@/lib/yard-time";
+import { LineBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 
 const hoursLabel = (h: number) => `${h.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
 const day = (ymd: string | null) => (ymd ? formatYardDate(`${ymd}T00:00:00.000Z`) : "No date");
@@ -96,6 +96,40 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
   );
 }
 
+function HrDashboardSkeleton() {
+  const panel = (lines: number) => (
+    <SectionBones>
+      <DashboardPanel className="p-4">
+        <LineBones lines={lines} />
+      </DashboardPanel>
+    </SectionBones>
+  );
+  return (
+    <Skeleton what="the HR dashboard" look="page">
+      <SectionBones>
+        <TileBones kind="dashboard" count={4} />
+      </SectionBones>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
+          {panel(5)}
+          <SectionBones>
+            <TileBones kind="dashboard" count={4} />
+          </SectionBones>
+          <SectionBones>
+            <TableBones cols={6} rows={6} />
+          </SectionBones>
+          {panel(3)}
+        </div>
+        <div className="min-w-0 space-y-5">
+          {panel(3)}
+          {panel(6)}
+          {panel(3)}
+        </div>
+      </div>
+    </Skeleton>
+  );
+}
+
 export function HrCockpitPage() {
   const router = useRouter();
   const [{ cycleId }, setUrl] = useUrlParams(CYCLE_URL_DEFAULTS);
@@ -162,11 +196,7 @@ export function HrCockpitPage() {
     };
   }, [reload, cycleId]);
 
-  if (loading && !d) {
-    return (
-      <PageLoader label="Loading HR dashboard" />
-    );
-  }
+  if (loading && !d) return <HrDashboardSkeleton />;
   if (!d) {
     return (
       <div className="bg-[#09090B] p-5">

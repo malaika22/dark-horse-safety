@@ -13,6 +13,7 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
 import { AckBadge } from "@/features/safety/safety-policies-page";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 const AUDIENCES = ["ALL EMPLOYEES", "FIELD TECHNICIANS", "SUPERVISORS"];
 const DEADLINES = ["7 DAYS FROM PUBLISH", "14 DAYS FROM PUBLISH", "30 DAYS FROM PUBLISH"];
@@ -87,13 +88,7 @@ export function SafetyPolicyDetailPage() {
     );
   }
 
-  if (!policy) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading policy...</p>
-      </div>
-    );
-  }
+  if (!policy) return <RecordSkeleton what="the policy" look="page" facts={0} left={[8]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
 
   const written = policy.content.filter((section) => section.body.trim());
 

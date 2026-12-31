@@ -15,6 +15,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { TaskDetailsDrawer } from "@/features/crm/task-details-drawer";
+import { HeadingBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 
 function userShort(
   user?: {
@@ -137,6 +138,12 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
     return (
       <CrmDetailStateGate
         loading={loading}
+        skeleton={
+          <Skeleton what="the task" look="page" className="space-y-4">
+            <HeadingBones />
+            <PanelBones icon={false} lines={7} className="sm:p-5" />
+          </Skeleton>
+        }
         error={error}
         missing={!loading && !task && !error}
         missingTitle="Task Not Found"

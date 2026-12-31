@@ -10,6 +10,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { MissingParts } from "@/features/records/missing-parts";
 import { useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { formHref } from "./correction-form-list";
 import { clockRange, clockTime, hours } from "./time-words";
 
@@ -31,6 +32,7 @@ export function CorrectionFormPage({ formId }: { formId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the correction form" left={[2]} right={[3]} />}
         error={error ?? undefined}
         errorTitle={missing ? "Correction form not found" : undefined}
         backHref={missing ? "/hr/time-entries?tab=edit-requests&status=HISTORY" : undefined}

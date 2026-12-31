@@ -16,6 +16,7 @@ import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/re
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
 
@@ -91,8 +92,10 @@ const COLUMNS: RecordColumn<CrmContact>[] = [
 export function ContactsPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <ContactList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <ContactList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="contacts" look="records" tiles={3} filters={7} cols={6} />;
 
 function ContactList() {
   const canManage = useCanManage();
@@ -129,7 +132,7 @@ function ContactList() {
   if (!list.data || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -318,7 +321,7 @@ function ContactList() {
       {rows.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Contacts"
               className="sm:min-w-[920px]"

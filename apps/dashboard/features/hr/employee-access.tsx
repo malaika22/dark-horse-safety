@@ -18,6 +18,7 @@ import { validateSignInName } from "@/lib/auth-validation";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 
 export type Login = Exclude<HrEmployeeAccess, { status: "NONE" }>;
 
@@ -575,13 +576,12 @@ export function EmployeeAccess({ employeeId }: { employeeId: string }) {
     void load();
   };
 
+  if (!access && !failed) return <LinesSkeleton what="the login" />;
   if (!access)
     return (
       <div className="flex items-center gap-3 py-3">
-        <p className={NOTE}>{failed ? "Could not load the login." : "Loading…"}</p>
-        {failed ? (
-          <DashboardToolbarButton onClick={() => void load()}>Retry</DashboardToolbarButton>
-        ) : null}
+        <p className={NOTE}>Could not load the login.</p>
+        <DashboardToolbarButton onClick={() => void load()}>Retry</DashboardToolbarButton>
       </div>
     );
 

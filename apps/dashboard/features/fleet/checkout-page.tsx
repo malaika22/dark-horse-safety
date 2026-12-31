@@ -15,12 +15,12 @@ import { fleetApi, type FleetAsset, type FleetRentalReport } from "@/lib/fleet-a
 import { CalibrationWarning } from "./asset-actions";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton, PanelBones } from "@/features/loading/skeletons";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -220,7 +220,17 @@ export function CheckoutPage() {
     }
   }
 
-  if (loading || !reports) return <PageLoader />;
+  if (loading || !reports)
+    return (
+      <ListSkeleton what="the checkouts" className="space-y-4 bg-shell p-5" heading tiles={4} filters={0}>
+        <div className="grid gap-3 xl:grid-cols-4">
+          <PanelBones icon={false} lines={6} />
+          <PanelBones icon={false} lines={6} className="max-xl:hidden" />
+          <PanelBones icon={false} lines={6} className="max-xl:hidden" />
+          <PanelBones icon={false} lines={6} className="max-xl:hidden" />
+        </div>
+      </ListSkeleton>
+    );
 
   const columnTabs = [
     { id: "available", label: `Available · ${available.length}` },

@@ -22,6 +22,7 @@ import {
 import { useCanEditPrice } from "@/features/app-shell/managers-only";
 import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, yardYmd } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions } from "./use-customer-options";
 
@@ -530,11 +531,7 @@ export function PricingRuleFormPage({
   }
 
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
-        Loading…
-      </div>
-    );
+    return <FormSkeleton what="the price" divided sections={[10]} />;
   }
 
   if (isEdit && !canEditPrice({ approvalStatus, ownerId })) {

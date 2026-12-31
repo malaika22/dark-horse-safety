@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { FigureRow, onlyFilter } from "@/features/records/figures";
@@ -11,6 +11,7 @@ import { toastApiError } from "@/lib/toast";
 import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { TileBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Date" },
@@ -104,7 +105,11 @@ export function ToolboxTalksPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{summary?.month ?? 0} this month · attendance {summary?.rate == null ? "—" : `${summary.rate}%`} · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+      {summary ? (
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{summary?.month ?? 0} this month · attendance {summary?.rate == null ? "—" : `${summary.rate}%`} · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+      ) : (
+        <Bone className="h-3 w-72 max-w-full" />
+      )}
       {summary ? (
         <FigureRow
           figures={[
@@ -115,7 +120,9 @@ export function ToolboxTalksPage() {
             { kind: "training", label: "Topics covered", value: String(summary.topics), note: `Across ${summary.meetings} meetings` },
           ]}
         />
-      ) : null}
+      ) : (
+        <TileBones kind="list" count={5} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search meeting, roster, topic, location, facilitator..." />
         <DashboardToolbarButton onClick={() => { setDraft({ topic: url.topic, facilitator: url.facilitator, location: url.location, sign: url.sign, range: url.range }); setOpen(true); }}>Filter</DashboardToolbarButton>
@@ -127,7 +134,8 @@ export function ToolboxTalksPage() {
         columns={columns}
         rows={items}
         getRowId={(row) => row.id}
-        emptyMessage={!loaded ? "Loading..." : filtersOn ? "No meetings match this search or filter." : "No toolbox talks yet."}
+        loading={!loaded && "toolbox talks"}
+        emptyMessage={filtersOn ? "No meetings match this search or filter." : "No toolbox talks yet."}
         onRowClick={(row) => router.push(`/safety/toolbox-talks/${encodeURIComponent(row.id)}`)}
         rowHref={(row) => `/safety/toolbox-talks/${encodeURIComponent(row.id)}`}
       />

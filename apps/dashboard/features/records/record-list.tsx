@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 import type { ApiData, ApiList, CrmChoice } from "@/lib/crm-api";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { EmptyLine, RecordEmpty, RecordPanel, RecordRows } from "./record-parts";
@@ -29,14 +30,8 @@ export function useRecordData<T>(key: string, load: () => Promise<ApiData<T>>) {
 }
 
 /** Loading and "could not load" for one part of a page; the rest of the page still works. */
-export function RecordLoad({ what, error, onRetry }: { what: string; error: string | null; onRetry: () => void }) {
-  if (!error) {
-    return (
-      <div role="status">
-        <EmptyLine>Loading {what}…</EmptyLine>
-      </div>
-    );
-  }
+export function RecordLoad({ what, error, onRetry, skeleton }: { what: string; error: string | null; onRetry: () => void; /** The shape of what is loading; without it, a few rows of a list. */ skeleton?: React.ReactNode }) {
+  if (!error) return skeleton ?? <LinesSkeleton what={what} />;
   return (
     <RecordEmpty bare kind="failed" title={`Could not load ${what}`} why={error} action={{ label: "Try again", onClick: onRetry }} />
   );
@@ -139,7 +134,7 @@ export function RecordList<T>({
 }: {
   title: string;
   icon?: PanelIconName;
-  /** "jobs": used in "Loading jobs…" and "Could not load jobs". */
+  /** "jobs": used in "Loading jobs" (for screen readers) and "Could not load jobs". */
   what: string;
   /** Everything `load` reads besides the page: filters, and a number that changes to load again. */
   listKey: string;

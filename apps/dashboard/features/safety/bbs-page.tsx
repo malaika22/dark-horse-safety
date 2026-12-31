@@ -25,6 +25,7 @@ import { FigureRow, type Figure } from "@/features/records/figures";
 import { ResultBadge, bbsSite } from "@/features/safety/bbs-detail-page";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { CardBones, ListSkeleton } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Date" },
@@ -141,6 +142,11 @@ export function BbsPage() {
     <CrmListLoadGate
       loading={!loaded && !error}
       hasData={loaded}
+      skeleton={
+        <ListSkeleton what="observations" look="records" tiles={5} filters={3}>
+          <CardBones className="gap-3" />
+        </ListSkeleton>
+      }
       error={error}
       onRetry={() => {
         setError(null);

@@ -9,6 +9,7 @@ import { settingsApi, type SyncIncident } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 export function MobileSyncErrorPage({ code }: { code: string }) {
   const isAdmin = useIsAdmin();
@@ -60,7 +61,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
     }
   }
 
-  if (!incident) return null;
+  if (!incident) return <RecordSkeleton what="the sync error" look="page" facts={0} left={[6, 4]} right={[4, 4]} columns="lg:grid-cols-[1.4fr_0.8fr]" />;
   const device = incident.device;
   const waiting = incident.retryMode === "WAITING";
 

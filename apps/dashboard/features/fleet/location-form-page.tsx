@@ -6,8 +6,8 @@ import { DashboardSelect, DashboardToolbarButton, Dialog, DialogContent, DialogT
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useSession } from "@/features/app-shell/session-context";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -126,11 +126,7 @@ export function LocationFormPage({ id }: { id?: string }) {
     );
   }
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading location" />
-    );
-  }
+  if (loading) return <FormSkeleton what="the location" className="space-y-4 bg-shell p-5" sections={[6, 5, 2]} columns={3} />;
   if (missing || !canManage) {
     return (
       <div className="space-y-3 bg-shell p-5">

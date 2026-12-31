@@ -28,6 +28,7 @@ import {
   type TimeCategory,
 } from "@/lib/settings-api";
 import { safetyApi, type SafetyFormListItem } from "@/lib/safety-api";
+import { LineBones, SectionBones, Skeleton, TileBones } from "@/features/loading/skeletons";
 
 type Overview = {
   /** Admins only. */
@@ -62,10 +63,39 @@ function Row({ icon, label, value, tone }: { icon: typeof Clock01Icon; label: st
   );
 }
 
+const linesPanel = (lines: number) => (
+  <SectionBones>
+    <DashboardPanel className="p-4">
+      <LineBones lines={lines} />
+    </DashboardPanel>
+  </SectionBones>
+);
+
+function SettingsSkeleton() {
+  return (
+    <Skeleton what="the settings" look="page">
+      <SectionBones>
+        <TileBones kind="dashboard" count={4} />
+      </SectionBones>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
+        <div className="space-y-5">
+          {linesPanel(6)}
+          {linesPanel(5)}
+        </div>
+        <div className="space-y-5">
+          {linesPanel(4)}
+          {linesPanel(4)}
+          {linesPanel(3)}
+        </div>
+      </div>
+    </Skeleton>
+  );
+}
+
 export function SettingsIndexPage() {
   const isAdmin = useIsAdmin();
   const router = useRouter();
-  const [data, setData] = React.useState<Overview>({});
+  const [data, setData] = React.useState<Overview | null>(null);
   const [syncedAt] = React.useState(() => new Date());
 
   React.useEffect(() => {
@@ -101,6 +131,7 @@ export function SettingsIndexPage() {
     [router, syncedAt, isAdmin],
   );
 
+  if (!data) return <SettingsSkeleton />;
   const { logins, audit, integrations, forms, payroll, categories } = data;
   const formsAt = (status: string) => forms?.filter((form) => form.status === status).length ?? "—";
   const failedLogins = audit?.summary.failed ?? 0;

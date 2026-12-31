@@ -25,7 +25,6 @@ import {
 } from "@/lib/hr-api";
 import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { WaitingSignUps } from "@/features/settings/waiting-sign-ups";
@@ -44,6 +43,7 @@ import {
   useUrlReady,
   useUrlSearch,
 } from "@/lib/use-url-search";
+import { TableSkeleton, TileBones } from "@/features/loading/skeletons";
 
 type SortKey = "name" | "code" | "role" | "status" | "hours";
 type EmployeeFilters = {
@@ -386,6 +386,7 @@ export function EmployeesPage() {
   const [options, setOptions] = React.useState<HrEmployeeFilterOptions | null>(
     null,
   );
+  const [kpiLoaded, setKpiLoaded] = React.useState(false);
   const [kpi, setKpi] = React.useState({
     active: 0,
     activeDelta: 0,
@@ -436,7 +437,8 @@ export function EmployeesPage() {
           trainingFlagsMeta: res.data.trainingFlagsMeta ?? "Clear",
         });
       })
-      .catch(toastApiError);
+      .catch(toastApiError)
+      .finally(() => setKpiLoaded(true));
     return () => {
       cancelled = true;
     };
@@ -797,14 +799,18 @@ export function EmployeesPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {user?.role?.toUpperCase() === "ADMIN" ? <WaitingSignUps /> : null}
-      <FigureRow
-        figures={[
-          { kind: "person", label: "Active", value: String(kpi.active), note: `+${kpi.activeDelta} this month`, ...only({ status: "ACTIVE" }) },
-          { kind: "training", label: "Training flags", value: String(kpi.trainingFlags), note: kpi.trainingFlagsMeta, tone: "act" },
-          { kind: "waiting", label: "Pending requests", value: String(kpi.pendingRequests), note: `${kpi.pendingEdits} edits · ${kpi.pendingTimeOff} time off`, tone: "act" },
-          { kind: "hours", label: hoursLabel, value: kpi.hoursThisCycle.toFixed(1), note: `Per tech avg ${kpi.hoursAvg.toFixed(1)}h` },
-        ]}
-      />
+      {kpiLoaded ? (
+        <FigureRow
+          figures={[
+            { kind: "person", label: "Active", value: String(kpi.active), note: `+${kpi.activeDelta} this month`, ...only({ status: "ACTIVE" }) },
+            { kind: "training", label: "Training flags", value: String(kpi.trainingFlags), note: kpi.trainingFlagsMeta, tone: "act" },
+            { kind: "waiting", label: "Pending requests", value: String(kpi.pendingRequests), note: `${kpi.pendingEdits} edits · ${kpi.pendingTimeOff} time off`, tone: "act" },
+            { kind: "hours", label: hoursLabel, value: kpi.hoursThisCycle.toFixed(1), note: `Per tech avg ${kpi.hoursAvg.toFixed(1)}h` },
+          ]}
+        />
+      ) : (
+        <TileBones kind="list" count={4} />
+      )}
 
       {selected.size > 0 ? (
         <DashboardBulkSelectBar
@@ -959,7 +965,7 @@ export function EmployeesPage() {
       )}
 
       {loading && rows.length === 0 ? (
-        <PageLoader className="min-h-[50vh]" label="Loading employees" />
+        <TableSkeleton what="employees" cols={columns.length} records={false} />
       ) : (
         <div className={cn("space-y-5 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
           <DashboardDataTable

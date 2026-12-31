@@ -14,6 +14,7 @@ import { AdminOnlyNote, fieldClass, SettingsPanel, SettingsStatusBadge, useIsAdm
 import { useRouter } from "next/navigation";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { FigureRow, onlyFilter } from "@/features/records/figures";
+import { TileBones } from "@/features/loading/skeletons";
 
 const STATUS_OPTIONS = [
   { value: "ALL", label: "All" },
@@ -252,7 +253,9 @@ export function MobileSync() {
             { kind: "phone", label: "Offline > 6h", value: String(summary.offline), note: summary.offlineName, tone: "act" },
           ]}
         />
-      ) : null}
+      ) : (
+        <TileBones kind="list" count={5} />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -340,12 +343,15 @@ export function MobileSync() {
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
           onRowClick={(row) => setOpenId((current) => current === row.id ? null : row.id)}
+          loading={!data && "devices"}
           emptyMessage={summary?.devices === 0 ? "No device yet. When a technician signs in to the field app, their phone or tablet shows here with its status, queue, errors and last sync." : "No devices match these filters."}
         />
         {openRow ? <DeviceQueue row={openRow} /> : null}
-        <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">
-          Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h
-        </p>
+        {data ? (
+          <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">
+            Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h
+          </p>
+        ) : null}
         <div className="flex justify-end gap-2 px-4 pb-4">
           <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Previous</button>
           <button type="button" disabled={page >= pages} onClick={() => setPage((value) => value + 1)} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-1 text-[12px] uppercase text-[#E4E4E7] disabled:opacity-40">Next</button>

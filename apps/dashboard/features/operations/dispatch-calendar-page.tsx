@@ -15,6 +15,7 @@ import { operationsApi, type DispatchCard, type DispatchOptions } from "@/lib/op
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
+import { CalendarBones, HeadingBones, MapBones, Skeleton, TabBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { DispatchBoard } from "./dispatch-board";
 import { DispatchList } from "./dispatch-list";
 import {
@@ -28,10 +29,14 @@ import {
   isDispatchEditable,
   isDispatchRemovable,
 } from "./dispatch-modals";
-import { OpsDetailStateGate, OpsLoadingListState } from "./operations-states";
+import { OpsDetailStateGate } from "./operations-states";
 
 const DispatchMap = dynamic(() => import("@/features/operations/dispatch-map").then((mod) => mod.DispatchMap), {
-  loading: () => <OpsLoadingListState rows={5} />,
+  loading: () => (
+    <Skeleton what="the map">
+      <MapBones />
+    </Skeleton>
+  ),
 });
 
 const NO_FILTERS = { state: "", only: "", tech: "", customer: "", jobType: "", crew: "" };
@@ -68,8 +73,18 @@ const useNarrow = () => React.useSyncExternalStore(onWidth, () => window.matchMe
 
 export function DispatchCalendarPage() {
   // The first render may still read the previous page's URL: wait for this page's week and filters.
-  return useUrlReady() ? <DispatchWeek /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <DispatchWeek /> : LOADING;
 }
+
+const LOADING = (
+  <Skeleton what="the week" look="records">
+    <HeadingBones actions={3} />
+    <TabBones count={3} />
+    <TileBones kind="list" count={7} />
+    <ToolbarBones filters={5} />
+    <CalendarBones lead rows={7} />
+  </Skeleton>
+);
 
 function DispatchWeek() {
   const router = useRouter();
@@ -118,7 +133,7 @@ function DispatchWeek() {
   const week = load.data;
   if (!week) {
     return (
-      <OpsDetailStateGate loading={!load.error} error={load.error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!load.error} skeleton={LOADING} error={load.error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );

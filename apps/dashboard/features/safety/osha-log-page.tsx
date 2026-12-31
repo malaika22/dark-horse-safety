@@ -22,6 +22,7 @@ import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
+import { ListSkeleton, RecordSkeleton } from "@/features/loading/skeletons";
 
 function classTone(value: string): DashboardBadgeVariant {
   return value === "DAYS AWAY" ? "error" : "warning";
@@ -147,11 +148,13 @@ export function OshaLogPage() {
     [tab, caseOpen, certifyOpen, caseFields, certification, certifyBlocked, year, load, log, canManage, isAdmin],
   );
 
+  if (!log && !failed)
+    return tab === "300" ? <ListSkeleton what="the OSHA log" heading tiles={[3, 5]} filters={2} cols={12} /> : <RecordSkeleton what="the OSHA log" look="page" facts={0} left={[5, 4]} right={[6, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
   if (!log) {
     return (
       <div className="space-y-2 overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{failed ? "The OSHA log could not be loaded." : "Loading OSHA log..."}</p>
-        {failed ? <DashboardToolbarButton onClick={() => setUrl({ year: "" })}>Show this year</DashboardToolbarButton> : null}
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">The OSHA log could not be loaded.</p>
+        <DashboardToolbarButton onClick={() => setUrl({ year: "" })}>Show this year</DashboardToolbarButton>
       </div>
     );
   }

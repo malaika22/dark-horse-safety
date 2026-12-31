@@ -31,8 +31,8 @@ import {
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 import { FigureRow } from "@/features/records/figures";
+import { LinesSkeleton, ListSkeleton } from "@/features/loading/skeletons";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -176,6 +176,8 @@ export function PurchaseOrdersPage() {
       {
         id: "total",
         header: "Total",
+        align: "right",
+        strong: true,
         cell: (row) => <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.amountLabel}</span>,
       },
       {
@@ -208,7 +210,7 @@ export function PurchaseOrdersPage() {
     [],
   );
 
-  if (!loaded) return <CrmListSkeleton kpiCount={5} />;
+  if (!loaded) return <ListSkeleton what="purchase orders" tiles={5} filters={3} cols={8} />;
   if (error && !kpi)
     return <OpsLoadFailedState className="m-5" description={error} onRetry={() => setVersion((v) => v + 1)} />;
 
@@ -351,10 +353,10 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
 
   return (
     <DashboardDrawer open={Boolean(poKey)} onClose={onClose} title={poKey ?? "Purchase order"} widthClassName="max-w-lg">
-      {!detail ? (
-        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-          {failed ? "Couldn't load this purchase order." : "Loading…"}
-        </p>
+      {!detail && !failed ? (
+        <LinesSkeleton what="the purchase order" lines={8} />
+      ) : !detail ? (
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Couldn&apos;t load this purchase order.</p>
       ) : (
         <div className="space-y-5">
           <div>

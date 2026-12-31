@@ -15,6 +15,7 @@ import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/re
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { FigureRow, type Figure } from "@/features/records/figures";
+import { HeadingBones, SectionBones, Skeleton, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { HOURS_WORDS, OF_PERIOD, TO_DO, VIEWS, billingListWords, ticketHref, type BillingList } from "./billing-list";
 import { CreateInvoice, exportLines, InvoiceList } from "./invoices";
 import { OpsDetailStateGate } from "./operations-states";
@@ -36,8 +37,6 @@ const SORTS = [
 const count = (n: number) => n.toLocaleString("en-US");
 const hours = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
 const quiet = "text-[#A1A1AA]";
-/** The only colour in the table: somebody in the office has to act. */
-const act = "text-[#FFB900]";
 const plainLink = "no-underline hover:underline focus-visible:underline";
 
 /** The tickets ticked for one invoice: they are all of one customer. */
@@ -138,9 +137,23 @@ export function BillingPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
   const ready = useUrlReady();
   const view = useUrlValue("view");
-  if (!ready) return <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  if (!ready) return LOADING;
   return view === "invoices" ? <InvoiceList /> : <Billing />;
 }
+
+const LOADING = (
+  <Skeleton what="billing" look="records">
+    <HeadingBones actions={2} />
+    <SectionBones>
+      <TileBones kind="list" count={5} />
+    </SectionBones>
+    <SectionBones>
+      <TileBones kind="list" count={6} />
+    </SectionBones>
+    <ToolbarBones filters={3} />
+    <TableBones records cols={8} />
+  </Skeleton>
+);
 
 function Billing() {
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
@@ -175,7 +188,7 @@ function Billing() {
   const { data } = list;
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!list.error} error={list.error ?? undefined} onRetry={list.reload}>
+      <OpsDetailStateGate loading={!list.error} skeleton={LOADING} error={list.error ?? undefined} onRetry={list.reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -352,7 +365,7 @@ function Billing() {
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable label={words.title} className="sm:min-w-[980px]" columns={columnsFor(view, view === "hours" || Boolean(data.hours), href, toInvoice && canManage ? { rows: picked, onPick: (row) => setPicked((rows) => (rows.some(({ id }) => id === row.id) ? rows.filter(({ id }) => id !== row.id) : [...rows, row])) } : null)} rows={items} getKey={(row) => row.id} rowHref={href} />
           </div>
           {view === "noticket" ? null : <p className={cn("font-sans text-[13px] leading-5", quiet)}>“Charged as” is read from the names of the items on the ticket. Worked hours come from the time entries on that ticket.</p>}

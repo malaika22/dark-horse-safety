@@ -7,6 +7,7 @@ import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { FigureRow, onlyFilter } from "@/features/records/figures";
+import { TileBones } from "@/features/loading/skeletons";
 
 const emptyFilters = { type: "ALL", result: "ALL", severity: "ALL", actor: "ALL", range: "ALL" };
 
@@ -95,7 +96,9 @@ export function AccessAuditPage() {
             { kind: "person", label: "Logins", value: String(summary.logins), about: "Sign-ins today" },
           ]}
         />
-      ) : null}
+      ) : (
+        <TileBones kind="list" count={5} />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Search actor, action or target" className={`${fieldClass} max-w-sm`} />
@@ -118,15 +121,19 @@ export function AccessAuditPage() {
         <button type="button" onClick={() => void exportCsv()} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
 
-      <FigureRow
-        figures={[
-          { label: "All events", value: "", ...only({}) },
-          { kind: "login", label: "Permission changes", value: String(summary?.permission ?? 0), ...only({ chip: "PERMISSION" }) },
-          { kind: "person", label: "User changes", value: String(summary?.user ?? 0), ...only({ chip: "USER" }) },
-          { kind: "safety", label: "Auth", value: String(summary?.auth ?? 0), ...only({ chip: "AUTH" }) },
-          { kind: "form", label: "Data access", value: String(summary?.data ?? 0), ...only({ chip: "DATA" }) },
-        ]}
-      />
+      {summary ? (
+        <FigureRow
+          figures={[
+            { label: "All events", value: "", ...only({}) },
+            { kind: "login", label: "Permission changes", value: String(summary.permission), ...only({ chip: "PERMISSION" }) },
+            { kind: "person", label: "User changes", value: String(summary.user), ...only({ chip: "USER" }) },
+            { kind: "safety", label: "Auth", value: String(summary.auth), ...only({ chip: "AUTH" }) },
+            { kind: "form", label: "Data access", value: String(summary.data), ...only({ chip: "DATA" }) },
+          ]}
+        />
+      ) : (
+        <TileBones kind="list" count={5} />
+      )}
 
       <SettingsPanel>
         <DashboardDataTable
@@ -137,6 +144,7 @@ export function AccessAuditPage() {
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
           onRowClick={setSelected}
+          loading={!data && "audit events"}
           emptyMessage="No audit events match these filters."
         />
         <div className="flex justify-end gap-2 px-4 py-3">

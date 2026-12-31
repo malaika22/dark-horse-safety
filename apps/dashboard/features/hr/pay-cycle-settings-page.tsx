@@ -19,6 +19,7 @@ import { useUrlParams } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { TableSkeleton } from "@/features/loading/skeletons";
 import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
 import { formatDay } from "./time-off-modals";
 
@@ -364,13 +365,7 @@ export function PayCycleSettingsPage() {
       </div>
     );
 
-  if (loading && !data) {
-    return (
-      <div>
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>
-      </div>
-    );
-  }
+  if (loading && !data) return <TableSkeleton what="the pay cycles" cols={9} records={false} />;
 
   if (!data) {
     return (

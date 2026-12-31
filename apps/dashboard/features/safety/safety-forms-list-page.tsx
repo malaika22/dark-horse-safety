@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { formText } from "@/features/forms/form-text";
-import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
@@ -13,6 +12,7 @@ import { useIsAdmin } from "@/features/settings/settings-frame";
 import { safetyApi, type SafetyFormListItem } from "@/lib/safety-api";
 import { openListTab, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { ListSkeleton, TableSkeleton } from "@/features/loading/skeletons";
 import { ClientFormList } from "./client-form-list";
 import { FiledFormList } from "./filed-form-list";
 import { formStatus } from "./safety-form-questions";
@@ -48,7 +48,7 @@ const ORDER = ["DRAFT", "ACTIVE", "ARCHIVED"];
 /** Safety → Form templates: the forms made for the phones, the forms the client used before, and everything that was filed on either. */
 export function SafetyFormsListPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <FormTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <FormTabs /> : <ListSkeleton what="form templates" look="records" tabs={3} cols={columns.length} />;
 }
 
 function FormTabs() {
@@ -89,7 +89,7 @@ function Templates({ forms, error, onRetry }: { forms?: SafetyFormListItem[]; er
       </div>
       {!forms ? (
         <DashboardPanel className="p-4">
-          <RecordLoad what="the forms" error={error} onRetry={onRetry} />
+          <RecordLoad what="the forms" error={error} onRetry={onRetry} skeleton={<TableSkeleton what="the forms" cols={columns.length} bare />} />
         </DashboardPanel>
       ) : own.length ? (
         <DashboardPanel className="p-4">

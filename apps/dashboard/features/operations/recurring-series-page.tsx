@@ -11,6 +11,7 @@ import { useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 
 /** A series starts with its first work order, so it is made on the same form. */
@@ -110,8 +111,10 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
 export function RecurringSeriesPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <SeriesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <SeriesList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="the recurring series" look="records" heading tiles={4} filters={0} cols={6} />;
 
 function SeriesList() {
   const router = useRouter();
@@ -126,7 +129,7 @@ function SeriesList() {
 
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -176,7 +179,7 @@ function SeriesList() {
             <RecordEmpty title="Nothing on this page" action={{ label: "First page", onClick: () => setUrl({ page: "1" }) }} />
           ) : items.length ? (
             <>
-              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", busy && "pointer-events-none opacity-50")}>
+              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", busy && "pointer-events-none opacity-50")}>
                 <RecordTable label="Recurring series" className="sm:min-w-[900px]" columns={COLUMNS} rows={items} getKey={(row) => row.id} rowHref={(row) => `/operations/recurring-series/${row.id}`} />
               </div>
               <DashboardPagination

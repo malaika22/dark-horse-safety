@@ -12,9 +12,9 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetInspectionDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
 import { RecordEmpty } from "@/features/records/record-parts";
+import { FormSkeleton } from "@/features/loading/skeletons";
 import { fleetBadgeTone } from "./fleet-ui";
 
 export function InspectionEditPage() {
@@ -93,11 +93,7 @@ export function InspectionEditPage() {
     }
   }
 
-  if (loading && !data) {
-    return (
-      <PageLoader label="Loading inspection" />
-    );
-  }
+  if (loading && !data) return <FormSkeleton what="the inspection" back={false} sections={[6, 4, 4]} side={[4, 3]} />;
 
   if (!data) {
     return (

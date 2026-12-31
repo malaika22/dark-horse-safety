@@ -13,6 +13,7 @@ import { EmptyLine, RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedRow
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { TicketLines, splitItem } from "@/features/records/ticket-lines";
 import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { dueDate } from "./billing-list";
 
 export const INVOICE_STATE: Record<InvoiceState, { label: string; variant: DashboardBadgeVariant }> = {
@@ -51,7 +52,7 @@ export function exportLines(filename: string, tickets: InvoiceTicket[]) {
 export function InvoicesOf({ of, empty }: { of: { ticketId: string } | { workOrderId: string } | { customerId: string }; empty?: string }) {
   const [page, setPage] = React.useState(1);
   const { data, error, reload } = useRecordData(JSON.stringify([of, page]), () => operationsApi.listInvoices({ ...of, page, pageSize: 25 }));
-  if (!data) return error ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : null;
+  if (!data) return error || empty ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : null;
   if (!data.total && !empty) return null;
   return (
     <RecordPanel title={data.total ? `Invoices · ${data.total}` : "Invoices"} icon="document">
@@ -134,7 +135,7 @@ export function InvoiceList() {
         <DashboardToolbarButton onClick={() => pushUrl({ view: "", state: "", q: "", page: "", pageSize: "" })}>Back to the tickets</DashboardToolbarButton>
       </div>
       {!data ? (
-        <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel>
+        error ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : <ListSkeleton what="the invoices" look="bare" records tiles={4} filters={0} cols={7} />
       ) : (
         <>
           <FigureRow
@@ -162,7 +163,7 @@ export function InvoiceList() {
           </div>
           {data.items.length ? (
             <>
-              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", busy && "pointer-events-none opacity-50")}>
+              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", busy && "pointer-events-none opacity-50")}>
                 <RecordTable label="Invoices" className="sm:min-w-[980px]" columns={COLUMNS} rows={data.items} getKey={(row) => row.id} rowHref={(row) => invoiceHref(row.id)} />
               </div>
               <DashboardPagination page={page} pageSize={pageSize} total={data.total} onPageChange={(next) => setUrl({ page: String(next) })} onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })} />

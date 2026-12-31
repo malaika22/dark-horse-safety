@@ -9,11 +9,19 @@ import { MobileSync } from "./mobile-sync-page";
 import { SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { PanelBones, Skeleton, TabBones } from "@/features/loading/skeletons";
 
 /** Settings → Integrations: what the app exchanges data with, and the phones and tablets that send to it. */
 export function IntegrationsPage() {
   // The first render may still read the previous page's URL.
-  return useUrlReady() ? <IntegrationTabs /> : null;
+  return useUrlReady() ? (
+    <IntegrationTabs />
+  ) : (
+    <Skeleton what="the integrations" look="page">
+      <TabBones count={2} />
+      <PanelBones />
+    </Skeleton>
+  );
 }
 
 function IntegrationTabs() {
@@ -31,7 +39,7 @@ function IntegrationTabs() {
             id: "connections",
             label: "Connections",
             count: connections.data?.items.length,
-            render: () => (connections.data ? <Connections items={connections.data.items} /> : <RecordLoad what="the connections" error={connections.error} onRetry={connections.reload} />),
+            render: () => (connections.data ? <Connections items={connections.data.items} /> : <RecordLoad skeleton={<Skeleton what="the connections"><PanelBones /></Skeleton>} what="the connections" error={connections.error} onRetry={connections.reload} />),
           },
           { id: "mobile-sync", label: "Mobile sync", count: devices.data?.summary.devices, render: () => <MobileSync /> },
         ]}

@@ -13,6 +13,7 @@ import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts"
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { PriceItemPanel, differenceWords, itemWords, priceSince, usePriceItemActions } from "./price-item-panel";
 import { PricingRulesPage } from "./pricing-rules-page";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -103,8 +104,10 @@ const COLUMNS: RecordColumn<CrmPriceItem>[] = [
 export function PriceListPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <PriceListTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <PriceListTabs /> : <ListSkeleton {...SHAPE} look="records" tabs={2} />;
 }
+
+const SHAPE = { what: "the price list", records: true, tiles: 6, filters: 4, cols: 7 };
 
 function PriceListTabs() {
   const tab = useUrlValue("tab");
@@ -201,7 +204,7 @@ function ItemList({ onChanged }: { onChanged: () => void }) {
 
   if (!list.data) {
     return (
-      <OpsDetailStateGate loading={!list.error} error={list.error ?? undefined} onRetry={list.reload}>
+      <OpsDetailStateGate loading={!list.error} skeleton={<ListSkeleton {...SHAPE} look="bare" />} error={list.error ?? undefined} onRetry={list.reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -281,7 +284,7 @@ function ItemList({ onChanged }: { onChanged: () => void }) {
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Price list"
               className="sm:min-w-[1000px]"

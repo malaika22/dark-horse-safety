@@ -15,6 +15,7 @@ import {
 } from "@/lib/hr-api";
 import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 
 function formatDue(iso: string) {
   const d = new Date(`${iso}T12:00:00`);
@@ -174,9 +175,7 @@ export function OffboardingChecklistModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
-          Loading checklist…
-        </p>
+        <LinesSkeleton what="the checklist" lines={7} />
       ) : (
         <div className="space-y-5">
           <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
@@ -346,9 +345,7 @@ export function TerminationConfirmModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
-          Loading…
-        </p>
+        <LinesSkeleton what="the checklist" lines={5} />
       ) : (
         <div className="space-y-5">
           <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">

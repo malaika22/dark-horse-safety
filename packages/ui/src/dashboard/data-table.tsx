@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { cn } from "../lib/cn";
+import { BoneRows } from "./bone";
 
 export interface DashboardDataTableColumn<T> {
   id: string;
@@ -25,6 +26,8 @@ export interface DashboardDataTableProps<T> {
   getRowId: (row: T) => string;
   /** Plain text or rich empty-state content (e.g. CRM state panels). */
   emptyMessage?: React.ReactNode;
+  /** What is loading ("incidents"), while there is nothing to show yet: grey rows instead of `emptyMessage`. */
+  loading?: string | false;
   className?: string;
   /** Optional click handler for entire row */
   onRowClick?: (row: T) => void;
@@ -132,6 +135,7 @@ export function DashboardDataTable<T>({
   rows,
   getRowId,
   emptyMessage = "No results",
+  loading = false,
   className,
   onRowClick,
   rowHref,
@@ -150,6 +154,7 @@ export function DashboardDataTable<T>({
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
   const someSelected = ids.some((id) => selected.includes(id)) && !allSelected;
   const colSpan = columns.length + (selectable ? 1 : 0);
+  const waiting = Boolean(loading) && !rows.length;
 
   // Rows slide/fade when filtered, sorted, added or removed.
   const [bodyRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 180 });
@@ -206,6 +211,7 @@ export function DashboardDataTable<T>({
       )}
     >
       <div className="relative">
+      {waiting ? <span role="status" className="sr-only">Loading {loading}</span> : null}
       {edges.left ? (
         <>
           <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-panel to-transparent" />
@@ -271,6 +277,11 @@ export function DashboardDataTable<T>({
               ))}
             </tr>
           </thead>
+          {waiting ? (
+            <tbody key="loading">
+              <BoneRows columns={colSpan} />
+            </tbody>
+          ) : (
           <tbody ref={bodyRef}>
             {rows.length === 0 ? (
               <tr>
@@ -340,6 +351,7 @@ export function DashboardDataTable<T>({
               })
             )}
           </tbody>
+          )}
         </table>
       </div>
       </div>

@@ -81,7 +81,7 @@ export function RecordTable<T>({
                   key={column.id}
                   data-strong={column.strong || !at || undefined}
                   className={cn(
-                    "break-words px-3 py-3 align-top max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:px-0 max-sm:py-0.5",
+                    "break-words px-3 py-3 align-top max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:px-0 max-sm:py-1",
                     at === 0 && menu && "max-sm:pr-10",
                     column.align === "right" && "tabular-nums sm:text-right",
                     blank && "max-sm:hidden",

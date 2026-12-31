@@ -13,6 +13,7 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 function tone(status: string): DashboardBadgeVariant {
   if (["COMPLETE", "COMPLETED", "CONTROLLED", "SIGNED", "APPROVED", "RECORDED"].includes(status)) return "success";
@@ -125,7 +126,7 @@ export function PermitDetailPage() {
   );
 
   if (!row) {
-    return <OpsDetailStateGate loading={!error} error={error} errorTitle="Not found" backHref="/safety/filed-forms" onRetry={() => { setError(null); load(); }}>{null}</OpsDetailStateGate>;
+    return <OpsDetailStateGate loading={!error} skeleton={<RecordSkeleton what="the form" look="page" facts={0} left={[9]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} error={error} errorTitle="Not found" backHref="/safety/filed-forms" onRetry={() => { setError(null); load(); }}>{null}</OpsDetailStateGate>;
   }
 
   const overrideEntry = row.history.find((item) => item.badge === "OVERRIDE");

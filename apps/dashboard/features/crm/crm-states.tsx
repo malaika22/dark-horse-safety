@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@dark-horse-safety/ui";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 /* -------------------------------------------------------------------------- */
 /* Icons                                                                      */
@@ -154,19 +155,6 @@ function OfflineIcon() {
         strokeLinecap="round"
       />
     </svg>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Primitives                                                                 */
-/* -------------------------------------------------------------------------- */
-
-function Bone({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn("animate-pulse rounded-md bg-[#18181B]", className)}
-      aria-hidden
-    />
   );
 }
 
@@ -412,68 +400,6 @@ export function CrmEmptyTabState({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Loading skeletons                                                          */
-/* -------------------------------------------------------------------------- */
-
-export function CrmLoadingListState({
-  rows = 4,
-  className,
-}: {
-  rows?: number;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-4",
-        className,
-      )}
-      aria-busy
-      aria-label="Loading list"
-    >
-      <div className="space-y-4">
-        {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3">
-            <Bone className="h-8 w-8 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Bone className="h-2.5 w-[72%]" />
-              <Bone className="h-2.5 w-[48%]" />
-              <Bone className="h-2.5 w-[36%]" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function CrmLoadingDetailState({
-  lines = 6,
-  className,
-}: {
-  lines?: number;
-  className?: string;
-}) {
-  const widths = ["w-[88%]", "w-[64%]", "w-[76%]", "w-[42%]", "w-[70%]", "w-[55%]"];
-  return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#09090B] p-5",
-        className,
-      )}
-      aria-busy
-      aria-label="Loading detail"
-    >
-      <div className="space-y-3.5">
-        {Array.from({ length: lines }).map((_, i) => (
-          <Bone key={i} className={cn("h-3", widths[i % widths.length])} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Error & feedback                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -679,6 +605,7 @@ export function CrmListEmptyState({
 /** Detail page loading / error / missing / forbidden / archived gate. */
 export function CrmDetailStateGate({
   loading,
+  skeleton,
   error,
   missing,
   forbidden,
@@ -692,6 +619,8 @@ export function CrmDetailStateGate({
   className,
 }: {
   loading?: boolean;
+  /** The page's own loading shape; without it, a record page. */
+  skeleton?: React.ReactNode;
   error?: string | null;
   missing?: boolean;
   forbidden?: boolean;
@@ -704,14 +633,7 @@ export function CrmDetailStateGate({
   children: React.ReactNode;
   className?: string;
 }) {
-  if (loading) {
-    return (
-      <div className={cn("space-y-4 bg-shell p-5", className)}>
-        <CrmLoadingDetailState lines={6} />
-        <CrmLoadingDetailState lines={4} />
-      </div>
-    );
-  }
+  if (loading) return skeleton ?? <RecordSkeleton what="the record" />;
   if (forbidden) {
     return (
       <div className={cn("bg-shell p-5", className)}>

@@ -14,6 +14,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 import {
   sessionDisplayName,
   useSession,
@@ -280,9 +281,7 @@ function HeaderNotifications() {
         }
       >
         {loading ? (
-          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
-            Loading…
-          </p>
+          <LinesSkeleton what="notifications" />
         ) : items.length === 0 ? (
           <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
             No notifications

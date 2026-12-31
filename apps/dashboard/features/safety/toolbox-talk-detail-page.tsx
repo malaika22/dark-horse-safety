@@ -14,6 +14,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 function roleTone(role: string): DashboardBadgeVariant {
   if (role === "MISSING") return "error";
@@ -86,13 +87,7 @@ export function ToolboxTalkDetailPage() {
       </div>
     );
   }
-  if (!talk) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading toolbox talk...</p>
-      </div>
-    );
-  }
+  if (!talk) return <RecordSkeleton what="the toolbox talk" look="page" facts={0} left={[3, 6]} right={[3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
   const columns: DashboardDataTableColumn<(typeof talk.attendance)[number]>[] = [
     { id: "name", header: "Attendee", cell: (row) => <RecordLink href={row.employeeId && `/hr/employees/${row.employeeId}`}>{row.name}</RecordLink> },
     { id: "company", header: "Company", cell: (row) => row.company || "—" },

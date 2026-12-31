@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardTextField, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection, DashboardDateRange, DashboardField } from "@dark-horse-safety/ui";
+import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection, DashboardDateRange, DashboardField } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { FigureRow, onlyFilter } from "@/features/records/figures";
@@ -11,6 +11,7 @@ import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { TileBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Audit date" },
@@ -102,7 +103,11 @@ export function AuditFindingsPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open findings {summary?.openFindings ?? 0} · closed audits {summary?.closed ?? 0}</p>
+      {summary ? (
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open findings {summary.openFindings} · closed audits {summary.closed}</p>
+      ) : (
+        <Bone className="h-3 w-72 max-w-full" />
+      )}
       {summary ? (
         <FigureRow
           figures={[
@@ -115,7 +120,9 @@ export function AuditFindingsPage() {
             { kind: "repair", label: "Linked CAs", value: String(summary.linked) },
           ]}
         />
-      ) : null}
+      ) : (
+        <TileBones kind="list" count={7} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search audit ID, form, auditor, scope..." />
         <DashboardToolbarButton onClick={() => { setDraft({ type, status, auditor, from, to }); setOpen(true); }}>Filter</DashboardToolbarButton>
@@ -127,7 +134,8 @@ export function AuditFindingsPage() {
         columns={columns}
         rows={items}
         getRowId={(row) => row.id}
-        emptyMessage={loading ? "Loading audits…" : filtered ? "No audits match this search or filter" : "No audits yet"}
+        loading={loading && "audits"}
+        emptyMessage={filtered ? "No audits match this search or filter" : "No audits yet"}
         onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))}
         rowHref={(row) => "/safety/audits/" + encodeURIComponent(row.id)}
       />

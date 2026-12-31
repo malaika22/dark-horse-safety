@@ -16,6 +16,7 @@ import { useSession } from "@/features/app-shell/session-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 function Toggle({
   value,
@@ -239,6 +240,7 @@ export function PurchaseOrderFormPage() {
   return (
     <OpsDetailStateGate
       loading={loading}
+      skeleton={<FormSkeleton what="the purchase order" back={false} icon={false} sections={[10, 4, 4]} />}
       error={error}
       onRetry={() => window.location.reload()}
     >

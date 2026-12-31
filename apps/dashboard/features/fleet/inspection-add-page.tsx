@@ -14,7 +14,7 @@ import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { yardDateTimeLocal, yardDateTimeToIso } from "@/lib/yard-time";
-import { PageLoader } from "@/features/loading/brand-loader";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 type Result = "" | "PASS" | "FAIL" | "N/A";
 type Overall = "" | "PASS" | "PASS_WITH_FINDINGS" | "FAILED";
@@ -231,11 +231,7 @@ export function InspectionAddPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading inspection form" />
-    );
-  }
+  if (loading) return <FormSkeleton what="the inspection form" sections={[6, 6, 4, 3]} columns={3} />;
 
   return (
     <div className="space-y-5 bg-[#09090B] p-5">

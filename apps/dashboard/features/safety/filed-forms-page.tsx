@@ -12,6 +12,7 @@ import { FilterChip, FilterChoice, RecordLoad, RecordSearch, useRecordData } fro
 import { FigureRow } from "@/features/records/figures";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const FILTERS = { q: "", kind: "", type: "", status: "", problem: "", due: "", customer: "", person: "", reviewer: "", wo: "", from: "", to: "" };
 // `dir` is the direction's name in links from the old JSA and permit list.
@@ -120,8 +121,10 @@ const COLUMNS: RecordColumn<FiledSafetyForm>[] = [
 /** Safety & Compliance → Safety Forms: every filed form as one list. Each row opens the form. */
 export function FiledFormsPage() {
   // On a link from another page the first render still reads the old address.
-  return useUrlReady() ? <FiledForms /> : null;
+  return useUrlReady() ? <FiledForms /> : <FiledFormsSkeleton />;
 }
+
+const FiledFormsSkeleton = () => <ListSkeleton what="the safety forms" look="records" heading tiles={6} filters={7} cols={COLUMNS.length} />;
 
 function FiledForms() {
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
@@ -172,6 +175,7 @@ function FiledForms() {
     [key, total],
   );
 
+  if (!data && !error) return <FiledFormsSkeleton />;
   if (!data) {
     return (
       <div data-readable className="bg-shell p-3 sm:p-5">

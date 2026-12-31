@@ -23,6 +23,7 @@ import { safetyRecordsApi, type IncidentListRow, type IncidentSummary } from "@/
 import { LogIncidentDialog } from "./log-incident-dialog";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Date" },
@@ -125,6 +126,8 @@ export function IncidentsPage() {
   const filterCount = Object.values(applied).filter(Boolean).length;
   const searching = Boolean(query || url.chip || filterCount);
 
+  if (!rows) return <ListSkeleton what="incidents" tiles={6} filters={3} cols={columns.length} />;
+
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
@@ -132,10 +135,10 @@ export function IncidentsPage() {
       </div>
       <FigureRow
         figures={[
-          { kind: "job", label: "Open", value: rows ? String(summary.open) : "—", about: summary.openMeta, ...only({ chip: "open" }) },
-          { kind: "problem", label: "Overdue", value: rows ? String(summary.overdue) : "—", about: summary.overdueMeta, tone: "act", ...only({ chip: "overdue" }) },
-          { kind: "safety", label: "Near miss", value: rows ? String(summary.nearMiss) : "—", about: summary.nearMissMeta, ...only({ chip: "near-miss" }) },
-          { kind: "form", label: "Recordable", value: rows ? String(summary.recordable) : "—", about: summary.recordableMeta, ...only({ chip: "recordable" }) },
+          { kind: "job", label: "Open", value: String(summary.open), about: summary.openMeta, ...only({ chip: "open" }) },
+          { kind: "problem", label: "Overdue", value: String(summary.overdue), about: summary.overdueMeta, tone: "act", ...only({ chip: "overdue" }) },
+          { kind: "safety", label: "Near miss", value: String(summary.nearMiss), about: summary.nearMissMeta, ...only({ chip: "near-miss" }) },
+          { kind: "form", label: "Recordable", value: String(summary.recordable), about: summary.recordableMeta, ...only({ chip: "recordable" }) },
           { kind: "draft", label: "Drafts", value: String(drafts), ...only({ chip: "drafts" }) },
           { kind: "date", label: "Days since", value: String(summary.daysSince ?? "—"), about: summary.daysMeta },
         ]}
@@ -144,15 +147,15 @@ export function IncidentsPage() {
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={isAdmin ? "Search INC#, employee, location, customer, description..." : "Search INC#, employee, location, customer, investigator..."} className="min-w-[240px] flex-1" />
         <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>{filterCount ? `Filter · ${filterCount}` : "Filter"}</DashboardToolbarButton>
         <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir === "asc" ? "asc" : "desc"} onFieldChange={(sort) => setUrl({ sort })} onDirectionChange={(dir: DashboardSortDirection) => setUrl({ dir })} showDirectionInTrigger={false} />
-        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows ?? []) }]} />
+        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
       </div>
       <DashboardDataTable
         columns={columns}
-        rows={rows ?? []}
+        rows={rows}
         getRowId={(row) => row.id}
         onRowClick={(row) => router.push("/safety/incidents/" + encodeURIComponent(row.id))}
         rowHref={(row) => "/safety/incidents/" + encodeURIComponent(row.id)}
-        emptyMessage={!rows ? "Loading incidents..." : searching ? "No incidents match these filters." : "No incidents yet."}
+        emptyMessage={searching ? "No incidents match these filters." : "No incidents yet."}
       />
       <DashboardDrawer
         open={open}

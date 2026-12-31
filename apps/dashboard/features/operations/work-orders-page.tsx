@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardBadge,
   DashboardExportMenu,
   DashboardPagination,
   DashboardRowActionMenu,
@@ -27,6 +28,7 @@ import { FilterChip, FilterChoice, RecordSelect, useRecordData } from "@/feature
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate, OpsWorkOrdersEmptyState } from "./operations-states";
 import { CancelWorkOrderModal, CloseRuleModal } from "./work-order-modals";
 
@@ -70,7 +72,8 @@ const count = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 /** The same words as the job's own page (lib/job-label). */
-const statusWord = (state: string) => jobStatusBadge({ status: state, jobLabel: state === "NO_PAPERWORK" ? state : null }).label;
+const statusBadge = (state: string) => jobStatusBadge({ status: state, jobLabel: state === "NO_PAPERWORK" ? state : null });
+const statusWord = (state: string) => statusBadge(state).label;
 /** The client's label, else the step the job is at (Scheduled and Waiting for review are worked out by the API). */
 const stateOf = (row: CrmOpsWorkOrderRow) => row.jobLabel ?? row.shownStatus ?? row.status;
 /** The office has to do something before these go on. */
@@ -104,13 +107,13 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "job",
     header: "Job",
-    className: "w-[150px]",
+    className: "w-[160px]",
     cell: (row) => {
       const state = stateOf(row);
       return (
         <>
           <RecordLink href={`/operations/work-orders/${row.id}`} className="font-[510]">{row.code}</RecordLink>
-          <span className={cn("block", WAITS.includes(state) ? act : quiet)}>{statusWord(state)}</span>
+          <div className="mt-1"><DashboardBadge variant={WAITS.includes(state) ? "warning" : statusBadge(state).variant}>{statusWord(state)}</DashboardBadge></div>
         </>
       );
     },
@@ -136,7 +139,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "type",
     header: "Job type",
-    className: "w-[140px]",
+    className: "w-[125px]",
     cell: (row) => (row.jobType === "—" ? <span className={quiet}>Not given</span> : typeWords(row.jobType)),
   },
   {
@@ -157,7 +160,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "crew",
     header: "Crew",
-    className: "w-[125px]",
+    className: "w-[115px]",
     cell: (row) => {
       const crew = row.technicians ?? [];
       if (!crew.length) return <span className={isOpen(stateOf(row)) ? act : quiet}>No crew</span>;
@@ -235,8 +238,10 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
 export function WorkOrdersPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <JobList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <JobList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="work orders" look="records" heading tiles={6} filters={6} cols={8} />;
 
 function JobList() {
   const router = useRouter();
@@ -269,7 +274,7 @@ function JobList() {
   if (!jobs.data || !summary.data) {
     const error = jobs.error ?? summary.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );
@@ -378,7 +383,7 @@ function JobList() {
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={jobs.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", jobs.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={jobs.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", jobs.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Work orders"
               className="sm:min-w-[1070px]"

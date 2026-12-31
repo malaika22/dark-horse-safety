@@ -7,6 +7,7 @@ import { useSession } from "@/features/app-shell/session-context";
 import { LockedFields, SettingsPanel } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { FieldBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 
 const RULES: { key: keyof OnCallRules; label: string }[] = [
   { key: "balanceEvenly", label: "Balance assignments evenly (fairness algorithm)" },
@@ -76,7 +77,16 @@ export function OnCallRulesPage() {
     }
   }
 
-  if (!form) return null;
+  if (!form)
+    return (
+      <Skeleton what="the on-call rules" className="space-y-5">
+        <FieldBones count={3} columns={3} />
+        <PanelBones lines={RULES.length} />
+        <PanelBones icon={false}>
+          <FieldBones count={3 + 3 * ZONES.length} columns={3} />
+        </PanelBones>
+      </Skeleton>
+    );
 
   return (
     <LockedFields locked={!canManage} className="space-y-5">

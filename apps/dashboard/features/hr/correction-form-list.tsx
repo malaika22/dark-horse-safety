@@ -10,6 +10,7 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { FilterChoice, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { clockRange } from "./time-words";
 
 const PAGE_SIZE = 25;
@@ -62,7 +63,7 @@ export function CorrectionFormList({
   const { data, error, busy, reload } = useRecordData(JSON.stringify([asked, page]), () => hrApi.correctionForms({ ...asked, page, pageSize: PAGE_SIZE }));
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<ListSkeleton what="the correction forms" look="bare" filters={2} cols={COLUMNS.length} records />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -93,7 +94,7 @@ export function CorrectionFormList({
       </div>
       {data.items.length ? (
         <>
-          <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", busy && "pointer-events-none opacity-50")}>
             <RecordTable label="Client time correction forms" className="sm:min-w-[760px]" columns={COLUMNS} rows={data.items} getKey={(form) => form.id} rowHref={(form) => formHref(form.id)} />
           </div>
           <DashboardPagination page={page} pageSize={PAGE_SIZE} total={data.total} onPageChange={(next) => setUrl({ page: String(next) })} />

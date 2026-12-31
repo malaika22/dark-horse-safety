@@ -32,6 +32,7 @@ import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { FigureRow, type Figure } from "@/features/records/figures";
+import { HeadingBones, Skeleton, TabBones, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { GpsFlagList } from "./gps-flag-list";
 import { TimeEditRequests } from "./time-edit-requests-page";
 import { FLAG_WORDS, categoryWords, clockRange, hours, insteadOfJob, isClientEntry, statusWords, typedJob } from "./time-words";
@@ -65,13 +66,13 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   {
     id: "date",
     header: "Date",
-    className: "w-[120px]",
+    className: "w-[115px]",
     cell: (entry) => <RecordLink href={`/hr/time-entries/${entry.id}`} className="font-[510]">{formatYardDate(entry.date)}</RecordLink>,
   },
   {
     id: "person",
     header: "Person",
-    className: "w-[160px]",
+    className: "w-[145px]",
     cell: (entry) => <RecordLink href={`/hr/employees/${entry.technician.id}`} className={plainLink}>{personCase(entry.technician.name)}</RecordLink>,
   },
   {
@@ -94,14 +95,14 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   {
     id: "ticket",
     header: "Sales ticket",
-    className: "w-[110px]",
+    className: "w-[100px]",
     cell: (entry) =>
       entry.salesTicketId ? <RecordLink href={`/operations/sales-tickets/${entry.salesTicketId}`} className={plainLink}>{entry.salesTicketCode ?? "Open"}</RecordLink> : null,
   },
   {
     id: "category",
     header: "Category",
-    className: "w-[150px]",
+    className: "w-[110px]",
     cell: (entry) => (
       <>
         {categoryWords(entry.category)}
@@ -113,7 +114,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   {
     id: "clock",
     header: "In and out",
-    className: "w-[165px]",
+    className: "w-[155px]",
     cell: (entry) => (
       <>
         {clockRange(entry.clockIn, entry.clockOut) || <span className={quiet}>Only hours given</span>}
@@ -125,7 +126,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     id: "hours",
     header: "Hours",
     align: "right",
-    className: "w-[90px]",
+    className: "w-[80px]",
     cell: (entry) => (
       <>
         <span className={entry.duplicateOfId ? quiet : undefined}>{hours(entry.hours)}</span>
@@ -146,11 +147,31 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   },
 ];
 
+const EntryBones = () => (
+  <>
+    <TileBones kind="list" count={5} />
+    <ToolbarBones filters={10} />
+    <TableBones cols={COLUMNS.length} records />
+  </>
+);
+
 /** HR → Time Entries: the hours, the requests to change them, and the clock-ins with a GPS problem. */
 export function TimeEntriesPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
   const ready = useUrlReady();
-  return <ManagersOnly>{ready ? <TimeTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>}</ManagersOnly>;
+  return (
+    <ManagersOnly>
+      {ready ? (
+        <TimeTabs />
+      ) : (
+        <Skeleton what="time entries" look="records">
+          <HeadingBones />
+          <TabBones count={3} />
+          <EntryBones />
+        </Skeleton>
+      )}
+    </ManagersOnly>
+  );
 }
 
 function TimeTabs() {
@@ -241,7 +262,7 @@ function EntryList() {
   if (!list.data || !figures.data || !options.data) {
     const error = list.error ?? figures.error ?? options.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!error} skeleton={<Skeleton what="time entries"><EntryBones /></Skeleton>} error={error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );
@@ -388,7 +409,7 @@ function EntryList() {
             <DashboardToolbarButton onClick={() => toggle(open.map((entry) => entry.id), true)}>Select the {open.length} to approve on this page</DashboardToolbarButton>
           ) : null}
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Time entries"
               className="sm:min-w-[1060px]"

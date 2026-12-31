@@ -13,6 +13,7 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, PointLink, RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { incidentTone as tone } from "./incidents-page";
 
 const TABS = ["OVERVIEW", "PEOPLE", "INVESTIGATION", "CORRECTIVE ACTIONS", "EVIDENCE", "OSHA", "AUDIT LOG"] as const;
@@ -80,13 +81,7 @@ export function IncidentDetailPage() {
       </div>
     );
   }
-  if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading incident...</p>
-      </div>
-    );
-  }
+  if (!row) return <RecordSkeleton what="the incident" look="page" facts={0} tabs={TABS.length} left={[6, 1]} right={[7]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
   const detail = row.detail;
   const links = row.links;
   const involved = detail.people.filter((person) => person.role === "EMPLOYEE" || person.role === "INVOLVED");

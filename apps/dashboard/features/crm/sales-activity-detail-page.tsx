@@ -30,6 +30,7 @@ import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { CreateTaskModal, TaskCreatedSuccessModal, type CreateTaskFormPayload } from "./create-task-modals";
 import { balanceText } from "./customer-tabs";
 import { ExpenseForm } from "@/features/operations/expense-form";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { QuoteStatusBadge, count, plainSubject } from "./quote-parts";
 import { TaskDetailsDrawer } from "./task-details-drawer";
 
@@ -104,6 +105,7 @@ function ActivityPage({ activityId }: { activityId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the activity" facts={8} tabs={5} />}
         error={error?.message}
         errorTitle={error?.missing ? "Activity not found" : undefined}
         backHref={error?.missing ? listBackHref("/crm/sales") : undefined}

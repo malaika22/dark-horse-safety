@@ -49,8 +49,8 @@ import {
 } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 import { FigureRow, type Figure } from "@/features/records/figures";
+import { PanelBones, Skeleton, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 
 const SORT_OPTIONS = [
   { id: "priority", label: "Priority Then Age" },
@@ -486,7 +486,14 @@ export function RepairRequestsPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table and the search focus.
   if (!loaded && !error) {
-    return <CrmListSkeleton kpiCount={5} />;
+    return (
+      <Skeleton what="repair requests" look="page">
+        <TileBones kind="list" count={5} />
+        <PanelBones icon={false} lines={3} />
+        <ToolbarBones filters={3} />
+        <TableBones cols={columns.length} />
+      </Skeleton>
+    );
   }
   if (error && rows.length === 0) {
     return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;

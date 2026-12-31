@@ -39,6 +39,7 @@ import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { useRecordData } from "@/features/records/record-list";
 import { ReviewPanel } from "@/features/forms/form-review";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type Packet = SalesTicketDetail["detail"];
 
@@ -513,6 +514,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   return (
     <OpsDetailStateGate
       loading={loading}
+      skeleton={<RecordSkeleton what="the ticket" facts={6} tabs={6} />}
       error={error}
       onRetry={() => void reload()}
     >

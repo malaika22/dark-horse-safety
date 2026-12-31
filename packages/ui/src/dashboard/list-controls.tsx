@@ -84,6 +84,8 @@ export function DashboardPagination({
     return Array.from({ length: to - from + 1 }, (_, i) => from + i);
   }, [pageCount, safePage]);
 
+  // Nothing to page through, or not loaded yet.
+  if (!total) return null;
   return (
     <div
       className={cn(

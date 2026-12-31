@@ -386,16 +386,15 @@ function Logins() {
           getRowId={(row) => row.id}
           onRowClick={(row) => router.push(`${LOGINS_PATH}/${row.id}`)}
           rowHref={(row) => `${LOGINS_PATH}/${row.id}`}
+          loading={!data && !failed && "logins"}
           emptyMessage={
             failed ? (
               <span className="inline-flex items-center gap-3">
                 Could not load the logins.
                 <DashboardToolbarButton onClick={() => setReloadKey((k) => k + 1)}>Retry</DashboardToolbarButton>
               </span>
-            ) : data ? (
-              "No login matches."
             ) : (
-              "Loading…"
+              "No login matches."
             )
           }
         />

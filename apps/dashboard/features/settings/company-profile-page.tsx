@@ -5,6 +5,7 @@ import { settingsApi, type CompanyProfile } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { FieldBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { DashboardSelect } from "@dark-horse-safety/ui";
 
@@ -41,7 +42,14 @@ export function CompanyProfilePage() {
     }
   }
 
-  if (!form) return null;
+  if (!form)
+    return (
+      <Skeleton what="the company profile" look="page">
+        <PanelBones className="p-5">
+          <FieldBones count={12} />
+        </PanelBones>
+      </Skeleton>
+    );
 
   return (
     <div className={settingsPageClass}>

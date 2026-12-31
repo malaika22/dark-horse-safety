@@ -48,8 +48,8 @@ import {
   useUrlReady,
   useUrlSearch,
 } from "@/lib/use-url-search";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORT_OPTIONS = [
   { id: "inspected", label: "Date" },
@@ -391,7 +391,7 @@ export function InspectionsPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table and the search focus.
   if (!loaded && !error) {
-    return <CrmListSkeleton kpiCount={4} />;
+    return <ListSkeleton what="inspections" className="p-3 sm:p-5" tiles={4} filters={3} cols={columns.length} />;
   }
   if (error && rows.length === 0) {
     return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;

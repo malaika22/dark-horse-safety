@@ -15,6 +15,7 @@ import { sourceHref, useStaffUsers } from "@/features/safety/corrective-actions-
 import { listBackHref } from "@/lib/use-url-search";
 import { RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 const CLIENT_REASON = "From the client's records · read-only";
 type Modal = "" | "complete" | "verify" | "reject" | "extend" | "reassign";
@@ -67,13 +68,7 @@ export function CorrectiveActionDetailPage() {
       </div>
     );
   }
-  if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading corrective action...</p>
-      </div>
-    );
-  }
+  if (!row) return <RecordSkeleton what="the corrective action" look="page" facts={0} left={[7, 3]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
 
   const source = sourceHref(row);
   const closure = row.verifiedAt ? formatYardDateTime(row.verifiedAt) : row.status === "RECORDED" ? "Not recorded" : "— Set when verified";

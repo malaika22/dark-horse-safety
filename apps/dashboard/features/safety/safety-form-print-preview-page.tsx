@@ -12,6 +12,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { HeadingBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 
 function MetaCell({ label, value, href }: { label: string; value: string; href?: string }) {
   return (
@@ -90,6 +91,12 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
   return (
     <OpsDetailStateGate
       loading={loading}
+      skeleton={
+        <Skeleton what="the filed form" className="mx-auto max-w-3xl bg-shell p-5">
+          <HeadingBones actions={1} />
+          <PanelBones icon={false} lines={12} />
+        </Skeleton>
+      }
       error={error}
       onRetry={() => void load()}
       errorTitle={notFound ? "Submission doesn't exist" : undefined}

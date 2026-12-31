@@ -24,6 +24,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { FilterChip, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { FigureRow } from "@/features/records/figures";
+import { ListAndPanelBones, Skeleton, ToolbarBones } from "@/features/loading/skeletons";
 import { CorrectionFormList } from "./correction-form-list";
 import { ApproveRequestModal, ClarifyRequestModal, OverrideConfirmModal, RejectRequestModal, formatRange, hoursLabel, isLockedOverride } from "./time-edit-request-modals";
 
@@ -48,7 +49,7 @@ export function TimeEditRequests({ sent, forms, onChanged }: { sent?: number; fo
 
   if (!kpi.data) {
     return (
-      <OpsDetailStateGate loading={!kpi.error} error={kpi.error ?? undefined} onRetry={kpi.reload}>
+      <OpsDetailStateGate loading={!kpi.error} skeleton={<Skeleton what="the edit requests"><ToolbarBones search={false} filters={3} /><ListAndPanelBones /></Skeleton>} error={kpi.error ?? undefined} onRetry={kpi.reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -132,7 +133,7 @@ function RequestList({
 
   if (!list.data) {
     return (
-      <OpsDetailStateGate loading={!list.error} error={list.error ?? undefined} onRetry={list.reload}>
+      <OpsDetailStateGate loading={!list.error} skeleton={<Skeleton what="the edit requests"><ListAndPanelBones /></Skeleton>} error={list.error ?? undefined} onRetry={list.reload}>
         {null}
       </OpsDetailStateGate>
     );

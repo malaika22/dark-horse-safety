@@ -8,6 +8,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useRecordData } from "@/features/records/record-list";
 import { Facts } from "@/features/records/record-parts";
+import { FactBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { itemName } from "./asset-form";
 import { calibrationResult } from "./asset-tabs";
 import { gasValue, serialOf } from "./calibration-detail-page";
@@ -18,7 +19,16 @@ export function CalibrationCertificatePage({ code }: { code: string }) {
   const { data, error, busy, reload } = useRecordData(code, () => fleetApi.getCalibration(code));
   useSetHeaderBreadcrumb(`Fleet / Calibration${data ? ` / ${data.assetCode}` : ""} / Certificate`);
   return (
-    <OpsDetailStateGate loading={busy} error={error} onRetry={reload}>
+    <OpsDetailStateGate
+      loading={busy}
+      skeleton={
+        <Skeleton what="the certificate" look="records">
+          <PanelBones className="mx-auto max-w-[720px] px-5 py-7">
+            <FactBones count={9} />
+          </PanelBones>
+        </Skeleton>
+      }
+      error={error} onRetry={reload}>
       {data ? (
         <div data-readable data-print-root className="space-y-4 bg-shell p-3 sm:p-5">
           <div className="mx-auto flex max-w-[720px] flex-wrap justify-end gap-2" data-print-hide>

@@ -26,6 +26,7 @@ import { FilterChoice, RecordLoad, RecordSelect, useRecordData } from "@/feature
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { FigureRow, FigureTiles, type FigureTile } from "@/features/records/figures";
+import { TableSkeleton } from "@/features/loading/skeletons";
 import { leftToDo, people } from "./payroll-left";
 import { hours } from "./time-words";
 
@@ -239,11 +240,11 @@ export function PayrollStep({
       </div>
 
       {!list ? (
-        <RecordLoad what="the people" error={listError} onRetry={reload} />
+        <RecordLoad skeleton={<TableSkeleton what="the people" cols={7} />} what="the people" error={listError} onRetry={reload} />
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next answer loads. */}
-          <div aria-busy={loading} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", loading && "pointer-events-none opacity-50")}>
+          <div aria-busy={loading} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", loading && "pointer-events-none opacity-50")}>
             <RecordTable
               label="People in this cycle"
               className="sm:min-w-[820px]"

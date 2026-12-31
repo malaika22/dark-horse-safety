@@ -50,6 +50,7 @@ import {
   JobPacketPrintPreview,
   RequestDocumentModal,
 } from "@/features/operations/work-order-modals";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type History = { items: CrmRecordEvent[]; total: number };
 
@@ -114,6 +115,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the work order" facts={8} tabs={6} />}
         error={error?.message}
         errorTitle={error?.missing ? "Work order not found" : undefined}
         backHref={error?.missing ? listBackHref("/operations/work-orders") : undefined}

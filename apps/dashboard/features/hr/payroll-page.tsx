@@ -7,6 +7,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useRecordData } from "@/features/records/record-list";
 import { RecordEmpty } from "@/features/records/record-parts";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { HeadingBones, PanelBones, Skeleton, TabBones, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { OffCycleRuns } from "./off-cycle-run-page";
 import { PayrollExport } from "./payroll-export-page";
 import { ADMIN_ONLY, usePayroll } from "./payroll-parts";
@@ -15,7 +16,20 @@ import { PayrollReview } from "./payroll-review-page";
 /** HR → Payroll: step 1 reviews a pay cycle, step 2 exports the same one; the runs outside the cycles have a tab of their own. */
 export function PayrollPage() {
   // The first render may still read the previous page's URL: wait for this page's cycle and filters.
-  return useUrlReady() ? <Payroll /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <Payroll /> : <PayrollSkeleton />;
+}
+
+function PayrollSkeleton() {
+  return (
+    <Skeleton what="payroll" look="records">
+      <HeadingBones />
+      <TabBones count={3} />
+      <PanelBones icon={false} lines={3} />
+      <TileBones kind="dashboard" count={5} />
+      <ToolbarBones />
+      <TableBones cols={7} records />
+    </Skeleton>
+  );
 }
 
 function Payroll() {
@@ -31,7 +45,7 @@ function Payroll() {
         <RecordEmpty kind="na" title={ADMIN_ONLY} />
       </div>
     ) : (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<PayrollSkeleton />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

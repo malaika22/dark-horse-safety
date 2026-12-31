@@ -6,10 +6,10 @@ import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@da
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useSession } from "@/features/app-shell/session-context";
 import { listBackHref, useDebouncedValue } from "@/lib/use-url-search";
 import { yardYmd } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -158,7 +158,7 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
     }
   }
 
-  if (loading) return <PageLoader />;
+  if (loading) return <FormSkeleton what="the equipment" className="space-y-4 bg-shell p-5" sections={[6, 6, 3, 2]} columns={3} />;
   if (!canManage) {
     return (
       <div className="space-y-3 bg-shell p-5">

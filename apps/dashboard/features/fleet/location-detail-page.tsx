@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetTruckDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { RecordLink } from "@/features/records/record-parts";
 import { fleetBadgeTone } from "./fleet-ui";
 import { assetHref } from "./truck-tabs";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { FigureRow } from "@/features/records/figures";
+import { CardBones, ListSkeleton } from "@/features/loading/skeletons";
 
 export function LocationDetailPage({ id }: { id: string }) {
   const router = useRouter();
@@ -35,11 +35,7 @@ export function LocationDetailPage({ id }: { id: string }) {
     })();
   }, [id]);
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading location" />
-    );
-  }
+  if (loading) return <ListSkeleton what="the location" className="space-y-4 bg-shell p-5" heading tiles={4}><CardBones /></ListSkeleton>;
   if (!detail) return <p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Location not found.</p>;
 
   const place = detail.location;
