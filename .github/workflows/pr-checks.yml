@@ -61,6 +61,8 @@ jobs:
       - name: Lint, no worse than the ceiling
         if: ${{ !cancelled() }}
         run: node scripts/lint-ceiling.cjs
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096 # the dashboard no longer fits in the default heap
 
       - name: Migrations apply to an empty database
         if: ${{ !cancelled() }}
