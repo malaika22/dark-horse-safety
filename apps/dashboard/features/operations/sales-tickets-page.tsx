@@ -213,7 +213,7 @@ export function SalesTicketsPage() {
       {
         id: "tech",
         header: "Assigned Tech",
-        className: "min-w-[130px]",
+        className: "min-w-[110px]",
         cell: (row) => (
           <div>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -283,7 +283,7 @@ export function SalesTicketsPage() {
         wrap: true,
         cell: (row) => (
           <div className="font-sans text-[13px] normal-case">
-            <DashboardBadge variant={["approval", "po", "ready", "prepared"].includes(row.billing.state) ? "warning" : row.billing.state === "sent" ? "success" : "neutral"}>{row.billing.label}</DashboardBadge>
+            <DashboardBadge className="normal-case" variant={["approval", "po", "ready", "prepared"].includes(row.billing.state) ? "warning" : row.billing.state === "sent" ? "success" : "neutral"}>{row.billing.label}</DashboardBadge>
             {row.billing.checks.map((check) => (
               <p key={check} className="mt-1 text-[12px] text-[#A1A1AA]">{check}</p>
             ))}
