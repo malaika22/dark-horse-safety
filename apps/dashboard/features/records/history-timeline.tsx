@@ -15,6 +15,10 @@ function relative(iso: string) {
 }
 
 const ACTIONS: Record<string, string> = {
+  INVOICE_MADE: "Invoice prepared",
+  INVOICE_CHANGED: "Invoice changed",
+  INVOICE_SENT: "Marked as sent",
+  INVOICE_UNDONE: "Invoice undone",
   CREATED: "Work order created",
   MADE_FROM_QUOTE: "Made from a quote",
   POSTED: "Posted to the phone",
@@ -55,10 +59,6 @@ const ACTIONS: Record<string, string> = {
   ENABLE: "Login turned on",
   ITEM_ADDED: "Added to the price list",
   ITEM_ARCHIVED: "Taken off the price list",
-  INVOICE_MADE: "Invoice prepared",
-  INVOICE_CHANGED: "Invoice changed",
-  INVOICE_SENT: "Marked as sent",
-  INVOICE_UNDONE: "Invoice undone",
 };
 
 /** The step that came last. */
