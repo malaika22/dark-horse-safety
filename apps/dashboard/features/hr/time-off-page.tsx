@@ -9,9 +9,6 @@ import {
   DashboardDrawer,
   DashboardMenuPopover,
   DashboardPagination,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -27,6 +24,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import {
   ApproveTimeOffModal,
   DenyTimeOffModal,
@@ -445,6 +443,11 @@ export function TimeOffPage() {
     }
   }
 
+  const only = onlyFilter(DEFAULT_FILTERS, filters, search, (next) => {
+    setUrl({ ...next, page: "1", view: "list" });
+    setSearch("");
+  });
+
   // Full-page loader only before the first answer; later loads keep the page (and the search box focus).
   if (!loadedOnce && !error) {
     return <PageLoader />;
@@ -464,40 +467,15 @@ export function TimeOffPage() {
   return (
     <>
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-        <DashboardStatGrid>
-          <DashboardStatRow columns={5}>
-            <DashboardStatCell
-              title="Pending"
-              value={String(kpi.pending)}
-              meta={kpi.pendingMeta}
-              icon="lightning"
-            />
-            <DashboardStatCell
-              title="Approved"
-              value={String(kpi.approved)}
-              meta={kpi.approvedMeta}
-              icon="document"
-            />
-            <DashboardStatCell
-              title="Denied"
-              value={String(kpi.denied)}
-              meta={kpi.deniedMeta}
-              icon="alert"
-            />
-            <DashboardStatCell
-              title="Upcoming"
-              value={String(kpi.upcoming)}
-              meta={kpi.upcomingMeta}
-              icon="folder"
-            />
-            <DashboardStatCell
-              title="Cover Needed"
-              value={String(kpi.coverageNeeded)}
-              meta={kpi.coverageNeededMeta}
-              icon="document"
-            />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "waiting", label: "Pending", value: String(kpi.pending), about: kpi.pendingMeta, tone: "act", ...only({ status: "PENDING" }) },
+            { kind: "problem", label: "Cover needed", value: String(kpi.coverageNeeded), about: kpi.coverageNeededMeta, tone: "act", ...only({ coverage: "NEEDED" }) },
+            { kind: "done", label: "Approved", value: String(kpi.approved), about: kpi.approvedMeta, ...only({ status: "APPROVED" }) },
+            { kind: "stopped", label: "Denied", value: String(kpi.denied), about: kpi.deniedMeta, ...only({ status: "DENIED" }) },
+            { kind: "date", label: "Upcoming", value: String(kpi.upcoming), about: kpi.upcomingMeta },
+          ]}
+        />
 
         <div className="flex flex-col gap-3">
           <div className="inline-flex w-fit rounded-lg bg-[#18181B] p-0.5">

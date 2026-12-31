@@ -7,9 +7,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterFigures, RecordPager } from "@/features/records/record-list";
+import { RecordPager } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { listAllEmployees } from "@/features/hr/training-modals";
 
@@ -48,10 +49,9 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
     setUrl(FORM_DEFAULTS);
   };
   const dates = sse.forms.length ? `${formatYardDate(sse.forms[sse.forms.length - 1]!.date)} to ${formatYardDate(sse.forms[0]!.date)}` : "";
-  const figure = (id: string, title: string, meta: string) => ({
-    title,
+  const figure = (id: string, words: Omit<Figure, "value">): Figure => ({
+    ...words,
     value: String(id ? found.filter((form) => form.by === id).length : found.length),
-    meta,
     on: by === id,
     onPick: () => setUrl({ by: by === id ? "" : id, page: "1" }),
   });
@@ -87,12 +87,12 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
       <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>
         A new employee (SSE) and their mentor rate each other on these forms. A form that is also in the training file shows under Training records too, with only its score.
       </p>
-      <FilterFigures
+      <FigureRow
         figures={[
-          figure("", "Rating forms", `${dates} · ${sse.thisWeek || "none"} this week`),
-          figure("MENTOR", "By mentors", "Rate the SSE"),
-          figure("SSE", "By SSEs", "Rate the mentor"),
-          figure("ONBOARDING", "Onboarding", "Older forms with no rating"),
+          figure("", { label: "All rating forms", note: `${dates} · ${sse.thisWeek || "none"} this week` }),
+          figure("MENTOR", { kind: "training", label: "By mentors", about: "Rate the SSE" }),
+          figure("SSE", { kind: "person", label: "By SSEs", about: "Rate the mentor" }),
+          figure("ONBOARDING", { kind: "form", label: "Onboarding", about: "Older forms with no rating" }),
         ]}
       />
       <div className="flex flex-wrap items-center gap-2">

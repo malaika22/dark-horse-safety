@@ -23,9 +23,10 @@ import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUr
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { OpsDetailStateGate, OpsWorkOrdersEmptyState } from "./operations-states";
 import { CancelWorkOrderModal, CloseRuleModal } from "./work-order-modals";
 
@@ -429,27 +430,24 @@ function Figures({ data, url, onPick }: { data: CrmWorkOrderFilters; url: typeof
   const n = (choices: CrmWorkOrderChoice[], value: string) => choices.find((choice) => choice.value === value)?.n ?? 0;
   const { status, billing, forms } = data.choices;
   const open = status.filter((choice) => isOpen(choice.value));
-  const figures: Array<{ title: string; n: number; value?: string; meta: string; patch: Partial<typeof NO_FIGURE> }> = [
-    { title: "All jobs", n: data.all, meta: data.period.label, patch: {} },
-    { title: "Open", n: open.reduce((sum, choice) => sum + choice.n, 0), meta: "Not finished yet", patch: { status: url.status && open.some(({ value }) => value === url.status) ? url.status : open.map(({ value }) => value).join(",") } },
-    { title: "Billed", n: n(billing, "BILLED"), value: `$${Math.round(data.billed).toLocaleString("en-US")}`, meta: `On ${plural(n(billing, "BILLED"), "job")}`, patch: { billing: "BILLED" } },
-    { title: "Waiting for approval", n: n(billing, "WAITING"), meta: "Tickets to approve", patch: { billing: "WAITING" } },
-    { title: "Not billed", n: n(billing, "NOT_BILLED"), meta: "Work on file, no bill", patch: { billing: "NOT_BILLED" } },
-    { title: "No safety forms", n: n(forms, "NONE"), meta: "Finished without one", patch: { forms: "NONE" } },
-    ...(["NO_PAPERWORK", "SCHEDULED", "ARCHIVED"] as const).map((state) => ({
-      title: statusWord(state),
-      n: n(status, state),
-      meta: { NO_PAPERWORK: "Only the work order", SCHEDULED: "Planned, not started yet", ARCHIVED: "Called off" }[state],
-      patch: { status: state },
-    })),
+  const figures: Array<{ n: number; value?: string; patch: Partial<typeof NO_FIGURE> } & Omit<Figure, "value">> = [
+    { label: "All jobs", n: data.all, note: data.period.label, patch: {} },
+    { kind: "job", label: "Open", n: open.reduce((sum, choice) => sum + choice.n, 0), about: "Not finished yet", patch: { status: url.status && open.some(({ value }) => value === url.status) ? url.status : open.map(({ value }) => value).join(",") } },
+    { kind: "bill", label: "Billed", n: n(billing, "BILLED"), value: `$${Math.round(data.billed).toLocaleString("en-US")}`, note: `On ${plural(n(billing, "BILLED"), "job")}`, patch: { billing: "BILLED" } },
+    { kind: "waiting", label: "Waiting for approval", n: n(billing, "WAITING"), about: "Tickets to approve", tone: "act", patch: { billing: "WAITING" } },
+    { kind: "money", label: "Not billed", n: n(billing, "NOT_BILLED"), about: "Work on file, no bill", tone: "act", patch: { billing: "NOT_BILLED" } },
+    { kind: "form", label: "No safety forms", n: n(forms, "NONE"), about: "Finished without one", tone: "act", patch: { forms: "NONE" } },
+    { kind: "draft", label: statusWord("NO_PAPERWORK"), n: n(status, "NO_PAPERWORK"), about: "Only the work order", patch: { status: "NO_PAPERWORK" } },
+    { kind: "date", label: statusWord("SCHEDULED"), n: n(status, "SCHEDULED"), about: "Planned, not started yet", patch: { status: "SCHEDULED" } },
+    { kind: "archived", label: statusWord("ARCHIVED"), n: n(status, "ARCHIVED"), about: "Called off", patch: { status: "ARCHIVED" } },
   ];
   const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
   const shown = figures.filter((figure, index) => !index || figure.n || (Object.values(figure.patch).some(Boolean) && isOn(figure.patch)));
   return (
-    <FilterFigures
-      figures={shown.map((figure) => {
-        const on = isOn(figure.patch);
-        return { title: figure.title, value: figure.value ?? count(figure.n), meta: figure.meta, on, onPick: () => onPick(on ? {} : figure.patch) };
+    <FigureRow
+      figures={shown.map(({ n, patch, ...figure }) => {
+        const on = isOn(patch);
+        return { ...figure, value: figure.value ?? count(n), on, onPick: () => onPick(on ? {} : patch) };
       })}
     />
   );

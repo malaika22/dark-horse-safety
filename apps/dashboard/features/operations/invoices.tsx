@@ -8,16 +8,22 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterFigures, RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
+import { RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { TicketLines, splitItem } from "@/features/records/ticket-lines";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { dueDate } from "./billing-list";
 
 export const INVOICE_STATE: Record<InvoiceState, { label: string; variant: DashboardBadgeVariant }> = {
   prepared: { label: "Prepared, not sent", variant: "warning" },
   sent: { label: "Marked as sent", variant: "success" },
   undone: { label: "Undone", variant: "neutral" },
+};
+const LOOKS: Record<InvoiceState, Pick<Figure, "kind" | "tone">> = {
+  prepared: { kind: "waiting", tone: "act" },
+  sent: { kind: "done" },
+  undone: { kind: "stopped" },
 };
 export const invoiceHref = (id: string) => `/operations/billing/invoices/${id}`;
 export const invoiceName = (number: string | null) => (number ? `Invoice ${number}` : "Invoice without a number");
@@ -131,12 +137,12 @@ export function InvoiceList() {
         <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel>
       ) : (
         <>
-          <FilterFigures
-            parts
+          <FigureRow
             figures={data.states.map((one) => ({
-              title: INVOICE_STATE[one.state].label,
+              ...LOOKS[one.state],
+              label: INVOICE_STATE[one.state].label,
               value: one.n.toLocaleString("en-US"),
-              meta: one.n ? money(one.amount) : "None",
+              note: one.n ? money(one.amount) : null,
               on: one.state === state,
               onPick: () => setUrl({ state: one.state === state ? "" : one.state, page: "1" }),
             }))}
