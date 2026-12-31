@@ -351,6 +351,9 @@ export type HrPhoneApp = {
     signUp: { approvedAt: string; approvedBy: string } | null;
   } | null;
   notificationsEnabled: boolean | null;
+  sync: { auto: boolean; everyMinutes: number } | null;
+  /** Used at clock-in when their default category is non-billable. */
+  nonBillableReason: string | null;
   /** lat and lng are null when the address was typed by hand. */
   home: { address: string | null; lat: number | null; lng: number | null; setAt: string | null } | null;
   homeRequests: Array<HrPhoneRequest & { address: string; lat: number | null; lng: number | null; reason: string | null }>;

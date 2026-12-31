@@ -27,8 +27,8 @@ const me = {
   assignedTruck: 'Truck 12',
   emergencyContact: { name: 'Sam', phone: '15550109999' },
   supervisor: { id: 'uuid', name: 'Grace Hopper', phone: '15550108888' },
-  homeLocation: { address: '1 Main St', lat: 32.78, lng: -96.8, setAt: '2026-11-01T12:00:00.000Z' },
-  settings: { defaultTimeCategory: 'REGULAR', notificationsEnabled: true },
+  homeLocation: { address: '1 Main St', lat: 32.78, lng: -96.8, setAt: '2026-11-01T12:00:00.000Z', verified: true },
+  settings: { defaultTimeCategory: 'REGULAR', defaultNonBillableReason: null, notificationsEnabled: true, autoSync: true, syncEveryMinutes: 15 },
 };
 
 const clock = {
@@ -90,6 +90,12 @@ const homeJob = {
   startTime: '08:00', endTime: '16:00', status: 'ACCEPTED', contactName: 'Linda M.', formsRequired: 5, formsSubmitted: 3, formsMissingBeforeWork: [missingForm],
 };
 
+const appAccess = { id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, decisionNote: null };
+const syncState = {
+  pendingCount: 1, failedCount: 0, lastSyncedAt: '2026-11-07T14:22:00.000Z', syncRequested: false,
+  devices: [{ deviceId: 'install-uuid', status: 'SYNCING', appVersion: '1.4.0', queued: 1, failed: 0, lastSyncLabel: 'JUST NOW' }],
+};
+
 @ApiTags('mobile-profile')
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
@@ -142,11 +148,11 @@ export class MobileProfileController {
   eq(@CurrentUser() u: AuthUser) { return this.s.equipment(u.id); }
 
   @Patch('me/settings')
-  @MobileOp('PR-7 Settings', { defaultTimeCategory: 'REGULAR', notificationsEnabled: true })
+  @MobileOp('PR-7 Settings. Send only what changed. defaultNonBillableReason stands in at clock-in when the category is NON_BILLABLE and no reason is sent.', me.settings)
   set(@CurrentUser() u: AuthUser, @Body() d: D.SettingsDto) { return this.s.settings(u.id, d); }
 
   @Post('me/location-access-requests')
-  @MobileOp('PR-8 Ask supervisor for location access. Status starts as SENT.', { id: 'uuid', status: 'SENT' })
+  @MobileOp('PR-8 Ask supervisor for location access. Status starts as SENT.', { id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z' })
   loc(@CurrentUser() u: AuthUser, @Body() d: D.NoteDto) { return this.s.locationAccess(u.id, d); }
 
   @Get('me/location-access-requests')
@@ -154,6 +160,14 @@ export class MobileProfileController {
     items: [{ id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, note: 'Location is off on my phone', decisionNote: null }],
   })
   locs(@CurrentUser() u: AuthUser) { return this.s.locationAccessRequests(u.id); }
+
+  @Post('me/access-requests')
+  @MobileOp('PR-9 Ask for access to the app, when every other call answers 403 MOBILE_ACCESS_DISABLED. A second one returns the open one.', appAccess)
+  acc(@CurrentUser() u: AuthUser) { return this.s.requestAppAccess(u.id); }
+
+  @Get('me/access-requests')
+  @MobileOp('PR-9b My requests for app access (newest first). Status is SENT or HANDLED.', { items: [appAccess] })
+  accs(@CurrentUser() u: AuthUser) { return this.s.appAccessRequests(u.id); }
 
   @Post('supervisor/messages')
   @MobileOp('MSG-1 Message supervisor', { id: 'uuid', sentAt: '2026-11-07T14:22:00.000Z' })
@@ -355,8 +369,13 @@ export class MobileClockController {
   flag(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.flag(u.id, id); }
 
   @Get('sync/status')
-  @MobileOp('SYNC-1 Sync status', { pendingCount: 0, failedCount: 0, lastSyncedAt: '2026-11-07T14:22:00.000Z' })
+  @MobileOp('SYNC-1 Sync status, as the office sees it. syncRequested: the office asked the phone to send what it holds.', syncState)
   ss(@CurrentUser() u: AuthUser) { return this.s.syncStatus(u.id); }
+
+  @Post('sync/report')
+  @HttpCode(200)
+  @MobileOp('SYNC-2 Tell the office what the phone still holds. Replaces the last report; an empty list means all is sent. Answers as SYNC-1.', syncState)
+  sr(@CurrentUser() u: AuthUser, @Body() d: D.QueueReportDto) { return this.s.reportQueue(u.id, d); }
 }
 
 @ApiTags('mobile-jobs')

@@ -209,7 +209,7 @@ No body. Returns the same session shape as login verify. Rejected if the account
 { "deviceId": "optional-install-id" }
 ```
 
-`deviceId` is optional. When present, that device’s push registration is deleted.
+`deviceId` is optional. When present, that device’s push registration is deleted and the office sees the phone as signed out.
 
 ```json
 { "data": { "loggedOut": true } }
@@ -231,6 +231,7 @@ Bearer required. These routes also require a linked employee with mobile access 
     "id": "user-uuid",
     "employeeId": "employee-uuid",
     "employeeCode": "E-1042",
+    "status": "ACTIVE",
     "name": "Ada Lovelace",
     "firstName": "Ada",
     "lastName": "Lovelace",
@@ -241,13 +242,15 @@ Bearer required. These routes also require a linked employee with mobile access 
     "assignedTruck": "Truck 12",
     "emergencyContact": { "name": "Sam", "phone": "15550109999" },
     "supervisor": { "id": "uuid", "name": "Grace Hopper", "phone": "15550108888" },
-    "homeLocation": { "address": "1 Main St", "lat": 32.78, "lng": -96.8, "setAt": "2026-11-01T12:00:00.000Z" },
-    "settings": { "defaultTimeCategory": "REGULAR", "notificationsEnabled": true }
+    "homeLocation": { "address": "1 Main St", "lat": 32.78, "lng": -96.8, "setAt": "2026-11-01T12:00:00.000Z", "verified": true },
+    "settings": { "defaultTimeCategory": "REGULAR", "defaultNonBillableReason": null, "notificationsEnabled": true, "autoSync": true, "syncEveryMinutes": 15 }
   }
 }
 ```
 
 `homeLocation` and `supervisor` are `null` when unset. `homeLocation.lat` and `lng` are both `null` when the address was typed by hand. `defaultTimeCategory`: `REGULAR` | `ON_JOB_TRAINING` | `NON_BILLABLE`.
+
+`status` (new) is the badge next to the name: `ACTIVE` | `NEED_REVIEW` | `OFFLINE`. `homeLocation.verified` (new) is `true` when the office approved this address; the first address, set on the phone, is `false`. There is no photo of the person: show the initials.
 
 ### `PATCH /me`
 
@@ -346,14 +349,20 @@ The last 20, newest first. `status`: `PENDING_REVIEW` | `APPROVED` | `REJECTED`.
 ### `PATCH /me/settings`
 
 ```json
-{ "defaultTimeCategory": "REGULAR", "notificationsEnabled": true }
+{ "defaultTimeCategory": "NON_BILLABLE", "defaultNonBillableReason": "Safety training", "notificationsEnabled": true, "autoSync": true, "syncEveryMinutes": 15 }
 ```
 
-Both optional. Returns the saved settings object only:
+All optional: send only what changed. Returns the saved settings object only:
 
 ```json
-{ "data": { "defaultTimeCategory": "REGULAR", "notificationsEnabled": true } }
+{ "data": { "defaultTimeCategory": "NON_BILLABLE", "defaultNonBillableReason": "Safety training", "notificationsEnabled": true, "autoSync": true, "syncEveryMinutes": 15 } }
 ```
+
+| Field (new) | Meaning |
+|---|---|
+| `defaultNonBillableReason` | Max 500. Used at clock-in when the default category is `NON_BILLABLE` and no `nonBillableReason` is sent. An empty text removes it. Without one, such a clock-in is `400 VALIDATION_ERROR` |
+| `autoSync` | The app sends its offline queue by itself. The app does the work; the server only keeps the choice |
+| `syncEveryMinutes` | 5 to 1440 |
 
 ### `POST /me/location-access-requests`
 
@@ -364,7 +373,7 @@ Ask the supervisor to turn location permission guidance on. Idempotent.
 ```
 
 ```json
-{ "data": { "id": "uuid", "status": "SENT" } }
+{ "data": { "id": "uuid", "status": "SENT", "createdAt": "2026-11-07T14:22:00.000Z" } }
 ```
 
 ### `GET /me/location-access-requests`
@@ -382,6 +391,16 @@ The last 20, newest first. `status`: `SENT` | `APPROVED` | `DENIED`. An approval
 ```
 
 `decisionNote` (new): as for the home location above.
+
+### `POST /me/access-requests` and `GET /me/access-requests` (new)
+
+"Request access" on the Permission denied screen: for a person whose app access is off, so every other route answers `403 MOBILE_ACCESS_DISABLED`. These two still work. No body. The office reads it under Technician messages and turns the access on (or not) on the employee record.
+
+```json
+{ "data": { "id": "uuid", "status": "SENT", "createdAt": "2026-11-07T14:22:00.000Z", "reviewer": null, "decidedAt": null, "decisionNote": null } }
+```
+
+`status`: `SENT` | `HANDLED`. A second `POST` returns the open request. `409 ACCESS_ALREADY_ON` when the access is on: load `GET /me` again. The `GET` lists the last 20 in `items`. `HANDLED` does not say that the access is on: `GET /me` does.
 
 ### `POST /supervisor/messages`
 
@@ -524,7 +543,7 @@ Address suggestions for the home address screen. Fewer than 3 characters returns
 
 `nextJob` is the first item of `schedule`, or `null` when the technician has no posted or accepted job **on that day**. A job on a later day is not shown here; use `GET /jobs`. Schedule status is `ASSIGNED` (server status `POSTED`, waiting for accept/decline) or `ACCEPTED`. `onCall` is `null` when the employee is not on the day’s roster.
 
-`unsyncedCount` is always `0`. The device owns the offline queue. Use `GET /sync/status` for failures the server already knows about.
+`unsyncedCount` is what this person's phones last told the server they still hold (`POST /sync/report`). The device owns the offline queue, so show its own count.
 
 ### `GET /on-call?from=2026-11-01&to=2026-11-30`
 
@@ -782,6 +801,7 @@ Send events in the order they happened. Each event is applied with its own `clie
 
 ```json
 {
+  "deviceId": "install-uuid",
   "events": [
     {
       "clientRequestId": "uuid-1",
@@ -797,7 +817,7 @@ Send events in the order they happened. Each event is applied with its own `clie
 }
 ```
 
-`type`: `CLOCK_IN` | `CLOCK_OUT` | `PAUSE` | `RESUME`. Max 100 events. `payload` is the same body as the matching live route, without `clientRequestId` (the server copies it from the event).
+`type`: `CLOCK_IN` | `CLOCK_OUT` | `PAUSE` | `RESUME`. Max 100 events. `payload` is the same body as the matching live route, without `clientRequestId` (the server copies it from the event). `deviceId` (new, optional) is the phone that sends them; without it a failure is listed under the phone seen last. A failed event leaves the office's list when the same `clientRequestId` succeeds later.
 
 ```json
 {
@@ -825,10 +845,30 @@ Drop `ok: true` events from the local queue. When `ok` is false, `permanent` tel
 ### `GET /sync/status`
 
 ```json
-{ "data": { "pendingCount": 0, "failedCount": 0, "lastSyncedAt": "2026-11-07T14:22:00.000Z" } }
+{
+  "data": {
+    "pendingCount": 1, "failedCount": 0, "lastSyncedAt": "2026-11-07T14:22:00.000Z", "syncRequested": false,
+    "devices": [{ "deviceId": "install-uuid", "status": "SYNCING", "appVersion": "1.4.0", "queued": 1, "failed": 0, "lastSyncLabel": "JUST NOW" }]
+  }
+}
 ```
 
-`pendingCount` is always 0 (the device owns the queue). `failedCount` counts unread `OFFLINE_SYNC_FAILED` notifications when the server knows no device for this person. `lastSyncedAt` is the time of this request, not the last successful replay.
+What the office sees, over all phones this person is signed in on. `lastSyncedAt` is the last time one of them registered, clocked or synced. `syncRequested` (new) is `true` when the office pressed Force sync: send the queue now, then `POST /sync/report`. `failedCount` counts unread `OFFLINE_SYNC_FAILED` notifications when the server knows no device for this person.
+
+### `POST /sync/report` — what the phone still holds (new)
+
+The offline queue lives on the phone. This tells the office what is in it, so Mobile sync on the dashboard shows it. Send it after each sync, and after the technician deletes or retries an item.
+
+```json
+{
+  "deviceId": "install-uuid",
+  "items": [
+    { "clientRequestId": "uuid-1", "type": "FORM_SUBMISSION", "status": "FAILED", "relatedTo": "JSA, WO-100", "createdAt": "2026-11-07T14:11:00.000Z", "errorMessage": "Server timeout", "sizeBytes": 48213 }
+  ]
+}
+```
+
+`items` is the whole queue (max 200) and replaces the last report; an empty list means all is sent. `type`: `TIME_EVENT` | `GPS_EVENT` | `FORM_SUBMISSION` | `FORM_DRAFT` | `PHOTO` | `NOTE` | `SIGNATURE` | `ADDITIONAL_FORM_REQUEST` | `TIME_CORRECTION` | `TIME_OFF` | `SALES_TICKET` | `CLOSEOUT` | `OTHER`. `status`: `QUEUED` | `FAILED`. It only lists the items; send each one with its own route. Returns **200** with the body of `GET /sync/status`. `404 DEVICE_NOT_REGISTERED`: call `POST /devices` first.
 
 ### `POST /clock/gps-explanation`
 
@@ -2308,7 +2348,7 @@ No body.
 6. Before the token’s `expiresAt`, `POST /auth/refresh` and replace the stored token.
 7. On logout, `POST /auth/logout` with `deviceId`, then delete the token locally.
 
-Offline clock actions go into a local queue and flush with `POST /clock/sync` in chronological order. Do not also call the live clock route for an event you have queued.
+Offline clock actions go into a local queue and flush with `POST /clock/sync` in chronological order. Do not also call the live clock route for an event you have queued. When the queue has been sent, call `POST /sync/report` with what is left.
 
 ---
 

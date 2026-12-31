@@ -4,7 +4,7 @@ import { NOT_CLIENT, isClientRecord } from '../common/client-record';
 import { nextCode } from '../common/services/next-code';
 import { JobFlowService, jobOnHold, technicianUser } from '../crm/work-orders/job-flow.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, ResumeDto, SyncDto } from './dto/mobile.dto';
+import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, QueueReportDto, ResumeDto, SyncDto } from './dto/mobile.dto';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, hhmm, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
 import { YARD_TZ } from '../common/utils/yard-time.util';
@@ -88,7 +88,10 @@ export class MobileClockService {
         throw new ConflictException({ code: 'ALREADY_CLOCKED_IN', message: 'You are already clocked in.' });
       }
       const category = (dto.category ?? e.defaultTimeCategory ?? 'REGULAR') as TimeEntryCategory;
-      if (category === 'NON_BILLABLE' && !dto.nonBillableReason?.trim()) {
+      const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
+      // The reason they chose with their default category stands in for one that was not typed.
+      const nonBillableReason = dto.nonBillableReason?.trim() || (e.defaultTimeCategory === 'NON_BILLABLE' ? profile?.nonBillableReason : null);
+      if (category === 'NON_BILLABLE' && !nonBillableReason) {
         throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A reason is required for non-billable time.', details: { nonBillableReason: 'Required' } });
       }
       const at = dto.capturedAt ? new Date(dto.capturedAt) : new Date();
@@ -109,7 +112,6 @@ export class MobileClockService {
       const distM = hasGps && jobHasCoords ? haversineMeters(dto.lat!, dto.lng!, loc.latitude!, loc.longitude!) : null;
       const r = await siteRadiusFt(this.prisma, loc);
 
-      const profile = await this.prisma.mobileProfile.findUnique({ where: { userId } });
       const fromHome =
         hasGps && profile?.homeLat != null && profile.homeLng != null &&
         haversineMeters(dto.lat!, dto.lng!, profile.homeLat, profile.homeLng) * FT_PER_M <= r &&
@@ -136,7 +138,7 @@ export class MobileClockService {
             notes: noteText(dto.note) ? [newNote(noteText(dto.note), at, 'CLOCK_IN')] : undefined,
             source: 'MOBILE',
             billable: category !== 'NON_BILLABLE',
-            nonBillableReason: category === 'NON_BILLABLE' ? dto.nonBillableReason : undefined,
+            nonBillableReason: category === 'NON_BILLABLE' ? nonBillableReason : undefined,
             customerName: wo?.customer.name,
             jobLocation: loc?.name,
             jobSiteLabel: loc?.name,
@@ -323,7 +325,14 @@ export class MobileClockService {
     const { employee } = await this.ctx.actor(userId);
     const failed = results.filter((row) => !(row as { ok: boolean }).ok);
     await this.link.recordHeartbeat(employee);
-    await this.link.recordSyncFailures(employee, failed.map((row) => ({ detail: String((row as { error?: { message?: string } }).error?.message ?? 'Sync failed') })));
+    await this.link.recordSync(
+      userId,
+      dto.events.map((event, i) => {
+        const result = results[i] as { ok: boolean; error?: { message?: string } };
+        return { clientRequestId: event.clientRequestId, type: event.type, error: result.ok ? null : String(result.error?.message ?? 'Sync failed') };
+      }),
+      dto.deviceId,
+    );
     if (failed.length) {
       await this.ctx.notify(this.prisma, userId, {
         thread: `sync:${Date.now()}`,
@@ -408,7 +417,14 @@ export class MobileClockService {
 
   /** SYNC-1 */
   async syncStatus(userId: string) {
+    await this.ctx.actor(userId);
+    return { data: await this.link.syncSnapshot(userId) };
+  }
+
+  /** SYNC-2. What the phone still holds, for the office. */
+  async reportQueue(userId: string, dto: QueueReportDto) {
     const { employee } = await this.ctx.actor(userId);
-    return { data: await this.link.syncSnapshot(employee, userId) };
+    await this.link.saveQueue(employee, userId, dto);
+    return this.syncStatus(userId);
   }
 }

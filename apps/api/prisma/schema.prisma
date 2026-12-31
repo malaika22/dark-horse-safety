@@ -2889,6 +2889,11 @@ model MobileProfile {
   homeLng              Float?
   homeLocationSetAt    DateTime?
   notificationsEnabled Boolean   @default(true)
+  /// The phone sends what it holds by itself, this often.
+  autoSync             Boolean   @default(true)
+  syncEveryMinutes     Int       @default(15)
+  /// Used at clock-in when the default category is NON_BILLABLE and no reason is sent.
+  nonBillableReason    String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }
@@ -3226,6 +3231,8 @@ model FieldDevice {
   platform       String?
   connectivity   String?
   sessionLabel   String?
+  /// The office asked the phone to send what it holds; empty again once it has.
+  syncRequestedAt DateTime?
   updatedAt      DateTime               @updatedAt
   queueItems     FieldDeviceQueueItem[]
   history        DeviceHistoryEvent[]
@@ -3248,6 +3255,8 @@ model FieldDeviceQueueItem {
   status       String
   errorLabel   String?
   errorCode    String?
+  /// The phone's own id of the event, when the phone sent one.
+  clientRequestId String?
   sortOrder    Int         @default(0)
 
   @@index([deviceId])
