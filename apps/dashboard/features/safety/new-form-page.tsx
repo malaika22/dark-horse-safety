@@ -16,8 +16,8 @@ import { FormQuestions, askedQuestions, formStatus } from "./safety-form-questio
 
 /** Two of the approved papers are parts of the app, not forms to fill in. */
 const BUILT_IN = [
-  { title: "Sales Ticket", about: "Technicians fill it in on the phone for each job.", href: "/operations/sales-tickets", link: "Open Sales Ticket" },
-  { title: "Vendor Purchase Order", about: "The office makes it for a job.", href: "/operations/purchase-orders", link: "Open Purchase Order" },
+  { title: "Sales Ticket", about: "Technicians fill it in on the phone for each job.", href: "/operations/sales-tickets", link: "Open sales tickets" },
+  { title: "Vendor Purchase Order", about: "The office makes it for a job.", href: "/operations/purchase-orders", link: "Open purchase orders" },
 ];
 
 const NEWER = "A newer approved version exists. Your form stays as it is until you change it.";
