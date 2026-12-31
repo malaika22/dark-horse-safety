@@ -7,6 +7,7 @@ import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, safetyObservations, type IncidentReportBody } from './safety-records.service';
 import { ReportsHubService } from './reports-hub.service';
 import { SafetySaveInterceptor } from './safety-save.interceptor';
+import { filingOnRecord, sentOnRecord } from '../../forms/filing-facts';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from './safety-input';
 import { JsaDetailsService } from './jsa-details';
@@ -117,8 +118,18 @@ export class SafetyRecordsController {
 
   /** The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. */
   private async shownPermit<T extends PermitRecord>(row: T) {
-    const [shown, links] = await Promise.all([this.jsa.enrich(row), recordPages(this.prisma, { job: row.wo, customer: row.customer })]);
-    return { ...shown, links };
+    const [shown, links, sent] = await Promise.all([
+      this.jsa.enrich(row),
+      recordPages(this.prisma, { job: row.wo, customer: row.customer }),
+      row.source === 'handoff' ? filingOnRecord(this.prisma, row.id, row.dateOn) : null,
+    ]);
+    const { time, place } = sent ?? {};
+    return {
+      ...shown,
+      ...(time && !shown.submittedWhen.includes(time) ? { submittedWhen: `${shown.submittedWhen} · ${time}` } : {}),
+      gps: shown.gps || (place ? `${place.lat}, ${place.lng}` : undefined),
+      links,
+    };
   }
 
   @Get('permits/:id')
@@ -261,7 +272,11 @@ export class SafetyRecordsController {
   async audit(@Param('id') id: string) {
     const row = this.ops.audit(id);
     const { wo, company, asset, names } = row.detail ?? {};
-    return { data: { ...row, links: await recordPages(this.prisma, { job: wo, customer: company, assets: [asset], people: Object.values(names ?? {}) }) } };
+    const [links, sent] = await Promise.all([
+      recordPages(this.prisma, { job: wo, customer: company, assets: [asset], people: Object.values(names ?? {}) }),
+      row.client ? sentOnRecord(this.prisma, row.id, row.dateOn) : null,
+    ]);
+    return { data: { ...row, links, sent } };
   }
 
   @UseGuards(ManagerGuard)
@@ -329,7 +344,11 @@ export class SafetyRecordsController {
   @Get('compliance-documents/:id')
   async document(@Param('id') id: string) {
     const doc = this.service.document(id);
-    return { data: { ...doc, links: await recordPages(this.prisma, { job: doc.woNumber, customer: doc.customer, people: [doc.technician] }) } };
+    const [links, sent] = await Promise.all([
+      recordPages(this.prisma, { job: doc.woNumber, customer: doc.customer, people: [doc.technician] }),
+      doc.submittedTime || !doc.readOnlyReason ? null : filingOnRecord(this.prisma, doc.id, doc.submittedAt),
+    ]);
+    return { data: { ...doc, submittedTime: doc.submittedTime ?? sent?.time ?? null, links } };
   }
 
   @UseGuards(ManagerGuard)
@@ -446,12 +465,15 @@ export class SafetyRecordsController {
   async incident(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     const admin = await isAdmin(this.prisma, user.id);
     const row = this.service.incident(id, admin);
-    const links = await recordPages(this.prisma, {
-      customer: row.customer,
-      site: row.location,
-      people: [...row.detail.people.map((person) => person.name), row.names?.investigator ?? row.investigator, row.names?.supervisor],
-    });
-    return { data: { ...row, links, notes: this.ops.notesFor(id) } };
+    const [links, sent] = await Promise.all([
+      recordPages(this.prisma, {
+        customer: row.customer,
+        site: row.location,
+        people: [...row.detail.people.map((person) => person.name), row.names?.investigator ?? row.investigator, row.names?.supervisor],
+      }),
+      row.source === 'handoff' ? sentOnRecord(this.prisma, row.id) : null,
+    ]);
+    return { data: { ...row, links, sent, notes: this.ops.notesFor(id) } };
   }
 
   @UseGuards(ManagerGuard)
@@ -494,7 +516,11 @@ export class SafetyRecordsController {
   @Get('bbs/:id')
   async observation(@Param('id') id: string) {
     const row = this.service.observation(id);
-    return { data: { ...row, links: await this.bbsDetails.links(row, safetyObservations()) } };
+    const [links, sent] = await Promise.all([
+      this.bbsDetails.links(row, safetyObservations()),
+      row.readOnlyReason ? sentOnRecord(this.prisma, row.id, row.dateOn ?? null) : null,
+    ]);
+    return { data: { ...row, links, sent } };
   }
 
   @Post('bbs')

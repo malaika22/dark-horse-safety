@@ -239,7 +239,9 @@ export class JsaDetailsService {
       const photos = detail.mediaIds.size && record.wo && record.wo !== '—'
         ? (await linkedWorkOrderPhotos(this.prisma, record.wo)).filter((photo) => detail.mediaIds.has(photoId(photo.url)))
         : [];
-      return merge(record, detail, photos);
+      // Where it was filled in is said at the top of the page, not among the answers.
+      const gps = detail.fields.find((field) => field.label === 'GPS')?.value;
+      return { ...merge(record, { ...detail, fields: detail.fields.filter((field) => field.label !== 'GPS') }, photos), ...(gps ? { gps } : {}) };
     } catch (error) {
       this.log.warn(`JSA details for ${record.id} not read: ${(error as Error).message}`);
       return record;
@@ -247,7 +249,7 @@ export class JsaDetailsService {
   }
 }
 
-/** Fields the record already has (location, GPS, calibration due...) stay, unless blank; the form's job description wins. */
+/** Fields the record already has (location, calibration due...) stay, unless blank; the form's job description wins. */
 export function merge<T extends PermitRecord>(
   record: T,
   detail: Omit<Detail, 'photos'>,

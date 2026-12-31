@@ -559,7 +559,7 @@ export class QuotesService {
   private async forms(quoteNumbers: string[]) {
     if (!quoteNumbers.length) return new Map<string, QuoteForm>();
     const rows = await this.prisma.$queryRaw<(QuoteFormRow & { quote: string })[]>`
-      SELECT payload->>'submission_number' AS quote, payload->'fields' AS fields FROM "HandoffRecord"
+      SELECT payload->>'submission_number' AS quote, payload->'fields' AS fields, payload->>'submission_date' AS day FROM "HandoffRecord"
       WHERE dataset = 'supp_customer_quotes' AND payload->>'submission_number' IN (${Prisma.join(quoteNumbers)})
       ORDER BY (payload->>'source_row')::int`;
     const byQuote = new Map<string, QuoteFormRow[]>();

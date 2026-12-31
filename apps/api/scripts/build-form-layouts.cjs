@@ -37,10 +37,9 @@ const LISTS = {
   atmospheric_readings: { CONFINED_SPACE_PERMIT: 'CONTINIUOUS MONITORING RESULTS', HOT_WORK_PERMIT: 'TEST TIME' },
   fire_extinguishers: 'LOCATION',
 };
-// Header facts of a filing, shown at the top of the page; the rest of the record is the form's own answers.
-const PERMIT_META = new Set(['submission_number', 'date', 'technician', 'status', 'permit_type', 'source_form', 'wo_number', 'source_file',
-  'form_version', 'submission_time', 'submission_location']);
-const EXPORT_META = new Set([SECTION, 'EMPLOYEE NAME', 'SUBMISSION DATE', 'SUBMISSION TIME', 'SUBMISSION LOCATION']);
+// Header facts of a filing, shown at the top of the page; the rest of the record is the form's own answers. Needs Node 22.18.
+const { PERMIT_FACTS, isFilingName } = require('../src/forms/filing-facts.ts');
+const PERMIT_META = new Set(PERMIT_FACTS);
 
 /** Adds one form's keys to the order: a new one goes right after the key it follows. */
 function place(order, keys) {
@@ -92,7 +91,7 @@ function read(folder) {
         if (!row.form_name || !row.submission_number || !row.fields) continue;
         if (row.access_tier !== 'standard') throw new Error(`${file}: a row is not standard`);
         const rename = OURS[row.form_name]?.rename ?? ((q) => q);
-        const filled = Object.entries(row.fields).filter(([q, v]) => !EXPORT_META.has(q) && text(v));
+        const filled = Object.entries(row.fields).filter(([q, v]) => !isFilingName(q) && text(v));
         const answers = Object.fromEntries(filled.map(([q, v]) => [rename(q, row.fields), text(v)]));
         // Forms the client could not tie to a job are not in the app yet; they still say what the form asks.
         const loaded = !/^unlinked_|^unmatched_/.test(file);

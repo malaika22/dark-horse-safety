@@ -71,6 +71,15 @@ describe('readQuoteForm', () => {
     ).toContain('yes');
   });
 
+  it('leaves out the day the quote was filed, and keeps another day', () => {
+    const dates = (day: string) =>
+      readQuoteForm([{ ...row({ DATE: '02/03/2026' }), day }])!.answers.filter(
+        (a) => a.label === 'Date',
+      );
+    expect(dates('2026-02-03')).toEqual([]);
+    expect(dates('2026-02-05')).toEqual([{ label: 'Date', value: '02/03/2026' }]);
+  });
+
   it('is null for a quote made in the app', () => {
     expect(readQuoteForm([])).toBeNull();
   });

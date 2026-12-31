@@ -6,7 +6,7 @@ import { normalizeDefinition } from '../mobile/mobile-form-schema';
 import type { PrismaService } from '../prisma/prisma.service';
 import { formLayout, type FormLayout } from './form-layouts';
 import { answersFromPermit, answersFromRows, appFormBody, formBody, type FormBody } from './form-view';
-import { FormsService, placeOf } from './forms.service';
+import { FormsService } from './forms.service';
 
 const picture = (id: number) => `https://www.gocanvas.com/values/${id}`;
 const stored = (id: number) => `https://files.example.com/media/x/${id}.jpg`;
@@ -119,6 +119,17 @@ describe('a filed form, as it was filled in', () => {
     expect(JSON.stringify(await jsa())).not.toContain('•');
   });
 
+  it('says who, when and where at the top only: the same is no answer, another person is one', async () => {
+    const layout = await layoutOf('JOB SAFETY ANALYSIS');
+    const rows = [{ fields: { ...jsaRows[0].fields, 'EMPLOYEE NAME': 'Alex Example', COORDINATES: '31.5,-102.25' } }];
+    const read = (by: string) =>
+      JSON.stringify(formBody(layout, answersFromRows(layout, rows), '2024-05-01', pictures, undefined, { by, day: '2024-05-01', place: { lat: 31.5, lng: -102.25 } }));
+    expect(read('Alex Example')).not.toMatch(/COORDINATES|EMPLOYEE NAME/);
+    expect(read('Sam Example')).toContain('"question":"EMPLOYEE NAME","kind":"text","text":"Alex Example"');
+    // Nor is a missing position a question left blank.
+    expect(JSON.stringify(await jsa())).not.toContain('COORDINATES');
+  });
+
   it('drops no answer: one no layout knows shows at the end', async () => {
     const body = await jsa('2024-05-01', [...jsaRows, { source_row: 9, fields: { 'A NEW QUESTION': 'An answer' } }]);
     expect(body.sections.at(-1)).toMatchObject({ title: 'Other answers', items: [{ question: 'A NEW QUESTION', text: 'An answer' }] });
@@ -173,6 +184,10 @@ describe('a filed form, as it was filled in', () => {
     ]);
     expect(body.sections[0].blank).toEqual(['Notes']);
     expect(answer(body, 'gone')?.text).toBe('Kept');
+    const named = normalizeDefinition([{ id: 's1', title: 'Top', fields: [{ id: 'n', type: 'TEXT', label: 'EMPLOYEE NAME' }, { id: 'd', type: 'DATE', label: 'DATE' }] }]);
+    const sent = (n: string, d: string) => appFormBody(named, { n, d }, 'Alex Example', { by: 'Alex Example', day: '2026-02-03' }).sections;
+    expect(sent('Alex Example', '2026-02-03')).toEqual([]);
+    expect(sent('Sam Example', '2026-02-01')[0].items.map((item) => item.text)).toEqual(['Sam Example', '2026-02-01']);
   });
 });
 
@@ -201,15 +216,6 @@ describe('the layouts', () => {
 
   it('answer null for a form there is no layout for', async () => {
     expect(await formLayout('constructor')).toBeNull();
-  });
-});
-
-describe('placeOf', () => {
-  it('reads a point, and says none for an empty or zero one', () => {
-    expect(placeOf('31.434921', '-101.420647')).toEqual({ lat: 31.434921, lng: -101.420647 });
-    expect(placeOf('', undefined)).toBeNull();
-    expect(placeOf(0, 0)).toBeNull();
-    expect(placeOf('north', '-101.4')).toBeNull();
   });
 });
 

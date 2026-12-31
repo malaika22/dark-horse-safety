@@ -3,6 +3,7 @@ import { AccountStatus, CrmRecordStatus, SalesActivityType } from '@prisma/clien
 import { MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import { FLEET_TZ } from '../../fleet/common/fleet.util';
+import { filingIn, isFilingFact } from '../../forms/filing-facts';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardDayStart } from '../../common/utils/yard-time.util';
 import { BookClubDto, RemindDto, ReviewDto, WeeklyReportDto } from './accountability.dto';
@@ -74,8 +75,8 @@ export const lateBy = (ms: number) => {
 /** "MAR 26, 2026 · 8:19 AM" in yard time. */
 const submittedOn = (at: Date) =>
   `${dateFormat.format(at).toUpperCase()} · ${timeFormat.format(at)}`;
-/** Book club form fields shown elsewhere on the row (or not answers at all). */
-const BOOK_FORM_META = new Set(['DATE', 'TIME', 'MONTH', 'LOCATION', 'OVERALL RATING', 'SUBMITTER NAME', 'BOOK TITLE & AUTHOR']);
+/** Book club answers shown elsewhere on the row. */
+const ON_THE_ROW = new Set(['MONTH', 'OVERALL RATING', 'BOOK TITLE & AUTHOR']);
 const submittedLabel = (at: Date) => `${weekdayFormat.format(at).toUpperCase()} ${timeFormat.format(at).replace(' ', '').toUpperCase()}`;
 
 /**
@@ -321,7 +322,8 @@ export class AccountabilityService {
     const now = new Date();
     for (const row of imported) {
       const month = bookClubMonth(row.f.MONTH, row.date);
-      const filed = formFiledAt(row.date, row.f.TIME);
+      const sent = { by: row.name, day: row.date, ...filingIn([row.f]) };
+      const filed = formFiledAt(row.date, sent.time);
       items.push({
         id: `import:${row.sub}`,
         repId: '',
@@ -335,7 +337,7 @@ export class AccountabilityService {
         submittedAt: filed,
         submittedLabel: submittedOn(filed),
         answers: Object.entries(row.f)
-          .filter(([question, answer]) => !BOOK_FORM_META.has(question) && answer?.trim())
+          .filter(([question, answer]) => !ON_THE_ROW.has(question) && answer?.trim() && !isFilingFact(question, answer, sent))
           .map(([question, answer]) => ({ question, answer: answer!.trim() })),
         reviewed: false,
         reviewNote: null,

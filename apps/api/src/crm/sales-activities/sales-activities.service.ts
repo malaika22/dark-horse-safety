@@ -19,6 +19,7 @@ import {
   yardTodayYmd,
   yardYmd,
 } from '../../common/utils/yard-time.util';
+import { filingIn, isFilingFact } from '../../forms/filing-facts';
 import { PrismaService } from '../../prisma/prisma.service';
 import { APP_REMINDER, followUpDue, REP_ACTIVITY } from '../common/rep-activity';
 import { activityRepWhere } from '../common/rep.util';
@@ -280,7 +281,8 @@ export class SalesActivitiesService {
       found.set(r.code, {
         contact: splitQuoteContact(r.name).name || null,
         customer: r.customer?.trim() || null,
-        location: r.location?.trim() || null,
+        // The phone's position is no place's name; the page has it as a map link.
+        location: isFilingFact('LOCATION', r.location, filingIn([{ LOCATION: r.location }])) ? null : r.location?.trim() || null,
         phone: r.phone?.trim() || null,
         email: r.email?.trim() || null,
         channel: r.channel?.trim() || null,
