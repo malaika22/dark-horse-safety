@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardBadge,
   DashboardDataTable,
   DashboardPagination,
   DashboardSearchInput,
@@ -166,11 +167,11 @@ export function SalesTicketsPage() {
         header: "Ticket / WO",
         className: "min-w-[120px]",
         cell: (row) => (
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={`/operations/sales-tickets/${row.id}`}
-                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.code}
@@ -203,7 +204,7 @@ export function SalesTicketsPage() {
         className: "min-w-[180px]",
         wrap: true,
         cell: (row) => (
-          <div className="flex flex-col">
+          <div className="flex flex-col gap-0.5">
             <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.customerName ?? "—"}</span>
             {row.locationLabel ? <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.locationLabel}</span> : null}
           </div>
@@ -251,6 +252,8 @@ export function SalesTicketsPage() {
       {
         id: "amt",
         header: "Amount",
+        align: "right",
+        strong: true,
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -280,9 +283,9 @@ export function SalesTicketsPage() {
         wrap: true,
         cell: (row) => (
           <div className="font-sans text-[13px] normal-case">
-            <p className="text-[#E4E4E7]">{row.billing.label}</p>
+            <DashboardBadge variant={["approval", "po", "ready", "prepared"].includes(row.billing.state) ? "warning" : row.billing.state === "sent" ? "success" : "neutral"}>{row.billing.label}</DashboardBadge>
             {row.billing.checks.map((check) => (
-              <p key={check} className="text-[12px] text-[#A1A1AA]">{check}</p>
+              <p key={check} className="mt-1 text-[12px] text-[#A1A1AA]">{check}</p>
             ))}
           </div>
         ),

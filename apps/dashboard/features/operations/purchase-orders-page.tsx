@@ -178,6 +178,8 @@ export function PurchaseOrdersPage() {
       {
         id: "total",
         header: "Total",
+        align: "right",
+        strong: true,
         cell: (row) => <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.amountLabel}</span>,
       },
       {
