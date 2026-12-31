@@ -1,29 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { DashboardExportMenu, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi, type HrPayrollException, type HrPayrollKpi } from "@/lib/hr-api";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
-import {
-  ResolveClockOutModal,
-  ResolveDocsModal,
-  ResolveEditRequestModal,
-  ResolveFormModal,
-  ResolveGpsModal,
-  type ResolveKind,
-} from "@/features/hr/payroll-resolve-modals";
+import { ResolveClockOutModal } from "@/features/hr/payroll-resolve-modals";
 import { LockCycleDialog, UnlockCycleDialog } from "./cycle-lock-dialogs";
+import { people } from "./payroll-left";
 import { PayrollStep, type Payroll } from "./payroll-parts";
 import { hours } from "./time-words";
 
-/** The exception being resolved, with what its dialog shows. */
-type Resolving = { kind: ResolveKind; id: string; meta: string; entry: Record<string, string> };
+/** The forgotten clock-out being entered, with what its dialog shows. */
+type Resolving = { id: string; meta: string; entry: Record<string, string> };
 
 /** Payroll, step 1: check, approve and lock a pay cycle. */
 export function PayrollReview({ payroll }: { payroll: Payroll }) {
-  const router = useRouter();
   const { busy, run, reload } = payroll;
   const { askConfirm, dialogs } = useCrmDialogs();
   const [resolving, setResolving] = React.useState<Resolving | null>(null);
@@ -31,10 +23,9 @@ export function PayrollReview({ payroll }: { payroll: Payroll }) {
 
   const openException = (exception: HrPayrollException) =>
     void run(async () => {
-      const kind = (exception.kind || exception.id) as ResolveKind;
       if (!exception.targetId) throw new Error("This exception has nothing to open");
-      const { data } = await hrApi.payrollResolveContext(kind, exception.targetId);
-      setResolving({ kind, id: exception.targetId, meta: String(data.metaLine ?? ""), entry: (data.entry as Record<string, string> | undefined) ?? {} });
+      const { data } = await hrApi.payrollResolveContext("clock-out", exception.targetId);
+      setResolving({ id: exception.targetId, meta: String(data.metaLine ?? ""), entry: (data.entry as Record<string, string> | undefined) ?? {} });
     });
   /** One answer to the open exception; the figures follow. */
   const resolve = (work: (id: string) => Promise<string>) => {
@@ -49,9 +40,10 @@ export function PayrollReview({ payroll }: { payroll: Payroll }) {
   const message = (res: { data: { message: string } }) => res.data.message;
 
   const approve = async (cycle: HrPayrollKpi) => {
+    const notReady = (cycle.statuses.BLOCK ?? 0) + (cycle.statuses.REVIEW ?? 0);
     const ok = await askConfirm({
       title: "Approve payroll total",
-      description: `Cycle ${cycle.cycleCode} (${cycleDates(cycle)}): ${cycle.people} people, ${hours(cycle.checks ? cycle.hours.paid : cycle.basisHours)}. Gross: ${cycle.gross}. This is recorded with the time and cannot be undone here.`,
+      description: `Cycle ${cycle.cycleCode} (${cycleDates(cycle)}): ${people(cycle.people)}, ${hours(cycle.checks ? cycle.hours.paid : cycle.basisHours)}. Gross: ${cycle.gross}${cycle.withoutPay ? `, not known for ${people(cycle.withoutPay)}` : ""}. ${notReady ? `${people(notReady)} ${notReady === 1 ? "is" : "are"} not ready yet: blocked or still to review. ` : ""}This is recorded with the time and cannot be undone here.`,
       confirmLabel: "Approve",
     });
     if (ok)
@@ -69,7 +61,6 @@ export function PayrollReview({ payroll }: { payroll: Payroll }) {
     });
 
   const entry = resolving?.entry ?? {};
-  const dialog = (kind: ResolveKind) => ({ open: resolving?.kind === kind, busy, metaLine: resolving?.meta ?? "", onClose: () => setResolving(null) });
 
   return (
     <PayrollStep
@@ -106,46 +97,15 @@ export function PayrollReview({ payroll }: { payroll: Payroll }) {
     >
       {dialogs}
       <ResolveClockOutModal
-        {...dialog("clock-out")}
+        open={Boolean(resolving)}
+        busy={busy}
+        metaLine={resolving?.meta ?? ""}
+        onClose={() => setResolving(null)}
         issue={entry.issue ?? ""}
         clockIn={entry.clockIn ?? ""}
         clockOutDisplay={entry.clockOut ?? ""}
         onAskEmployee={() => resolve((id) => hrApi.payrollAskEmployee(id).then(message))}
         onEnterClockOut={(clockOut) => resolve((id) => hrApi.payrollResolveClockOut(id, clockOut).then(message))}
-      />
-      <ResolveEditRequestModal
-        {...dialog("edit")}
-        original={entry.original ?? ""}
-        requested={entry.requested ?? ""}
-        difference={entry.difference ?? ""}
-        approveLabel={["Approve", entry.deltaLabel ?? entry.difference].filter(Boolean).join(" ")}
-        onClarify={() => resolve((id) => hrApi.clarifyTimeEditRequest(id, "Please clarify this time edit for payroll.").then(() => "Clarification requested"))}
-        onReject={() => resolve((id) => hrApi.rejectTimeEditRequest(id, "Rejected from payroll review").then(() => "Edit request rejected"))}
-        onApprove={() => resolve((id) => hrApi.approveTimeEditRequest(id).then(() => "Edit request approved"))}
-      />
-      <ResolveDocsModal
-        {...dialog("docs")}
-        missingDocuments={entry.missingDocuments ?? ""}
-        outstanding={entry.outstanding ?? ""}
-        impact={entry.impact ?? ""}
-        onUpload={() => resolving && router.push(`/hr/employees/${resolving.id}`)}
-        onMarkResolved={() => resolve((id) => hrApi.payrollResolveDocs(id).then(message))}
-      />
-      <ResolveFormModal
-        {...dialog("form")}
-        form={entry.form ?? ""}
-        status={entry.status ?? ""}
-        impact={entry.impact ?? ""}
-        onNotify={() => resolve((id) => hrApi.payrollAskEmployee(id, "Please complete the required form for payroll.").then(message))}
-        onMarkComplete={() => resolve((id) => hrApi.payrollResolveForm(id).then(message))}
-      />
-      <ResolveGpsModal
-        {...dialog("gps")}
-        location={entry.location ?? ""}
-        jobSite={entry.jobSite ?? ""}
-        flagReason={entry.flagReason ?? ""}
-        onMarkError={() => resolve((id) => hrApi.payrollResolveGps(id, "error").then(message))}
-        onConfirm={() => resolve((id) => hrApi.payrollResolveGps(id, "confirm").then(message))}
       />
       {lock ? (
         <lock.Dialog

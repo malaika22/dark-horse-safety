@@ -29,7 +29,7 @@ import {
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { CreateTaskModal, TaskCreatedSuccessModal, type CreateTaskFormPayload } from "./create-task-modals";
 import { balanceText } from "./customer-tabs";
-import { NewExpenseModal } from "./new-expense-modal";
+import { ExpenseForm } from "@/features/operations/expense-form";
 import { QuoteStatusBadge, count, plainSubject } from "./quote-parts";
 import { TaskDetailsDrawer } from "./task-details-drawer";
 
@@ -311,14 +311,12 @@ function ActivityPage({ activityId }: { activityId: string }) {
         }}
       />
       <TaskDetailsDrawer open={Boolean(openTask)} taskId={openTask} onClose={() => setOpenTask(null)} onCompleted={reload} />
-      {customerId ? (
-        <NewExpenseModal
-          open={dialog === "expense"}
+      {customerId && dialog === "expense" ? (
+        <ExpenseForm
+          start={{ customerId, salesActivityId: activityId }}
           onClose={() => setDialog(null)}
-          customerId={customerId}
-          salesActivityId={activityId}
-          onCreated={() => {
-            setDialog(null);
+          onSaved={(_, again) => {
+            if (!again) setDialog(null);
             reload();
           }}
         />
@@ -762,7 +760,7 @@ function TasksTab({ activity, onOpen }: { activity: Activity; onOpen: (id: strin
         icon="chart"
         items={expenses}
         getKey={(expense) => expense.id}
-        render={(expense) => <RelatedRow title={sentenceCase(expense.merchant)} meta={[formatYardDate(expense.expenseDate), expense.category ? sentenceCase(expense.category) : null]} trailing={money(Number(expense.amount))} />}
+        render={(expense) => <RelatedRow title={<RecordLink href={`/operations/expenses?period=all&open=${expense.id}`}>{nameCase(expense.merchant)}</RecordLink>} meta={[formatYardDate(expense.expenseDate), expense.category ? sentenceCase(expense.category) : null]} trailing={money(Number(expense.amount))} />}
       />
     </>
   );

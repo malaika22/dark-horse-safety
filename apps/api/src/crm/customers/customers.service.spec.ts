@@ -71,12 +71,13 @@ describe('customer detail', () => {
     formRule: count(0),
     routeRule: count(0),
     customerRequirement: count(0),
+    expense: count(5),
     $queryRaw: jest.fn(() => []),
   };
 
   it('returns what each tab holds, the sites last worked at first, and the neighbours by name', async () => {
     const { data } = await service(prisma).overview('c2');
-    expect(data.counts).toMatchObject({ jobs: 40, forms: 7, tickets: 30, quotes: 3, contacts: 116, locations: 952, equipment: 14, pricingRules: 23 });
+    expect(data.counts).toMatchObject({ jobs: 40, forms: 7, tickets: 30, quotes: 3, contacts: 116, locations: 952, equipment: 14, pricingRules: 23, expenses: 5 });
     expect(data.sites.map((s) => s.id)).toEqual(['l2', 'l1']);
     expect(data.imported).toBe(true);
     expect(data.receivable).toBeNull();

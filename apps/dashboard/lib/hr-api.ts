@@ -67,7 +67,7 @@ export type HrPayCheck = {
   payment: string;
 };
 
-export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
+export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string | null; amount: number };
 
 type HrPersonLink = { id: string; code: string; name: string };
 
@@ -351,6 +351,9 @@ export type HrPhoneApp = {
     signUp: { approvedAt: string; approvedBy: string } | null;
   } | null;
   notificationsEnabled: boolean | null;
+  sync: { auto: boolean; everyMinutes: number } | null;
+  /** Used at clock-in when their default category is non-billable. */
+  nonBillableReason: string | null;
   /** lat and lng are null when the address was typed by hand. */
   home: { address: string | null; lat: number | null; lng: number | null; setAt: string | null } | null;
   homeRequests: Array<HrPhoneRequest & { address: string; lat: number | null; lng: number | null; reason: string | null }>;
@@ -480,8 +483,12 @@ export type HrTimeEntryDetail = HrTimeEntry & {
     location: { id: string; name: string } | null;
   } | null;
   ticket: { id: string; number: string; total: number | null } | null;
+  /** Tickets on the job, when the entry is on a job and tied to none of them. */
+  jobTickets?: number | null;
   /** The entry's GPS flags without a decision yet. */
-  gpsFlags: Array<{ id: string; noGps: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
+  gpsFlags: Array<{ id: string; noGps: boolean; notAssigned: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
+  /** Who approved or rejected an entry made in the app, and when; null while it waits, and for the client's rows. */
+  decided?: { by: string | null; at: string } | null;
   /** Everybody else with time on the job, one line per person and day. */
   crew: Array<{
     id: string;
@@ -617,7 +624,13 @@ export type HrTimeEditRequest = {
   requestedHours?: number | null;
   technicianReason?: string | null;
   gpsContext?: string | null;
+  /** Only the office sees this. */
   adminNote?: string | null;
+  /** Questions and answers, oldest first. */
+  messages?: { at: string; from: "OFFICE" | "EMPLOYEE"; name: string | null; text: string; attachmentUrl?: string; attachmentName?: string }[];
+  /** What the technician was told with the decision. */
+  decisionNote?: string | null;
+  decidedByName?: string | null;
   needsClarification: boolean;
   lockedCycle?: boolean;
   payrollCycleLabel?: string | null;
@@ -780,6 +793,10 @@ export type HrPayCycleRow = {
   canLock: boolean;
   /** Locked and not paid. */
   canUnlock: boolean;
+  /** The day on the client's pay checks; null until the cycle is paid. */
+  checkDate: string | null;
+  /** With a pay check, or before that the people on the Payroll page; null for a cycle that has not started. */
+  people: number | null;
   hours: number | null;
   /** Null when not known. */
   amount: number | null;
@@ -849,14 +866,10 @@ export type HrPayrollException = {
   id: string;
   label: string;
   tone: "warn" | "danger" | "info";
-  kind?:
-    | "clock-out"
-    | "edit"
-    | "gps"
-    | "docs"
-    | "form"
-    | string;
+  kind?: string;
+  /** The time entry of a missing clock-out, which is entered on the Payroll page itself. */
   targetId?: string;
+  /** Where every other one is solved. */
   href?: string;
 };
 
@@ -893,6 +906,36 @@ export type HrPayrollRow = {
   exceptions: HrPayrollException[];
   /** PAID, NO_CHECK, READY, REVIEW, BLOCK or EXPORTED. */
   status: string;
+  /** The export file this person is in. */
+  exportNumber: number | null;
+};
+
+/** Somebody who is not in the next file for ADP, and why. */
+export type HrExportPerson = { employeeId: string; name: string; code: string; reason: string };
+
+export type HrPayrollExport = {
+  id: string;
+  number: number;
+  at: string;
+  exportedByName: string | null;
+  filename: string;
+  /** The file can be downloaded again. */
+  kept: boolean;
+  people: Array<{ employeeId: string; name: string; code: string; hours: number }>;
+};
+
+/** One request in an off-cycle run. */
+export type HrOffCycleRequest = {
+  id: string;
+  employeeId: string;
+  name: string;
+  code: string;
+  cycle: string;
+  hours: number;
+  /** Null when not known. */
+  pay: number | null;
+  /** Waiting for the technician's answer. */
+  waiting: boolean;
 };
 
 export type HrPayCycleOption = {
@@ -922,6 +965,8 @@ export type HrPayrollKpi = {
   payrollApprovedAt: string | null;
   payrollApprovedBy: string | null;
   payrollExportedAt: string | null;
+  /** The last day of the cycle is not over, so it can't be exported yet. */
+  running: boolean;
   /** Set while this cycle is empty: the latest cycle that was worked. */
   latestWithData?: { id: string; dateRange: string } | null;
   /** Set while another cycle than the current one is shown. */
@@ -1081,6 +1126,8 @@ export type HrCockpit = {
     other: number | null;
     /** Cycle shown; source PAY_CHECKS = totals are the pay checks issued for the cycle. */
     cycleCode: string | null; cycleDates?: string | null; source: "TIME_ENTRIES" | "PAY_CHECKS";
+    /** People with hours whose pay is not known: not in the total. */
+    withoutPay: number;
     regular: { hours: number; value: number | null }; overtime: { hours: number; value: number | null }; pto: { hours: number; value: number | null };
   };
   timeEntry: { pct: number; approved: number; total: number; pending: number; gps: number; blocked: number };
@@ -1144,9 +1191,8 @@ export const hrApi = {
     const items = [...access!.data.items, ...dispatch!.data.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { data: { ...access!.data, items, total: access!.data.total + dispatch!.data.total } };
   },
-  /** `shared`: another employee has the same name, so the card expenses can't be told apart. */
   employeeExpenses: (id: string) =>
-    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),
+    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number }>(`/hr/employees/${id}/expenses`),
   /** Admins only. */
   employeeRestricted: (id: string) => api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted`),
   /** Admins only. An empty value goes back to the delivered one. */
@@ -1311,10 +1357,11 @@ export const hrApi = {
     api.get<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}`,
     ),
-  approveTimeEditRequest: (id: string, adminNote?: string) =>
+  /** `note` is sent to the technician; `adminNote` stays in the office. */
+  approveTimeEditRequest: (id: string, body: { note?: string; adminNote?: string } = {}) =>
     api.post<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}/approve`,
-      { adminNote },
+      body,
     ),
   adminOverrideTimeEditRequest: (
     id: string,
@@ -1469,21 +1516,6 @@ export const hrApi = {
       `/hr/payroll-review/resolve/ask/${id}`,
       { message },
     ),
-  payrollResolveDocs: (employeeId: string) =>
-    api.post<ApiData<{ message: string }>>(
-      `/hr/payroll-review/resolve/docs/${employeeId}`,
-      {},
-    ),
-  payrollResolveForm: (id: string) =>
-    api.post<ApiData<{ message: string }>>(
-      `/hr/payroll-review/resolve/form/${id}`,
-      {},
-    ),
-  payrollResolveGps: (id: string, action: "confirm" | "error") =>
-    api.post<ApiData<{ message: string }>>(
-      `/hr/payroll-review/resolve/gps/${id}`,
-      { action },
-    ),
   payrollLockPreview: (cycleId: string) =>
     api.get<
       ApiData<{
@@ -1558,10 +1590,23 @@ export const hrApi = {
   /** Every entry matching the search, as CSV. Logged: it holds pay. */
   offCycleCsv: (params?: HrListParams) =>
     api.get<ApiData<{ csv: string; filename: string }>>(`/hr/payroll-review/off-cycle/export${q(params)}`),
-  processOffCycleRun: () =>
+  /** What a run would do; changes nothing. */
+  offCyclePreview: () =>
+    api.get<
+      ApiData<{
+        ready: HrOffCycleRequest[];
+        notReady: HrOffCycleRequest[];
+        people: number;
+        hours: number;
+        pay: number | null;
+        withoutPay: number;
+      }>
+    >(`/hr/payroll-review/off-cycle/preview`),
+  /** Approves the requests that were shown, after the confirmation. */
+  processOffCycleRun: (ids: string[]) =>
     api.post<
       ApiData<{ processed: number; runLabel: string; message: string }>
-    >(`/hr/payroll-review/off-cycle/process`, {}),
+    >(`/hr/payroll-review/off-cycle/process`, { ids, confirm: true }),
 
   /** Every row matching the search and filter, as CSV. Logged: it holds pay. */
   adpExportTable: (params?: HrListParams) =>
@@ -1571,41 +1616,44 @@ export const hrApi = {
       ApiData<{
         cycleId: string;
         payCycle: string;
+        cyclePeople: number;
         employeeCount: string;
         exportableCount: number;
+        /** In an earlier file of this cycle. */
+        already: Array<HrExportPerson & { number: number }>;
+        leftOut: HrExportPerson[];
         totalHours: string;
         grossTotal: string;
         fileFormat: string;
         destination: string;
-        exceptionsRemaining: number;
         cycleLocked: boolean;
         warning: string | null;
       }>
     >(`/hr/payroll-export/confirm${q({ cycleId })}`),
   adpExportNow: (cycleId?: string) =>
     api.post<
-      ApiData<
-        | {
-            ok: false;
-            errorReason: string;
-            missingCount: number;
-            log: string;
-          }
-        | {
-            ok: true;
-            csv: string;
-            filename: string;
-            file: string;
-            payCycle: string;
-            employees: number;
-            grossTotal: string;
-            timestamp: string;
-            cycleLocked: boolean;
-            cycleId: string;
-            warning: string | null;
-          }
-      >
+      ApiData<{
+        id: string;
+        number: number;
+        csv: string;
+        filename: string;
+        file: string;
+        payCycle: string;
+        employees: number;
+        /** Everybody else in the cycle. */
+        others: number;
+        grossTotal: string;
+        timestamp: string;
+        cycleLocked: boolean;
+        cycleId: string;
+        warning: string | null;
+      }>
     >(`/hr/payroll-export/export${q(cycleId ? { cycleId } : undefined)}`, {}),
+  adpExports: (cycleId?: string) =>
+    api.get<ApiData<HrPayrollExport[]>>(`/hr/payroll-export/exports${q({ cycleId })}`),
+  /** An earlier file as it was made. Logged: it holds pay. */
+  adpExportFile: (id: string) =>
+    api.get<ApiData<{ csv: string; filename: string }>>(`/hr/payroll-export/exports/${id}/file`),
 
   supervisorRoutingKpi: () =>
     api.get<
@@ -1819,6 +1867,9 @@ export type HrGpsFlagListItem = {
   decision: string;
   /** The technician has sent an explanation. */
   explained?: boolean;
+  /** Who accepted or rejected it, and when. */
+  decidedBy: string | null;
+  decidedAt: string | null;
 };
 
 export type HrGpsFlagDetail = HrGpsFlagListItem & {
@@ -1855,6 +1906,9 @@ export type HrGpsFlagsOverview = {
     oldestMeta: string;
   };
   flags: HrGpsFlagListItem[];
+  /** Accepted and rejected, the last decided first; the newest only. */
+  decided: HrGpsFlagListItem[];
+  decidedCount: number;
 };
 
 export type HrCloseoutDetail = {

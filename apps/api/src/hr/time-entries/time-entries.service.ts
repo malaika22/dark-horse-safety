@@ -115,6 +115,18 @@ const JOB_MISSING: Prisma.TimeEntryWhereInput = {
   ],
 };
 const REJECTED = 'Rejected by admin';
+/** The history lines that are a decision on the entry, by the status they gave it. */
+const DECISIONS: Partial<Record<TimeEntryStatus, string[]>> = {
+  APPROVED: ['Approved by admin', 'Correction approved'],
+  LOCKED: ['Approved by admin', 'Correction approved'],
+  REJECTED: [REJECTED],
+};
+/** Who gave the entry its status and when; null while it waits for a decision. */
+function decisionOf(row: Pick<TimeEntry, 'status' | 'editHistory'>) {
+  const labels = DECISIONS[row.status];
+  const line = labels && asHistory(row.editHistory).find(({ label }) => labels.includes(label));
+  return line ? { by: line.actor ?? null, at: line.at } : null;
+}
 const yes = (value?: string) => value === 'true' || value === '1';
 const utcDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const ymd = (day: Date) => day.toISOString().slice(0, 10);
@@ -416,7 +428,7 @@ export class TimeEntriesService {
     };
   }
 
-  /** Work order ids for the typed WO codes on these rows (TimeEntry keeps the code, not a relation). */
+  /** Work order ids for the typed WO codes on these rows: for an entry whose link (workOrderId) is not filled in. */
   private async workOrderIdsFor(rows: { workOrderCode: string | null }[]) {
     const codes = [
       ...new Set(
@@ -500,7 +512,7 @@ export class TimeEntriesService {
       : null;
     const woId = await this.workOrderIdsFor([row]);
     return {
-      ...this.mapRow(row, woId(row.workOrderCode)),
+      ...this.mapRow(row, row.workOrderId ?? woId(row.workOrderCode)),
       salesTicketCode: ticket?.code ?? null,
     };
   }
@@ -745,7 +757,7 @@ export class TimeEntriesService {
     return {
       data: paginate(
         rows.map((r) => ({
-          ...this.mapRow(r, woId(r.workOrderCode)),
+          ...this.mapRow(r, r.workOrderId ?? woId(r.workOrderCode)),
           salesTicketCode: tickets.get(r.salesTicketId ?? '') ?? null,
         })),
         total,
@@ -931,6 +943,10 @@ export class TimeEntriesService {
       job ? this.crewOf(row, job.code) : [],
       this.periodOf(row, cycle),
     ]);
+    // Why there is no ticket to open: the job has none, or several and nothing says which one this time is on.
+    const jobTickets = job && !ticket
+      ? await this.prisma.salesTicket.count({ where: { workOrderId: job.id, archivedAt: null, status: { not: 'CANCELLED' } } })
+      : null;
     const total = ticket && ((await ticketTotals(this.prisma, [ticket.id])).get(ticket.id) ?? ticketValue(ticket));
     return {
       data: {
@@ -941,6 +957,7 @@ export class TimeEntriesService {
           number: ticket.submissionNumber ?? ticket.code,
           total: total == null ? null : dec(total),
         },
+        jobTickets,
         crew,
         period: {
           cycle: cycle && {
@@ -956,6 +973,7 @@ export class TimeEntriesService {
         gpsFlags: gpsFlags.map((flag) => ({
           id: flag.id,
           noGps: flag.type === 'GPS_UNAVAILABLE',
+          notAssigned: flag.type === 'NOT_ASSIGNED',
           at: flag.eventType === 'CLOCK-OUT' ? 'CLOCK_OUT' : 'CLOCK_IN',
         })),
         pauses: pauses.map((p) => ({
@@ -970,6 +988,7 @@ export class TimeEntriesService {
         },
         /** The time change the technician asked for, while it is not decided. */
         editRequest,
+        decided: isClientRow(row) ? null : decisionOf(row),
       },
     };
   }
@@ -1072,7 +1091,7 @@ export class TimeEntriesService {
         clockIn: r.clockIn,
         clockOut: r.clockOut,
         workOrderCode: r.workOrderCode,
-        workOrderId: woId(r.workOrderCode),
+        workOrderId: r.workOrderId ?? woId(r.workOrderCode),
         customerName: r.customerName,
         repeated: Boolean(r.duplicateOfId),
       })),
@@ -1270,6 +1289,8 @@ export class TimeEntriesService {
       dto.reason?.trim() ||
       dto.nonBillableContext?.trim() ||
       dto.nonBillableReason?.trim();
+    if (!reason)
+      throw new BadRequestException('Write down what the technician must correct');
     const actor = await this.actorName(userId);
     return this.decide(
       id,
@@ -1284,15 +1305,11 @@ export class TimeEntriesService {
             ? TimeEntryStatus.PENDING
             : row.status,
         notes: [
-          ...(reason
-            ? [
-                {
-                  id: `n-${Date.now()}`,
-                  text: `Correction requested: ${reason}`,
-                  createdAt: new Date().toISOString(),
-                },
-              ]
-            : []),
+          {
+            id: `n-${Date.now()}`,
+            text: `Correction requested: ${reason}`,
+            createdAt: new Date().toISOString(),
+          },
           ...asNotes(row.notes),
         ],
         editHistory: this.pushHistory(row.editHistory, 'Correction requested', reason, actor),

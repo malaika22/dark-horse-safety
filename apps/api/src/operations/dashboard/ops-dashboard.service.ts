@@ -21,6 +21,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { lastRecordable } from '../../safety/records/safety-live.sync';
 import { SafetyOpsService } from '../../safety/records/safety-ops.service';
 import { safetyIncidents } from '../../safety/records/safety-records.service';
+import { billingToDo } from '../finance/billing-list';
 import type { ReviewKind, ReviewState } from '../review/review.dto';
 import { ReviewService } from '../review/review.service';
 import { cycleGaps, cycleJobs, cycleTime, jobsNamed, tally, timeTotals } from './cycle-work';
@@ -107,7 +108,7 @@ export class OpsDashboardService {
           owed,
           overdue,
         },
-        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs } } : {}),
+        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs, withoutPay: gross.withoutPay } } : {}),
         chart: [...bars].reverse(),
         attention: {
           ...cycleGaps(jobs),
@@ -194,12 +195,17 @@ export class OpsDashboardService {
   private async waiting() {
     const all = this.review.counts();
     const review = async (kind: ReviewKind, state: ReviewState = 'waiting') => (await all).find((row) => row.kind === kind && row.state === state)?.n ?? 0;
+    // The Billing page's own counts.
+    const billing = billingToDo(this.prisma);
     const queues = {
       FORMS: review('form'),
       FORM_CORRECTIONS: review('correction'),
       CLOSEOUTS: review('closeout'),
       CLOSEOUTS_HELD: review('closeout', 'held'),
       TICKETS: review('ticket'),
+      READY_TO_INVOICE: billing.then((n) => n.ready),
+      HELD_FOR_PO: billing.then((n) => n.po),
+      NO_TICKET: billing.then((n) => n.noTicket),
       EXTRA_FORMS: review('request'),
       TIME_EDITS: this.prisma.timeEditRequest.count({ where: { status: { in: [TimeEditRequestStatus.PENDING, TimeEditRequestStatus.NEEDS_CLARIFICATION] } } }),
       GPS_FLAGS: this.prisma.hrGpsFlag.count({ where: { decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] } } }),

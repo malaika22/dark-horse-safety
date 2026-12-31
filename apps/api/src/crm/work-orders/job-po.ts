@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isClientRecord } from '../../common/client-record';
-import type { PrismaService } from '../../prisma/prisma.service';
 
 /** The customer PO of a job, as its own fields keep it (they replaced the "[PO_...]" tags in Notes). */
 export type PoJob = {
@@ -36,11 +35,16 @@ export function poState(job: PoJob) {
 }
 export type PoState = ReturnType<typeof poState>;
 
+/** What poState reads of a job. */
+export const PO_JOB = {
+  recordKind: true, poRequired: true, poNumber: true, poRequestedAt: true, poReceivedAt: true, customer: { select: { requiresPo: true } }, quote: { select: { hasPo: true, poNumber: true } },
+} satisfies Prisma.WorkOrderSelect;
+
 /** Ids of the jobs of `where` whose customer PO is missing, as their own page says. */
-export async function jobsMissingPo(prisma: PrismaService, where: Prisma.WorkOrderWhereInput) {
+export async function jobsMissingPo(prisma: Prisma.TransactionClient, where: Prisma.WorkOrderWhereInput) {
   const jobs = await prisma.workOrder.findMany({
     where: { AND: [where, { OR: [{ poRequired: true }, { poRequired: null, customer: { requiresPo: true } }] }] },
-    select: { id: true, recordKind: true, poRequired: true, poNumber: true, poRequestedAt: true, poReceivedAt: true, customer: { select: { requiresPo: true } }, quote: { select: { hasPo: true, poNumber: true } } },
+    select: { id: true, ...PO_JOB },
   });
   return new Set(jobs.filter((job) => poState(job).missing).map((job) => job.id));
 }

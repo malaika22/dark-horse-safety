@@ -231,11 +231,9 @@ describeWithDatabase('technicians are told', () => {
     const second = await ask();
     only(await told(() => post(`/hr/time-edit-requests/${second.id}/reject`, { reason: 'QA NOT ON SITE' })), 'TIME_CORRECTION_REJECTED', `Your time edit for ${tag} was rejected: QA NOT ON SITE`);
     const locked = await ask({ lockedCycle: true });
-    only(await told(() => post(`/hr/time-edit-requests/${locked.id}/admin-override`, {}, admin)), 'TIME_CORRECTION_APPROVED', `Your time edit for ${tag} was approved.`);
-    // The off-cycle run answers every waiting request there is, so only when they are all ours.
-    await ask({ lockedCycle: true });
-    const waiting = await prisma.timeEditRequest.count({ where: { OR: [{ lockedCycle: true }, { offCycleRunLabel: { not: null } }], status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } } });
-    if (waiting === 1) only(await told(() => post('/hr/payroll-review/off-cycle/process', {}, admin)), 'TIME_CORRECTION_APPROVED', `Your time edit for ${tag} was approved.`);
+    only(await told(() => post(`/hr/time-edit-requests/${locked.id}/admin-override`, { adminNote: 'QA AGREED' }, admin)), 'TIME_CORRECTION_APPROVED', `Your time edit for ${tag} was approved.`);
+    const { id } = await ask({ lockedCycle: true });
+    only(await told(() => post('/hr/payroll-review/off-cycle/process', { ids: [id], confirm: true }, admin)), 'TIME_CORRECTION_APPROVED', `Your time edit for ${tag} was approved.`);
   });
 
   describe('jobs', () => {

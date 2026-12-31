@@ -177,7 +177,7 @@ export const APP_NAV: NavItem[] = [
       },
       {
         id: "ops-billing",
-        label: "Billing Reconciliation",
+        label: "Billing",
         href: "/operations/billing",
       },
       {
@@ -185,6 +185,7 @@ export const APP_NAV: NavItem[] = [
         label: "Purchase Order",
         href: "/operations/purchase-orders",
       },
+      { id: "ops-expenses", label: "Expenses", href: "/operations/expenses" },
     ],
   },
   {

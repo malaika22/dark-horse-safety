@@ -113,6 +113,10 @@ const nextConfig: NextConfig = {
         ["/crm/sales-summary", "/crm"],
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
         ["/crm/calendar-settings", "/crm/sales?tab=calendar"],
+        // One customer's expenses, in the list of all of them. ?new= and ?activityId= keep their names.
+        ["/crm/accounts/:id/expenses", "/operations/expenses?customer=:id&period=all"],
+        ["/crm/accounts/:id/expenses/new", "/operations/expenses?customer=:id&period=all&new=1"],
+        ["/crm/accounts/:id/expenses/:expense", "/operations/expenses?customer=:id&period=all&open=:expense"],
         // ?view=, ?date= and ?rep= keep their names.
         ["/crm/sales-calendar", "/crm/sales?tab=calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],
@@ -155,8 +159,9 @@ const nextConfig: NextConfig = {
         // A ticket's id, or its job's: the job's opens its ticket when it has one. ?q=, ?status=, ?sort=, ?dir= and ?cycle= of the billing list carry over, so Next stays in it.
         ["/operations/billing/:id", "/operations/sales-tickets/:id?tab=billing"],
         ["/operations/invoices/:id", "/operations/sales-tickets/:id?tab=billing"],
-        // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
+        // This page still exists: it returns when dispatch checks equipment rules.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
+        // NetSuite is not connected: what these showed of a ticket is on Billing.
         ["/operations/netsuite", "/operations/billing"],
         ["/operations/netsuite/:id/error", "/operations/billing"],
       ].map(([source, destination]) => ({ source: source!, destination: destination!, permanent: false })),

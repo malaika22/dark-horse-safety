@@ -152,7 +152,7 @@ export function PayrollStep({
   actions: (kpi: HrPayrollKpi) => React.ReactNode;
   /** Splits the worked hours into jobs and other work; the reviewer makes room for it. */
   detailed?: boolean;
-  /** Opens an exception; without it they are only named. */
+  /** Opens the dialog of an exception that is solved here; the others are links. */
   onException?: (exception: HrPayrollException) => void;
   /** The step's dialogs. */
   children?: React.ReactNode;
@@ -189,7 +189,7 @@ export function PayrollStep({
           {kpi.paidOn ? null : (
             <p>
               {kpi.payrollApprovedAt ? `Payroll approved ${formatYardDate(kpi.payrollApprovedAt)}${kpi.payrollApprovedBy ? ` by ${personCase(kpi.payrollApprovedBy)}` : ""}` : "Payroll not approved yet"}
-              {kpi.payrollExportedAt ? ` · Exported ${formatYardDate(kpi.payrollExportedAt)}` : ""}
+              {kpi.payrollExportedAt ? ` · Last export ${formatYardDate(kpi.payrollExportedAt)}` : ""}
             </p>
           )}
           {kpi.cycleSource === "generated" ? <p>The app added this cycle by its biweekly calendar; the client has not sent it.</p> : null}
@@ -396,7 +396,11 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
         row.exceptions.length ? (
           <span className="flex flex-wrap gap-x-3 gap-y-1 max-sm:justify-end">
             {row.exceptions.map((exception) =>
-              onException ? (
+              exception.href ? (
+                <RecordLink key={exception.id} href={exception.href} className="text-[#FFB900]">
+                  {exception.label}
+                </RecordLink>
+              ) : onException && exception.targetId ? (
                 <button key={exception.id} type="button" onClick={() => onException(exception)} className="text-[#FFB900] underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
                   {exception.label}
                 </button>
@@ -412,7 +416,11 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
     {
       id: "status",
       header: "Status",
-      cell: (row: HrPayrollRow) => <DashboardBadge variant={STATUS[row.status]?.variant ?? "offline"}>{STATUS[row.status]?.label ?? sentenceCase(row.status)}</DashboardBadge>,
+      cell: (row: HrPayrollRow) => (
+        <DashboardBadge variant={STATUS[row.status]?.variant ?? "offline"}>
+          {row.status === "EXPORTED" && row.exportNumber ? `In export ${row.exportNumber}` : (STATUS[row.status]?.label ?? sentenceCase(row.status))}
+        </DashboardBadge>
+      ),
     },
   ].filter((entry): entry is RecordColumn<HrPayrollRow> => Boolean(entry));
 }
@@ -490,7 +498,7 @@ function Notes({ kpi }: { kpi: HrPayrollKpi }) {
       ? `Overtime is calculated: hours worked over ${kpi.weeklyLimit} in a week, Sunday to Saturday, without leave. The client's payroll file does not give it, so it changes no pay amount.`
       : null,
     kpi.noTimesheet && !kpi.withTimesheet ? "Nobody has a timesheet in this cycle: the hours are from the pay checks." : null,
-    kpi.people && !kpi.paidOn ? "The clock rounding, grace period and minimum shift from Payroll Rules are not applied to these hours." : null,
+    kpi.people && !kpi.paidOn ? "The clock rounding, grace period, minimum shift, daily overtime and double time from Payroll Rules are not applied to these hours." : null,
     // The paid hours are rounded to a tenth, so a smaller gap is only rounding.
     kpi.people && !kpi.checks && left >= 1 ? `Gross is worked out from ${hours(kpi.basisHours)} of approved job time. The other ${hours(left)} (other work and leave) and the overtime rate for calculated overtime are not in it.` : null,
   ].filter(Boolean);

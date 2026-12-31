@@ -17,8 +17,8 @@ import {
 import {
   AskEmployeeDto,
   PayrollReviewQueryDto,
+  ProcessOffCycleDto,
   ResolveClockOutDto,
-  ResolveGpsDto,
   UnlockCycleDto,
 } from './dto/payroll-review.dto';
 import { PayrollReviewService } from './payroll-review.service';
@@ -87,6 +87,12 @@ export class PayrollReviewController {
     return this.service.offCycleCsv(query, user);
   }
 
+  @Get('off-cycle/preview')
+  @ApiOperation({ summary: 'What processing the off-cycle run would do; writes nothing' })
+  offCyclePreview() {
+    return this.service.offCyclePreview();
+  }
+
   @Get('off-cycle')
   @ApiOperation({ summary: 'Off-cycle adjustment run list' })
   offCycleList(@Query() query: PayrollReviewQueryDto) {
@@ -94,7 +100,7 @@ export class PayrollReviewController {
   }
 
   @Get('resolve/:kind/:targetId')
-  @ApiOperation({ summary: 'Resolve exception context payload' })
+  @ApiOperation({ summary: 'What the clock-out dialog shows' })
   resolveContext(
     @Param('kind') kind: string,
     @Param('targetId') targetId: string,
@@ -137,9 +143,9 @@ export class PayrollReviewController {
   }
 
   @Post('off-cycle/process')
-  @ApiOperation({ summary: 'Process off-cycle adjustment run' })
-  processOffCycle(@CurrentUser() user: AuthUser) {
-    return this.service.processOffCycleRun(user);
+  @ApiOperation({ summary: 'Approve the off-cycle requests that were shown and confirmed' })
+  processOffCycle(@Body() dto: ProcessOffCycleDto, @CurrentUser() user: AuthUser) {
+    return this.service.processOffCycleRun(dto.ids, user);
   }
 
   @Post('resolve/clock-out/:id')
@@ -152,23 +158,5 @@ export class PayrollReviewController {
   @ApiOperation({ summary: 'Ask / notify employee about exception' })
   askEmployee(@Param('id') id: string, @Body() dto: AskEmployeeDto, @CurrentUser() user: AuthUser) {
     return this.service.askEmployee(id, dto.message, user.id);
-  }
-
-  @Post('resolve/docs/:employeeId')
-  @ApiOperation({ summary: 'Mark missing documents resolved' })
-  resolveDocs(@Param('employeeId') employeeId: string) {
-    return this.service.resolveDocs(employeeId);
-  }
-
-  @Post('resolve/form/:id')
-  @ApiOperation({ summary: 'Mark required form complete' })
-  resolveForm(@Param('id') id: string) {
-    return this.service.resolveForm(id);
-  }
-
-  @Post('resolve/gps/:id')
-  @ApiOperation({ summary: 'Confirm GPS flag or mark as GPS error' })
-  resolveGps(@Param('id') id: string, @Body() dto: ResolveGpsDto) {
-    return this.service.resolveGps(id, dto.action);
   }
 }

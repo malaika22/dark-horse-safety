@@ -5,7 +5,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as billing from './billing';
-import type { BillingListParams } from './billing';
+import { billingOverview, type BillingListParams } from './billing-list';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { PO_APPROVAL_THRESHOLD } from '../common/po-total';
@@ -84,9 +84,9 @@ export class OpsFinanceService {
       : ({} as Record<string, any>);
   }
 
-  /** Billing reconciliation list (billing.ts): one pay cycle, paged, searched and sorted on the server. */
+  /** The Billing page (billing-list.ts): counted, searched, sorted and paged in the database. */
   billingOverview(query: BillingListParams = {}) {
-    return billing.billingOverview(this.prisma, query);
+    return billingOverview(this.prisma, query);
   }
 
   billingDetail(idOrCode: string, list?: BillingListParams) {
@@ -99,6 +99,10 @@ export class OpsFinanceService {
     user: AuthUser,
   ) {
     return billing.markBillingReviewed(this.prisma, id, dto, user);
+  }
+
+  saveInvoiceNotes(id: string, dto: { invoiceNotes?: string; netsuiteRef?: string }) {
+    return billing.saveInvoiceNotes(this.prisma, id, dto);
   }
 
   /** Client PO forms + app-made POs, paged; `workOrderId` lists one work order's POs (the sales ticket's PO card). */
@@ -349,30 +353,5 @@ export class OpsFinanceService {
         ticketCode: w.salesTickets[0]?.code ?? null,
       })),
     };
-  }
-
-  /** NetSuite handoff (billing.ts). There is no NetSuite connection: send, export and retry are refused. */
-  netsuiteOverview(query: BillingListParams = {}) {
-    return billing.netsuiteOverview(this.prisma, query);
-  }
-
-  markNetsuiteSent(id: string) {
-    return billing.sendToNetsuite(this.prisma, id);
-  }
-
-  exportAllReady() {
-    return billing.exportReadyToNetsuite();
-  }
-
-  netsuiteError(id: string) {
-    return billing.netsuiteError(this.prisma, id);
-  }
-
-  markNetsuiteFollowUp(id: string, user: AuthUser) {
-    return billing.markNetsuiteFollowUp(this.prisma, id, user);
-  }
-
-  retryNetsuiteSend(id: string) {
-    return billing.retryNetsuiteSend(this.prisma, id);
   }
 }

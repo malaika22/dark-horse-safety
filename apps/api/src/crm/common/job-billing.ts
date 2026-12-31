@@ -15,7 +15,7 @@ export const yardDaySql = (at: Prisma.Sql) =>
  * value with the office's own lines once approved. `total` is what the row comes to whatever its status.
  * Test jobs are left out unless `tests`; ticket-only rows stay, that money is real.
  */
-const ticketAmounts = (where: Prisma.Sql, tests = false) => Prisma.sql`
+export const ticketAmounts = (where: Prisma.Sql, tests = false) => Prisma.sql`
   SELECT t.id, t."workOrderId", t."customerId", COALESCE(w."serviceDate", t."createdAt") AS at,
     extract(year FROM COALESCE(w."serviceDate", t."createdAt"))::int AS year,
     CASE WHEN client THEN COALESCE(t."invoicedTotal", t.amount - other)

@@ -1,5 +1,5 @@
-import { BillingReconciliationPage } from "@/features/operations/billing-reconciliation-page";
+import { BillingPage } from "@/features/operations/billing-page";
 
 export default function Page() {
-  return <BillingReconciliationPage />;
+  return <BillingPage />;
 }

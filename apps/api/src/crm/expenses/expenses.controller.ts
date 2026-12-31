@@ -17,7 +17,9 @@ import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import {
   CreateExpenseDto,
+  ExpenseExportDto,
   ExpenseListQueryDto,
+  ReturnExpenseDto,
   UpdateExpenseDto,
 } from './dto/expense.dto';
 import { ExpensesService } from './expenses.service';
@@ -30,25 +32,31 @@ export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List expenses' })
-  list(@Query() query: ExpenseListQueryDto) {
-    return this.expenses.list(query);
+  @ApiOperation({ summary: 'Every company expense: filters, period, the total money and the filter choices with their counts' })
+  list(@Query() query: ExpenseListQueryDto, @CurrentUser() user: AuthUser) {
+    return this.expenses.list(query, user);
+  }
+
+  @Get('export')
+  @ApiOperation({ summary: 'All filtered expenses as CSV, Excel or PDF' })
+  export(@Query() query: ExpenseExportDto, @CurrentUser() user: AuthUser) {
+    return this.expenses.export(query, user);
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create expense' })
+  @ApiOperation({ summary: 'Add an expense; the server decides its status' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateExpenseDto) {
     return this.expenses.create(dto, user);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Expense detail' })
-  get(@Param('id') id: string) {
-    return this.expenses.getById(id);
+  get(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.expenses.getById(id, user);
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update expense' })
+  @ApiOperation({ summary: 'Change an expense made in the app (operators: their own, until it is approved)' })
   update(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
@@ -60,38 +68,21 @@ export class ExpensesController {
   @UseGuards(ManagerGuard)
   @Post(':id/archive')
   @ApiOperation({ summary: 'Archive expense' })
-  archive(@Param('id') id: string) {
-    return this.expenses.archive(id);
+  archive(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.expenses.archive(id, user);
   }
 
   @UseGuards(ManagerGuard)
   @Post(':id/approve')
   @ApiOperation({ summary: 'Approve expense' })
-  approve(@Param('id') id: string) {
-    return this.expenses.approve(id);
+  approve(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.expenses.approve(id, user);
   }
 
   @UseGuards(ManagerGuard)
-  @Post(':id/flag-for-review')
-  @ApiOperation({ summary: 'Flag expense for manager review' })
-  flagForReview(@Param('id') id: string) {
-    return this.expenses.flagForReview(id);
-  }
-}
-
-@ApiTags('crm-customer-expenses')
-@ApiBearerAuth('access-token')
-@UseGuards(JwtAuthGuard)
-@Controller('crm/customers')
-export class CustomerExpensesController {
-  constructor(private readonly expenses: ExpensesService) {}
-
-  @Get(':id/expenses')
-  @ApiOperation({ summary: 'List expenses for a customer' })
-  listForCustomer(
-    @Param('id') id: string,
-    @Query() query: ExpenseListQueryDto,
-  ) {
-    return this.expenses.listForCustomer(id, query);
+  @Post(':id/return')
+  @ApiOperation({ summary: 'Send an expense back with a written reason' })
+  sendBack(@Param('id') id: string, @Body() dto: ReturnExpenseDto, @CurrentUser() user: AuthUser) {
+    return this.expenses.sendBack(id, dto.reason, user);
   }
 }

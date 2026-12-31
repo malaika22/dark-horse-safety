@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { DashboardSelect, cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { openListTab, useUrlReady, useUrlValue } from "@/lib/use-url-search";
@@ -92,17 +93,6 @@ function PayrollRulesForm() {
     }
   }
 
-  async function exportAdp() {
-    try {
-      const res = await settingsApi.exportPayroll();
-      setSaved(res.data);
-      setForm(inputOf(res.data));
-      toastSuccess("Export recorded for ADP");
-    } catch (error) {
-      toastApiError(error);
-    }
-  }
-
   if (!form || !saved) return null;
 
   return (
@@ -110,9 +100,11 @@ function PayrollRulesForm() {
       <AdminOnlyNote />
       <SettingsPanel className="p-5">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Pay cycle & overtime</h3>
-        <div className="mt-4 rounded-lg border-[0.5px] border-[#2E4A7A] bg-[#1A2744] px-4 py-3 font-sans text-[12px] uppercase tracking-[0.04em] text-[#D6E4FF]">
-          Changes apply to the current and all upcoming pay cycles
-          <span className="mt-1 block text-[#8EA0C4]">Past cycles are not affected</span>
+        <div className="mt-4 rounded-lg border-[0.5px] border-[#5C4A1E] bg-[#2A2210] px-4 py-3 font-sans text-[12px] uppercase tracking-[0.04em] text-[#F5C26B]">
+          Not applied: the rules on this tab are only written down here
+          <span className="mt-1 block text-[#C9B27A]">
+            Rounding, grace period, minimum shift, 7th-day, long-shift and auto-approve change nobody’s hours or pay. The phone shows the minimum shift. Payroll uses the weekly overtime limit and the overtime rate under Pay cycles.
+          </span>
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Select label="Pay cycle length" value={form.payCycleLength} options={CYCLE} onChange={(value) => set("payCycleLength", value)} />
@@ -159,9 +151,9 @@ function PayrollRulesForm() {
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Payroll export</h3>
           {isAdmin ? (
-            <button type="button" onClick={() => void exportAdp()} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
-              Export to ADP
-            </button>
+            <Link href="/hr/payroll?tab=export" className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">
+              Open payroll export
+            </Link>
           ) : null}
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-[1fr_220px] md:items-end">
@@ -182,7 +174,7 @@ function PayrollRulesForm() {
       {isAdmin ? (
         <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-[0.5px] border-[#27272A] bg-[#121214]/95 px-6 py-3">
           <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-            {dirty ? "Unsaved changes · applies to the current and upcoming cycles" : "Saved · applies to the current and upcoming cycles"}
+            {dirty ? "Unsaved changes" : "Saved"}
           </p>
           <div className="flex gap-2">
             <button

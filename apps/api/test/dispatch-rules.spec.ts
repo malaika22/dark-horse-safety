@@ -93,13 +93,13 @@ describeWithDatabase('the rules of dispatch', () => {
   it('blocks hours that overlap and nothing else on that day', async () => {
     const [first, second, third] = [await make(), await make(), await make(hours('10:30', '12:00'))];
     await ok(assign(first, who.one, at('06:00', '11:00')));
-    expect(await blocked(assign(second, who.one, at('10:59', '15:00')), 'OTHER_JOB')).toMatch(/already on WO-?\S* at that time, 06:00 to 11:00\./);
+    expect(await blocked(assign(second, who.one, at('10:59', '15:00')), 'OTHER_JOB')).toMatch(/already on WO-?\S* at that time, 6:00 AM to 11:00 AM\./);
     // The job's own hours count when the assignment names none, and are saved as a time.
     await blocked(assign(third, who.one), 'OTHER_JOB');
     await ok(assign(third, who.two));
     expect(await prisma.dispatchAssignment.findFirst({ where: { workOrderId: third } })).toMatchObject({ startTime: '10:30', endTime: '12:00' });
     // Ends at 11:00, starts at 11:00.
-    expect(await otherJob({ workOrderId: second, employeeId: who.one, date: day, ...at('11:00', '15:00') })).toEqual([['OK', expect.stringMatching(/^Q\. One is also on \S+, 06:00 to 11:00, which does not overlap\.$/)]]);
+    expect(await otherJob({ workOrderId: second, employeeId: who.one, date: day, ...at('11:00', '15:00') })).toEqual([['OK', expect.stringMatching(/^Q\. One is also on \S+, 6:00 AM to 11:00 AM, which does not overlap\.$/)]]);
     await ok(assign(second, who.one, at('11:00', '15:00')));
     // A time that is missing warns, and it goes ahead.
     const open = await make();
@@ -222,5 +222,65 @@ describeWithDatabase('the rules of dispatch', () => {
     const [row] = await prisma.dispatchAssignment.findMany({ where: { workOrderId: c } });
     expect(await both(office('post', `/operations/dispatch/${row.id}/reassign`, { employeeId: who.one }), assign(d, who.one, morning))).toEqual(once);
     expect(await taken()).toBe(1);
+  });
+
+  it('changes the hours of one technician, checked before and while saving', async () => {
+    const [first, second] = [await make(), await make(hours('11:00', '15:00'))];
+    await ok(assign(first, who.one, at('06:00', '10:00')));
+    const { id } = await ok(assign(second, who.one, { postToMobile: true }));
+    // The dialog fills in the job's own hours.
+    expect((await ok(office('get', `/operations/dispatch/options?jobId=${second}`))).workOrders.find((job: any) => job.value === second)).toMatchObject(at('11:00', '15:00'));
+    const move = (body: object) => office('post', `/operations/dispatch/${id}/reschedule`, { scheduledDate: day, ...body });
+    const outcome = async (body: object) => (await ok(move(body))).checks.find((check: any) => check.key === 'OTHER_JOB').outcome;
+    expect([await outcome(at('09:00', '15:00')), await outcome(at('10:00', '15:00')), await outcome(at('', ''))]).toEqual(['BLOCK', 'OK', 'WARNING']);
+    const save = { force: true, reason: 'QA starts early' };
+    await blocked(move({ ...save, ...at('09:00', '15:00') }), 'OTHER_JOB');
+    expect((await move({ ...save, startTime: '9 o\'clock' })).status).toBe(400);
+    expect((await move({ ...save, reason: ' ', ...at('10:00', '15:00') })).status).toBe(400);
+    const saved = () => prisma.dispatchAssignment.findUniqueOrThrow({ where: { id } });
+    expect(await saved()).toMatchObject(at('11:00', '15:00'));
+    await ok(move({ ...save, ...at('10:00', '15:00') }));
+    expect(await saved()).toMatchObject({ ...at('10:00', '15:00'), status: 'POSTED', notes: expect.stringMatching(new RegExp(`^\\[CHANGED ${day} .*QA starts early$`)) });
+    // The whole job to the next day, this one with hours of their own; left out they stay.
+    await ok(move({ ...save, scheduledDate: next, moveJob: true, startTime: '12:00' }));
+    expect(await saved()).toMatchObject({ scheduledDate: date(next), ...at('12:00', '15:00') });
+    expect(await prisma.workOrder.findUniqueOrThrow({ where: { id: second } })).toMatchObject({ serviceDate: date(next), scheduledStart: expect.stringContaining('11:00') });
+    await blocked(move({ ...save, ...at('08:00', '09:00'), overrideReason: ' ' }), 'OTHER_JOB');
+    await ok(move({ ...save, ...at('08:00', '09:00'), overrideReason: 'QA short stop' }));
+    expect(await saved()).toMatchObject({ overrideReason: 'QA short stop', overrideByName: expect.any(String) });
+  });
+
+  it('asks somebody else for their own answer when an accepted job is moved to them', async () => {
+    for (const moveJob of [false, true]) {
+      const { id } = await ok(assign(await make(), who.one, at('06:00', '10:00')));
+      await prisma.dispatchAssignment.update({ where: { id }, data: { status: 'ACCEPTED', postedAt: new Date(0), acceptedAt: new Date(0), responseMinutes: 5 } });
+      const move = (body: object) => ok(office('post', `/operations/dispatch/${id}/reschedule`, { force: true, reason: 'QA', moveJob, ...body }));
+      const saved = () => prisma.dispatchAssignment.findUniqueOrThrow({ where: { id } });
+      await move({ scheduledDate: next });
+      expect(await saved()).toMatchObject({ employeeId: who.one, status: 'ACCEPTED', responseMinutes: 5 });
+      await move({ scheduledDate: last, employeeId: who.two });
+      const now = await saved();
+      expect(now).toMatchObject({ employeeId: who.two, status: 'POSTED', acceptedAt: null, responseMinutes: null });
+      expect(now.postedAt!.getTime()).toBeGreaterThan(0);
+      await prisma.dispatchAssignment.deleteMany({ where: { id } });
+    }
+  });
+
+  it('shows who gets what before the day is posted; a warning stops nothing', async () => {
+    const [plain, off] = [await make({ highPriority: true, poRequired: true }), await make()];
+    const mine = await ok(assign(plain, who.one, at('06:00', '10:00')));
+    const away = await prisma.dispatchAssignment.create({ data: { workOrderId: off, employeeId: who.away, scheduledDate: date(day) } });
+    const preview = async () => ok(office('get', `/operations/dispatch/post-to-mobile/preview?date=${day}`));
+    const { ready, leftOut } = await preview();
+    const row = ready.find((one: any) => one.assignmentId === mine.id);
+    expect(row).toMatchObject({ workOrderId: plain, employeeId: who.one, technician: 'Q. One', highPriority: true, ...at('06:00', '10:00') });
+    expect(row.warnings.map((warning: any) => warning.text).join(' ')).toMatch(/PO/);
+    expect(leftOut.find((one: any) => one.assignmentId === away.id)).toMatchObject({ reasons: [{ text: expect.stringMatching(/time off/) }] });
+    // Next to the reason a manager can send it anyway.
+    await ok(office('post', `/operations/dispatch/${away.id}/override`, { reason: 'QA comes in' }));
+    expect((await prisma.dispatchAssignment.findUniqueOrThrow({ where: { id: away.id } })).status).toBe('POSTED');
+    const result = await ok(office('post', '/operations/dispatch/post-to-mobile', { date: day, ids: [mine.id] }));
+    expect(result).toMatchObject({ jobs: 1, scheduleDate: day, posted: [{ assignmentId: mine.id }] });
+    expect((await preview()).ready.some((one: any) => one.assignmentId === mine.id)).toBe(false);
   });
 });
