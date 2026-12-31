@@ -6,5 +6,6 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <SalesTicketDetailPage ticketId={id} />;
+  // The key: what was typed for one ticket never shows on the next.
+  return <SalesTicketDetailPage key={id} ticketId={id} />;
 }

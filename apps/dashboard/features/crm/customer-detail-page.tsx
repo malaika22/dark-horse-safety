@@ -147,7 +147,8 @@ function CustomerPage({ customerId }: { customerId: string }) {
         ]
       : []),
     go("document", "Add document", `/crm/accounts/${customerId}/edit`),
-    go("expenses", "Expenses", `/crm/accounts/${customerId}/expenses`),
+    go("add-expense", "Add expense", `/operations/expenses?customer=${customerId}&period=all&new=1`),
+    ...(counts.expenses ? [go("expenses", `Expenses (${counts.expenses.toLocaleString("en-US")})`, `/operations/expenses?customer=${customerId}&period=all`)] : []),
     go("cards", "Card reconciliation", `/crm/accounts/${customerId}/card-reconciliation`),
     { id: "duplicate", label: "Duplicate customer", onSelect: () => void duplicate() },
     ...(archived ? [] : netsuite.items(customer)),
@@ -319,6 +320,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
                 why: "The standard prices, forms and clock-in rules apply to this customer.",
                 later: "Agreed prices, required forms, route rules and requirements show here.",
                 action: { label: "Add price", href: `/crm/pricing-rules/new?customerId=${customerId}` },
+                link: canManage ? { label: "Add requirement", href: `/crm/requirements/new?customerId=${customerId}` } : undefined,
               },
               render: () => <RulesTab customer={customer} onChanged={reload} />,
             },

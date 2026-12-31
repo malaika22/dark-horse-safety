@@ -9,6 +9,7 @@ import { FormsService } from '../forms/forms.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SafetyFormsController } from '../safety/forms/safety-forms.controller';
 import { RecordEventsService } from '../common/services/record-events.service';
+import { FiledListService } from '../safety/forms/filed-list.service';
 import { SafetyFormsService } from '../safety/forms/safety-forms.service';
 import { BbsDetailsService } from '../safety/records/bbs-details';
 import { FiledFormsService } from '../safety/records/filed-forms';
@@ -294,6 +295,7 @@ describe('private details', () => {
         FiledFormsService,
         RecordEventsService,
         SafetyFormsService,
+        FiledListService,
         FormsService,
         { provide: FormReviewService, useValue: {} },
         TimeOffService,
@@ -357,11 +359,6 @@ describe('private details', () => {
       expect(res.text).not.toMatch(/•|canReveal|masked/i);
     }
     expect(audits).toEqual([]);
-  });
-
-  it('sends the old print address of a form to its one page', async () => {
-    const res = await get('/settings/forms/documents/SUB-1', 'OPERATOR').expect(200);
-    expect((res.body as { data: { formId: string } }).data.formId).toBe('s1');
   });
 
   it('keeps every other answer as it is', async () => {

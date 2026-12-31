@@ -102,6 +102,12 @@ export class SettingsDto {
   @IsOptional() @IsIn(['REGULAR', 'ON_JOB_TRAINING', 'NON_BILLABLE']) defaultTimeCategory?: string;
   @ApiPropertyOptional({ example: true })
   @IsOptional() @IsBoolean() notificationsEnabled?: boolean;
+  @ApiPropertyOptional({ example: 'Safety training', description: 'Used at clock-in when defaultTimeCategory is NON_BILLABLE and no reason is sent. An empty text removes it.' })
+  @IsOptional() @IsString() @MaxLength(500) defaultNonBillableReason?: string;
+  @ApiPropertyOptional({ example: true })
+  @IsOptional() @IsBoolean() autoSync?: boolean;
+  @ApiPropertyOptional({ example: 15, description: 'Minutes, 5 to 1440' })
+  @IsOptional() @IsInt() @Min(5) @Max(1440) syncEveryMinutes?: number;
 }
 export class DeviceDto {
   @ApiProperty({ example: 'install-uuid' })
@@ -194,6 +200,31 @@ export class SyncEventDto {
 export class SyncDto {
   @ApiProperty({ type: [SyncEventDto] })
   @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => SyncEventDto) events!: SyncEventDto[];
+  @ApiPropertyOptional({ example: 'install-uuid', description: 'The phone that sends them, as registered with DV-1.' })
+  @IsOptional() @IsString() @MaxLength(120) deviceId?: string;
+}
+export const QUEUE_TYPES = ['TIME_EVENT', 'GPS_EVENT', 'FORM_SUBMISSION', 'FORM_DRAFT', 'PHOTO', 'NOTE', 'SIGNATURE', 'ADDITIONAL_FORM_REQUEST', 'TIME_CORRECTION', 'TIME_OFF', 'SALES_TICKET', 'CLOSEOUT', 'OTHER'] as const;
+export class QueueItemDto {
+  @ApiProperty({ example: 'uuid-1' })
+  @IsString() @IsNotEmpty() @MaxLength(100) clientRequestId!: string;
+  @ApiProperty({ enum: QUEUE_TYPES, example: 'FORM_SUBMISSION' })
+  @IsIn(QUEUE_TYPES) type!: string;
+  @ApiProperty({ enum: ['QUEUED', 'FAILED'], example: 'FAILED' })
+  @IsIn(['QUEUED', 'FAILED']) status!: 'QUEUED' | 'FAILED';
+  @ApiPropertyOptional({ example: 'JSA, WO-100', description: 'What it belongs to, in words' })
+  @IsOptional() @IsString() @MaxLength(120) relatedTo?: string;
+  @ApiProperty({ example: '2026-11-07T14:11:00.000Z' })
+  @IsDateString() createdAt!: string;
+  @ApiPropertyOptional({ example: 'Server timeout' })
+  @IsOptional() @IsString() @MaxLength(200) errorMessage?: string;
+  @ApiPropertyOptional({ example: 48213 })
+  @IsOptional() @IsInt() @Min(0) sizeBytes?: number;
+}
+export class QueueReportDto {
+  @ApiProperty({ example: 'install-uuid' })
+  @IsString() @IsNotEmpty() @MaxLength(120) deviceId!: string;
+  @ApiProperty({ type: [QueueItemDto], description: 'Everything the phone still holds. Empty when all is sent.' })
+  @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => QueueItemDto) items!: QueueItemDto[];
 }
 export class GpsExplanationDto extends Idem {
   @ApiProperty({ example: 'gps-flag-uuid' })

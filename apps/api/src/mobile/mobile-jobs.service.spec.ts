@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { InvoicesService } from '../operations/invoices/invoices.service';
+import type { Prisma } from '@prisma/client';
 import { SalesTicketsService } from '../operations/sales-tickets/sales-tickets.service';
 import { MobileJobsService } from './mobile-jobs.service';
 
@@ -79,7 +79,7 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
     $transaction: (work: (tx: unknown) => unknown): unknown => work(prisma),
     mobileNotification: { updateMany: jest.fn() },
     customer: { findUnique: jest.fn().mockResolvedValue(null) },
-    workOrder: { findUnique: jest.fn().mockResolvedValue(null) },
+    workOrder: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     purchaseOrder: { findMany: jest.fn().mockResolvedValue([]) },
     workOrderPhoto: { findMany: jest.fn().mockResolvedValue([]) },
     handoffRecord: { findMany: jest.fn().mockResolvedValue([]) },
@@ -214,11 +214,15 @@ describe('mobile sales ticket', () => {
   });
 
   it.each(['new', 'saved before the fix'])(
-    'shows the field lines and one total in the office detail and the invoice (%s)',
+    'shows the field lines and one total in the office detail (%s)',
     async (kind) => {
       const { service, db, prisma } = setup(null);
       await service.createTicket('u1', 'a1', { lineItems: lines });
       if (kind !== 'new') db.ticket!.detailPacket = { lines, notes: null };
+      // The database works out what the ticket comes to and where it stands: test/ticket-return and test/billing.
+      prisma.$queryRaw.mockImplementation((query: Prisma.Sql) =>
+        Promise.resolve(query.sql?.includes('"noInvoice"') ? [{ id: 'new', total: Number(db.ticket!.submittedValue), state: 'approval', status: 'SUBMITTED' }] : []),
+      );
       const detail = await new SalesTicketsService(prisma as never, {} as never).getOne('new');
       expect(detail.data.detail).toMatchObject({
         documents: [
@@ -236,8 +240,6 @@ describe('mobile sales ticket', () => {
         total: 810,
       });
       expect(detail.data.amount).toBe(810);
-      const invoice = await new InvoicesService(prisma as never).preview('new');
-      expect(invoice.data).toMatchObject({ lineItems: stored, subtotal: 810, total: 810 });
     },
   );
 });

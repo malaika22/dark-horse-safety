@@ -1,4 +1,4 @@
-import { SalesTicketStatus } from '@prisma/client';
+import { SalesTicketStatus, type Prisma } from '@prisma/client';
 import { ticketValue, valueWith } from '../common/ticket-packet';
 import {
   readOnlyReason,
@@ -158,11 +158,15 @@ describe('the sales ticket page', () => {
     {
       get: (_, model: string) =>
         model === '$queryRaw'
-          ? (sql: TemplateStringsArray) =>
+          ? (sql: TemplateStringsArray | Prisma.Sql) =>
               Promise.resolve(
-                Array.isArray(sql) && sql.join('').includes("'work_order'")
-                  ? [{ payload }]
-                  : [],
+                'sql' in sql
+                  ? sql.sql.includes('"noInvoice"')
+                    ? [{ id: 't1', total: 24, state: 'history', charged: 'items' }]
+                    : []
+                  : sql.join('').includes("'work_order'")
+                    ? [{ payload }]
+                    : [],
               )
           : new Proxy(
               {},

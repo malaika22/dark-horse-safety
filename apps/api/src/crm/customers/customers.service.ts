@@ -336,7 +336,7 @@ export class CustomersService {
     };
     const [
       jobCount, forms, openJobs, jobsOnHold, jobSpan, lastJob, quotes, tickets, contactCount, locations, equipment, activities,
-      tasks, overdueTasks, pricingRules, formRules, routeRules, requirements, callContacts, sites, billed, receivable, neighbors,
+      tasks, overdueTasks, pricingRules, formRules, routeRules, requirements, expenses, callContacts, sites, billed, receivable, neighbors,
     ] = await Promise.all([
       this.prisma.workOrder.count({ where: jobs }),
       countCustomerForms(this.prisma, id),
@@ -365,6 +365,7 @@ export class CustomersService {
       this.prisma.formRule.count({ where: rulesFor(id) }),
       this.prisma.routeRule.count({ where: live }),
       this.prisma.customerRequirement.count({ where: live }),
+      this.prisma.expense.count({ where: live }),
       this.prisma.contact.findMany({
         where: { AND: [contacts, { OR: [{ isPrimary: true }, { mobile: { not: null } }, { officePhone: { not: null } }] }] },
         orderBy: [{ isPrimary: 'desc' }, { fullName: 'asc' }, { id: 'asc' }],
@@ -385,7 +386,7 @@ export class CustomersService {
         imported: !customer.code.startsWith(`${CRM_CODE_PREFIX.customer}-`),
         counts: {
           jobs: jobCount, forms, openJobs, quotes, tickets, contacts: contactCount, locations, equipment, activities, tasks,
-          pricingRules, formRules, routeRules, requirements,
+          pricingRules, formRules, routeRules, requirements, expenses,
         },
         firstJobAt: jobSpan._min.serviceDate,
         lastJob,
@@ -480,16 +481,15 @@ export class CustomersService {
     return { data: paginate(items, total, page, pageSize) };
   }
 
-  /** Every price, form rule, clock-in rule and requirement kept for a customer. */
+  /** Every price, form rule and clock-in rule kept for a customer. Its requirements are a list of their own: /crm/requirements?customerId=. */
   async rules(id: string) {
     const where = { customerId: id, archivedAt: null };
-    const [pricingRules, formRules, routeRules, requirements] = await Promise.all([
+    const [pricingRules, formRules, routeRules] = await Promise.all([
       this.prisma.pricingRule.findMany({ where, orderBy: [{ serviceItem: 'asc' }, { id: 'asc' }] }),
       customerFormRules(this.prisma, id),
       this.prisma.routeRule.findMany({ where, orderBy: { code: 'asc' }, include: { location: { select: { id: true, name: true } } } }),
-      this.prisma.customerRequirement.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
     ]);
-    return { data: { pricingRules, formRules, routeRules, requirements } };
+    return { data: { pricingRules, formRules, routeRules } };
   }
 
   /** Previous / next live customer in the list's name order (id breaks ties), for the detail page's pager. */

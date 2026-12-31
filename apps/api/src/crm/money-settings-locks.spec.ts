@@ -8,6 +8,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
 import { CodeGeneratorService } from '../common/services/code-generator.service';
+import { ExportService } from '../common/services/export.service';
+import { RecordEventsService } from '../common/services/record-events.service';
 import { UploadsService } from '../common/services/uploads.service';
 import { InvoicesController } from '../operations/invoices/invoices.controller';
 import { InvoicesService } from '../operations/invoices/invoices.service';
@@ -54,14 +56,26 @@ function fakePrisma() {
     deductions: [] as Row[],
     written: null as { where?: Row; data: Row } | null,
     changedMeanwhile: false,
+    events: [] as Row[],
   };
+  const row = () => ({
+    id: 'e1',
+    code: 'EXP-0001',
+    expenseDate: new Date('2026-01-02T00:00:00.000Z'),
+    merchant: 'Test',
+    category: 'FUEL',
+    amount: 1,
+    ...state.expense,
+  });
   const write = (args: { where?: Row; data: Row }) => {
     if (state.changedMeanwhile)
       return Promise.reject(
         Object.assign(new Error('No record'), { code: 'P2025' }),
       );
     state.written = args;
-    return Promise.resolve({ amount: 1, ...state.expense, ...args.data });
+    // As the database: a field that is not named stays as it is.
+    const named = Object.entries(args.data).filter(([, v]) => v !== undefined);
+    return Promise.resolve({ ...row(), ...Object.fromEntries(named) });
   };
   const recon = () => ({
     id: 'r1',
@@ -84,9 +98,30 @@ function fakePrisma() {
         Promise.resolve({ role: where.id, status: 'ACTIVE' }),
     },
     expense: {
-      findFirst: () => Promise.resolve(state.expense),
+      findFirst: () => Promise.resolve(row()),
+      findMany: () => Promise.resolve([row()]),
       create: write,
       update: write,
+    },
+    employee: {
+      findFirst: ({ where }: { where: { id?: string } }) =>
+        Promise.resolve(
+          where.id === OTHER
+            ? {
+                id: OTHER,
+                userId: 'other-login',
+                firstName: 'A',
+                lastName: 'B',
+              }
+            : null,
+        ),
+    },
+    recordEvent: {
+      findMany: () => Promise.resolve([]),
+      create: ({ data }: { data: Row }) => {
+        state.events.push(data);
+        return Promise.resolve(data);
+      },
     },
     cardReconciliation: {
       findUnique: () => Promise.resolve(recon()),
@@ -134,6 +169,8 @@ async function start(prisma: Row, real: boolean) {
         useValue: { urlFor: (path: string) => `/uploads/${path}` },
       },
       { provide: PrismaService, useValue: prisma },
+      RecordEventsService,
+      ExportService,
     ] as never,
   })
     .overrideGuard(JwtAuthGuard)
@@ -151,7 +188,13 @@ async function start(prisma: Row, real: boolean) {
     .compile();
   const app = module.createNestApplication<INestApplication<App>>();
   if (real)
-    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    );
   // One listening port for the whole file. Without it each request opens its own, and under a busy
   // test run a request can land on another worker's app.
   await app.listen(0, '127.0.0.1');
@@ -176,7 +219,7 @@ describe('who may use the money and Settings routes', () => {
   const recon = '/crm/card-reconciliations/r1';
   const managers: [Verb, string][] = [
     ['post', '/crm/expenses/e1/approve'],
-    ['post', '/crm/expenses/e1/flag-for-review'],
+    ['post', '/crm/expenses/e1/return'],
     ['post', '/crm/expenses/e1/archive'],
     ['post', `${recon}/sync`],
     ['post', `${recon}/auto-match`],
@@ -193,8 +236,10 @@ describe('who may use the money and Settings routes', () => {
     ['post', '/crm/payment-cards'],
     ['patch', '/crm/payment-cards/c1'],
     ['post', '/crm/payment-cards/c1/archive'],
+    ['post', '/operations/invoices'],
     ['patch', '/operations/invoices/i1'],
     ['post', '/operations/invoices/i1/send'],
+    ['post', '/operations/invoices/i1/undo'],
     ['put', '/settings/on-call-rules'],
   ];
   it.each(managers)('%s %s: managers only', async (verb, path) => {
@@ -215,7 +260,6 @@ describe('who may use the money and Settings routes', () => {
     ['delete', '/settings/time-categories/t1'],
     ['post', '/settings/mobile-sync/d1/reset'],
     ['patch', '/settings/notifications/n1'],
-    ['post', '/settings/forms/builder'],
   ];
   it.each(admins)('%s %s: admins only', async (verb, path) => {
     const as = (role: string) => send(app, [verb, path], role);
@@ -235,6 +279,7 @@ describe('who may use the money and Settings routes', () => {
 });
 
 const receiptUrl = '/uploads/expenses/a-receipt.png';
+const lost = { noReceipt: true, missingReceiptReason: 'Lost' };
 const readAt = new Date('2026-01-02T00:00:00.000Z');
 const mine = {
   id: 'e1',
@@ -258,47 +303,65 @@ describe('expenses and the card deduction', () => {
     state.openCharges = 1;
     state.deductions = [];
     state.written = null;
+    state.events = [];
   });
   const edit = (role: string, body: object) =>
     send(app, ['patch', '/crm/expenses/e1'], role, body);
 
   it.each([
-    // status sent, amount over the limit, receipt, status saved
-    ['DRAFT', 0, { receiptUrl }, 'DRAFT'],
-    ['PENDING', 0, { receiptUrl }, 'APPROVED'],
+    // asked for a draft, amount over the limit, receipt, status saved
+    [true, 0, { receiptUrl }, 'DRAFT'],
     [undefined, 0, { receiptUrl }, 'APPROVED'],
-    ['PENDING', 0.01, { receiptUrl }, 'PENDING'],
-    ['APPROVED', 0.01, { receiptUrl }, 'PENDING'],
-    ['APPROVED', 0, {}, 'PENDING'],
-    ['APPROVED', 0, { receiptUrl: 'https://example.com/x.png' }, 'PENDING'],
-    ['APPROVED', 0, { receiptUrl, noReceipt: true }, 'MISSING_RECEIPT'],
-    ['UNMATCHED', 0, {}, 'PENDING'],
+    [false, 0.01, { receiptUrl }, 'PENDING'],
+    [false, 0, {}, 'PENDING'],
+    [false, 0, { receiptUrl, ...lost }, 'MISSING_RECEIPT'],
   ])(
-    'new expense sent as %s, %s over the limit, with %j is saved as %s',
-    async (status, over, receipt, saved) => {
+    'new expense, draft %s, %s over the limit, with %j is saved as %s',
+    async (draft, over, receipt, saved) => {
       const amount = EXPENSE_AUTO_APPROVAL_LIMIT + over;
-      const body = { ...newExpense, ...receipt, amount, status };
+      const body = { ...newExpense, ...receipt, amount, draft };
       await send(app, ['post', '/crm/expenses'], 'OPERATOR', body).expect(201);
       expect(state.written?.data.status).toBe(saved);
     },
   );
 
   it.each([
+    { receiptUrl: 'https://example.com/x.png' },
+    { noReceipt: true, missingReceiptReason: ' ' },
+    { expenseDate: '2999-01-01' },
+    { amount: 0 },
+    { merchant: ' ' },
+  ])('refuses a new expense with %j', async (wrong) => {
+    const body = { ...newExpense, ...wrong };
+    await send(app, ['post', '/crm/expenses'], 'ADMIN', body).expect(400);
+    expect(state.written).toBeNull();
+  });
+
+  it.each([
     [{ receiptUrl }, 'APPROVED'],
     [{}, 'PENDING'],
     [{ receiptUrl, amount: EXPENSE_AUTO_APPROVAL_LIMIT + 1 }, 'PENDING'],
-    [{ noReceipt: true }, 'MISSING_RECEIPT'],
+    [lost, 'MISSING_RECEIPT'],
   ])('lets the owner hand in a draft: %j becomes %s', async (body, saved) => {
     state.expense = { ...mine, status: 'DRAFT' };
-    await edit('OPERATOR', { ...body, status: 'PENDING' }).expect(200);
+    await edit('OPERATOR', { ...body, draft: false }).expect(200);
     expect(state.written?.data.status).toBe(saved);
   });
 
-  it('keeps an edited draft a draft when any other status is sent', async () => {
+  it('keeps an edited draft a draft until it is handed in', async () => {
     state.expense = { ...mine, status: 'DRAFT', receiptUrl };
-    await edit('OPERATOR', { status: 'APPROVED' }).expect(200);
-    expect(state.written?.data.status).toBeUndefined();
+    await edit('OPERATOR', { amount: 2 }).expect(200);
+    expect(state.written?.data.status).toBe('DRAFT');
   });
+
+  it.each(['PENDING', 'MISSING_RECEIPT', 'NEEDS_REVIEW'])(
+    'puts a changed %s expense in front of a manager again, never approved',
+    async (status) => {
+      state.expense = { ...mine, status, receiptUrl };
+      await edit('OPERATOR', { amount: 2 }).expect(200);
+      expect(state.written?.data.status).toBe('PENDING');
+    },
+  );
 
   it('answers 409 when the expense changed while its operator was editing', async () => {
     state.changedMeanwhile = true;
@@ -306,30 +369,42 @@ describe('expenses and the card deduction', () => {
   });
 
   it.each(['OPERATOR', 'SUPERVISOR', 'ADMIN'])(
-    'does not let %s approve in the body of a new expense',
+    'does not take a status or a login from %s',
     async (role) => {
-      const body = { ...newExpense, status: 'APPROVED', repId: OTHER };
-      await send(app, ['post', '/crm/expenses'], role, body).expect(201);
-      expect(state.written?.data).toMatchObject({
-        status: 'PENDING',
-        // Only a manager may add an expense for someone else.
-        repId: role === 'OPERATOR' ? 'OPERATOR' : OTHER,
-      });
+      for (const extra of [{ status: 'APPROVED' }, { repId: OTHER }]) {
+        const body = { ...newExpense, ...extra };
+        await send(app, ['post', '/crm/expenses'], role, body).expect(400);
+        await edit(role, extra).expect(400);
+      }
+      expect(state.written).toBeNull();
     },
   );
 
-  it('lets an operator edit their own pending expense, but not its status or owner', async () => {
-    const body = { merchant: 'New', status: 'APPROVED', repId: OTHER };
-    await edit('OPERATOR', body).expect(200);
+  it('lets only a manager add an expense for someone else', async () => {
+    const body = { ...newExpense, employeeId: OTHER };
+    await send(app, ['post', '/crm/expenses'], 'OPERATOR', body).expect(201);
+    expect(state.written?.data).toMatchObject({
+      repId: 'OPERATOR',
+      employeeId: null,
+    });
+    await send(app, ['post', '/crm/expenses'], 'ADMIN', body).expect(201);
+    expect(state.written?.data).toMatchObject({
+      repId: 'other-login',
+      employeeId: OTHER,
+    });
+  });
+
+  it('lets an operator edit their own pending expense, but not whose it is', async () => {
+    await edit('OPERATOR', { merchant: 'New', employeeId: OTHER }).expect(200);
     expect(state.written).toMatchObject({
       where: { id: 'e1', updatedAt: readAt },
-      data: { merchant: 'New', status: undefined, repId: undefined },
+      data: { merchant: 'New', status: 'PENDING' },
     });
+    expect(state.written?.data).not.toHaveProperty('employeeId');
   });
 
   it.each([
     ['APPROVED', 'OPERATOR'],
-    ['NEEDS_REVIEW', 'OPERATOR'],
     ['DRAFT', OTHER],
     ['PENDING', OTHER],
     ['PENDING', null],
@@ -338,6 +413,38 @@ describe('expenses and the card deduction', () => {
     await edit('OPERATOR', { amount: 2 }).expect(403);
     expect(state.written).toBeNull();
     await edit('SUPERVISOR', { amount: 2 }).expect(200);
+  });
+
+  const decide = (step: string, body = {}) =>
+    send(app, ['post', `/crm/expenses/e1/${step}`], 'SUPERVISOR', body);
+
+  it('needs a written reason to send an expense back', async () => {
+    await decide('return').expect(400);
+    await decide('return', { reason: '  ' }).expect(400);
+    expect(state.written).toBeNull();
+    await decide('return', { reason: 'Wrong amount' }).expect(201);
+    expect(state.written?.data.status).toBe('NEEDS_REVIEW');
+    expect(state.events).toMatchObject([
+      { action: 'EXPENSE_RETURNED', reason: 'Wrong amount' },
+    ]);
+  });
+
+  it('approves once, and never a draft', async () => {
+    await decide('approve').expect(201);
+    expect(state.events).toMatchObject([{ action: 'EXPENSE_APPROVED' }]);
+    for (const status of ['DRAFT', 'APPROVED']) {
+      state.expense = { ...mine, status };
+      await decide('approve').expect(409);
+    }
+  });
+
+  it("never changes one of the client's expenses", async () => {
+    state.expense = { ...mine, code: 'EXP-H-1', status: 'PENDING' };
+    await edit('ADMIN', { amount: 2 }).expect(409);
+    await decide('approve').expect(409);
+    await decide('return', { reason: 'Wrong' }).expect(409);
+    await decide('archive').expect(409);
+    expect(state.written).toBeNull();
   });
 
   const finish = (role: string, force: boolean) =>

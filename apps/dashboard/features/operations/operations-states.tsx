@@ -290,47 +290,6 @@ export function OpsNoWorkOrdersYetState({
   );
 }
 
-export function OpsNothingScheduledState({
-  onAssign,
-  className,
-}: {
-  onAssign?: () => void;
-  className?: string;
-}) {
-  return (
-    <OpsStatePanel
-      className={className}
-      icon={
-        <IconSquare>
-          <PlaceholderSquareIcon />
-        </IconSquare>
-      }
-      title="Nothing Scheduled"
-      description="No dispatch jobs planned this week."
-      actions={
-        onAssign ? (
-          <OpsStateButton onClick={onAssign}>Assign Jobs</OpsStateButton>
-        ) : null
-      }
-    />
-  );
-}
-
-export function OpsAllCaughtUpState({ className }: { className?: string }) {
-  return (
-    <OpsStatePanel
-      className={className}
-      icon={
-        <IconSquare>
-          <PlaceholderSquareIcon />
-        </IconSquare>
-      }
-      title="All Caught Up"
-      description="No tickets waiting for review."
-    />
-  );
-}
-
 /** `noTickets`: the cycle has no tickets at all, so there is nothing that "reconciled". */
 export function OpsNoVariancesState({ className, noTickets }: { className?: string; noTickets?: boolean }) {
   return (
@@ -371,25 +330,6 @@ export function OpsNoPurchaseOrdersState({
           Add Purchase Order
         </OpsStateButton>
       }
-    />
-  );
-}
-
-export function OpsNothingReadyForNetsuiteState({
-  className,
-}: {
-  className?: string;
-}) {
-  return (
-    <OpsStatePanel
-      className={className}
-      icon={
-        <IconSquare>
-          <PlaceholderSquareIcon />
-        </IconSquare>
-      }
-      title="Nothing Ready for NetSuite"
-      description="No records queued for export."
     />
   );
 }

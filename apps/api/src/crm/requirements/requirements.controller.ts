@@ -17,6 +17,7 @@ import {
   CreateRequirementDto,
   RequirementListQueryDto,
   RequirementPreviewQueryDto,
+  RequirementScopeQueryDto,
   UpdateRequirementDto,
 } from './dto/requirement.dto';
 import { RequirementsService } from './requirements.service';
@@ -36,8 +37,8 @@ export class RequirementsController {
 
   @Get('kpi')
   @ApiOperation({ summary: 'Requirements KPI strip' })
-  kpi() {
-    return this.requirements.kpi();
+  kpi(@Query() query: RequirementScopeQueryDto) {
+    return this.requirements.kpi(query.customerId);
   }
 
   @Get('export')
@@ -58,8 +59,8 @@ export class RequirementsController {
   @ApiOperation({
     summary: 'Aggregate affected technicians / work orders / wells',
   })
-  affectedSummary() {
-    return this.requirements.affectedSummary();
+  affectedSummary(@Query() query: RequirementScopeQueryDto) {
+    return this.requirements.affectedSummary(query.customerId);
   }
 
   @Post('bulk/delete')

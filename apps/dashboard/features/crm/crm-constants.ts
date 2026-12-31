@@ -122,6 +122,8 @@ export const CONTACT_DETAIL_TABS = [
   { id: "work-orders" as const, label: "Work Orders" },
 ];
 
+export const LOCATION_DETAIL_TABS = [...CONTACT_DETAIL_TABS, { id: "rules" as const, label: "Rules" }];
+
 /** Preferred order of API kpi keys when filling shells. */
 export const KPI_KEY_ORDER = [
   "total",

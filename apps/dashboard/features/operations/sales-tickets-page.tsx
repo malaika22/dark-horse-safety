@@ -32,34 +32,6 @@ import { dayText, rangeText } from "@/features/dashboard/period-picker";
 import { FilterChip } from "@/features/records/record-list";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
-const EMPTY_KPI: SalesTicketQueueKpi = {
-  waitingReview: 0,
-  returned: 0,
-  adjusted: 0,
-  total: 0,
-  approvedValue: 0,
-  approvedValueLabel: "$0",
-  periodLabel: "CURRENT BILLING PERIOD",
-  billedHours: 0,
-  billableHours: 0,
-  underbilledHours: 0,
-  matched: 0,
-  reconcilable: 0,
-  matchedPct: 0,
-  needsReview: 0,
-  needsReviewMeta: "",
-};
-
-function reconTone(v?: string | null) {
-  const s = (v ?? "").toUpperCase();
-  if (s.includes("UNDER")) return "bg-[#3A3218] text-[#E8C547]";
-  if (s.includes("OVER") || s.includes("MISSING") || s.includes("NOT BILL"))
-    return "bg-[#3A1C1C] text-[#E86A6A]";
-  if (s.includes("BILLED") || s.includes("MATCHED"))
-    return "bg-[#1C3A2A] text-[#5ECF8E]";
-  return "bg-[#18181B] text-[#71717B]";
-}
-
 function approvalTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
   if (s.includes("APPROVED")) return "border-[#3D8B6E] text-[#5ECF8E]";
@@ -68,16 +40,6 @@ function approvalTone(v?: string | null) {
   if (s.includes("REJECTED")) return "border-[#B84A4A] text-[#E86A6A]";
   if (s.includes("DRAFT")) return "border-[#7A5CA8] text-[#B794F4]";
   return "border-[#27272A] text-[#71717B]";
-}
-
-function netsuiteTone(v?: string | null) {
-  const s = (v ?? "").toUpperCase();
-  // Not sent and pre-platform (invoiced outside the platform) are neutral, not "sent".
-  if (!s || s.includes("NOT") || s.includes("PRE")) return "bg-[#18181B] text-[#A1A1AA]";
-  if (s.includes("SENT")) return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s.includes("READY")) return "bg-[#2A3218] text-[#A8C45C]";
-  if (s.includes("CORRECTED")) return "bg-[#3A1C1C] text-[#E86A6A]";
-  return "bg-[#2A2520] text-[#A89070]";
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -173,7 +135,7 @@ export function SalesTicketsPage() {
       );
       downloadCsv(
         "sales-tickets.csv",
-        ["Ticket", "Work Order", "Customer", "Location", "Technician", "Job Date", "Worked Hrs", "Billed Hrs", "Reconciliation", "Amount", "Status", "NetSuite"],
+        ["Ticket", "Work Order", "Customer", "Location", "Technician", "Job Date", "Worked Hrs", "Billed Hrs", "Amount", "Status", "Billing", "To check"],
         all.map((r) => [
           r.code,
           r.workOrderCode,
@@ -183,10 +145,10 @@ export function SalesTicketsPage() {
           r.jobDateLabel,
           r.hours,
           r.billedHours,
-          r.reconciliationLabel,
           r.amount,
           r.approvalLabel,
-          r.netsuiteLabel,
+          r.billing.label,
+          r.billing.checks.join("; "),
         ]),
       );
       toastSuccess(`Exported ${all.length} tickets`);
@@ -278,36 +240,12 @@ export function SalesTicketsPage() {
       {
         id: "hours",
         header: "Hours",
-        className: "min-w-[70px]",
+        className: "min-w-[110px]",
         cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-            {row.hours == null ? "—" : row.hours.toFixed(1)}
-          </span>
-        ),
-      },
-      {
-        id: "billed",
-        header: "Billed / Δ Hrs",
-        className: "min-w-[100px]",
-        cell: (row) => (
-          <span className="font-sans text-[13px] uppercase text-[#C8C8C8]">
-            {row.billedDeltaLabel ?? "—"}
-          </span>
-        ),
-      },
-      {
-        id: "recon",
-        header: "Reconciliation",
-        className: "min-w-[140px]",
-        cell: (row) => (
-          <span
-            className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
-              reconTone(row.reconciliation),
-            )}
-          >
-            {row.reconciliationLabel ?? "—"}
-          </span>
+          <div className="font-sans text-[13px] uppercase text-[#C8C8C8]">
+            {row.billedHours == null ? null : <p>{hours1(row.billedHours)} billed</p>}
+            {row.hours == null ? null : <p className="text-[#71717B]">{hours1(row.hours)} worked</p>}
+          </div>
         ),
       },
       {
@@ -317,16 +255,6 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
             {row.amountLabel ?? row.submittedValueLabel}
-          </span>
-        ),
-      },
-      {
-        id: "issue",
-        header: "Issue",
-        className: "min-w-[70px]",
-        cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            {row.issueLabel ?? "—"}
           </span>
         ),
       },
@@ -346,18 +274,17 @@ export function SalesTicketsPage() {
         ),
       },
       {
-        id: "ns",
-        header: "NetSuite",
-        className: "min-w-[120px]",
+        id: "billing",
+        header: "Billing",
+        className: "min-w-[180px]",
+        wrap: true,
         cell: (row) => (
-          <span
-            className={cn(
-              "inline-flex rounded-md px-2 py-1 font-sans text-[12px] uppercase",
-              netsuiteTone(row.netsuiteStatus),
-            )}
-          >
-            {row.netsuiteLabel ?? "NOT SENT"}
-          </span>
+          <div className="font-sans text-[13px] normal-case">
+            <p className="text-[#E4E4E7]">{row.billing.label}</p>
+            {row.billing.checks.map((check) => (
+              <p key={check} className="text-[12px] text-[#A1A1AA]">{check}</p>
+            ))}
+          </div>
         ),
       },
     ],
@@ -373,7 +300,6 @@ export function SalesTicketsPage() {
       <OpsLoadFailedState description={loadError} onRetry={refresh} />
     );
   }
-  const k = kpi ?? EMPTY_KPI;
   const filtered = Boolean(search || status || linked);
   const emptyMessage = filtered
     ? `No sales tickets match ${search ? `“${search}”` : ""}${search && status ? " with " : ""}${status ? `status ${STATUS_LABELS[status]}` : ""}${linked ? `${search || status ? ", " : ""}${linked}` : ""}.`
@@ -381,34 +307,16 @@ export function SalesTicketsPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Approved Value"
-            value={k.approvedValueLabel}
-            meta={k.periodLabel}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Hours Billed"
-            value={hours1(k.billedHours)}
-            meta={`${hours1(k.billableHours)} worked · ${hours1(k.underbilledHours)} under`}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Matched"
-            value={k.matched.toLocaleString("en-US")}
-            meta={`${k.matchedPct}% of ${(k.reconcilable ?? 0).toLocaleString("en-US")} with time`}
-            icon="folder"
-          />
-          <DashboardStatCell
-            title="Needs Review"
-            value={k.needsReview.toLocaleString("en-US")}
-            meta={k.needsReviewMeta}
-            icon="alert"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {kpi ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={4}>
+            <DashboardStatCell title="Approved Value" value={`$${Math.round(kpi.approvedValue).toLocaleString("en-US")}`} meta="All tickets" icon="document" />
+            <DashboardStatCell title="Hours Billed" value={hours1(kpi.billedHours)} meta={`${hours1(kpi.workedHours)} worked · ${hours1(kpi.underbilledHours)} worked, not billed`} icon="time" />
+            <DashboardStatCell title="Hours Match" value={kpi.matched.toLocaleString("en-US")} meta={`of ${kpi.compared.toLocaleString("en-US")} billed by the hour, with time`} icon="folder" />
+            <DashboardStatCell title="Not Approved Yet" value={kpi.notApproved.toLocaleString("en-US")} meta={kpi.returned ? `${kpi.returned.toLocaleString("en-US")} with the technician` : "Nobody has to correct one"} icon="alert" />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-[220px] flex-1">
@@ -451,7 +359,7 @@ export function SalesTicketsPage() {
         <DashboardToolbarButton
           onClick={() => router.push("/operations/billing")}
         >
-          Review Billing Exceptions
+          Billing
         </DashboardToolbarButton>
         <DashboardToolbarButton disabled={exporting || total === 0} onClick={() => void exportCsv()}>
           {exporting ? "Exporting…" : "Export CSV"}

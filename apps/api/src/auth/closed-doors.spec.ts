@@ -5,8 +5,8 @@ import * as bcrypt from 'bcrypt';
 import { spawnSync } from 'child_process';
 import { resolve } from 'path';
 import { MobileAuthService } from '../mobile/mobile-auth.service';
+import { MobileSettingsLink } from '../mobile/mobile-settings-link.service';
 import { MobileContext } from '../mobile/mobile-context.service';
-import type { MobileSettingsLink } from '../mobile/mobile-settings-link.service';
 import type { UploadsService } from '../common/services/uploads.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
@@ -105,7 +105,7 @@ function setup(users: Row[] = [], employees: Row[] = []) {
     prisma,
     mail,
     auth: new AuthService(db, tokens, mailer, config),
-    mobile: new MobileAuthService(db, tokens, mailer),
+    mobile: new MobileAuthService(db, tokens, mailer, new MobileSettingsLink(db)),
     context: new MobileContext(
       db,
       {} as MobileSettingsLink,

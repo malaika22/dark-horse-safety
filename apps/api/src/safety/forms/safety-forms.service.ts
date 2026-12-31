@@ -120,6 +120,15 @@ export const FIELD_LIBRARY = [
 
 /** The client's GoCanvas forms (load-handoff-links.cjs): history, read-only here. */
 export const isClientForm = (code: string) => code.startsWith('SF-HANDOFF-');
+/** "SF-HOT-WORK-CHECK". Never a client form's code: "Handoff checklist" would be read-only. */
+export const formCode = (title: string) => {
+  const slug = title
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .slice(0, 24)
+    .replace(/^-|-$/g, '');
+  return `SF-${/^HANDOFF\b/.test(slug) ? 'FORM-' : ''}${slug || 'FORM'}`;
+};
 const CLIENT_READ_ONLY =
   "GoCanvas form from the client's history: read-only. Its questions were not captured; each submission shows its own answers.";
 
@@ -412,6 +421,39 @@ export class SafetyFormsService {
         neededBy,
       },
     };
+  }
+
+  /** A draft without questions: they are added on its page, and an admin publishes it. */
+  async create(asked: string, actor: string) {
+    const title = asked.replace(/\s+/g, ' ').trim();
+    const same = await this.prisma.safetyForm.findFirst({
+      where: { title: { equals: title, mode: 'insensitive' } },
+      select: { title: true, status: true },
+    });
+    if (same) {
+      const where = {
+        ACTIVE: 'It is on the phones',
+        ARCHIVED: 'It was taken off the phones',
+        DRAFT: 'It is a draft',
+      }[same.status];
+      throw new ConflictException({
+        code: 'FORM_EXISTS',
+        message: `There is already a form called ${same.title}. ${where}. Change that one, or give this form another name.`,
+      });
+    }
+    const code = formCode(title);
+    const taken = await this.prisma.safetyForm.count({ where: { code } });
+    const { id } = await this.prisma.safetyForm.create({
+      data: {
+        // Two long names can start with the same letters.
+        code: taken ? `${code}-${Date.now().toString(36).toUpperCase()}` : code,
+        title,
+        version: 'V1.0',
+        definition: [],
+        updatedByName: actor,
+      },
+    });
+    return this.getOne(id);
   }
 
   /** `actor`: the signed-in user who saves it. The client's GoCanvas forms are history and stay as loaded. */

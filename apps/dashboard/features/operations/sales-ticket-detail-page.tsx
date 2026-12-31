@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, personCase, useConfirm, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { useRouter, useSearchParams } from "next/navigation";
+import { DashboardPanel, DashboardToolbarButton, cn, personCase, plainText, useConfirm } from "@dark-horse-safety/ui";
 import {
   operationsApi,
+  type BillingDetail,
   type SalesTicketCorrectionField,
   type SalesTicketDetail,
   type SalesTicketVersion,
@@ -23,16 +24,19 @@ import {
   OfficeLineDialog,
   ReturnTicketDialog,
 } from "@/features/operations/sales-ticket-modals";
+import { TicketBillingTab, type BillingDrafts } from "@/features/operations/ticket-billing-tab";
+import { billingListHref, billingListOf, billingListWords, ticketHref, type BillingList } from "@/features/operations/billing-list";
 import { useSession } from "@/features/app-shell/session-context";
 import { PinsMap } from "@/features/maps/site-maps";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { listBackHref } from "@/lib/use-url-search";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
-import { Facts, RecordEmpty, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
+import { Facts, RecordEmpty, RecordHeader, RecordLink, RecordNeighbors, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { TicketLines } from "@/features/records/ticket-lines";
+import { useRecordData } from "@/features/records/record-list";
 import { ReviewPanel } from "@/features/forms/form-review";
 
 type Packet = SalesTicketDetail["detail"];
@@ -47,36 +51,6 @@ const whenLabel = (value: string) => {
 };
 /** The API sends a dash where it knows no name. */
 const known = (value?: string | null) => (value && !/^[-–—\s]*$/.test(value) ? value : null);
-
-/** Reconciliation tone, the same meaning as in the list. */
-function reconTone(label: string): DashboardBadgeVariant {
-  if (/OVER|MISSING|NOT BILL/i.test(label)) return "error";
-  if (/UNDER/i.test(label)) return "warning";
-  return /MATCHED|BILLED/i.test(label) ? "success" : "neutral";
-}
-
-/** Where the ticket stands with billing. Nothing is sent to NetSuite yet. */
-function billingState(ticket: SalesTicketDetail) {
-  if (ticket.billingFlag) return words(ticket.billingFlag);
-  const label = ticket.netsuiteLabel ?? "NOT SENT";
-  return label === "PRE-PLATFORM" ? "Client history" : `NetSuite: ${label.toLowerCase().replace(/_/g, " ")}`;
-}
-
-/** The steps of a ticket that is still being worked on. */
-function Stepper({ steps, current }: { steps: string[]; current?: string | null }) {
-  // An unknown step highlights nothing rather than the first one.
-  const at = steps.indexOf((current ?? "").toUpperCase());
-  return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[13px] leading-5">
-      {steps.map((step, i) => (
-        <li key={step} aria-current={i === at ? "step" : undefined} className={cn(i === at ? "font-[590] text-[#E4E4E7]" : "text-[#A1A1AA]")}>
-          {words(step)}
-          {i < steps.length - 1 ? <span aria-hidden className="pl-2 font-normal">›</span> : null}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 type Returned = NonNullable<SalesTicketVersion["returned"]>;
 
@@ -115,7 +89,7 @@ function ReturnPanel({ ticket, fields }: { ticket: SalesTicketDetail; fields: Sa
   );
 }
 
-function LinesTab({ ticket, correction, onTakeOff }: { ticket: SalesTicketDetail; correction: React.ReactNode; onTakeOff?: React.ComponentProps<typeof TicketLines>["onTakeOff"] }) {
+function LinesTab({ ticket, onTakeOff }: { ticket: SalesTicketDetail; onTakeOff?: React.ComponentProps<typeof TicketLines>["onTakeOff"] }) {
   const { documents, total, notes } = ticket.detail;
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
@@ -136,7 +110,6 @@ function LinesTab({ ticket, correction, onTakeOff }: { ticket: SalesTicketDetail
             <p className="whitespace-pre-line break-words font-sans text-[14px] leading-6 text-[#E4E4E7]">{notes}</p>
           </RecordPanel>
         ) : null}
-        {correction}
       </div>
       <Contacts ticket={ticket} />
     </div>
@@ -257,23 +230,18 @@ function TimeTab({ ticket }: { ticket: SalesTicketDetail }) {
   const { techTime } = ticket.detail;
   const worked = ticket.hours;
   const billed = ticket.billedHours;
-  const delta = ticket.deltaHours;
   return (
     <>
       {worked != null ? (
-        <RecordPanel
-          title="Hours worked and billed"
-          icon="chart"
-          trailing={ticket.reconciliationLabel ? <DashboardBadge variant={reconTone(ticket.reconciliationLabel)}>{words(ticket.reconciliationLabel)}</DashboardBadge> : undefined}
-        >
+        <RecordPanel title="Hours worked and billed" icon="chart">
           <Facts
             className="sm:grid-cols-3"
             items={[
               { label: "Worked", value: hours(worked) },
               { label: "Billed", value: billed == null ? null : hours(billed) },
-              { label: "Difference", value: delta == null ? null : delta === 0 ? "None" : `${hours(Math.abs(delta))} ${delta > 0 ? "over" : "under"}` },
             ]}
           />
+          <p className="mt-4 font-sans text-[13px] leading-5 text-[#A1A1AA]">{ticket.billing.hoursWords}.</p>
         </RecordPanel>
       ) : null}
       {techTime.length ? (
@@ -284,7 +252,7 @@ function TimeTab({ ticket }: { ticket: SalesTicketDetail }) {
             render={(entry) => (
               <RelatedRow
                 title={<RecordLink href={`/hr/employees/${entry.employeeId}`}>{entry.name}</RecordLink>}
-                meta={[formatYardDate(entry.date), clock(entry.clockIn, entry.clockOut), words(entry.status)]}
+                meta={[formatYardDate(entry.date), clock(entry.clockIn, entry.clockOut), entry.category ? words(entry.category) : null, entry.billable === false && entry.category !== "NON_BILLABLE" ? "Not billable" : null, words(entry.status)]}
                 trailing={hours(entry.hours)}
               />
             )}
@@ -335,7 +303,7 @@ function HistoryTab({ notes, versions, fields }: { notes: NonNullable<Packet["au
           <RecordRows
             items={notes}
             getKey={(note, index) => `${note.title}-${index}`}
-            render={(note) => <RelatedRow title={note.title} meta={[known(note.when) ? whenLabel(note.when) : null, known(note.detail)]} />}
+            render={(note) => <RelatedRow title={plainText(note.title).replace(/netsuite/gi, "NetSuite")} meta={[known(note.when) ? whenLabel(note.when) : null, known(note.detail)]} />}
           />
         </RecordPanel>
       ) : null}
@@ -343,19 +311,39 @@ function HistoryTab({ notes, versions, fields }: { notes: NonNullable<Packet["au
   );
 }
 
-export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
+/** Opened from the Billing page: the way back to that list with its filters, and the tickets before and after in it. */
+function BillingListBar({ list, billing, tab }: { list: BillingList; billing: BillingDetail | null; tab: string }) {
   const router = useRouter();
+  const neighbors = billing?.neighbors;
+  const open = (id?: string | null) => (id ? () => router.push(ticketHref(id, list, tab)) : null);
+  return (
+    <div data-print-hide className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+      <RecordLink href={billingListHref(list, neighbors?.position)} className="text-[#D4D4D8]">
+        ‹ Back to Billing
+      </RecordLink>
+      {billing && neighbors ? (
+        <div className="flex items-center gap-2">
+          <RecordNeighbors what="ticket" position={neighbors.position} total={neighbors.total} onPrevious={open(neighbors.previousId)} onNext={open(neighbors.nextId)} />
+          <span>{`${neighbors.position ? "" : `Not one of the ${neighbors.total.toLocaleString("en-US")} `}${billingListWords(billing.list, list.q)}`}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
+  const address = useSearchParams().toString();
+  const list = React.useMemo(() => billingListOf(address), [address]);
   const { user } = useSession();
   // Same roles as the API's ManagerGuard on every sales ticket write.
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [detail, setDetail] = React.useState<SalesTicketDetail | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [notFound, setNotFound] = React.useState(false);
+  const [notFound, setNotFound] = React.useState<string | null>(null);
   const [tab, setTab] = useRecordTab();
   const [busy, setBusy] = React.useState(false);
-  const [nsReason, setNsReason] = React.useState("");
-  const [nsRef, setNsRef] = React.useState("");
+  const [drafts, setDrafts] = React.useState<BillingDrafts>({});
   const [fields, setFields] = React.useState<SalesTicketCorrectionField[]>([]);
   const [dialog, setDialog] = React.useState<"line" | "return" | null>(null);
   const [confirm, confirmDialog] = useConfirm();
@@ -366,10 +354,11 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
       : "Sales Tickets",
   );
 
-  const reload = React.useCallback(async () => {
-    setLoading(true);
+  /** `quiet`: after a save on the page, which stays as it is meanwhile. */
+  const reload = React.useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError(null);
-    setNotFound(false);
+    setNotFound(null);
     try {
       const [res, fieldsRes] = await Promise.all([
         operationsApi.getSalesTicket(ticketId),
@@ -377,12 +366,14 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
       ]);
       setDetail(res.data);
       setFields(fieldsRes.data);
-      setNsReason(res.data.detail?.netsuiteCorrection?.reason ?? "");
-      setNsRef(res.data.detail?.netsuiteCorrection?.reference ?? "");
     } catch (err) {
+      if (quiet) {
+        toastApiError(err);
+        return;
+      }
       setDetail(null);
       if (err instanceof ApiError && err.status === 404) {
-        setNotFound(true);
+        setNotFound(err.code === "SEVERAL_TICKETS" ? err.message : `No sales ticket ${ticketId} exists, or it was archived.`);
         return;
       }
       setError(err instanceof Error ? err.message : "Failed to load ticket");
@@ -395,6 +386,24 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   React.useEffect(() => {
     void reload();
   }, [reload]);
+
+  const id = detail?.id;
+  const showsBilling = Boolean(id) && (tab === "billing" || Boolean(list));
+  const billing = useRecordData(JSON.stringify([id, list, showsBilling, detail?.updatedAt]), () =>
+    showsBilling
+      ? operationsApi.getBillingDetail(id!, {
+          q: list?.q,
+          view: list?.view,
+          hours: list?.hours,
+          customerId: list?.customerId,
+          status: list?.status,
+          sort: list?.sort,
+          direction: list?.dir,
+          // Not opened from the list: there is no place in it to look up, so the shortest list will do.
+          cycleId: list?.cycle ?? "current",
+        })
+      : new Promise<never>(() => {}),
+  );
 
   const locked = detail?.readOnly ?? false;
   // Why a write button is off: the ticket's state first, then the user's role.
@@ -413,38 +422,8 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   useSetHeaderActions(
     detail ? (
       <div className="flex flex-wrap gap-2">
-        <DashboardToolbarButton
-          onClick={() =>
-            router.push(`/operations/invoices/${detail.id}`)
-          }
-        >
-          Invoice Preview
-        </DashboardToolbarButton>
         {canManage && !locked ? (
           <>
-            <DashboardToolbarButton
-              disabled={busy || locked}
-              title={lockReason}
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  try {
-                    await operationsApi.saveSalesTicket(detail.id, {
-                      netsuiteReason: nsReason,
-                      netsuiteReference: nsRef,
-                    });
-                    toastSuccess("Saved");
-                    await reload();
-                  } catch (err) {
-                    toastApiError(err);
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
-            >
-              Save
-            </DashboardToolbarButton>
             <DashboardToolbarButton
               disabled={busy}
               onClick={() => setDialog("line")}
@@ -485,39 +464,10 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
         ) : null}
       </div>
     ) : null,
-    [detail?.id, detail?.readOnly, detail?.employeeId, lockReason, canManage, busy, nsReason, nsRef, router],
+    [detail?.id, detail?.readOnly, detail?.employeeId, lockReason, canManage, busy],
   );
 
   const d = detail?.detail;
-  const correction = d?.netsuiteCorrection;
-  const input = "w-full rounded-lg border-[0.5px] border-[#3F3F46] bg-[#09090B] px-3 font-sans text-[14px] text-[#E4E4E7] outline-none focus:border-[#A1A1AA] disabled:opacity-60";
-  // Only for a ticket that can still change, or that holds a correction.
-  const correctionPanel =
-    detail && (!locked || correction?.status || correction?.reason || correction?.reference) ? (
-      <RecordPanel
-        title="NetSuite correction"
-        icon="sync"
-        trailing={correction?.status ? <DashboardBadge variant="error">{[words(correction.status), correction.valueLabel].filter(Boolean).join(" · ")}</DashboardBadge> : undefined}
-      >
-        <div className="space-y-4 font-sans text-[13px] text-[#A1A1AA]">
-          <label className="block space-y-1.5">
-            <span>Reason for the correction</span>
-            <textarea className={cn(input, "min-h-[88px] py-2")} disabled={locked || !canManage} value={nsReason} onChange={(e) => setNsReason(e.target.value)} />
-          </label>
-          <label className="block space-y-1.5">
-            <span>NetSuite reference</span>
-            <input className={cn(input, "h-10")} disabled={locked || !canManage} value={nsRef} onChange={(e) => setNsRef(e.target.value)} />
-          </label>
-          {/* No NetSuite connection: nothing can be confirmed as updated there (the API refuses it too). */}
-          <div className="flex flex-wrap items-center gap-3">
-            <DashboardToolbarButton disabled title="NetSuite isn't connected yet.">
-              Mark Updated in NetSuite
-            </DashboardToolbarButton>
-            <span>NetSuite isn&apos;t connected yet.</span>
-          </div>
-        </div>
-      </RecordPanel>
-    ) : null;
 
   if (notFound) {
     return (
@@ -525,7 +475,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
         <OpsStatePanel
           icon={<Icon icon={FlashIcon} size={16} />}
           title="Sales ticket not found"
-          description={`No sales ticket ${ticketId} exists, or it was archived.`}
+          description={notFound}
           actions={
             <Link href={listBackHref("/operations/sales-tickets")} className="font-sans text-[13px] text-[#A1A1AA] underline">
               Back to Sales Tickets
@@ -543,15 +493,16 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
       onRetry={() => void reload()}
     >
       {detail && d ? (
-        <div data-readable className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
+        <div data-readable data-print-root className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
+          {list ? <BillingListBar list={list} billing={billing.data} tab={tab} /> : null}
           <RecordHeader
             title={`Sales ticket ${detail.code.replace(/^ST-/, "")}`}
             status={{ label: words(detail.approvalLabel ?? detail.status), variant: detail.status === "APPROVED" ? "success" : "warning" }}
-            clientRecord={detail.netsuiteLabel === "PRE-PLATFORM"}
+            clientRecord={detail.clientRecord}
             facts={[
               { label: "Customer", value: <RecordLink href={`/crm/accounts/${detail.customerId}`}>{detail.customerName}</RecordLink> },
               { label: "Job", value: detail.workOrderCode && d.hasJobPage ? <RecordLink href={`/operations/work-orders/${detail.workOrderId}`}>{detail.workOrderCode}</RecordLink> : null },
-              { label: "Date", value: d.jobDate ? formatYardDate(d.jobDate) : known(detail.jobDateLabel) },
+              { label: "Date", value: formatYardDate(d.jobDate ?? detail.jobDateLabel) },
               {
                 label: d.crew.length > 1 ? "Technicians" : "Technician",
                 value: d.crew.length
@@ -565,24 +516,21 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               },
               // An older server sends no total (lib/whole-answer).
               { label: "Total", value: d.total == null ? null : <strong className="font-[590] tabular-nums">{money(d.total)}</strong> },
-              { label: "Billing", value: billingState(detail) },
+              { label: "Billing", value: detail.billing.label },
             ]}
           />
-          {detail.readOnlyReason ? <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">{detail.readOnlyReason}</p> : null}
-          {d.verifiedBy ? (
-            <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
-              Checked on the phone by {d.verifiedBy}
-              {d.verifiedAt ? `, ${formatYardDateTime(d.verifiedAt)}` : null}
-            </p>
-          ) : null}
-          {locked ? null : (
-            <Stepper
-              steps={d.stepper ?? ["DRAFT", "SUBMITTED", "NEEDS_REVIEW", "APPROVED", "READY_FOR_NETSUITE", "SENT_TO_NETSUITE", "CORRECTION_NEEDED", "CLOSED"]}
-              current={detail.workflowStep}
-            />
-          )}
-          <ReturnPanel ticket={detail} fields={fields} />
-          <MissingParts of={detail} onRetry={() => void reload()} />
+          {/* What the office and the technician still have to do is not for the customer's paper. */}
+          <div className="space-y-4 empty:hidden" {...(tab === "billing" ? { "data-print-hide": "" } : {})}>
+            {detail.readOnlyReason ? <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">{detail.readOnlyReason}</p> : null}
+            {d.verifiedBy ? (
+              <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
+                Checked on the phone by {d.verifiedBy}
+                {d.verifiedAt ? `, ${formatYardDateTime(d.verifiedAt)}` : null}
+              </p>
+            ) : null}
+            <ReturnPanel ticket={detail} fields={fields} />
+            <MissingParts of={detail} onRetry={() => void reload()} />
+          </div>
           <RecordTabs
             label="Sales ticket"
             value={tab}
@@ -592,7 +540,14 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 id: "lines",
                 label: "Lines",
                 count: d.documents.reduce((n, doc) => n + doc.lines.length, 0),
-                render: () => <LinesTab ticket={detail} correction={correctionPanel} onTakeOff={canManage && !locked ? takeOff : undefined} />,
+                render: () => <LinesTab ticket={detail} onTakeOff={canManage && !locked ? takeOff : undefined} />,
+              },
+              {
+                id: "billing",
+                label: "Billing",
+                render: () => (
+                  <TicketBillingTab ticket={detail} billing={billing} canManage={canManage} drafts={drafts} onDrafts={setDrafts} onSaved={() => reload(true)} openTab={setTab} />
+                ),
               },
               {
                 id: "pictures",

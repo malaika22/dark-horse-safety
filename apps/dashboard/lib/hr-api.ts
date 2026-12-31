@@ -67,7 +67,7 @@ export type HrPayCheck = {
   payment: string;
 };
 
-export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
+export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string | null; amount: number };
 
 type HrPersonLink = { id: string; code: string; name: string };
 
@@ -351,6 +351,9 @@ export type HrPhoneApp = {
     signUp: { approvedAt: string; approvedBy: string } | null;
   } | null;
   notificationsEnabled: boolean | null;
+  sync: { auto: boolean; everyMinutes: number } | null;
+  /** Used at clock-in when their default category is non-billable. */
+  nonBillableReason: string | null;
   /** lat and lng are null when the address was typed by hand. */
   home: { address: string | null; lat: number | null; lng: number | null; setAt: string | null } | null;
   homeRequests: Array<HrPhoneRequest & { address: string; lat: number | null; lng: number | null; reason: string | null }>;
@@ -1188,9 +1191,8 @@ export const hrApi = {
     const items = [...access!.data.items, ...dispatch!.data.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { data: { ...access!.data, items, total: access!.data.total + dispatch!.data.total } };
   },
-  /** `shared`: another employee has the same name, so the card expenses can't be told apart. */
   employeeExpenses: (id: string) =>
-    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),
+    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number }>(`/hr/employees/${id}/expenses`),
   /** Admins only. */
   employeeRestricted: (id: string) => api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted`),
   /** Admins only. An empty value goes back to the delivered one. */

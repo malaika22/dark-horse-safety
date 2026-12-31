@@ -36,10 +36,11 @@ import {
   sessionDisplayName,
   useSession,
 } from "@/features/app-shell/session-context";
-import { CONTACT_DETAIL_TABS } from "./crm-constants";
+import { LOCATION_DETAIL_TABS } from "./crm-constants";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { RouteRulesPage } from "./route-rules-page";
 
-type DetailTab = (typeof CONTACT_DETAIL_TABS)[number]["id"];
+type DetailTab = (typeof LOCATION_DETAIL_TABS)[number]["id"];
 
 function ClipboardIcon({ className }: { className?: string }) {
   return (
@@ -272,24 +273,55 @@ function SiteLocationMap({
   );
 }
 
+type SiteRules = {
+  /** The most specific one: the site's own, else its customer's for all sites. */
+  rule: CrmRouteRule | null;
+  source: "SITE_OVERRIDE" | "CUSTOMER_DEFAULT" | "SYSTEM_DEFAULT";
+  /** What the Rules tab lists: the site's own rules and its customer's for all sites. */
+  count: number;
+  radius: string;
+  flags: { message: string; routeRuleId: string | null } | null;
+};
+
+const NO_RULES: SiteRules = { rule: null, source: "SYSTEM_DEFAULT", count: 0, radius: "500 FT", flags: null };
+
+async function loadSiteRules(site: CrmLocation): Promise<SiteRules> {
+  const { siteOverrides, customerDefaults, flags, insight } = (await crmApi.routeRulesOverview()).data;
+  // Newest first, as the phone reads them.
+  const own = siteOverrides.filter((r) => r.locationId === site.id);
+  const forAll = customerDefaults.filter((r) => r.customerId === site.customerId);
+  const applied = own[0] ?? forAll[0];
+  const siteFlags = flags.filter((flag) => flag.siteId === site.id);
+  const accepted = siteFlags.filter((flag) => /accept/i.test(flag.outcome)).length;
+  return {
+    rule: applied ? (await crmApi.getRouteRule(applied.id)).data : null,
+    source: own.length ? "SITE_OVERRIDE" : forAll.length ? "CUSTOMER_DEFAULT" : "SYSTEM_DEFAULT",
+    count: own.length + forAll.length,
+    // The order the phone checks a clock-in by (siteRadiusFt); a rule without a radius says "—" here.
+    radius:
+      [own[0]?.geofenceRadius, site.geofenceRadius, forAll[0]?.geofenceRadius, site.customer?.clockInRadius].find((radius) => /\d/.test(radius ?? ""))?.trim() ?? NO_RULES.radius,
+    flags: siteFlags.length
+      ? {
+          message: `${site.name} raised ${siteFlags.length} flags in 30 days — ${accepted} accepted. Consider increasing the radius.`,
+          routeRuleId: own[0]?.id ?? null,
+        }
+      : insight?.locationId === site.id
+        ? insight
+        : null,
+  };
+}
+
 export function LocationDetailPage({ locationId }: { locationId: string }) {
   const canManage = useCanManage();
   const router = useRouter();
   const { user } = useSession();
   // The open tab sits in the URL (?tab=work-orders), so refresh and Back keep it.
   const [tabParam, setTabParam] = useUrlSearch("tab");
-  const tab: DetailTab = CONTACT_DETAIL_TABS.find((t) => t.id === tabParam)?.id ?? "overview";
+  const tab: DetailTab = LOCATION_DETAIL_TABS.find((t) => t.id === tabParam)?.id ?? "overview";
   const setTab = (next: DetailTab) => setTabParam(next === "overview" ? "" : next);
   const [location, setLocation] = React.useState<CrmLocation | null>(null);
-  const [routeRule, setRouteRule] = React.useState<CrmRouteRule | null>(null);
-  const [ruleSource, setRuleSource] = React.useState<
-    "SITE_OVERRIDE" | "CUSTOMER_DEFAULT" | "SYSTEM_DEFAULT"
-  >("SYSTEM_DEFAULT");
-  const [flagInsight, setFlagInsight] = React.useState<{
-    count: number;
-    message: string;
-    routeRuleId: string | null;
-  } | null>(null);
+  const [rules, setRules] = React.useState(NO_RULES);
+  const { rule: routeRule, source: ruleSource, radius: radiusLabel, flags: flagInsight } = rules;
   const [activities, setActivities] = React.useState<CrmSalesActivity[]>([]);
   const [activityTotal, setActivityTotal] = React.useState(0);
   const [quotes, setQuotes] = React.useState<CrmQuote[]>([]);
@@ -322,21 +354,9 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
         setLocation(locRes.data);
 
         const customerId = locRes.data.customerId;
-        const [siteRules, customerRules, overview, acts, qts, wos] =
+        const [siteRules, acts, qts, wos] =
           await Promise.all([
-            crmApi.listRouteRules({
-              locationId,
-              page: 1,
-              pageSize: 5,
-            }),
-            customerId
-              ? crmApi.listRouteRules({
-                  customerId,
-                  page: 1,
-                  pageSize: 20,
-                })
-              : Promise.resolve(null),
-            crmApi.routeRulesOverview(),
+            loadSiteRules(locRes.data),
             // The site's own activity, not its customer's.
             crmApi.listSalesActivities({
               locationId,
@@ -357,56 +377,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
 
         if (cancelled) return;
 
-        const siteRule =
-          siteRules.data.items?.[0] ??
-          (locRes.data.routeRules?.[0]
-            ? ({
-                ...locRes.data.routeRules[0],
-                customerId: locRes.data.customerId,
-                status: locRes.data.routeRules[0].status ?? "ACTIVE",
-                code: locRes.data.routeRules[0].code ?? "",
-              } as CrmRouteRule)
-            : null);
-
-        const customerDefault =
-          customerRules?.data.items?.find((r) => !r.locationId) ?? null;
-
-        if (siteRule) {
-          setRouteRule(siteRule);
-          setRuleSource("SITE_OVERRIDE");
-        } else if (customerDefault) {
-          setRouteRule(customerDefault);
-          setRuleSource("CUSTOMER_DEFAULT");
-        } else {
-          setRouteRule(null);
-          setRuleSource("SYSTEM_DEFAULT");
-        }
-
-        const siteFlags = (overview.data.flags ?? []).filter(
-          (f) => f.siteId === locationId,
-        );
-        if (siteFlags.length > 0) {
-          const accepted = siteFlags.filter((f) =>
-            /accept/i.test(f.outcome),
-          ).length;
-          setFlagInsight({
-            count: siteFlags.length,
-            message: `${locRes.data.name} raised ${siteFlags.length} flags in 30 days — ${accepted} accepted. Consider increasing the radius.`,
-            routeRuleId: siteRule?.id ?? null,
-          });
-        } else if (
-          overview.data.insight?.locationId === locationId &&
-          overview.data.insight
-        ) {
-          setFlagInsight({
-            count: 1,
-            message: overview.data.insight.message,
-            routeRuleId: overview.data.insight.routeRuleId,
-          });
-        } else {
-          setFlagInsight(null);
-        }
-
+        setRules(siteRules);
         setActivities(acts?.data.items ?? []);
         setActivityTotal(acts?.data.total ?? acts?.data.items?.length ?? 0);
         setQuotes(qts?.data.items ?? []);
@@ -481,11 +452,6 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
   const showingLabel = location?.neighbors
     ? `Showing ${location.neighbors.position.toLocaleString("en-US")} of ${location.neighbors.total.toLocaleString("en-US")}`
     : null;
-
-  const radiusLabel =
-    routeRule?.geofenceRadius?.trim() ||
-    location?.geofenceRadius?.trim() ||
-    "500 FT";
 
   const lastVisited = location?.lastVisitedAt ?? null;
 
@@ -679,14 +645,16 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {CONTACT_DETAIL_TABS.map((t) => {
+            {LOCATION_DETAIL_TABS.map((t) => {
               const active = tab === t.id;
               const count =
                 t.id === "activity"
                   ? activityTotal
                   : t.id === "work-orders"
                     ? woTotal
-                    : null;
+                    : t.id === "rules"
+                      ? rules.count
+                      : null;
               return (
                 <button
                   key={t.id}
@@ -699,7 +667,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   }`}
                 >
                   {t.label}
-                  {count != null && count > 0 ? ` (${count})` : ""}
+                  {count != null ? ` (${count})` : ""}
                 </button>
               );
             })}
@@ -1019,7 +987,7 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   </div>
                   {!canManage ? null : routeRule?.id ? (
                     <Link
-                      href={`/crm/route-rules/${routeRule.id}/edit`}
+                      href={`/crm/route-rules/${routeRule.id}/edit?locationId=${locationId}`}
                       className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
                     >
                       Edit Rule <ChevronRightIcon />
@@ -1044,10 +1012,10 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                           onClick={() => {
                             if (flagInsight.routeRuleId) {
                               router.push(
-                                `/crm/route-rules/${flagInsight.routeRuleId}/edit`,
+                                `/crm/route-rules/${flagInsight.routeRuleId}/edit?locationId=${locationId}`,
                               );
                             } else {
-                              router.push("/crm/route-rules");
+                              setTab("rules");
                             }
                           }}
                         >
@@ -1058,6 +1026,18 @@ export function LocationDetailPage({ locationId }: { locationId: string }) {
                   ) : null}
                 </SectionCard>
               </div>
+            </div>
+          ) : null}
+
+          {tab === "rules" ? (
+            <div className="space-y-4">
+              <p className="font-sans text-[13px] normal-case text-[#A1A1AA]">
+                Clock-in radius at this site: {/[a-z]/i.test(radiusLabel) ? radiusLabel : `${radiusLabel} FT`}. A rule for this site goes before the site&apos;s own radius, then its customer&apos;s rule for all sites, then the system default.
+              </p>
+              <RouteRulesPage
+                site={{ locationId, customerId: location.customerId }}
+                onChanged={() => void loadSiteRules(location).then(setRules).catch(toastApiError)}
+              />
             </div>
           ) : null}
 

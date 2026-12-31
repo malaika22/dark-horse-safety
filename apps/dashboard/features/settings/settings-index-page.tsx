@@ -22,18 +22,18 @@ import {
   settingsApi,
   type AccessAuditPage,
   type DataIntegration,
-  type FormLibraryPage,
   type LoginsPage,
   type PayrollRules,
   type TimeCategory,
 } from "@/lib/settings-api";
+import { safetyApi, type SafetyFormListItem } from "@/lib/safety-api";
 
 type Overview = {
   /** Admins only. */
   logins?: LoginsPage["summary"];
   audit?: AccessAuditPage;
   integrations?: DataIntegration[];
-  forms?: FormLibraryPage["summary"];
+  forms?: SafetyFormListItem[];
   payroll?: PayrollRules;
   categories?: TimeCategory[];
 };
@@ -74,7 +74,7 @@ export function SettingsIndexPage() {
       isAdmin ? settingsApi.logins({ pageSize: "1" }).then((res) => { next.logins = res.data.summary; }) : undefined,
       settingsApi.accessAudit({ page: "1", pageSize: "3" }).then((res) => { next.audit = res.data; }),
       settingsApi.dataIntegrations().then((res) => { next.integrations = res.data.items; }),
-      settingsApi.formLibrary().then((res) => { next.forms = res.data.summary; }),
+      safetyApi.listForms().then((res) => { next.forms = res.data.items.filter((form) => !form.clientHistory); }),
       settingsApi.payrollRules().then((res) => { next.payroll = res.data; }),
       settingsApi.timeCategories().then((res) => { next.categories = res.data.items; }),
     ]).then(() => {
@@ -101,6 +101,7 @@ export function SettingsIndexPage() {
   );
 
   const { logins, audit, integrations, forms, payroll, categories } = data;
+  const formsAt = (status: string) => forms?.filter((form) => form.status === status).length ?? "—";
   const failedLogins = audit?.summary.failed ?? 0;
   const liveIntegrations = integrations?.filter((i) => badgeTone(i.badge) === "green").length ?? 0;
 
@@ -110,7 +111,7 @@ export function SettingsIndexPage() {
       <section>
         <SectionHead title="Configuration health" href="/settings/company-profile" action={isAdmin ? "Finish setup" : "View"} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.activeTemplates ?? "—"} tone={(forms?.missingRequired ?? 0) > 0 ? AMBER : undefined} meta={forms?.missingRequired == null ? "Missing required + review: not tracked" : `${forms.missingRequired} missing required · ${forms.pendingReview ?? "—"} pending review`} />
+          <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.length ?? "—"} meta={`${formsAt("ACTIVE")} on the phones · ${formsAt("DRAFT")} drafts`} />
           <StatCard icon={UserGroupIcon} title="Logins" value={logins?.total ?? "—"} tone={logins?.needAttention ? AMBER : undefined} meta={isAdmin ? `${logins?.needAttention ?? "—"} to look at` : "Admins only"} />
           <StatCard icon={LockIcon} title="Failed logins" value={failedLogins} tone={failedLogins > 0 ? RED : undefined} meta="Last 7 days" />
           <StatCard icon={Link04Icon} title="Integrations" value={integrations?.length ?? "—"} meta={`${liveIntegrations} live`} />

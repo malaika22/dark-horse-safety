@@ -58,8 +58,15 @@ describe('the figures of the sales list', () => {
     expect(ids(pickActivities(facts, { show: 'open' }))).toEqual(['acme-2']);
   });
 
+  it('take several reps at once', () => {
+    const { all, choices } = countActivities(facts, { repId: `pat example,${NO_REP}` });
+    expect(all).toBe(7);
+    // Each rep still says how many rows it gives by itself.
+    expect(choices.repId.map(({ n }) => n).sort()).toEqual([1, 1, 6]);
+  });
+
   it('are the number of rows they give, with every other filter', () => {
-    const settings: ActivityFilters[] = [{}, { repId: 'pat example' }, { nextAction: 'EMAIL INFO' }, { way: 'VISIT' }, { show: 'potential' }, { show: 'companies', repId: NO_REP }];
+    const settings: ActivityFilters[] = [{}, { repId: 'pat example' }, { repId: 'PAT EXAMPLE,sam sample' }, { nextAction: 'EMAIL INFO' }, { way: 'VISIT' }, { show: 'potential' }, { show: 'companies', repId: NO_REP }];
     for (const filters of settings) {
       const { all, ways, shows, choices } = countActivities(facts, filters);
       const { repId, nextAction } = filters;

@@ -231,7 +231,7 @@ export class EmployeesController {
   }
 
   @Get(':id/expenses')
-  @ApiOperation({ summary: "Card expenses whose rep name is this person's name or a spelling the person name map gives for them (none when the name is shared)" })
+  @ApiOperation({ summary: "This person's company expenses: the latest 8, how many and their sum" })
   expenses(@Param('id') id: string) {
     return this.service.expenses(id);
   }

@@ -24,6 +24,7 @@ import {
   DashboardTablePrimaryCell,
   DashboardToolbarButton,
   DashboardToolbarIcons,
+  type DashboardBadgeVariant,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
   Dialog,
@@ -40,85 +41,83 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { RecordLink } from "@/features/records/record-parts";
 import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
 import type { RequirementRow } from "./crm-types";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 
-type AffectedTech = {
-  id: string;
-  name: string;
-  role: string;
-  status: { label: string; variant: "success" | "warning" | "error" | "offline" | "neutral" };
+type Badge = { label: string; variant: DashboardBadgeVariant };
+/** What the panels under the list show: of the requirement picked, or of the whole list. */
+type Affected = {
+  /** The requirement picked. */
+  of: string | null;
+  contacts: { id: string; name: string; role: string; fails?: string | null; status: Badge }[];
+  workOrders: { id: string; workOrder: string; subtitle?: string; blockedBy?: string | null }[];
+  statuses: { id: string; label: string; count: number; variant: DashboardBadgeVariant }[];
+  actions: { id: string; label: string; level: Badge }[];
 };
-type AffectedWo = {
-  id: string;
-  workOrder: string;
-  subtitle?: string;
-  blockedBy?: string | null;
-};
-type RequirementStatusItem = {
-  id: string;
-  label: string;
-  count: number;
-  variant: "success" | "warning" | "error" | "offline" | "neutral";
-};
-type EnforcementItem = {
-  id: string;
-  label: string;
-  enforcement: { label: string; variant: "success" | "warning" | "error" | "offline" | "neutral" };
-};
-type BlockedTech = { id: string; name: string; fails: string };
-type BlockedAction = {
-  id: string;
-  label: string;
-  level: { label: string; variant: "success" | "warning" | "error" | "offline" | "neutral" };
-};
+type AffectedAnswer = Awaited<ReturnType<typeof crmApi.requirementsAffectedSummary>>["data"];
 
-function asBadgeVariant(
-  value?: string,
-): "success" | "warning" | "error" | "offline" | "neutral" {
-  if (
-    value === "success" ||
-    value === "warning" ||
-    value === "error" ||
-    value === "offline" ||
-    value === "neutral"
-  ) {
-    return value;
-  }
-  return "neutral";
+const NONE_AFFECTED: Affected = { of: null, contacts: [], workOrders: [], statuses: [], actions: [] };
+const VARIANTS = ["success", "warning", "error", "offline", "neutral"] as const;
+const asBadgeVariant = (value?: string): DashboardBadgeVariant => VARIANTS.find((variant) => variant === value) ?? "neutral";
+
+function affectedFrom(data: AffectedAnswer, of: string | null): Affected {
+  return {
+    of,
+    contacts: data.technicians.map((contact) => ({
+      ...contact,
+      status: { label: contact.status?.label ?? "", variant: asBadgeVariant(contact.status?.variant) },
+    })),
+    workOrders: data.workOrders,
+    statuses: (data.requirementStatus ?? []).map((status) => ({ ...status, variant: asBadgeVariant(status.variant) })),
+    actions: (data.blockedActions ?? []).map((action) => ({
+      ...action,
+      level: { label: action.level.label, variant: asBadgeVariant(action.level.variant) },
+    })),
+  };
 }
 
-function statusToneClass(
-  variant: "success" | "warning" | "error" | "offline" | "neutral",
-) {
-  if (variant === "success") return "text-[#4ADE80]";
-  if (variant === "error") return "text-[#FF6B7A]";
-  if (variant === "warning") return "text-[#F5A623]";
-  if (variant === "offline") return "text-[#F87171]";
-  return "text-[#71717B]";
+function AffectedPanel({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+  return (
+    <DashboardPanel className="overflow-hidden">
+      <div className="px-4 pt-4 pb-2 sm:px-5">
+        <DashboardPanelTitle
+          icon="lightning"
+          title={title}
+          trailing={
+            <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
+              {note}
+            </span>
+          }
+        />
+      </div>
+      <div className="divide-y divide-[#27272A] pb-1">{children}</div>
+    </DashboardPanel>
+  );
 }
 
-function statusCountBadgeClass(
-  variant: "success" | "warning" | "error" | "offline" | "neutral",
-) {
-  if (variant === "success") return "bg-[#1F3D2A] text-[#4ADE80]";
-  if (variant === "error") return "bg-[#3D1F24] text-[#FF6B7A]";
-  if (variant === "warning") return "bg-[#3D2F14] text-[#F5A623]";
-  if (variant === "offline") return "bg-[#3D1F24] text-[#F87171]";
-  return "bg-[#18181B] text-[#71717B]";
+function AffectedLine({ title, note, badge }: { title: React.ReactNode; note?: React.ReactNode; badge?: Badge }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3.5 font-sans text-[13px] uppercase readable:normal-case sm:px-5">
+      <div className="min-w-0">
+        <p className="truncate text-[#E4E4E7]">{title}</p>
+        {note ? <p className="mt-1 text-[12px] leading-relaxed text-[#71717B] readable:text-[#A1A1AA]">{note}</p> : null}
+      </div>
+      {badge?.label ? (
+        <DashboardBadge variant={badge.variant} pill className="shrink-0">
+          {badge.label}
+        </DashboardBadge>
+      ) : null}
+    </div>
+  );
 }
 
-function statusDotClass(
-  variant: "success" | "warning" | "error" | "offline" | "neutral",
-) {
-  if (variant === "success") return "bg-[#4ADE80]";
-  if (variant === "error") return "bg-[#FF6B7A]";
-  if (variant === "warning") return "bg-[#F5A623]";
-  if (variant === "offline") return "bg-[#F87171]";
-  return "bg-[#71717B]";
-}
+const notMet = (name?: string | null) => (name ? <span className="text-[#FF6B7A]">Not met: {name}</span> : null);
+const quietLine = (text: string) => (
+  <p className="px-4 py-3 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] sm:px-5">{text}</p>
+);
 
 type RequirementFilters = {
   customer: string;
@@ -214,7 +213,8 @@ function RequirementsFiltersDrawer({
   onChange: (f: RequirementFilters) => void;
   onApply: () => void;
   onClearAll: () => void;
-  customerOptions: { value: string; label: string }[];
+  /** Left out on a customer's page. */
+  customerOptions?: { value: string; label: string }[];
   typeOptions: { value: string; label: string }[];
   enforcementOptions: { value: string; label: string }[];
   statusOptions: { value: string; label: string }[];
@@ -249,12 +249,14 @@ function RequirementsFiltersDrawer({
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-hidden">
-          <FilterSelectRow
-            label="Customer"
-            value={value.customer}
-            options={customerOptions}
-            onChange={(v) => patch({ customer: v })}
-          />
+          {customerOptions ? (
+            <FilterSelectRow
+              label="Customer"
+              value={value.customer}
+              options={customerOptions}
+              onChange={(v) => patch({ customer: v })}
+            />
+          ) : null}
           <FilterSelectRow
             label="Requirement Type"
             value={value.requirementType}
@@ -337,22 +339,16 @@ function chipsFromFilters(
   return chips;
 }
 
-function countTrailing(label: string) {
-  return (
-    <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
-      {label}
-    </span>
-  );
-}
-
-export function RequirementsPage() {
+/** Every requirement (Customers → Requirements), or those of one customer (its Rules tab). */
+export function RequirementsPage({ customerId, onChanged }: { customerId?: string; /** One was changed or removed. */ onChanged?: () => void }) {
   const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, askPick, askPrompt, dialogs } = useCrmDialogs();
 
   const [query, setQuery] = useUrlSearch();
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
-  const sortField = url.sort;
+  // On one customer's page every row has the same customer.
+  const sortField = customerId && url.sort === "customer" ? "name" : url.sort;
   const sortDir = url.dir as DashboardSortDirection;
   const pageSize = Number(url.pageSize) || 25;
   const setSortField = (sort: string) => setUrl({ sort });
@@ -365,12 +361,12 @@ export function RequirementsPage() {
     React.useState<RequirementFilters>(DEFAULT_FILTERS);
   const appliedFilters = React.useMemo<RequirementFilters>(
     () => ({
-      customer: url.customerId,
+      customer: customerId ? "" : url.customerId,
       requirementType: url.requirementType,
       enforcement: url.enforcementLevel,
       status: url.status,
     }),
-    [url.customerId, url.requirementType, url.enforcementLevel, url.status],
+    [customerId, url.customerId, url.requirementType, url.enforcementLevel, url.status],
   );
   const setAppliedFilters = (f: RequirementFilters) =>
     setUrl({
@@ -382,20 +378,7 @@ export function RequirementsPage() {
   const filtersApplied = Object.values(appliedFilters).some(Boolean);
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
   const [saveNewOpen, setSaveNewOpen] = React.useState(false);
-  const [affectedTechs, setAffectedTechs] = React.useState<AffectedTech[]>([]);
-  const [affectedWos, setAffectedWos] = React.useState<AffectedWo[]>([]);
-  const [affectedFocusLabel, setAffectedFocusLabel] = React.useState<string | null>(
-    null,
-  );
-  const [requirementStatusItems, setRequirementStatusItems] = React.useState<
-    RequirementStatusItem[]
-  >([]);
-  const [requirementStatusTotal, setRequirementStatusTotal] = React.useState(0);
-  const [enforcementItems, setEnforcementItems] = React.useState<EnforcementItem[]>(
-    [],
-  );
-  const [blockedTechs, setBlockedTechs] = React.useState<BlockedTech[]>([]);
-  const [blockedActions, setBlockedActions] = React.useState<BlockedAction[]>([]);
+  const [affected, setAffected] = React.useState(NONE_AFFECTED);
   const {
     savedViews,
     activeViewId,
@@ -429,21 +412,21 @@ export function RequirementsPage() {
   );
 
   const extraParams = React.useMemo(() => {
-    if (!filtersApplied) return undefined;
     const params: Record<string, string | undefined> = {};
-    if (appliedFilters.customer) params.customerId = appliedFilters.customer;
+    const customer = customerId ?? appliedFilters.customer;
+    if (customer) params.customerId = customer;
     if (appliedFilters.requirementType)
       params.requirementType = appliedFilters.requirementType;
     if (appliedFilters.enforcement)
       params.enforcementLevel = appliedFilters.enforcement;
     if (appliedFilters.status) params.status = appliedFilters.status;
     return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters, filtersApplied]);
+  }, [appliedFilters, customerId]);
 
-  const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
+  const { rows, total, kpiData, loading, initialLoading, error, reload: reloadList } = useCrmList({
     list: (p) => crmApi.listRequirements(p),
     mapRow: mapRequirementRow,
-    kpi: () => crmApi.requirementsKpi(),
+    kpi: () => crmApi.requirementsKpi(customerId),
     q: query,
     page,
     pageSize,
@@ -451,6 +434,11 @@ export function RequirementsPage() {
     direction: sortDir,
     extraParams,
   });
+
+  const reload = React.useCallback(() => {
+    reloadList();
+    onChanged?.();
+  }, [reloadList, onChanged]);
 
   const kpiCells = React.useMemo(
     () => kpiCellsFromApi(REQUIREMENTS_KPI_SHELL, kpiData),
@@ -494,98 +482,14 @@ export function RequirementsPage() {
     if (typeof p.query === "string") setQuery(p.query);
   }
 
-  function applyAffectedPayload(
-    data: {
-      technicians?: {
-        id: string;
-        name: string;
-        role: string;
-        status?: { label: string; variant: string };
-        fails?: string | null;
-      }[];
-      workOrders?: {
-        id: string;
-        workOrder: string;
-        subtitle?: string;
-        blockedBy?: string | null;
-      }[];
-      requirementStatus?: {
-        id: string;
-        label: string;
-        count: number;
-        variant: string;
-      }[];
-      enforcementItems?: {
-        id: string;
-        label: string;
-        enforcement: { label: string; variant: string };
-      }[];
-      blockedTechnicians?: { id: string; name: string; fails: string }[];
-      blockedActions?: {
-        id: string;
-        label: string;
-        level: { label: string; variant: string };
-      }[];
-    },
-    focusLabel: string | null,
-  ) {
-    const techs = (data.technicians ?? []).map((t) => ({
-      id: t.id,
-      name: t.name,
-      role: t.role,
-      status: {
-        label: t.status?.label ?? "—",
-        variant: asBadgeVariant(t.status?.variant ?? "neutral"),
-      },
-    }));
-    setAffectedTechs(techs);
-    setAffectedWos(
-      (data.workOrders ?? []).map((w) => ({
-        id: w.id,
-        workOrder: w.workOrder,
-        subtitle: w.subtitle,
-        blockedBy: w.blockedBy,
-      })),
-    );
-    const statusItems = (data.requirementStatus ?? []).map((s) => ({
-      id: s.id,
-      label: s.label,
-      count: s.count,
-      variant: asBadgeVariant(s.variant),
-    }));
-    setRequirementStatusItems(statusItems);
-    setRequirementStatusTotal(statusItems.reduce((sum, s) => sum + s.count, 0));
-    setEnforcementItems(
-      (data.enforcementItems ?? []).map((e) => ({
-        id: e.id,
-        label: e.label,
-        enforcement: {
-          label: e.enforcement.label,
-          variant: asBadgeVariant(e.enforcement.variant),
-        },
-      })),
-    );
-    setBlockedTechs(data.blockedTechnicians ?? []);
-    setBlockedActions(
-      (data.blockedActions ?? []).map((a) => ({
-        id: a.id,
-        label: a.label,
-        level: {
-          label: a.level.label,
-          variant: asBadgeVariant(a.level.variant),
-        },
-      })),
-    );
-    setAffectedFocusLabel(focusLabel);
-  }
-
+  // The one selected, else the whole list; again after a change.
+  const picked = selectedIds.length === 1 ? selectedIds[0] : undefined;
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await crmApi.requirementsAffectedSummary();
-        if (cancelled) return;
-        applyAffectedPayload(res.data, null);
+        const res = picked ? await crmApi.requirementAffected(picked) : await crmApi.requirementsAffectedSummary(customerId);
+        if (!cancelled) setAffected(affectedFrom(res.data, picked ? (rows.find((r) => r.id === picked)?.requirement ?? "1 selected") : null));
       } catch (err) {
         if (!cancelled) toastApiError(err);
       }
@@ -593,31 +497,12 @@ export function RequirementsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  React.useEffect(() => {
-    if (selectedIds.length !== 1) return;
-    const id = selectedIds[0];
-    const row = rows.find((r) => r.id === id);
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await crmApi.requirementAffected(id);
-        if (cancelled) return;
-        applyAffectedPayload(res.data, row?.requirement ?? row?.code ?? id);
-      } catch (err) {
-        if (!cancelled) toastApiError(err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedIds, rows]);
+  }, [picked, rows, customerId]);
 
   async function runExport(opts?: {
     format?: "csv" | "pdf" | "xlsx";
     selectedOnly?: boolean;
-    /** Every requirement: ignore the search and filters. */
+    /** Every requirement (of this customer, on its page): ignore the search and filters. */
     all?: boolean;
   }) {
     try {
@@ -632,7 +517,7 @@ export function RequirementsPage() {
         direction: sortDir,
         format: format === "csv" ? undefined : format,
         ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
-        ...(opts?.all ? {} : extraParams),
+        ...(opts?.all ? { customerId } : extraParams),
       });
       if (format === "pdf") {
         if (!res.data.pdf) throw new Error("No PDF");
@@ -807,13 +692,13 @@ export function RequirementsPage() {
   async function handleViewAffected(id: string, label: string, focus: "techs" | "wo") {
     try {
       const res = await crmApi.requirementAffected(id);
-      applyAffectedPayload(res.data, label);
+      setAffected(affectedFrom(res.data, label));
       const techCount = res.data.technicians?.length ?? 0;
       const woCount = res.data.workOrders?.length ?? 0;
       toastSuccess(
         focus === "techs"
           ? `${techCount} customer contact(s) · ${label}`
-          : `${woCount} blocked work order(s) · ${label}`,
+          : `${woCount} work order(s) · ${label}`,
       );
     } catch (err) {
       toastApiError(err);
@@ -830,7 +715,8 @@ export function RequirementsPage() {
       {
         id: "edit",
         label: "Edit Requirement",
-        onSelect: () => router.push(`/crm/requirements/${row.id}/edit`),
+        // From the customer's page, Save and Cancel come back to it.
+        onSelect: () => router.push(`/crm/requirements/${row.id}/edit${customerId ? `?customerId=${customerId}` : ""}`),
       },
       {
         id: "techs",
@@ -840,7 +726,7 @@ export function RequirementsPage() {
       },
       {
         id: "wo",
-        label: "View Blocked Work Orders",
+        label: "View Work Orders",
         onSelect: () => void handleViewAffected(row.id, row.requirement, "wo"),
       },
       {
@@ -874,18 +760,18 @@ export function RequirementsPage() {
         header: "Customer",
         className: "min-w-[180px] max-w-[240px]",
         cell: (row) => (
-          <DashboardTablePrimaryCell
-            title={row.customer}
-            subtitle={row.code}
-            underline
-          />
+          <RecordLink href={row.customerId ? `/crm/accounts/${row.customerId}?tab=rules` : null} className="block no-underline">
+            <DashboardTablePrimaryCell title={row.customer} subtitle={row.code} underline />
+          </RecordLink>
         ),
       },
       {
         id: "requirement",
         header: "Requirement",
-        className: "min-w-[140px] max-w-[180px]",
-        cell: (row) => row.requirement,
+        className: "min-w-[140px] max-w-[240px]",
+        cell: (row) => (
+          <DashboardTablePrimaryCell title={row.requirement} subtitle={[customerId ? row.code : null, row.recordStatus, row.notes].filter(Boolean).join(" · ")} />
+        ),
       },
       {
         id: "status",
@@ -959,7 +845,7 @@ export function RequirementsPage() {
     ],
     // handlers close over latest state via component scope
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, rows, canManage],
+    [router, rows, canManage, customerId],
   );
 
   return (
@@ -970,7 +856,7 @@ export function RequirementsPage() {
       onRetry={reload}
       kpiCount={4}
     >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+    <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>
           {kpiCells.map((cell) => (
@@ -1052,11 +938,13 @@ export function RequirementsPage() {
           }
           actions={
             <>
-              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
-                Saved Views
-              </DashboardToolbarButton>
+              {customerId ? null : (
+                <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
+                  Saved Views
+                </DashboardToolbarButton>
+              )}
               <DashboardSortMenu
-                options={REQUIREMENTS_SORT_OPTIONS}
+                options={customerId ? REQUIREMENTS_SORT_OPTIONS.filter((o) => !["customer", "techniciansAffected"].includes(o.id)) : REQUIREMENTS_SORT_OPTIONS}
                 field={sortField}
                 direction={sortDir}
                 onFieldChange={setSortField}
@@ -1105,16 +993,16 @@ export function RequirementsPage() {
       )}
 
       <DashboardDataTable
-        columns={columns}
+        columns={customerId ? columns.filter((column) => column.id !== "customer") : columns}
         rows={rows}
         getRowId={(row) => row.id}
         emptyMessage={
           <CrmListEmptyState
             query={query}
             filtersActive={Boolean(filtersApplied) || filterChips.length > 0}
-            emptyDescription={canManage ? "Create your first requirement to get started." : undefined}
-            createLabel={canManage ? "+ New Requirement" : undefined}
-            createHref={canManage ? "/crm/requirements/new" : undefined}
+            emptyDescription="What a customer asks of you before work starts, like a certificate or a form, shows here."
+            createLabel={canManage ? "Add requirement" : undefined}
+            createHref={canManage ? `/crm/requirements/new${customerId ? `?customerId=${customerId}` : ""}` : undefined}
             onClearFilters={() => {
               setDraftFilters(DEFAULT_FILTERS);
               setAppliedFilters(DEFAULT_FILTERS);
@@ -1135,256 +1023,34 @@ export function RequirementsPage() {
         onPageSizeChange={setPageSize}
       />
 
-      <div
-        id="requirements-affected-panels"
-        className="grid grid-cols-1 gap-4 lg:grid-cols-2"
-      >
-        <DashboardPanel className="overflow-hidden">
-          <div className="px-4 pt-4 pb-2 sm:px-5">
-            <DashboardPanelTitle
-              icon="lightning"
-              title="Customer Contacts"
-              trailing={countTrailing(
-                affectedFocusLabel
-                  ? `${affectedTechs.length} Contacts · ${affectedFocusLabel}`
-                  : `${affectedTechs.length} Contacts · not checked against training`,
-              )}
-            />
-          </div>
-          <div className="divide-y divide-[#27272A] pb-1">
-            {affectedTechs.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No customer contacts
-              </p>
-            ) : (
-              affectedTechs.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
-                >
-                  <p className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
-                    {item.name}
-                    <span className="text-[#71717B]"> · {item.role}</span>
-                  </p>
-                  <span
-                    className={`shrink-0 font-sans text-[12px] font-normal uppercase ${statusToneClass(item.status.variant)}`}
-                  >
-                    {item.status.label}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </DashboardPanel>
-
-        <DashboardPanel className="overflow-hidden">
-          <div className="px-4 pt-4 pb-2 sm:px-5">
-            <DashboardPanelTitle
-              icon="lightning"
-              title="Affected Work Orders"
-              trailing={countTrailing(
-                affectedFocusLabel
-                  ? `${affectedWos.length} Work Orders · ${affectedFocusLabel}`
-                  : `${affectedWos.filter((w) => w.blockedBy).length || affectedWos.length} Blocked`,
-              )}
-            />
-          </div>
-          <div className="divide-y divide-[#27272A] pb-1">
-            {affectedWos.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No affected work orders
-              </p>
-            ) : (
-              affectedWos.map((item) => (
-                <div key={item.id} className="px-4 py-3.5 sm:px-5">
-                  <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-                    {item.workOrder}
-                  </p>
-                  <p className="mt-1.5 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
-                    {[item.subtitle].filter(Boolean).join(" · ")}
-                    {item.blockedBy ? (
-                      <>
-                        {(item.subtitle ? " · " : "") + "Blocked by: "}
-                        <span className="font-normal text-[#FF6B7A]">
-                          {item.blockedBy}
-                        </span>
-                      </>
-                    ) : null}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </DashboardPanel>
-
-        <DashboardPanel className="overflow-hidden">
-          <div className="px-4 pt-4 pb-2 sm:px-5">
-            <DashboardPanelTitle
-              icon="lightning"
-              title="Requirement Status"
-              trailing={countTrailing(
-                `Across ${requirementStatusTotal || total} Requirements`,
-              )}
-            />
-          </div>
-          <div className="divide-y divide-[#27272A] pb-1">
-            {requirementStatusItems.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No status data
-              </p>
-            ) : (
-              requirementStatusItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
-                >
-                  <span className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
-                    {item.label}
-                  </span>
-                  <span
-                    className={`inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2 font-sans text-[12px] font-normal tabular-nums ${statusCountBadgeClass(item.variant)}`}
-                  >
-                    {item.count}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </DashboardPanel>
-
-        <DashboardPanel className="overflow-hidden">
-          <div className="px-4 pt-4 pb-2 sm:px-5">
-            <DashboardPanelTitle
-              icon="lightning"
-              title="Enforcement Level"
-              trailing={countTrailing("Per Requirement")}
-            />
-          </div>
-          <div className="divide-y divide-[#27272A] pb-1">
-            {enforcementItems.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
-                No enforcement data
-              </p>
-            ) : (
-              enforcementItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 px-4 py-3.5 sm:px-5"
-                >
-                  <span className="min-w-0 flex-1 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
-                    {item.label}
-                  </span>
-                  <span
-                    className={`shrink-0 font-sans text-[12px] font-normal uppercase ${statusToneClass(item.enforcement.variant)}`}
-                  >
-                    {item.enforcement.label}
-                  </span>
-                  <DashboardRowActionMenu
-                    items={[
-                      {
-                        id: "open",
-                        label: "Open Requirement",
-                        onSelect: () => {
-                          const row = rows.find((r) => r.id === item.id);
-                          if (row) handleOpenRequirement(row);
-                          else if (canManage)
-                            router.push(`/crm/requirements/${item.id}/edit`);
-                        },
-                      },
-                      {
-                        id: "edit",
-                        label: "Edit Requirement",
-                        onSelect: () =>
-                          router.push(`/crm/requirements/${item.id}/edit`),
-                      },
-                      {
-                        id: "level",
-                        label: "Change Enforcement Level",
-                        onSelect: () => void handleEnforcementLevel(item.id),
-                      },
-                      {
-                        id: "delete",
-                        label: "Remove Requirement",
-                        destructive: true,
-                        onSelect: () => void handleArchive(item.id),
-                      },
-                    ].filter((action) => canManage || (action.id === "open" && rows.some((r) => r.id === item.id)))}
-                  />
-                </div>
-              ))
-            )}
-          </div>
-        </DashboardPanel>
-      </div>
-
-      <DashboardPanel className="overflow-hidden">
-        <div className="px-4 pt-4 pb-2 sm:px-5">
-          <DashboardPanelTitle
-            icon="lightning"
-            title="Who / What This Blocks"
-            trailing={countTrailing(
-              `${blockedTechs.length} Contacts · ${blockedActions.length} Actions`,
-            )}
-          />
-        </div>
-        <div className="grid grid-cols-1 gap-8 border-t-[0.5px] border-[#27272A] px-4 py-4 sm:grid-cols-2 sm:px-5 sm:py-5">
-          <div>
-            <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Contacts at Customers with Unmet Requirements · {blockedTechs.length}
-            </p>
-            <ul className="flex list-none flex-col gap-3.5">
-              {blockedTechs.length === 0 ? (
-                <li className="font-sans text-[12px] uppercase text-[#71717B]">
-                  No contacts affected
-                </li>
-              ) : (
-                blockedTechs.map((person) => (
-                  <li
-                    key={person.id}
-                    className="font-sans text-[13px] uppercase"
-                  >
-                    <span className="text-[#E4E4E7]">{person.name}</span>
-                    <span className="text-[#FF6B7A]">
-                      {" "}
-                      — {person.fails.replace(/^FAILS:\s*/i, "Fails: ")}
-                    </span>
-                  </li>
+      {Number(kpiData.total) > 0 ? (
+        <div id="requirements-affected-panels" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <AffectedPanel title="Customer Contacts" note={affected.of ?? "Not checked against training"}>
+            {affected.contacts.length
+              ? affected.contacts.map((contact) => (
+                  <AffectedLine key={contact.id} title={`${contact.name} · ${contact.role}`} note={notMet(contact.fails)} badge={contact.status} />
                 ))
-              )}
-            </ul>
-          </div>
-          <div>
-            <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
-              Blocked Actions · Derived from enforcement level
-            </p>
-            <ul className="flex list-none flex-col gap-3.5">
-              {blockedActions.length === 0 ? (
-                <li className="font-sans text-[12px] uppercase text-[#71717B]">
-                  No actions blocked
-                </li>
-              ) : (
-                blockedActions.map((action) => (
-                  <li
-                    key={action.id}
-                    className="flex items-center gap-2.5"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(action.level.variant)}`}
-                    />
-                    <p className="min-w-0 font-sans text-[13px] uppercase text-[#E4E4E7]">
-                      {action.label}
-                      <span className="text-[#71717B]"> · </span>
-                      <span className={statusToneClass(action.level.variant)}>
-                        {action.level.label}
-                      </span>
-                    </p>
-                  </li>
+              : quietLine("No customer contacts")}
+          </AffectedPanel>
+          <AffectedPanel title="Latest Work Orders" note={affected.of ?? (customerId ? "For this customer" : "For these customers")}>
+            {affected.workOrders.length
+              ? affected.workOrders.map((job) => (
+                  <AffectedLine key={job.id} title={job.workOrder} note={<>{job.subtitle}{job.blockedBy ? <> · {notMet(job.blockedBy)}</> : null}</>} />
                 ))
-              )}
-            </ul>
-          </div>
+              : quietLine("No work orders")}
+          </AffectedPanel>
+          <AffectedPanel title="Requirement Status" note={affected.of ?? `Across ${affected.statuses.reduce((sum, status) => sum + status.count, 0)} requirements`}>
+            {affected.statuses.map((status) => (
+              <AffectedLine key={status.id} title={status.label} badge={{ label: String(status.count), variant: status.variant }} />
+            ))}
+          </AffectedPanel>
+          <AffectedPanel title="If Not Met" note="For your information: the app stops nothing yet">
+            {affected.actions.length
+              ? affected.actions.map((action) => <AffectedLine key={action.id} title={action.label} badge={action.level} />)
+              : quietLine("Nothing is waiting on these requirements")}
+          </AffectedPanel>
         </div>
-      </DashboardPanel>
+      ) : null}
 
       <RequirementsFiltersDrawer
         open={filtersOpen}
@@ -1396,7 +1062,7 @@ export function RequirementsPage() {
           setDraftFilters(DEFAULT_FILTERS);
           setAppliedFilters(DEFAULT_FILTERS);
         }}
-        customerOptions={withoutPlaceholderCustomer(customers)}
+        customerOptions={customerId ? undefined : withoutPlaceholderCustomer(customers)}
         typeOptions={typeOptions}
         enforcementOptions={enforcementOptions}
         statusOptions={statusOptions}

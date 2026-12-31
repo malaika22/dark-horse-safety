@@ -22,6 +22,7 @@ export function RecordTable<T>({
   getKey,
   menu,
   rowHref,
+  onRow,
   className,
 }: {
   /** For screen readers: what the table lists. */
@@ -34,11 +35,13 @@ export function RecordTable<T>({
   menu?: (row: T) => React.ReactNode;
   /** A click anywhere on the row opens this. */
   rowHref?: (row: T) => string;
+  /** Opens the row on this page (a panel); `rowHref` is then for a new browser tab. */
+  onRow?: (row: T) => void;
   className?: string;
 }) {
   const router = useRouter();
   return (
-    <table aria-label={label} className={cn("w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block", className)}>
+    <table aria-label={label} className={cn("relative w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block", className)}>
       <thead className="max-sm:sr-only">
         <tr>
           {columns.map((column) => (
@@ -57,7 +60,7 @@ export function RecordTable<T>({
         {rows.map((row, index) => (
           <tr
             key={getKey(row, index)}
-            {...(rowHref ? rowLinkProps(() => router.push(rowHref(row)), rowHref(row)) : null)}
+            {...(rowHref ? rowLinkProps(() => (onRow ? onRow(row) : router.push(rowHref(row))), rowHref(row)) : null)}
             className={cn("border-b-[0.5px] border-[#27272A] last:border-b-0 max-sm:relative max-sm:block max-sm:py-3", rowHref && "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.03]")}
           >
             {columns.map((column, at) => {

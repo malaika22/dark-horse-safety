@@ -24,7 +24,7 @@ import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { CrmPromptFieldsModal } from "@/features/crm/crm-action-modals";
-import { NewExpenseModal } from "@/features/crm/new-expense-modal";
+import { ExpenseForm } from "@/features/operations/expense-form";
 import { useSession } from "@/features/app-shell/session-context";
 
 function formatMoney(n: number) {
@@ -744,31 +744,28 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
         </div>
       </DashboardModal>
 
-      <NewExpenseModal
-        open={Boolean(logTarget)}
-        customerId={customerId}
-        defaults={
-          logTarget
-            ? {
-                merchant: logTarget.merchant,
-                amount: logTarget.amount,
-                expenseDate: logTarget.exceptionDate,
-                paymentMethod: data.cardLabel ?? undefined,
-              }
-            : undefined
-        }
-        onClose={() => setLogTarget(null)}
-        onCreated={(expense) => {
-          if (!data?.id || !logTarget) return;
-          void run(
-            () =>
-              crmApi.linkCardExceptionExpense(data.id!, logTarget.id, {
-                expenseId: expense.id,
-              }),
-            "Expense linked",
-          ).finally(() => setLogTarget(null));
-        }}
-      />
+      {logTarget ? (
+        <ExpenseForm
+          start={{
+            customerId,
+            merchant: logTarget.merchant,
+            amount: logTarget.amount,
+            expenseDate: logTarget.exceptionDate,
+            paymentMethod: data.cardLabel ?? undefined,
+          }}
+          onClose={() => setLogTarget(null)}
+          onSaved={(expense) => {
+            if (!data?.id) return;
+            void run(
+              () =>
+                crmApi.linkCardExceptionExpense(data.id!, logTarget.id, {
+                  expenseId: expense.id,
+                }),
+              "Expense linked",
+            ).finally(() => setLogTarget(null));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

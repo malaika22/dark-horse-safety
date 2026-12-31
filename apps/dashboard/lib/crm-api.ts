@@ -259,8 +259,9 @@ export const crmApi = {
   // ── Requirements ─────────────────────────────────────────────────────────
   listRequirements: (params?: CrmListParams) =>
     api.get<ApiList<CrmRequirement>>(`/crm/requirements${q(params)}`),
-  requirementsKpi: () =>
-    api.get<ApiData<Record<string, number>>>("/crm/requirements/kpi"),
+  /** Of one customer, or of all. */
+  requirementsKpi: (customerId?: string) =>
+    api.get<ApiData<Record<string, number>>>(`/crm/requirements/kpi${q({ customerId })}`),
   getRequirement: (id: string) =>
     api.get<ApiData<CrmRequirement>>(`/crm/requirements/${id}`),
   createRequirement: (body: Record<string, unknown>) =>
@@ -306,7 +307,7 @@ export const crmApi = {
       })}`,
     );
   },
-  requirementsAffectedSummary: () =>
+  requirementsAffectedSummary: (customerId?: string) =>
     api.get<
       ApiData<{
         technicians: {
@@ -350,7 +351,7 @@ export const crmApi = {
           status: { label: string; variant: string };
         }[];
       }>
-    >("/crm/requirements/affected-summary"),
+    >(`/crm/requirements/affected-summary${q({ customerId })}`),
   requirementAffected: (id: string) =>
     api.get<
       ApiData<{
@@ -698,42 +699,16 @@ export const crmApi = {
     api.post<ApiData<CrmTask>>(`/crm/tasks/${id}/archive`),
 
   // ── Expenses ─────────────────────────────────────────────────────────────
-  listExpenses: (params?: CrmListParams) =>
-    api.get<
-      ApiData<{
-        items: CrmExpense[];
-        total: number;
-        page: number;
-        pageSize: number;
-        totalAmount: number;
-        from: string | null;
-        to: string | null;
-      }>
-    >(`/crm/expenses${q(params)}`),
-  listCustomerExpenses: (customerId: string, params?: CrmListParams) =>
-    api.get<
-      ApiData<{
-        items: CrmExpense[];
-        total: number;
-        page: number;
-        pageSize: number;
-        totalAmount: number;
-        from: string | null;
-        to: string | null;
-      }>
-    >(`/crm/customers/${customerId}/expenses${q(params)}`),
-  getExpense: (id: string) =>
-    api.get<ApiData<CrmExpense>>(`/crm/expenses/${id}`),
-  createExpense: (body: Record<string, unknown>) =>
-    api.post<ApiData<CrmExpense>>("/crm/expenses", body),
-  updateExpense: (id: string, body: Record<string, unknown>) =>
-    api.patch<ApiData<CrmExpense>>(`/crm/expenses/${id}`, body),
-  archiveExpense: (id: string) =>
-    api.post<ApiData<CrmExpense>>(`/crm/expenses/${id}/archive`),
-  approveExpense: (id: string) =>
-    api.post<ApiData<CrmExpense>>(`/crm/expenses/${id}/approve`),
-  flagExpenseForReview: (id: string) =>
-    api.post<ApiData<CrmExpense>>(`/crm/expenses/${id}/flag-for-review`),
+  listExpenses: (params?: CrmListParams) => api.get<ApiData<CrmExpenseList>>(`/crm/expenses${q(params)}`),
+  exportExpenses: (params?: CrmListParams) => api.get<ApiData<{ csv: string; filename: string }>>(`/crm/expenses/export${q(params)}`),
+  getExpense: (id: string) => api.get<ApiData<CrmExpense>>(`/crm/expenses/${id}`),
+  getExpenseHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/EXPENSE/${id}?pageSize=100`),
+  createExpense: (body: CrmExpenseBody) => api.post<ApiData<CrmExpense>>("/crm/expenses", body),
+  updateExpense: (id: string, body: Partial<CrmExpenseBody>) => api.patch<ApiData<CrmExpense>>(`/crm/expenses/${id}`, body),
+  archiveExpense: (id: string) => api.post<ApiData<{ id: string }>>(`/crm/expenses/${id}/archive`),
+  approveExpense: (id: string) => api.post<ApiData<CrmExpense>>(`/crm/expenses/${id}/approve`),
+  /** Back to the person, with what must be fixed. */
+  returnExpense: (id: string, reason: string) => api.post<ApiData<CrmExpense>>(`/crm/expenses/${id}/return`, { reason }),
 
   // ── Card reconciliation ──────────────────────────────────────────────────
   getCustomerCardReconciliation: (
@@ -1329,6 +1304,7 @@ export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
     formRules: number;
     routeRules: number;
     requirements: number;
+    expenses: number;
   };
   firstJobAt: string | null;
   lastJob: { id: string; code: string; serviceDate: string } | null;
@@ -1358,7 +1334,6 @@ export type CrmCustomerRules = {
   pricingRules: CrmPricingRule[];
   formRules: CrmFormRule[];
   routeRules: CrmRouteRule[];
-  requirements: CrmRequirement[];
 };
 
 export type CrmContact = {
@@ -1853,51 +1828,86 @@ export type CrmSalesActivitySummary = {
   tasks: { id: string; title: string; customer: string | null; due: string | null; late: boolean }[];
 };
 
+/** `client`: from the client's card statements, never decided here. */
+export type CrmExpenseState = "waiting" | "returned" | "approved" | "draft" | "client";
+
 export type CrmExpense = {
   id: string;
   code: string;
+  /** "2023-11-30": the day it was spent. */
+  day: string;
+  /** Empty when the client's statement names no vendor. */
+  merchant: string;
+  category: string | null;
+  /** Without a card's last 4 digits, unless the reader is an admin. */
+  paymentMethod: string | null;
+  amount: number;
+  state: CrmExpenseState;
+  person: { id: string | null; name: string };
+  clientRecord: boolean;
+  /** The person signed in may change it. */
+  canEdit: boolean;
+  /** Who approved it or sent it back. `approvedAlone`: small, with a receipt. */
+  decision: { action: "approved" | "approvedAlone" | "returned"; by: string; at: string; reason: string | null } | null;
+  /** Client rows: the card statement form it came from. */
+  statement: { pictures: number | null; from?: string | null; to?: string | null; form?: string | null } | null;
+  /** `statement`: only as a picture on the client's statement form, which is not in the app. */
+  receipt: "yes" | "statement" | "no";
+  reimbursable: boolean;
+  attendees: CrmExpenseAttendee[] | null;
+  noReceipt: boolean;
+  missingReceiptReason: string | null;
+  receiptUrl: string | null;
+  receiptFileName: string | null;
+  receiptFileSizeBytes: number | null;
+  receiptLat: number | null;
+  receiptLng: number | null;
+  receiptCapturedAt: string | null;
+  notes: string | null;
+  customer: { id: string; name: string; code: string } | null;
+  location: { id: string; name: string } | null;
+  workOrder: { id: string; code: string } | null;
+  salesActivity: { id: string; activityCode: string; subject: string | null } | null;
+  createdAt: string;
+};
+export type CrmExpenseAttendee = { id: string; label: string; kind?: string };
+
+/** What a form sends. The server decides the status; `draft` keeps it from being handed in. */
+export type CrmExpenseBody = {
   expenseDate: string;
   merchant: string;
   category: string;
-  paymentMethod?: string | null;
   amount: number;
-  status: string;
+  draft: boolean;
+  employeeId?: string;
+  customerId?: string | null;
+  locationId?: string | null;
+  workOrderId?: string | null;
+  salesActivityId?: string;
+  paymentMethod?: string;
   reimbursable?: boolean;
-  attendees?: { id: string; label: string; kind?: string }[] | null;
+  attendees?: CrmExpenseAttendee[];
   noReceipt?: boolean;
   missingReceiptReason?: string | null;
   receiptUrl?: string | null;
   receiptFileName?: string | null;
   receiptFileSizeBytes?: number | null;
-  receiptCaptureMethod?: string | null;
-  receiptLat?: number | null;
-  receiptLng?: number | null;
-  receiptCapturedAt?: string | null;
+  receiptCaptureMethod?: string;
+  receiptCapturedAt?: string;
+  receiptLat?: number;
+  receiptLng?: number;
   notes?: string | null;
-  flaggedAt?: string | null;
-  approvedAt?: string | null;
-  customerId: string | null;
-  locationId?: string | null;
-  repId?: string | null;
-  repName?: string | null;
-  salesActivityId?: string | null;
-  customer?: { id: string; name: string; code?: string } | null;
-  location?: {
-    id: string;
-    name: string;
-    code?: string;
-    city?: string | null;
-    state?: string | null;
-  } | null;
-  rep?: CrmUserRef | null;
-  salesActivity?: {
-    id: string;
-    activityCode: string;
-    subject?: string | null;
-    type?: string;
-  } | null;
-  createdAt?: string;
-  updatedAt?: string;
+};
+
+/** `value` is null for the rows that have none. */
+export type CrmExpenseChoice = { value: string | null; label: string | null; n: number; amount: number };
+export type CrmExpenseList = Paginated<CrmExpense> & {
+  /** The money of every filtered row, not only this page. */
+  totalAmount: number;
+  period: PeriodInfo;
+  choices: Record<"person" | "category" | "state" | "receipt", CrmExpenseChoice[]>;
+  customer: { id: string; name: string } | null;
+  job: { id: string; code: string } | null;
 };
 
 export type CrmPaymentCard = {

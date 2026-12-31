@@ -229,15 +229,6 @@ export const settingsApi = {
     api.get<{ data: AccessAuditPage }>(`/settings/access/audit${query(params)}`),
   onCallRules: () => api.get<{ data: OnCallRules }>("/settings/on-call-rules"),
   saveOnCallRules: (body: OnCallRules) => api.put<{ data: OnCallRules }>("/settings/on-call-rules", body),
-  formLibrary: (category?: string) => api.get<{ data: FormLibraryPage }>(`/settings/forms/library${query({ category })}`),
-  formTemplate: (id: string) => api.get<{ data: FormTemplateDetail }>(`/settings/forms/templates/${encodeURIComponent(id)}`),
-  formSubmissions: (params: { q?: string; review?: string }) => api.get<{ data: FormSubmissionsPage }>(`/settings/forms/submissions${query(params)}`),
-  formDocument: (id: string) => api.get<{ data: FormDocument }>(`/settings/forms/documents/${encodeURIComponent(id)}`),
-  markSubmissionsReviewed: () => api.post<{ data: FormSubmissionsPage }>("/settings/forms/submissions/mark-reviewed", {}),
-  archivedForms: (params: { q?: string; windows?: string }) => api.get<{ data: { items: ArchivedForm[] } }>(`/settings/forms/archived${query(params)}`),
-  restoreArchivedForm: (id: string) => api.post<{ data: { items: ArchivedForm[] } }>(`/settings/forms/archived/${id}/restore`, {}),
-  formDraft: () => api.get<{ data: FormDraft | null }>("/settings/forms/builder"),
-  saveFormDraft: (body: { title: string; sections: FormSection[] }) => api.post<{ data: FormDraft }>("/settings/forms/builder", body),
   notificationPreferences: () => api.get<{ data: { items: NotificationPreference[] } }>("/settings/notifications"),
   saveNotificationPreference: (code: string, body: { inApp: boolean; email: boolean; sms: boolean }) =>
     api.patch<{ data: NotificationPreference }>(`/settings/notifications/${code}`, body),
@@ -494,113 +485,6 @@ export type OnCallRules = {
 
 export type OnCallZoneName = "NORTH" | "SOUTH" | "CENTRAL";
 export type OnCallZoneAreas = Partial<Record<OnCallZoneName, { lat: number; lng: number; radiusFt: number } | null>>;
-
-export type FormDocumentField = { label: string; value: string };
-export type FormDocumentSection =
-  | { kind: "fields"; title?: string; columns?: 2 | 3; fields: FormDocumentField[] }
-  | { kind: "table"; title?: string; columns: string[]; rows: string[][] }
-  | { kind: "pictures"; title?: string; urls: string[] }
-  | { kind: "signature"; name: string; role: string; extra?: FormDocumentField[] }
-  | { kind: "checks"; title: string; columns: Array<{ title: string; status?: string; items: string[] }> }
-  | { kind: "note"; label: string; value: string };
-/** formId: the form has a page of its own, /forms/<formId>, and the printed copy leads there. */
-export type FormDocument = { id: string; title: string; kicker: string; sections: FormDocumentSection[]; formId?: string };
-
-const FORM_PRINTS: Record<string, string> = {
-  "JOB SAFETY ANALYSIS": "job-safety-analysis",
-  "PERMIT TO WORK": "permit-to-work",
-  "AIR QUALITY TESTING": "gas-sampling",
-  "BBS STOP CARD": "bbs-stop-card",
-  "INCIDENT INVESTIGATION": "incident-investigation",
-  "NOISE EXPOSURE MONITORING": "noise-exposure",
-  "RENTAL EQUIPMENT REPORT": "rental-equipment",
-  "RIG INSPECTION": "rig-inspection",
-  "FIRE EXTINGUISHER INSPECTION": "fire-extinguisher",
-  "CUSTOMER OWNED EQUIPMENT INSPECTION": "customer-equipment",
-  "SALES TICKET": "sales-ticket",
-  "VENDOR PURCHASE ORDER": "vendor-po",
-  "MONITOR INSPECTION": "monitor-inspection",
-  "GAS SAMPLING & MONITORING REPORT": "gas-sampling",
-  "AIR QUALITY TESTING REPORT": "gas-sampling",
-  "CALIBRATION REPORT": "calibration-report",
-};
-
-/** One filed submission: its form page, or the printed copy by its form number for the kinds that have none. */
-export function filedFormPath({ formId, formNumber }: { formId: string | null; formNumber: string }) {
-  return formId ? `/forms/${encodeURIComponent(formId)}` : `/settings/forms/builder/print/${encodeURIComponent(formNumber)}`;
-}
-
-export function formTemplatePath(name: string) {
-  const known = FORM_PRINTS[name.trim().toUpperCase()];
-  const slug = known ?? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  return `/settings/forms/builder/template/${slug}`;
-}
-
-/** submissions: null when no real count is recorded */
-export type FormTemplate = { id: string; name: string; category: string; submissions: number | null; templateId?: string | null };
-
-export type FormTemplateDetail = {
-  id: string;
-  name: string;
-  title: string;
-  category: string;
-  /** null: not recorded (no template versioning, status or source is stored yet) */
-  version: string | null;
-  source: string | null;
-  status: string | null;
-  ownerModule: string;
-  jobTypes: string;
-  mobileEnabled: string;
-  payrollBlocking: string;
-  approvalRequired: string | null;
-  billingImpact: string | null;
-  /** Filings on file from the handoff; null when none are counted */
-  submissionsThisCycle: number | null;
-  filingsNote: string | null;
-  autoUpdates: string;
-  flow: string;
-  whereUsed: string;
-  versions: Array<{ version: string; note: string; when: string; current: boolean }>;
-  permissions: Array<{ action: string; who: string }>;
-  filings: Array<{ id: string; formId: string | null; submittedLabel: string; formNumber: string; workOrder: string; customer: string; submittedBy: string; review: string; source: string }>;
-  submissions: FormSubmission[];
-  mobile: Array<{ id: string; code: string; formType: string; customer: string; submittedBy: string; submittedLabel: string; review: string; source: string }>;
-};
-export type FormLibraryPage = {
-  items: FormTemplate[];
-  /** null: not tracked yet */
-  summary: { activeTemplates: number; submissions: number; missingRequired: number | null; failedImports: number | null; pendingReview: number | null };
-};
-export type FormSubmission = {
-  id: string;
-  /** What /forms/<id> opens it by; null for the kinds that have no form page. */
-  formId: string | null;
-  submittedLabel: string;
-  formType: string;
-  formNumber: string;
-  weather: string;
-  customer: string;
-  submittedBy: string;
-  /** null: not counted (imported filings) */
-  attachments: number | null;
-  review: string;
-  source: string;
-  linked: string;
-};
-export type FormSubmissionsPage = { items: FormSubmission[]; rejected: number };
-export type ArchivedForm = {
-  id: string;
-  name: string;
-  category: string;
-  version: string;
-  subs: number;
-  lastLabel: string;
-  reason: string;
-  window: string;
-};
-export type FormField = { id: string; label: string; kind: string; placeholder: string; config?: string };
-export type FormSection = { id: string; title: string; required: boolean; config?: string; fields: FormField[] };
-export type FormDraft = { title: string; sections: FormSection[]; mobileCode?: string };
 
 export type NotificationPreference = {
   id: string;

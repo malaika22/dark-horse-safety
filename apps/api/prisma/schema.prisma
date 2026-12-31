@@ -301,6 +301,7 @@ model Customer {
   workOrders             WorkOrder[]
   customerOwnedEquipment CustomerOwnedEquipment[]
   salesTickets           SalesTicket[]
+  invoices               Invoice[]
   recurringSeries        RecurringWorkOrderSeries[]
   closeoutReviews        CloseoutReview[]
   activities             SalesActivity[]
@@ -932,6 +933,12 @@ model Expense {
   repName              String?
   salesActivityId      String?
   salesActivity        SalesActivity?       @relation(fields: [salesActivityId], references: [id], onDelete: SetNull)
+  /// Who spent it. On a client row the data step expense-people fills it from the client's own payroll name.
+  employeeId           String?
+  employee             Employee?            @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  /// The job it was bought for, if any.
+  workOrderId          String?
+  workOrder            WorkOrder?           @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   reconExceptions      CardReconException[]
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
@@ -940,6 +947,8 @@ model Expense {
   @@index([locationId])
   @@index([repId])
   @@index([salesActivityId])
+  @@index([employeeId])
+  @@index([workOrderId])
   @@index([expenseDate])
   @@index([status])
   @@index([archivedAt])
@@ -1219,6 +1228,7 @@ model WorkOrder {
   fleetInspections       FleetInspection[]
   assets                 WorkOrderAsset[]
   photos                 WorkOrderPhoto[]
+  expenses               Expense[]
   /// Where the job's revenue came from in the client handoff: sales_ticket, customer_field_ticket, cash_sale, ...
   revenueSource          String?
   /// GoCanvas submission number of the work order form.
@@ -1508,6 +1518,7 @@ model Employee {
   dispatchAssignments     DispatchAssignment[]
   salesTickets            SalesTicket[]
   closeoutReviews         CloseoutReview[]
+  expenses                Expense[]
   userId                  String?               @unique
   user                    User?                 @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
   createdAt               DateTime              @default(now())
@@ -2199,6 +2210,8 @@ model SalesTicket {
 
   officeLines SalesTicketOfficeLine[]
   versions    SalesTicketVersion[]
+  invoices    InvoiceTicket[]         @relation("invoices")
+  liveInvoice InvoiceTicket?          @relation("liveInvoice")
 
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
@@ -2211,6 +2224,50 @@ model SalesTicket {
   @@index([archivedAt])
   @@index([approvalStatus])
   @@index([reconciliation])
+}
+
+/// Approved app tickets of one customer on one invoice, which the office prints, sends itself and marks as sent here.
+/// Undone when undoneAt is set, else sent when sentOn is set, else prepared. Never deleted: an undone one stays as history.
+model Invoice {
+  id           String    @id @default(uuid())
+  /// Typed, for example the one from NetSuite; the app numbers nothing.
+  number       String?
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoiceDate  DateTime  @db.Date
+  dueDate      DateTime? @db.Date
+  terms        String?
+  poNumber     String?
+  /// What its tickets came to when it was made.
+  total        Decimal   @db.Decimal(14, 2)
+  /// Who it goes to, or went to.
+  recipient    String?
+  sentOn       DateTime? @db.Date
+  sentByName   String?
+  undoneAt     DateTime?
+  undoneByName String?
+  undoneReason String?
+
+  tickets InvoiceTicket[]
+
+  createdByName String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([customerId])
+}
+
+model InvoiceTicket {
+  invoiceId     String
+  invoice       Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  salesTicketId String
+  salesTicket   SalesTicket  @relation("invoices", fields: [salesTicketId], references: [id], onDelete: Restrict)
+  /// The same ticket while the invoice stands, null once it is undone. Unique, so a ticket is never on two live invoices.
+  liveTicketId  String?      @unique
+  liveTicket    SalesTicket? @relation("liveInvoice", fields: [liveTicketId], references: [id], onDelete: Restrict)
+
+  @@id([invoiceId, salesTicketId])
+  @@index([salesTicketId])
 }
 
 /// A correction or discount the office put on an app ticket. The technician's own lines stay in SalesTicket.detailPacket;
@@ -2938,6 +2995,11 @@ model MobileProfile {
   homeLng              Float?
   homeLocationSetAt    DateTime?
   notificationsEnabled Boolean   @default(true)
+  /// The phone sends what it holds by itself, this often.
+  autoSync             Boolean   @default(true)
+  syncEveryMinutes     Int       @default(15)
+  /// Used at clock-in when the default category is NON_BILLABLE and no reason is sent.
+  nonBillableReason    String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }
@@ -3275,6 +3337,8 @@ model FieldDevice {
   platform       String?
   connectivity   String?
   sessionLabel   String?
+  /// The office asked the phone to send what it holds; empty again once it has.
+  syncRequestedAt DateTime?
   updatedAt      DateTime               @updatedAt
   queueItems     FieldDeviceQueueItem[]
   history        DeviceHistoryEvent[]
@@ -3297,6 +3361,8 @@ model FieldDeviceQueueItem {
   status       String
   errorLabel   String?
   errorCode    String?
+  /// The phone's own id of the event, when the phone sent one.
+  clientRequestId String?
   sortOrder    Int         @default(0)
 
   @@index([deviceId])

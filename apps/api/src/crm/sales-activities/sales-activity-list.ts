@@ -107,10 +107,11 @@ const VIEWS: Record<Show, (facts: ActivityFact[]) => ActivityFact[]> = {
   open: (facts) => facts.filter((fact) => isStep(fact) && !fact.followed),
 };
 
-/** `repId` is a user, or a name for a rep with no login; NO_REP finds the rows that name nobody. */
+/** `repId` is a user, or a name for a rep with no login; NO_REP finds the rows that name nobody. Several are split by commas. */
 export type ActivityFilters = Partial<Record<'repId' | 'nextAction' | 'way' | 'show', string>>;
 export type ActivityChoice = { value: string; label: string; n: number };
 export const NO_REP = 'unassigned';
+export const repsOf = (repId?: string) => (repId ?? '').split(',').map((rep) => rep.trim()).filter(Boolean);
 
 const VALUES = {
   repId: ({ rep }: ActivityFact) => rep ?? { id: NO_REP, name: NO_REP },
@@ -123,10 +124,10 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The rows of the list. Every figure is counted with this, so a number and the list it opens cannot differ. */
 export function pickActivities(facts: ActivityFact[], filters: ActivityFilters, except?: Key): ActivityFact[] {
-  const on = KEYS.filter((key) => key !== except && filters[key]);
-  const left = facts.filter((fact) => on.every((key) => {
+  const on = KEYS.filter((key) => key !== except && filters[key]).map((key) => ({ key, wanted: key === 'repId' ? repsOf(filters.repId) : [filters[key]!] }));
+  const left = facts.filter((fact) => on.every(({ key, wanted }) => {
     const value = VALUES[key](fact);
-    return Boolean(value) && same(value!.id, filters[key]!);
+    return Boolean(value) && wanted.some((one) => same(value!.id, one));
   }));
   return SHOWS.includes(filters.show as Show) ? VIEWS[filters.show as Show](left) : left;
 }

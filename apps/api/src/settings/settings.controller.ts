@@ -6,7 +6,6 @@ import { CurrentUser, type AuthUser } from '../common/decorators/current-user.de
 import {
   CompanyProfileDto,
   GlobalDefaultsDto,
-  FormDraftDto,
   NotificationChannelsDto,
   OnCallRulesDto,
   DeviceIdsDto,
@@ -320,63 +319,6 @@ export class SettingsController {
   @ApiOperation({ summary: 'Start-up data steps (admins only)' })
   dataSteps() {
     return this.settings.dataSteps();
-  }
-
-  @Get('forms/library')
-  @ApiOperation({ summary: 'Form template library' })
-  formLibrary(@Query('category') category?: string) {
-    return this.settings.formLibrary(category);
-  }
-
-  @Get('forms/templates/:id')
-  @ApiOperation({ summary: 'Form template detail, with its submissions and mobile copies' })
-  formTemplate(@Param('id') id: string) {
-    return this.settings.formTemplate(id);
-  }
-
-  @Get('forms/submissions')
-  @ApiOperation({ summary: 'Form submissions' })
-  formSubmissions(@Query('q') q?: string, @Query('review') review?: string) {
-    return this.settings.formSubmissions(q, review);
-  }
-
-  @Get('forms/documents/:id')
-  @ApiOperation({ summary: 'One filed form by its form number (mobile or handoff); empty "not on file" page otherwise' })
-  formDocument(@Param('id') id: string) {
-    return this.settings.formDocument(id);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('forms/submissions/mark-reviewed')
-  @ApiOperation({ summary: 'Mark pending submissions reviewed' })
-  markSubmissionsReviewed() {
-    return this.settings.markSubmissionsReviewed();
-  }
-
-  @Get('forms/archived')
-  @ApiOperation({ summary: 'Archived GoCanvas forms' })
-  archivedCanvases(@Query('q') q?: string, @Query('windows') windows?: string) {
-    return this.settings.archivedCanvases(q, windows);
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('forms/archived/:id/restore')
-  @ApiOperation({ summary: 'Restore an archived GoCanvas form' })
-  restoreArchivedCanvas(@Param('id') id: string) {
-    return this.settings.restoreArchivedCanvas(id);
-  }
-
-  @Get('forms/builder')
-  @ApiOperation({ summary: 'Current form draft' })
-  formDraft() {
-    return this.settings.formDraft();
-  }
-
-  @UseGuards(AdminGuard)
-  @Post('forms/builder')
-  @ApiOperation({ summary: 'Generate a form template from the builder' })
-  saveFormDraft(@Body() dto: FormDraftDto) {
-    return this.settings.saveFormDraft(dto);
   }
 
   @Get('access/audit')
