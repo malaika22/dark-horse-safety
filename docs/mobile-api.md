@@ -1457,20 +1457,20 @@ Every tab also returns the job the screen is about and its counts:
 ```json
 {
   "data": {
-    "activeJob": { "workOrderId": "uuid", "workOrderCode": "WO-100", "title": "Tubing inspection", "location": "Well 4" },
+    "activeJob": { "assignmentId": "uuid", "workOrderId": "uuid", "workOrderCode": "WO-100", "title": "Tubing inspection", "location": "Well 4" },
     "progress": { "required": 3, "submitted": 2, "drafts": 2 },
     "items": []
   }
 }
 ```
 
-`activeJob` is the job in `workOrderId`, else the one clocked in to, else today’s accepted job. Both are `null` when there is none.
+`activeJob` is the job in `workOrderId`, else the one clocked in to, else today’s accepted job. Both are `null` when there is none. `GET /jobs/{assignmentId}/forms` lists every form of that job with its status, the sent ones too.
 
-`workOrderId` is optional. Without it, nothing is marked required (the required set comes from that work order’s customer rules).
+`workOrderId` is optional. Without it, `REQUIRED` holds the required forms of every job this technician accepted that is not over, the next job first.
 
 | Tab | Items |
 |---|---|
-| `REQUIRED` (default) | Active forms that match a required rule and have no draft or submission for this employee |
+| `REQUIRED` (default) | Required forms that still have to come in, one line per job: not sent by anyone yet, or returned by the office. One with a draft of this employee is in `DRAFT` |
 | `OPTIONAL` | Active forms that are not required and have no draft or submission |
 | `DRAFT` | This employee’s drafts |
 | `SUBMITTED` | This employee’s non-draft submissions |
@@ -1478,10 +1478,10 @@ Every tab also returns the job the screen is about and its counts:
 `REQUIRED` / `OPTIONAL` item:
 
 ```json
-{ "formId": "uuid", "code": "JSA", "title": "Job Safety Analysis", "description": "Hazard assessment for the work order", "version": "V1.0", "required": true }
+{ "formId": "uuid", "code": "JSA", "title": "Job Safety Analysis", "description": "Hazard assessment for the work order", "version": "V1.0", "required": true, "stage": "BEFORE_WORK", "workOrderId": "uuid", "workOrderCode": "WO-100", "state": "NOT_STARTED", "submissionId": null }
 ```
 
-`description` may be `null`.
+`description` may be `null`. `workOrderId`, `workOrderCode`, `state` and `submissionId` are on `REQUIRED` items only. `state` is `NOT_STARTED` or `RETURNED`. On a returned form open the correction with `submissionId`; it is `null` when a colleague filed it, who has to correct it.
 
 `DRAFT` / `SUBMITTED` item:
 
@@ -1493,6 +1493,7 @@ Every tab also returns the job the screen is about and its counts:
   "formCode": "JSA",
   "formId": "uuid",
   "status": "SUBMITTED",
+  "workOrderId": "uuid",
   "workOrderCode": "WO-100",
   "submittedAt": "2026-11-07T18:00:00.000Z",
   "updatedAt": "2026-11-07T18:00:00.000Z",
@@ -1508,7 +1509,7 @@ Every tab also returns the job the screen is about and its counts:
 |---|---|
 | `WAITING` | Nobody decided yet, or it was sent again. `reason`, `decidedAt` and `decidedBy` are `null` |
 | `RETURNED` | It came back. `reason` says what to correct. Send it again (below) |
-| `APPROVED` | Nothing to do |
+| `APPROVED` | Nothing to do. `reason` is the office’s note, or `null` |
 
 `round` is 1 for the form as first sent and goes up by one each time it is sent again. `status` stays `SUBMITTED` all the time, so a returned form stays in the `SUBMITTED` tab: do not fill in a new copy, correct this one. Until it is sent again it counts as not filed for the job, so the closeout’s form list and `progress` can go back.
 
@@ -1569,6 +1570,7 @@ The ready-made safety forms use more of this than the forms before them:
 - **Lines.** There are no repeating groups. People, gas readings and equipment are a fixed number of numbered lines: key `crew__2__name`, label `2. NAME`. Only line 1 can be required. Lines left empty are not shown in the office, so the app may show one line and an "Add another" button for the next.
 - **Checkbox.** Leave a checkbox nobody touched out of `values`. `false` is an answer: the office sees it as "No".
 - **Length.** A form can have about 190 fields (about 90 before the numbered lines). Draw the list lazily and save drafts often.
+- **Photos.** A `PHOTO` answer is one file or a list of up to 10: `[ "<url already stored>", { "fileName": "2.jpg", "contentBase64": "…" } ]`. Send the list as it should be: a picture left out of it is gone. A text that is not an address answers `400`.
 - **Files.** One request, all files together, must stay under 12 MB: make pictures and signatures small before sending.
 
 ### `PUT /forms/:formId/draft`
@@ -1583,19 +1585,22 @@ Idempotent. Creates a draft or updates the existing draft for this employee + fo
   "capturedAt": "2026-11-07T18:00:00.000Z",
   "lat": 32.78,
   "lng": -96.8,
+  "deviceId": "optional, max 100; comes back in meta",
   "clientRequestId": "uuid"
 }
 ```
 
-`values` is required (use `{}` if the form is still empty).
+`values` is required (use `{}` if the form is still empty). `workOrderId` must be a job this technician has or had: `404` otherwise.
+
+Saving again replaces the answers, with two exceptions. A `signature` that is left out stays (`null` removes it). A file answer sent as `null` stays (leave the key out to remove it).
 
 ```json
-{ "data": { "submissionId": "uuid", "code": "SFS-M-…", "status": "DRAFT" } }
+{ "data": { "submissionId": "uuid", "code": "SFS-M-…", "status": "DRAFT", "formVersion": "V1.0", "title": "Job Safety Analysis", "workOrderCode": "WO-100", "submittedAt": null, "submittedBy": "Ada Lovelace", "savedAt": "2026-11-07T17:40:00.000Z" } }
 ```
 
 ### `POST /forms/:formId/submissions`
 
-Same body as save-draft. Same response, with `status: "SUBMITTED"`. If a draft exists for the same employee, form, and work order, that draft is promoted. It does not create a second row.
+Same body as save-draft. Same response, with `status: "SUBMITTED"` and `submittedAt`: all the "Form submitted" screen shows. If a draft exists for the same employee, form, and work order, that draft is promoted. It does not create a second row.
 
 A form sent for a work order can be the last thing the job was waiting for. The job then completes in the same call; the response does not change. A form for a job that is on hold, cancelled or finished is still saved.
 
@@ -1633,14 +1638,24 @@ A form sent for a work order can be the last thing the job was waiting for. The 
       }
     ],
     "review": { "state": "RETURNED", "round": 1, "reason": "Name the hazard", "decidedAt": "2026-11-07T20:00:00.000Z", "decidedBy": "Grace Hopper" },
-    "keptFiles": ["sitePhoto"]
+    "keptFiles": ["sitePhoto"],
+    "workOrderId": "uuid", "workOrderCode": "WO-100", "customerName": "Acme", "location": "Well 4",
+    "submittedBy": "Ada Lovelace",
+    "signatureUrl": null,
+    "resubmissionCode": null,
+    "sections": [{ "key": "hazards", "title": "Hazards", "state": "NEEDS_CORRECTION" }],
+    "rounds": [
+      { "round": 1, "sentAt": "2026-11-07T18:00:00.000Z", "decisions": [{ "decision": "RETURNED", "reason": "Name the hazard", "sections": ["hazards"], "decidedBy": "Grace Hopper", "decidedAt": "2026-11-07T20:00:00.000Z" }] }
+    ]
   }
 }
 ```
 
+`sections[].state` is `COMPLETE`, `NEEDS_CORRECTION` (the office marked it), `NOT_SIGNED` or `INCOMPLETE`. `rounds` has the newest first. `resubmissionCode` is the form’s code with `-R1`, `-R2` … once it was sent again. A draft has no `sections` and no `rounds`.
+
 `review` is the same object as in the list. `keptFiles` holds the keys of the file answers that are on record but come back as `null` in `values`.
 
-`meta.hasSignature` is true when a signature file was stored. The response does not include `signatureUrl` or any `/uploads` path. A file-field value stored as `/uploads`, or as a URL outside the photo bucket, comes back as `null`. A bucket photo URL is returned as stored. `photos` lists that job’s bucket photos whose form name matches this form.
+`meta.hasSignature` is true when a signature file was stored. `signatureUrl` is its address, or `null` when the phone can’t open it. The response does not include any `/uploads` path. A file-field value stored as `/uploads`, or as a URL outside the photo bucket, comes back as `null`. A bucket photo URL is returned as stored. `photos` lists that job’s bucket photos whose form name matches this form.
 
 ### `DELETE /forms/submissions/:id` — discard a draft
 
@@ -1680,6 +1695,7 @@ Open the form with `GET /forms/submissions/:id`: it has the earlier answers, the
     "code": "SFS-M-…",
     "status": "SUBMITTED",
     "formVersion": "V1.0",
+    "resubmissionCode": "SFS-M-…-R1",
     "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null, "decidedBy": null }
   }
 }
@@ -1712,9 +1728,12 @@ The forms this employee filed that the office returned and that were not sent ag
         "round": 1,
         "workOrderCode": "WO-100",
         "submittedAt": "2026-11-07T18:00:00.000Z",
+        "submittedBy": "Ada Lovelace",
         "returnedBy": "Grace Hopper",
+        "sectionsToCorrect": [{ "key": "hazards", "title": "Hazards" }],
         "values": { "site": "Wolfcamp 12-4H", "hazard": "" },
-        "keptFiles": ["sitePhoto"]
+        "keptFiles": ["sitePhoto"],
+        "draft": { "values": { "hazard": "H2S" }, "keptFiles": [], "note": null, "savedAt": "2026-11-07T21:00:00.000Z" }
       }
     ]
   }
@@ -1722,6 +1741,22 @@ The forms this employee filed that the office returned and that were not sent ag
 ```
 
 `issueFlagged` is the office's reason. `status` is `OPEN` the first time a form is returned and `NEEDS_INFO` when it was returned again. `values` and `keptFiles` are the same as in `GET /forms/submissions/:id`.
+
+`sectionsToCorrect` is empty when the office wrote only a reason. `draft` is `null` until a correction is saved.
+
+### `PUT /forms/corrections/:id/draft` — save a correction
+
+New. "Save draft" on the correction screen. Idempotent. Send every answer changed so far, not only the new ones; nothing has to be complete. The office does not see it, and the form stays returned. It comes back as `draft` in `GET /forms/corrections` and is gone once the form is sent again. Do not use `PUT /forms/:formId/draft` for a returned form: that starts a new form.
+
+```json
+{ "values": { "hazard": "H2S" }, "note": "optional, max 500", "clientRequestId": "uuid" }
+```
+
+```json
+{ "data": { "id": "uuid", "status": "DRAFT", "savedAt": "2026-11-07T21:00:00.000Z" } }
+```
+
+`409 INVALID_STATE` when the office is not waiting for a correction.
 
 ### `POST /forms/corrections/:id/resubmit`
 
@@ -1731,14 +1766,19 @@ Idempotent. `:id` is the `id` of the list. Only while the form is returned; othe
 {
   "values": { "hazard": "H2S" },
   "note": "optional, max 500; the office reads it",
+  "signature": { "fileName": "signature.png", "mimeType": "image/png", "contentBase64": "<base64>" },
+  "capturedAt": "2026-11-07T21:00:00.000Z",
+  "lat": 32.78,
+  "lng": -96.8,
+  "deviceId": "optional",
   "clientRequestId": "uuid"
 }
 ```
 
-Answers that are left out stay as they were. The result is checked against the form like a first submission, so this can now answer `400 VALIDATION_ERROR` with the fields that need attention.
+Answers that are left out stay as they were, and so does the signature: a saved `draft` is not added by itself, so send its answers. The result is checked against the form like a first submission, so this can now answer `400 VALIDATION_ERROR` with the fields that need attention.
 
 ```json
-{ "data": { "id": "uuid", "status": "RESUBMITTED", "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null, "decidedBy": null } } }
+{ "data": { "id": "uuid", "code": "SFS-M-…", "resubmissionCode": "SFS-M-…-R1", "workOrderCode": "WO-100", "status": "RESUBMITTED", "submittedAt": "2026-11-07T21:10:00.000Z", "review": { "state": "WAITING", "round": 2, "reason": null, "decidedAt": null, "decidedBy": null } } }
 ```
 
 ### `POST /additional-form-requests`

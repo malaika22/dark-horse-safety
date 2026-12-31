@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { FormDecision, Prisma } from '@prisma/client';
+import { Prisma, type FormDecision } from '@prisma/client';
 import { assertNotClientRecord } from '../common/client-record';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { RecordEventsService } from '../common/services/record-events.service';
 import { JobFlowService, technicianUser } from '../crm/work-orders/job-flow.service';
+import { definitionOf } from '../mobile/mobile-form-schema';
 import { assignmentOf, settle, tell } from '../mobile/notices';
 import { PrismaService } from '../prisma/prisma.service';
 import { actorLabel } from '../safety/records/safety-input';
@@ -24,17 +25,17 @@ export class FormReviewService {
   ) {}
 
   /** `round`: the round the reviewer has on the screen. Without it only the state is compared. */
-  approve(id: string, user: AuthUser, seen: ReviewState = 'WAITING', round?: number) {
-    return this.decide(id, 'APPROVED', user, seen, round);
+  approve(id: string, user: AuthUser, seen: ReviewState = 'WAITING', round?: number, note?: string) {
+    return this.decide(id, 'APPROVED', user, seen, round, note?.trim() || null);
   }
 
-  async returnToTechnician(id: string, user: AuthUser, reason?: string, round?: number) {
+  async returnToTechnician(id: string, user: AuthUser, reason?: string, round?: number, sections: string[] = []) {
     if (!reason?.trim()) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Write down a reason.' });
-    return this.decide(id, 'RETURNED', user, 'WAITING', round, reason.trim());
+    return this.decide(id, 'RETURNED', user, 'WAITING', round, reason.trim(), [...new Set(sections)]);
   }
 
   /** `id`: the form's id or its code, as the review page knows it. */
-  private async decide(id: string, decision: FormDecision, user: AuthUser, seen: ReviewState, round?: number, reason: string | null = null) {
+  private async decide(id: string, decision: FormDecision, user: AuthUser, seen: ReviewState, round?: number, reason: string | null = null, sections: string[] = []) {
     const found = await this.prisma.safetyFormSubmission.findFirst({
       where: { OR: [{ id }, { code: id }] },
       select: { id: true, status: true, workOrderId: true, form: { select: { code: true } } },
@@ -50,13 +51,15 @@ export class FormReviewService {
       if (late) throw new ConflictException({ code: 'ALREADY_ACTIONED', message: late });
       const blocked = decision === 'RETURNED' ? await whyNotReturnable(tx, form) : null;
       if (blocked) throw new ConflictException(blocked);
+      const known = new Set(definitionOf(form.meta, form.form).sections.map((section) => section.key));
+      if (sections.some((key) => !known.has(key))) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'This form has no such section.', details: { sections: 'Unknown section' } });
 
       const by = await tx.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
       const at = new Date();
       if (review.standing) await tx.formReview.update({ where: { id: review.standing.id }, data: { endedAt: at } });
       const saved = await tx.formReview.create({
         data: {
-          submissionId: form.id, round: review.round, decision, reason, decidedAt: at,
+          submissionId: form.id, round: review.round, decision, reason, sections, decidedAt: at,
           decidedById: user.id, decidedByName: actorLabel(by?.firstName, by?.lastName, user.email),
           values: form.values as Prisma.InputJsonValue, meta: (form.meta ?? undefined) as Prisma.InputJsonValue | undefined,
         },
@@ -65,7 +68,7 @@ export class FormReviewService {
 
       const about = `${form.form.title}${form.workOrderCode ? ` for ${form.workOrderCode}` : ''}`;
       const text = decision === 'APPROVED'
-        ? { type: 'FORM_APPROVED', title: 'Form approved', body: `${about} was approved.` }
+        ? { type: 'FORM_APPROVED', title: 'Form approved', body: `${about} was approved.${reason ? ` ${reason}` : ''}` }
         : { type: 'FORM_RETURNED', title: 'Form returned', body: `${about} came back: ${reason}`, actionLabel: 'Correct' };
       const reference = {
         type: 'FORM', id: form.id, formId: form.formId, workOrderId: form.workOrderId,
@@ -85,7 +88,7 @@ export class FormReviewService {
       const form = await this.locked(tx, ref);
       const { state, standing } = reviewOf(form.reviews);
       if (state !== 'RETURNED') throw notReturned();
-      await tx.formReview.update({ where: { id: standing!.id }, data: { endedAt: new Date() } });
+      await tx.formReview.update({ where: { id: standing!.id }, data: { endedAt: new Date(), draft: Prisma.DbNull } });
       await tx.safetyFormSubmission.update({ where: { id: form.id }, data });
       const user = technicianUser(userId);
       const round = standing!.round + 1;
@@ -96,6 +99,15 @@ export class FormReviewService {
     });
   }
 
+  /** A correction saved before it is sent, kept with the return it answers. The filed answers stay as they are. */
+  async saveCorrection(ref: Ref, draft: { values: Record<string, unknown>; note: string | null; savedAt: string }) {
+    return this.flow.run(async (tx) => {
+      const { state, standing } = reviewOf((await this.locked(tx, ref)).reviews);
+      if (state !== 'RETURNED') throw notReturned();
+      await tx.formReview.update({ where: { id: standing!.id }, data: { draft: draft as Prisma.InputJsonValue } });
+    });
+  }
+
   /** The job first, as every step that can finish a job does, then the form: whoever comes second sees what the first one saved. */
   private async locked(tx: Tx, { id, workOrderId }: Ref) {
     if (workOrderId) await this.flow.lock(tx, workOrderId);
@@ -103,7 +115,7 @@ export class FormReviewService {
     return tx.safetyFormSubmission.findUniqueOrThrow({
       where: { id },
       include: {
-        form: { select: { title: true } },
+        form: { select: { title: true, definition: true } },
         reviews: { select: { id: true, round: true, decision: true, reason: true, decidedAt: true, decidedByName: true, endedAt: true } },
       },
     });

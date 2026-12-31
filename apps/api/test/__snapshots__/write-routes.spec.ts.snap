@@ -420,6 +420,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /settings/retention/publish | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.SettingsController.publish",
   "POST /settings/time-categories | admin | office only | JwtAuthGuard+AdminGuard | SettingsModule.SettingsController.createTimeCategory",
   "PUT /mobile/v1/forms/:formId/draft | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileFormsController.draft",
+  "PUT /mobile/v1/forms/corrections/:id/draft | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileFormsController.keep",
   "PUT /mobile/v1/jobs/:id/sales-ticket | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileJobsController.st2",
   "PUT /mobile/v1/jobs/:id/travel | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileJobsController.travel",
   "PUT /mobile/v1/me/home-location | signed-in | technicians too | JwtAuthGuard | MobileModule.MobileProfileController.home",
