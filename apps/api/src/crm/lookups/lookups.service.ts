@@ -325,14 +325,6 @@ export class LookupsService {
           opt('EXPIRED', 'Expired'),
           opt('CONVERTED', 'Converted'),
         ],
-        expenseStatuses: [
-          opt('DRAFT', 'Draft'),
-          opt('PENDING', 'Pending'),
-          opt('APPROVED', 'Approved'),
-          opt('UNMATCHED', 'Unmatched'),
-          opt('MISSING_RECEIPT', 'Missing Receipt'),
-          opt('NEEDS_REVIEW', 'Needs Review'),
-        ],
         // For the hint on the New Expense form; the server applies it.
         expenseAutoApprovalLimit: [
           opt(

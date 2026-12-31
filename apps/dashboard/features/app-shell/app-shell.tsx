@@ -148,6 +148,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
   { path: "/operations/tech-messages", breadcrumb: "Operations / Technician messages", pageTitle: null },
   { path: "/operations/review", breadcrumb: "Operations / Review", pageTitle: null },
+  { path: "/operations/expenses", breadcrumb: "Operations / Expenses", pageTitle: null },
   {
     path: "/operations/purchase-orders/new",
     breadcrumb: "Operations / Purchase Orders",
@@ -305,25 +306,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Contacts / Edit Contact", pageTitle: null };
   }
 
-  // Expenses (customer-scoped) — before generic account detail match
-  if (/^\/crm\/accounts\/[^/]+\/expenses\/new$/.test(pathname)) {
-    return {
-      breadcrumb: "Accounts / Customers / Expenses / Add Expense",
-      pageTitle: "Expenses",
-    };
-  }
-  if (/^\/crm\/accounts\/[^/]+\/expenses\/[^/]+$/.test(pathname)) {
-    return {
-      breadcrumb: "Accounts / Customers / Expenses / Edit Expense",
-      pageTitle: "Expenses",
-    };
-  }
-  if (/^\/crm\/accounts\/[^/]+\/expenses$/.test(pathname)) {
-    return {
-      breadcrumb: "Accounts / Customers / Expenses",
-      pageTitle: "Expenses",
-    };
-  }
   if (/^\/crm\/accounts\/[^/]+\/card-reconciliation$/.test(pathname)) {
     return {
       breadcrumb: "Accounts / Customers / Card Reconciliation",

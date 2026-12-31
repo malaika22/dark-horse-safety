@@ -59,6 +59,11 @@ const ACTIONS: Record<string, string> = {
   ENABLE: "Login turned on",
   ITEM_ADDED: "Added to the price list",
   ITEM_ARCHIVED: "Taken off the price list",
+  EXPENSE_ADDED: "Expense added",
+  EXPENSE_APPROVED: "Approved",
+  EXPENSE_AUTO_APPROVED: "Approved by itself: a small amount with a receipt",
+  EXPENSE_RETURNED: "Sent back",
+  EXPENSE_ARCHIVED: "Expense removed",
 };
 
 /** The step that came last. */
@@ -77,11 +82,41 @@ function truckLabel({ old, new: next }: CrmRecordEvent) {
   return typeof next?.technician === "string" ? `${what} · ${personCase(next.technician)}` : what;
 }
 
+type ChangedField = [key: string, label: string, show: (value: unknown) => string];
+const amount = (value: unknown) => `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const plain = (value: unknown) => sentenceCase(String(value));
+
+/** "Vendor from Shell to Exxon · Notes added": only what changed. */
+const changedWords = ({ old, new: next }: CrmRecordEvent, fields: ChangedField[]) =>
+  fields.flatMap(([key, label, show]) => {
+    const [from, to] = [old?.[key] ?? null, next?.[key] ?? null];
+    if (from === to) return [];
+    return to == null ? `${label} ${show(from)} removed` : from == null ? `${label} ${show(to)} added` : `${label} from ${show(from)} to ${show(to)}`;
+  });
+
+function expenseLabel(event: CrmRecordEvent) {
+  const changes = changedWords(event, [
+    ["date", "Date", (value) => formatYardDate(String(value))],
+    ["vendor", "Vendor", String],
+    ["category", "Category", plain],
+    ["amount", "Amount", amount],
+    ["person", "Person", (value) => personCase(String(value))],
+    ["customer", "Customer", String],
+    ["site", "Site", String],
+    ["job", "Job", String],
+    ["attendees", "Who was there", String],
+    ["receipt", "Receipt", String],
+    ["noReceiptBecause", "No receipt:", String],
+    ["notes", "Notes", String],
+  ]);
+  // The history holds no card numbers, only that this changed.
+  if (event.old?.paidWithCard || event.new?.paidWithCard) changes.push("Paid with changed");
+  return [event.old?.draft && !event.new?.draft ? "Handed in" : null, ...changes].filter(Boolean).join(" · ") || "Saved again without a change";
+}
+
 /** "List price from $95.00 to $110.00 · NetSuite ID 412 added": only what changed on the item. */
-function itemLabel({ old, new: next }: CrmRecordEvent) {
-  const amount = (value: unknown) => `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const plain = (value: unknown) => sentenceCase(String(value));
-  const fields: Array<[string, string, (value: unknown) => string]> = [
+function itemLabel(event: CrmRecordEvent) {
+  const fields: ChangedField[] = [
     ["name", "Name", String],
     ["listPrice", "List price", amount],
     ["unit", "Price per", plain],
@@ -89,18 +124,14 @@ function itemLabel({ old, new: next }: CrmRecordEvent) {
     ["netsuiteId", "NetSuite ID", String],
     ["netsuitePrice", "NetSuite price", amount],
   ];
-  const changes = fields.flatMap(([key, label, show]) => {
-    const [from, to] = [old?.[key] ?? null, next?.[key] ?? null];
-    if (from === to) return [];
-    return to == null ? `${label} ${show(from)} removed` : from == null ? `${label} ${show(to)} added` : `${label} from ${show(from)} to ${show(to)}`;
-  });
-  return changes.join(" · ") || "Item changed";
+  return changedWords(event, fields).join(" · ") || "Item changed";
 }
 
 function eventLabel(event: CrmRecordEvent) {
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   if (event.action === "ITEM_CHANGED") return itemLabel(event);
+  if (event.action === "EXPENSE_CHANGED") return expenseLabel(event);
   if (event.action === "DATE_CHANGED") return movedWords(event.old, event.new);
   if (event.action === "OVERRIDE" && event.new?.customerId) return `Went ahead for this customer anyway: ${String(event.old?.conflict ?? "")}`;
   // In the person's own history: what was let past, and for which job.

@@ -79,6 +79,8 @@ const tables = {
   },
   Expense: {
     history: "code LIKE 'EXP-H-%'",
+    // The data step expense-people fills employeeId from the payroll name in HandoffRecord, which stays hashed there.
+    ignored: 'employeeId workOrderId',
     columns: `id code expenseDate merchant category paymentMethod amount status receiptUrl notes archivedAt customerId
       locationId repId salesActivityId createdAt reimbursable receiptFileName receiptFileSizeBytes
       receiptCaptureMethod receiptLat receiptLng receiptCapturedAt flaggedAt approvedAt attendees noReceipt

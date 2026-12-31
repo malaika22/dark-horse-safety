@@ -27,8 +27,8 @@ const me = {
   assignedTruck: 'Truck 12',
   emergencyContact: { name: 'Sam', phone: '15550109999' },
   supervisor: { id: 'uuid', name: 'Grace Hopper', phone: '15550108888' },
-  homeLocation: { address: '1 Main St', lat: 32.78, lng: -96.8, setAt: '2026-11-01T12:00:00.000Z' },
-  settings: { defaultTimeCategory: 'REGULAR', notificationsEnabled: true },
+  homeLocation: { address: '1 Main St', lat: 32.78, lng: -96.8, setAt: '2026-11-01T12:00:00.000Z', verified: true },
+  settings: { defaultTimeCategory: 'REGULAR', defaultNonBillableReason: null, notificationsEnabled: true, autoSync: true, syncEveryMinutes: 15 },
 };
 
 const clock = {
@@ -90,6 +90,12 @@ const homeJob = {
   startTime: '08:00', endTime: '16:00', status: 'ACCEPTED', contactName: 'Linda M.', formsRequired: 5, formsSubmitted: 3, formsMissingBeforeWork: [missingForm],
 };
 
+const appAccess = { id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, decisionNote: null };
+const syncState = {
+  pendingCount: 1, failedCount: 0, lastSyncedAt: '2026-11-07T14:22:00.000Z', syncRequested: false,
+  devices: [{ deviceId: 'install-uuid', status: 'SYNCING', appVersion: '1.4.0', queued: 1, failed: 0, lastSyncLabel: 'JUST NOW' }],
+};
+
 @ApiTags('mobile-profile')
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
@@ -142,11 +148,11 @@ export class MobileProfileController {
   eq(@CurrentUser() u: AuthUser) { return this.s.equipment(u.id); }
 
   @Patch('me/settings')
-  @MobileOp('PR-7 Settings', { defaultTimeCategory: 'REGULAR', notificationsEnabled: true })
+  @MobileOp('PR-7 Settings. Send only what changed. defaultNonBillableReason stands in at clock-in when the category is NON_BILLABLE and no reason is sent.', me.settings)
   set(@CurrentUser() u: AuthUser, @Body() d: D.SettingsDto) { return this.s.settings(u.id, d); }
 
   @Post('me/location-access-requests')
-  @MobileOp('PR-8 Ask supervisor for location access. Status starts as SENT.', { id: 'uuid', status: 'SENT' })
+  @MobileOp('PR-8 Ask supervisor for location access. Status starts as SENT.', { id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z' })
   loc(@CurrentUser() u: AuthUser, @Body() d: D.NoteDto) { return this.s.locationAccess(u.id, d); }
 
   @Get('me/location-access-requests')
@@ -154,6 +160,14 @@ export class MobileProfileController {
     items: [{ id: 'uuid', status: 'SENT', createdAt: '2026-11-07T14:22:00.000Z', reviewer: null, decidedAt: null, note: 'Location is off on my phone', decisionNote: null }],
   })
   locs(@CurrentUser() u: AuthUser) { return this.s.locationAccessRequests(u.id); }
+
+  @Post('me/access-requests')
+  @MobileOp('PR-9 Ask for access to the app, when every other call answers 403 MOBILE_ACCESS_DISABLED. A second one returns the open one.', appAccess)
+  acc(@CurrentUser() u: AuthUser) { return this.s.requestAppAccess(u.id); }
+
+  @Get('me/access-requests')
+  @MobileOp('PR-9b My requests for app access (newest first). Status is SENT or HANDLED.', { items: [appAccess] })
+  accs(@CurrentUser() u: AuthUser) { return this.s.appAccessRequests(u.id); }
 
   @Post('supervisor/messages')
   @MobileOp('MSG-1 Message supervisor', { id: 'uuid', sentAt: '2026-11-07T14:22:00.000Z' })
@@ -355,8 +369,13 @@ export class MobileClockController {
   flag(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.flag(u.id, id); }
 
   @Get('sync/status')
-  @MobileOp('SYNC-1 Sync status', { pendingCount: 0, failedCount: 0, lastSyncedAt: '2026-11-07T14:22:00.000Z' })
+  @MobileOp('SYNC-1 Sync status, as the office sees it. syncRequested: the office asked the phone to send what it holds.', syncState)
   ss(@CurrentUser() u: AuthUser) { return this.s.syncStatus(u.id); }
+
+  @Post('sync/report')
+  @HttpCode(200)
+  @MobileOp('SYNC-2 Tell the office what the phone still holds. Replaces the last report; an empty list means all is sent. Answers as SYNC-1.', syncState)
+  sr(@CurrentUser() u: AuthUser, @Body() d: D.QueueReportDto) { return this.s.reportQueue(u.id, d); }
 }
 
 @ApiTags('mobile-jobs')
@@ -627,17 +646,24 @@ export class MobileTimeController {
 
   @Get('pay-cycles')
   @MobileOp('TS-1 Pay cycles', {
-    items: [{ id: 'uuid', label: 'Nov 1-14', code: '2026-22', startDate: '2026-11-01', endDate: '2026-11-14', status: 'OPEN' }],
+    items: [{ id: 'uuid', label: 'Nov 1-14', code: '2026-22', startDate: '2026-11-01', endDate: '2026-11-14', status: 'OPEN', state: 'OPEN' }],
   })
   pc(@CurrentUser() u: AuthUser) { return this.s.payCycles(u.id); }
 
   @Get('timesheet')
   @MobileOp('TS-2 Timesheet', {
-    from: '2026-11-02',
-    to: '2026-11-08',
+    from: '2026-11-01',
+    to: '2026-11-07',
     totals: { regularHours: 40, overtimeHours: 2, nonBillableHours: 1, sickHours: 0, ptoHours: 8, totalHours: 43 },
+    payCycle: {
+      id: 'uuid', code: '2026-22', startDate: '2026-11-01', endDate: '2026-11-14', state: 'OPEN',
+      totals: { regularHours: 40, overtimeHours: 2, nonBillableHours: 1, sickHours: 0, ptoHours: 8, totalHours: 43 },
+      weeks: [{ week: 1, from: '2026-11-01', to: '2026-11-07', hours: 43 }, { week: 2, from: '2026-11-08', to: '2026-11-14', hours: 0 }],
+      days: [{ date: '2026-11-01', hours: 0 }, { date: '2026-11-02', hours: 8.5 }],
+    },
+    openEditRequests: { count: 1, items: [{ id: 'uuid', timeEntryId: 'uuid', workDate: '2026-11-07', status: 'PENDING' }] },
     timeZone: 'America/Chicago',
-    items: [{ id: 'uuid', code: 'TE-000421', workDate: '2026-11-07', clockIn: '07:05', clockOut: '17:00', clockInAt: '2026-11-07T13:05:00.000Z', clockOutAt: '2026-11-07T23:00:00.000Z', inProgress: false, hours: 8.5, category: 'REGULAR', workOrderCode: 'WO-100', customerName: 'Acme', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null }],
+    items: [{ id: 'uuid', code: 'TE-000421', workDate: '2026-11-07', clockIn: '07:05', clockOut: '17:00', clockInAt: '2026-11-07T13:05:00.000Z', clockOutAt: '2026-11-07T23:00:00.000Z', inProgress: false, hours: 8.5, category: 'REGULAR', billable: true, nonBillableReason: null, title: 'Tubing inspection', workOrderCode: 'WO-100', customerName: 'Acme', status: 'PENDING', locked: false, gpsFlagged: false, editRequestStatus: null, editRequestId: null }],
   })
   ts(@CurrentUser() u: AuthUser, @Query() q: D.TimesheetQuery) { return this.s.timesheet(u.id, q); }
 
@@ -672,12 +698,18 @@ export class MobileTimeController {
     workOrderCode: 'WO-100',
     customerName: 'Acme',
     jobLocation: 'Well 4',
+    jobCounty: 'Loving',
+    jobState: 'TX',
+    submittedAt: '2026-11-07T23:00:00.000Z',
+    approvedAt: null,
+    approvedBy: null,
+    editRequest: null,
     hours: 8.5,
     billableMinutes: 510,
     billableBreakdown: [{ category: 'REGULAR', minutes: 450 }, { category: 'TRAVEL', minutes: 60 }],
     nonBillableMinutes: 0,
     nonBillableReason: null,
-    gpsRecord: { flagged: false, label: 'CLEAR', clockIn: { lat: 32.78, lng: -96.8, distanceMi: 0.2 }, clockOut: { lat: 32.78, lng: -96.8, distanceMi: 0.2 }, job: { lat: 32.79, lng: -96.81 }, travelHours: 1, travelMinutes: 60, travelDistanceMi: 8.1, trackingActive: true },
+    gpsRecord: { flagged: false, label: 'CLEAR', clockIn: { lat: 32.78, lng: -96.8, distanceMi: 0.2, onSite: true }, clockOut: { lat: 32.78, lng: -96.8, distanceMi: 0.2, onSite: true }, job: { lat: 32.79, lng: -96.81 }, travelHours: 1, travelMinutes: 60, travelDistanceMi: 8.1, trackingActive: true },
     pauses: [{ id: 'uuid', reason: 'BREAK', note: 'Lunch', startedAt: '2026-11-07T16:00:00.000Z', endedAt: '2026-11-07T16:30:00.000Z', minutes: 30 }],
     activity: [{ at: '2026-11-07T12:05:00.000Z', what: 'Clocked in (mobile)', actor: 'Ada Lovelace' }],
     notes: [{ id: 'n-1', text: 'Waited on crane', at: '2026-11-07T18:00:00.000Z', by: 'EMPLOYEE' }],
@@ -696,11 +728,31 @@ export class MobileTimeController {
   @MobileOp('TS-4 Request time edit', { id: 'uuid', status: 'PENDING' })
   ce(@CurrentUser() u: AuthUser, @Body() d: D.EditRequestDto) { return this.s.createEdit(u.id, d); }
 
+  @Post('time-edit-requests/preview')
+  @HttpCode(200)
+  @MobileOp('TS-11 Compare the entry with the asked times. Nothing is saved.', {
+    original: { clockIn: '07:05', clockOut: '17:00', hours: 9.42 },
+    requested: { clockIn: '07:00', clockOut: '17:00', hours: 9.5 },
+    deltaHours: 0.08,
+    deltaLabel: '+0.08h',
+  })
+  cp(@CurrentUser() u: AuthUser, @Body() d: D.EditPreviewDto) { return this.s.previewEdit(u.id, d); }
+
   @Get('time-edit-requests')
   @MobileOp('TS-5 My edit requests', {
-    items: [{ id: 'uuid', timeEntryId: 'uuid', workDate: '2026-11-07', status: 'NEEDS_CLARIFICATION', originalClockIn: '07:05', originalClockOut: '17:00', requestedClockIn: '07:00', requestedClockOut: null, timeZone: 'America/Chicago', deltaLabel: '+0.1h', reason: 'Forgot to clock in: radio was dead', adminNote: 'What time did you arrive?', needsClarification: true, createdAt: '2026-11-07T19:00:00.000Z' }],
+    items: [{ id: 'uuid', timeEntryId: 'uuid', timeEntryCode: 'TE-000421', workDate: '2026-11-07', status: 'NEEDS_CLARIFICATION', workOrderCode: 'WO-100', customerName: 'Acme', title: 'Tubing inspection', originalClockIn: '07:05', originalClockOut: '17:00', originalHours: 9.92, requestedClockIn: '07:00', requestedClockOut: null, requestedHours: 10, timeZone: 'America/Chicago', deltaLabel: '+0.08h', reason: 'Forgot to clock in: radio was dead', gpsStatus: 'VERIFIED', adminNote: 'What time did you arrive?', needsClarification: true, question: { at: '2026-11-07T20:00:00.000Z', from: 'OFFICE', name: 'Mike Johnson', text: 'What time did you arrive?' }, messages: [{ at: '2026-11-07T20:00:00.000Z', from: 'OFFICE', name: 'Mike Johnson', text: 'What time did you arrive?' }], decision: null, reviewerName: 'Mike Johnson', createdAt: '2026-11-07T19:00:00.000Z' }],
   })
   le(@CurrentUser() u: AuthUser) { return this.s.listEdits(u.id); }
+
+  @Get('time-edit-requests/:id')
+  @MobileOp('TS-10 One edit request with its timeline', { id: 'uuid', timeEntryId: 'uuid', timeEntryCode: 'TE-000421', workDate: '2026-11-07', status: 'NEEDS_CLARIFICATION', workOrderCode: 'WO-100', customerName: 'Acme', title: 'Tubing inspection', originalClockIn: '07:05', originalClockOut: '17:00', originalHours: 9.92, requestedClockIn: '07:00', requestedClockOut: null, requestedHours: 10, timeZone: 'America/Chicago', deltaLabel: '+0.08h', reason: 'Forgot to clock in: radio was dead', gpsStatus: 'VERIFIED', adminNote: 'What time did you arrive?', needsClarification: true, question: { at: '2026-11-07T20:00:00.000Z', from: 'OFFICE', name: 'Mike Johnson', text: 'What time did you arrive?' }, messages: [{ at: '2026-11-07T20:00:00.000Z', from: 'OFFICE', name: 'Mike Johnson', text: 'What time did you arrive?' }], decision: null, reviewerName: 'Mike Johnson', createdAt: '2026-11-07T19:00:00.000Z',
+    timeline: [
+      { at: '2026-11-07T19:00:00.000Z', event: 'SUBMITTED', by: 'Ada Lovelace' },
+      { at: '2026-11-07T20:00:00.000Z', event: 'QUESTION', by: 'Mike Johnson' },
+      { at: null, event: 'WAITING_FOR_YOU', by: null },
+    ],
+  })
+  ge(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.editDetail(u.id, id); }
 
   @Post('time-edit-requests/:id/respond')
   @HttpCode(200)
@@ -717,9 +769,15 @@ export class MobileTimeController {
 
   @Get('time-off')
   @MobileOp('TO-2 My requests', {
-    items: [{ id: 'uuid', type: 'PTO', status: 'PENDING', startDate: '2026-11-20', endDate: '2026-11-21', dayCount: 2, hoursRequested: 16, reason: 'Family', adminNote: null, requestedAt: '2026-11-07T19:00:00.000Z' }],
+    items: [{ id: 'uuid', type: 'PTO', status: 'PENDING', startDate: '2026-11-20', endDate: '2026-11-21', dayCount: 2, hoursRequested: 16, partialDay: false, partDayDetail: null, balanceAfter: 24, reason: 'Family', signatureUrl: 'https://…/signature.png', adminNote: null, decidedAt: null, decidedBy: null, requestedAt: '2026-11-07T19:00:00.000Z' }],
   })
   lo(@CurrentUser() u: AuthUser) { return this.s.listOff(u.id); }
+
+  @Get('time-off/:id')
+  @MobileOp('TO-6 One request with its timeline', { id: 'uuid', type: 'PTO', status: 'PENDING', startDate: '2026-11-20', endDate: '2026-11-21', dayCount: 2, hoursRequested: 16, partialDay: false, partDayDetail: null, balanceAfter: 24, reason: 'Family', signatureUrl: 'https://…/signature.png', adminNote: null, decidedAt: null, decidedBy: null, requestedAt: '2026-11-07T19:00:00.000Z',
+    timeline: [{ at: '2026-11-07T19:00:00.000Z', event: 'SUBMITTED', by: 'Ada Lovelace' }, { at: null, event: 'PENDING_APPROVAL', by: null }],
+  })
+  go(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.offDetail(u.id, id); }
 
   @Post('time-off/preview')
   @HttpCode(200)

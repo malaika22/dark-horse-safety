@@ -17,6 +17,7 @@ import { cycleChecks, payAmounts } from '../payroll-review/cycle-checks';
 import { csvCell } from '../payroll-review/payroll-review.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { addDays, today as yardToday, weekStart } from '../../safety/records/safety-input';
+import { NOT_CLIENT, isClientRecord } from '../../common/client-record';
 import { canResetPassword } from '../../common/utils/user-lookup.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
@@ -245,6 +246,10 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
   ];
 }
 
+/** The person's expenses: the ones on their name, else the ones their login made. As expenses/expense-rows.ts decides it. */
+const expensesOf = (employee: { id: string; userId: string | null }): Prisma.ExpenseWhereInput => ({
+  OR: [{ employeeId: employee.id }, ...(employee.userId ? [{ employeeId: null, repId: employee.userId }] : [])],
+});
 
 @Injectable()
 export class EmployeesService {
@@ -258,6 +263,7 @@ export class EmployeesService {
 
   /** What the employee still holds or owes, read live from fleet, expenses and BBS. */
   private async outstandingFor(row: {
+    id: string;
     firstName: string;
     lastName: string;
     displayName: string | null;
@@ -276,13 +282,12 @@ export class EmployeesService {
     );
     const [catalog, expenses] = await Promise.all([
       this.assets.catalog().catch((): Awaited<ReturnType<AssetsService['catalog']>> => []),
-      row.userId
-        ? this.prisma.expense.aggregate({
-            where: { repId: row.userId, archivedAt: null, status: { not: 'APPROVED' } },
-            _count: { _all: true },
-            _sum: { amount: true },
-          })
-        : null,
+      // The client's card history was settled long ago; only what was made in the app can be open.
+      this.prisma.expense.aggregate({
+        where: { archivedAt: null, status: { not: 'APPROVED' }, ...NOT_CLIENT.EXPENSE, ...expensesOf(row) },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
     ]);
     const items: OutstandingItem[] = catalog
       .filter((asset) => asset.holder && names.has(asset.holder.trim().toUpperCase()))
@@ -296,14 +301,14 @@ export class EmployeesService {
     if (row.assignedTruck?.trim()) {
       items.push({ id: 'truck', label: `Company vehicle · ${row.assignedTruck.trim().toUpperCase()}`, badge: 'NEEDS RETURN', badgeTone: 'warning', amount: null });
     }
-    const openExpenses = expenses?._count._all ?? 0;
+    const openExpenses = expenses._count._all;
     if (openExpenses > 0) {
       items.push({
         id: 'expenses',
         label: `Open expenses · ${openExpenses} not approved`,
         badge: 'PENDING',
         badgeTone: 'pending',
-        amount: Number(expenses?._sum.amount ?? 0),
+        amount: Number(expenses._sum.amount ?? 0),
       });
     }
     if (row.missingBbs) {
@@ -755,44 +760,24 @@ export class EmployeesService {
     return new Map(rows.map((r) => [r.name, { week: r.week, total: r.total }]));
   }
 
-  /**
-   * Card expenses carry a rep name, not a person id. They are shown here only when the rep name is exactly this
-   * person's name and no other employee has that name.
-   */
+  /** The latest expenses of this person and what they all add up to: the rows Operations → Expenses shows for ?person=. */
   async expenses(id: string) {
-    const employee = await this.prisma.employee.findFirst({
-      where: { id, archivedAt: null },
-      select: { firstName: true, lastName: true, displayName: true },
-    });
+    const employee = await this.prisma.employee.findFirst({ where: { id, archivedAt: null }, select: { id: true, userId: true } });
     if (!employee) throw new NotFoundException('Employee not found');
-    const names = [...new Set([employee.displayName, `${employee.firstName} ${employee.lastName}`].map((n) => (n ?? '').trim().toUpperCase()).filter(Boolean))];
-    const [clash] = await this.prisma.$queryRaw<Array<{ n: number }>>`
-      SELECT count(*)::int AS n FROM "Employee"
-      WHERE "archivedAt" IS NULL AND id <> ${id}
-        AND (upper(trim("displayName")) = ANY(${names}) OR upper(trim("firstName") || ' ' || trim("lastName")) = ANY(${names}))`;
-    if (clash?.n) return { data: [], total: 0, totalAmount: 0, shared: true };
-    // Plus every spelling the person name map ties to this payroll name (the map names one person per spelling).
-    const mapped = employee.displayName
-      ? await this.prisma.$queryRaw<Array<{ name: string }>>`
-          SELECT "recordKey" AS name FROM "HandoffRecord"
-          WHERE dataset IN ('person_name_map', 'payroll_name_alias') AND COALESCE(payload->>'employee_key', payload->>'adp_name') = ${employee.displayName}`
-      : [];
-    const repNames = [...new Set([...names, ...mapped.map((m) => m.name.trim().toUpperCase())])].filter(Boolean);
-    const where: Prisma.ExpenseWhereInput = { archivedAt: null, OR: repNames.map((n) => ({ repName: { equals: n, mode: 'insensitive' as const } })) };
+    const where: Prisma.ExpenseWhereInput = { archivedAt: null, ...expensesOf(employee) };
     const [rows, agg] = await Promise.all([
       this.prisma.expense.findMany({
         where,
-        orderBy: { expenseDate: 'desc' },
+        orderBy: [{ expenseDate: 'desc' }, { id: 'asc' }],
         take: 8,
-        select: { id: true, code: true, expenseDate: true, merchant: true, category: true, amount: true, status: true },
+        select: { id: true, code: true, expenseDate: true, merchant: true, category: true, notes: true, amount: true },
       }),
       this.prisma.expense.aggregate({ where, _count: { _all: true }, _sum: { amount: true } }),
     ]);
     return {
-      data: rows.map((r) => ({ ...r, expenseDate: r.expenseDate.toISOString().slice(0, 10), amount: Number(r.amount) })),
+      data: rows.map(({ notes, ...r }) => ({ ...r, category: r.category.trim() || (isClientRecord('EXPENSE', r) ? notes : null), expenseDate: r.expenseDate.toISOString().slice(0, 10), amount: Number(r.amount) })),
       total: agg._count._all,
       totalAmount: Number(agg._sum.amount ?? 0),
-      shared: false,
     };
   }
 

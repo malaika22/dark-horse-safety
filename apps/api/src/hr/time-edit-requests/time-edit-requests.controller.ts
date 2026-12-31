@@ -102,7 +102,7 @@ export class TimeEditRequestsController {
     @Body() dto: AdminOverrideTimeEditDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.approve(id, user.id, dto?.adminNote);
+    return this.service.approve(id, user.id, dto);
   }
 
   @Post(':id/admin-override')

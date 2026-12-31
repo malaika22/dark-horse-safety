@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { DashboardPanel, DashboardSelect, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
-import type { CrmJobPacket } from "@/lib/crm-api";
+import { crmApi, type CrmJobPacket } from "@/lib/crm-api";
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { formText } from "@/features/forms/form-text";
-import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
+import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { InvoicesOf } from "@/features/operations/invoices";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
@@ -272,8 +273,37 @@ export function BillingTab({ packet }: { packet: CrmJobPacket }) {
           />
         )}
       />
+      <JobExpenses jobId={packet.id} />
       <PaySummary packet={packet} />
     </>
+  );
+}
+
+/** Company expenses bought for this job; nothing when there are none. */
+function JobExpenses({ jobId }: { jobId: string }) {
+  const list = `/operations/expenses?job=${jobId}&period=all`;
+  const { data, error, reload } = useRecordData(jobId, () => crmApi.listExpenses({ job: jobId, period: "all", pageSize: 5 }));
+  if (error) return <RecordLoad what="this job's expenses" error={error} onRetry={reload} />;
+  if (!data?.total) return null;
+  return (
+    <RecordPanel title={`Expenses for this job · ${data.total}`} icon="chart" trailing={money(data.totalAmount)}>
+      <RecordRows
+        items={data.items}
+        getKey={(expense) => expense.id}
+        render={(expense) => (
+          <RelatedRow
+            title={<RecordLink href={`${list}&open=${expense.id}`}>{nameCase(expense.merchant)}</RecordLink>}
+            meta={[formatYardDate(expense.day), personCase(expense.person.name), expense.category]}
+            trailing={money(expense.amount)}
+          />
+        )}
+      />
+      {data.total > data.items.length ? (
+        <p className="mt-3 font-sans text-[13px]">
+          <RecordLink href={list}>See all {data.total} expenses</RecordLink>
+        </p>
+      ) : null}
+    </RecordPanel>
   );
 }
 

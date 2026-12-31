@@ -16,7 +16,7 @@ type Mover = { row: AssignmentRow; day: string; employeeId: string | null; start
 type Days = { start: string; end: string };
 
 /** The one card somebody is moving by hand: it goes to this day and person, the others move along with the job. */
-export type MovedCard = { id: string; day: string; employeeId: string };
+export type MovedCard = { id: string; day: string; employeeId: string; startTime: string | null; endTime: string | null };
 
 /** What a move of the whole job would do, before anything is saved. */
 export type JobMovePlan = {
@@ -79,7 +79,7 @@ export class JobDateService {
     const movers = rows.map((row): Mover => ({
       row,
       ...(typeof to === 'number' ? { startTime: row.startTime, endTime: row.endTime } : hours(row)),
-      ...(row.id === card?.id ? { day: card.day, employeeId: card.employeeId } : { day: addDaysYmd(ymd(row.scheduledDate), days), employeeId: row.employeeId }),
+      ...(row.id === card?.id ? { day: card.day, employeeId: card.employeeId, startTime: card.startTime, endTime: card.endTime } : { day: addDaysYmd(ymd(row.scheduledDate), days), employeeId: row.employeeId }),
     }));
     if (card) {
       const same = movers.filter((one) => one.employeeId === card.employeeId && one.day === card.day);
