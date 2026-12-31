@@ -8,10 +8,11 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { openListTab, pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow } from "@/features/records/figures";
 import { PriceItemPanel, differenceWords, itemWords, priceSince, usePriceItemActions } from "./price-item-panel";
 import { PricingRulesPage } from "./pricing-rules-page";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -207,9 +208,9 @@ function ItemList({ onChanged }: { onChanged: () => void }) {
   }
   const { items, total, figures } = list.data;
   const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
-  const figure = (title: string, n: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+  const figure = (label: string, n: number, about: string, patch: Partial<typeof NO_FIGURE>) => {
     const on = isOn(patch);
-    return { title, value: count(n), meta, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
+    return { label, value: count(n), about, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
   };
   const chip = (label: string, n: number, patch: Partial<typeof NO_FIGURE>) =>
     n || isOn(patch) ? (
@@ -224,14 +225,14 @@ function ItemList({ onChanged }: { onChanged: () => void }) {
         This app is not connected to NetSuite. The NetSuite IDs and prices come from the NetSuite export on file, and a change made here is not sent to NetSuite.
       </p>
 
-      <FilterFigures
+      <FigureRow
         figures={[
           figure("All items", figures.all, "On the price list", {}),
-          figure("Has a list price", figures.withPrice, "The standard price", { price: "set" }),
-          figure("No list price", figures.noPrice, "Price still to be set", { price: "none" }),
-          figure("Has a NetSuite ID", figures.withNetsuite, "Known in NetSuite", { netsuite: "yes" }),
-          figure("No NetSuite ID", figures.noNetsuite, "Not tied to NetSuite", { netsuite: "no" }),
-          figure("Price differs", figures.differs, "From the NetSuite price", { compare: "differs" }),
+          { kind: "price", ...figure("Has a list price", figures.withPrice, "The standard price", { price: "set" }) },
+          { kind: "problem", tone: "act", ...figure("No list price", figures.noPrice, "Price still to be set", { price: "none" }) },
+          { kind: "done", ...figure("Has a NetSuite ID", figures.withNetsuite, "Known in NetSuite", { netsuite: "yes" }) },
+          { kind: "stopped", ...figure("No NetSuite ID", figures.noNetsuite, "Not tied to NetSuite", { netsuite: "no" }) },
+          { kind: "money", ...figure("Price differs", figures.differs, "From the NetSuite price", { compare: "differs" }) },
         ]}
       />
 

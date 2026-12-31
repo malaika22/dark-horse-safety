@@ -3,7 +3,7 @@
 import * as React from "react";
 import { DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi, type CrmListParams, type CrmSalesActivitySummary } from "@/lib/crm-api";
-import { WAY_WORDS } from "@/lib/sales-activity-words";
+import { WAY_KIND, WAY_WORDS } from "@/lib/sales-activity-words";
 import { RED } from "@/features/dashboard/cockpit-ui";
 import { Quiet, ShortLists, link } from "@/features/dashboard/dashboard-parts";
 import { dayText } from "@/features/dashboard/period-picker";
@@ -126,7 +126,7 @@ function ByRep({ rows, ways, onPick }: { rows: RepRow[]; ways: CrmSalesActivityS
           getKey={(row) => row.id}
           columns={[
             { id: "rep", header: "Rep", cell: name },
-            ...ways.map((way) => number(way, WAY_WORDS[way], (row) => row.ways.find((own) => own.way === way)?.n ?? 0, { way })),
+            ...ways.map((way) => ({ ...number(way, WAY_WORDS[way], (row) => row.ways.find((own) => own.way === way)?.n ?? 0, { way }), kind: WAY_KIND[way] })),
             number("total", "Total", (row) => row.total, {}),
             number("companies", "Companies", (row) => row.companies, { show: "companies" }),
             number("potential", "Potential 4 or 5", (row) => row.potential, { show: "potential" }),

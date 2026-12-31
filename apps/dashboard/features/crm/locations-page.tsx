@@ -11,10 +11,11 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow } from "@/features/records/figures";
 import { CrmLocationsListPanel, CrmMapPanel, CrmViewModeToggle } from "./crm-map-split-view";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
@@ -210,9 +211,9 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
   );
 
   const n = (key: keyof typeof NO_FIGURE, value: string) => choices[key].find((choice) => choice.value === value)?.n ?? 0;
-  const figure = (title: string, value: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+  const figure = (label: string, value: number, about: string, patch: Partial<typeof NO_FIGURE>) => {
     const on = url.workOrders === (patch.workOrders ?? "") && url.gps === (patch.gps ?? "");
-    return { title, value: value.toLocaleString("en-US"), meta, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
+    return { label, value: value.toLocaleString("en-US"), about, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
   };
   const chips = [
     url.status ? { id: "status", label: `Status: ${sentenceCase(url.status.replace(/_/g, " "))}`, reset: { status: "" } } : null,
@@ -236,11 +237,11 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
 
   return (
     <div data-readable className="space-y-4">
-      <FilterFigures
+      <FigureRow
         figures={[
           figure("All sites", all, "Wells, pads and yards", {}),
-          figure("With work orders", n("workOrders", "any"), "At least one job here", { workOrders: "any" }),
-          figure("No GPS", n("gps", "missing"), "Clock-in cannot be checked", { gps: "missing" }),
+          { kind: "job", ...figure("With work orders", n("workOrders", "any"), "At least one job here", { workOrders: "any" }) },
+          { kind: "site", tone: "act", ...figure("No GPS", n("gps", "missing"), "Clock-in cannot be checked", { gps: "missing" }) },
         ]}
       />
 

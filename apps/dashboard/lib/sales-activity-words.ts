@@ -1,4 +1,5 @@
 import { sentenceCase } from "@dark-horse-safety/ui";
+import type { Kind } from "@/features/records/kinds";
 import type { CrmSalesWay } from "./crm-api";
 
 type Activity = { type: string; automatic?: boolean; subject?: string | null; outcome?: string | null; sourceChannel?: string | null };
@@ -12,10 +13,14 @@ export const WAY_WORDS: Record<CrmSalesWay, string> = {
   MEETING: "Meetings",
   CALL: "Calls",
   EMAIL: "Emails",
-  LINKEDIN: "LinkedIn messages",
-  TEXT: "Text messages",
+  LINKEDIN: "LinkedIn",
+  TEXT: "Texts",
   OTHER: "Other",
 };
+/** Their icons and colours, of the words above and of `activityKind`. */
+export const WAY_KIND: Record<CrmSalesWay, Kind> = { VISIT: "visit", MEETING: "meeting", CALL: "call", EMAIL: "email", LINKEDIN: "linkedin", TEXT: "text", OTHER: "other" };
+const WORD_KIND: Record<string, Kind> = { Visit: "visit", Meeting: "meeting", Call: "call", Email: "email", "LinkedIn message": "linkedin", "Text message": "text" };
+export const wordKind = (word: string): Kind => WORD_KIND[word] ?? "other";
 /** On the older call log the subject is the way of contact, which the kind already says. */
 const NOT_A_PURPOSE = new Set(["CALL", "EMAIL", "IN PERSON MEET", "IN-PERSON", "LINKEDIN", "OTHER", "TEXT"]);
 

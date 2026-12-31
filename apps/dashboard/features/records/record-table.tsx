@@ -3,10 +3,13 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cn, rowLinkProps } from "@dark-horse-safety/ui";
+import { KindDot, type Kind } from "./kinds";
 
 export type RecordColumn<T> = {
   id: string;
   header: string;
+  /** The colour of what the column counts, as a dot before its header. */
+  kind?: Kind;
   /** Numbers and amounts line up on the right. */
   align?: "right";
   className?: string;
@@ -48,6 +51,11 @@ export function RecordTable<T>({
         <tr>
           {columns.map((column) => (
             <th key={column.id} scope="col" className={cn("px-3 py-2 text-[12px] uppercase first:rounded-l-md last:rounded-r-md", column.align === "right" && "text-right", column.className)}>
+              {column.kind ? (
+                <span className="mr-1.5 inline-block">
+                  <KindDot kind={column.kind} />
+                </span>
+              ) : null}
               {column.header}
             </th>
           ))}

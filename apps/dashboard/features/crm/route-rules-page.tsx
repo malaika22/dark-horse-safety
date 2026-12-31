@@ -10,9 +10,6 @@ import {
   DashboardSaveViewsModal,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
   type DashboardSortDirection,
@@ -21,7 +18,6 @@ import {
   SheetContent,
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
 import { useCrmLookups } from "@/lib/use-crm-lookups";
 import { withoutPlaceholderCustomer } from "./use-customer-options";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
@@ -34,7 +30,7 @@ import {
   CrmPickModal,
   CrmPromptFieldsModal,
 } from "./crm-action-modals";
-import { ROUTE_RULES_KPI_SHELL, ROUTE_RULES_SORT_OPTIONS } from "./crm-constants";
+import { ROUTE_RULES_SORT_OPTIONS } from "./crm-constants";
 import {
   RouteGeofenceMap,
   RouteGpsFlagsSection,
@@ -46,6 +42,7 @@ import {
 } from "./route-rules-gps-panels";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow } from "@/features/records/figures";
 
 type RouteFilters = {
   customer: string;
@@ -699,24 +696,7 @@ export function RouteRulesPage({ site, onChanged }: { site?: { locationId: strin
     onChanged?.();
   };
 
-  const kpiCells = React.useMemo(() => {
-    const kpi = overview?.kpi ?? {};
-    const cells = kpiCellsFromApi(ROUTE_RULES_KPI_SHELL, {
-      sitesWithRule: Number(kpi.sitesWithRule ?? 0),
-      usingSystemDefault: Number(kpi.usingSystemDefault ?? 0),
-      gpsFlagsThisCycle: Number(kpi.gpsFlagsThisCycle ?? 0),
-      sitesWithNoRule: Number(kpi.sitesWithNoRule ?? 0),
-    });
-    const metas = [
-      "Customer or site level",
-      "No customer or site rule",
-      kpi.flagsTopSite
-        ? `Most from ${String(kpi.flagsTopSite)}`
-        : "Last 30 days",
-      "Missing GPS",
-    ];
-    return cells.map((cell, i) => ({ ...cell, meta: metas[i] }));
-  }, [overview]);
+  const kpi = overview?.kpi ?? {};
 
   const flagCountByLocation = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -1276,13 +1256,14 @@ export function RouteRulesPage({ site, onChanged }: { site?: { locationId: strin
           ) : null
         ) : (
         <>
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            {kpiCells.map((cell) => (
-              <DashboardStatCell key={cell.title} {...cell} />
-            ))}
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "rule", label: "Sites with a rule", value: String(kpi.sitesWithRule ?? 0), about: "Customer or site level" },
+            { kind: "rule", label: "Using system default", value: String(kpi.usingSystemDefault ?? 0), about: "No customer or site rule" },
+            { kind: "site", label: "GPS flags this cycle", value: String(kpi.gpsFlagsThisCycle ?? 0), note: kpi.flagsTopSite ? `Most from ${String(kpi.flagsTopSite)}` : "Last 30 days" },
+            { kind: "site", label: "Sites needing setup", value: String(kpi.sitesWithNoRule ?? 0), about: "Missing GPS", tone: "act" },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-2.5">
           <RouteViewModeToggle value={viewMode} onChange={setViewMode} />

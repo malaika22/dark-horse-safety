@@ -17,9 +17,6 @@ import {
   DashboardSaveViewsModal,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardTablePrimaryCell,
   DashboardToolbarButton,
   DashboardToolbarIcons,
@@ -34,7 +31,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapPricingRuleRow } from "@/lib/crm-mappers";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
+import { formatKpiValue } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
@@ -44,12 +41,13 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { CrmHistoryModal, CrmPromptFieldsModal } from "./crm-action-modals";
-import { PRICING_KPI_SHELL, PRICING_SORT_OPTIONS } from "./crm-constants";
+import { PRICING_SORT_OPTIONS } from "./crm-constants";
 import type { PricingRuleRow } from "./crm-types";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 import { RecordLink } from "@/features/records/record-parts";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 
 type PricingFilters = {
   customer: string;
@@ -394,10 +392,11 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
     onChanged?.();
   }, [reloadList, onChanged]);
 
-  const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(PRICING_KPI_SHELL, kpiData),
-    [kpiData],
-  );
+  const only = onlyFilter(DEFAULT_PRICING_FILTERS, appliedFilters, query, (next) => {
+    setAppliedFilters(next);
+    setDraftFilters(next);
+    setQuery("");
+  });
 
   React.useEffect(() => {
     let cancelled = false;
@@ -758,13 +757,14 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
       kpiCount={4}
     >
     <div className="space-y-5 overflow-x-hidden">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "price", label: "Prices in use", value: formatKpiValue(kpiData.active), ...only({ status: "ACTIVE" }) },
+          { kind: "customer", label: "Customers with own prices", value: formatKpiValue(kpiData.customersPriced) },
+          { kind: "customer", label: "Active customers on list price", value: formatKpiValue(kpiData.missing) },
+          { kind: "date", label: "Ending in 30 days", value: formatKpiValue(kpiData.expiring), tone: "act" },
+        ]}
+      />
 
       {bulkOpen ? (
         <DashboardBulkSelectBar
