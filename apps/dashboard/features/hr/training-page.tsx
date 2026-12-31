@@ -58,7 +58,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n ==
 const words = (text: string) => sentenceCase(text.replace(/_/g, " ").toUpperCase());
 const quiet = "text-[#A1A1AA]";
 const act = "text-[#FFB900]";
-const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3";
+const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2";
 
 type Assigned = HrTrainingDashboard["widgets"]["assignments"]["rows"][number];
 type Certificate = HrTrainingDashboard["widgets"]["certificates"]["added"][number];

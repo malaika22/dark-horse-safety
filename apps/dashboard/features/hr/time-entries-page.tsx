@@ -64,13 +64,13 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   {
     id: "date",
     header: "Date",
-    className: "w-[120px]",
+    className: "w-[115px]",
     cell: (entry) => <RecordLink href={`/hr/time-entries/${entry.id}`} className="font-[510]">{formatYardDate(entry.date)}</RecordLink>,
   },
   {
     id: "person",
     header: "Person",
-    className: "w-[160px]",
+    className: "w-[145px]",
     cell: (entry) => <RecordLink href={`/hr/employees/${entry.technician.id}`} className={plainLink}>{personCase(entry.technician.name)}</RecordLink>,
   },
   {
@@ -93,14 +93,14 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   {
     id: "ticket",
     header: "Sales ticket",
-    className: "w-[110px]",
+    className: "w-[100px]",
     cell: (entry) =>
       entry.salesTicketId ? <RecordLink href={`/operations/sales-tickets/${entry.salesTicketId}`} className={plainLink}>{entry.salesTicketCode ?? "Open"}</RecordLink> : null,
   },
   {
     id: "category",
     header: "Category",
-    className: "w-[150px]",
+    className: "w-[110px]",
     cell: (entry) => (
       <>
         {categoryWords(entry.category)}
@@ -112,7 +112,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   {
     id: "clock",
     header: "In and out",
-    className: "w-[165px]",
+    className: "w-[155px]",
     cell: (entry) => (
       <>
         {clockRange(entry.clockIn, entry.clockOut) || <span className={quiet}>Only hours given</span>}
@@ -124,7 +124,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     id: "hours",
     header: "Hours",
     align: "right",
-    className: "w-[90px]",
+    className: "w-[80px]",
     cell: (entry) => (
       <>
         <span className={entry.duplicateOfId ? quiet : undefined}>{hours(entry.hours)}</span>
@@ -387,7 +387,7 @@ function EntryList() {
             <DashboardToolbarButton onClick={() => toggle(open.map((entry) => entry.id), true)}>Select the {open.length} to approve on this page</DashboardToolbarButton>
           ) : null}
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Time entries"
               className="sm:min-w-[1060px]"

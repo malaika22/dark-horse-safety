@@ -160,7 +160,7 @@ export function FiledFormList() {
       </div>
       {items.length ? (
         <>
-          <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", busy && "pointer-events-none opacity-50")}>
             <RecordTable label="Filed forms" className="sm:min-w-[1060px]" columns={COLUMNS} rows={items} getKey={(form) => form.id} rowHref={(form) => form.href} />
           </div>
           <DashboardPagination page={page} pageSize={pageSize} total={total} onPageChange={(next) => setUrl({ page: String(next) })} onPageSizeChange={(size) => filter({ size: String(size) })} />

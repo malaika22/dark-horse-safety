@@ -252,9 +252,9 @@ label:has(> :is(input, textarea):focus) {
 .dashboard-data-table thead th::before {
   display: none;
 }
-.dashboard-data-table tbody tr:not(:last-child) td::before {
-  border-top-color: #303036;
-  box-shadow: none;
+/* .clear-table draws the row lines. */
+.dashboard-data-table tbody td::before {
+  display: none;
 }
 
 .divider-row:not(:last-child)::after,

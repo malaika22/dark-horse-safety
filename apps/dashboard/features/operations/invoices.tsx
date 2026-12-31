@@ -156,7 +156,7 @@ export function InvoiceList() {
           </div>
           {data.items.length ? (
             <>
-              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", busy && "pointer-events-none opacity-50")}>
+              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", busy && "pointer-events-none opacity-50")}>
                 <RecordTable label="Invoices" className="sm:min-w-[980px]" columns={COLUMNS} rows={data.items} getKey={(row) => row.id} rowHref={(row) => invoiceHref(row.id)} />
               </div>
               <DashboardPagination page={page} pageSize={pageSize} total={data.total} onPageChange={(next) => setUrl({ page: String(next) })} onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })} />
