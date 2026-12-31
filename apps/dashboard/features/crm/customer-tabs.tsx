@@ -7,6 +7,7 @@ import {
   DashboardRowActionMenu,
   nameCase,
   personCase,
+  plainText,
   sentenceCase,
   type DashboardBadgeVariant,
   type DashboardMenuItem,
@@ -17,6 +18,7 @@ import {
   type CrmCustomerDocument,
   type CrmCustomerOverview,
   type CrmCustomerRules,
+  type CrmLocation,
   type CrmPricingRule,
   type CrmSalesActivity,
   type CrmTask,
@@ -46,16 +48,16 @@ type TabProps = { customer: Customer; /** Loads the page again after a change. *
 const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
 /** The same where it stands alone: "On hold". */
 const label = (value: string) => sentenceCase(value.replace(/_/g, " ").toUpperCase());
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const personName = (user?: { firstName?: string | null; lastName?: string | null; email?: string | null } | null) =>
   user ? personCase([user.firstName, user.lastName].filter(Boolean).join(" ").trim()) || user.email || null : null;
 export const accountOwner = (customer: Customer) => personName(customer.assignedRep) ?? (customer.accountOwnerName ? personCase(customer.accountOwnerName) : null);
-const pageOf = (value: string) => Math.max(1, Number(value) || 1);
+export const pageOf = (value: string) => Math.max(1, Number(value) || 1);
 
 /** "$1,200.00" owed, or "$50.00 credit". */
 export const balanceText = (balance: number) => (balance < 0 ? `${money(-balance)} credit` : money(balance));
 
-function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+export function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]">
       {children}
@@ -64,7 +66,7 @@ function TextButton({ onClick, children }: { onClick: () => void; children: Reac
 }
 
 /** A row's text on the left, its actions on the right. */
-function WithActions({ items, children }: { items: DashboardMenuItem[]; children: React.ReactNode }) {
+export function WithActions({ items, children }: { items: DashboardMenuItem[]; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">{children}</div>
@@ -88,8 +90,9 @@ const STATUS_TONE: Record<string, DashboardBadgeVariant> = {
 };
 const StatusBadge = ({ status }: { status: string }) => <DashboardBadge variant={STATUS_TONE[status] ?? "neutral"}>{label(status)}</DashboardBadge>;
 
-function JobRow({ job }: { job: CrmWorkOrder }) {
-  const site = job.location?.name ?? (job.locationName === "—" ? null : job.locationName);
+/** `at`: on this record's own page, so its name is not said on every row. */
+export function JobRow({ job, at }: { job: CrmWorkOrder; at?: "site" }) {
+  const site = at === "site" ? null : job.location?.name ?? (job.locationName === "—" ? null : job.locationName);
   const technicians = job.technicians ?? [];
   // A plain "Complete" is not said on every row; anything else is, in the words of the job's own page.
   const badge = job.status ? jobStatusBadge(job) : null;
@@ -140,6 +143,26 @@ function ContactDetails({ contact, actions }: { contact: CrmContact; actions?: D
         ]}
       />
     </WithActions>
+  );
+}
+
+/** `at`: on this contact's own page. `notes`: with what the rep wrote. */
+export function ActivityRow({ activity, at, notes }: { activity: CrmSalesActivity; at?: "contact"; notes?: boolean }) {
+  return (
+    <>
+      <RelatedRow
+        title={<RecordLink href={`/crm/sales/${activity.id}`}>{activity.subject || label(activity.type)}</RecordLink>}
+        meta={[
+          formatYardDate(activity.activityAt),
+          activity.subject ? words(activity.type) : null,
+          personName(activity.rep) ?? (activity.repName ? personCase(activity.repName) : null),
+          at === "contact" ? null : activity.contact ? <RecordLink href={`/crm/contacts/${activity.contact.id}`}>{personCase(activity.contact.fullName)}</RecordLink> : activity.sourceContact,
+          activity.outcome ? sentenceCase(activity.outcome) : null,
+          activity.linkedQuote ? <RecordLink href={`/crm/quotes/${activity.linkedQuote.id}`}>Quote {activity.linkedQuote.quoteNumber}</RecordLink> : null,
+        ]}
+      />
+      {notes && activity.notes?.trim() ? <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-5 text-[#D4D4D8]">{plainText(activity.notes.trim())}</p> : null}
+    </>
   );
 }
 
@@ -278,29 +301,33 @@ const JOB_FILTERS: Record<string, { label: string; params: Record<string, string
   noforms: { label: "No safety forms filed", params: { exceptions: "MISSING FORMS" } },
 };
 
-export function JobsTab({ customer }: { customer: Customer }) {
+/** The jobs of a customer, a contact or a site, paged and searched on the server. */
+export function JobsTab({ of, title = "Work orders", openJobs, at }: { of: { customerId: string } | { contactId: string } | { locationId: string }; title?: string; openJobs?: number; at?: "site" }) {
   const [url, setUrl] = useUrlParams(JOB_URL);
   const filter = JOB_FILTERS[url.jobFilter];
   return (
     <RecordList
-      title="Jobs"
+      title={title}
       icon="lightning"
       what="jobs"
-      listKey={`${customer.id}|${url.jobSearch}|${url.jobFilter}`}
+      listKey={`${JSON.stringify(of)}|${url.jobSearch}|${url.jobFilter}`}
       load={(paging) =>
-        crmApi.listWorkOrders({ customerId: customer.id, q: url.jobSearch || undefined, sort: "serviceDate", direction: "desc", ...filter?.params, ...paging })
+        crmApi.listWorkOrders({ ...of, q: url.jobSearch || undefined, sort: "serviceDate", direction: "desc", ...filter?.params, ...paging })
       }
       page={pageOf(url.jobPage)}
       onPage={(page) => setUrl({ jobPage: String(page) })}
       getKey={(job) => job.id}
-      render={(job) => <JobRow job={job} />}
+      render={(job) => <JobRow job={job} at={at} />}
       empty="No jobs"
       filtered={Boolean(url.jobSearch || filter)}
       onClear={() => setUrl(JOB_URL)}
       trailing={
-        <RecordLink href={`/operations/work-orders?customerId=${customer.id}`} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-          Open in Work Orders
-        </RecordLink>
+        // The Work Orders list has no filter for a contact.
+        "contactId" in of ? null : (
+          <RecordLink href={`/operations/work-orders?${new URLSearchParams(of)}`} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
+            Open in Work Orders
+          </RecordLink>
+        )
       }
     >
       <RecordSearch label="Search number, site or ticket" value={url.jobSearch} onSearch={(jobSearch) => setUrl({ jobSearch, jobPage: "1" })} />
@@ -311,7 +338,7 @@ export function JobsTab({ customer }: { customer: Customer }) {
         options={[
           { value: "", label: "All jobs" },
           ...Object.entries(JOB_FILTERS)
-            .filter(([id]) => id !== "open" || customer.counts.openJobs > 0 || url.jobFilter === "open")
+            .filter(([id]) => id !== "open" || openJobs !== 0 || url.jobFilter === "open")
             .map(([value, { label }]) => ({ value, label })),
         ]}
       />
@@ -321,15 +348,15 @@ export function JobsTab({ customer }: { customer: Customer }) {
 
 const FORM_URL = { formSearch: "", formPage: "1" };
 
-export function FormsTab({ customer }: { customer: Customer }) {
+export function FormsTab({ of }: { of: { customerId: string } | { locationId: string } }) {
   const [url, setUrl] = useUrlParams(FORM_URL);
   return (
     <RecordList
       title="Job safety analyses and permits"
       icon="document"
       what="forms"
-      listKey={`${customer.id}|${url.formSearch}`}
-      load={(paging) => formsApi.list({ customerId: customer.id, q: url.formSearch || undefined, ...paging })}
+      listKey={`${JSON.stringify(of)}|${url.formSearch}`}
+      load={(paging) => formsApi.list({ ...of, q: url.formSearch || undefined, ...paging })}
       page={pageOf(url.formPage)}
       onPage={(page) => setUrl({ formPage: String(page) })}
       getKey={(form) => form.id}
@@ -503,14 +530,23 @@ export function PeopleTab({ customer, onChanged }: TabProps) {
       toastApiError(err);
     }
   };
-  const archive = async (kind: "contact" | "site", name: string, action: () => Promise<unknown>) => {
+  const unlink = async (contact: CrmContact) => {
     const ok = await askConfirm({
-      title: `Archive ${kind}`,
-      description: `Archive ${name}? It leaves every list in the app, not only this customer.`,
+      title: "Remove from this customer",
+      description: `Take ${personCase(contact.fullName)} off ${nameCase(customer.name)}? The contact stays in Contacts, with any other customer.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (ok) await change(() => crmApi.unlinkContact(contact.id, customer.id), "Contact removed from this customer");
+  };
+  const archive = async (site: CrmLocation) => {
+    const ok = await askConfirm({
+      title: "Archive site",
+      description: `Archive ${nameCase(site.name)}? It leaves every list in the app, not only this customer.`,
       confirmLabel: "Archive",
       destructive: true,
     });
-    if (ok) await change(action, kind === "contact" ? "Contact archived" : "Site archived");
+    if (ok) await change(() => crmApi.archiveLocation(site.id), "Site archived");
   };
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
@@ -534,7 +570,7 @@ export function PeopleTab({ customer, onChanged }: TabProps) {
                   : [{ id: "primary", label: "Set as main contact", onSelect: () => void change(() => crmApi.setContactPrimary(contact.id, customer.id), "Main contact set") }]),
                 { id: "log", label: "Log activity", onSelect: () => router.push(`/crm/sales/new?customerId=${customer.id}&contactId=${contact.id}`) },
                 ...(canManage
-                  ? [{ id: "archive", label: "Archive contact", destructive: true, onSelect: () => void archive("contact", contact.fullName, () => crmApi.archiveContact(contact.id)) }]
+                  ? [{ id: "unlink", label: "Remove from this customer", destructive: true, onSelect: () => void unlink(contact) }]
                   : []),
               ]}
             />
@@ -563,8 +599,8 @@ export function PeopleTab({ customer, onChanged }: TabProps) {
                 items={[
                   { id: "jobs", label: "Jobs at this site", onSelect: () => router.push(`/operations/work-orders?locationId=${site.id}`) },
                   { id: "edit", label: "Edit site and radius", onSelect: () => router.push(`/crm/locations/${site.id}/edit`) },
-                  ...(canManage
-                    ? [{ id: "archive", label: "Archive site", destructive: true, onSelect: () => void archive("site", site.name, () => crmApi.archiveLocation(site.id)) }]
+                  ...(canManage && !site.imported
+                    ? [{ id: "archive", label: "Archive site", destructive: true, onSelect: () => void archive(site) }]
                     : []),
                 ]}
               >
@@ -577,6 +613,7 @@ export function PeopleTab({ customer, onChanged }: TabProps) {
                   }
                   meta={[
                     [site.county, site.state].filter(Boolean).join(", "),
+                    site.jobs ? count(site.jobs, "work order") : "No work orders",
                     visited ? `Last job ${formatYardDate(visited)}` : null,
                     site.latitude == null || site.longitude == null ? "No GPS" : null,
                   ]}
@@ -853,18 +890,7 @@ export function ActivityTab({ customer, onChanged }: TabProps) {
           page={pageOf(url.activityPage)}
           onPage={(page) => setUrl({ activityPage: String(page) })}
           getKey={(activity) => activity.id}
-          render={(activity) => (
-            <RelatedRow
-              title={<RecordLink href={`/crm/sales/${activity.id}`}>{activity.subject || label(activity.type)}</RecordLink>}
-              meta={[
-                formatYardDate(activity.activityAt),
-                activity.subject ? words(activity.type) : null,
-                personName(activity.rep) ?? (activity.repName ? personCase(activity.repName) : null),
-                activity.contact ? <RecordLink href={`/crm/contacts/${activity.contact.id}`}>{personCase(activity.contact.fullName)}</RecordLink> : activity.sourceContact,
-                activity.linkedQuote ? <RecordLink href={`/crm/quotes/${activity.linkedQuote.id}`}>Quote {activity.linkedQuote.quoteNumber}</RecordLink> : null,
-              ]}
-            />
-          )}
+          render={(activity) => <ActivityRow activity={activity} />}
           empty="No sales activity"
         />
       ) : null}

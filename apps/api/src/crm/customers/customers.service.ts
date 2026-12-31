@@ -8,6 +8,7 @@ import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { REP_ACTIVITY } from '../common/rep-activity';
 import { accountOwnerWhere } from '../common/rep.util';
 import { refuseUnlessManager } from '../../auth/guards/admin.guard';
+import { assertCanArchive, isClientRecord } from '../../common/client-record';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
@@ -15,6 +16,7 @@ import {
   isoDate,
   userLabel,
 } from '../../common/services/export.service';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import { UploadsService } from '../../common/services/uploads.service';
 import {
   containsCi,
@@ -24,13 +26,12 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CRM_CODE_PREFIX } from '../../common/utils/code.util';
 import { yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.util';
 import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
 import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { CHARGED_TICKET, jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
-import { countCustomerForms } from '../../forms/forms.service';
+import { countForms } from '../../forms/forms.service';
 import { customerFormRules, rulesFor } from '../form-rules/form-rules.service';
 import { figuresFilter, figureTotals, isFigureSort, sortByFigure, type ListFigures } from './figures-filter';
 import { customerReceivable } from './receivables';
@@ -77,6 +78,49 @@ function billedTickets(customerId: string, year?: number): Prisma.SalesTicketWhe
   };
 }
 
+const LINKS = {
+  assignedRep: { select: { id: true, firstName: true, lastName: true, email: true } },
+  parentCompany: { select: { id: true, name: true, code: true } },
+} satisfies Prisma.CustomerInclude;
+type CustomerRow = Prisma.CustomerGetPayload<{ include: typeof LINKS }>;
+
+/** What the customer's history says about it: names, no ids. */
+const facts = (customer: CustomerRow) => ({
+  name: customer.name,
+  legalName: customer.legalEntityName,
+  status: customer.status,
+  owner: userLabel(customer.assignedRep) || customer.accountOwnerName,
+  industry: customer.industry,
+  website: customer.website,
+  phone: customer.phone,
+  email: customer.email,
+  customerType: customer.customerType,
+  source: customer.source,
+  notes: customer.accountNotes,
+  logo: Boolean(customer.logoUrl),
+  parentCompany: customer.parentCompany?.name,
+  billingAddress: customer.billingAddress,
+  mailingAddress: customer.mailingAddress,
+  terms: customer.paymentTerms,
+  creditLimit: customer.creditLimit == null ? null : Number(customer.creditLimit),
+  taxExempt: customer.taxExempt,
+  /** Named so that the history keeps only that it changed. */
+  taxAccountNumber: customer.taxId,
+  pricingTier: customer.pricingTier,
+  netsuiteId: customer.netsuiteId,
+  isnId: customer.isnId,
+  veriforceId: customer.veriforceId,
+  serviceAgreement: customer.msaOnFile,
+  serviceAgreementUntil: isoDate(customer.msaExpiry) || null,
+  insuranceUntil: isoDate(customer.coiExpiry) || null,
+  w9: customer.w9OnFile,
+  clockInRadius: customer.clockInRadius,
+  minimumBillable: customer.minBillableBlock,
+  flagNoShow: customer.autoFlagNoShow,
+  poRequired: customer.requiresPo,
+  requiredForms: customer.defaultRequiredForms,
+});
+
 @Injectable()
 export class CustomersService {
   constructor(
@@ -84,7 +128,22 @@ export class CustomersService {
     private readonly codes: CodeGeneratorService,
     private readonly exportService: ExportService,
     private readonly uploads: UploadsService,
+    private readonly events: RecordEventsService,
   ) {}
+
+  /** Makes a change to one customer and writes it down, both or neither. */
+  private async change(id: string, action: string, user: AuthUser, write: (tx: Prisma.TransactionClient, before: CustomerRow) => Promise<CustomerRow>) {
+    const data = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.customer.findUnique({ where: { id }, include: LINKS });
+      if (!before) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found' });
+      const after = await write(tx, before);
+      if (after.status === CrmRecordStatus.ARCHIVED && before.status !== after.status) assertCanArchive('CUSTOMER', [before]);
+      const [old, now] = [facts(before), facts(after)];
+      if (JSON.stringify(old) !== JSON.stringify(now)) await this.events.record(tx, { type: 'CUSTOMER', id, action, old, new: now, user });
+      return after;
+    });
+    return { data };
+  }
 
   private async where(
     query: CustomerListQueryDto,
@@ -337,9 +396,10 @@ export class CustomersService {
     const [
       jobCount, forms, openJobs, jobsOnHold, jobSpan, lastJob, quotes, tickets, contactCount, locations, equipment, activities,
       tasks, overdueTasks, pricingRules, formRules, routeRules, requirements, expenses, callContacts, sites, billed, receivable, neighbors,
+      history,
     ] = await Promise.all([
       this.prisma.workOrder.count({ where: jobs }),
-      countCustomerForms(this.prisma, id),
+      countForms(this.prisma, { customerId: id }),
       this.prisma.workOrder.count({ where: openWorkOrderWhere({ customerId: id }) }),
       this.prisma.workOrder.findMany({
         where: { AND: [jobs, { status: CrmRecordStatus.ON_HOLD }] },
@@ -378,15 +438,15 @@ export class CustomersService {
       billedByYear(this.prisma, id),
       customerReceivable(this.prisma, customer),
       this.neighbors(customer.id, customer.name),
+      this.prisma.recordEvent.count({ where: { recordType: 'CUSTOMER', recordId: id } }),
     ]);
     return {
       data: {
         ...customer,
-        // Codes the app gives out start with CUST; every other customer came from the client's files.
-        imported: !customer.code.startsWith(`${CRM_CODE_PREFIX.customer}-`),
+        imported: isClientRecord('CUSTOMER', customer),
         counts: {
           jobs: jobCount, forms, openJobs, quotes, tickets, contacts: contactCount, locations, equipment, activities, tasks,
-          pricingRules, formRules, routeRules, requirements, expenses,
+          pricingRules, formRules, routeRules, requirements, expenses, history,
         },
         firstJobAt: jobSpan._min.serviceDate,
         lastJob,
@@ -545,56 +605,60 @@ export class CustomersService {
     });
   }
 
-  async create(dto: CreateCustomerDto, user?: AuthUser) {
+  async create(dto: CreateCustomerDto, user: AuthUser) {
     // Mapping to NetSuite is for managers, here as on the customer's own page.
     refuseUnlessManager(user, Boolean(dto.netsuiteId));
     this.assertNamed(dto.name);
     await this.assertUniqueName(dto.name);
 
     const code = await this.codes.next('customer');
-    const customer = await this.prisma.customer.create({
-      data: {
-        code,
-        name: dto.name.trim(),
-        legalEntityName: dto.legalEntityName,
-        status:
-          parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
-        assignedRepId: dto.assignedRepId,
-        accountOwnerName: dto.assignedRepId ? null : dto.accountOwnerName?.trim(),
-        industry: dto.industry,
-        website: dto.website,
-        phone: dto.phone,
-        email: dto.email?.trim() || null,
-        customerType: dto.customerType,
-        source: dto.source,
-        accountNotes: dto.accountNotes,
-        logoUrl: dto.logoUrl,
-        parentCompanyId: dto.parentCompanyId,
-        billingAddress: dto.billingAddress,
-        mailingAddress: dto.mailingAddress,
-        paymentTerms: dto.paymentTerms,
-        creditLimit: dto.creditLimit,
-        taxExempt: dto.taxExempt ?? false,
-        taxId: dto.taxId,
-        pricingTier: dto.pricingTier,
-        netsuiteId: dto.netsuiteId,
-        isnId: dto.isnId,
-        veriforceId: dto.veriforceId,
-        msaOnFile: dto.msaOnFile ?? false,
-        msaExpiry: dto.msaExpiry ? new Date(dto.msaExpiry) : undefined,
-        coiExpiry: dto.coiExpiry ? new Date(dto.coiExpiry) : undefined,
-        w9OnFile: dto.w9OnFile,
-        clockInRadius: dto.clockInRadius,
-        minBillableBlock: dto.minBillableBlock,
-        autoFlagNoShow: dto.autoFlagNoShow,
-        requiresPo: dto.requiresPo ?? false,
-        defaultRequiredForms: dto.defaultRequiredForms,
-      },
+    const customer = await this.prisma.$transaction(async (tx) => {
+      const made = await tx.customer.create({
+        data: {
+          code,
+          name: dto.name.trim(),
+          legalEntityName: dto.legalEntityName,
+          status:
+            parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
+          assignedRepId: dto.assignedRepId,
+          accountOwnerName: dto.assignedRepId ? null : dto.accountOwnerName?.trim(),
+          industry: dto.industry,
+          website: dto.website,
+          phone: dto.phone,
+          email: dto.email?.trim() || null,
+          customerType: dto.customerType,
+          source: dto.source,
+          accountNotes: dto.accountNotes,
+          logoUrl: dto.logoUrl,
+          parentCompanyId: dto.parentCompanyId,
+          billingAddress: dto.billingAddress,
+          mailingAddress: dto.mailingAddress,
+          paymentTerms: dto.paymentTerms,
+          creditLimit: dto.creditLimit,
+          taxExempt: dto.taxExempt ?? false,
+          taxId: dto.taxId,
+          pricingTier: dto.pricingTier,
+          netsuiteId: dto.netsuiteId,
+          isnId: dto.isnId,
+          veriforceId: dto.veriforceId,
+          msaOnFile: dto.msaOnFile ?? false,
+          msaExpiry: dto.msaExpiry ? new Date(dto.msaExpiry) : undefined,
+          coiExpiry: dto.coiExpiry ? new Date(dto.coiExpiry) : undefined,
+          w9OnFile: dto.w9OnFile,
+          clockInRadius: dto.clockInRadius,
+          minBillableBlock: dto.minBillableBlock,
+          autoFlagNoShow: dto.autoFlagNoShow,
+          requiresPo: dto.requiresPo ?? false,
+          defaultRequiredForms: dto.defaultRequiredForms,
+        },
+      });
+      await this.events.record(tx, { type: 'CUSTOMER', id: made.id, action: 'CUSTOMER_ADDED', user });
+      return made;
     });
     return { data: customer };
   }
 
-  async update(id: string, dto: UpdateCustomerDto, user?: AuthUser) {
+  async update(id: string, dto: UpdateCustomerDto, user: AuthUser) {
     const found = await this.ensureExists(id);
     // The edit form resends the number it loaded, so only a different one is refused.
     refuseUnlessManager(
@@ -607,7 +671,7 @@ export class CustomersService {
     if (dto.name && dto.name.trim().toLowerCase() !== found.name.trim().toLowerCase())
       await this.assertUniqueName(dto.name, id);
 
-    const customer = await this.prisma.customer.update({
+    return this.change(id, 'CUSTOMER_CHANGED', user, (tx) => tx.customer.update({
       where: { id },
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
@@ -686,52 +750,34 @@ export class CustomersService {
           ? { defaultRequiredForms: dto.defaultRequiredForms }
           : {}),
       },
-      include: {
-        assignedRep: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-        parentCompany: {
-          select: { id: true, name: true, code: true },
-        },
-      },
-    });
-    return { data: customer };
+      include: LINKS,
+    }));
   }
 
-  async archive(id: string) {
-    await this.ensureExists(id);
-    const customer = await this.prisma.customer.update({
-      where: { id },
-      data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED },
-    });
-    return { data: customer };
+  archive(id: string, user: AuthUser) {
+    return this.change(id, 'CUSTOMER_ARCHIVED', user, (tx) =>
+      tx.customer.update({ where: { id }, data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED }, include: LINKS }),
+    );
   }
 
-  async bulkArchive(ids: string[]) {
-    const result = await this.prisma.customer.updateMany({
-      where: { id: { in: ids } },
-      data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED },
-    });
-    return { data: { updated: result.count } };
+  async bulkArchive(ids: string[], user: AuthUser) {
+    const found = await this.prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true, code: true } });
+    assertCanArchive('CUSTOMER', found);
+    for (const { id } of found) await this.archive(id, user);
+    return { data: { updated: found.length } };
   }
 
-  async bulkUpdate(ids: string[], payload: BulkUpdatePayload) {
-    const data: Prisma.CustomerUncheckedUpdateManyInput = {
-      ...(payload.status !== undefined
-        ? { status: parseCrmRecordStatus(payload.status) }
-        : {}),
-      ...(payload.assignedRepId !== undefined
-        ? { assignedRepId: payload.assignedRepId }
-        : {}),
+  async bulkUpdate(ids: string[], payload: BulkUpdatePayload, user: AuthUser) {
+    const data = {
+      ...(payload.status !== undefined ? { status: parseCrmRecordStatus(payload.status) } : {}),
+      ...(payload.assignedRepId !== undefined ? { assignedRepId: payload.assignedRepId } : {}),
     };
-    const result = await this.prisma.customer.updateMany({
-      where: { id: { in: ids } },
-      data,
-    });
-    return { data: { updated: result.count } };
+    const found = await this.prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    for (const { id } of found) await this.change(id, 'CUSTOMER_CHANGED', user, (tx) => tx.customer.update({ where: { id }, data, include: LINKS }));
+    return { data: { updated: found.length } };
   }
 
-  async createDocument(customerId: string, dto: CreateCustomerDocumentDto) {
+  async createDocument(customerId: string, dto: CreateCustomerDocumentDto, user: AuthUser) {
     await this.ensureExists(customerId);
     let url = dto.url?.trim() || undefined;
 
@@ -744,14 +790,18 @@ export class CustomersService {
       url = saved.url;
     }
 
-    const doc = await this.prisma.crmDocument.create({
-      data: {
-        customerId,
-        name: dto.name.trim(),
-        kind: dto.kind?.trim() || null,
-        url: url ?? null,
-        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-      },
+    const doc = await this.prisma.$transaction(async (tx) => {
+      const made = await tx.crmDocument.create({
+        data: {
+          customerId,
+          name: dto.name.trim(),
+          kind: dto.kind?.trim() || null,
+          url: url ?? null,
+          expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+        },
+      });
+      await this.events.record(tx, { type: 'CUSTOMER', id: customerId, action: 'CUSTOMER_CHANGED', old: { document: null }, new: { document: made.name }, user });
+      return made;
     });
     return { data: doc };
   }
@@ -785,7 +835,7 @@ export class CustomersService {
     return { data: doc };
   }
 
-  async deleteDocument(customerId: string, documentId: string) {
+  async deleteDocument(customerId: string, documentId: string, user: AuthUser) {
     await this.ensureExists(customerId);
     const existing = await this.prisma.crmDocument.findFirst({
       where: { id: documentId, customerId },
@@ -796,11 +846,14 @@ export class CustomersService {
         message: 'Document not found',
       });
     }
-    await this.prisma.crmDocument.delete({ where: { id: documentId } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.crmDocument.delete({ where: { id: documentId } });
+      await this.events.record(tx, { type: 'CUSTOMER', id: customerId, action: 'CUSTOMER_CHANGED', old: { document: existing.name }, new: { document: null }, user });
+    });
     return { data: { deleted: true, id: documentId } };
   }
 
-  async duplicate(id: string) {
+  async duplicate(id: string, user: AuthUser) {
     const existing = await this.prisma.customer.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException({
@@ -809,45 +862,49 @@ export class CustomersService {
       });
     }
     const code = await this.codes.next('customer');
-    const copy = await this.prisma.customer.create({
-      data: {
-        code,
-        name: `${existing.name} (Copy)`,
-        legalEntityName: existing.legalEntityName,
-        status: existing.status === CrmRecordStatus.ARCHIVED
-          ? CrmRecordStatus.ACTIVE
-          : existing.status,
-        industry: existing.industry,
-        website: existing.website,
-        phone: existing.phone,
-        email: existing.email,
-        customerType: existing.customerType,
-        source: existing.source,
-        accountNotes: existing.accountNotes,
-        logoUrl: existing.logoUrl,
-        parentCompanyId: existing.parentCompanyId,
-        billingAddress: existing.billingAddress,
-        mailingAddress: existing.mailingAddress,
-        paymentTerms: existing.paymentTerms,
-        creditLimit: existing.creditLimit,
-        taxExempt: existing.taxExempt,
-        taxId: existing.taxId,
-        pricingTier: existing.pricingTier,
-        netsuiteId: null,
-        isnId: existing.isnId,
-        veriforceId: existing.veriforceId,
-        msaOnFile: existing.msaOnFile,
-        msaExpiry: existing.msaExpiry,
-        coiExpiry: existing.coiExpiry,
-        w9OnFile: existing.w9OnFile,
-        clockInRadius: existing.clockInRadius,
-        minBillableBlock: existing.minBillableBlock,
-        autoFlagNoShow: existing.autoFlagNoShow,
-        requiresPo: existing.requiresPo,
-        defaultRequiredForms: existing.defaultRequiredForms,
-        assignedRepId: existing.assignedRepId,
-        accountOwnerName: existing.accountOwnerName,
-      },
+    const copy = await this.prisma.$transaction(async (tx) => {
+      const made = await tx.customer.create({
+        data: {
+          code,
+          name: `${existing.name} (Copy)`,
+          legalEntityName: existing.legalEntityName,
+          status: existing.status === CrmRecordStatus.ARCHIVED
+            ? CrmRecordStatus.ACTIVE
+            : existing.status,
+          industry: existing.industry,
+          website: existing.website,
+          phone: existing.phone,
+          email: existing.email,
+          customerType: existing.customerType,
+          source: existing.source,
+          accountNotes: existing.accountNotes,
+          logoUrl: existing.logoUrl,
+          parentCompanyId: existing.parentCompanyId,
+          billingAddress: existing.billingAddress,
+          mailingAddress: existing.mailingAddress,
+          paymentTerms: existing.paymentTerms,
+          creditLimit: existing.creditLimit,
+          taxExempt: existing.taxExempt,
+          taxId: existing.taxId,
+          pricingTier: existing.pricingTier,
+          netsuiteId: null,
+          isnId: existing.isnId,
+          veriforceId: existing.veriforceId,
+          msaOnFile: existing.msaOnFile,
+          msaExpiry: existing.msaExpiry,
+          coiExpiry: existing.coiExpiry,
+          w9OnFile: existing.w9OnFile,
+          clockInRadius: existing.clockInRadius,
+          minBillableBlock: existing.minBillableBlock,
+          autoFlagNoShow: existing.autoFlagNoShow,
+          requiresPo: existing.requiresPo,
+          defaultRequiredForms: existing.defaultRequiredForms,
+          assignedRepId: existing.assignedRepId,
+          accountOwnerName: existing.accountOwnerName,
+        },
+      });
+      await this.events.record(tx, { type: 'CUSTOMER', id: made.id, action: 'CUSTOMER_ADDED', new: { copyOf: existing.name }, user });
+      return made;
     });
     return { data: copy };
   }

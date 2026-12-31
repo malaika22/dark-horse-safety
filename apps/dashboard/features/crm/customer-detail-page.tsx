@@ -13,6 +13,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { EmptyLine, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, money } from "@/features/records/record-parts";
+import { AccountHistory } from "@/features/records/history-timeline";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import {
@@ -163,7 +164,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
       : []),
     ...(customer.email ? [{ id: "email", label: "Email", onSelect: () => window.location.assign(`mailto:${customer.email}`) }] : []),
     { id: "print", label: "Print this page", onSelect: () => window.print() },
-    ...(canManage && !archived ? [{ id: "archive", label: "Archive customer", destructive: true, onSelect: () => void archive() }] : []),
+    ...(canManage && !archived && !customer.imported ? [{ id: "archive", label: "Archive customer", destructive: true, onSelect: () => void archive() }] : []),
   ];
   const openNeighbor = (id: string | null) => {
     if (id) router.push(`/crm/accounts/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`);
@@ -246,7 +247,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
                 later: "Work orders for this customer show here, newest first.",
                 action: canManage && !archived && { label: newJob.label, onClick: newJob.onSelect },
               },
-              render: () => <JobsTab customer={customer} />,
+              render: () => <JobsTab of={{ customerId }} title="Jobs" openJobs={counts.openJobs} />,
             },
             {
               id: "forms",
@@ -258,7 +259,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
                 why: counts.jobs ? "None of this customer's jobs has a JSA or a permit on file." : "This customer has no jobs yet.",
                 later: archived ? null : "JSAs and permits filed on this customer's jobs show here.",
               },
-              render: () => <FormsTab customer={customer} />,
+              render: () => <FormsTab of={{ customerId }} />,
             },
             {
               id: "quotes",
@@ -335,6 +336,12 @@ function CustomerPage({ customerId }: { customerId: string }) {
                 action: { label: "Log activity", href: `/crm/sales/new?customerId=${customerId}` },
               },
               render: () => <ActivityTab customer={customer} onChanged={reload} />,
+            },
+            {
+              id: "history",
+              label: "History",
+              count: counts.history,
+              render: () => <AccountHistory type="CUSTOMER" id={customerId} count={counts.history} />,
             },
           ]}
         />

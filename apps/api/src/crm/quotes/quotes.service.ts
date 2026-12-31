@@ -19,6 +19,7 @@ import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/period.util';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { contactQuoteIds } from '../common/contact-matches';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { REP_ACTIVITY } from '../common/rep-activity';
 import { quoteOwnerWhere } from '../common/rep.util';
@@ -142,6 +143,8 @@ export class QuotesService {
       and.push({ id: { in: quotes.map((q) => q.id) } });
     }
     if (query.customerId) and.push({ customerId: query.customerId });
+    if (query.contactId) and.push({ id: { in: await contactQuoteIds(this.prisma, query.contactId) } });
+    if (query.locationId) and.push({ workOrders: { some: { locationId: query.locationId, archivedAt: null } } });
     if (query.ownerId === 'unassigned') and.push({ ownerId: null, ownerName: null });
     else if (query.ownerId) and.push(quoteOwnerWhere(query.ownerId));
     const status = parseCrmRecordStatus(query.status);

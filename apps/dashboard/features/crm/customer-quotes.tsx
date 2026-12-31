@@ -7,7 +7,7 @@ import { crmApi, type CrmQuote } from "@/lib/crm-api";
 import { pushUrl, useUrlParams, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { RECORD_PAGE_SIZE, RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
-import { RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, money } from "@/features/records/record-parts";
+import { RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedRow, money } from "@/features/records/record-parts";
 import { LineItems } from "./quote-line-items";
 import { quoteTaxRate } from "./quote-flow-modals";
 import { MUTED, Pairs, QuoteStatusBadge, ago, count, plainSubject, quoteTotals } from "./quote-parts";
@@ -35,6 +35,28 @@ function jobWords({ workOrders, possibleJobs, status }: CrmQuote) {
   if (workOrders?.length) return `Became ${workOrders.map((job) => job.code ?? "a job").join(", ")}`;
   if (status === "DRAFT") return "Not sent yet";
   return possibleJobs ? `No job linked, ${possibleJobs.toLocaleString("en-US")} possible` : "No job linked";
+}
+
+/** One quote in a list on another record's page. */
+export function QuoteRow({ quote }: { quote: CrmQuote }) {
+  return (
+    <RelatedRow
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <RecordLink href={`/crm/quotes/${quote.id}`}>{quote.quoteNumber}</RecordLink>
+          <QuoteStatusBadge status={quote.status} />
+        </span>
+      }
+      meta={[
+        quote.subject ? plainSubject(quote.subject) : "No items listed",
+        `${quote.sentAt ? "Sent" : "Written"} ${formatYardDate(quote.sentAt ?? quote.createdAt)}`,
+        quote.expiresAt ? `Valid until ${formatYardDate(quote.expiresAt)}` : null,
+        (quote.revision ?? 1) > 1 ? `Version ${quote.revision}` : null,
+        jobWords(quote),
+      ]}
+      trailing={Number(quote.amount) ? money(Number(quote.amount)) : "No total"}
+    />
+  );
 }
 
 const PAGE = { quotePage: "1" };

@@ -27,6 +27,10 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A quote: became a job, and jobs linked to it and taken off by hand. */
   QUOTE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A customer, a contact and a site (CRM → Accounts): added, changed, archived. */
+  CUSTOMER: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  CONTACT: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  LOCATION: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A company expense (Operations → Expenses): added, changed, approved, sent back. */

@@ -37,7 +37,18 @@ export class LocationListQueryDto extends ListQueryDto {
   @Type(() => Boolean)
   gpsRequired?: boolean;
 
-  @ApiPropertyOptional({ enum: ['set', 'missing'], description: 'Matches the GPS Set / GPS Missing badge' })
+  @ApiPropertyOptional({ description: 'TX, NM; none: the site has no state' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  state?: string;
+
+  @ApiPropertyOptional({ enum: ['any', 'none'], description: 'Sites with at least one work order, or without' })
+  @IsOptional()
+  @IsIn(['any', 'none'])
+  workOrders?: string;
+
+  @ApiPropertyOptional({ enum: ['set', 'missing'], description: 'Set: the site has coordinates' })
   @IsOptional()
   @IsIn(['set', 'missing'])
   gps?: string;

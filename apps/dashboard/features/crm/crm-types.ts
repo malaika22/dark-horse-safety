@@ -28,50 +28,6 @@ export type CustomerRow = {
   figures: CrmCustomerFigures | null;
 };
 
-export type ContactRow = {
-  id: string;
-  name: string;
-  code: string;
-  customer: string;
-  primaryCustomerId?: string;
-  role: string;
-  email: string;
-  phone: string;
-  location: string;
-  primary: "Primary" | "Secondary";
-  status: StatusBadge;
-  lastActivity: string;
-  assignedRep: string;
-  hasEmail: boolean;
-  hasPhone: boolean;
-  photoUrl?: string | null;
-};
-
-export type LocationCard = {
-  id: string;
-  name: string;
-  customer: string;
-  customerId?: string;
-  city: string;
-  openJobs: number;
-  gpsStatus: string;
-  gpsSet: boolean;
-  geofenceRadius?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  lastVisited?: string | null;
-  /** The client's last job date (YYYY-MM-DD, from JSAs / permits too), for sites with no work order visit. */
-  clientLastJob?: string | null;
-  reqMet: "MET" | "PARTIAL" | "MISSING";
-  apiNumber?: string | null;
-  siteContact?: string | null;
-  notes?: string | null;
-  county?: string | null;
-  state?: string | null;
-  routeLabel?: string | null;
-  status: StatusBadge;
-};
-
 export type MapPin = {
   id: string;
   label: string;

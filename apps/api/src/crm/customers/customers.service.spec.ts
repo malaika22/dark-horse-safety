@@ -5,7 +5,7 @@ import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CustomersService } from './customers.service';
 import { CreateCustomerDto, CustomerListQueryDto, UpdateCustomerDto } from './dto/customer.dto';
 
-const service = (prisma: unknown) => new CustomersService(prisma as never, {} as never, {} as never, {} as never);
+const service = (prisma: unknown) => new CustomersService(prisma as never, {} as never, {} as never, {} as never, { record: jest.fn() } as never);
 
 describe('customer rep filter', () => {
   it.each(['STEVEN', 'RUBY GARCIA CANDIS RUIZ', '6b1f1f0e-3c2a-4f6e-9a55-0a2c4f7e8b11', 'unassigned'])(
@@ -72,12 +72,13 @@ describe('customer detail', () => {
     routeRule: count(0),
     customerRequirement: count(0),
     expense: count(5),
+    recordEvent: count(6),
     $queryRaw: jest.fn(() => []),
   };
 
   it('returns what each tab holds, the sites last worked at first, and the neighbours by name', async () => {
     const { data } = await service(prisma).overview('c2');
-    expect(data.counts).toMatchObject({ jobs: 40, forms: 7, tickets: 30, quotes: 3, contacts: 116, locations: 952, equipment: 14, pricingRules: 23, expenses: 5 });
+    expect(data.counts).toMatchObject({ jobs: 40, forms: 7, tickets: 30, quotes: 3, contacts: 116, locations: 952, equipment: 14, pricingRules: 23, expenses: 5, history: 6 });
     expect(data.sites.map((s) => s.id)).toEqual(['l2', 'l1']);
     expect(data.imported).toBe(true);
     expect(data.receivable).toBeNull();
@@ -151,8 +152,9 @@ describe('saving a customer', () => {
         update,
         create,
       },
+      $transaction: (run: (tx: unknown) => unknown) => run(prisma),
     };
-    const customers = new CustomersService(prisma as never, { next: () => Promise.resolve('CUST-QA') } as never, {} as never, {} as never);
+    const customers = new CustomersService(prisma as never, { next: () => Promise.resolve('CUST-QA') } as never, {} as never, {} as never, { record: jest.fn() } as never);
     return {
       update: async (body: object) => {
         await customers.update('c1', await parse(UpdateCustomerDto, body), operator);

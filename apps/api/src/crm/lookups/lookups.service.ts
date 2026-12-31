@@ -582,10 +582,6 @@ export class LookupsService {
         ),
         requiredForms: merge(base.requiredForms, requiredFormExtras),
         // Filters list only values rows actually hold; the catalogs above stay for form pickers.
-        countiesInUse: merge(
-          [],
-          countiesDb.map((r) => r.county),
-        ),
         serviceItemsInUse: merge(
           [],
           serviceItemsDb.map((r) => r.serviceItem),
@@ -593,10 +589,6 @@ export class LookupsService {
         rateTypesInUse: merge(
           [],
           rateTypesDb.map((r) => r.rateType),
-        ),
-        contactRolesInUse: merge(
-          [],
-          contactRolesDb.map((r) => r.roleTitle),
         ),
         expensePaymentMethods: merge(
           base.expensePaymentMethods,

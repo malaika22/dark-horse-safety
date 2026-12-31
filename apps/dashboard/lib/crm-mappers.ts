@@ -1,9 +1,7 @@
 import { sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import type {
-  CrmContact,
   CrmCustomerListItem,
   CrmEodReport,
-  CrmLocation,
   CrmPricingRule,
   CrmQuote,
   CrmRequirement,
@@ -12,10 +10,8 @@ import type {
   CrmUserRef,
 } from "@/lib/crm-api";
 import type {
-  ContactRow,
   CustomerRow,
   EodReportRow,
-  LocationCard,
   PricingRuleRow,
   RequirementRow,
   RouteLocationCard,
@@ -23,7 +19,6 @@ import type {
   SalesActivityRow,
   StatusBadge,
 } from "@/features/crm/crm-types";
-import { formatPhone } from "@/lib/crm-ui";
 import { activityKind, activityPurpose, activityResult } from "@/lib/sales-activity-words";
 import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 import { addDaysYmd, yardTodayYmd, yardYmd } from "@/lib/yard-time";
@@ -136,66 +131,6 @@ export function mapCustomerRow(c: CrmCustomerListItem): CustomerRow {
     lastActivity: fmtDate(c.lastActivityAt),
     msaExpiry: fmtDate(c.msaExpiry),
     figures: c.figures ?? null,
-  };
-}
-
-export function mapContactRow(c: CrmContact): ContactRow {
-  return {
-    id: c.id,
-    name: c.fullName,
-    code: c.code,
-    customer: c.primaryCustomer?.name ?? "—",
-    primaryCustomerId: c.primaryCustomerId ?? c.primaryCustomer?.id ?? undefined,
-    role: c.roleTitle ?? "—",
-    email: c.email ?? "—",
-    phone: formatPhone(c.mobile ?? c.officePhone) || "—",
-    location: c.locationLabel ?? "—",
-    primary: c.isPrimary ? "Primary" : "Secondary",
-    status: statusBadge(c.status),
-    lastActivity: fmtDate(c.lastActivityAt),
-    assignedRep: userName(c.assignedRep),
-    hasEmail: Boolean(c.email),
-    hasPhone: Boolean(c.mobile || c.officePhone),
-    photoUrl: c.photoUrl ?? null,
-  };
-}
-
-export function mapLocationCard(l: CrmLocation): LocationCard {
-  const hasCoords = l.latitude != null && l.longitude != null;
-  const gpsMissing =
-    !hasCoords ||
-    /missing|not set|unset|offline/i.test(l.gpsStatus ?? "");
-  const gpsSet = !gpsMissing;
-  const hasGeo = Boolean(l.geofenceRadius?.trim());
-  const hasApi = Boolean(l.apiNumber?.trim());
-  const score = [gpsSet, hasGeo, hasApi].filter(Boolean).length;
-  const reqMet =
-    score === 3 ? "MET" : score === 0 ? "MISSING" : ("PARTIAL" as const);
-  const lastVisited = l.lastVisitedAt ?? null;
-  const route = l.routeRules?.[0];
-
-  return {
-    id: l.id,
-    name: l.name,
-    customer: l.customer?.name ?? "—",
-    customerId: l.customerId ?? l.customer?.id,
-    city: l.city ?? ([l.county, l.state].filter(Boolean).join(", ") || "—"),
-    openJobs: l.openJobs ?? 0,
-    gpsStatus: gpsMissing ? "GPS Missing" : "GPS Set",
-    gpsSet: !gpsMissing,
-    geofenceRadius: l.geofenceRadius ?? undefined,
-    latitude: l.latitude,
-    longitude: l.longitude,
-    lastVisited,
-    clientLastJob: l.clientLastJobDate ?? null,
-    reqMet,
-    apiNumber: l.apiNumber,
-    siteContact: l.siteContact,
-    notes: l.accessNotes,
-    county: l.county,
-    state: l.state,
-    routeLabel: route?.routeLabel ?? route?.code ?? null,
-    status: statusBadge(l.status),
   };
 }
 

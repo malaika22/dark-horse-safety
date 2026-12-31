@@ -22,6 +22,16 @@ export class QuoteListQueryDto extends ListQueryDto {
   @IsUUID()
   customerId?: string;
 
+  @ApiPropertyOptional({ description: 'Quotes for this contact: picked on it, or named on the client\'s form' })
+  @IsOptional()
+  @IsUUID()
+  contactId?: string;
+
+  @ApiPropertyOptional({ description: 'Quotes that became a job at this site' })
+  @IsOptional()
+  @IsUUID()
+  locationId?: string;
+
   @ApiPropertyOptional({ description: 'Owner id, the name of a rep with no login, or "unassigned"' })
   @IsOptional()
   @IsString()

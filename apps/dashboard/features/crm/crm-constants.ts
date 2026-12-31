@@ -8,20 +8,6 @@ export const CUSTOMERS_KPI_SHELL: KpiCell[] = [
   { title: "Without own prices", value: "—", icon: "lightning" },
 ];
 
-export const CONTACTS_KPI_SHELL: KpiCell[] = [
-  { title: "Total Contacts", value: "—", icon: "customers" },
-  { title: "Primary Contacts", value: "—", icon: "time" },
-  { title: "Missing Email", value: "—", icon: "edit" },
-  { title: "Missing Phone", value: "—", icon: "wrench" },
-];
-
-export const LOCATIONS_KPI_SHELL: KpiCell[] = [
-  { title: "Total Locations", value: "—", icon: "document" },
-  { title: "Active Sites", value: "—", icon: "time" },
-  { title: "Inactive", value: "—", icon: "document" },
-  { title: "Missing GPS", value: "—", icon: "lightning" },
-];
-
 export const PRICING_KPI_SHELL: KpiCell[] = [
   { title: "Prices in use", value: "—", icon: "document" },
   { title: "Customers with own prices", value: "—", icon: "time" },
@@ -65,19 +51,6 @@ export const CUSTOMERS_SORT_OPTIONS: SortOption[] = [
   { id: "status", label: "Status" },
 ];
 
-export const CONTACTS_SORT_OPTIONS: SortOption[] = [
-  { id: "fullName", label: "Name" },
-  { id: "code", label: "Code" },
-  // No Created / Status: the handoff load gave every contact the same created time and status.
-];
-
-export const LOCATIONS_SORT_OPTIONS: SortOption[] = [
-  { id: "customer", label: "Customer" },
-  { id: "name", label: "Well name" },
-  // No Created / Status: every handoff site has the same created time and status.
-  { id: "county", label: "County" },
-];
-
 export const PRICING_SORT_OPTIONS: SortOption[] = [
   { id: "customer", label: "Customer" },
   { id: "serviceItem", label: "Item" },
@@ -114,15 +87,6 @@ export const EOD_SORT_OPTIONS: SortOption[] = [
   { id: "pipelineAdded", label: "Pipeline Added" },
   { id: "status", label: "Status" },
 ];
-
-export const CONTACT_DETAIL_TABS = [
-  { id: "overview" as const, label: "Overview" },
-  { id: "activity" as const, label: "Activity" },
-  { id: "quotes" as const, label: "Quotes" },
-  { id: "work-orders" as const, label: "Work Orders" },
-];
-
-export const LOCATION_DETAIL_TABS = [...CONTACT_DETAIL_TABS, { id: "rules" as const, label: "Rules" }];
 
 /** Preferred order of API kpi keys when filling shells. */
 export const KPI_KEY_ORDER = [

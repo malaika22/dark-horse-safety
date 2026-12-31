@@ -1,11 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
+import { assertCanArchive, isClientRecord } from '../../common/client-record';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
   isoDate,
 } from '../../common/services/export.service';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import { UploadsService } from '../../common/services/uploads.service';
 import {
   containsCi,
@@ -15,8 +18,13 @@ import {
 } from '../../common/utils/pagination.util';
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { billedByJob } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
-import { withShownStatus } from '../work-orders/job-shown';
+import { SalesActivitiesService } from '../sales-activities/sales-activities.service';
+import { WorkOrdersService } from '../work-orders/work-orders.service';
+import { countForms } from '../../forms/forms.service';
+import { siteClockIn } from '../../mobile/site-radius';
+import { countChoices } from '../../common/utils/list-choices.util';
 import { yardDayEnd, yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.util';
 import {
   CreateLocationDto,
@@ -24,19 +32,49 @@ import {
   UpdateLocationDto,
 } from './dto/location.dto';
 
-/** Same rule as the GPS Set / GPS Missing badge (crm-mappers mapLocationCard) and the Missing GPS KPI. */
-const GPS_STATUS_MISSING: Prisma.LocationWhereInput[] = ['Missing', 'Offline', 'Not set', 'Unset'].map(
-  (word) => ({ gpsStatus: { contains: word, mode: 'insensitive' } }),
-);
-const GPS_MISSING: Prisma.LocationWhereInput = {
-  OR: [{ latitude: null }, { longitude: null }, ...GPS_STATUS_MISSING],
-};
-// Spelled out rather than NOT GPS_MISSING, which would drop rows whose gpsStatus is null.
-const GPS_SET: Prisma.LocationWhereInput = {
-  latitude: { not: null },
-  longitude: { not: null },
-  OR: [{ gpsStatus: null }, { NOT: { OR: GPS_STATUS_MISSING } }],
-};
+/** GPS is set when the site has coordinates. The stored gpsStatus word goes stale, so nothing reads it. */
+const GPS_MISSING: Prisma.LocationWhereInput = { OR: [{ latitude: null }, { longitude: null }] };
+const GPS_SET: Prisma.LocationWhereInput = { latitude: { not: null }, longitude: { not: null } };
+/** The work orders a site's list counts: also the client's, no test rows. */
+const JOBS: Prisma.WorkOrderWhereInput = { AND: [REAL_WORK_ORDER, { archivedAt: null }] };
+const NO_STATE = 'none';
+
+const LINKS = {
+  customer: { select: { id: true, name: true, code: true, clockInRadius: true } },
+  siteContactRef: { select: { id: true, fullName: true, mobile: true, officePhone: true, email: true, archivedAt: true } },
+} satisfies Prisma.LocationInclude;
+
+/** What the site's history says about it: names, no ids. */
+const facts = (site: Prisma.LocationGetPayload<{ include: typeof LINKS }>) => ({
+  name: site.name,
+  customer: site.customer.name,
+  city: site.city,
+  county: site.county,
+  state: site.state,
+  latitude: site.latitude,
+  longitude: site.longitude,
+  siteContact: site.siteContactRef?.fullName ?? site.siteContact,
+  accessNotes: site.accessNotes,
+  clockInRadius: site.geofenceRadius,
+  gpsRequired: site.gpsRequired,
+  emsNumber: site.emsEmergency,
+  fireNumber: site.fireEmergency,
+  fireOffice: site.fireNonEmergency,
+  policeNumber: site.policeEmergency,
+  policeOffice: site.policeNonEmergency,
+  ambulance: site.ambulance,
+  hospital: site.nearestHospital,
+  hospitalPhone: site.hospitalPhone,
+  hospitalAddress: site.hospitalAddress,
+  hospitalDriveTime: site.hospitalDriveTime,
+  musterPoint: site.musterPoint,
+  siteType: site.siteType,
+  apiNumber: site.apiNumber,
+  wellPadNumber: site.wellPadNumber,
+  status: site.status,
+  photos: Array.isArray(site.sitePhotos) ? site.sitePhotos.length : 0,
+  evacuationMap: Boolean(site.evacuationMapUrl),
+});
 
 type ClientSiteRow = { location_name?: string | null; customer_name?: string | null; last_job_date?: string | null };
 
@@ -72,7 +110,6 @@ const SORT_MAP: Record<string, string> = {
   code: 'code',
   createdAt: 'createdAt',
   status: 'status',
-  county: 'county',
 };
 
 @Injectable()
@@ -82,6 +119,9 @@ export class LocationsService {
     private readonly codes: CodeGeneratorService,
     private readonly exportService: ExportService,
     private readonly uploads: UploadsService,
+    private readonly events: RecordEventsService,
+    private readonly workOrders: WorkOrdersService,
+    private readonly sales: SalesActivitiesService,
   ) {}
 
   /** Persist any base64 payloads to disk; DB keeps URL metadata only. */
@@ -147,7 +187,9 @@ export class LocationsService {
     const and: Prisma.LocationWhereInput[] = [];
     if (!query.includeArchived) and.push({ archivedAt: null });
     if (query.customerId) and.push({ customerId: query.customerId });
-    if (query.county) and.push({ county: containsCi(query.county) });
+    if (query.county) and.push({ county: { equals: query.county, mode: 'insensitive' } });
+    if (query.state) and.push(query.state === NO_STATE ? { OR: [{ state: null }, { state: '' }] } : { state: { equals: query.state, mode: 'insensitive' } });
+    if (query.workOrders) and.push({ workOrders: query.workOrders === 'any' ? { some: JOBS } : { none: JOBS } });
     const status = parseCrmRecordStatus(query.status);
     if (status) and.push({ status });
     if (query.gpsRequired !== undefined)
@@ -191,53 +233,58 @@ export class LocationsService {
   ): Prisma.LocationOrderByWithRelationInput[] {
     const dir = direction === 'asc' ? 'asc' : 'desc';
     if (sort === 'customer') return [{ customer: { name: dir } }, { name: dir }, { id: 'asc' }];
+    if (sort === 'county') return [{ county: { sort: dir, nulls: 'last' } }, { name: 'asc' }, { id: 'asc' }];
     return orderByFrom(sort, direction, SORT_MAP, {
       createdAt: 'desc',
     }) as Prisma.LocationOrderByWithRelationInput[];
   }
 
+  /** One page of ids by last visit, the day the list shows: of a work order, else the client's own last job date. Never visited comes last. */
+  private async idsByLastVisit(where: Prisma.LocationWhereInput, direction: 'asc' | 'desc' | undefined, skip: number, take: number) {
+    // shortcut: reads every matching site (3,937 today) to sort; store the date on Location if that gets slow.
+    const [sites, clientJobs] = await Promise.all([
+      this.prisma.location.findMany({ where, select: { id: true, code: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.clientLastJobs(),
+    ]);
+    const visits = await this.lastVisits(sites.map((site) => site.id));
+    const day = ({ id, code }: (typeof sites)[number]) => visits.get(id)?.toISOString().slice(0, 10) ?? clientJobs.get(code) ?? '';
+    const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    return sites
+      .map((site) => ({ id: site.id, day: day(site) }))
+      .sort((a, b) => (!a.day || !b.day ? Number(!a.day) - Number(!b.day) : direction === 'asc' ? order(a.day, b.day) : order(b.day, a.day)))
+      .slice(skip, skip + take)
+      .map((site) => site.id);
+  }
+
   async list(query: LocationListQueryDto) {
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const where = this.where(query);
-    const [total, items] = await this.prisma.$transaction([
+    const byVisit = query.sort === 'lastVisited' ? await this.idsByLastVisit(where, query.direction, skip, take) : null;
+    const [total, found] = await this.prisma.$transaction([
       this.prisma.location.count({ where }),
       this.prisma.location.findMany({
-        where,
-        skip,
-        take,
+        where: byVisit ? { id: { in: byVisit } } : where,
+        ...(byVisit ? {} : { skip, take }),
         orderBy: this.listOrderBy(query.sort, query.direction),
-        include: {
-          customer: {
-          select: { id: true, name: true, code: true, clockInRadius: true },
-        },
-          workOrders: {
-            where: openWorkOrderWhere(),
-            take: 1,
-            orderBy: [{ serviceDate: 'desc' }, { createdAt: 'desc' }],
-            select: { serviceDate: true, createdAt: true },
-          },
-          routeRules: {
-            where: { archivedAt: null },
-            take: 1,
-            orderBy: { createdAt: 'desc' },
-            select: { id: true, code: true, routeLabel: true },
-          },
-          _count: {
-            select: {
-              workOrders: { where: openWorkOrderWhere() },
-            },
-          },
-        },
+        include: { customer: LINKS.customer, _count: { select: { workOrders: { where: JOBS } } } },
       }),
     ]);
+    const items = byVisit ? byVisit.flatMap((id) => found.filter((site) => site.id === id)) : found;
     const [visits, clientJobs] = await Promise.all([this.lastVisits(items.map((loc) => loc.id)), this.clientLastJobs()]);
-    const withOpenJobs = items.map(({ _count, ...loc }) => ({
-      ...loc,
-      openJobs: _count.workOrders,
-      lastVisitedAt: visits.get(loc.id) ?? null,
-      clientLastJobDate: clientJobs.get(loc.code) ?? null,
-    }));
-    return { data: paginate(withOpenJobs, total, page, pageSize) };
+    return {
+      data: paginate(
+        items.map(({ _count, ...loc }) => ({
+          ...loc,
+          jobs: _count.workOrders,
+          imported: isClientRecord('SITE', loc),
+          lastVisitedAt: visits.get(loc.id) ?? null,
+          clientLastJobDate: clientJobs.get(loc.code) ?? null,
+        })),
+        total,
+        page,
+        pageSize,
+      ),
+    };
   }
 
   private clientJobs?: Promise<Map<string, string>>;
@@ -273,51 +320,26 @@ export class LocationsService {
     return new Map(rows.filter((row) => row.locationId && row._max.serviceDate).map((row) => [row.locationId as string, row._max.serviceDate as Date]));
   }
 
-  async kpi() {
-    const base = { archivedAt: null as null };
-    const [total, active, inactive, missingGps, inactiveSample] =
-      await Promise.all([
-        this.prisma.location.count({ where: base }),
-        this.prisma.location.count({
-          where: { ...base, status: CrmRecordStatus.ACTIVE },
-        }),
-        this.prisma.location.count({
-          where: { ...base, status: CrmRecordStatus.INACTIVE },
-        }),
-        this.prisma.location.count({
-          where: {
-            ...base,
-            ...GPS_MISSING,
-          },
-        }),
-        this.prisma.location.findFirst({
-          where: { ...base, status: CrmRecordStatus.INACTIVE },
-          orderBy: { updatedAt: 'desc' },
-          select: { updatedAt: true, siteType: true, accessNotes: true },
-        }),
-      ]);
-
-    let inactiveDetail: string | undefined;
-    if (inactiveSample) {
-      const since = inactiveSample.updatedAt.toLocaleString('en-US', {
-        month: 'short',
-        year: 'numeric',
-      });
-      const reason =
-        inactiveSample.siteType?.trim() ||
-        inactiveSample.accessNotes?.trim()?.split(/[\n.]/)[0]?.trim() ||
-        'Inactive';
-      inactiveDetail = `Inactive since ${since} · ${reason}`;
-    }
-
+  /** The figures and the filter choices of the list. Every number is the number of sites that choice gives. */
+  async filters(query: LocationListQueryDto) {
+    const { customerId, state, county, gps, workOrders, ...rest } = query;
+    const [sites, worked] = await Promise.all([
+      this.prisma.location.findMany({
+        where: this.where(rest),
+        select: { id: true, state: true, county: true, latitude: true, longitude: true, customer: { select: { id: true, name: true } } },
+      }),
+      this.prisma.workOrder.groupBy({ by: ['locationId'], where: { AND: [JOBS, { locationId: { not: null } }] } }),
+    ]);
+    const withJobs = new Set(worked.map((row) => row.locationId));
+    const one = (value: string | null | undefined, label = value ?? '') => (value ? [{ value, label }] : []);
     return {
-      data: {
-        total,
-        active,
-        inactive,
-        missingGps,
-        ...(inactiveDetail ? { inactiveDetail } : {}),
-      },
+      data: countChoices(sites, { customerId, state, county, gps, workOrders }, {
+        customerId: (site) => one(site.customer.id, site.customer.name),
+        state: (site) => one(site.state || NO_STATE),
+        county: (site) => one(site.county),
+        gps: (site) => one(site.latitude == null || site.longitude == null ? 'missing' : 'set'),
+        workOrders: (site) => one(withJobs.has(site.id) ? 'any' : 'none'),
+      }, ['gps', 'workOrders']),
     };
   }
 
@@ -331,92 +353,70 @@ export class LocationsService {
         latitude: true,
         longitude: true,
         status: true,
-        customerId: true,
-        gpsRequired: true,
-        gpsStatus: true,
-        geofenceRadius: true,
         customer: { select: { id: true, name: true } },
-        _count: {
-          select: {
-            workOrders: { where: openWorkOrderWhere() },
-          },
-        },
+        _count: { select: { workOrders: { where: JOBS } } },
       },
       take: 5000,
     });
-    return {
-      data: pins.map(({ _count, ...pin }) => ({
-        ...pin,
-        openJobs: _count.workOrders,
-      })),
-    };
+    return { data: pins.map(({ _count, ...pin }) => ({ ...pin, jobs: _count.workOrders })) };
   }
 
+  /** The record itself: the edit form. */
   async getById(id: string) {
-    const location = await this.prisma.location.findUnique({
-      where: { id },
-      include: {
-        customer: {
-          select: { id: true, name: true, code: true, clockInRadius: true },
-        },
-        routeRules: {
-          where: { archivedAt: null },
-          take: 20,
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            code: true,
-            routeLabel: true,
-            geofenceRadius: true,
-            gpsRequired: true,
-            clockInWindow: true,
-            routeFrom: true,
-            expectedTravelTime: true,
-            status: true,
-            locationId: true,
-            customerId: true,
-          },
-        },
-        workOrders: {
-          where: openWorkOrderWhere(),
-          take: 5,
-          orderBy: [{ serviceDate: 'desc' }, { createdAt: 'desc' }],
-          select: {
-            id: true,
-            code: true,
-            serviceDate: true,
-            createdAt: true,
-            status: true,
-          },
-        },
-        _count: {
-          select: {
-            workOrders: { where: openWorkOrderWhere() },
-          },
-        },
-      },
-    });
-    if (!location) {
-      throw new NotFoundException({
-        code: 'NOT_FOUND',
-        message: 'Location not found',
-      });
-    }
-    const { _count, ...rest } = location;
-    const [workOrders, visits, neighbors, clientJobs] = await Promise.all([
-      // Each open job with the status its own page shows.
-      withShownStatus(this.prisma, location.workOrders),
-      this.lastVisits([location.id]),
-      this.neighbors(location.id, location.customer.name, location.name),
+    return { data: await this.find(this.prisma, id) };
+  }
+
+  private async find(db: Pick<PrismaService, 'location'> | Prisma.TransactionClient, id: string) {
+    const site = await db.location.findUnique({ where: { id }, include: LINKS });
+    if (!site) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Location not found' });
+    return site;
+  }
+
+  /** The site page's header and Overview, and how much each of its other tabs holds. */
+  async overview(id: string) {
+    const site = await this.find(this.prisma, id);
+    const here: Prisma.WorkOrderWhereInput = { AND: [JOBS, { locationId: id }] };
+    const live = { customerId: site.customerId, archivedAt: null };
+    const flagsFrom = new Date(Date.now() - 30 * 864e5);
+    const [
+      latest, own, openJobs, nextJob, visits, clientJobs, forms, quotes, customerQuotes, activities, rules, clockIn, gpsFlags, history, neighbors,
+    ] = await Promise.all([
+      this.workOrders.list({ locationId: id, pageSize: 5, sort: 'serviceDate', direction: 'desc' }),
+      this.prisma.workOrder.findMany({ where: here, select: { id: true } }),
+      this.prisma.workOrder.count({ where: openWorkOrderWhere({ locationId: id }) }),
+      this.prisma.workOrder.findFirst({
+        where: openWorkOrderWhere({ locationId: id, serviceDate: { gt: yardDayEnd(yardTodayYmd()) } }),
+        orderBy: [{ serviceDate: 'asc' }, { id: 'asc' }],
+        select: { id: true, code: true, serviceDate: true },
+      }),
+      this.lastVisits([id]),
       this.clientLastJobs(),
+      countForms(this.prisma, { locationId: id }),
+      // The same rows as the Quotes tab's list.
+      this.prisma.quote.count({ where: { archivedAt: null, workOrders: { some: { locationId: id, archivedAt: null } } } }),
+      this.prisma.quote.count({ where: live }),
+      this.sales.list({ locationId: id, pageSize: 3, sort: 'activityAt', direction: 'desc' }),
+      this.prisma.routeRule.count({ where: { ...live, OR: [{ locationId: id }, { locationId: null }] } }),
+      siteClockIn(this.prisma, site),
+      this.prisma.gpsFlag.findMany({ where: { locationId: id, flaggedAt: { gte: flagsFrom } }, orderBy: { flaggedAt: 'desc' }, select: { id: true, flaggedAt: true, flagType: true } }),
+      this.prisma.recordEvent.count({ where: { recordType: 'LOCATION', recordId: id } }),
+      this.neighbors(id, site.customer.name, site.name),
     ]);
+    const billed = [...(await billedByJob(this.prisma, own.map((job) => job.id))).values()];
     return {
       data: {
-        ...rest,
-        workOrders,
-        openJobs: _count.workOrders,
-        lastVisitedAt: visits.get(location.id) ?? null,
-        clientLastJobDate: clientJobs.get(location.code) ?? null,
+        ...site,
+        imported: isClientRecord('SITE', site),
+        counts: { jobs: latest.data.total, openJobs, forms, quotes, customerQuotes, activities: activities.data.total, rules, history },
+        billed: { total: Math.round(billed.reduce((sum, amount) => sum + amount, 0) * 100) / 100, jobs: billed.length },
+        lastVisitedAt: visits.get(id) ?? null,
+        clientLastJobDate: clientJobs.get(site.code) ?? null,
+        nextJob,
+        latestJobs: latest.data.items,
+        latestActivities: activities.data.items,
+        clockIn,
+        /** Of the last 30 days. */
+        gpsFlags,
         neighbors,
       },
     };
@@ -461,68 +461,64 @@ export class LocationsService {
     return { prevId: prev?.id ?? null, nextId: next?.id ?? null, position: position + 1, total };
   }
 
-  async create(dto: CreateLocationDto) {
+  async create(dto: CreateLocationDto, user: AuthUser) {
     const code = await this.codes.next('location');
-    const location = await this.prisma.location.create({
-      data: {
-        code,
-        name: dto.name,
-        wellPadNumber: dto.wellPadNumber,
-        apiNumber: dto.apiNumber,
-        county: dto.county,
-        state: dto.state,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        siteType: dto.siteType,
-        status:
-          parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
-        accessNotes: dto.accessNotes,
-        siteContact: dto.siteContact,
-        siteContactId: dto.siteContactId,
-        geofenceRadius: dto.geofenceRadius,
-        geofenceOverride: dto.geofenceOverride ?? false,
-        gpsRequired: dto.gpsRequired ?? false,
-        nearestHospital: dto.nearestHospital,
-        hospitalPhone: dto.hospitalPhone,
-        hospitalAddress: dto.hospitalAddress,
-        hospitalDriveTime: dto.hospitalDriveTime,
-        fireEmergency: dto.fireEmergency,
-        fireNonEmergency: dto.fireNonEmergency,
-        policeEmergency: dto.policeEmergency,
-        policeNonEmergency: dto.policeNonEmergency,
-        ambulance: dto.ambulance,
-        emsEmergency: dto.emsEmergency,
-        musterPoint: dto.musterPoint,
-        city: dto.city,
-        customerId: dto.customerId,
-      },
-    });
-
+    const id = randomUUID();
     const sitePhotos =
       dto.sitePhotos !== undefined
-        ? await this.persistSitePhotos(location.id, dto.sitePhotos)
+        ? await this.persistSitePhotos(id, dto.sitePhotos)
         : undefined;
     const evacuationMapUrl =
       dto.evacuationMapUrl !== undefined
-        ? await this.persistEvacuationMap(location.id, dto.evacuationMapUrl)
+        ? await this.persistEvacuationMap(id, dto.evacuationMapUrl)
         : undefined;
 
-    if (sitePhotos !== undefined || evacuationMapUrl !== undefined) {
-      const updated = await this.prisma.location.update({
-        where: { id: location.id },
+    const site = await this.prisma.$transaction(async (tx) => {
+      await tx.location.create({
         data: {
-          ...(sitePhotos !== undefined ? { sitePhotos } : {}),
-          ...(evacuationMapUrl !== undefined ? { evacuationMapUrl } : {}),
+          id,
+          code,
+          name: dto.name,
+          wellPadNumber: dto.wellPadNumber,
+          apiNumber: dto.apiNumber,
+          county: dto.county,
+          state: dto.state,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          siteType: dto.siteType,
+          status:
+            parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
+          accessNotes: dto.accessNotes,
+          siteContact: dto.siteContact,
+          siteContactId: dto.siteContactId,
+          geofenceRadius: dto.geofenceRadius,
+          geofenceOverride: dto.geofenceOverride ?? false,
+          gpsRequired: dto.gpsRequired ?? false,
+          nearestHospital: dto.nearestHospital,
+          hospitalPhone: dto.hospitalPhone,
+          hospitalAddress: dto.hospitalAddress,
+          hospitalDriveTime: dto.hospitalDriveTime,
+          fireEmergency: dto.fireEmergency,
+          fireNonEmergency: dto.fireNonEmergency,
+          policeEmergency: dto.policeEmergency,
+          policeNonEmergency: dto.policeNonEmergency,
+          ambulance: dto.ambulance,
+          emsEmergency: dto.emsEmergency,
+          musterPoint: dto.musterPoint,
+          city: dto.city,
+          customerId: dto.customerId,
+          sitePhotos,
+          evacuationMapUrl,
         },
       });
-      return { data: updated };
-    }
-
-    return { data: location };
+      await this.events.record(tx, { type: 'LOCATION', id, action: 'SITE_ADDED', user });
+      return this.find(tx, id);
+    });
+    return { data: site };
   }
 
-  async update(id: string, dto: UpdateLocationDto) {
-    await this.ensureExists(id);
+  async update(id: string, dto: UpdateLocationDto, user: AuthUser) {
+    await this.find(this.prisma, id);
 
     const sitePhotos =
       dto.sitePhotos !== undefined
@@ -533,98 +529,109 @@ export class LocationsService {
         ? await this.persistEvacuationMap(id, dto.evacuationMapUrl)
         : undefined;
 
-    const location = await this.prisma.location.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name } : {}),
-        ...(dto.wellPadNumber !== undefined
-          ? { wellPadNumber: dto.wellPadNumber }
-          : {}),
-        ...(dto.apiNumber !== undefined ? { apiNumber: dto.apiNumber } : {}),
-        ...(dto.county !== undefined ? { county: dto.county } : {}),
-        ...(dto.state !== undefined ? { state: dto.state } : {}),
-        ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
-        ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
-        ...(dto.siteType !== undefined ? { siteType: dto.siteType } : {}),
-        ...(dto.status !== undefined
-          ? {
-              status:
-                parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
-            }
-          : {}),
-        ...(dto.accessNotes !== undefined
-          ? { accessNotes: dto.accessNotes }
-          : {}),
-        ...(dto.siteContact !== undefined
-          ? { siteContact: dto.siteContact }
-          : {}),
-        ...(dto.siteContactId !== undefined
-          ? { siteContactId: dto.siteContactId }
-          : {}),
-        ...(dto.geofenceRadius !== undefined
-          ? { geofenceRadius: dto.geofenceRadius }
-          : {}),
-        ...(dto.geofenceOverride !== undefined
-          ? { geofenceOverride: dto.geofenceOverride }
-          : {}),
-        ...(dto.gpsRequired !== undefined
-          ? { gpsRequired: dto.gpsRequired }
-          : {}),
-        ...(dto.nearestHospital !== undefined
-          ? { nearestHospital: dto.nearestHospital }
-          : {}),
-        ...(dto.hospitalPhone !== undefined
-          ? { hospitalPhone: dto.hospitalPhone }
-          : {}),
-        ...(dto.hospitalAddress !== undefined
-          ? { hospitalAddress: dto.hospitalAddress }
-          : {}),
-        ...(dto.hospitalDriveTime !== undefined
-          ? { hospitalDriveTime: dto.hospitalDriveTime }
-          : {}),
-        ...(dto.fireEmergency !== undefined
-          ? { fireEmergency: dto.fireEmergency }
-          : {}),
-        ...(dto.fireNonEmergency !== undefined
-          ? { fireNonEmergency: dto.fireNonEmergency }
-          : {}),
-        ...(dto.policeEmergency !== undefined
-          ? { policeEmergency: dto.policeEmergency }
-          : {}),
-        ...(dto.policeNonEmergency !== undefined
-          ? { policeNonEmergency: dto.policeNonEmergency }
-          : {}),
-        ...(dto.ambulance !== undefined ? { ambulance: dto.ambulance } : {}),
-        ...(dto.emsEmergency !== undefined ? { emsEmergency: dto.emsEmergency } : {}),
-        ...(dto.musterPoint !== undefined
-          ? { musterPoint: dto.musterPoint }
-          : {}),
-        ...(sitePhotos !== undefined ? { sitePhotos } : {}),
-        ...(evacuationMapUrl !== undefined ? { evacuationMapUrl } : {}),
-        ...(dto.city !== undefined ? { city: dto.city } : {}),
-        ...(dto.customerId !== undefined
-          ? { customerId: dto.customerId }
-          : {}),
-      },
+    return this.change(id, 'SITE_CHANGED', user, async (tx, site) => {
+      await tx.location.update({
+        where: { id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(dto.wellPadNumber !== undefined
+            ? { wellPadNumber: dto.wellPadNumber }
+            : {}),
+          ...(dto.apiNumber !== undefined ? { apiNumber: dto.apiNumber } : {}),
+          ...(dto.county !== undefined ? { county: dto.county } : {}),
+          ...(dto.state !== undefined ? { state: dto.state } : {}),
+          ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
+          ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
+          ...(dto.siteType !== undefined ? { siteType: dto.siteType } : {}),
+          ...(dto.status !== undefined
+            ? {
+                status:
+                  parseCrmRecordStatus(dto.status) ?? CrmRecordStatus.ACTIVE,
+              }
+            : {}),
+          ...(dto.accessNotes !== undefined
+            ? { accessNotes: dto.accessNotes }
+            : {}),
+          ...(dto.siteContact !== undefined
+            ? { siteContact: dto.siteContact }
+            : {}),
+          ...(dto.siteContactId !== undefined
+            ? { siteContactId: dto.siteContactId }
+            : {}),
+          ...(dto.geofenceRadius !== undefined
+            ? { geofenceRadius: dto.geofenceRadius }
+            : {}),
+          ...(dto.geofenceOverride !== undefined
+            ? { geofenceOverride: dto.geofenceOverride }
+            : {}),
+          ...(dto.gpsRequired !== undefined
+            ? { gpsRequired: dto.gpsRequired }
+            : {}),
+          ...(dto.nearestHospital !== undefined
+            ? { nearestHospital: dto.nearestHospital }
+            : {}),
+          ...(dto.hospitalPhone !== undefined
+            ? { hospitalPhone: dto.hospitalPhone }
+            : {}),
+          ...(dto.hospitalAddress !== undefined
+            ? { hospitalAddress: dto.hospitalAddress }
+            : {}),
+          ...(dto.hospitalDriveTime !== undefined
+            ? { hospitalDriveTime: dto.hospitalDriveTime }
+            : {}),
+          ...(dto.fireEmergency !== undefined
+            ? { fireEmergency: dto.fireEmergency }
+            : {}),
+          ...(dto.fireNonEmergency !== undefined
+            ? { fireNonEmergency: dto.fireNonEmergency }
+            : {}),
+          ...(dto.policeEmergency !== undefined
+            ? { policeEmergency: dto.policeEmergency }
+            : {}),
+          ...(dto.policeNonEmergency !== undefined
+            ? { policeNonEmergency: dto.policeNonEmergency }
+            : {}),
+          ...(dto.ambulance !== undefined ? { ambulance: dto.ambulance } : {}),
+          ...(dto.emsEmergency !== undefined ? { emsEmergency: dto.emsEmergency } : {}),
+          ...(dto.musterPoint !== undefined
+            ? { musterPoint: dto.musterPoint }
+            : {}),
+          ...(sitePhotos !== undefined ? { sitePhotos } : {}),
+          ...(evacuationMapUrl !== undefined ? { evacuationMapUrl } : {}),
+          ...(dto.city !== undefined ? { city: dto.city } : {}),
+          ...(dto.customerId !== undefined
+            ? { customerId: dto.customerId }
+            : {}),
+        },
+      });
     });
-    return { data: location };
   }
 
-  async archive(id: string) {
-    await this.ensureExists(id);
-    const location = await this.prisma.location.update({
-      where: { id },
-      data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED },
+  /** Makes a change to one site and writes it down, both or neither. */
+  private async change(id: string, action: string, user: AuthUser, write: (tx: Prisma.TransactionClient, before: Prisma.LocationGetPayload<{ include: typeof LINKS }>) => Promise<unknown>) {
+    const data = await this.prisma.$transaction(async (tx) => {
+      const before = await this.find(tx, id);
+      await write(tx, before);
+      const after = await this.find(tx, id);
+      if (after.status === CrmRecordStatus.ARCHIVED && before.status !== after.status) assertCanArchive('SITE', [before]);
+      const [old, now] = [facts(before), facts(after)];
+      if (JSON.stringify(old) !== JSON.stringify(now)) await this.events.record(tx, { type: 'LOCATION', id, action, old, new: now, user });
+      return after;
     });
-    return { data: location };
+    return { data };
   }
 
-  async bulkArchive(ids: string[]) {
-    const result = await this.prisma.location.updateMany({
-      where: { id: { in: ids } },
-      data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED },
-    });
-    return { data: { updated: result.count } };
+  archive(id: string, user: AuthUser) {
+    return this.change(id, 'SITE_ARCHIVED', user, (tx) =>
+      tx.location.update({ where: { id }, data: { archivedAt: new Date(), status: CrmRecordStatus.ARCHIVED } }),
+    );
+  }
+
+  async bulkArchive(ids: string[], user: AuthUser) {
+    const found = await this.prisma.location.findMany({ where: { id: { in: ids } }, select: { id: true, code: true } });
+    assertCanArchive('SITE', found);
+    for (const { id } of found) await this.archive(id, user);
+    return { data: { updated: found.length } };
   }
 
   async exportCsv(
@@ -642,11 +649,9 @@ export class LocationsService {
       orderBy: { name: 'asc' },
       take: 5000,
       include: {
-        customer: {
-          select: { id: true, name: true, code: true, clockInRadius: true },
-        },
-        // Location.openJobs is a stale column; count the open work orders like the list does.
-        _count: { select: { workOrders: { where: openWorkOrderWhere() } } },
+        customer: LINKS.customer,
+        // Location.openJobs is a stale column; count the work orders like the list does.
+        _count: { select: { workOrders: { where: JOBS } } },
       },
     });
     type Row = (typeof rows)[number];
@@ -681,11 +686,11 @@ export class LocationsService {
         header: 'Geofence',
         value: (r: Row) => r.geofenceRadius,
       },
-      { key: 'openJobs', header: 'Open Jobs', value: (r: Row) => r._count.workOrders },
+      { key: 'jobs', header: 'Work Orders', value: (r: Row) => r._count.workOrders },
       {
         key: 'gpsStatus',
         header: 'GPS Status',
-        value: (r: Row) => r.gpsStatus,
+        value: (r: Row) => (r.latitude == null || r.longitude == null ? 'Missing' : 'Set'),
       },
       {
         key: 'createdAt',
@@ -700,15 +705,5 @@ export class LocationsService {
       columns,
       query.format ?? 'csv',
     );
-  }
-
-  private async ensureExists(id: string) {
-    const found = await this.prisma.location.findUnique({ where: { id } });
-    if (!found) {
-      throw new NotFoundException({
-        code: 'NOT_FOUND',
-        message: 'Location not found',
-      });
-    }
   }
 }

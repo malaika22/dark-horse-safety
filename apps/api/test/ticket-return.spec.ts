@@ -296,7 +296,7 @@ describeWithDatabase('a sales ticket at the office', () => {
     expect(page).toMatchObject({ readOnly: true, amount: 140, detail: { total: 140, versions: [] } });
     const of = (answer: Json) => rows(answer.items).find((row) => word(row.id) === id)!.amount;
     expect([of(await get(`${TICKETS}?q=${client.code}`)), of(await get(`/operations/billing?cycleId=all&q=${client.code}`))]).toEqual([140, 140]);
-    expect((await get(`/crm/contacts/${contact.id}/work-orders`)).lifetimeValue).toBe(140);
+    expect((await get(`/crm/contacts/${contact.id}/overview`)).billed).toEqual({ total: 140, jobs: 1 });
   });
 
   it('billing: one note never writes over another, the list goes on from ticket to ticket, and an old address with the job opens its ticket', async () => {

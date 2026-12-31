@@ -2,926 +2,354 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import {
-  DashboardSelect,
-  DashboardBadge,
-  DashboardBulkSelectBar,
-  DashboardDataTable,
-  DashboardDrawer,
-  DashboardExportMenu,
-  DashboardFilterChips,
-  DashboardListToolbar,
-  DashboardPagination,
-  DashboardRowActionMenu,
-  DashboardSaveNewViewModal,
-  DashboardSaveViewsModal,
-  DashboardSearchInput,
-  DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
-  DashboardTablePrimaryCell,
-  DashboardToolbarButton,
-  DashboardToolbarIcons,
-  type DashboardDataTableColumn,
-  type DashboardSortDirection,
-  DashboardDateRange,
-} from "@dark-horse-safety/ui";
-import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
-import { mapContactRow } from "@/lib/crm-mappers";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
-import { useCrmList } from "@/lib/use-crm-list";
-import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
-import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-views";
-import { logContactChannel } from "@/lib/crm-activity-log";
+import { DashboardBadge, DashboardBulkSelectBar, DashboardFilterChips, DashboardPagination, DashboardRowActionMenu, DashboardSearchInput, DashboardToolbarButton, cn, nameCase, personCase } from "@dark-horse-safety/ui";
+import { crmApi, type CrmContact } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
+import type { CrmSavedViewItem } from "@/lib/use-crm-saved-views";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import {
-  CONTACTS_KPI_SHELL,
-  CONTACTS_SORT_OPTIONS,
-} from "./crm-constants";
-import type { ContactRow } from "./crm-types";
-import { useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
-import { useCanManage } from "@/features/app-shell/managers-only";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { EmailLink, PhoneLink } from "@/features/records/contact-links";
+import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { RecordLink } from "@/features/records/record-parts";
+import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ExportMenu, SavedViews } from "./list-tools";
+import { count } from "./quote-parts";
 
-/* ── filter state ── */
-type ContactFilters = {
-  customer: string;
-  role: string;
-  isPrimary: boolean;
-  hasEmail: boolean;
-  hasPhone: boolean;
-  assignedRep: string;
-  lastActivityFrom: string;
-  lastActivityTo: string;
-  /** The "Missing Email" saved view (no drawer control). */
-  missingEmail: boolean;
-};
+/** The filters the figures on top set; pressing one replaces the other. */
+const NO_FIGURE = { primary: "", hasPhone: "" };
+/** Only from a saved view: by job title and by last activity. Shown as a chip to take off. */
+const NO_SAVED = { role: "", from: "", to: "" };
+const NO_FILTERS = { ...NO_FIGURE, ...NO_SAVED, customerId: "", rep: "", hasEmail: "" };
+type Filters = typeof NO_FILTERS;
+const FILTER_KEYS = Object.keys(NO_FILTERS) as (keyof Filters)[];
+/** Filters, sort and page as they sit in the URL (?customerId=…&hasPhone=false&page=2). */
+const URL_DEFAULTS = { ...NO_FILTERS, sort: "fullName", dir: "asc", page: "1", pageSize: "25" };
 
-const DEFAULT_FILTERS: ContactFilters = {
-  customer: "",
-  role: "",
-  isPrimary: false,
-  hasEmail: false,
-  hasPhone: false,
-  assignedRep: "",
-  lastActivityFrom: "",
-  lastActivityTo: "",
-  missingEmail: false,
-};
-
-/** Filters, sort and page as they sit in the URL (?customerId=…&sort=createdAt&page=2). */
-const URL_DEFAULTS = {
-  customerId: "", role: "", primary: "", hasEmail: "", hasPhone: "", noEmail: "",
-  rep: "", from: "", to: "",
-  sort: "fullName", dir: "asc", page: "1", pageSize: "25",
-};
-type ContactUrlState = typeof URL_DEFAULTS;
-
-function filtersFromUrl(u: ContactUrlState): ContactFilters {
-  return {
-    customer: u.customerId, role: u.role, assignedRep: u.rep,
-    isPrimary: u.primary === "true", hasEmail: u.hasEmail === "true", hasPhone: u.hasPhone === "true",
-    missingEmail: u.noEmail === "true",
-    lastActivityFrom: u.from, lastActivityTo: u.to,
-  };
-}
-
-function filtersToUrl(f: ContactFilters): Partial<ContactUrlState> {
-  const flag = (b: boolean) => (b ? "true" : "");
-  return {
-    customerId: f.customer, role: f.role, rep: f.assignedRep,
-    primary: flag(f.isPrimary), hasEmail: flag(f.hasEmail), hasPhone: flag(f.hasPhone), noEmail: flag(f.missingEmail),
-    from: f.lastActivityFrom, to: f.lastActivityTo, page: "1",
-  };
-}
-
-function daysAgoIso(days: number) {
-  return addDaysYmd(yardTodayYmd(), -days);
-}
-
-/** Figma default contact saved views (built-in). */
-const CONTACT_VIEW_PRESETS: CrmSavedViewItem[] = [
-  {
-    id: "__preset_all_contacts",
-    label: "All Contacts",
-    builtin: true,
-    payload: { filters: { ...DEFAULT_FILTERS }, query: "" },
-  },
-  {
-    id: "__preset_primary_only",
-    label: "Primary Contacts Only",
-    builtin: true,
-    payload: {
-      filters: { ...DEFAULT_FILTERS, isPrimary: true },
-      query: "",
-    },
-  },
-  {
-    id: "__preset_missing_email",
-    label: "Missing Email",
-    builtin: true,
-    payload: {
-      filters: { ...DEFAULT_FILTERS },
-      query: "",
-      missingEmail: true,
-    },
-  },
-  {
-    id: "__preset_no_activity_90",
-    label: "No Activity 90 Days",
-    builtin: true,
-    payload: {
-      filters: {
-        ...DEFAULT_FILTERS,
-        lastActivityTo: daysAgoIso(90),
-      },
-      query: "",
-    },
-  },
+const SORTS = [
+  { value: "fullName.asc", label: "Name, A to Z" },
+  { value: "fullName.desc", label: "Name, Z to A" },
+  { value: "customer.asc", label: "Customer, A to Z" },
 ];
 
-/** What removing each chip resets. */
-const CHIP_RESET: Record<string, Partial<ContactFilters>> = {
-  customer: { customer: "" },
-  role: { role: "" },
-  primary: { isPrimary: false },
-  email: { hasEmail: false },
-  phone: { hasPhone: false },
-  rep: { assignedRep: "" },
-  from: { lastActivityFrom: "" },
-  to: { lastActivityTo: "" },
-  "no-email": { missingEmail: false },
-};
+const view = (id: string, label: string, filters: Partial<Filters>): CrmSavedViewItem => ({ id, label, builtin: true, payload: { filters, query: "" } });
+const PRESETS = [
+  view("__preset_all_contacts", "All contacts", {}),
+  view("__preset_primary_only", "Main contacts", { primary: "true" }),
+  view("__preset_missing_phone", "No phone number", { hasPhone: "false" }),
+  view("__preset_missing_email", "No email address", { hasEmail: "false" }),
+];
 
-/* ── filter chips ── */
-function chipsFromFilters(
-  f: ContactFilters,
-  opts: {
-    customers: { value: string; label: string }[];
-    roles: { value: string; label: string }[];
-    reps: { value: string; label: string }[];
+/** A saved view from before the filters moved: other names, and yes or no in place of a value. */
+function filtersFromView(saved: Record<string, unknown>, missingEmail: unknown): Filters {
+  const known: Record<string, unknown> = {
+    ...saved,
+    customerId: saved.customerId ?? saved.customer,
+    primary: saved.primary ?? saved.isPrimary,
+    rep: saved.rep ?? saved.assignedRep,
+    hasEmail: missingEmail || saved.missingEmail ? "false" : saved.hasEmail,
+    from: saved.from ?? saved.lastActivityFrom,
+    to: saved.to ?? saved.lastActivityTo,
+  };
+  return Object.fromEntries(FILTER_KEYS.map((key) => [key, known[key] === true ? "true" : typeof known[key] === "string" ? known[key] : ""])) as Filters;
+}
+
+const quiet = "text-[#A1A1AA]";
+const plainLink = "no-underline hover:underline focus-visible:underline";
+
+const COLUMNS: RecordColumn<CrmContact>[] = [
+  {
+    id: "customer",
+    header: "Customer",
+    cell: ({ primaryCustomer, customers }) => {
+      const more = (customers ?? []).filter((link) => link.customer && link.customer.id !== primaryCustomer?.id).length;
+      return primaryCustomer ? (
+        <>
+          <RecordLink href={`/crm/accounts/${primaryCustomer.id}`} className={plainLink}>
+            {nameCase(primaryCustomer.name)}
+          </RecordLink>
+          {more ? <span className={cn("block", quiet)}>and {count(more, "more customer")}</span> : null}
+        </>
+      ) : (
+        <span className={quiet}>No customer</span>
+      );
+    },
   },
-) {
-  const chips: { id: string; label: string }[] = [];
-  if (f.customer.trim())
-    chips.push({
-      id: "customer",
-      label: optionLabel(opts.customers, f.customer.trim()),
-    });
-  if (f.role.trim())
-    chips.push({ id: "role", label: optionLabel(opts.roles, f.role.trim()) });
-  if (f.isPrimary) chips.push({ id: "primary", label: "Primary contact" });
-  if (f.hasEmail) chips.push({ id: "email", label: "Has email" });
-  else if (f.missingEmail) chips.push({ id: "no-email", label: "Missing email" });
-  if (f.hasPhone) chips.push({ id: "phone", label: "Has phone" });
-  if (f.assignedRep.trim())
-    chips.push({
-      id: "rep",
-      label: optionLabel(opts.reps, f.assignedRep.trim()),
-    });
-  if (f.lastActivityFrom.trim())
-    chips.push({ id: "from", label: `From ${f.lastActivityFrom.trim()}` });
-  if (f.lastActivityTo.trim())
-    chips.push({ id: "to", label: `To ${f.lastActivityTo.trim()}` });
-  return chips;
-}
+  {
+    id: "phone",
+    header: "Phone",
+    className: "w-[170px]",
+    cell: ({ mobile, officePhone }) => (mobile || officePhone ? <PhoneLink phone={mobile || officePhone} /> : <span className={quiet}>No phone</span>),
+  },
+  { id: "email", header: "Email", cell: ({ email }) => <EmailLink email={email} /> },
+  { id: "area", header: "Area", className: "w-[180px]", cell: ({ locationLabel }) => (locationLabel ? nameCase(locationLabel) : null) },
+];
 
-/* ── contacts filters drawer ── */
-function ContactsFiltersDrawer({
-  open,
-  onClose,
-  value,
-  onChange,
-  onApply,
-  onClearAll,
-  customerOptions,
-  roleOptions,
-  repOptions,
-}: {
-  open: boolean;
-  onClose: () => void;
-  value: ContactFilters;
-  onChange: (f: ContactFilters) => void;
-  onApply: () => void;
-  onClearAll: () => void;
-  customerOptions: { value: string; label: string }[];
-  roleOptions: { value: string; label: string }[];
-  repOptions: { value: string; label: string }[];
-}) {
-  function patch(p: Partial<ContactFilters>) { onChange({ ...value, ...p }); }
-
-  return (
-    <DashboardDrawer
-      open={open}
-      onClose={onClose}
-      title="Filters"
-      footer={
-        <div className="flex items-center gap-2">
-          <DashboardToolbarButton onClick={onClose} className="flex-1 justify-center">
-            Close
-          </DashboardToolbarButton>
-          <DashboardToolbarButton onClick={() => { onClearAll(); }} className="flex-1 justify-center">
-            Clear All
-          </DashboardToolbarButton>
-          <DashboardToolbarButton
-            variant="primary"
-            onClick={() => { onApply(); onClose(); }}
-            className="flex-1 justify-center"
-          >
-            Apply
-          </DashboardToolbarButton>
-        </div>
-      }
-    >
-      <div className="space-y-4">
-        <FilterSelectRow
-          label="Customer"
-          value={value.customer}
-          options={customerOptions}
-          onChange={(v) => patch({ customer: v })}
-        />
-        {roleOptions.length ? (
-          <FilterSelectRow
-            label="Role"
-            value={value.role}
-            options={roleOptions}
-            onChange={(v) => patch({ role: v })}
-          />
-        ) : null}
-        <FilterToggleRow
-          label="Is Primary Contact?"
-          checked={value.isPrimary}
-          onChange={(v) => patch({ isPrimary: v })}
-        />
-        <FilterToggleRow
-          label="Has Email?"
-          checked={value.hasEmail}
-          onChange={(v) => patch({ hasEmail: v })}
-        />
-        <FilterToggleRow
-          label="Has Phone?"
-          checked={value.hasPhone}
-          onChange={(v) => patch({ hasPhone: v })}
-        />
-        <FilterSelectRow
-          label="Assigned Rep"
-          value={value.assignedRep}
-          options={repOptions}
-          onChange={(v) => patch({ assignedRep: v })}
-        />
-        <div className="flex flex-col gap-2">
-          <p className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
-            Last Activity
-          </p>
-          <DashboardDateRange
-            label="Last activity"
-            from={value.lastActivityFrom}
-            to={value.lastActivityTo}
-            onChange={({ from, to }) => patch({ lastActivityFrom: from, lastActivityTo: to })}
-            className="h-8 w-full rounded-md border-0 text-[12px]"
-          />
-        </div>
-      </div>
-    </DashboardDrawer>
-  );
-}
-
-function FilterSelectRow({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="shrink-0 font-sans text-[12px] uppercase text-[#E4E4E7]">
-        {label}
-      </p>
-      <div className="relative min-w-0 flex-1 max-w-[200px]">
-        <DashboardSelect
-          aria-label={label}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-8 w-full rounded-md border-0 bg-[#18181B] px-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none"
-        >
-          <option value="">Any</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </DashboardSelect>
-      </div>
-    </div>
-  );
-}
-
-function FilterToggleRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-        {label}
-      </p>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#E4E4E7] transition-colors"
-      >
-        <span
-          className={`absolute h-3.5 w-3.5 rounded-full bg-[#27272A] shadow transition-transform ${
-            checked ? "translate-x-[18px]" : "translate-x-1"
-          }`}
-        />
-      </button>
-    </div>
-  );
-}
-
-/* ── page ── */
 export function ContactsPage() {
+  useRememberListUrl();
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <ContactList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+}
+
+function ContactList() {
   const canManage = useCanManage();
   const router = useRouter();
   const { askConfirm, dialogs } = useCrmDialogs();
-
-  const [query,          setQuery]          = useUrlSearch();
-  const [filtersOpen,    setFiltersOpen]    = React.useState(false);
-  // Filters, sort and page live in the URL, so refresh, Back and shared links keep them.
+  const [query, setQuery] = useUrlSearch();
+  const q = useDebouncedValue(query.trim());
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
-  const urlReady = useUrlReady();
-  const appliedFilters = React.useMemo(() => filtersFromUrl(url), [url]);
-  const setAppliedFilters = (f: ContactFilters) => setUrl(filtersToUrl(f));
-  const [draftFilters,   setDraftFilters]   = React.useState<ContactFilters>(appliedFilters);
-  const sortField = url.sort;
-  const sortDir: DashboardSortDirection = url.dir === "desc" ? "desc" : "asc";
-  const setSortField = (sort: string) => setUrl({ sort, page: "1" });
-  const setSortDir = (dir: DashboardSortDirection) => setUrl({ dir, page: "1" });
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const page = Math.max(1, Number(url.page) || 1);
   const pageSize = Number(url.pageSize) || 25;
-  const setPage = (p: number) => setUrl({ page: String(p) });
-  const setPageSize = (size: number) => setUrl({ pageSize: String(size), page: "1" });
-  const [selectedIds,    setSelectedIds]    = React.useState<string[]>([]);
-  const [savedViewsOpen, setSavedViewsOpen] = React.useState(false);
-  const [saveNewOpen,    setSaveNewOpen]    = React.useState(false);
-  const {
-    savedViews,
-    activeViewId,
-    setActiveViewId,
-    createView,
-    deleteView,
-  } = useCrmSavedViews("CONTACTS");
+  /** Another filter starts at the first page. */
+  const filter = (patch: Partial<Filters>) => setUrl({ ...patch, page: "1" });
 
-  const viewsForModal = React.useMemo(() => {
-    const apiLabels = new Set(
-      savedViews.map((v) => v.label.trim().toLowerCase()),
+  const asked = {
+    q: q || undefined,
+    customerId: url.customerId || undefined,
+    assignedRepId: url.rep || undefined,
+    isPrimary: url.primary || undefined,
+    hasPhone: url.hasPhone || undefined,
+    hasEmail: url.hasEmail || undefined,
+    roleTitle: url.role || undefined,
+    lastActivityFrom: url.from || undefined,
+    lastActivityTo: url.to || undefined,
+  };
+  const sorted = { ...asked, sort: url.sort, direction: url.dir === "desc" ? ("desc" as const) : ("asc" as const) };
+  const list = useRecordData(JSON.stringify([sorted, page, pageSize]), () => crmApi.listContacts({ ...sorted, page, pageSize }));
+  const figures = useRecordData(JSON.stringify(asked), () => crmApi.contactFilters(asked));
+  const reload = () => {
+    list.reload();
+    figures.reload();
+  };
+
+  if (!list.data || !figures.data) {
+    const error = list.error ?? figures.error;
+    return (
+      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+        {null}
+      </OpsDetailStateGate>
     );
-    const presets = CONTACT_VIEW_PRESETS.filter(
-      (p) => !apiLabels.has(p.label.trim().toLowerCase()),
-    );
-    return [...presets, ...savedViews];
-  }, [savedViews]);
-
-  React.useEffect(() => {
-    if (!activeViewId) setActiveViewId(CONTACT_VIEW_PRESETS[0]!.id);
-  }, [activeViewId, setActiveViewId]);
-
-  const { lookups, customers, repFilters: reps } = useCrmLookups({ includeLocations: false });
-  const roleOptions = lookupOptions(lookups, "contactRolesInUse");
-  // A name-only rep matches contacts of the accounts that rep owns.
-  const repOptions = React.useMemo(
-    () => [{ value: "unassigned", label: "Unassigned" }, ...reps],
-    [reps],
-  );
-
-  const extraParams = React.useMemo(() => {
-    const f = appliedFilters;
-    const params: Record<string, string | undefined> = {};
-    if (f.customer) params.customerId = f.customer;
-    if (f.assignedRep) params.assignedRepId = f.assignedRep;
-    if (f.role) params.roleTitle = f.role;
-    if (f.isPrimary) params.isPrimary = "true";
-    if (f.hasEmail) params.hasEmail = "true";
-    else if (f.missingEmail) params.hasEmail = "false";
-    if (f.hasPhone) params.hasPhone = "true";
-    if (f.lastActivityFrom) params.lastActivityFrom = f.lastActivityFrom;
-    if (f.lastActivityTo) params.lastActivityTo = f.lastActivityTo;
-    return Object.keys(params).length ? params : undefined;
-  }, [appliedFilters]);
-
-  const { rows, total, kpiData, loading, initialLoading, error, reload } = useCrmList({
-    list: (p) => crmApi.listContacts(p),
-    mapRow: mapContactRow,
-    kpi: () => crmApi.contactsKpi(),
-    q: query,
-    page,
-    pageSize,
-    sort: sortField,
-    direction: sortDir,
-    extraParams,
-    enabled: urlReady,
-  });
-
-  const chips = chipsFromFilters(appliedFilters, { customers, roles: roleOptions, reps: repOptions });
-
-  const kpiCells = React.useMemo(
-    () =>
-      // A loaded count of 0 is a real 0 (no contact is marked primary), not missing data.
-      kpiCellsFromApi(CONTACTS_KPI_SHELL, kpiData).map((cell) =>
-        cell.title === "Primary Contacts" && kpiData.primary === 0
-          ? { ...cell, value: "0" }
-          : cell,
-      ),
-    [kpiData],
-  );
-
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage  = Math.min(page, pageCount);
-
-
-  function currentViewPayload() {
-    return {
-      filters: appliedFilters,
-      sortField,
-      sortDirection: sortDir,
-      query,
-    };
   }
+  const { items: rows, total } = list.data;
+  const { all, choices } = figures.data;
+  const filtered = Object.values(asked).some(Boolean);
+  const clear = () => {
+    setQuery("");
+    filter(NO_FILTERS);
+  };
 
-  function applySavedViewPayload(payload: unknown) {
-    if (!payload || typeof payload !== "object") return;
-    const p = payload as {
-      filters?: ContactFilters;
-      sortField?: string;
-      sortDirection?: DashboardSortDirection;
-      query?: string;
-      missingEmail?: boolean;
-    };
-    const nextFilters = { ...DEFAULT_FILTERS, ...p.filters, missingEmail: Boolean(p.missingEmail ?? p.filters?.missingEmail) };
-    setUrl({
-      ...filtersToUrl(nextFilters),
-      ...(typeof p.sortField === "string" ? { sort: p.sortField } : {}),
-      ...(p.sortDirection === "asc" || p.sortDirection === "desc" ? { dir: p.sortDirection } : {}),
-    });
-    setDraftFilters(nextFilters);
-    if (typeof p.query === "string") setQuery(p.query);
-  }
-
-  async function runExport(opts?: {
-    format?: "csv" | "pdf" | "xlsx";
-    selectedOnly?: boolean;
-  }) {
+  const change = async (action: () => Promise<unknown>, done: string) => {
     try {
-      if (opts?.selectedOnly && selectedIds.length === 0) {
-        toastApiError(new Error("Select at least one contact to export"));
-        return;
-      }
-      const format = opts?.format ?? "csv";
-      const res = await crmApi.exportContacts({
-        q: query || undefined,
-        sort: sortField,
-        direction: sortDir,
-        format: format === "csv" ? undefined : format,
-        ids: opts?.selectedOnly ? selectedIds.join(",") : undefined,
-        ...extraParams,
-      });
-      if (format === "pdf") {
-        if (!res.data.pdf) throw new Error("No PDF");
-        downloadPdf(res.data.pdf, res.data.filename);
-        toastSuccess("PDF downloaded");
-        return;
-      }
-      if (format === "xlsx") {
-        if (!res.data.xlsx) throw new Error("No Excel file");
-        downloadXlsx(res.data.xlsx, res.data.filename);
-        toastSuccess("Excel downloaded");
-        return;
-      }
-      if (!res.data.csv) throw new Error("No CSV");
-      downloadCsv(res.data.csv, res.data.filename);
-      toastSuccess("Export downloaded");
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  async function handleArchive(id: string) {
-    const ok = await askConfirm({
-      title: "Archive contact",
-      description: "Archive this contact? They will be removed from active lists.",
-      confirmLabel: "Archive",
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await crmApi.archiveContact(id);
-      toastSuccess("Contact archived");
-      reload();
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
-
-  async function handleBulkArchive() {
-    const ok = await askConfirm({
-      title: "Remove contacts",
-      description: `Remove ${selectedIds.length} contact(s) from active lists?`,
-      confirmLabel: "Remove",
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await crmApi.bulkArchiveContacts(selectedIds);
-      toastSuccess("Contacts removed");
+      await action();
+      toastSuccess(done);
       setSelectedIds([]);
       reload();
     } catch (err) {
       toastApiError(err);
     }
-  }
+  };
+  const archive = async (ids: string[]) => {
+    const ok = await askConfirm({
+      title: ids.length === 1 ? "Archive contact" : "Archive contacts",
+      description: `Archive ${count(ids.length, "contact")}? They leave every list in the app.`,
+      confirmLabel: "Archive",
+      destructive: true,
+    });
+    if (ok) await change(() => crmApi.bulkArchiveContacts(ids), `${count(ids.length, "contact")} archived`);
+  };
 
-  async function handleSetPrimary(id: string, customerId?: string) {
-    if (!customerId) {
-      toastApiError(new Error("Contact has no linked customer"));
-      return;
-    }
-    try {
-      await crmApi.setContactPrimary(id, customerId);
-      toastSuccess("Contact set as primary");
-      reload();
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
+  const rowMenu = (contact: CrmContact) => {
+    const customerId = contact.primaryCustomerId;
+    const phone = contact.mobile || contact.officePhone;
+    const link = `contactId=${contact.id}${customerId ? `&customerId=${customerId}` : ""}`;
+    return [
+      { id: "open", label: "Open contact", onSelect: () => router.push(`/crm/contacts/${contact.id}`) },
+      { id: "edit", label: "Edit", onSelect: () => router.push(`/crm/contacts/${contact.id}/edit`) },
+      ...(phone ? [{ id: "call", label: "Call", onSelect: () => window.location.assign(`tel:${phone}`) }] : []),
+      ...(contact.email ? [{ id: "email", label: "Email", onSelect: () => window.location.assign(`mailto:${contact.email}`) }] : []),
+      { id: "quote", label: "New quote", onSelect: () => router.push(`/crm/quotes/new?${link}`) },
+      { id: "log", label: "Log activity", onSelect: () => router.push(`/crm/sales/new?${link}`) },
+      ...(customerId && !contact.isPrimary ? [{ id: "main", label: "Set as main contact", onSelect: () => void change(() => crmApi.setContactPrimary(contact.id, customerId), "Main contact set") }] : []),
+      ...(canManage && !contact.imported ? [{ id: "archive", label: "Archive", destructive: true, onSelect: () => void archive([contact.id]) }] : []),
+    ];
+  };
 
-  const columns: DashboardDataTableColumn<ContactRow>[] = React.useMemo(() => [
+  const columns: RecordColumn<CrmContact>[] = [
     {
       id: "contact",
       header: "Contact",
-      className: "min-w-[130px] max-w-[190px]",
-      cell: (row) => (
-        <DashboardTablePrimaryCell title={row.name} subtitle={row.code} underline />
+      cell: (contact) => (
+        <div className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            aria-label={`Select ${contact.fullName}`}
+            checked={selectedIds.includes(contact.id)}
+            onChange={(event) => setSelectedIds((ids) => (event.target.checked ? [...ids, contact.id] : ids.filter((id) => id !== contact.id)))}
+            className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#E4E4E7]"
+          />
+          <div className="min-w-0">
+            <span className="flex flex-wrap items-center gap-2">
+              <RecordLink href={`/crm/contacts/${contact.id}`} className="font-[510]">
+                {personCase(contact.fullName)}
+              </RecordLink>
+              {contact.isPrimary ? <DashboardBadge>Main contact</DashboardBadge> : null}
+              {contact.doNotContact ? <DashboardBadge variant="warning">Do not contact</DashboardBadge> : null}
+              {contact.status === "ACTIVE" ? null : <DashboardBadge>{contact.status === "INACTIVE" ? "Inactive" : "Needs review"}</DashboardBadge>}
+            </span>
+            <span className={cn("block", quiet)}>{contact.code}</span>
+          </div>
+        </div>
       ),
     },
-    {
-      id: "customer",
-      header: "Customer",
-      className: "min-w-[110px] max-w-[160px]",
-      cell: (row) => row.customer,
-    },
-    {
-      id: "role",
-      header: "Role",
-      className: "min-w-[90px] max-w-[140px]",
-      cell: (row) => row.role,
-    },
-    {
-      id: "email",
-      header: "Email",
-      className: "hidden min-w-[130px] max-w-[180px] lg:table-cell",
-      cell: (row) => row.email,
-    },
-    {
-      id: "phone",
-      header: "Phone",
-      className: "hidden min-w-[110px] max-w-[140px] md:table-cell",
-      cell: (row) => row.phone,
-    },
-    {
-      id: "location",
-      header: "Location",
-      className: "hidden min-w-[100px] max-w-[130px] lg:table-cell",
-      cell: (row) => row.location,
-    },
-    {
-      id: "primary",
-      header: "Primary",
-      className: "hidden min-w-[70px] max-w-[100px] md:table-cell",
-      cell: (row) => row.primary,
-    },
-    {
-      id: "status",
-      header: "Status",
-      className: "min-w-[90px] max-w-[120px]",
-      cell: (row) => (
-        <DashboardBadge variant={row.status.variant} pill className="max-w-full">
-          {row.status.label}
-        </DashboardBadge>
-      ),
-    },
-    {
-      id: "actions",
-      header: "",
-      className: "w-12",
-      cell: (row) => (
-        <DashboardRowActionMenu
-          items={[
-            { id: "open",    label: "Open Contact",  onSelect: () => router.push(`/crm/contacts/${row.id}`) },
-            { id: "edit",    label: "Edit",           onSelect: () => router.push(`/crm/contacts/${row.id}/edit`) },
-            {
-              id: "log",
-              label: "Log Activity",
-              onSelect: () =>
-                router.push(`/crm/sales/new?contactId=${encodeURIComponent(row.id)}`),
-            },
-            {
-              id: "quote",
-              label: "Create Quote",
-              onSelect: () =>
-                router.push(`/crm/quotes/new?contactId=${encodeURIComponent(row.id)}`),
-            },
-            {
-              id: "primary",
-              label: "Set as Primary",
-              onSelect: () => void handleSetPrimary(row.id, row.primaryCustomerId),
-            },
-            {
-              id: "email",
-              label: "Email",
-              onSelect: () => {
-                void logContactChannel({
-                  type: "EMAIL",
-                  contactId: row.id,
-                  customerId: row.primaryCustomerId,
-                  email: row.hasEmail ? row.email : null,
-                  label: row.name,
-                });
-              },
-            },
-            {
-              id: "call",
-              label: "Call",
-              onSelect: () => {
-                void logContactChannel({
-                  type: "CALL",
-                  contactId: row.id,
-                  customerId: row.primaryCustomerId,
-                  phone: row.hasPhone ? row.phone : null,
-                  label: row.name,
-                });
-              },
-            },
-            ...(canManage ? [{ id: "remove",  label: "Remove", destructive: true, onSelect: () => void handleArchive(row.id) }] : []),
-          ]}
-        />
-      ),
-    },
-  ], [router, canManage]);
+    ...COLUMNS,
+  ];
 
-  const bulkOpen = selectedIds.length > 0;
+  const n = (key: "isPrimary" | "hasPhone", value: string) => choices[key].find((choice) => choice.value === value)?.n ?? 0;
+  const figure = (title: string, value: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+    const on = url.primary === (patch.primary ?? "") && url.hasPhone === (patch.hasPhone ?? "");
+    return { title, value: value.toLocaleString("en-US"), meta, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
+  };
+  const chips = [
+    url.role ? { id: "role", label: `Job title: ${url.role}`, reset: { role: "" } } : null,
+    url.from || url.to ? { id: "activity", label: `Last activity: ${url.from || "any"} to ${url.to || "any"}`, reset: { from: "", to: "" } } : null,
+  ].flatMap((chip) => chip ?? []);
+  // Every selected row has to be on this page to know that none came from the client's files.
+  const selected = selectedIds.map((id) => rows.find((row) => row.id === id));
+  const yesNo = (key: "hasEmail" | "hasPhone", yes: string, no: string) => choices[key].map((choice) => ({ ...choice, label: choice.value === "true" ? yes : no }));
 
   return (
-    <CrmListLoadGate
-      loading={loading}
-      hasData={!initialLoading}
-      error={error}
-      onRetry={reload}
-      kpiCount={4}
-    >
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
-      {/* KPI strip */}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      <FilterFigures
+        figures={[
+          figure("All contacts", all, "People at your customers", {}),
+          figure("Main contacts", n("isPrimary", "true"), "The first person to call", { primary: "true" }),
+          figure("No phone number", n("hasPhone", "false"), "Nothing to call them on", { hasPhone: "false" }),
+        ]}
+      />
 
-      {/* toolbar / bulk bar */}
-      {bulkOpen ? (
+      {selectedIds.length ? (
         <DashboardBulkSelectBar
           selectedCount={selectedIds.length}
           actions={
             <>
-              {canManage ? (
-                <>
-                  <DashboardToolbarButton
-                    className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]"
-                    onClick={() => void handleBulkArchive()}
-                  >
-                    Remove
-                  </DashboardToolbarButton>
-                  <DashboardToolbarButton
-                    onClick={() => {
-                      void (async () => {
-                        try {
-                          await Promise.all(
-                            selectedIds.map((id) =>
-                              crmApi.updateContact(id, { status: "ACTIVE" }),
-                            ),
-                          );
-                          toastSuccess("Status set to Active");
-                          setSelectedIds([]);
-                          reload();
-                        } catch (err) {
-                          toastApiError(err);
-                        }
-                      })();
-                    }}
-                  >
-                    Set status
-                  </DashboardToolbarButton>
-                </>
+              {canManage && selected.every((row) => row && !row.imported) ? (
+                <DashboardToolbarButton className="!border-[#4B212B] !bg-[#3D1F1F] !text-[#FFBBCA]" onClick={() => void archive(selectedIds)}>
+                  Archive
+                </DashboardToolbarButton>
               ) : null}
-              <DashboardExportMenu
-                triggerLabel="Export selected"
-                items={[
-                  { id: "csv",  label: "Export selected • CSV", onSelect: () => void runExport({ selectedOnly: true }) },
-                  { id: "all",  label: "Export all • CSV", onSelect: () => void runExport() },
-                  {
-                    id: "xlsx",
-                    label: "Export as Excel",
-                    onSelect: () => void runExport({ format: "xlsx", selectedOnly: true }),
-                  },
-                  {
-                    id: "pdf",
-                    label: "Export as PDF",
-                    onSelect: () => void runExport({ format: "pdf", selectedOnly: true }),
-                  },
-                ]}
-              />
+              {canManage && selected.some((row) => row && row.status !== "ACTIVE") ? (
+                <DashboardToolbarButton onClick={() => void change(() => Promise.all(selectedIds.map((id) => crmApi.updateContact(id, { status: "ACTIVE" }))), "Set as active")}>Set as active</DashboardToolbarButton>
+              ) : null}
+              <ExportMenu every="Export every contact" load={crmApi.exportContacts} list={sorted} selected={selectedIds} />
+              <DashboardToolbarButton onClick={() => setSelectedIds([])}>Clear selection</DashboardToolbarButton>
             </>
           }
         />
       ) : (
-        <DashboardListToolbar
-          search={
-            <DashboardSearchInput
-              placeholder="Search Contacts"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                if (page !== 1) setPage(1);
-              }}
-            />
-          }
-          filters={
-            <DashboardToolbarButton
-              leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
-              onClick={() => { setDraftFilters(appliedFilters); setFiltersOpen(true); }}
-            >
-              {`Filters${chips.length > 0 ? ` (${chips.length})` : ""}`}
-            </DashboardToolbarButton>
-          }
-          actions={
-            <>
-              <DashboardToolbarButton onClick={() => setSavedViewsOpen(true)}>
-                Saved Views
-              </DashboardToolbarButton>
-              <DashboardExportMenu
-                items={[
-                  { id: "view-csv", label: "Export current view • CSV", onSelect: () => void runExport() },
-                  { id: "all-csv",  label: "Export all • CSV", onSelect: () => void runExport() },
-                  {
-                    id: "xlsx",
-                    label: "Export as Excel",
-                    onSelect: () => void runExport({ format: "xlsx" }),
-                  },
-                  {
-                    id: "pdf",
-                    label: "Export as PDF",
-                    onSelect: () => void runExport({ format: "pdf" }),
-                  },
-                ]}
-              />
-              <DashboardSortMenu
-                options={CONTACTS_SORT_OPTIONS}
-                field={sortField}
-                direction={sortDir}
-                onFieldChange={setSortField}
-                onDirectionChange={setSortDir}
-              />
-            </>
-          }
-          chips={
-            chips.length > 0 ? (
-              <DashboardFilterChips
-                chips={chips}
-                onRemove={(id) => {
-                  const next = { ...appliedFilters, ...CHIP_RESET[id] };
-                  setAppliedFilters(next);
-                  setDraftFilters(next);
-                }}
-                onClearAll={() => {
-                  setAppliedFilters(DEFAULT_FILTERS);
-                  setDraftFilters(DEFAULT_FILTERS);
-                }}
-              />
-            ) : null
-          }
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardSearchInput
+            containerClassName="w-full flex-none sm:w-[280px]"
+            aria-label="Search name, customer, phone or email"
+            placeholder="Search name, customer, phone or email"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              if (page !== 1) setUrl({ page: "1" });
+            }}
+          />
+          <FilterChoice label="Customer" all="All customers" value={url.customerId} choices={choices.customerId} words={nameCase} onChange={(customerId) => filter({ customerId })} />
+          <FilterChoice
+            label="Account owner"
+            all="All account owners"
+            value={url.rep}
+            choices={choices.assignedRepId}
+            words={(name) => (name === "unassigned" ? "No account owner" : personCase(name))}
+            onChange={(rep) => filter({ rep })}
+          />
+          <FilterChoice label="Email" all="With or without email" value={url.hasEmail} choices={yesNo("hasEmail", "Has an email address", "No email address")} words={(words) => words} onChange={(hasEmail) => filter({ hasEmail })} />
+          <FilterChoice
+            label="Phone"
+            all="With or without phone"
+            value={url.hasPhone}
+            choices={yesNo("hasPhone", "Has a phone number", "No phone number")}
+            words={(words) => words}
+            onChange={(hasPhone) => filter({ hasPhone })}
+          />
+          <RecordSelect
+            label="Sort"
+            value={SORTS.some(({ value }) => value === `${url.sort}.${url.dir}`) ? `${url.sort}.${url.dir}` : "fullName.asc"}
+            onChange={(next) => {
+              const [sort, dir] = next.split(".");
+              setUrl({ sort, dir, page: "1" });
+            }}
+            options={SORTS}
+          />
+          <ExportMenu every="Export every contact" load={crmApi.exportContacts} list={sorted} />
+          <SavedViews
+            entity="CONTACTS"
+            presets={PRESETS}
+            current={{ filters: Object.fromEntries(FILTER_KEYS.map((key) => [key, url[key]])), sortField: url.sort, sortDirection: url.dir, query }}
+            onApply={({ filters, missingEmail, sortField, sortDirection, query: saved }) => {
+              setUrl({
+                ...filtersFromView((filters ?? {}) as Record<string, unknown>, missingEmail),
+                ...(typeof sortField === "string" ? { sort: sortField } : {}),
+                ...(sortDirection === "asc" || sortDirection === "desc" ? { dir: sortDirection } : {}),
+                page: "1",
+              });
+              if (typeof saved === "string") setQuery(saved);
+            }}
+          />
+        </div>
       )}
 
-      {/* table */}
-      <DashboardDataTable
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        emptyMessage={
-          <CrmListEmptyState
-            query={query}
-            filtersActive={chips.length > 0}
-            emptyDescription="Create your first contact to get started."
-            createLabel="+ New Contact"
-            createHref="/crm/contacts/new"
-            onClearFilters={() => {
-              setAppliedFilters(DEFAULT_FILTERS);
-              setDraftFilters(DEFAULT_FILTERS);
-            }}
-            onClearSearch={() => setQuery("")}
-          />
-        }
-        selectable
-        getRowLabel={(row) => row.name}
-        selectedIds={selectedIds}
-        onSelectedIdsChange={setSelectedIds}
-        onRowClick={(row) => router.push(`/crm/contacts/${row.id}`)} rowHref={(row) => `/crm/contacts/${row.id}`}
-      />
+      {chips.length ? <DashboardFilterChips chips={chips} onRemove={(id) => filter(chips.find((chip) => chip.id === id)?.reset ?? {})} onClearAll={() => filter(NO_SAVED)} /> : null}
 
-      {/* pagination */}
-      {total > 0 ? (
-        <DashboardPagination
-          page={safePage}
-          pageSize={pageSize}
-          total={total}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
+      {filtered ? (
+        <div className="flex flex-wrap items-center gap-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+          <span>{count(total, "contact")}</span>
+          <DashboardToolbarButton onClick={clear}>Clear all filters</DashboardToolbarButton>
+        </div>
       ) : null}
 
-      {/* filters drawer */}
-      <ContactsFiltersDrawer
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        value={draftFilters}
-        onChange={setDraftFilters}
-        onApply={() => setAppliedFilters(draftFilters)}
-        onClearAll={() => {
-          setDraftFilters(DEFAULT_FILTERS);
-          setAppliedFilters(DEFAULT_FILTERS);
-        }}
-        customerOptions={customers}
-        roleOptions={roleOptions}
-        repOptions={repOptions}
-      />
-
-      {/* saved views */}
-      <DashboardSaveViewsModal
-        open={savedViewsOpen}
-        onClose={() => setSavedViewsOpen(false)}
-        views={viewsForModal}
-        activeViewId={activeViewId}
-        onSelectView={(viewId) => {
-          setActiveViewId(viewId);
-          const view = viewsForModal.find((v) => v.id === viewId);
-          if (view?.payload != null) applySavedViewPayload(view.payload);
-          setSavedViewsOpen(false);
-        }}
-        onSaveNewView={() => setSaveNewOpen(true)}
-        onViewAction={(viewId, action) => {
-          const view = viewsForModal.find((v) => v.id === viewId);
-          if (view?.builtin) return;
-          if (action === "delete") void deleteView(viewId);
-          if (action === "duplicate") {
-            const src = savedViews.find((v) => v.id === viewId);
-            if (src) {
-              void createView(
-                `${src.label} copy`,
-                (src.payload as Record<string, unknown> | undefined) ??
-                  currentViewPayload(),
-              );
-            }
-          }
-        }}
-      />
-      <DashboardSaveNewViewModal
-        open={saveNewOpen}
-        onClose={() => setSaveNewOpen(false)}
-        onConfirm={({ name }) => {
-          void createView(name, currentViewPayload());
-        }}
-      />
+      {rows.length ? (
+        <>
+          {/* Old rows stay readable but dimmed while the next page loads. */}
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+            <RecordTable
+              label="Contacts"
+              className="sm:min-w-[920px]"
+              columns={columns}
+              rows={rows}
+              getKey={(contact) => contact.id}
+              rowHref={(contact) => `/crm/contacts/${contact.id}`}
+              menu={(contact) => <DashboardRowActionMenu items={rowMenu(contact)} />}
+            />
+          </div>
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(next) => setUrl({ page: String(next) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+          />
+        </>
+      ) : total ? (
+        <DashboardToolbarButton onClick={() => setUrl({ page: "1" })}>Nothing on this page. Go to the first page</DashboardToolbarButton>
+      ) : (
+        <CrmListEmptyState
+          query={q}
+          filtersActive={FILTER_KEYS.some((key) => url[key])}
+          emptyDescription="Create your first contact to get started."
+          createLabel="+ New Contact"
+          createHref="/crm/contacts/new"
+          onClearFilters={() => filter(NO_FILTERS)}
+          onClearSearch={() => setQuery("")}
+        />
+      )}
       {dialogs}
     </div>
-    </CrmListLoadGate>
   );
 }

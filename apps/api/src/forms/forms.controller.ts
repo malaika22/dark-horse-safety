@@ -18,8 +18,8 @@ export class FormsController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: "A customer's JSAs and permits, newest first, paged" })
-  list(@Query() query: { customerId?: string; q?: string; page?: string; pageSize?: string }) {
+  @ApiOperation({ summary: "The JSAs and permits of a customer or a site, newest first, paged" })
+  list(@Query() query: { customerId?: string; locationId?: string; q?: string; page?: string; pageSize?: string }) {
     return this.service.list(query);
   }
 
