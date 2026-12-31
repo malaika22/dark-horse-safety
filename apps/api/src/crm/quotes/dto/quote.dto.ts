@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -268,24 +269,23 @@ export class AddQuoteAttachmentDto {
   contentBase64!: string;
 }
 
-export class ConvertQuoteToWorkOrderDto {
-  @ApiProperty({ description: 'Job type / work order category' })
-  @IsString()
-  jobType!: string;
-
-  @ApiProperty({ description: 'Site / location id (customer locations only)' })
-  @IsUUID()
-  locationId!: string;
-
-  @ApiProperty({ description: 'Service date (ISO date or datetime)' })
-  @IsDateString()
-  serviceDate!: string;
-
-  @ApiPropertyOptional({
-    description:
-      'Required when eligibility is blocked; ADMIN/SUPERVISOR only; logged on quote',
-  })
+export class LinkChoicesQueryDto {
+  @ApiPropertyOptional({ description: 'Part of the number, the site or the items; without it and without a day only the ones that match by item and price' })
   @IsOptional()
   @IsString()
-  overrideReason?: string;
+  @MaxLength(120)
+  q?: string;
+
+  @ApiPropertyOptional({ description: 'YYYY-MM-DD: only of that day' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Pick a day' })
+  date?: string;
+}
+
+export class UnlinkQuoteDto {
+  @ApiPropertyOptional({ description: 'Why the work order does not belong to the quote; refused when empty' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }

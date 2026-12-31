@@ -38,6 +38,7 @@ import { PriceListService } from './price-list/price-list.service';
 import { PricingRulesController } from './pricing-rules/pricing-rules.controller';
 import { PricingRulesService } from './pricing-rules/pricing-rules.service';
 import { QuotesController } from './quotes/quotes.controller';
+import { QuoteLinkService } from './quotes/quote-link.service';
 import { QuotesService } from './quotes/quotes.service';
 import { RequirementsController } from './requirements/requirements.controller';
 import { RequirementsService } from './requirements/requirements.service';
@@ -79,6 +80,7 @@ const SERVICES = [
   NetSuiteCustomerMappingService,
   PriceListService,
   PricingRulesService,
+  QuoteLinkService,
   QuotesService,
   RequirementsService,
   RouteRulesService,
@@ -172,7 +174,8 @@ describe('who may use the CRM, fleet and request routes', () => {
     ...posts('/crm/quotes', [
       '/bulk/archive',
       '/send-due',
-      '/x/convert-to-work-order',
+      '/x/work-orders/y',
+      '/x/work-orders/y/unlink',
       '/x/mark-won',
       '/x/mark-lost',
       '/x/archive',

@@ -2,6 +2,7 @@ import type { Paginated } from "@dark-horse-safety/types";
 import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import { whole } from "@/lib/whole-answer";
+import type { DispatchCheck } from "@/lib/dispatch-checks";
 import type { JobLabel } from "@/lib/job-label";
 import type { JobTruck } from "@/lib/job-trucks";
 import type { PeriodInfo } from "@/features/dashboard/period-picker";
@@ -899,6 +900,15 @@ export const crmApi = {
     api.get<ApiData<CrmQuoteConvertEligibility>>(
       `/crm/quotes/${id}/convert-eligibility`,
     ),
+  /** The customer's jobs this quote may have become; without a search only those that match by item and price. */
+  getQuoteJobChoices: (id: string, search: CrmLinkSearch) => api.get<ApiData<CrmLinkChoices>>(`/crm/quotes/${id}/job-choices${q(search)}`),
+  /** The other way round: the customer's quotes for a job. */
+  getWorkOrderQuoteChoices: (workOrderId: string, search: CrmLinkSearch) => api.get<ApiData<CrmLinkChoices>>(`/crm/quotes/for-work-order/${workOrderId}${q(search)}`),
+  linkQuoteJob: (id: string, workOrderId: string) => api.post<ApiData<{ quoteNumber: string; code: string }>>(`/crm/quotes/${id}/work-orders/${workOrderId}`),
+  unlinkQuoteJob: (id: string, workOrderId: string, reason: string) =>
+    api.post<ApiData<{ quoteNumber: string; code: string; quoteOpen: boolean }>>(`/crm/quotes/${id}/work-orders/${workOrderId}/unlink`, { reason }),
+  /** Jobs linked, unlinked and made, newest first. */
+  getQuoteHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/QUOTE/${id}?pageSize=100`),
   duplicateQuote: (id: string) =>
     api.post<ApiData<CrmQuote>>(`/crm/quotes/${id}/duplicate`),
   markQuoteWon: (id: string) =>
@@ -963,6 +973,8 @@ export const crmApi = {
     ),
   /** What "Edit work order" starts from. */
   getWorkOrderEdit: (id: string) => api.get<ApiData<CrmWorkOrderEdit>>(`/crm/work-orders/${id}/edit`),
+  /** What saving this edit would say; nothing is saved. */
+  checkWorkOrderEdit: (id: string, body: Record<string, unknown>) => api.post<ApiData<CrmWorkOrderEditCheck>>(`/crm/work-orders/${id}/check-edit`, body),
   updateWorkOrder: (id: string, body: Record<string, unknown>) =>
     api.patch<ApiData<CrmWorkOrder>>(`/crm/work-orders/${id}`, body),
   /** A held job goes back to the step it was at. `expectedStatus`: refused if someone changed the job meanwhile. */
@@ -1975,7 +1987,7 @@ export type CrmCardReconciliation = {
 };
 
 /** What is on file after a quote, by the dates of the customer's jobs (api quotes/quote-list). */
-export type CrmAfterQuote = "JOB" | "SAME_ITEMS" | "POSSIBLE" | "LATER" | "NONE";
+export type CrmAfterQuote = "JOB" | "SAME_ITEMS" | "LATER" | "NONE";
 export type CrmQuoteFilters = {
   /** Quotes with every filter but the figures on top. */
   all: number;
@@ -2083,7 +2095,25 @@ export type CrmQuoteJob = {
   location: { id: string; name: string } | null;
   /** Null when nothing was billed for it. */
   billed: number | null;
+  /** Null: made from the quote. OFFICE: linked by hand. DATA: matched by an automatic step. */
+  quoteLinkSource?: string | null;
 };
+
+export type CrmLinkSearch = { q?: string; date?: string };
+/** A work order or a quote that can be linked. */
+export type CrmLinkChoice = {
+  id: string;
+  name: string;
+  day: string | null;
+  detail: string | null;
+  /** Billed on the job, or the total of the quote. */
+  amount: number | null;
+  /** Why it is suggested; null when it only fits the search. */
+  match: Pick<CrmPossibleJob, "days" | "same"> | null;
+  /** The other quote the job is on: it can't be linked before it is taken off there. */
+  onQuote: string | null;
+};
+export type CrmLinkChoices = { total: number; items: CrmLinkChoice[] };
 
 type CrmJobRef = { id: string; code: string; serviceDate: string | null };
 
@@ -2474,6 +2504,8 @@ export type CrmJobPacket = {
   } | null;
   locationLabel?: string | null;
   quote?: { id: string; quoteNumber?: string; amount?: number | string | null } | null;
+  /** As on CrmQuoteJob. */
+  quoteLinkSource?: string | null;
   assignedRep?: (CrmUserRef & { name?: string }) | null;
   lifecycle: string[];
   lifecycleIndex: number;
@@ -2608,7 +2640,6 @@ export type CrmJobPacketExport = {
   };
 };
 
-/** One match from workOrderFormSearch (customers, locations, contacts, quotes, technicians). */
 /** The job as "Edit work order" starts from it. Days are "YYYY-MM-DD", times "HH:mm", empty when there is none. */
 export type CrmWorkOrderEdit = {
   id: string;
@@ -2628,11 +2659,24 @@ export type CrmWorkOrderEdit = {
   poNumber: string;
   poDate: string;
   forms: Array<{ formName: string; formId: string | null }>;
+  highPriority: boolean;
+  /** The quote it is on, whose prices it keeps. */
+  quoteNumber: string | null;
   /** Why these can't be changed any more, or null. */
   customerFixed: string | null;
   dateFixed: string | null;
 };
 
+export type CrmWorkOrderEditCheck = {
+  /** Why the edit would not be saved, whatever the reason written. */
+  refused: string | null;
+  /** What about the new customer needs a manager's reason. */
+  stop: string | null;
+  /** The checks of everybody who moves with the job. */
+  people: Array<{ id: string; name: string; checks: DispatchCheck[] }>;
+};
+
+/** One match from workOrderFormSearch (customers, locations, contacts, quotes, technicians). */
 export type CrmWorkOrderPickerOption = {
   value: string;
   label: string;
@@ -2641,6 +2685,8 @@ export type CrmWorkOrderPickerOption = {
   warning?: string | null;
   /** Customers: a new job for this customer needs a PO unless the form says otherwise. */
   requiresPo?: boolean;
+  /** Customers: how many prices are agreed with them and in force today. */
+  prices?: number;
   customerId?: string;
   meta?: string;
   status?: string;
@@ -2681,15 +2727,8 @@ export type CrmQuoteConvertEligibility = {
   canOverride: boolean;
   checks: CrmQuoteConvertEligibilityCheck[];
   blockerMessage: string | null;
-  jobTypeOptions?: { value: string; label: string }[];
-  siteOptions?: { value: string; label: string; hint?: string }[];
-  defaultServiceDate?: string;
-  lineItemsPreview?: {
-    item: string;
-    quantity: number;
-    rate: number;
-    amount: number;
-  }[];
+  /** The jobs made from it, for a quote that is already converted. */
+  jobs: { id: string; code: string }[];
 };
 
 export type CrmQuoteAttachment = {

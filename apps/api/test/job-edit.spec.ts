@@ -140,12 +140,28 @@ describeWithDatabase('a job corrected after it is made', () => {
     expect((await history(id)).filter((line) => line.action === 'EDITED')).toHaveLength(2);
   });
 
+  it('makes a job from a customer, a day and a technician alone, and counts the prices agreed with the customer today', async () => {
+    const id = (await ok(office('post', '/crm/work-orders', { customerId: ids.customer, status: 'OPEN', serviceDate: day, technicianIds: [who.other.id] }))).id as string;
+    expect(await job(id)).toMatchObject({ scheduledStart: null, scheduledEnd: null, serviceDate: date(day) });
+    expect(await cards(id)).toMatchObject([{ employeeId: who.other.id, scheduledDate: date(day), startTime: null }]);
+
+    const price = { customerId: ids.customer, status: 'ACTIVE' as const, approvalStatus: 'APPROVED' };
+    const rules = [{}, { effectiveTo: new Date('2020-01-01') }, { approvalStatus: 'PENDING' }];
+    await prisma.pricingRule.createMany({ data: rules.map((more, index) => ({ ...price, code: `${tag}-PR${index}`, rate: 10, serviceItem: `QA ITEM ${index}`, ...more })) });
+    const [option] = await ok(office('get', `/crm/work-orders/form-options/search?kind=customer&id=${ids.customer}`));
+    expect(option.prices).toBe(1);
+    expect((await ok(office('get', `/crm/work-orders/${id}/edit`))).customer.prices).toBe(1);
+  });
+
   it("never edits a finished, cancelled or client job, and keeps the date of one that started", async () => {
     const id = await make();
     for (const data of [{ status: 'COMPLETE' }, { status: 'ARCHIVED' }, { status: 'OPEN', recordKind: 'work_order' }] as const) {
       await prisma.workOrder.update({ where: { id }, data });
       const before = await job(id);
-      await refused(edit(id, { title: 'QA' }), 409, 'recordKind' in data ? 'CLIENT_RECORD' : 'WORK_ORDER_READ_ONLY');
+      const code = 'recordKind' in data ? 'CLIENT_RECORD' : 'WORK_ORDER_READ_ONLY';
+      await refused(edit(id, { title: 'QA' }), 409, code);
+      // The form doesn't open for it either.
+      await refused(office('get', `/crm/work-orders/${id}/edit`), 409, code);
       expect(await job(id)).toEqual(before);
     }
     await prisma.workOrder.update({ where: { id }, data: { status: 'IN_PROGRESS', recordKind: null } });

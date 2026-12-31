@@ -8,12 +8,12 @@ import { formatAddress } from "@/lib/crm-ui";
 import { jobStatusBadge } from "@/lib/job-label";
 import { formatYardDate, formatYardDateTime, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/record-parts";
+import { LinkSource, matchReasons } from "./quote-link";
 import { splitQuoteNotes } from "./quote-flow-modals";
-import { LineItems, shortItem, type EditedLine } from "./quote-line-items";
+import { LineItems, type EditedLine } from "./quote-line-items";
 import { LINK, MUTED, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plainSubject, quoteTotals } from "./quote-parts";
 
 type Quote = CrmQuoteOverview;
-const POSSIBLE_DAYS = 60;
 
 const jobHref = (id: string) => `/operations/work-orders/${id}`;
 const customerJobs = (quote: Quote) => (quote.customer ? `/crm/accounts/${quote.customer.id}?tab=jobs` : null);
@@ -24,20 +24,25 @@ const telephone = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 const Phone = ({ value }: { value: string }) => <a href={telephone(value)} className={LINK}>{value}</a>;
 const Email = ({ value }: { value: string }) => <a href={`mailto:${value}`} className={LINK}>{value}</a>;
 
-/** Why a job may have come from the quote: the days between, and the items charged on both. */
-function reasons({ days, same }: CrmPossibleJob) {
-  const telling = same.filter((s) => !s.everyday);
-  const when = days === 0 ? "Same day as the quote" : `${count(days, "day")} after the quote`;
-  const items = telling.slice(0, 3).map((s) => `${shortItem(s.item)}${s.samePrice ? " (same price)" : ""}`);
-  if (telling.length > 3) items.push(`${telling.length - 3} more`);
-  return [
-    when,
-    items.length ? `Charged on both: ${items.join(", ")}` : same.length ? "Only everyday items on both: mileage or technician time" : null,
-  ];
+/** What a manager can do about the jobs of a quote; left out where the quote is only read. */
+export type JobLinks = { link: (job: CrmQuoteJob) => void; unlink: (job: CrmQuoteJob) => void; pick: () => void };
+
+/** The button of a row, under what was billed. */
+function JobTrailing({ job, action, onAction }: { job: CrmQuoteJob; action: string; onAction?: (job: CrmQuoteJob) => void }) {
+  return (
+    <>
+      {billedText(job)}
+      {onAction ? (
+        <button type="button" aria-label={`${action} ${job.code}`} onClick={() => onAction(job)} className={cn("mt-1 block w-full text-right font-sans", MUTED, LINK)}>
+          {action}
+        </button>
+      ) : null}
+    </>
+  );
 }
 
-function PossibleJobRow({ job }: { job: CrmPossibleJob }) {
-  const [when, items] = reasons(job);
+function PossibleJobRow({ job, links }: { job: CrmPossibleJob; links?: JobLinks }) {
+  const [when, items] = matchReasons(job);
   return (
     <Row
       title={
@@ -47,22 +52,23 @@ function PossibleJobRow({ job }: { job: CrmPossibleJob }) {
         </>
       }
       lines={[jobPlace(job), when, items ? <span className="text-[#D4D4D8]">{items}</span> : null]}
-      trailing={billedText(job)}
+      trailing={<JobTrailing job={job} action="Link" onAction={links?.link} />}
     />
   );
 }
 
-function LinkedJobRow({ job }: { job: CrmQuoteJob }) {
+function LinkedJobRow({ job, links }: { job: CrmQuoteJob; links?: JobLinks }) {
   return (
     <Row
       title={
         <>
           <RecordLink href={jobHref(job.id)}>{job.code}</RecordLink>
           {job.serviceDate ? <span className={MUTED}>{formatYardDate(job.serviceDate)}</span> : null}
+          <LinkSource source={job.quoteLinkSource} />
         </>
       }
       lines={[jobPlace(job), jobStatusBadge(job).label]}
-      trailing={billedText(job)}
+      trailing={<JobTrailing job={job} action="Unlink" onAction={links?.unlink} />}
     />
   );
 }
@@ -92,7 +98,7 @@ function noJobText(quote: Quote) {
   const nearest = next ?? last;
   return (
     <>
-      {quote.clientForm ? "The client's records don't link a job to this quote" : "No job is linked"}, and this customer had no job in the {POSSIBLE_DAYS} days after the quote.
+      {quote.clientForm ? "The client's records don't link a job to this quote" : "No job is linked"}, and no job of this customer in the year after it has the same item at the same price.
       {nearest ? (
         <>
           {" "}
@@ -110,7 +116,7 @@ function Conversion({ quote }: { quote: Quote }) {
   if (cancelled) {
     return (
       <p className={cn("mb-3 font-sans", MUTED)}>
-        <RecordLink href={jobHref(cancelled.id)}>{cancelled.code}</RecordLink>, made from this quote, was cancelled{quote.status === "CONVERTED" ? "." : ", so the quote can be used again."}
+        <RecordLink href={jobHref(cancelled.id)}>{cancelled.code}</RecordLink> was on this quote and was cancelled{quote.status === "CONVERTED" ? "." : ", so the quote can be used again."}
       </p>
     );
   }
@@ -125,7 +131,7 @@ function Conversion({ quote }: { quote: Quote }) {
 }
 
 /** The client's files hold no link between a quote and its job, so for their quotes the reason is said. */
-export function JobOutcome({ quote, taxRate, openTab }: { quote: Quote; taxRate: number; openTab: (id: string) => void }) {
+export function JobOutcome({ quote, taxRate, openTab, links }: { quote: Quote; taxRate: number; openTab: (id: string) => void; links?: JobLinks }) {
   const { workOrders, possibleJobs } = quote;
   const list = workOrders.length ? workOrders : possibleJobs;
   return (
@@ -136,19 +142,22 @@ export function JobOutcome({ quote, taxRate, openTab }: { quote: Quote; taxRate:
         {workOrders.length
           ? null
           : possibleJobs.length
-            ? `${quote.clientForm ? "The client's records don't say which job came from this quote." : "No job is linked."} ${possibleJobs.length === 1 ? "One job" : count(possibleJobs.length, "job")} of this customer in the ${POSSIBLE_DAYS} days after may have come from it:`
+            ? `${quote.clientForm ? "The client's records don't say which job came from this quote." : "No job is linked."} ${possibleJobs.length === 1 ? "One job" : count(possibleJobs.length, "job")} of this customer may have come from it, with the same item at the same price:`
             : noJobText(quote)}
       </p>
       {workOrders.length ? (
-        <Rows items={workOrders.slice(0, 3)} getKey={(job) => job.id} render={(job) => <LinkedJobRow job={job} />} />
+        <Rows items={workOrders.slice(0, 3)} getKey={(job) => job.id} render={(job) => <LinkedJobRow job={job} links={links} />} />
       ) : possibleJobs.length ? (
-        <Rows items={possibleJobs.slice(0, 2)} getKey={(job) => job.id} render={(job) => <PossibleJobRow job={job} />} />
+        <Rows items={possibleJobs.slice(0, 2)} getKey={(job) => job.id} render={(job) => <PossibleJobRow job={job} links={links} />} />
       ) : null}
-      {list.length > (workOrders.length ? 3 : 2) ? (
-        <DashboardToolbarButton className="mt-3" onClick={() => openTab("jobs")}>
-          {workOrders.length ? `See all ${workOrders.length} jobs` : `See all ${possibleJobs.length} possible jobs`}
-        </DashboardToolbarButton>
-      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+        {list.length > (workOrders.length ? 3 : 2) ? (
+          <DashboardToolbarButton onClick={() => openTab("jobs")}>
+            {workOrders.length ? `See all ${workOrders.length} jobs` : `See all ${possibleJobs.length} possible jobs`}
+          </DashboardToolbarButton>
+        ) : null}
+        {links && !workOrders.length ? <DashboardToolbarButton onClick={links.pick}>{possibleJobs.length ? "Link another work order" : "Link a work order"}</DashboardToolbarButton> : null}
+      </div>
     </RecordPanel>
   );
 }
@@ -278,7 +287,7 @@ function Text({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-export function OverviewTab({ quote, taxRate, canEditItems, onSaveItems, openTab }: { quote: Quote; taxRate: number; canEditItems: boolean; onSaveItems: (lines: EditedLine[]) => Promise<boolean>; openTab: (id: string) => void }) {
+export function OverviewTab({ quote, taxRate, canEditItems, onSaveItems, openTab, links }: { quote: Quote; taxRate: number; canEditItems: boolean; onSaveItems: (lines: EditedLine[]) => Promise<boolean>; openTab: (id: string) => void; links?: JobLinks }) {
   // The create form's own lines show as facts.
   const notes = splitQuoteNotes((quote.ownNotes ?? "").replace(/^(Location|Quote date|Discount|Tax):.*(\n|$)/gim, ""));
   return (
@@ -290,7 +299,7 @@ export function OverviewTab({ quote, taxRate, canEditItems, onSaveItems, openTab
         {notes.internal ? <Text title="Internal notes, not on the customer's copy">{notes.internal}</Text> : null}
       </div>
       <div className="min-w-0 space-y-4">
-        <JobOutcome quote={quote} taxRate={taxRate} openTab={openTab} />
+        <JobOutcome quote={quote} taxRate={taxRate} openTab={openTab} links={links} />
         <ContactPanel quote={quote} />
         <QuoteDetails quote={quote} />
       </div>
@@ -298,7 +307,7 @@ export function OverviewTab({ quote, taxRate, canEditItems, onSaveItems, openTab
   );
 }
 
-export function JobsTab({ quote, taxRate }: { quote: Quote; taxRate: number }) {
+export function JobsTab({ quote, taxRate, links }: { quote: Quote; taxRate: number; links?: JobLinks }) {
   const all = customerJobs(quote);
   const link = all && quote.customerJobs.total ? <RecordLink href={all} className={cn("font-sans", MUTED)}>All {count(quote.customerJobs.total, "job")} of this customer</RecordLink> : null;
   if (quote.workOrders.length) {
@@ -306,32 +315,25 @@ export function JobsTab({ quote, taxRate }: { quote: Quote; taxRate: number }) {
       <RecordPanel title={`Jobs from this quote · ${quote.workOrders.length}`} icon="lightning" trailing={link}>
         <Conversion quote={quote} />
         <QuotedAndBilled quote={quote} taxRate={taxRate} />
-        <Rows items={quote.workOrders} first={25} getKey={(job) => job.id} render={(job) => <LinkedJobRow job={job} />} />
+        <Rows items={quote.workOrders} first={25} getKey={(job) => job.id} render={(job) => <LinkedJobRow job={job} links={links} />} />
+        {links ? <DashboardToolbarButton className="mt-3" onClick={links.pick}>Link another work order</DashboardToolbarButton> : null}
       </RecordPanel>
     );
   }
   if (!quote.possibleJobs.length) {
     return (
-      <RecordEmpty icon="lightning" title="No job from this quote" why={noJobText(quote)} link={all && quote.customerJobs.total ? { label: `All ${count(quote.customerJobs.total, "job")} of this customer`, href: all } : null} />
+      <RecordEmpty icon="lightning" title="No job from this quote" why={noJobText(quote)} action={links && { label: "Link a work order", onClick: links.pick }} link={all && quote.customerJobs.total ? { label: `All ${count(quote.customerJobs.total, "job")} of this customer`, href: all } : null} />
     );
   }
-  const telling = quote.possibleJobs.filter((job) => job.same.some((s) => !s.everyday));
-  const byDate = quote.possibleJobs.filter((job) => !telling.includes(job));
   return (
     <>
       <p className={cn("font-sans", MUTED)}>
-        No job is linked to this quote. These are suggestions: jobs of the same customer in the {POSSIBLE_DAYS} days after it. Nothing is saved, and a job here may have nothing to do with the quote. {link}
+        No job is linked to this quote. These are suggestions: jobs of the same customer in the year after it, with the same item at the same price. {links ? "Link the ones that came from it." : "A manager can link the ones that came from it."} {link}
       </p>
-      {telling.length ? (
-        <RecordPanel title={`Same items charged · ${telling.length}`} icon="lightning">
-          <Rows items={telling} first={10} getKey={(job) => job.id} render={(job) => <PossibleJobRow job={job} />} />
-        </RecordPanel>
-      ) : null}
-      {byDate.length ? (
-        <RecordPanel title={`Only the date fits · ${byDate.length}`} icon="cycle">
-          <Rows items={byDate} first={10} getKey={(job) => job.id} render={(job) => <PossibleJobRow job={job} />} />
-        </RecordPanel>
-      ) : null}
+      <RecordPanel title={`Same items charged · ${quote.possibleJobs.length}`} icon="lightning">
+        <Rows items={quote.possibleJobs} first={10} getKey={(job) => job.id} render={(job) => <PossibleJobRow job={job} links={links} />} />
+        {links ? <DashboardToolbarButton className="mt-3" onClick={links.pick}>Link another work order</DashboardToolbarButton> : null}
+      </RecordPanel>
     </>
   );
 }
@@ -379,7 +381,7 @@ export function OtherQuotesTab({ quote }: { quote: Quote }) {
                   No job linked, <RecordLink href={`/crm/quotes/${other.id}?tab=jobs`}>{count(other.possibleJobs, "possible job")}</RecordLink>
                 </>
               ) : (
-                `No job in the ${POSSIBLE_DAYS} days after`
+                "No job linked, none to suggest"
               ),
             ]}
             trailing={Number(other.amount) ? money(Number(other.amount)) : <span className={MUTED}>No total</span>}

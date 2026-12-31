@@ -137,16 +137,16 @@ export function RecordEmpty({ icon = "document", title, why, later, kind = "none
 }
 
 /** On an Overview: what this record has none of, in one line; each part opens its tab. */
-export function RecordMissing({ items, openTab }: { items: Array<{ text: string; tab?: string } | null | false>; openTab: (id: string) => void }) {
+export function RecordMissing({ items, openTab }: { items: Array<{ text: string; tab?: string; onClick?: () => void } | null | false>; openTab: (id: string) => void }) {
   const shown = items.filter((item) => item !== null && item !== false);
   if (!shown.length) return null;
   return (
     <p className="font-sans text-[13px] normal-case leading-6 text-[#A1A1AA]">
-      {shown.map(({ text, tab }, index) => (
+      {shown.map(({ text, tab, onClick }, index) => (
         <React.Fragment key={text}>
           {index ? " · " : null}
-          {tab ? (
-            <button type="button" onClick={() => openTab(tab)} className="underline decoration-[#52525B] underline-offset-2 hover:text-[#E4E4E7]">
+          {tab || onClick ? (
+            <button type="button" onClick={() => (onClick ? onClick() : openTab(tab!))} className="underline decoration-[#52525B] underline-offset-2 hover:text-[#E4E4E7]">
               {text}
             </button>
           ) : (

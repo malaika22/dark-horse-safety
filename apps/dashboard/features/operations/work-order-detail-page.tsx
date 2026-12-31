@@ -25,6 +25,7 @@ import { formText } from "@/features/forms/form-text";
 import { JobFormsTab, useJobFormProblems } from "@/features/forms/job-forms";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
+import { LinkPicker, useQuoteLink } from "@/features/crm/quote-link";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
@@ -41,7 +42,6 @@ import {
 } from "@/features/operations/work-order-tabs";
 import { OpenHelpCalls } from "@/features/operations/tech-messages-parts";
 import { WorkOrderOverview } from "@/features/operations/work-order-overview";
-import { EditWorkOrderModal } from "@/features/operations/work-order-edit";
 import { AddPoModal } from "@/features/operations/work-order-po";
 import {
   CancelWorkOrderModal,
@@ -65,7 +65,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   /** Null when it could not be loaded; the rest of the page still shows. */
   const [history, setHistory] = React.useState<History | null>(null);
   const [version, setVersion] = React.useState(0);
-  const [modal, setModal] = React.useState<"edit" | "export" | "hold" | "cancel" | "po" | null>(null);
+  const [modal, setModal] = React.useState<"quote" | "export" | "hold" | "cancel" | "po" | null>(null);
   const [preview, setPreview] = React.useState<CrmJobPacketExport | null>(null);
   const [requested, setRequested] = React.useState<string | null>(null);
   const { askPrompt, dialogs } = useCrmDialogs();
@@ -77,6 +77,8 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     setError(null);
     setVersion((v) => v + 1);
   };
+
+  const { link, unlink } = useQuoteLink(askPrompt, reload);
 
   // A reload keeps the page (and the open tab) on screen until the new data is in.
   React.useEffect(() => {
@@ -175,6 +177,10 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   // A customer PO can still come in after the job is complete; never on a client or cancelled job.
   const canAddPo = canManage && !packet.imported && !cancelled;
   const addPo = () => setModal("po");
+  // Only the link is stored, so client jobs and finished ones can be linked too; a cancelled one can only lose its link.
+  const { quote } = packet;
+  const linkQuote = canManage && !quote && !cancelled ? () => setModal("quote") : undefined;
+  const unlinkQuote = canManage && quote ? () => void unlink(quote.id, { id: workOrderId, code: packet.code }) : undefined;
   const draft = packet.status === "DRAFT" || packet.status === "PENDING";
   const nobodyAssigned = !packet.crew.some((person) => person.dispatches.length);
   // Approving is the office's next step only when nothing else is left to open; before that it stays in the menu.
@@ -183,9 +189,11 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   const main = !canWrite ? exportAction : onHold ? releaseAction : draft ? readyAction : nobodyAssigned ? assignAction : approveNext ? approveAction : null;
   const menu = [
     ...(canWrite && packet.canApprove && !onHold && !draft ? [approveAction] : []),
-    ...(canWrite && !packet.imported ? [{ id: "edit", label: "Edit work order", onSelect: () => setModal("edit") }] : []),
+    ...(canWrite && !packet.imported ? [{ id: "edit", label: "Edit work order", onSelect: () => router.push(`/operations/work-orders/${workOrderId}/edit`) }] : []),
     ...(canWrite && !onHold ? [assignAction] : []),
     ...(canAddPo ? [{ id: "po", label: packet.po.number ? "Change PO" : "Add PO", onSelect: addPo }] : []),
+    ...(linkQuote ? [{ id: "quote", label: "Link a quote", onSelect: linkQuote }] : []),
+    ...(quote && unlinkQuote ? [{ id: "quote", label: `Unlink from quote ${quote.quoteNumber ?? ""}`.trim(), onSelect: unlinkQuote }] : []),
     ...(canManage ? [{ id: "copy", label: "Create another like this", onSelect: () => router.push(`/operations/work-orders/new?from=${packet.id}`) }] : []),
     exportAction,
     { id: "refresh", label: "Refresh", onSelect: reload },
@@ -323,7 +331,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} onAddPo={canAddPo && addPo} /> },
+            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} onAddPo={canAddPo && addPo} onLinkQuote={linkQuote} /> },
             {
               id: "crew",
               label: "Crew & equipment",
@@ -360,7 +368,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
               id: "billing",
               label: "Billing",
               count: billingRows(packet),
-              render: () => <BillingTab packet={packet} />,
+              render: () => <BillingTab packet={packet} onLinkQuote={linkQuote} />,
             },
             {
               id: "photos",
@@ -402,7 +410,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       />
       <JobPacketPrintPreview open={preview !== null} payload={preview} onClose={() => setPreview(null)} />
       {dialogs}
-      {modal === "edit" ? <EditWorkOrderModal workOrderId={workOrderId} dispatchHref={packet.assignHref} onClose={() => setModal(null)} onDone={reload} /> : null}
+      {modal === "quote" ? <LinkPicker of={{ workOrderId }} onClose={() => setModal(null)} onLink={(quoteId) => link(quoteId, workOrderId)} /> : null}
       {modal === "po" ? <AddPoModal packet={packet} onClose={() => setModal(null)} onDone={reload} /> : null}
       <CloseRuleModal open={modal === "hold"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
       <CancelWorkOrderModal open={modal === "cancel"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />

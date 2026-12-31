@@ -1218,6 +1218,8 @@ model WorkOrder {
   location               Location?               @relation(fields: [locationId], references: [id], onDelete: SetNull)
   quoteId                String?
   quote                  Quote?                  @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  /// How it got its quote: OFFICE (linked by hand) or DATA ("Matched from data"). Null: made from the quote, or no quote.
+  quoteLinkSource        String?
   assignedRepId          String?
   assignedRep            User?                   @relation("WorkOrderAssignedRep", fields: [assignedRepId], references: [id], onDelete: SetNull)
   dispatchAssignments    DispatchAssignment[]

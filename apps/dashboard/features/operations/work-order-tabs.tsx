@@ -4,6 +4,7 @@ import * as React from "react";
 import { DashboardPanel, DashboardSelect, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import { crmApi, type CrmJobPacket } from "@/lib/crm-api";
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
+import { LinkSource } from "@/features/crm/quote-link";
 import { formText } from "@/features/forms/form-text";
 import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
@@ -41,6 +42,8 @@ export function QuoteFacts({ packet }: { packet: CrmJobPacket }) {
     <Facts
       items={[
         { label: "Quote", value: packet.quote ? <RecordLink href={`/crm/quotes/${packet.quote.id}`}>{packet.quote.quoteNumber ?? "Open quote"}</RecordLink> : null },
+        // Said only where the link was not made by turning the quote into this job.
+        { label: "How it was linked", value: packet.quote && packet.quoteLinkSource ? <LinkSource source={packet.quoteLinkSource} /> : null },
         { label: "Quoted", value: quoted == null ? null : money(quoted) },
         { label: "Billed", value: billed != null ? money(billed) : isFinished(packet) ? "Not billed" : "Nothing billed yet" },
         {
@@ -225,7 +228,7 @@ export function CrewTab({ packet, equipment }: { packet: CrmJobPacket; equipment
   );
 }
 
-export function BillingTab({ packet }: { packet: CrmJobPacket }) {
+export function BillingTab({ packet, onLinkQuote }: { packet: CrmJobPacket; onLinkQuote?: () => void }) {
   const { documents, billed, waiting } = packet.charges;
   const nothing = !billingRows(packet) && billed == null && waiting == null;
   const showTop = !nothing && (packet.quote || billed != null || waiting != null || poLabel(packet.po));
@@ -238,6 +241,7 @@ export function BillingTab({ packet }: { packet: CrmJobPacket }) {
           title={isFinished(packet) ? "Not billed" : "Nothing billed yet"}
           why={packet.imported ? "The client's records have no sales ticket, invoice or purchase order with this job number." : null}
           later={packet.po.missing ? "This customer needs a PO, and none is on file." : isFinished(packet) ? null : "Sales tickets, invoices and vendor purchases for this job show here."}
+          action={onLinkQuote && { label: "Link a quote", onClick: onLinkQuote }}
           link={{ label: `Billing for ${nameCase(packet.customer.name)}`, href: `/crm/accounts/${packet.customer.id}?tab=billing` }}
         />
       ) : null}

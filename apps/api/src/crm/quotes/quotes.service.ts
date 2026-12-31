@@ -28,14 +28,13 @@ import { countQuotes, quoteFacts } from './quote-list';
 import { billedByJob } from '../common/job-billing';
 import { CHARGED_TICKET, jobCharges, lineUnit, type ClientBilling } from '../work-orders/work-order-detail';
 import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type QuoteForm, type QuoteFormRow } from './quote-form.util';
-import { byLikelihood, daysBetween, matchContacts, mayHaveComeFrom, sameItems } from './quote-jobs.util';
+import { byLikelihood, matchContacts, matchJob, mayHaveComeFrom } from './quote-jobs.util';
 import { quoteSubject } from './quote-subject.util';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { shownStatuses } from '../work-orders/job-shown';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import {
   AddQuoteAttachmentDto,
-  ConvertQuoteToWorkOrderDto,
   CreateQuoteDto,
   QuoteLineItemInputDto,
   QuoteListQueryDto,
@@ -75,6 +74,7 @@ const JOB_SELECT = {
   serviceDate: true,
   jobType: true,
   location: { select: { id: true, name: true } },
+  quoteLinkSource: true,
 } satisfies Prisma.WorkOrderSelect;
 
 const jobRef = (job?: { id: string; code: string; serviceDate: Date | null }) =>
@@ -459,7 +459,7 @@ export class QuotesService {
 
   /**
    * The quote page: the quote with its jobs, what each was billed, the customer's other quotes and, when no job is
-   * linked, the jobs that may have come from it. Suggestions are only shown, never saved.
+   * linked, the jobs that match it (matchJob). A suggestion is only saved when a manager links it.
    */
   async overview(id: string) {
     const { data: quote } = await this.getById(id);
@@ -478,7 +478,7 @@ export class QuotesService {
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: {
           id: true, quoteNumber: true, amount: true, status: true, sentAt: true, createdAt: true,
-          lineItems: { orderBy: { sortOrder: 'asc' }, select: { item: true } },
+          lineItems: { orderBy: { sortOrder: 'asc' }, select: { item: true, rate: true } },
           workOrders: { where: { AND: [{ archivedAt: null }, REAL_WORK_ORDER] }, select: { id: true, code: true } },
         },
       }),
@@ -504,12 +504,19 @@ export class QuotesService {
     const dated = customerJobs.map(({ quoteId, ...job }) => ({ ...job, quoteId, day: job.serviceDate ? yardYmd(job.serviceDate) : null }));
     const free = dated.filter((job) => !job.quoteId);
     const suggest = !quote.workOrders.length && quote.status !== CrmRecordStatus.DRAFT;
-    const possible = suggest ? free.filter((job) => mayHaveComeFrom(day, job.day)) : [];
-    const [charged, billed, forms] = await Promise.all([
-      this.chargedOn(possible.map((job) => job.id)),
-      billedByJob(this.prisma, (possible.length ? possible : quote.workOrders).map((job) => job.id)),
+    const open = others.map((q) => ({ ...q, day: yardYmd(q.createdAt), unanswered: !q.workOrders.length && q.status !== CrmRecordStatus.DRAFT }));
+    const days = [...(suggest ? [day] : []), ...open.flatMap((q) => (q.unanswered ? [q.day] : []))];
+    const [charged, forms] = await Promise.all([
+      this.chargedOn(free.filter((job) => days.some((from) => mayHaveComeFrom(from, job.day))).map((job) => job.id)),
       this.forms(others.map((q) => q.quoteNumber)),
     ]);
+    const matching = (from: string, lines: { item: string; rate: unknown }[]) =>
+      free.flatMap((job) => {
+        const match = matchJob({ customerId, day: from, lines }, { customerId, day: job.day, documents: charged.get(job.id) ?? [] });
+        return match ? [{ ...job, ...match }] : [];
+      });
+    const possible = suggest ? matching(day, quote.lineItems) : [];
+    const billed = await billedByJob(this.prisma, (possible.length ? possible : quote.workOrders).map((job) => job.id));
     // The status as the job's own page words it.
     const shown = await shownStatuses(this.prisma, [...quote.workOrders, ...possible]);
     const withBilled = <T extends { id: string }>(job: T) => ({ ...job, ...shown.get(job.id), billed: billed.get(job.id) ?? null });
@@ -518,36 +525,29 @@ export class QuotesService {
         ...quote,
         workOrders: quote.workOrders.map(withBilled),
         possibleJobs: possible
-          .map(({ day: jobDay, ...job }) => ({
-            ...withBilled(job),
-            days: daysBetween(day, jobDay!),
-            same: sameItems(quote.lineItems, charged.get(job.id) ?? []),
-          }))
+          .map(({ day: _day, ...job }) => withBilled(job))
           .sort(byLikelihood),
         customerJobs: {
           total: dated.length,
           next: jobRef(dated.find((job) => job.day && job.day >= day)),
           last: jobRef(dated.findLast((job) => job.day && job.day < day)),
         },
-        otherQuotes: others.map(({ lineItems, ...q }) => ({
+        otherQuotes: open.map(({ lineItems, day: from, unanswered, ...q }) => ({
           ...q,
           subject: quoteSubject(forms.get(q.quoteNumber)?.jobInformation, lineItems.map((l) => l.item)),
-          possibleJobs:
-            q.workOrders.length || q.status === CrmRecordStatus.DRAFT
-              ? 0
-              : free.filter((job) => mayHaveComeFrom(yardYmd(q.createdAt), job.day)).length,
+          possibleJobs: unanswered ? matching(from, lineItems).length : 0,
         })),
         contactMatches: typed ? matchContacts(contacts, typed).map(({ contact, by }) => ({ ...contact, by })) : [],
         activities,
         tasks,
-        /** Jobs that were made from it and cancelled, newest first. */
+        /** Jobs of this quote that were cancelled, newest first. */
         cancelledJobs,
       },
     };
   }
 
   /** Every document charged on each job, with its lines: the client's tickets and the app's. */
-  private async chargedOn(jobIds: string[]) {
+  async chargedOn(jobIds: string[]) {
     if (!jobIds.length) return new Map<string, ReturnType<typeof jobCharges>['documents']>();
     const jobs = await this.prisma.workOrder.findMany({
       where: { id: { in: jobIds } },
@@ -646,6 +646,7 @@ export class QuotesService {
     if (hasLines) await this.refuseClientLines(existing.quoteNumber);
 
     const quote = await this.prisma.$transaction(async (tx) => {
+      if (dto.customerId && dto.customerId !== existing.customerId) await this.refuseWithJobs(tx, id);
       if (hasLines) {
         await tx.quoteLineItem.deleteMany({ where: { quoteId: id } });
         if (lineItems.length) {
@@ -688,6 +689,13 @@ export class QuotesService {
     }
 
     return { data: quote };
+  }
+
+  /** A quote and its jobs are one customer's. The row is locked, so no job is linked at the same moment. */
+  private async refuseWithJobs(tx: Prisma.TransactionClient, id: string) {
+    await tx.$queryRaw`SELECT id FROM "Quote" WHERE id = ${id} FOR UPDATE`;
+    const job = await tx.workOrder.findFirst({ where: { quoteId: id, archivedAt: null }, select: { code: true } });
+    if (job) throw new ConflictException({ code: 'QUOTE_HAS_JOB', message: `${job.code} is on this quote, so the quote keeps its customer. Unlink the work order first.` });
   }
 
   async listAttachments(quoteId: string) {
@@ -988,14 +996,6 @@ export class QuotesService {
 
   async convertEligibility(quoteId: string, user?: AuthUser) {
     return this.workOrders.convertEligibility(quoteId, user);
-  }
-
-  async convertToWorkOrder(
-    quoteId: string,
-    dto: ConvertQuoteToWorkOrderDto,
-    user?: AuthUser,
-  ) {
-    return this.workOrders.convertFromQuote(quoteId, dto, user);
   }
 
   async send(id: string, dto?: SendQuoteDto) {

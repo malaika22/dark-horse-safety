@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Module, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { assertNotClientRecord } from '../../common/client-record';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsModule } from '../../common/record-events.module';
 import { RecordEventsService } from '../../common/services/record-events.service';
@@ -11,6 +12,7 @@ import { daysBetween, jobDays, shiftJob, type JobTimes } from '../../operations/
 import { dateRefusal, JobDateModule, JobDateService, type JobMovePlan } from '../../operations/dispatch/job-date.service';
 import { clockTime } from '../../operations/dispatch/job-hours';
 import { PrismaService } from '../../prisma/prisma.service';
+import { agreedPrices } from '../common/agreed-prices';
 import { allowCustomer, CUSTOMER_FACTS, customerNotes, notePassedCustomer, type PassedCustomer } from '../common/customer-check';
 import type { UpdateWorkOrderDto } from './dto/work-order.dto';
 import { JobFlowModule, JobFlowService } from './job-flow.service';
@@ -18,12 +20,13 @@ import { poDay } from './job-po';
 
 const FACTS = {
   id: true, code: true, status: true, recordKind: true, updatedAt: true, title: true, category: true, scope: true,
-  customerId: true, locationId: true, contactId: true, quoteId: true, poNumber: true, poRequired: true, poDate: true,
+  customerId: true, locationId: true, contactId: true, quoteId: true, poNumber: true, poRequired: true, poDate: true, highPriority: true, quoteLinkSource: true,
   serviceDate: true, serviceEndDate: true, scheduledStart: true, scheduledEnd: true,
   customer: { select: { name: true, requiresPo: true } },
   location: { select: { name: true } },
   contact: { select: { fullName: true } },
   requiredForms: { select: { formName: true, formId: true }, orderBy: { formName: 'asc' } },
+  quote: { select: { quoteNumber: true } },
 } satisfies Prisma.WorkOrderSelect;
 type Job = Prisma.WorkOrderGetPayload<{ select: typeof FACTS }>;
 type Form = { formName: string; formId?: string | null };
@@ -41,7 +44,8 @@ export type JobEdit = {
   data: Prisma.WorkOrderUncheckedUpdateInput;
   /** Null: the forms stay. */
   forms: Form[] | null;
-  dates: { plan: JobMovePlan; blocks: Check[][] } | null;
+  /** `answers`: everything the checks said about each of `plan.checked`; `blocks`: what a reason let past. */
+  dates: { plan: JobMovePlan; answers: Check[][]; blocks: Check[][] } | null;
   passed: PassedCustomer | null;
   customerId: string;
   old: Record<string, unknown>;
@@ -50,6 +54,17 @@ export type JobEdit = {
   told: string | null;
   overrideReason?: string;
 };
+
+/** Client records, and completed and cancelled work orders, are read-only. */
+export function assertWritable(wo: { code: string; status: CrmRecordStatus; recordKind: string | null }, action: string) {
+  assertNotClientRecord('JOB', wo);
+  if (wo.status === CrmRecordStatus.COMPLETE || wo.status === CrmRecordStatus.ARCHIVED) {
+    throw new ConflictException({
+      code: 'WORK_ORDER_READ_ONLY',
+      message: `${wo.code} is ${wo.status === CrmRecordStatus.COMPLETE ? 'complete' : 'cancelled'}, so it can't be ${action}.`,
+    });
+  }
+}
 
 const ymd = (date: Date | null | undefined) => date?.toISOString().slice(0, 10) ?? null;
 const dayOf = (text: string) => new Date(`${text.slice(0, 10)}T00:00:00.000Z`);
@@ -104,15 +119,17 @@ export class JobEditService {
     private readonly flow: JobFlowService,
   ) {}
 
-  /** What the dialog starts from, in one read, and what of it can't be changed any more. */
+  /** What the form starts from, in one read, and what of it can't be changed any more. */
   async open(id: string) {
     const job = await this.prisma.workOrder.findUnique({ where: { id }, select: { ...FACTS, customer: { select: { ...CUSTOMER_FACTS, requiresPo: true } } } });
     if (!job) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Work order not found' });
+    assertWritable(job, 'changed');
     const days = jobDays(job);
+    const prices = await agreedPrices(this.prisma, [job.customerId]);
     return {
       data: {
         id, code: job.code, updatedAt: job.updatedAt.toISOString(),
-        customer: { value: job.customerId, label: job.customer.name, requiresPo: job.customer.requiresPo, ...customerNotes(job.customer) },
+        customer: { value: job.customerId, label: job.customer.name, requiresPo: job.customer.requiresPo, prices: prices.get(job.customerId) ?? 0, ...customerNotes(job.customer) },
         location: job.locationId ? { value: job.locationId, label: job.location!.name } : null,
         contact: job.contactId ? { value: job.contactId, label: job.contact!.fullName } : null,
         firstDay: days?.start ?? '', startTime: clockTime(job.scheduledStart) ?? '',
@@ -120,6 +137,8 @@ export class JobEditService {
         title: job.title ?? '', category: job.category ?? '', scope: job.scope ?? '',
         poRequired: job.poRequired ?? job.customer.requiresPo, poNumber: job.poNumber ?? '', poDate: ymd(job.poDate) ?? '',
         forms: job.requiredForms,
+        highPriority: job.highPriority,
+        quoteNumber: job.quote?.quoteNumber ?? null,
         /** Why these can't be changed any more, or null. */
         customerFixed: await this.customerFixed(this.prisma, job),
         dateFixed: dateRefusal(job),
@@ -164,7 +183,7 @@ export class JobEditService {
       const people = answers.flat().filter((check) => check.outcome === 'BLOCK');
       // One reason goes past both, so both are said before it is written.
       if (stop && people.length) throw new ForbiddenException({ code: 'CUSTOMER_BLOCKED', message: `${stop} ${[...new Set(people.map((check) => check.text))].join(' ')} Write down why the job goes ahead anyway.` });
-      dates = { plan, blocks: this.checks.refuse(answers, dto.overrideReason) };
+      dates = { plan, answers, blocks: this.checks.refuse(answers, dto.overrideReason) };
     }
     const passed = 'msaExpiry' in customer ? allowCustomer(customer, dto.overrideReason, user) : null;
     const forms = dto.requiredForms === undefined ? null : pickedForms;
@@ -208,8 +227,8 @@ export class JobEditService {
   }
 
   /** Why the job keeps its customer, or null. What was already sent, clocked or billed on it is that customer's. */
-  private async customerFixed(db: Tx, job: Pick<Job, 'id' | 'code' | 'status' | 'quoteId'>) {
-    if (job.quoteId) return `${job.code} was made from a quote, so it keeps the customer of the quote.`;
+  private async customerFixed(db: Tx, job: Pick<Job, 'id' | 'code' | 'status' | 'quoteId' | 'quoteLinkSource'>) {
+    if (job.quoteId) return `${job.code} ${job.quoteLinkSource ? 'is linked to' : 'was made from'} a quote, so it keeps the customer of the quote.`;
     if (!['DRAFT', 'PENDING', 'OPEN'].includes(job.status)) return `${job.code} is not open any more, so it keeps its customer.`;
     if (await db.dispatchAssignment.count({ where: { workOrderId: job.id, status: 'ACCEPTED' } })) return `A technician accepted ${job.code}, so it keeps its customer.`;
     const work = await Promise.all([

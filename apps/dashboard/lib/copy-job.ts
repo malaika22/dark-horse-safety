@@ -1,4 +1,5 @@
 import type { CrmJobPacket, CrmWorkOrder } from "@/lib/crm-api";
+import { formName } from "./edit-job";
 import { addDaysYmd } from "./yard-time";
 
 const DAY = 86_400_000;
@@ -17,7 +18,7 @@ export function copiedTimes(job: Pick<CrmWorkOrder, "scheduledStart" | "schedule
   const days = start && end ? Math.round((at(end[1]!) - at(start[1]!)) / DAY) : 0;
   // A job over several days: the copy starts after its last day.
   const first = day && days > 0 && addDaysYmd(day, days) >= today ? addDaysYmd(day, days + 1) : next;
-  return { start: `${first}T${start?.[2] ?? "08:00"}`, end: end && days >= 0 ? `${addDaysYmd(first, days)}T${end[2]}` : "" };
+  return { firstDay: first, startTime: start?.[2] ?? "08:00", lastDay: days > 0 ? addDaysYmd(first, days) : "", endTime: end && days >= 0 ? end[2]! : "" };
 }
 
 const OFF_THE_JOB = ["REASSIGNED", "CANCELLED", "DECLINED"];
@@ -29,11 +30,11 @@ export const copiedCrew = (crew: CrmJobPacket["crew"]) =>
     return [{ id, truck: stays.findLast((one) => one.truck)?.truck ?? "" }];
   });
 
-/** The forms picked for the job, on the form's own list. The job keeps their names in capitals. */
-export const copiedForms = (names: string[] | undefined, known: Array<{ id: string; label: string }>) => {
-  const plain = (name: string) => name.trim().replace(/\s+/g, " ").toUpperCase();
-  const picked = new Set((names ?? []).map(plain));
-  return Object.fromEntries(known.filter((form) => picked.has(plain(form.label))).map((form) => [form.id, true]));
+/** The forms picked for the job that are still on the phones, and the ones that are not. */
+export const copiedForms = (names: string[] | undefined, known: Array<{ label: string }>) => {
+  const live = new Set(known.map((form) => formName(form.label)));
+  const picked = (names ?? []).map(formName);
+  return { forms: picked.filter((name) => live.has(name)), gone: picked.filter((name) => !live.has(name)) };
 };
 
 /** "HOT WORK; SITE SAFETY / STANBY" as the form's own types (the client writes STANDBY without its D). */

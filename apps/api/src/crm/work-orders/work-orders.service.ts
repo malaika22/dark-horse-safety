@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
 import { billedByJob, invoicedTotals, ticketTotals } from '../common/job-billing';
 import { allowCustomer, CUSTOMER_FACTS, customerChecks, customerNotes, customerWords, notePassedCustomer, type CustomerCheck } from '../common/customer-check';
+import { agreedPrices } from '../common/agreed-prices';
 import { isJobLabel, jobLabels } from '../common/job-label';
 import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { accountOwnerWhere } from '../common/rep.util';
@@ -35,7 +37,7 @@ import { countJobs, formsOf, jobFacts, jobTypeWhere, NOBODY, paperwork } from '.
 import { answerStatus, declinedJobs, unansweredJobs } from '../../operations/dispatch/response-window';
 import { MOVE_TO, SHOWN_ONLY, assignHref, dispatchRefusal, judgeMove, nextStep, shownStatus, shownStatusWhere, type JobOnCalendar } from './job-flow';
 import { appPosOf, BLOCKING_TICKETS, cancelPos, markTime, openTime, refuseTicket, reopenQuote } from './job-cancel';
-import { JobEditService } from './job-edit.service';
+import { assertWritable, JobEditService } from './job-edit.service';
 import { JobFlowService } from './job-flow.service';
 import { jobTrucks, noteTruck, truckJobWhere } from './job-trucks';
 import { chosenTrucks } from '../../fleet/trucks/trucks.snapshot';
@@ -53,7 +55,6 @@ import { yardDayRangeWhere, yardDayStart, yardTodayYmd, yardYmd } from '../../co
 import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/period.util';
 import { actorName, sealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
-import type { ConvertQuoteToWorkOrderDto } from '../quotes/dto/quote.dto';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
 import { jobTypeNames, ruleAsks } from '../../forms/required-forms';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
@@ -167,17 +168,6 @@ export function jobRange(days: Array<Date | null | undefined>) {
   const end = ymds[ymds.length - 1];
   const span = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
   return { start: new Date(`${start}T00:00:00.000Z`), end: new Date(`${end}T00:00:00.000Z`), span };
-}
-
-/** Client records, and completed and cancelled work orders, are read-only. */
-function assertWritable(wo: { code: string; status: CrmRecordStatus; recordKind: string | null }, action: string) {
-  assertNotClientRecord('JOB', wo);
-  if (wo.status === CrmRecordStatus.COMPLETE || wo.status === CrmRecordStatus.ARCHIVED) {
-    throw new ConflictException({
-      code: 'WORK_ORDER_READ_ONLY',
-      message: `${wo.code} is ${wo.status === CrmRecordStatus.COMPLETE ? 'complete' : 'cancelled'}, so it can't be ${action}.`,
-    });
-  }
 }
 
 /** A customer PO can still come in after the job is complete: billing waits for it. Never on a client or cancelled job. */
@@ -732,11 +722,15 @@ export class WorkOrdersService {
     if (endDay && serviceDate && endDay < serviceDate) {
       throw new BadRequestException({ code: 'END_BEFORE_START', message: 'The estimated end is before the job start.' });
     }
+    // Both are the yard's clock written down, "2027-03-13T06:00".
+    if (dto.scheduledStart && dto.scheduledEnd && dto.scheduledEnd < dto.scheduledStart) {
+      throw new BadRequestException({ code: 'END_BEFORE_START', message: 'The end is before the job start.' });
+    }
     const customer = await this.prisma.customer.findUnique({ where: { id: dto.customerId }, select: { ...CUSTOMER_FACTS, requiresPo: true } });
     if (!customer) throw new BadRequestException({ code: 'CUSTOMER_NOT_FOUND', message: 'The customer was not found.' });
     await this.checkOwnership(dto.customerId, dto.locationId, dto.contactId);
     const overrideReason = dto.overrideReason?.trim() || undefined;
-    const quote = dto.quoteId ? await this.quoteToConvert(dto.quoteId, dto.category, overrideReason, user) : null;
+    const quote = dto.quoteId ? await this.quoteToConvert(dto.quoteId, dto.category, overrideReason, user, dto.anotherJob) : null;
     // With a quote the same check was made there.
     const passed = quote ? null : allowCustomer(customer, overrideReason, user);
     if (quote && quote.customerId !== dto.customerId) {
@@ -810,6 +804,39 @@ export class WorkOrdersService {
       return wo;
     });
     return { data: workOrder };
+  }
+
+  /**
+   * What saving this edit would say, for the form while it is filled in; nothing is saved. It runs the plan of update()
+   * as if a reason was given, so everything a reason gets past is listed, and only what none gets past is `refused`.
+   */
+  async checkEdit(id: string, dto: UpdateWorkOrderDto, user: AuthUser) {
+    const existing = await this.ensureExists(id);
+    try {
+      assertWritable(existing, 'changed');
+      await this.checkNewOwnership(existing, dto);
+      const edit = await this.edits.plan(id, { ...dto, overrideReason: 'asked' }, user, []);
+      const { plan, answers } = edit?.dates ?? { plan: null, answers: [] };
+      return {
+        data: {
+          refused: null,
+          /** What about the customer needs a reason. */
+          stop: edit?.passed?.text ?? null,
+          people: (plan?.checked ?? []).map(({ row }, index) => ({ id: row.id, name: shortEmployeeName(row.employee), checks: answers[index] })),
+        },
+      };
+    } catch (err) {
+      if (!(err instanceof HttpException)) throw err;
+      const said = err.getResponse() as { message?: string };
+      return { data: { refused: said.message ?? err.message, stop: null, people: [] } };
+    }
+  }
+
+  /** Only a changed site or contact is asked about; for another customer everything that stays on the job has to be theirs too. */
+  private checkNewOwnership(job: { customerId: string; locationId: string | null; contactId: string | null }, dto: UpdateWorkOrderDto) {
+    return dto.customerId && dto.customerId !== job.customerId
+      ? this.checkOwnership(dto.customerId, dto.locationId === undefined ? job.locationId : dto.locationId, dto.contactId === undefined ? job.contactId : dto.contactId)
+      : this.checkOwnership(job.customerId, dto.locationId !== job.locationId ? dto.locationId : null, dto.contactId !== job.contactId ? dto.contactId : null);
   }
 
   /** The site and the contact of a job are the customer's own. */
@@ -974,12 +1001,7 @@ export class WorkOrdersService {
         message: `${existing.code} still needs ${new Intl.ListFormat('en').format(stillMissing)}, so it can't be approved.`,
       });
     }
-    if (dto.customerId && dto.customerId !== existing.customerId) {
-      // Everything that stays on the job has to be the new customer's too.
-      await this.checkOwnership(dto.customerId, dto.locationId === undefined ? existing.locationId : dto.locationId, dto.contactId === undefined ? existing.contactId : dto.contactId);
-    } else {
-      await this.checkOwnership(existing.customerId, dto.locationId !== existing.locationId ? dto.locationId : null, dto.contactId !== existing.contactId ? dto.contactId : null);
-    }
+    await this.checkNewOwnership(existing, dto);
     const edit = await this.edits.plan(id, dto, user, await this.extraForms(dto.requiredForms));
     /** The job's dates as this save leaves them, for the people it puts on. */
     const times = { serviceDate: existing.serviceDate, serviceEndDate: existing.serviceEndDate, scheduledStart: existing.scheduledStart, scheduledEnd: existing.scheduledEnd, ...edit?.dates?.plan.dates };
@@ -1069,35 +1091,21 @@ export class WorkOrdersService {
   async convertEligibility(quoteId: string, user?: AuthUser) {
     const quote = await this.loadQuoteForConvert(quoteId);
 
-    const [baseChecks, sites, jobTypeOptions] = await Promise.all([
+    const [baseChecks, jobs] = await Promise.all([
       this.buildEligibilityChecks(quote),
-      this.prisma.location.findMany({
-        where: {
-          customerId: quote.customerId,
-          archivedAt: null,
-          status: { not: CrmRecordStatus.INACTIVE },
-        },
-        orderBy: { name: 'asc' },
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          city: true,
-          state: true,
-        },
-      }),
-      this.buildJobTypeOptions(quote.customerId, quote.lineItems),
+      this.prisma.workOrder.findMany({ where: { quoteId, archivedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, code: true } }),
     ]);
 
+    const alreadyConverted =
+      quote.status === CrmRecordStatus.CONVERTED || Boolean(quote.convertedAt);
     const statusOk =
+      alreadyConverted ||
       CONVERTIBLE_QUOTE_STATUSES.includes(quote.status) ||
       quote.approvalStatus === 'APPROVED';
     const checks = baseChecks;
     const eligibilityOk = !checks.some((c) => c.stops) && statusOk;
     const canOverride =
       user?.role === 'ADMIN' || user?.role === 'SUPERVISOR';
-    const alreadyConverted =
-      quote.status === CrmRecordStatus.CONVERTED || Boolean(quote.convertedAt);
     const failed = !statusOk
       ? {
           key: 'quoteStatus' as const,
@@ -1131,177 +1139,29 @@ export class WorkOrdersService {
           code: quote.customer.code,
         },
         alreadyConverted,
+        /** The jobs it has now: another one is made only by somebody who knows of them (`anotherJob`). */
+        jobs,
         canConvert:
           eligibilityOk && !quote.archivedAt && !alreadyConverted,
         canOverride,
         checks,
         blockerMessage,
-        jobTypeOptions,
-        siteOptions: sites.map((s) => ({
-          value: s.id,
-          label: s.name,
-          hint: [s.city, s.state].filter(Boolean).join(', ') || s.code,
-        })),
-        defaultServiceDate: new Date(Date.now() + 7 * 86_400_000)
-          .toISOString()
-          .slice(0, 10),
-        lineItemsPreview: quote.lineItems.map((li) => ({
-          item: li.item,
-          quantity: Number(li.quantity),
-          rate: Number(li.rate),
-          amount: Number(li.amount),
-        })),
-      },
-    };
-  }
-
-  async convertFromQuote(
-    quoteId: string,
-    dto: ConvertQuoteToWorkOrderDto,
-    user?: AuthUser,
-  ) {
-    const jobType = dto.jobType?.trim();
-    const locationId = dto.locationId?.trim();
-    const serviceDateRaw = dto.serviceDate?.trim();
-    const overrideReason = dto.overrideReason?.trim();
-
-    if (!jobType || !locationId || !serviceDateRaw) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'Job type, site, and service date are required',
-      });
-    }
-
-    const serviceDate = new Date(serviceDateRaw);
-    if (Number.isNaN(serviceDate.getTime())) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid service date',
-      });
-    }
-
-    const quote = await this.quoteToConvert(quoteId, jobType, overrideReason, user);
-
-    const location = await this.prisma.location.findFirst({
-      where: {
-        id: locationId,
-        customerId: quote.customerId,
-        archivedAt: null,
-      },
-      select: {
-        id: true,
-        name: true,
-        code: true,
-        city: true,
-        state: true,
-        county: true,
-      },
-    });
-    if (!location) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: "Site must be one of this customer's locations",
-      });
-    }
-
-    const { amount, lineItemsSnapshot } = pricesOf(quote);
-
-    const code = await this.codes.next('workOrder');
-    const convertedAt = new Date();
-    const converter = user?.id
-      ? await this.prisma.user.findUnique({
-          where: { id: user.id },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-          },
-        })
-      : null;
-
-    const eligibilityVerifiedAt = null;
-
-    const workOrder = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.workOrder.create({
-        data: {
-          code,
-          customerId: quote.customerId,
-          quoteId: quote.id,
-          title: `WO from ${quote.quoteNumber}`,
-          notes: quote.notes,
-          category: jobType,
-          locationId: location.id,
-          status: CrmRecordStatus.DRAFT,
-          assignedRepId: quote.ownerId,
-          serviceDate,
-          amount,
-          lineItemsSnapshot,
-          eligibilityVerifiedAt,
-        },
-        include: {
-          customer: { select: { id: true, name: true, code: true } },
-          location: {
-            select: {
-              id: true,
-              name: true,
-              code: true,
-              city: true,
-              state: true,
-              county: true,
-            },
-          },
-          quote: { select: { id: true, quoteNumber: true, amount: true } },
-          assignedRep: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              email: true,
-            },
-          },
-        },
-      });
-      await this.closeQuote(tx, quote, { id: created.id, code, jobType, site: location.name, day: serviceDateRaw, user, at: convertedAt });
-      return created;
-    });
-
-    const lineItemsSummary = this.summarizeLineItems(lineItemsSnapshot, amount);
-    const convertedBy = shortPersonName(converter ?? workOrder.assignedRep);
-    const stillRequired = this.computeStillRequired(workOrder);
-
-    return {
-      data: {
-        ...workOrder,
-        value: amount,
-        scheduled: workOrder.serviceDate,
-        createdBy: convertedBy,
-        quoteNumber: quote.quoteNumber,
-        quoteId: quote.id,
-        outcome: 'WON',
-        quoteStatus: 'CONVERTED',
-        lineItemsSummary,
-        locationLabel: locationLabelOf(location),
-        convertedBy,
-        convertedOn: convertedAt,
-        stillRequiredBeforeDispatch: stillRequired,
-        overridden: Boolean(quote.overrideReason),
-        conversionOverrideReason: quote.overrideReason ?? null,
       },
     };
   }
 
   /** The quote a job is made from; refused when it is used up, or when something stops it and no manager gives a reason. */
-  private async quoteToConvert(quoteId: string, jobType: string | undefined, overrideReason: string | undefined, user?: AuthUser) {
+  private async quoteToConvert(quoteId: string, jobType: string | undefined, overrideReason: string | undefined, user?: AuthUser, another = false) {
     const quote = await this.loadQuoteForConvert(quoteId);
     if (quote.archivedAt) {
       throw new ConflictException({ code: 'QUOTE_ARCHIVED', message: 'Archived quotes cannot be converted' });
     }
-    if (quote.status === CrmRecordStatus.CONVERTED || quote.convertedAt) throw quoteUsed();
+    const used = quote.status === CrmRecordStatus.CONVERTED || Boolean(quote.convertedAt);
+    if (used && !another) throw quoteUsed();
     const stops = (await this.buildEligibilityChecks(quote, jobType)).filter((check) => check.stops);
     const stop = stops.at(0);
-    const statusOk = CONVERTIBLE_QUOTE_STATUSES.includes(quote.status) || quote.approvalStatus === 'APPROVED';
-    if (statusOk && !stop) return { ...quote, overrideReason: undefined, passed: undefined };
+    const statusOk = used || CONVERTIBLE_QUOTE_STATUSES.includes(quote.status) || quote.approvalStatus === 'APPROVED';
+    if (statusOk && !stop) return { ...quote, another, overrideReason: undefined, passed: undefined };
     if (!overrideReason) {
       throw new ForbiddenException({
         code: 'CONVERT_BLOCKED',
@@ -1320,13 +1180,16 @@ export class WorkOrdersService {
       ...(statusOk ? [] : [`The quote was not accepted or approved (${quote.status.toLowerCase().replace(/_/g, ' ')}).`]),
       ...stops.map(({ key, label, detail }) => (key === 'msa' || key === 'customer' ? customerWords({ key, detail }) : `${label}: ${detail}.`)),
     ].join(' ');
-    return { ...quote, overrideReason, passed };
+    return { ...quote, another, overrideReason, passed };
   }
 
-  /** The quote became a job: saved with that job, and only once when two people do it at the same moment. */
+  /**
+   * The quote became a job: saved with that job, and only once when two people do it at the same moment. `another`: the
+   * person knows it has a job already. Then the quote stays as it is, and only the histories say it.
+   */
   private async closeQuote(
     tx: Prisma.TransactionClient,
-    quote: { id: string; quoteNumber: string; status: CrmRecordStatus; customerId: string; overrideReason?: string; passed?: string },
+    quote: { id: string; quoteNumber: string; status: CrmRecordStatus; customerId: string; another: boolean; overrideReason?: string; passed?: string },
     job: { id: string; code: string; jobType?: string; site?: string; day?: string; user?: AuthUser; at: Date },
   ) {
     const { count } = await tx.quote.updateMany({
@@ -1338,10 +1201,11 @@ export class WorkOrdersService {
         conversionOverrideReason: quote.overrideReason || null,
       },
     });
-    if (!count) throw quoteUsed();
+    if (!count && !quote.another) throw quoteUsed();
     await tx.customer.update({ where: { id: quote.customerId }, data: { openJobs: { increment: 1 } } });
     const details = [job.jobType && `Job type: ${job.jobType}.`, job.site && `Site: ${job.site}.`, job.day && `Service date: ${job.day}.`].filter(Boolean).join(' ');
-    await tx.salesActivity.create({
+    // A quote is won once.
+    if (count) await tx.salesActivity.create({
       data: {
         activityCode: await this.codes.next('salesActivity'),
         automatic: true,
@@ -1357,7 +1221,8 @@ export class WorkOrdersService {
       },
     });
     if (job.user) {
-      // The quote goes back to this status if the job is cancelled (job-cancel).
+      // The quote goes back to this status when its last job is cancelled or unlinked (job-cancel).
+      await this.events.record(tx, { type: 'QUOTE', id: quote.id, action: 'BECAME_JOB', old: count ? { quoteStatus: quote.status } : undefined, new: { job: job.code, workOrderId: job.id }, reason: quote.overrideReason, user: job.user });
       await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'MADE_FROM_QUOTE', old: { quoteStatus: quote.status, ...(quote.passed ? { conflict: quote.passed } : {}) }, new: { quote: quote.quoteNumber }, reason: quote.overrideReason, user: job.user });
     }
   }
@@ -1414,50 +1279,6 @@ export class WorkOrdersService {
       });
     }
     return quote;
-  }
-
-  private async buildJobTypeOptions(
-    customerId: string,
-    lineItems: { item: string }[],
-  ) {
-    const [formJobs, pricingItems] = await Promise.all([
-      this.prisma.formRule.findMany({
-        where: {
-          OR: [{ customerId }, { customerId: null }],
-          status: CrmRecordStatus.ACTIVE,
-          archivedAt: null,
-          jobType: { not: null },
-        },
-        select: { jobType: true },
-        distinct: ['jobType'],
-      }),
-      this.prisma.pricingRule.findMany({
-        where: {
-          customerId,
-          status: CrmRecordStatus.ACTIVE,
-          archivedAt: null,
-        },
-        select: { serviceItem: true },
-        distinct: ['serviceItem'],
-      }),
-    ]);
-
-    const seen = new Set<string>();
-    const options: { value: string; label: string }[] = [];
-    const push = (raw?: string | null) => {
-      const label = raw?.trim();
-      if (!label) return;
-      const key = normalizeItem(label);
-      if (seen.has(key)) return;
-      seen.add(key);
-      options.push({ value: label, label });
-    };
-
-    for (const li of lineItems) push(li.item);
-    for (const f of formJobs) push(f.jobType);
-    for (const p of pricingItems) push(p.serviceItem);
-
-    return options;
   }
 
   private computeStillRequired(wo: {
@@ -1941,7 +1762,7 @@ export class WorkOrdersService {
       where: { id },
       include: {
         customer: { select: { name: true } },
-        quote: { select: { quoteNumber: true, status: true, workOrders: { where: { id: { not: id }, archivedAt: null }, select: { id: true }, take: 1 } } },
+        quote: { select: { quoteNumber: true, status: true, workOrders: { where: { id: { not: id }, archivedAt: null, quoteLinkSource: null }, select: { id: true }, take: 1 } } },
         salesTickets: {
           where: { archivedAt: null },
           orderBy: { updatedAt: 'desc' },
@@ -2033,7 +1854,7 @@ export class WorkOrdersService {
         purchaseOrders,
         technicianCount,
         /** The quote that can become a job again once this one is cancelled. */
-        quoteNumber: wo.quote?.status === CrmRecordStatus.CONVERTED && !wo.quote.workOrders.length ? wo.quote.quoteNumber : null,
+        quoteNumber: !wo.quoteLinkSource && wo.quote?.status === CrmRecordStatus.CONVERTED && !wo.quote.workOrders.length ? wo.quote.quoteNumber : null,
         // No warning when nothing is logged.
         warningLabel: hoursValue
           ? `${technicians(loggedBy)} ${loggedBy === 1 ? 'HAS' : 'HAVE'} LOGGED ${hoursLabel} AGAINST THIS WORK ORDER.`
@@ -2738,6 +2559,7 @@ export class WorkOrdersService {
         location: wo.location,
         locationLabel: wo.location ? locationLabelOf(wo.location) : null,
         quote: wo.quote,
+        quoteLinkSource: wo.quoteLinkSource,
         assignedRep: wo.assignedRep
           ? {
               ...wo.assignedRep,
@@ -3187,8 +3009,9 @@ export class WorkOrdersService {
         take,
         select: { ...CUSTOMER_FACTS, id: true, requiresPo: true },
       });
-      // `stop` needs a manager's reason when the job is saved without a quote; `warning` does not.
-      return { data: rows.map((c) => ({ value: c.id, label: c.name.toUpperCase(), requiresPo: c.requiresPo, ...customerNotes(c) })) };
+      const prices = await agreedPrices(this.prisma, rows.map((c) => c.id));
+      // `stop` needs a manager's reason when the job is saved without a quote; `warning` does not. `prices`: agreed with this customer and in force today.
+      return { data: rows.map((c) => ({ value: c.id, label: c.name.toUpperCase(), requiresPo: c.requiresPo, prices: prices.get(c.id) ?? 0, ...customerNotes(c) })) };
     }
     if (params.kind === 'contact') {
       // Only the chosen customer's own contacts: the job's contact must be one of them.
