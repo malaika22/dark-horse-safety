@@ -27,6 +27,8 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A quote: became a job, and jobs linked to it and taken off by hand. */
   QUOTE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A recurring series: started, changed, paused, resumed, ended, and the work orders it made. */
+  RECURRING_SERIES: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** An item of the price list (CRM → Price List); the record id is its id there. */

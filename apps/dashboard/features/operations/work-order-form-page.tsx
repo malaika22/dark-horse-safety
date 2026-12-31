@@ -20,7 +20,7 @@ import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { crmApi, type CrmWorkOrderEditCheck, type CrmWorkOrderPickerOption } from "@/lib/crm-api";
 import { editBody, endError, formName, newBody, withFirstDay, type JobFields } from "@/lib/edit-job";
-import { operationsApi } from "@/lib/operations-api";
+import { operationsApi, type RecurringSeriesFrequency } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
@@ -41,33 +41,35 @@ const LINK = "text-[#E4E4E7] underline underline-offset-2";
 /** Refusals that a manager's written reason gets past. */
 const REASON_HELPS = ["DISPATCH_BLOCKED", "CUSTOMER_BLOCKED", "CONVERT_BLOCKED"];
 
-// The recurring-series API takes these frequencies.
-const FREQUENCIES = [
-  { value: "MONTHLY", label: "Every month" },
-  { value: "FORTNIGHTLY", label: "Every 2 weeks" },
-  { value: "WEEKLY", label: "Every week" },
-] as const;
-type Frequency = (typeof FREQUENCIES)[number]["value"];
+/** How often a recurring series repeats; `months` or else `days` between two planned days. */
+export const FREQUENCIES: Array<{ value: RecurringSeriesFrequency; label: string; days?: number; months?: number }> = [
+  { value: "WEEKLY", label: "Every week", days: 7 },
+  { value: "FORTNIGHTLY", label: "Every 2 weeks", days: 14 },
+  { value: "MONTHLY", label: "Every month", months: 1 },
+  { value: "QUARTERLY", label: "Every 3 months", months: 3 },
+  { value: "ANNUALLY", label: "Every year", months: 12 },
+];
 
 /** The next `count` run days after `startYmd` for a frequency, "YYYY-MM-DD". */
-function nextRunDays(startYmd: string, frequency: Frequency, count: number) {
+function nextRunDays(startYmd: string, frequency: RecurringSeriesFrequency, count: number) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startYmd)) return [] as string[];
   const out: string[] = [];
+  const { days, months = 1 } = FREQUENCIES.find((one) => one.value === frequency)!;
   for (let i = 1; i <= count; i++) {
-    if (frequency === "WEEKLY") out.push(addDaysYmd(startYmd, 7 * i));
-    else if (frequency === "FORTNIGHTLY") out.push(addDaysYmd(startYmd, 14 * i));
+    if (days) out.push(addDaysYmd(startYmd, days * i));
     else {
       const [y, m, d] = startYmd.split("-").map(Number);
-      // Same day next month, or the month's last day (Jan 31 -> Feb 28).
-      const last = new Date(Date.UTC(y!, m! - 1 + i + 1, 0)).getUTCDate();
-      out.push(new Date(Date.UTC(y!, m! - 1 + i, Math.min(d!, last))).toISOString().slice(0, 10));
+      const month = m! - 1 + months * i;
+      // Same day of the month, or the month's last day (Jan 31 -> Feb 28).
+      const last = new Date(Date.UTC(y!, month + 1, 0)).getUTCDate();
+      out.push(new Date(Date.UTC(y!, month, Math.min(d!, last))).toISOString().slice(0, 10));
     }
   }
   return out;
 }
 
 /** Server-searched options for one picker (no capped first page). */
-function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true) {
+export function usePickerSearch(kind: PickerKind, query: string, customerId?: string, enabled = true) {
   const typed = query.trim();
   const q = useDebouncedValue(typed);
   const { data, error, busy, reload } = useRecordData<CrmWorkOrderPickerOption[]>(enabled ? `${kind}|${q}|${customerId ?? ""}` : "", () =>
@@ -77,7 +79,7 @@ function usePickerSearch(kind: PickerKind, query: string, customerId?: string, e
   return { options: data ?? [], error, loading: enabled && (busy || q !== typed), reload };
 }
 
-function withChosen(options: CrmWorkOrderPickerOption[], chosen: CrmWorkOrderPickerOption | null) {
+export function withChosen(options: CrmWorkOrderPickerOption[], chosen: CrmWorkOrderPickerOption | null) {
   return chosen && !options.some((o) => o.value === chosen.value) ? [chosen, ...options] : options;
 }
 
@@ -122,10 +124,10 @@ export function WorkOrderFormPage({ workOrderId }: { workOrderId?: string }) {
       </div>
     );
   }
-  return <WorkOrderForm key={key} start={data} another={params.get("another") === "1"} backHref={workOrderId || asked.copyId ? `/operations/work-orders/${encodeURIComponent(workOrderId ?? asked.copyId!)}` : asked.quoteId ? `/crm/quotes/${encodeURIComponent(asked.quoteId)}` : "/operations/work-orders"} />;
+  return <WorkOrderForm key={key} start={data} another={params.get("another") === "1"} repeat={params.get("repeat") === "1"} backHref={workOrderId || asked.copyId ? `/operations/work-orders/${encodeURIComponent(workOrderId ?? asked.copyId!)}` : asked.quoteId ? `/crm/quotes/${encodeURIComponent(asked.quoteId)}` : params.get("repeat") === "1" ? "/operations/recurring-series" : "/operations/work-orders"} />;
 }
 
-function WorkOrderForm({ start, another: wantsAnother, backHref }: { start: JobFormStart; another: boolean; backHref: string }) {
+function WorkOrderForm({ start, another: wantsAnother, repeat, backHref }: { start: JobFormStart; another: boolean; repeat: boolean; backHref: string }) {
   const router = useRouter();
   // Work orders are made and changed by admins and supervisors (the API refuses others).
   const canManage = useCanManage();
@@ -145,8 +147,8 @@ function WorkOrderForm({ start, another: wantsAnother, backHref }: { start: JobF
   const [techs, setTechs] = React.useState(start.crew);
   const [techQ, setTechQ] = React.useState("");
   const [truckOf, setTruckOf] = React.useState(start.truckOf);
-  const [recurring, setRecurring] = React.useState(false);
-  const [frequency, setFrequency] = React.useState<Frequency>("MONTHLY");
+  const [recurring, setRecurring] = React.useState(repeat);
+  const [frequency, setFrequency] = React.useState<RecurringSeriesFrequency>("MONTHLY");
   const [endsAfter, setEndsAfter] = React.useState("12");
   const [overrideReason, setOverrideReason] = React.useState("");
   /** What the server stopped at the last try, until something is changed. */
@@ -298,7 +300,7 @@ function WorkOrderForm({ start, another: wantsAnother, backHref }: { start: JobF
       }
       const given = techs.flatMap(({ value: technicianId }) => (truckOf[technicianId] ? [{ technicianId, truck: truckOf[technicianId] }] : []));
       // The quote is closed in the same step: it is never used up without a job, nor the other way round.
-      const created = await crmApi.createWorkOrder({
+      const body = {
         ...newBody({ ...now, forms: now.forms.filter((name) => !ruleForms.includes(name)) }, Boolean(customer.requiresPo)),
         status,
         quoteId,
@@ -306,26 +308,10 @@ function WorkOrderForm({ start, another: wantsAnother, backHref }: { start: JobF
         technicianIds: techs.length ? techs.map((tech) => tech.value) : undefined,
         trucks: given.length ? given : undefined,
         overrideReason: reason,
-      });
-      let said = status === "DRAFT" ? "Draft saved" : "Work order created";
-      if (recurring) {
-        try {
-          await operationsApi.createRecurringSeries({
-            customerId: customer.value,
-            jobType,
-            frequency,
-            nextOccurrence: now.firstDay,
-            firstWorkOrderId: created.data.id,
-            endsAfterOccurrences: Number(endsAfter),
-          });
-          said += ", and its series with the planned dates";
-        } catch (err) {
-          // The work order exists; say plainly that the series does not.
-          toastApiError(err);
-          said += " · recurring series NOT created";
-        }
-      }
-      toastSuccess(said);
+      };
+      // The series is made in the same step: both are saved, or neither.
+      const created = await (recurring ? operationsApi.createRecurringSeries({ job: body, frequency, endsAfterOccurrences: Number(endsAfter) }) : crmApi.createWorkOrder(body));
+      toastSuccess(`${status === "DRAFT" ? "Draft saved" : "Work order created"}${recurring ? ", and its recurring series" : ""}`);
       // The button stays off until the job opens, so a second click can't make a second job.
       router.push(`/operations/work-orders/${created.data.id}`);
     } catch (err) {
@@ -702,7 +688,7 @@ function WorkOrderForm({ start, another: wantsAnother, backHref }: { start: JobF
               label="How often"
               value={frequency}
               onChange={(e) => {
-                if (e.target.value) setFrequency(e.target.value as Frequency);
+                if (e.target.value) setFrequency(e.target.value as RecurringSeriesFrequency);
               }}
               options={FREQUENCIES.map((f) => ({ value: f.value, label: f.label }))}
             />
@@ -716,7 +702,8 @@ function WorkOrderForm({ start, another: wantsAnother, backHref }: { start: JobF
             />
           </DashboardFormGrid>
           <p className="font-sans text-[13px] text-[#A1A1AA]">
-            Only this first work order is made now. The series keeps the dates; make each next one with “Create another like this” on the last one.
+            Only this first work order is made now. For each planned day after it, a manager presses “Make next work order” on the page of the series. The next ones get the same customer, site, contact, job type, title, text,
+            hours and people with their trucks. The priority, the PO number, the quote and the forms ticked by hand stay with this one.
           </p>
           <p className="font-sans text-[13px] text-[#A1A1AA]">
             {nextRuns.length

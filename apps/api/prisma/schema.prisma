@@ -442,6 +442,7 @@ model Contact {
   activities    SalesActivity[]
   siteLocations Location[]        @relation("LocationSiteContact")
   workOrders    WorkOrder[]
+  recurringSeries RecurringWorkOrderSeries[]
 
   @@index([status])
   @@index([assignedRepId])
@@ -511,6 +512,7 @@ model Location {
   routeRules         RouteRule[]     @relation("RouteRuleSiteLocation")
   routeRulesAsOrigin RouteRule[]     @relation("RouteRuleOriginLocation")
   workOrders         WorkOrder[]
+  recurringSeries    RecurringWorkOrderSeries[]
   gpsFlags           GpsFlag[]
   activities         SalesActivity[]
   expenses           Expense[]
@@ -1220,6 +1222,11 @@ model WorkOrder {
   fleetInspections       FleetInspection[]
   assets                 WorkOrderAsset[]
   photos                 WorkOrderPhoto[]
+  /// The recurring series that made this job, and the planned day it was made for (date-only, UTC midnight). The day
+  /// stays when the job is moved or cancelled, so the series never makes a second job for it.
+  seriesId               String?
+  series                 RecurringWorkOrderSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  seriesDay              DateTime?
   /// Where the job's revenue came from in the client handoff: sales_ticket, customer_field_ticket, cash_sale, ...
   revenueSource          String?
   /// GoCanvas submission number of the work order form.
@@ -1228,6 +1235,7 @@ model WorkOrder {
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
 
+  @@unique([seriesId, seriesDay])
   @@index([customerId])
   @@index([locationId])
   @@index([quoteId])
@@ -1468,6 +1476,7 @@ model Employee {
   hrGpsFlags              HrGpsFlag[]
   extraFormRequests       AdditionalFormRequest[]
   dispatchAssignments     DispatchAssignment[]
+  recurringSeries         RecurringSeriesTechnician[]
   salesTickets            SalesTicket[]
   closeoutReviews         CloseoutReview[]
   userId                  String?               @unique
@@ -2221,9 +2230,11 @@ enum RecurringSeriesFrequency {
 
 enum RecurringSeriesStatus {
   ACTIVE
+  PAUSED
   ENDED
 }
 
+/// A job that repeats. It holds the plan and what each work order starts from; a manager makes the next one by hand.
 model RecurringWorkOrderSeries {
   id                     String                      @id @default(uuid())
   code                   String                      @unique
@@ -2231,14 +2242,34 @@ model RecurringWorkOrderSeries {
   customer               Customer                    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   jobType                String
   frequency              RecurringSeriesFrequency    @default(MONTHLY)
+  /// The first planned day (date-only); the others are counted from it and `frequency` (recurring-schedule.ts).
   nextOccurrence         DateTime?
+  status               RecurringSeriesStatus    @default(ACTIVE)
+  /// How many work orders the series makes in all.
+  endsAfterOccurrences Int                      @default(12)
+
+  // What each work order starts from. The people are in `technicians`; forms come from the form rules.
+  locationId  String?
+  location    Location?                   @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  contactId   String?
+  contact     Contact?                    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  title       String?
+  scope       String?
+  /// "06:00", yard time.
+  startTime   String?
+  endTime     String?
+  /// How many days each work order runs.
+  jobDays     Int                         @default(1)
+  /// Only a PO that covers every job of the series.
+  poNumber    String?
+  technicians RecurringSeriesTechnician[]
+  workOrders  WorkOrder[]
+
+  // Not used any more: worked out from the work orders, or replaced by the fields above.
   generatedCount         Int                         @default(0)
   remainingCount         Int                         @default(0)
-  status                 RecurringSeriesStatus       @default(ACTIVE)
-  /// e.g. SAME DATE - 1ST
   dayRule                String                      @default("SAME DATE - 1ST")
   generateAheadDays      Int                         @default(14)
-  endsAfterOccurrences   Int                         @default(12)
   endsOnDate             DateTime?
   endsNever              Boolean                     @default(true)
   crewTemplate           String?
@@ -2246,17 +2277,34 @@ model RecurringWorkOrderSeries {
   requiredForms          String?
   requiredEquipment      String?
   notes                  String?
+  occurrences            RecurringSeriesOccurrence[]
+
   archivedAt             DateTime?
   createdAt              DateTime                    @default(now())
   updatedAt              DateTime                    @updatedAt
-  occurrences            RecurringSeriesOccurrence[]
 
   @@index([customerId])
+  @@index([locationId])
   @@index([status])
   @@index([nextOccurrence])
   @@index([archivedAt])
 }
 
+/// Who usually goes, each with their truck.
+model RecurringSeriesTechnician {
+  id         String                   @id @default(uuid())
+  seriesId   String
+  series     RecurringWorkOrderSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee                 @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// The truck's fleet name, as on a dispatch assignment: trucks have no table of their own.
+  truckName  String?
+
+  @@unique([seriesId, employeeId])
+  @@index([employeeId])
+}
+
+/// Not used any more: a work order has its series and planned day itself (WorkOrder.seriesId).
 model RecurringSeriesOccurrence {
   id               String                   @id @default(uuid())
   seriesId         String
