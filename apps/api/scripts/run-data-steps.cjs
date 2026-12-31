@@ -48,6 +48,8 @@ const STEPS = [
   { id: 'time-jobs', script: 'link-time-jobs.cjs', needs: ['links-after-v8'] },
   // The employee named on each company card expense, as a link beside the client's row (P6-S11).
   { id: 'expense-people', script: 'link-expense-people.cjs', needs: ['v8'] },
+  // The other forms of the technician app's design, as drafts too.
+  { id: 'field-forms', script: 'add-field-forms.cjs' },
 ];
 
 const LAST_RUN = 'data-steps';

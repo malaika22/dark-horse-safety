@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { ticketAmounts, yardDaySql } from '../../crm/common/job-billing';
 import { jobsMissingPo } from '../../crm/work-orders/job-po';
-import { itemIs } from './ticket-packet';
+import { itemIs, lineIs } from './ticket-packet';
 
 /*
  * Where a sales ticket stands with billing: the one rule behind the Billing page, the ticket's own page, the sales ticket
@@ -106,10 +106,10 @@ export const ticketFacts = (heldForPo: string[], where: Prisma.Sql) => Prisma.sq
       ) office
       LEFT JOIN LATERAL (
         SELECT count(*) AS lines, COALESCE(sum(COALESCE(l.amount, round(l.hours * l.rate, 2))), 0) AS amount,
-          count(*) FILTER (WHERE ${itemIs('HOUR')}) AS hourly, sum(COALESCE(l.qty, l.hours)) FILTER (WHERE ${itemIs('HOUR')}) AS hours,
-          count(*) FILTER (WHERE ${itemIs('DAY')}) AS daily
+          count(*) FILTER (WHERE ${lineIs('HOUR')}) AS hourly, sum(COALESCE(l.qty, l.hours)) FILTER (WHERE ${lineIs('HOUR')}) AS hours,
+          count(*) FILTER (WHERE ${lineIs('DAY')}) AS daily
         FROM jsonb_to_recordset(COALESCE(${list(Prisma.sql`t."detailPacket"->'lineItems'`)}, ${list(Prisma.sql`t."detailPacket"->'lines'`)}))
-          AS l(item text, qty numeric, hours numeric, rate numeric, amount numeric)
+          AS l(item text, qty numeric, hours numeric, rate numeric, amount numeric, unit text)
       ) own ON NOT a.client
       LEFT JOIN LATERAL jsonb_to_record(h.payload) AS p(sales_line_items jsonb, sales_ticket_totals jsonb, other_revenue_line_items jsonb, other_revenue_documents jsonb) ON a.client
       LEFT JOIN LATERAL (

@@ -1,13 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AdditionalFormStatus, Prisma } from '@prisma/client';
+import { AdditionalFormStatus, FormStage, Prisma } from '@prisma/client';
 import { isClientRecord } from '../../common/client-record';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { isAdded, isJobOver } from '../../mobile/form-request-view';
 import { employeeNamed, settle, tell, type NoticeText } from '../../mobile/notices';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from '../../safety/records/safety-input';
+import { historyOf, isWorkStopped, type HistoryEntry } from './request-history';
 
 type Tx = Prisma.TransactionClient;
-type HistoryEntry = { when: string; text: string; url?: string };
 type Step = 'FORM_ADDED' | 'DENIED' | 'NEEDS_INFO';
 
 /** Which status each step may start from; anything else is a 409 (a decided request never changes). */
@@ -25,21 +26,10 @@ const ALREADY: Record<AdditionalFormStatus, string> = {
 };
 
 const INCLUDE = {
-  workOrder: { select: { id: true, code: true, customer: { select: { id: true, name: true } } } },
+  workOrder: { select: { id: true, code: true, status: true, archivedAt: true, customer: { select: { id: true, name: true } } } },
   form: { select: { id: true, title: true, code: true, status: true } },
 } as const;
 type Row = Prisma.AdditionalFormRequestGetPayload<{ include: typeof INCLUDE }>;
-
-function historyOf(value: Prisma.JsonValue | null): HistoryEntry[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((entry) => entry && typeof entry === 'object')
-    .map((entry) => {
-      const { when, text, url } = entry as Record<string, unknown>;
-      const words = (part: unknown) => (typeof part === 'string' ? part : '');
-      return { when: words(when), text: words(text), ...(words(url) ? { url: words(url) } : {}) };
-    });
-}
 
 /** Oldest first; an entry of an old row without a real time keeps its place at the end. */
 export function historyForDisplay(value: Prisma.JsonValue | null) {
@@ -52,9 +42,6 @@ export function historyForDisplay(value: Prisma.JsonValue | null) {
     .sort((a, b) => (a.at === b.at ? 0 : a.at - b.at))
     .map(({ at, entry }) => ({ when: at === Infinity ? null : new Date(at).toISOString(), text: entry.text, url: entry.url ?? null }));
 }
-
-/** The phone writes "Requested by <name> — WORK STOPPED: <reason>" when the technician picked HIGH_WORK_STOPPED. The review list asks the same (review.service). */
-export const isWorkStopped = (value: Prisma.JsonValue | null) => historyOf(value).some(({ text }) => /^Requested by .*? — WORK STOPPED: /.test(text));
 
 @Injectable()
 export class FormRequestsService {
@@ -73,6 +60,8 @@ export class FormRequestsService {
         form: row.form ? { id: row.form.id, title: row.form.title, live: canBeAdded(row.form) } : null,
         urgency: row.urgency,
         workStopped: isWorkStopped(row.history),
+        /** When the added form has to be in. Before the decision: what the approval picks when nobody chooses. */
+        stage: isAdded(row.status) ? (row.stage ?? FormStage.BEFORE_CLOSEOUT) : stageFor(row),
         reasonShort: row.reasonShort,
         reason: row.reason,
         rule: row.rule,
@@ -83,9 +72,9 @@ export class FormRequestsService {
         location: row.locationLabel === '—' ? null : row.locationLabel,
         sentAt: row.createdAt.toISOString(),
         history: historyForDisplay(row.history),
-        /** What can be done now. Without a job there is nothing to add a form to. */
+        /** What can be done now. Without a job, or on a finished one, there is nothing to add a form to. */
         can: {
-          approve: !!row.workOrderId && FROM.FORM_ADDED.includes(row.status),
+          approve: !!row.workOrder && !isJobOver(row.workOrder) && FROM.FORM_ADDED.includes(row.status),
           deny: FROM.DENIED.includes(row.status),
           ask: FROM.NEEDS_INFO.includes(row.status),
         },
@@ -94,17 +83,20 @@ export class FormRequestsService {
   }
 
   /** From then on the job needs that very form (required-forms requiredFormsOf). */
-  async approve(id: string, dto: { formId?: string; note?: string }, user: AuthUser) {
+  async approve(id: string, dto: { formId?: string; stage?: FormStage; note?: string }, user: AuthUser) {
     if (!dto.formId) throw new BadRequestException({ code: 'FORM_REQUIRED', message: 'Choose the form to add to the job.' });
     const note = dto.note?.trim();
     return this.step(id, 'FORM_ADDED', user, async (tx, row, by) => {
       if (!row.workOrder) throw new ConflictException({ code: 'NO_JOB', message: 'This request has no job, so there is nothing to add a form to.' });
+      if (isJobOver(row.workOrder)) throw new ConflictException({ code: 'JOB_OVER', message: `${row.workOrder.code} is finished, so no form can be added to it. Deny the request, or open the job again first.` });
       const form = await tx.safetyForm.findUnique({ where: { id: dto.formId }, select: { id: true, title: true, code: true, status: true } });
       if (!form || !canBeAdded(form)) throw new BadRequestException({ code: 'FORM_NOT_PUBLISHED', message: 'This form is not published, so technicians can not fill it in. Choose another one.' });
+      const stage = dto.stage ?? stageFor(row);
+      const first = stage === FormStage.BEFORE_WORK ? `${form.title} was added to your job. Complete it before you continue work` : `${form.title} was added to your job`;
       return {
-        data: { formId: form.id },
+        data: { formId: form.id, stage },
         text: `Approved by ${by}: ${form.title} added to ${row.workOrder.code}${note ? `. Note: ${note}` : ''}`,
-        notice: { type: 'ADDITIONAL_FORM_APPROVED', title: 'Additional form approved', body: `${form.title} was added to your job${note ? `: ${note}` : '.'}` },
+        notice: { type: 'ADDITIONAL_FORM_APPROVED', title: 'Additional form approved', body: `${first}${note ? `: ${note}` : '.'}` },
       };
     });
   }
@@ -159,10 +151,13 @@ export class FormRequestsService {
   }
 }
 
-type MadeStep = { data?: { formId: string }; text: string; notice: Omit<NoticeText, 'thread' | 'reference'> };
+type MadeStep = { data?: { formId: string; stage: FormStage }; text: string; notice: Omit<NoticeText, 'thread' | 'reference'> };
 
 /** Published, so it is on the phones. The forms behind the client's own records never are. */
 const canBeAdded = (form: { status: string; code: string }) => form.status === 'ACTIVE' && !isClientRecord('FORM', { formCode: form.code });
+
+/** Work that stands still waits for the form, so it comes first there. */
+const stageFor = (row: Row) => (isWorkStopped(row.history) ? FormStage.BEFORE_WORK : FormStage.BEFORE_CLOSEOUT);
 
 function needed(text: string | undefined, message: string) {
   const words = text?.trim();

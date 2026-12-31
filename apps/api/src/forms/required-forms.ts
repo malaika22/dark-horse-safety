@@ -118,7 +118,7 @@ export async function requiredFormsOf(prisma: PrismaService, jobIds: string[]): 
     // An approved request for an extra form makes the form the office picked required on this job.
     prisma.additionalFormRequest.findMany({
       where: { workOrderId: { in: ids }, status: { in: [AdditionalFormStatus.FORM_ADDED, AdditionalFormStatus.APPROVED] } },
-      select: { workOrderId: true, formRequested: true, form: FORM },
+      select: { workOrderId: true, formRequested: true, stage: true, form: FORM },
     }),
     prisma.workOrderRequiredForm.findMany({
       where: { workOrderId: { in: ids } },
@@ -138,7 +138,7 @@ export async function requiredFormsOf(prisma: PrismaService, jobIds: string[]): 
     const { list, need, byRules } = needs(filings.filter((row) => row.workOrderId === job.id));
     if (!isClientRecord('JOB', job)) byRules(rules, job);
     for (const row of own) if (row.workOrderId === job.id) need({ form: row.form, name: row.formName, own: true });
-    for (const row of added) if (row.workOrderId === job.id) need({ form: row.form, name: row.formRequested });
+    for (const row of added) if (row.workOrderId === job.id) need({ form: row.form, name: row.formRequested, stage: row.stage ?? undefined });
     // The client's own filings carry no form record: they can only answer a form asked for in words.
     if (list.some((item) => !item.formId && !item.filed)) {
       const { kinds } = await handoffCoverageForWorkOrder(prisma, job.code);

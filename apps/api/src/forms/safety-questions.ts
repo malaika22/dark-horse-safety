@@ -44,6 +44,9 @@ export const NO_IS_BAD: Record<string, string> = {
   // On-site rescue plan
   'HAS TRAINING ON TASK BEEN VERIFIED?': 'Training on the task not verified',
   'PLEASE CHECK TO VERIFY THE FOLLOWING: …': 'Rescue plan statement not confirmed',
+  // Gas sampling and incident reports (scripts/field-forms.cjs)
+  'HAS YOUR EQUIPMENT BEEN INSPECTED & WITHIN CALIBRATION?': 'Detection equipment not inspected or out of calibration',
+  'WAS THE SUPERVISOR INFORMED IMMEDIATELY?': 'Supervisor not informed immediately',
 };
 
 /** No is as good as Yes: what the job is, or whether something is needed. The hazard lists (foldsNo) count here too. */
@@ -64,6 +67,8 @@ export const NO_IS_FINE = [
   'IS PRE-RIGGING REQUIRED?',
   'IS "PRE-RIGGING" REQUIRED?',
   'ARE WORK PERMITS REQUIRED? IF SO, WHICH ONES?',
+  'HEARING PROTECTION REQUIRED?',
+  'WAS THE EMPLOYEE TAKEN TO THE HOSPITAL?',
 ];
 
 /** No can also mean "there is none here", so it is shown but not called a problem. */
@@ -73,6 +78,8 @@ export const NO_IS_UNCLEAR = [
   'HAVE YOU PROVIDED PROTECTION FOR CONVEYORS, ELECTRICAL CABLES, LIQUID OR PNUMATIC HOSES, INSTRUMENTS, ETC?',
   'HAVE YOU PROVIDED PROTECTION FOR CONVEYORS, ELECTRICAL CABLES, LIQUID OR PNEUMATIC HOSES, INSTRUMENTS, ETC?',
   'HAVE YOU REMOVED YOUR LOCK?',
+  'WERE EMERGENCY SERVICES CONTACTED?',
+  'IF YES, WAS AN AMBULANCE DISPATCHED?',
 ];
 
 const same = (question: string) => question.replace(/\s+/g, ' ').trim().toUpperCase();

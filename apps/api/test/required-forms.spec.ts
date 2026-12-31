@@ -161,6 +161,10 @@ describeWithDatabase('required forms', () => {
     const id = await job(type);
     const send = (form: string) => call('TECHNICIAN', 'post', `/mobile/v1/forms/${form}/submissions`, { workOrderId: id, values: { note: 'QA' } });
     const missing = async () => (await requiredFormsOf(prisma, [id])).get(id)!.filter((form) => !form.filed).map((form) => form.name);
+    // Only for a job of their own.
+    expect((await send(formId)).status).toBe(404);
+    const tech = await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-ONE' }, select: { id: true } });
+    await prisma.dispatchAssignment.create({ data: { workOrderId: id, employeeId: tech.id, status: 'ACCEPTED', scheduledDate: new Date() } });
     ok(await send(similarFormId));
     expect(await missing()).toEqual([tag]);
     const phone = ok(await call('TECHNICIAN', 'get', `/mobile/v1/forms?workOrderId=${id}`));

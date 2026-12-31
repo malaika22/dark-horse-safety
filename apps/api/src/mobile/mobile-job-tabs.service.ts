@@ -6,6 +6,8 @@ import { ReadinessService } from '../fleet/readiness/readiness.service';
 import { phoneReview } from '../forms/form-review';
 import { isRequiredForm } from '../forms/required-forms';
 import { PrismaService } from '../prisma/prisma.service';
+import { readHistory } from '../operations/form-requests/request-history';
+import { askedBy, isAdded, requestCard } from './form-request-view';
 import { employeeName, isoDate, num } from './mobile-context.service';
 import { MobileJobsService } from './mobile-jobs.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -46,9 +48,9 @@ export class MobileJobTabsService {
       }),
       this.prisma.safetyForm.findMany({ where: { status: 'ACTIVE' }, select: { id: true, title: true, code: true } }),
       this.prisma.additionalFormRequest.findMany({
-        where: { workOrderId: a.workOrderId, technicianName: { equals: employeeName(employee), mode: 'insensitive' } },
+        where: { workOrderId: a.workOrderId, OR: [askedBy(employee), { status: { in: ['FORM_ADDED', 'APPROVED'] } }] },
         orderBy: { createdAt: 'desc' },
-        select: { id: true, code: true, formRequested: true, urgency: true, status: true, createdAt: true },
+        omit: { reason: true, rule: true },
       }),
     ]);
     const stand = (filing: (typeof filings)[number] | undefined) => {
@@ -72,17 +74,20 @@ export class MobileJobTabsService {
       // The filing the job counts, else a draft.
       const filing = own.find((row) => row.id === need.submissionId) ?? own.find((row) => row.status === 'DRAFT');
       const at = stand(filing);
+      const added = need.formId ? requests.find((row) => isAdded(row.status) && row.formId === need.formId) : undefined;
       return {
         formId: need.formId ?? active.find((form) => isRequiredForm(need, form))?.id ?? null,
         title: need.name, required: true, stage: need.stage as string | null,
         ...at,
         // Filed outside the app (the client's older forms): sent, with nothing to open.
         state: need.filed && !filing ? 'SUBMITTED' : at.state,
+        // Put on the job by a request for an extra form, of anyone on it.
+        addedAt: added ? (readHistory(added.history).decision?.at ?? added.updatedAt.toISOString()) : null,
       };
     });
     const others = filings
       .filter((row) => !used.has(row.id))
-      .map((row) => ({ formId: row.formId, title: row.form.title, required: false, stage: null as string | null, ...stand(row) }));
+      .map((row) => ({ formId: row.formId, title: row.form.title, required: false, stage: null as string | null, ...stand(row), addedAt: null as string | null }));
     const missing = needed.filter((form) => !form.filed);
     return {
       data: {
@@ -92,7 +97,9 @@ export class MobileJobTabsService {
         /** False: the office turned the refusal on, and clock-in and start answer FORMS_MISSING_BEFORE_WORK. */
         canStart: !refused,
         items: [...required, ...others],
-        requests,
+        requests: requests
+          .filter((row) => (row.technicianId ? row.technicianId === employee.id : row.technicianName.toLowerCase() === employeeName(employee).toLowerCase()))
+          .map(requestCard),
       },
     };
   }
