@@ -121,7 +121,8 @@ function Chooser() {
   );
 }
 
-const pickLabel = ({ forms }: FormTemplate) => (forms.length ? "Make another copy" : "Use this form");
+const onlyOlder = ({ forms }: FormTemplate) => forms.length > 0 && forms.every((form) => form.older);
+const pickLabel = (template: FormTemplate) => (onlyOlder(template) ? "Use the newer version" : template.forms.length ? "Make another copy" : "Use this form");
 
 function Choice({ title, about, note, status, more, children }: { title?: string; about: string; note?: string; status?: { label: string; variant: DashboardBadgeVariant }; more?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -143,7 +144,8 @@ function Choice({ title, about, note, status, more, children }: { title?: string
 }
 
 /** The forms that were made from a template before, so that a second one is not made by mistake. */
-function Made({ template: { forms } }: { template: FormTemplate }) {
+function Made({ template }: { template: FormTemplate }) {
+  const { forms } = template;
   if (!forms.length) return null;
   return (
     <div className="mt-1 space-y-1 text-[13px] text-[#E4E4E7]">
@@ -152,7 +154,7 @@ function Made({ template: { forms } }: { template: FormTemplate }) {
           Already in the list: <RecordLink href={`/safety/forms/${form.id}`}>{formText(form.title)}</RecordLink> ({formStatus(form.status).label})
         </p>
       ))}
-      {forms.every((form) => form.older) ? <p className="text-[#FFB900]">{NEWER}</p> : null}
+      {onlyOlder(template) ? <p className="text-[#FFB900]">{NEWER}</p> : null}
     </div>
   );
 }

@@ -186,6 +186,7 @@ const HEADER_KEYS = new Set([
   'source_form',
   'permit_type',
   'form_version',
+  'submission_time',
   'submission_location',
 ]);
 
