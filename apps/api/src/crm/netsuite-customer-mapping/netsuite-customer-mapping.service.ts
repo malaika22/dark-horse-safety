@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { companyKey } from '../common/company-name';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { RecordEventsService } from '../../common/services/record-events.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MapNetSuiteCustomerDto } from './dto/netsuite-customer-mapping.dto';
 
@@ -19,7 +21,24 @@ export const HAS_NETSUITE_ID: Prisma.CustomerWhereInput = { netsuiteId: { not: n
 /** The NetSuite ID of a customer: set, change, take off, or match by name. The Customers list and page show it. */
 @Injectable()
 export class NetSuiteCustomerMappingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: RecordEventsService,
+  ) {}
+
+  /** Sets or takes off the number, and writes it down in the customer's history. */
+  private set(customer: { id: string; netsuiteId: string | null }, netsuiteId: string | null, user: AuthUser) {
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.customer.update({
+        where: { id: customer.id },
+        data: { netsuiteId, netsuiteLastSyncAt: null, netsuiteLastResult: null, netsuiteSyncError: null },
+        select: { id: true, netsuiteId: true },
+      });
+      if (customer.netsuiteId !== netsuiteId)
+        await this.events.record(tx, { type: 'CUSTOMER', id: customer.id, action: 'CUSTOMER_CHANGED', old: { netsuiteId: customer.netsuiteId }, new: { netsuiteId }, user });
+      return updated;
+    });
+  }
 
   private async assertNetSuiteIdAvailable(netsuiteId: string, excludeId?: string) {
     const clash = await this.prisma.customer.findFirst({
@@ -37,7 +56,7 @@ export class NetSuiteCustomerMappingService {
     }
   }
 
-  async mapCustomer(id: string, dto: MapNetSuiteCustomerDto) {
+  async mapCustomer(id: string, dto: MapNetSuiteCustomerDto, user: AuthUser) {
     const existing = await this.prisma.customer.findFirst({
       where: { id, archivedAt: null },
     });
@@ -50,40 +69,20 @@ export class NetSuiteCustomerMappingService {
     // The NetSuite directory holds the client's NetSuite export; a mapping must not overwrite its names.
     await this.assertNetSuiteIdAvailable(netsuiteId, id);
 
-    const updated = await this.prisma.customer.update({
-      where: { id },
-      data: {
-        netsuiteId,
-        netsuiteLastSyncAt: null,
-        netsuiteLastResult: null,
-        netsuiteSyncError: null,
-      },
-      select: { id: true, netsuiteId: true },
-    });
-    return { data: updated };
+    return { data: await this.set(existing, netsuiteId, user) };
   }
 
-  async unmap(id: string) {
+  async unmap(id: string, user: AuthUser) {
     const existing = await this.prisma.customer.findFirst({
       where: { id, archivedAt: null },
     });
     if (!existing) throw new NotFoundException('Customer not found');
 
-    const updated = await this.prisma.customer.update({
-      where: { id },
-      data: {
-        netsuiteId: null,
-        netsuiteLastSyncAt: null,
-        netsuiteLastResult: null,
-        netsuiteSyncError: null,
-      },
-      select: { id: true, netsuiteId: true },
-    });
-    return { data: updated };
+    return { data: await this.set(existing, null, user) };
   }
 
   /** `preview` counts the matches without writing, so the page can confirm the exact number first. */
-  async autoMatchByName(preview = false) {
+  async autoMatchByName(preview: boolean, user: AuthUser) {
     const [unmatched, directory, usedIds] = await Promise.all([
       this.prisma.customer.findMany({
         where: {
@@ -93,6 +92,7 @@ export class NetSuiteCustomerMappingService {
         },
         select: {
           id: true,
+          netsuiteId: true,
           name: true,
           legalEntityName: true,
           customerType: true,
@@ -156,15 +156,7 @@ export class NetSuiteCustomerMappingService {
       }
       if (!candidate) continue;
 
-      if (!preview) await this.prisma.customer.update({
-        where: { id: c.id },
-        data: {
-          netsuiteId: candidate.netsuiteId,
-          netsuiteLastSyncAt: null,
-          netsuiteLastResult: null,
-          netsuiteSyncError: null,
-        },
-      });
+      if (!preview) await this.set(c, candidate.netsuiteId, user);
       taken.add(candidate.netsuiteId);
       matched += 1;
     }

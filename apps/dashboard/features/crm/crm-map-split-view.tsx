@@ -1,329 +1,112 @@
 "use client";
 
 import * as React from "react";
-import {
-  DashboardBadge,
-  DashboardPanel,
-  cn,
-  type DashboardBadgeVariant,
-} from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, cn, nameCase } from "@dark-horse-safety/ui";
 import { PinsMap, type MapPinSpec } from "@/features/maps/site-maps";
+import type { CrmLocation, CrmMapPin } from "@/lib/crm-api";
+import { count } from "./quote-parts";
 
-export type CrmMapPinStatus = "active" | "inactive" | "gps-missing";
+const GREEN = "#4ADE80";
+const GREY = "#6B6B6B";
 
-export type CrmMapPin = {
-  id: string;
-  label: string;
-  lat: number;
-  lng: number;
-  status?: CrmMapPinStatus;
-  /** Show blue dashed geofence ring around pin */
-  geofenced?: boolean;
-  selected?: boolean;
-  /** Popover fields (Locations map pin card) */
-  customer?: string;
-  openJobs?: number;
-  gpsSet?: boolean;
-  geofenceRadius?: string | null;
-  /** @deprecated use status */
-  highlighted?: boolean;
-};
-
-export type CrmLocationCard = {
-  id: string;
-  name: string;
-  customer: string;
-  customerId?: string;
-  locationId?: string;
-  geofenceRadius?: string;
-  city: string;
-  openJobs: number;
-  gpsStatus: string;
-  status: { label: string; variant: DashboardBadgeVariant };
-};
-
-type LegendItem = {
-  label: string;
-  tone: "active" | "inactive" | "gps-missing";
-};
-
-function MapPinIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 22s7-7.2 7-12a7 7 0 10-14 0c0 4.8 7 12 7 12z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="10" r="2.25" fill="currentColor" />
-    </svg>
-  );
-}
-
-function pinTone(pin: CrmMapPin): CrmMapPinStatus {
-  if (pin.status) return pin.status;
-  if (pin.highlighted === false) return "inactive";
-  return "active";
-}
-
-function MapLegend({ items }: { items: LegendItem[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-4">
-      {items.map((item) => (
-        <div key={item.label} className="flex items-center gap-2">
-          <span
-            className={
-              item.tone === "active"
-                ? "h-2.5 w-2.5 rounded-full bg-[#4ADE80]"
-                : item.tone === "gps-missing"
-                  ? "h-2.5 w-2.5 rounded-full bg-[#F87171]"
-                  : "h-2.5 w-2.5 rounded-full bg-[#6B6B6B]"
-            }
-          />
-          <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[12px]">
-            {item.label}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function MapPinPopover({
-  pin,
-  onOpenSite,
-}: {
-  pin: CrmMapPin;
-  onOpenSite?: (id: string) => void;
-}) {
-  const gpsSet = pin.gpsSet ?? pin.status === "active";
-
-  return (
-    <div
-      className="absolute top-3 right-3 z-[1000] w-[min(240px,calc(100vw-2rem))] max-w-[calc(100%-1.5rem)] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 shadow-2xl"
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      <p className="font-sans text-[13px] font-[590] uppercase leading-tight text-[#E4E4E7]">
-        {pin.label}
-      </p>
-      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-        {pin.customer?.trim() || "—"}
-      </p>
-
-      <div className="mt-3 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Open Jobs
-          </span>
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {pin.openJobs ?? 0}
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            GPS Status
-          </span>
-          <DashboardBadge variant={gpsSet ? "success" : "error"} pill>
-            {gpsSet ? "Set" : "Missing"}
-          </DashboardBadge>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
-            Geofence Radius
-          </span>
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {/* Bare numbers are feet; with none set, clock-in uses the 500 ft system default (as the detail page shows). */}
-            {pin.geofenceRadius?.trim()
-              ? /[a-z]/i.test(pin.geofenceRadius) ? pin.geofenceRadius.trim() : `${pin.geofenceRadius.trim()} FT`
-              : "500 FT (default)"}
-          </span>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onOpenSite?.(pin.id)}
-        className="mt-4 inline-flex items-center gap-1.5 font-sans text-[12px] font-normal uppercase text-[#4ADE80] transition-opacity hover:opacity-80"
-      >
-        Open Site
-        <span aria-hidden>→</span>
-      </button>
-    </div>
-  );
-}
-
+/** The sites of the list on a map. Sites without coordinates are counted under it. */
 export function CrmMapPanel({
-  title,
-  subtitle,
   pins,
-  legend,
+  loading,
   selectedId,
   onPinClick,
   onOpenSite,
-  className,
-  size = "default",
+  full,
 }: {
-  title: string;
-  subtitle: string;
   pins: CrmMapPin[];
-  legend?: LegendItem[];
-  selectedId?: string | null;
-  onPinClick?: (id: string) => void;
-  /** Pin popover “Open Site” action */
-  onOpenSite?: (id: string) => void;
-  /** @deprecated ignored — status comes from each pin */
-  pinMode?: "active" | "geofenced";
-  className?: string;
-  size?: "default" | "full";
+  loading?: boolean;
+  selectedId: string | null;
+  onPinClick: (id: string) => void;
+  onOpenSite: (id: string) => void;
+  /** The map alone, taller than next to the list. */
+  full?: boolean;
 }) {
-  const legendItems: LegendItem[] = legend ?? [
-    { label: "Active", tone: "active" },
-    { label: "Inactive", tone: "inactive" },
-    { label: "GPS Missing", tone: "gps-missing" },
-  ];
-
-  const mapH =
-    size === "full"
-      ? "h-[280px] sm:h-[420px] md:h-[680px]"
-      : "h-[240px] sm:h-[360px] md:h-[520px]";
-
-  const mapPins = React.useMemo<MapPinSpec[]>(
+  const plotted = React.useMemo<MapPinSpec[]>(
     () =>
-      pins.map((pin) => {
-        const tone = pinTone(pin);
-        return {
-          id: pin.id,
-          lat: pin.lat,
-          lng: pin.lng,
-          label: pin.label,
-          color: tone === "active" ? "#4ADE80" : tone === "gps-missing" ? "#F87171" : "#6B6B6B",
-        };
-      }),
+      pins.flatMap((pin) =>
+        pin.latitude == null || pin.longitude == null
+          ? []
+          : [{ id: pin.id, lat: Number(pin.latitude), lng: Number(pin.longitude), label: nameCase(pin.name), color: pin.status === "ACTIVE" ? GREEN : GREY }],
+      ),
     [pins],
   );
-
-  const selectedPin = selectedId
-    ? pins.find((p) => p.id === selectedId)
-    : undefined;
+  const missing = pins.length - plotted.length;
+  const selected = selectedId ? pins.find((pin) => pin.id === selectedId) : undefined;
 
   return (
-    <DashboardPanel className={cn("overflow-visible", className)}>
-      <div className="relative z-10 px-4 pt-4 pb-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#18181B] text-[#E4E4E7]">
-            <MapPinIcon />
-          </span>
-          <div className="min-w-0">
-            <h2 className="font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
-              {title}
-            </h2>
-            <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[12px]">
-              {subtitle}
-            </p>
-          </div>
-        </div>
-      </div>
+    <DashboardPanel className="overflow-visible">
       <PinsMap
-        pins={mapPins}
+        pins={plotted}
         cluster
         selectedId={selectedId}
-        onSelect={(id) => onPinClick?.(id ?? "")}
-        className={cn("border-t-[0.5px] border-divider bg-[#09090B]", mapH)}
+        onSelect={(id) => onPinClick(id ?? "")}
+        className={cn("rounded-t-lg bg-[#09090B]", full ? "h-[280px] sm:h-[420px] md:h-[680px]" : "h-[240px] sm:h-[360px] md:h-[520px]")}
       >
-        {pins.length === 0 ? (
+        {plotted.length ? null : (
           <div className="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center">
-            <p className="rounded-md bg-[#0D0D0D]/85 px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]">
-              No wells to plot
-            </p>
+            <p className="rounded-md bg-[#0D0D0D]/85 px-3 py-2 font-sans text-[13px] text-[#A1A1AA]">{loading ? "Loading the sites" : "None of these sites has coordinates"}</p>
+          </div>
+        )}
+        {selected ? (
+          <div className="absolute top-3 right-3 z-[1000] w-[min(240px,calc(100vw-2rem))] max-w-[calc(100%-1.5rem)] rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4 font-sans text-[13px] leading-5 text-[#A1A1AA] shadow-2xl">
+            <p className="text-[14px] font-[590] text-[#E4E4E7]">{nameCase(selected.name)}</p>
+            {selected.customer ? <p>{nameCase(selected.customer.name)}</p> : null}
+            <p>{selected.jobs ? count(selected.jobs, "work order") : "No work orders"}</p>
+            {selected.latitude == null || selected.longitude == null ? <p>No coordinates</p> : null}
+            <button type="button" onClick={() => onOpenSite(selected.id)} className="mt-3 text-[#4ADE80] transition-opacity hover:opacity-80">
+              Open site <span aria-hidden>→</span>
+            </button>
           </div>
         ) : null}
-
-        {selectedPin ? (
-          <MapPinPopover pin={selectedPin} onOpenSite={onOpenSite} />
-        ) : null}
-
-        <div className="pointer-events-none absolute bottom-6 left-3 z-[1000] rounded-md bg-[#0D0D0D]/80 px-2.5 py-1.5">
-          <MapLegend items={legendItems} />
-        </div>
       </PinsMap>
+      <p className="px-4 py-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+        {count(plotted.length, "site")} on the map{missing ? `, ${missing.toLocaleString("en-US")} without coordinates` : ""}
+      </p>
     </DashboardPanel>
   );
 }
 
+/** The sites next to the map: a press on one shows it there. */
 export function CrmLocationsListPanel({
-  cards,
-  countLabel,
-  className,
+  sites,
   selectedId,
-  onCardClick,
-  renderCardActions,
+  onPick,
+  renderSite,
+  renderActions,
 }: {
-  cards: CrmLocationCard[];
-  countLabel: string;
-  className?: string;
-  selectedId?: string | null;
-  onCardClick?: (id: string) => void;
-  renderCardActions?: (card: CrmLocationCard) => React.ReactNode;
+  sites: CrmLocation[];
+  selectedId: string | null;
+  onPick: (id: string) => void;
+  /** The lines under the name. */
+  renderSite: (site: CrmLocation) => React.ReactNode;
+  renderActions: (site: CrmLocation) => React.ReactNode;
 }) {
   return (
-    <div className={`flex min-h-0 flex-col ${className ?? ""}`}>
-      <p className="mb-3 font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
-        {countLabel}
-      </p>
-      <div className="max-h-[520px] space-y-3 overflow-y-auto pr-0.5 md:max-h-[560px]">
-        {cards.map((card) => {
-          const selected = selectedId === card.id;
-          return (
-            <div
-              key={card.id}
-              role={onCardClick ? "button" : undefined}
-              tabIndex={onCardClick ? 0 : undefined}
-              onClick={() => onCardClick?.(card.id)}
-              onKeyDown={(e) => {
-                if (!onCardClick) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onCardClick(card.id);
-                }
-              }}
-              className={`flex w-full items-start justify-between gap-3 rounded-[12px] border-[0.5px] px-4 py-3.5 text-left transition-colors ${
-                selected
-                  ? "border-[#E4E4E7]/35 bg-[#242424]"
-                  : "border-transparent bg-[#1E1E1E] hover:bg-[#18181B]/60"
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-sans text-[13px] font-normal uppercase leading-tight text-[#E4E4E7] md:text-[14px]">
-                  {card.name}
-                </p>
-                <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
-                  {card.city && card.city !== "—" ? `${card.customer} — ${card.city}` : card.customer}
-                </p>
-                <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[12px]">
-                  {card.openJobs} Open Jobs · {card.gpsStatus}
-                </p>
-              </div>
-              <div
-                className="flex shrink-0 items-start gap-1"
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                <DashboardBadge
-                  variant={card.status.variant}
-                  pill
-                  className="max-w-full"
-                >
-                  {card.status.label}
-                </DashboardBadge>
-                {renderCardActions?.(card)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <ul className="max-h-[520px] space-y-3 overflow-y-auto pr-0.5 md:max-h-[560px]" aria-label="Sites">
+      {sites.map((site) => (
+        <li
+          key={site.id}
+          className={cn(
+            "flex items-start justify-between gap-3 rounded-[12px] border-[0.5px] px-4 py-3.5 font-sans text-[13px] leading-5 transition-colors",
+            selectedId === site.id ? "border-[#E4E4E7]/35 bg-[#242424]" : "border-transparent bg-[#1E1E1E] hover:bg-[#18181B]/60",
+          )}
+        >
+          <button type="button" aria-pressed={selectedId === site.id} onClick={() => onPick(site.id)} className="min-w-0 flex-1 text-left">
+            <span className="flex flex-wrap items-center gap-2 text-[14px] text-[#E4E4E7]">
+              {nameCase(site.name)}
+              {site.latitude == null || site.longitude == null ? <DashboardBadge variant="warning">No GPS</DashboardBadge> : null}
+            </span>
+            {renderSite(site)}
+          </button>
+          {renderActions(site)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -345,6 +128,7 @@ export function CrmViewModeToggle({
         <button
           key={mode.id}
           type="button"
+          aria-pressed={value === mode.id}
           onClick={() => onChange(mode.id)}
           className={`rounded-md px-4 py-2 font-sans text-[12px] font-normal uppercase leading-none transition-colors md:text-[13px] ${
             value === mode.id

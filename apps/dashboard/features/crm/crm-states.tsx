@@ -749,12 +749,3 @@ export function CrmDetailStateGate({
   );
 }
 
-/** Compact inline loading for nested tabs / panels. */
-export function CrmTabLoadingState({ className }: { className?: string }) {
-  return (
-    <CrmLoadingDetailState
-      lines={4}
-      className={cn("border-0 bg-transparent p-0", className)}
-    />
-  );
-}

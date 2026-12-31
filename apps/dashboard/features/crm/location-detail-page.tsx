@@ -1,1142 +1,480 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  DashboardBadge,
-  DashboardMenuPopover,
-  DashboardToolbarButton,
-} from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardToolbarButton, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
-import {
-  crmApi,
-  type CrmLocation,
-  type CrmQuote,
-  type CrmRouteRule,
-  type CrmSalesActivity,
-  type CrmWorkOrder,
-} from "@/lib/crm-api";
-import { SitePickerMap } from "@/features/maps/site-maps";
-import { parseRadiusMiles } from "./site-coords";
-import {
-  CrmDetailStateGate,
-  CrmEmptyTabState,
-  CrmTabLoadingState,
-} from "@/features/crm/crm-states";
-import { jobStatusBadge } from "@/lib/job-label";
+import { crmApi, type CrmLocationOverview } from "@/lib/crm-api";
+import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { formatYardDate, formatYardDateTime, yardTodayYmd, yardYmd } from "@/lib/yard-time";
-import { useUrlSearch } from "@/lib/use-url-search";
-import {
-  useSetHeaderActions,
-  useSetHeaderBreadcrumb,
-} from "@/features/app-shell/header-actions-context";
-import {
-  sessionDisplayName,
-  useSession,
-} from "@/features/app-shell/session-context";
-import { LOCATION_DETAIL_TABS } from "./crm-constants";
+import { listBackHref, useUrlParams } from "@/lib/use-url-search";
+import { formatYardDate } from "@/lib/yard-time";
+import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { SitePickerMap } from "@/features/maps/site-maps";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { EmailLink, PhoneLink } from "@/features/records/contact-links";
+import { AccountHistory } from "@/features/records/history-timeline";
+import { RecordList } from "@/features/records/record-list";
+import { EmptyLine, Facts, MapLink, RecordEmpty, RecordHeader, RecordLink, RecordMenu, RecordMissing, RecordNeighbors, RecordPanel, RecordRows, money } from "@/features/records/record-parts";
+import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { ActivityRow, FormsTab, JobRow, JobsTab, TextButton, count, pageOf } from "./customer-tabs";
+import { QuoteRow } from "./customer-quotes";
+import { NotesPanel } from "./notes-panel";
 import { RouteRulesPage } from "./route-rules-page";
+import { useCrmDialogs } from "./use-crm-dialogs";
 
-type DetailTab = (typeof LOCATION_DETAIL_TABS)[number]["id"];
+type Site = CrmLocationOverview;
 
-function ClipboardIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden
-      className={className}
-    >
-      <path
-        d="M9 5h6l1 2h3v13a1 1 0 01-1 1H6a1 1 0 01-1-1V7h3l1-2z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinejoin="round"
-      />
-      <rect
-        x="9"
-        y="3"
-        width="6"
-        height="3.5"
-        rx="1"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-    </svg>
-  );
-}
-
-function CopyIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect
-        x="9"
-        y="9"
-        width="11"
-        height="11"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-      <path
-        d="M5 15V5a2 2 0 012-2h10"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function ChevronDownIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M6 9l6 6 6-6"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ChevronRightIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M9 6l6 6-6 6"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function GlassBtn({
-  children,
-  onClick,
-  href,
-  className,
-}: {
-  children: React.ReactNode;
-  onClick?: () => void;
-  href?: string;
-  className?: string;
-}) {
-  const cls = `inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A] disabled:pointer-events-none disabled:opacity-40 ${className ?? ""}`;
-  if (href)
-    return (
-      <Link href={href} className={cls}>
-        {children}
-      </Link>
-    );
-  return (
-    <button type="button" onClick={onClick} className={cls}>
-      {children}
-    </button>
-  );
-}
-
-function DetailPair({
-  label,
-  value,
-  trailing,
-}: {
-  label: string;
-  value: React.ReactNode;
-  trailing?: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-        {label}
-      </p>
-      <div className="mt-1.5 flex min-w-0 items-center gap-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
-        <span className="min-w-0 truncate">{value}</span>
-        {trailing}
-      </div>
-    </div>
-  );
-}
-
-function RelatedRow({
-  label,
-  value,
-  valueClassName,
-}: {
-  label: string;
-  value: React.ReactNode;
-  valueClassName?: string;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-2">
-      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
-        {label}
-      </span>
-      <span
-        className={`min-w-0 text-right font-sans text-[12px] uppercase ${
-          valueClassName ?? "text-[#E4E4E7]"
-        }`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function SectionCard({
-  title,
-  trailing,
-  children,
-  footer,
-  className,
-}: {
-  title: string;
-  trailing?: React.ReactNode;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={`flex flex-col overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel ${className ?? ""}`}
-    >
-      <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
-          {title}
-        </p>
-        {trailing}
-      </div>
-      <div className="flex-1 px-4 pb-4 sm:px-5">{children}</div>
-      {footer ? (
-        <div className="border-t-[0.5px] border-[#27272A] px-4 py-3 sm:px-5">{footer}</div>
-      ) : null}
-    </div>
-  );
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
-
-// Yard (Texas) day with the year: visits and activity span several years.
-function formatFullDate(iso?: string | null) {
-  return formatYardDate(iso).toUpperCase();
-}
-const formatActivityDate = formatFullDate;
-const formatShortDate = formatFullDate;
-
-/** The site's newest work orders (real ones, newest first); the tab says how many of the total it shows. */
-const SITE_WO_PAGE = { page: 1, pageSize: 200, sort: "serviceDate", direction: "desc" as const };
-
-function statusLabel(status?: string | null) {
-  if (!status) return "—";
-  return status.replace(/_/g, " ");
-}
-
-function SiteLocationMap({
-  latitude,
-  longitude,
-  radiusLabel,
-}: {
-  latitude?: number | null;
-  longitude?: number | null;
-  radiusLabel: string;
-}) {
-  const coords =
-    latitude != null && longitude != null ? { lat: Number(latitude), lng: Number(longitude) } : null;
-  // Geofence radii are stored as bare numbers in feet ("500"); the page default is "500 FT".
-  const label = /[a-z]/i.test(radiusLabel) ? radiusLabel : `${radiusLabel} FT`;
-  return (
-    <SitePickerMap
-      coords={coords}
-      radiusMiles={parseRadiusMiles(label)}
-      className="aspect-[4/3] w-full rounded-lg"
-    >
-      <span className="pointer-events-none absolute top-2 right-2 z-[1000] rounded-md bg-[#0D0D0D]/85 px-2 py-1 font-sans text-[12px] font-normal uppercase text-[#93C5FD]">
-        {coords ? `${label} Geofence` : "No GPS set"}
-      </span>
-    </SitePickerMap>
-  );
-}
-
-type SiteRules = {
-  /** The most specific one: the site's own, else its customer's for all sites. */
-  rule: CrmRouteRule | null;
-  source: "SITE_OVERRIDE" | "CUSTOMER_DEFAULT" | "SYSTEM_DEFAULT";
-  /** What the Rules tab lists: the site's own rules and its customer's for all sites. */
-  count: number;
-  radius: string;
-  flags: { message: string; routeRuleId: string | null } | null;
+const RADIUS_FROM: Record<Site["clockIn"]["source"], string> = {
+  SITE_RULE: "From the route rule of this site",
+  SITE: "Set on this site",
+  CUSTOMER_RULE: "From the customer's route rule for all sites",
+  CUSTOMER: "Set on the customer",
+  DEFAULT: "The usual radius: none is set for this site or its customer",
 };
+const feet = (ft: number) => (ft >= 5280 ? `${(ft / 5280).toLocaleString("en-US", { maximumFractionDigits: 2 })} mi` : `${ft.toLocaleString("en-US")} ft`);
+const day = (ymd: string) => formatYardDate(`${ymd.slice(0, 10)}T00:00:00.000Z`);
 
-const NO_RULES: SiteRules = { rule: null, source: "SYSTEM_DEFAULT", count: 0, radius: "500 FT", flags: null };
-
-async function loadSiteRules(site: CrmLocation): Promise<SiteRules> {
-  const { siteOverrides, customerDefaults, flags, insight } = (await crmApi.routeRulesOverview()).data;
-  // Newest first, as the phone reads them.
-  const own = siteOverrides.filter((r) => r.locationId === site.id);
-  const forAll = customerDefaults.filter((r) => r.customerId === site.customerId);
-  const applied = own[0] ?? forAll[0];
-  const siteFlags = flags.filter((flag) => flag.siteId === site.id);
-  const accepted = siteFlags.filter((flag) => /accept/i.test(flag.outcome)).length;
-  return {
-    rule: applied ? (await crmApi.getRouteRule(applied.id)).data : null,
-    source: own.length ? "SITE_OVERRIDE" : forAll.length ? "CUSTOMER_DEFAULT" : "SYSTEM_DEFAULT",
-    count: own.length + forAll.length,
-    // The order the phone checks a clock-in by (siteRadiusFt); a rule without a radius says "—" here.
-    radius:
-      [own[0]?.geofenceRadius, site.geofenceRadius, forAll[0]?.geofenceRadius, site.customer?.clockInRadius].find((radius) => /\d/.test(radius ?? ""))?.trim() ?? NO_RULES.radius,
-    flags: siteFlags.length
-      ? {
-          message: `${site.name} raised ${siteFlags.length} flags in 30 days — ${accepted} accepted. Consider increasing the radius.`,
-          routeRuleId: own[0]?.id ?? null,
-        }
-      : insight?.locationId === site.id
-        ? insight
-        : null,
-  };
+/** Previous / Next opens another site in the same place: a new key starts it clean, on its own address. */
+export function LocationDetailPage({ locationId }: { locationId: string }) {
+  return <SitePage key={locationId} locationId={locationId} />;
 }
 
-export function LocationDetailPage({ locationId }: { locationId: string }) {
-  const canManage = useCanManage();
+function SitePage({ locationId }: { locationId: string }) {
   const router = useRouter();
-  const { user } = useSession();
-  // The open tab sits in the URL (?tab=work-orders), so refresh and Back keep it.
-  const [tabParam, setTabParam] = useUrlSearch("tab");
-  const tab: DetailTab = LOCATION_DETAIL_TABS.find((t) => t.id === tabParam)?.id ?? "overview";
-  const setTab = (next: DetailTab) => setTabParam(next === "overview" ? "" : next);
-  const [location, setLocation] = React.useState<CrmLocation | null>(null);
-  const [rules, setRules] = React.useState(NO_RULES);
-  const { rule: routeRule, source: ruleSource, radius: radiusLabel, flags: flagInsight } = rules;
-  const [activities, setActivities] = React.useState<CrmSalesActivity[]>([]);
-  const [activityTotal, setActivityTotal] = React.useState(0);
-  const [quotes, setQuotes] = React.useState<CrmQuote[]>([]);
-  const [workOrders, setWorkOrders] = React.useState<CrmWorkOrder[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [forbidden, setForbidden] = React.useState(false);
-  const [tabLoading, setTabLoading] = React.useState(false);
-  const [reloadKey, setReloadKey] = React.useState(0);
-  const [woTotal, setWoTotal] = React.useState(0);
-  const [noteDraft, setNoteDraft] = React.useState("");
-  const [noteBusy, setNoteBusy] = React.useState(false);
-  const [addingNote, setAddingNote] = React.useState(false);
-  const [titleMenuOpen, setTitleMenuOpen] = React.useState(false);
-  const titleMenuRef = React.useRef<HTMLButtonElement>(null);
+  const canManage = useCanManage();
+  const [tab, setTab] = useRecordTab();
+  const { askConfirm, dialogs } = useCrmDialogs();
+  const [site, setSite] = React.useState<Site | null>(null);
+  const [error, setError] = React.useState<{ message: string; missing: boolean } | null>(null);
+  const [version, setVersion] = React.useState(0);
 
   // Same root as the list (Accounts / Locations / Wells).
-  useSetHeaderBreadcrumb(location?.name ? `Accounts / Locations / Wells / ${location.name}` : "Accounts / Locations / Wells / Detail");
+  useSetHeaderBreadcrumb(site ? `Accounts / Locations / Wells / ${site.name}` : "Accounts / Locations / Wells / Detail");
   useSetHeaderActions(null, [locationId]);
 
+  const reload = () => {
+    setError(null);
+    setVersion((v) => v + 1);
+  };
+
+  // A reload keeps the page (and the open tab) on screen until the new data is in.
   React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setLoadError(null);
-      setForbidden(false);
-      try {
-        const locRes = await crmApi.getLocation(locationId);
-        if (cancelled) return;
-        setLocation(locRes.data);
-
-        const customerId = locRes.data.customerId;
-        const [siteRules, acts, qts, wos] =
-          await Promise.all([
-            loadSiteRules(locRes.data),
-            // The site's own activity, not its customer's.
-            crmApi.listSalesActivities({
-              locationId,
-              page: 1,
-              pageSize: 12,
-              sort: "activityAt",
-              direction: "desc",
-            }),
-            customerId
-              ? crmApi.listQuotes({
-                  customerId,
-                  page: 1,
-                  pageSize: 50,
-                })
-              : Promise.resolve(null),
-            crmApi.listWorkOrders({ locationId, ...SITE_WO_PAGE }),
-          ]);
-
-        if (cancelled) return;
-
-        setRules(siteRules);
-        setActivities(acts?.data.items ?? []);
-        setActivityTotal(acts?.data.total ?? acts?.data.items?.length ?? 0);
-        setQuotes(qts?.data.items ?? []);
-        setWorkOrders(wos.data.items ?? []);
-        setWoTotal(wos.data.total ?? wos.data.items?.length ?? 0);
-      } catch (err) {
+    let live = true;
+    crmApi
+      .getLocationOverview(locationId)
+      .then((res) => live && setSite(res.data))
+      .catch((err: unknown) => {
+        if (!live) return;
         toastApiError(err);
-        if (!cancelled) {
-          setLocation(null);
-          if (err instanceof ApiError && err.status === 403) {
-            setForbidden(true);
-          } else if (err instanceof ApiError && err.status !== 404) {
-            setLoadError(err.message);
-          }
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [locationId, reloadKey]);
-
-  React.useEffect(() => {
-    if (!location || tab === "overview") return;
-    let cancelled = false;
-    (async () => {
-      setTabLoading(true);
-      try {
-        if (tab === "activity") {
-          const res = await crmApi.listSalesActivities({
-            locationId,
-            page: 1,
-            pageSize: 50,
-            sort: "activityAt",
-            direction: "desc",
-          });
-          if (!cancelled) {
-            setActivities(res.data.items ?? []);
-            setActivityTotal(res.data.total ?? res.data.items?.length ?? 0);
-          }
-        }
-        if (tab === "quotes" && location.customerId) {
-          const res = await crmApi.listQuotes({
-            customerId: location.customerId,
-            page: 1,
-            pageSize: 50,
-          });
-          if (!cancelled) setQuotes(res.data.items ?? []);
-        }
-        if (tab === "work-orders") {
-          const res = await crmApi.listWorkOrders({ locationId, ...SITE_WO_PAGE });
-          if (!cancelled) {
-            setWorkOrders(res.data.items ?? []);
-            setWoTotal(res.data.total ?? res.data.items?.length ?? 0);
-          }
-        }
-      } catch (err) {
-        toastApiError(err);
-      } finally {
-        if (!cancelled) setTabLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, location, locationId]);
-
-  const prevId = location?.neighbors?.prevId ?? null;
-  const nextId = location?.neighbors?.nextId ?? null;
-  const showingLabel = location?.neighbors
-    ? `Showing ${location.neighbors.position.toLocaleString("en-US")} of ${location.neighbors.total.toLocaleString("en-US")}`
-    : null;
-
-  const lastVisited = location?.lastVisitedAt ?? null;
-
-  const nextVisit = React.useMemo(() => {
-    const upcoming = workOrders
-      .filter((w) => {
-        // Today or later, on yard days.
-        return Boolean(w.serviceDate) && yardYmd(w.serviceDate) >= yardTodayYmd();
-      })
-      .sort(
-        (a, b) =>
-          new Date(a.serviceDate!).getTime() -
-          new Date(b.serviceDate!).getTime(),
-      )[0];
-    if (!upcoming?.serviceDate) return "—";
-    const label = [
-      formatShortDate(upcoming.serviceDate),
-      upcoming.category ?? null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return label || formatShortDate(upcoming.serviceDate);
-  }, [workOrders]);
-
-  const recentPreview = activities.slice(0, 3);
-  const moreActivityCount = Math.max(0, activityTotal - recentPreview.length);
-
-  const padSubtitle = React.useMemo(() => {
-    const pad = location?.wellPadNumber?.trim();
-    if (pad) return pad;
-    const bits = [location?.county, location?.state].filter(Boolean);
-    return bits.length ? bits.join(", ") : "—";
-  }, [location]);
-
-  async function copyApiNumber(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      toastSuccess("API number copied");
-    } catch {
-      toastApiError(new Error("Couldn't copy API number"));
-    }
-  }
-
-  function openDirections() {
-    if (location?.latitude == null || location?.longitude == null) {
-      toastApiError(new Error("Coordinates not set for this site"));
-      return;
-    }
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  async function handleAddNote() {
-    if (!location || !noteDraft.trim()) return;
-    setNoteBusy(true);
-    try {
-      const author = sessionDisplayName(user) || "You";
-      const short =
-        author.trim().split(/\s+/).length >= 2
-          ? `${author.trim().split(/\s+/)[0]![0]}. ${author.trim().split(/\s+/).slice(-1)[0]}`
-          : author;
-      // Yard (Texas) time, whatever the viewer's zone.
-      const stamp = formatYardDateTime(new Date().toISOString()).toUpperCase();
-      const entry = `${noteDraft.trim()}\n— ${short.toUpperCase()} · ${stamp}`;
-      const nextNotes = location.accessNotes?.trim()
-        ? `${location.accessNotes.trim()}\n\n${entry}`
-        : entry;
-      const res = await crmApi.updateLocation(location.id, {
-        accessNotes: nextNotes,
+        setError({ message: err instanceof Error ? err.message : "Failed to load this site", missing: err instanceof ApiError && err.status === 404 });
       });
-      setLocation(res.data);
-      setNoteDraft("");
-      setAddingNote(false);
-      toastSuccess("Note added");
+    return () => {
+      live = false;
+    };
+  }, [locationId, version]);
+
+  if (!site) {
+    return (
+      <OpsDetailStateGate
+        loading={!error}
+        error={error?.message}
+        errorTitle={error?.missing ? "Site not found" : undefined}
+        backHref={error?.missing ? listBackHref("/crm/locations") : undefined}
+        onRetry={error?.missing ? undefined : reload}
+      >
+        {null}
+      </OpsDetailStateGate>
+    );
+  }
+
+  const { counts, neighbors, customer, clockIn } = site;
+  const archived = site.status === "ARCHIVED";
+  const hasGps = site.latitude != null && site.longitude != null;
+  const customerName = customer ? nameCase(customer.name) : "the customer";
+  const visited = site.lastVisitedAt ?? site.clientLastJobDate;
+
+  const archive = async () => {
+    const ok = await askConfirm({ title: "Archive site", description: "Archive this site? It leaves every list in the app.", confirmLabel: "Archive", destructive: true });
+    if (!ok) return;
+    try {
+      await crmApi.archiveLocation(locationId);
+      toastSuccess("Site archived");
+      router.push(listBackHref("/crm/locations"));
     } catch (err) {
       toastApiError(err);
-    } finally {
-      setNoteBusy(false);
     }
-  }
+  };
+  const saveNote = async (entry: string) => {
+    await crmApi.updateLocation(locationId, { accessNotes: [site.accessNotes?.trim(), entry].filter(Boolean).join("\n\n") });
+    reload();
+  };
 
-  const sourceBadge =
-    ruleSource === "SITE_OVERRIDE"
-      ? { label: "Site Override", className: "bg-[#1E3A5F] text-[#93C5FD]" }
-      : ruleSource === "CUSTOMER_DEFAULT"
-        ? { label: "Customer Default", className: "bg-[#3B1F5C] text-[#D8B4FE]" }
-        : { label: "System Default", className: "bg-[#18181B] text-[#A1A1AA]" };
+  const jobHref = `/operations/work-orders/new?customerId=${site.customerId}&locationId=${locationId}`;
+  const quoteHref = `/crm/quotes/new?customerId=${site.customerId}`;
+  const activityHref = `/crm/sales/new?customerId=${site.customerId}&locationId=${locationId}`;
+  const directions = () => window.open(`https://www.google.com/maps/dir/?api=1&destination=${site.latitude},${site.longitude}`, "_blank", "noopener,noreferrer");
+  const menu = [
+    { id: "edit", label: "Edit site", onSelect: () => router.push(`/crm/locations/${locationId}/edit`) },
+    ...(hasGps ? [{ id: "map", label: "View on map", onSelect: () => router.push(`/crm/locations?site=${locationId}`) }] : []),
+    { id: "activity", label: "Log activity", onSelect: () => router.push(activityHref) },
+    { id: "quote", label: "New quote", onSelect: () => router.push(quoteHref) },
+    ...(canManage && !archived && !site.imported ? [{ id: "archive", label: "Archive site", destructive: true, onSelect: () => void archive() }] : []),
+  ];
+  const openNeighbor = (id: string | null) => (id ? () => router.push(`/crm/locations/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`) : null);
+  const newRuleHref = `/crm/route-rules/new?customerId=${site.customerId}&locationId=${locationId}`;
 
   return (
-    <CrmDetailStateGate
-      loading={loading}
-      error={loadError}
-      forbidden={forbidden}
-      missing={!loading && !location && !loadError && !forbidden}
-      missingTitle="Site Not Found"
-      missingDescription="This location could not be found or is no longer available."
-      onRetry={() => setReloadKey((k) => k + 1)}
-    >
-      {location ? (
-        <div className="space-y-4 overflow-x-hidden bg-shell p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <GlassBtn
-              className={!prevId ? "pointer-events-none opacity-40" : undefined}
-              onClick={() => {
-                if (prevId) router.push(`/crm/locations/${prevId}`);
-              }}
-            >
-              Previous
-            </GlassBtn>
-            {showingLabel ? (
-              <span className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                {showingLabel}
-              </span>
+    <OpsDetailStateGate>
+      <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+        <RecordHeader
+          title={nameCase(site.name)}
+          code={`Site · ${site.code}`}
+          neighbors={
+            <RecordNeighbors
+              what="site"
+              position={archived ? undefined : neighbors.position}
+              total={neighbors.total}
+              onPrevious={openNeighbor(neighbors.prevId)}
+              onNext={openNeighbor(neighbors.nextId)}
+            />
+          }
+          status={site.status === "ACTIVE" ? undefined : { label: sentenceCase(site.status.replace(/_/g, " ")), variant: "neutral" }}
+          clientRecord={site.imported ? "From the client's records; its details can be edited" : false}
+          problem={
+            hasGps
+              ? null
+              : {
+                  tone: "warning",
+                  text: (
+                    <>
+                      No coordinates. Clock-in cannot be checked here. <RecordLink href={`/crm/locations/${locationId}/edit`}>Add them</RecordLink>
+                    </>
+                  ),
+                }
+          }
+          facts={[
+            { label: "Customer", value: customer ? <RecordLink href={`/crm/accounts/${customer.id}`}>{customerName}</RecordLink> : null },
+            { label: "County", value: [site.county ? nameCase(site.county) : null, site.state].filter(Boolean).join(", ") },
+            {
+              label: "Last visited",
+              value: visited ? (
+                <>
+                  {day(visited)}
+                  {site.lastVisitedAt ? null : <span className="block text-[13px] text-[#A1A1AA]">From the client&apos;s job list; no work order here</span>}
+                </>
+              ) : (
+                "Not visited yet"
+              ),
+            },
+            { label: "Work orders", value: counts.jobs ? counts.jobs.toLocaleString("en-US") : "None" },
+            { label: "Billed", value: site.billed.jobs ? money(site.billed.total) : null },
+          ]}
+          actions={
+            <>
+              <RecordMenu items={menu} />
+              {hasGps ? <DashboardToolbarButton onClick={directions}>Directions</DashboardToolbarButton> : null}
+              {canManage && !archived ? (
+                <DashboardToolbarButton variant="primary" onClick={() => router.push(jobHref)}>
+                  New work order
+                </DashboardToolbarButton>
+              ) : null}
+            </>
+          }
+        />
+
+        {archived ? <EmptyLine>Archived: this site is off the active lists</EmptyLine> : null}
+        <RecordTabs
+          label={`Site ${site.name}`}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "overview", label: "Overview", render: () => <Overview site={site} openTab={setTab} onNote={saveNote} newRuleHref={newRuleHref} /> },
+            {
+              id: "work-orders",
+              label: "Work orders",
+              count: counts.jobs,
+              empty: !counts.jobs && {
+                icon: "lightning",
+                title: "No work orders at this site",
+                why: site.clientLastJobDate ? `The client's job list has a job here on ${day(site.clientLastJobDate)}, with no work order behind it.` : null,
+                later: "Work orders at this site show here, newest first.",
+                action: canManage && !archived && { label: "New work order", href: jobHref },
+                link: customer && { label: `Work orders of ${customerName}`, href: `/crm/accounts/${customer.id}?tab=jobs` },
+              },
+              render: () => (
+                <>
+                  <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
+                    {site.billed.jobs ? `${money(site.billed.total)} billed on ${count(site.billed.jobs, "job")}.` : "Nothing billed on these work orders."}
+                  </p>
+                  <JobsTab of={{ locationId }} openJobs={counts.openJobs} at="site" />
+                </>
+              ),
+            },
+            {
+              id: "forms",
+              label: "Safety forms",
+              count: counts.forms,
+              empty: !counts.forms && {
+                icon: "clipboard",
+                title: "No safety forms for this site",
+                why: counts.jobs ? "None of the jobs at this site has a JSA or a permit on file." : "This site has no jobs yet.",
+                later: archived ? null : "JSAs and permits filed on jobs at this site show here.",
+              },
+              render: () => <FormsTab of={{ locationId }} />,
+            },
+            {
+              id: "quotes",
+              label: "Quotes",
+              count: counts.quotes,
+              empty: !counts.quotes && {
+                title: "No quotes for this site",
+                why: "A quote names a customer, not a site. It counts here once it became a job at this site.",
+                action: !archived && { label: "New quote", href: quoteHref },
+                link: customer && counts.customerQuotes > 0 && { label: `${count(counts.customerQuotes, "quote")} of ${customerName}`, href: `/crm/accounts/${customer.id}?tab=quotes` },
+              },
+              render: () => <QuotesTab site={site} />,
+            },
+            {
+              id: "activity",
+              label: "Activity",
+              count: counts.activities,
+              empty: !counts.activities && {
+                icon: "activity",
+                title: "No activity at this site",
+                why: site.imported ? "The client's call logs name a customer, not a site." : null,
+                later: "Calls and visits logged for this site show here.",
+                action: !archived && { label: "Log activity", href: activityHref },
+                link: customer && { label: `Activity of ${customerName}`, href: `/crm/accounts/${customer.id}?tab=activity` },
+              },
+              render: () => <ActivityTab locationId={locationId} />,
+            },
+            {
+              id: "rules",
+              label: "Rules",
+              count: counts.rules,
+              empty: !counts.rules && {
+                icon: "clipboard",
+                title: "No route rules for this site",
+                why: `Clock-in is checked at ${feet(clockIn.ft)}. ${RADIUS_FROM[clockIn.source]}.`,
+                later: "A rule can set another radius, a clock-in window and the travel time.",
+                action: canManage && !archived && { label: "Add route rule", href: newRuleHref },
+              },
+              render: () => (
+                <>
+                  <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">
+                    Clock-in radius here: {feet(clockIn.ft)}. A rule for this site goes before the site&apos;s own radius, then the customer&apos;s rule for all sites, then the radius set on the customer, then 500 ft.
+                  </p>
+                  <RouteRulesPage site={{ locationId, customerId: site.customerId }} onChanged={reload} />
+                </>
+              ),
+            },
+            { id: "history", label: "History", count: counts.history, render: () => <AccountHistory type="LOCATION" id={locationId} count={counts.history} /> },
+          ]}
+        />
+      </div>
+      {dialogs}
+    </OpsDetailStateGate>
+  );
+}
+
+function Overview({ site, openTab, onNote, newRuleHref }: { site: Site; openTab: (id: string) => void; onNote: (entry: string) => Promise<unknown>; newRuleHref: string }) {
+  const canManage = useCanManage();
+  const { counts, clockIn, gpsFlags, siteContactRef: person, nextJob } = site;
+  const { rule } = clockIn;
+  const hasGps = site.latitude != null && site.longitude != null;
+  const coords = hasGps ? { lat: Number(site.latitude), lng: Number(site.longitude) } : null;
+  const photos = Array.isArray(site.sitePhotos) ? site.sitePhotos.filter((photo): photo is string => typeof photo === "string") : [];
+  return (
+    <>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          <RecordPanel title="Site" icon="document">
+            {coords ? (
+              <div className="mb-4">
+                <SitePickerMap coords={coords} radiusMiles={clockIn.ft / 5280} className="aspect-[16/9] w-full rounded-lg" />
+              </div>
             ) : null}
-            <GlassBtn
-              className={!nextId ? "pointer-events-none opacity-40" : undefined}
-              onClick={() => {
-                if (nextId) router.push(`/crm/locations/${nextId}`);
-              }}
-            >
-              Next
-            </GlassBtn>
-          </div>
-
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
-                {location.name}
-              </h1>
-              <button
-                ref={titleMenuRef}
-                type="button"
-                aria-label="Site actions"
-                onClick={() => setTitleMenuOpen((o) => !o)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
-              >
-                <ChevronDownIcon />
-              </button>
-              <DashboardMenuPopover
-                open={titleMenuOpen}
-                onClose={() => setTitleMenuOpen(false)}
-                anchorRef={titleMenuRef}
-                items={[
-                  {
-                    id: "edit",
-                    label: "Edit Site",
-                    onSelect: () =>
-                      router.push(`/crm/locations/${location.id}/edit`),
-                  },
-                  {
-                    id: "map",
-                    label: "View on Map",
-                    onSelect: () =>
-                      router.push(
-                        `/crm/locations?site=${encodeURIComponent(location.id)}`,
-                      ),
-                  },
-                  {
-                    id: "wo",
-                    label: "Create Work Order",
-                    onSelect: () =>
-                      router.push(
-                        `/operations/work-orders/new?customerId=${encodeURIComponent(location.customerId)}&locationId=${encodeURIComponent(location.id)}`,
-                      ),
-                  },
-                ]}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <GlassBtn onClick={openDirections}>Get Directions</GlassBtn>
-              <GlassBtn href={`/crm/locations/${location.id}/edit`}>
-                Edit Site
-              </GlassBtn>
-              <GlassBtn
-                href={`/crm/locations?site=${encodeURIComponent(location.id)}`}
-              >
-                View on Map
-              </GlassBtn>
-              <DashboardToolbarButton
-                variant="primary"
-                leftIcon={<ClipboardIcon className="shrink-0" />}
-                onClick={() =>
-                  router.push(
-                    `/operations/work-orders/new?customerId=${encodeURIComponent(location.customerId)}&locationId=${encodeURIComponent(location.id)}`,
-                  )
-                }
-              >
-                Create Work Order
-              </DashboardToolbarButton>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {LOCATION_DETAIL_TABS.map((t) => {
-              const active = tab === t.id;
-              const count =
-                t.id === "activity"
-                  ? activityTotal
-                  : t.id === "work-orders"
-                    ? woTotal
-                    : t.id === "rules"
-                      ? rules.count
-                      : null;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`rounded-lg px-3.5 py-2 font-sans text-[12px] font-normal uppercase transition-colors ${
-                    active
-                      ? "bg-[#E4E4E7] text-[#0D0D0D]"
-                      : "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
-                  }`}
-                >
-                  {t.label}
-                  {count != null ? ` (${count})` : ""}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <DashboardBadge
-              variant={location.status === "ACTIVE" ? "success" : "neutral"}
-              pill
-            >
-              {statusLabel(location.status)}
-            </DashboardBadge>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
-              {location.customer?.name ?? "—"}
-              <span aria-hidden> (Customer)</span>
-            </p>
-          </div>
-
-          {tab === "overview" ? (
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)] lg:gap-5">
-              <div className="space-y-4">
-                <SectionCard title="Site Details">
-                  <div className="mb-5 flex items-center gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#18181B] font-sans text-[13px] font-normal text-[#E4E4E7]">
-                      {initials(location.name)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
-                        {location.name}
-                      </p>
-                      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-                        {padSubtitle}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
-                    <DetailPair
-                      label="Customer"
-                      value={location.customer?.name ?? "—"}
-                    />
-                    <DetailPair
-                      label="API Number"
-                      value={location.apiNumber ?? "—"}
-                      trailing={
-                        location.apiNumber ? (
-                          <button
-                            type="button"
-                            aria-label="Copy API number"
-                            onClick={() => void copyApiNumber(location.apiNumber!)}
-                            className="text-[#71717B] transition-colors hover:text-[#E4E4E7]"
-                          >
-                            <CopyIcon />
-                          </button>
-                        ) : null
-                      }
-                    />
-                    <DetailPair
-                      label="Site Type"
-                      value={location.siteType ?? "—"}
-                    />
-                    <DetailPair
-                      label="Site Contact"
-                      value={location.siteContact ?? "—"}
-                    />
-                    <DetailPair
-                      label="Status"
-                      value={
-                        <DashboardBadge
-                          variant={
-                            location.status === "ACTIVE" ? "success" : "neutral"
-                          }
-                          pill
-                        >
-                          {statusLabel(location.status)}
-                        </DashboardBadge>
-                      }
-                    />
-                    <DetailPair
-                      label="Last Visited"
-                      value={
-                        lastVisited || !location.clientLastJobDate
-                          ? formatFullDate(lastVisited)
-                          : `${formatFullDate(`${location.clientLastJobDate}T00:00:00.000Z`)} (client job, no work order)`
-                      }
-                    />
-                    <DetailPair
-                      label="Open Jobs"
-                      value={String(location.openJobs ?? workOrders.length ?? 0)}
-                    />
-                    <DetailPair label="Next Visit" value={nextVisit} />
-                    <DetailPair
-                      label="Drive Time"
-                      value={routeRule?.expectedTravelTime ?? "—"}
-                    />
-                  </div>
-                </SectionCard>
-
-                <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
-                  <SectionCard
-                    title="Recent Activity"
-                    footer={
-                      moreActivityCount > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => setTab("activity")}
-                          className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] hover:opacity-70"
-                        >
-                          + {moreActivityCount} More
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setTab("activity")}
-                          className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
-                        >
-                          View Activity
-                        </button>
-                      )
-                    }
-                  >
-                    {recentPreview.length === 0 ? (
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                        No activity logged yet
-                      </p>
-                    ) : (
-                      <ul className="space-y-3">
-                        {recentPreview.map((a) => {
-                          const bits = [
-                            a.activityCode ?? null,
-                            a.type,
-                            formatActivityDate(a.activityAt),
-                            a.subject ?? a.notes ?? null,
-                            a.outcome ?? null,
-                          ].filter(Boolean);
-                          return (
-                            <li key={a.id}>
-                              <Link
-                                href={`/crm/sales/${a.id}`}
-                                className="font-sans text-[12px] uppercase leading-relaxed text-[#71717B] transition-colors hover:text-[#E4E4E7]"
-                              >
-                                {bits.join(" · ")}
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </SectionCard>
-
-                  <SectionCard
-                    title="Notes"
-                    footer={
-                      addingNote ? (
-                        <div className="space-y-2">
-                          <textarea
-                            value={noteDraft}
-                            onChange={(e) => setNoteDraft(e.target.value)}
-                            rows={3}
-                            className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none focus:border-[#27272A]"
-                            placeholder="Add a note…"
-                          />
-                          <div className="flex gap-2">
-                            <DashboardToolbarButton
-                              disabled={noteBusy || !noteDraft.trim()}
-                              onClick={() => void handleAddNote()}
-                            >
-                              Save
-                            </DashboardToolbarButton>
-                            <DashboardToolbarButton
-                              onClick={() => {
-                                setAddingNote(false);
-                                setNoteDraft("");
-                              }}
-                            >
-                              Cancel
-                            </DashboardToolbarButton>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setAddingNote(true)}
-                          className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-                        >
-                          + Add Note
-                        </button>
-                      )
-                    }
-                  >
-                    {location.accessNotes?.trim() ? (
-                      <p className="whitespace-pre-wrap font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]">
-                        {location.accessNotes}
-                      </p>
-                    ) : (
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
-                        No notes on file
-                      </p>
-                    )}
-                  </SectionCard>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <SectionCard title="Site Location">
-                  <SiteLocationMap
-                    latitude={location.latitude}
-                    longitude={location.longitude}
-                    radiusLabel={radiusLabel}
-                  />
-                  <div className="mt-4 space-y-1 border-t-[0.5px] border-[#27272A] pt-3">
-                    <RelatedRow
-                      label="Coordinates"
-                      value={
-                        location.latitude != null && location.longitude != null
-                          ? `${Number(location.latitude).toFixed(4)}, ${Number(location.longitude).toFixed(4)}`
-                          : "—"
-                      }
-                    />
-                    <RelatedRow label="County" value={location.county ?? "—"} />
-                    <RelatedRow label="State" value={location.state ?? "—"} />
-                    <RelatedRow
-                      label="Drive Time"
-                      value={routeRule?.expectedTravelTime ?? "—"}
-                    />
-                    <RelatedRow
-                      label="Access Notes"
-                      value={
-                        location.accessNotes?.split("\n")[0]?.trim() || "—"
-                      }
-                    />
-                  </div>
-                </SectionCard>
-
-                <SectionCard title="Emergency Numbers">
-                  <div className="space-y-1">
-                    {(
-                      [
-                        ["EMS", "ems", "emsEmergency", location.emsEmergency],
-                        ["Fire", "fire", "fireEmergency", location.fireEmergency],
-                        ["Police", "police", "policeEmergency", location.policeEmergency],
-                        [
-                          "Hospital",
-                          "hospital",
-                          "hospitalPhone",
-                          [location.nearestHospital, location.hospitalPhone].filter(Boolean).join(" · "),
-                        ],
-                      ] as const
-                    ).map(([label, kind, field, number]) => {
-                      const src =
-                        location.emergencySource?.[kind] ??
-                        location.emergencySource?.[field];
-                      return (
-                        <RelatedRow
-                          key={kind}
-                          label={label}
-                          value={
-                            <span className="inline-flex items-center gap-2">
-                              {number || "—"}
-                              {number && src?.label?.toLowerCase().includes("verify") ? (
-                                <span title={src.source ?? undefined}>
-                                  <DashboardBadge variant="warning" pill>
-                                    <span className="normal-case">{src.label}</span>
-                                  </DashboardBadge>
-                                </span>
-                              ) : null}
-                            </span>
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                </SectionCard>
-
-                <SectionCard
-                  title="GPS Rule · Resolved"
-                  trailing={
-                    <span
-                      className={`inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] font-normal uppercase ${sourceBadge.className}`}
-                    >
-                      {sourceBadge.label}
-                    </span>
-                  }
-                >
-                  <div className="space-y-1">
-                    <RelatedRow
-                      label="Source"
-                      value={sourceBadge.label}
-                      valueClassName={
-                        ruleSource === "SITE_OVERRIDE"
-                          ? "text-[#60A5FA]"
-                          : ruleSource === "CUSTOMER_DEFAULT"
-                            ? "text-[#C084FC]"
-                            : "text-[#A1A1AA]"
-                      }
-                    />
-                    <RelatedRow label="Radius" value={radiusLabel} />
-                    <RelatedRow
-                      label="GPS Required"
-                      value={
-                        (routeRule?.gpsRequired ?? location.gpsRequired)
-                          ? "Yes"
-                          : "No"
-                      }
-                    />
-                    <RelatedRow
-                      label="Clock-In Window"
-                      value={routeRule?.clockInWindow ?? "—"}
-                    />
-                    <RelatedRow
-                      label="Route From"
-                      value={routeRule?.routeFrom ?? "—"}
-                    />
-                    <RelatedRow
-                      label="Travel Time"
-                      value={routeRule?.expectedTravelTime ?? "—"}
-                    />
-                  </div>
-                  {!canManage ? null : routeRule?.id ? (
-                    <Link
-                      href={`/crm/route-rules/${routeRule.id}/edit?locationId=${locationId}`}
-                      className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
-                    >
-                      Edit Rule <ChevronRightIcon />
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/crm/route-rules/new?${new URLSearchParams({ locationId, ...(location?.customerId ? { customerId: location.customerId } : {}) })}`}
-                      className="mt-4 inline-flex items-center gap-1 font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:opacity-80"
-                    >
-                      Create Rule <ChevronRightIcon />
-                    </Link>
-                  )}
-                  {flagInsight ? (
-                    <div className="mt-4 rounded-lg border-[0.5px] border-[#8B6914]/60 bg-[#1C160C] px-3 py-3">
-                      <p className="font-sans text-[12px] uppercase leading-relaxed text-[#E8C07A]">
-                        {flagInsight.message}
-                      </p>
-                      {canManage ? (
-                        <DashboardToolbarButton
-                          variant="primary"
-                          className="mt-3"
-                          onClick={() => {
-                            if (flagInsight.routeRuleId) {
-                              router.push(
-                                `/crm/route-rules/${flagInsight.routeRuleId}/edit?locationId=${locationId}`,
-                              );
-                            } else {
-                              setTab("rules");
-                            }
-                          }}
-                        >
-                          Adjust Radius
-                        </DashboardToolbarButton>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </SectionCard>
-              </div>
-            </div>
-          ) : null}
-
-          {tab === "rules" ? (
-            <div className="space-y-4">
-              <p className="font-sans text-[13px] normal-case text-[#A1A1AA]">
-                Clock-in radius at this site: {/[a-z]/i.test(radiusLabel) ? radiusLabel : `${radiusLabel} FT`}. A rule for this site goes before the site&apos;s own radius, then its customer&apos;s rule for all sites, then the system default.
+            <Facts
+              items={[
+                { label: "Coordinates", value: coords ? <MapLink lat={coords.lat} lng={coords.lng}>{`${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`}</MapLink> : "Not set" },
+                { label: "City", value: site.city ? nameCase(site.city) : null },
+                { label: "Site contact", value: person ? <RecordLink href={person.archivedAt ? null : `/crm/contacts/${person.id}`}>{personCase(person.fullName)}</RecordLink> : site.siteContact ? personCase(site.siteContact) : null },
+                { label: "Contact's phone", value: person?.mobile || person?.officePhone ? <PhoneLink phone={person.mobile || person.officePhone} /> : null },
+                { label: "Contact's email", value: person?.email ? <EmailLink email={person.email} /> : null },
+                { label: "Site type", value: site.siteType ? sentenceCase(site.siteType) : null },
+                { label: "API number", value: site.apiNumber },
+                { label: "Well or pad number", value: site.wellPadNumber },
+                {
+                  label: "Next visit",
+                  value: nextJob ? (
+                    <>
+                      <RecordLink href={`/operations/work-orders/${nextJob.id}`}>{nextJob.code}</RecordLink>, {formatYardDate(nextJob.serviceDate)}
+                    </>
+                  ) : null,
+                },
+                { label: "Open work orders", value: counts.openJobs || null },
+                { label: "Added", value: site.imported ? null : formatYardDate(site.createdAt) },
+              ]}
+            />
+            {photos.length ? (
+              <ul className="mt-4 grid grid-cols-3 gap-2">
+                {photos.map((photo, index) => (
+                  <li key={photo}>
+                    <a href={assetUrl(photo)} target="_blank" rel="noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- an upload of any size or host */}
+                      <img src={assetUrl(photo)} alt={`Site photo ${index + 1}`} className="aspect-square w-full rounded-lg object-cover" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </RecordPanel>
+          <Emergency site={site} />
+          <NotesPanel title="Access notes" notes={site.accessNotes?.trim() ?? ""} empty="No access notes yet" onSave={onNote} />
+        </div>
+        <div className="min-w-0 space-y-4">
+          <RecordPanel title="Clock-in" icon="activity">
+            <Facts
+              items={[
+                {
+                  label: "Radius",
+                  value: (
+                    <>
+                      {feet(clockIn.ft)}
+                      <span className="block text-[13px] text-[#A1A1AA]">{RADIUS_FROM[clockIn.source]}</span>
+                    </>
+                  ),
+                },
+                // The phone goes by the site's own setting.
+                { label: "GPS required", value: site.gpsRequired ? "Yes" : rule?.gpsRequired ? "Only in the route rule; the phone goes by the site" : "No" },
+                { label: "Clock-in window", value: rule?.clockInWindow },
+                { label: "Route from", value: rule?.routeFrom },
+                { label: "Travel time", value: rule?.expectedTravelTime },
+              ]}
+            />
+            {gpsFlags.length ? (
+              <p className="mt-3 font-sans text-[14px] leading-5 text-[#FFB900]">{count(gpsFlags.length, "GPS flag")} here in the last 30 days. A larger radius may help.</p>
+            ) : null}
+            {canManage ? (
+              <p className="mt-3 font-sans text-[13px] text-[#A1A1AA]">
+                <RecordLink href={rule?.locationId ? `/crm/route-rules/${rule.id}/edit?locationId=${site.id}` : newRuleHref}>{rule?.locationId ? "Edit the route rule" : "Add a route rule for this site"}</RecordLink>
               </p>
-              <RouteRulesPage
-                site={{ locationId, customerId: location.customerId }}
-                onChanged={() => void loadSiteRules(location).then(setRules).catch(toastApiError)}
-              />
-            </div>
+            ) : null}
+          </RecordPanel>
+          {counts.jobs ? (
+            <RecordPanel title={counts.openJobs ? `Latest work orders · ${counts.openJobs} open` : "Latest work orders"} icon="lightning">
+              <RecordRows items={site.latestJobs} getKey={(job) => job.id} render={(job) => <JobRow job={job} at="site" />} />
+              {counts.jobs > site.latestJobs.length ? (
+                <div className="mt-3">
+                  <TextButton onClick={() => openTab("work-orders")}>See {count(counts.jobs, "work order")}</TextButton>
+                </div>
+              ) : null}
+            </RecordPanel>
           ) : null}
-
-          {tab === "activity" ? (
-            tabLoading ? (
-              <CrmTabLoadingState />
-            ) : activities.length === 0 ? (
-              <CrmEmptyTabState title="No Activity" description="No sales activity logged at this site yet." />
-            ) : (
-              <SectionCard title={`Activity · ${activityTotal} Entries`}>
-                <ul className="divide-y divide-[#27272A]">
-                  {activities.map((a) => (
-                    <li key={a.id} className="py-3">
-                      <Link
-                        href={`/crm/sales/${a.id}`}
-                        className="font-sans text-[12px] uppercase text-[#E4E4E7] hover:opacity-80"
-                      >
-                        {[
-                          a.activityCode,
-                          a.type,
-                          formatActivityDate(a.activityAt),
-                          a.subject ?? a.notes,
-                          a.outcome,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </SectionCard>
-            )
-          ) : null}
-
-          {tab === "quotes" ? (
-            tabLoading ? (
-              <CrmTabLoadingState />
-            ) : quotes.length === 0 ? (
-              <CrmEmptyTabState title="No Quotes" description="No quotes for this site's customer yet." />
-            ) : (
-              // Quotes have no site link: these are the customer's quotes.
-              <SectionCard title={`Customer quotes · ${quotes.length}`}>
-                <ul className="divide-y divide-[#27272A]">
-                  {quotes.map((q) => (
-                    <li key={q.id} className="py-3">
-                      <Link
-                        href={`/crm/quotes/${q.id}`}
-                        className="font-sans text-[12px] uppercase text-[#E4E4E7] hover:opacity-80"
-                      >
-                        {[q.quoteNumber, q.status, q.customer?.name]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </SectionCard>
-            )
-          ) : null}
-
-          {tab === "work-orders" ? (
-            tabLoading ? (
-              <CrmTabLoadingState />
-            ) : workOrders.length === 0 ? (
-              <CrmEmptyTabState
-                title="No Work Orders"
-                description="No work orders linked to this site yet."
-              />
-            ) : (
-              <SectionCard
-                title={
-                  woTotal > workOrders.length
-                    ? `Work Orders · latest ${workOrders.length} of ${woTotal}`
-                    : `Work Orders · ${woTotal}`
-                }
-              >
-                <ul className="divide-y divide-[#27272A]">
-                  {workOrders.map((w) => (
-                    <li key={w.id} className="py-3">
-                      <Link
-                        href={`/operations/work-orders/${w.id}`}
-                        className="font-sans text-[12px] uppercase text-[#E4E4E7] hover:opacity-80"
-                      >
-                        {[
-                          w.code,
-                          jobStatusBadge(w).label,
-                          formatShortDate(w.serviceDate ?? w.createdAt),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </SectionCard>
-            )
+          {counts.activities ? (
+            <RecordPanel title="Latest activity" icon="activity">
+              <RecordRows items={site.latestActivities} getKey={(activity) => activity.id} render={(activity) => <ActivityRow activity={activity} />} />
+              {counts.activities > site.latestActivities.length ? (
+                <div className="mt-3">
+                  <TextButton onClick={() => openTab("activity")}>See {count(counts.activities, "activity", "activities")}</TextButton>
+                </div>
+              ) : null}
+            </RecordPanel>
           ) : null}
         </div>
-      ) : null}
-    </CrmDetailStateGate>
+      </div>
+      <RecordMissing
+        items={[
+          !counts.jobs && { text: "No work orders", tab: "work-orders" },
+          !counts.forms && { text: "No safety forms", tab: "forms" },
+          !counts.quotes && { text: "No quotes", tab: "quotes" },
+          !counts.activities && { text: "No activity", tab: "activity" },
+          !counts.rules && { text: "No route rules", tab: "rules" },
+        ]}
+        openTab={openTab}
+      />
+    </>
+  );
+}
+
+/** Who to call, with a mark on the numbers nobody has confirmed. */
+function Emergency({ site }: { site: Site }) {
+  const number = (kind: string, field: string, value?: string | null, office?: string | null) => {
+    if (!value && !office) return null;
+    const from = site.emergencySource?.[kind] ?? site.emergencySource?.[field];
+    return (
+      <>
+        <PhoneLink phone={value} />
+        {value && from?.label?.toLowerCase().includes("verify") ? (
+          <span title={from.source ?? undefined} className="ml-2 inline-block">
+            <DashboardBadge variant="warning">{sentenceCase(from.label)}</DashboardBadge>
+          </span>
+        ) : null}
+        {office ? (
+          <span className="block text-[13px] text-[#A1A1AA]">
+            Not urgent: <PhoneLink phone={office} />
+          </span>
+        ) : null}
+      </>
+    );
+  };
+  const items = [
+    { label: "EMS", value: number("ems", "emsEmergency", site.emsEmergency) },
+    { label: "Fire", value: number("fire", "fireEmergency", site.fireEmergency, site.fireNonEmergency) },
+    { label: "Police", value: number("police", "policeEmergency", site.policeEmergency, site.policeNonEmergency) },
+    { label: "Ambulance", value: site.ambulance ? <PhoneLink phone={site.ambulance} /> : null },
+    { label: "Nearest hospital", value: site.nearestHospital ? nameCase(site.nearestHospital) : null },
+    { label: "Hospital phone", value: number("hospital", "hospitalPhone", site.hospitalPhone) },
+    { label: "Hospital address", value: site.hospitalAddress ? nameCase(site.hospitalAddress) : null },
+    { label: "Drive to the hospital", value: site.hospitalDriveTime },
+    { label: "Where to meet in an emergency", value: site.musterPoint },
+    { label: "Evacuation map", value: site.evacuationMapUrl ? <a href={assetUrl(site.evacuationMapUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2">Open the map</a> : null },
+  ];
+  return items.some((item) => item.value) ? (
+    <RecordPanel title="Emergency" icon="activity">
+      <Facts items={items} />
+    </RecordPanel>
+  ) : (
+    <RecordEmpty icon="activity" title="No emergency numbers for this site" later="EMS, fire, police and the nearest hospital show here once they are added." action={{ label: "Edit site", href: `/crm/locations/${site.id}/edit` }} />
+  );
+}
+
+const QUOTE_URL = { quotePage: "1" };
+function QuotesTab({ site }: { site: Site }) {
+  const [url, setUrl] = useUrlParams(QUOTE_URL);
+  return (
+    <RecordList
+      title="Quotes that became a job here"
+      icon="document"
+      what="quotes"
+      listKey={site.id}
+      load={(paging) => crmApi.listQuotes({ locationId: site.id, sort: "createdAt", direction: "desc", ...paging })}
+      page={pageOf(url.quotePage)}
+      onPage={(page) => setUrl({ quotePage: String(page) })}
+      getKey={(quote) => quote.id}
+      render={(quote) => <QuoteRow quote={quote} />}
+      empty="No quotes"
+    />
+  );
+}
+
+const ACTIVITY_URL = { activityPage: "1" };
+function ActivityTab({ locationId }: { locationId: string }) {
+  const [url, setUrl] = useUrlParams(ACTIVITY_URL);
+  return (
+    <RecordList
+      title="Activity"
+      icon="activity"
+      what="activity"
+      listKey={locationId}
+      load={(paging) => crmApi.listSalesActivities({ locationId, sort: "activityAt", direction: "desc", ...paging })}
+      page={pageOf(url.activityPage)}
+      onPage={(page) => setUrl({ activityPage: String(page) })}
+      getKey={(activity) => activity.id}
+      render={(activity) => <ActivityRow activity={activity} notes />}
+      empty="No activity"
+    />
   );
 }

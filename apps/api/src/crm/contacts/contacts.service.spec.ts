@@ -1,11 +1,17 @@
-import { ContactsService, ownedCustomerIds } from './contacts.service';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { ownedCustomerIds } from '../common/contact-matches';
+import { ContactsService } from './contacts.service';
 
 type Svc = {
   where(q: object): Promise<{ AND: unknown[] }>;
-  syncPrimary(id: string, customerId: string | null, isPrimary: boolean): Promise<void>;
+  syncPrimary(tx: unknown, id: string, customerId: string | null, isPrimary: boolean): Promise<void>;
   update: ContactsService['update'];
+  unlink: ContactsService['unlink'];
+  archive: ContactsService['archive'];
 };
-const service = (prisma: unknown) => new ContactsService(prisma as never, {} as never, {} as never) as unknown as Svc;
+const service = (prisma: unknown, record: unknown = jest.fn()) =>
+  new ContactsService(prisma as never, {} as never, {} as never, { record } as never, {} as never, {} as never) as unknown as Svc;
+const boss = { id: 'u1', role: 'SUPERVISOR' } as AuthUser;
 
 describe('contact list filters', () => {
   it('"unassigned" means no rep on the contact and no owner on its customer', async () => {
@@ -36,30 +42,56 @@ describe('contact list filters', () => {
 });
 
 describe('contact primary flag', () => {
-  const prisma = (existing: { isPrimary: boolean; primaryCustomerId: string }) => ({
-    contact: {
-      findUnique: jest.fn(async () => existing),
-      update: jest.fn(async () => ({ id: 'k1', primaryCustomerId: existing.primaryCustomerId })),
-      findUniqueOrThrow: jest.fn(async () => ({ id: 'k1' })),
-    },
-    contactCustomer: { deleteMany: jest.fn(), createMany: jest.fn() },
-  });
+  const contact = (over: object) => ({ id: 'k1', code: 'CON-0001', fullName: 'QA', customers: [], ...over });
+  const prisma = (existing: object) => {
+    const db = {
+      $transaction: (run: (tx: unknown) => unknown) => run(db),
+      contact: {
+        findUnique: jest.fn(async () => ({ ...existing })),
+        update: jest.fn(async (args: { data: object }) => Object.assign(existing, args.data)),
+      },
+      contactCustomer: { deleteMany: jest.fn(), createMany: jest.fn(), updateMany: jest.fn() },
+    };
+    return db;
+  };
 
   it.each([true, false])('an edit keeps isPrimary=%s', async (isPrimary) => {
-    const svc = service(prisma({ isPrimary, primaryCustomerId: 'c1' }));
+    const db = prisma(contact({ isPrimary, primaryCustomerId: 'c1' }));
+    const svc = service(db);
     const sync = jest.spyOn(svc, 'syncPrimary').mockResolvedValue(undefined);
-    await svc.update('k1', { notes: 'x', primaryCustomerId: 'c1', customerLinks: [{ customerId: 'c1', isPrimary: true }] } as never);
-    expect(sync).toHaveBeenCalledWith('k1', 'c1', isPrimary);
+    await svc.update('k1', { notes: 'x', primaryCustomerId: 'c1', customerLinks: [{ customerId: 'c1', isPrimary: true }] } as never, boss);
+    expect(sync).toHaveBeenCalledWith(db, 'k1', 'c1', isPrimary);
+  });
+
+  it('taking a contact off its main customer passes "main" to the next one; off another customer leaves it', async () => {
+    const link = (customerId: string) => ({ customerId, customer: { name: customerId } });
+    const main = prisma(contact({ isPrimary: true, primaryCustomerId: 'c1', customers: [link('c1'), link('c2')] }));
+    await service(main).unlink('k1', 'c1', boss);
+    expect(main.contactCustomer.deleteMany).toHaveBeenCalledWith({ where: { contactId: 'k1', customerId: 'c1' } });
+    expect(main.contact.update).toHaveBeenCalledWith({ where: { id: 'k1' }, data: { primaryCustomerId: 'c2', isPrimary: false } });
+    const other = prisma(contact({ isPrimary: true, primaryCustomerId: 'c1', customers: [link('c1'), link('c2')] }));
+    await service(other).unlink('k1', 'c2', boss);
+    expect(other.contact.update).not.toHaveBeenCalled();
+  });
+
+  it("archives the app's own contact and writes it down, never one from the client's files", async () => {
+    const record = jest.fn();
+    await service(prisma(contact({ status: 'ACTIVE' })), record).archive('k1', boss);
+    expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      type: 'CONTACT', id: 'k1', action: 'CONTACT_ARCHIVED', user: boss,
+      old: expect.objectContaining({ status: 'ACTIVE' }), new: expect.objectContaining({ status: 'ARCHIVED' }),
+    }));
+    const client = () => prisma(contact({ code: 'CON-H-0a1b2c3d', status: 'ACTIVE' }));
+    await expect(service(client()).archive('k1', boss)).rejects.toThrow(/client's records/);
+    await expect(service(client()).update('k1', { status: 'ARCHIVED' } as never, boss)).rejects.toThrow(/client's records/);
   });
 
   it('making a contact primary demotes the customer\'s other primary contact', async () => {
-    const tx = jest.fn(async () => []);
     const db = {
-      $transaction: tx,
       contactCustomer: { updateMany: jest.fn((a) => ['ccUpdate', a]), upsert: jest.fn((a) => ['ccUpsert', a]) },
       contact: { updateMany: jest.fn((a) => ['cUpdateMany', a]), update: jest.fn((a) => ['cUpdate', a]) },
     };
-    await service(db).syncPrimary('k1', 'c1', true);
+    await service({}).syncPrimary(db, 'k1', 'c1', true);
     expect(db.contact.updateMany).toHaveBeenCalledWith({
       where: { primaryCustomerId: 'c1', isPrimary: true, id: { not: 'k1' } },
       data: { isPrimary: false },

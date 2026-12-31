@@ -27,6 +27,10 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A quote: became a job, and jobs linked to it and taken off by hand. */
   QUOTE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A customer, a contact and a site (CRM → Accounts): added, changed, archived. */
+  CUSTOMER: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  CONTACT: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  LOCATION: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A recurring series: started, changed, paused, resumed, ended, and the work orders it made. */
   RECURRING_SERIES: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */

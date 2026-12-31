@@ -93,14 +93,15 @@ const listed = {
   workOrderId: true, workOrderCode: true, customerName: true, form: { select: { code: true, title: true } },
 } satisfies Prisma.SafetyFormSubmissionSelect;
 
-/** A form carries its job's id; the customer is the job's. */
-async function customerForms(prisma: PrismaService, customerId: string): Promise<Prisma.SafetyFormSubmissionWhereInput> {
-  const jobs = await prisma.workOrder.findMany({ where: { customerId }, select: { id: true } });
+/** Whose forms: of a customer, a site, or both. */
+type FormsOf = { customerId?: string; locationId?: string };
+/** A form carries its job's id; the customer and the site are the job's. */
+async function formsOf(prisma: PrismaService, { customerId, locationId }: FormsOf): Promise<Prisma.SafetyFormSubmissionWhereInput> {
+  const jobs = await prisma.workOrder.findMany({ where: { customerId, locationId }, select: { id: true } });
   return { AND: [jsaOrPermit, { workOrderId: { in: jobs.map((job) => job.id) } }] };
 }
-/** How many forms the customer's Forms tab lists. */
-export const countCustomerForms = async (prisma: PrismaService, customerId: string) =>
-  prisma.safetyFormSubmission.count({ where: await customerForms(prisma, customerId) });
+/** How many forms the Safety forms tab of a customer or a site lists. */
+export const countForms = async (prisma: PrismaService, of: FormsOf) => prisma.safetyFormSubmission.count({ where: await formsOf(prisma, of) });
 
 function line(row: Prisma.SafetyFormSubmissionGetPayload<{ select: typeof listed }>) {
   const { form, formName: name, code, submissionNumber, submittedAt, submittedByName, ...rest } = row;
@@ -118,11 +119,11 @@ function line(row: Prisma.SafetyFormSubmissionGetPayload<{ select: typeof listed
 export class FormsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: { customerId?: string; q?: string; page?: string; pageSize?: string }) {
+  async list(query: FormsOf & { q?: string; page?: string; pageSize?: string }) {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
     const q = query.q?.trim();
-    const and = [query.customerId ? await customerForms(this.prisma, query.customerId) : jsaOrPermit];
+    const and = [query.customerId || query.locationId ? await formsOf(this.prisma, query) : jsaOrPermit];
     if (q) {
       and.push({
         OR: (['submissionNumber', 'code', 'workOrderCode', 'submittedByName', 'locationLabel'] as const).map((field) => ({

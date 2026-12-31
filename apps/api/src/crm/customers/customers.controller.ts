@@ -61,18 +61,18 @@ export class CustomersController {
   @Post('bulk/archive')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive customers' })
-  bulkArchive(@Body() dto: BulkCustomerIdsDto) {
-    return this.customers.bulkArchive(dto.ids);
+  bulkArchive(@Body() dto: BulkCustomerIdsDto, @CurrentUser() user: AuthUser) {
+    return this.customers.bulkArchive(dto.ids, user);
   }
 
   @Post('bulk/update')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk update customer status / assigned rep' })
-  bulkUpdate(@Body() dto: BulkUpdateCustomersDto) {
+  bulkUpdate(@Body() dto: BulkUpdateCustomersDto, @CurrentUser() user: AuthUser) {
     return this.customers.bulkUpdate(dto.ids, {
       status: dto.status,
       assignedRepId: dto.assignedRepId,
-    });
+    }, user);
   }
 
   @Post()
@@ -120,14 +120,14 @@ export class CustomersController {
   @Post(':id/archive')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive customer' })
-  archive(@Param('id') id: string) {
-    return this.customers.archive(id);
+  archive(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.customers.archive(id, user);
   }
 
   @Post(':id/duplicate')
   @ApiOperation({ summary: 'Duplicate customer' })
-  duplicate(@Param('id') id: string) {
-    return this.customers.duplicate(id);
+  duplicate(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.customers.duplicate(id, user);
   }
 
   @Post(':id/documents')
@@ -135,8 +135,9 @@ export class CustomersController {
   createDocument(
     @Param('id') id: string,
     @Body() dto: CreateCustomerDocumentDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.customers.createDocument(id, dto);
+    return this.customers.createDocument(id, dto, user);
   }
 
   @Patch(':id/documents/:documentId')
@@ -155,7 +156,8 @@ export class CustomersController {
   deleteDocument(
     @Param('id') id: string,
     @Param('documentId') documentId: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.customers.deleteDocument(id, documentId);
+    return this.customers.deleteDocument(id, documentId, user);
   }
 }

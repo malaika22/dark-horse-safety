@@ -41,6 +41,11 @@ export class WorkOrderListQueryDto extends ListQueryDto {
   @IsUUID()
   locationId?: string;
 
+  @ApiPropertyOptional({ description: 'Jobs of this contact: picked on it, or named on the client\'s work order' })
+  @IsOptional()
+  @IsUUID()
+  contactId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

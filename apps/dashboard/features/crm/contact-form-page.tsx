@@ -273,7 +273,7 @@ export function ContactFormPage({
     let cancelled = false;
     (async () => {
       try {
-        const res = await crmApi.getContact(contactId);
+        const res = await crmApi.getContactOverview(contactId);
         if (cancelled) return;
         const c = res.data;
         setFullName(c.fullName ?? "");
@@ -292,7 +292,7 @@ export function ContactFormPage({
         setLocationLabel(c.locationLabel ?? "");
         setLinkedFromScan(c.linkedFromScan ?? "");
         setLastContacted(
-          formatLastContacted(c.lastActivityAt, c.activities?.[0] ?? null),
+          formatLastContacted(c.lastActivityAt, c.latestActivities[0] ?? null),
         );
         const links = (c.customers ?? []).map((row, i) => ({
           key: row.customerId || row.customer?.id || `edit-${i}`,

@@ -39,10 +39,10 @@ export class ContactsController {
     return this.contacts.list(query);
   }
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Contact list KPI strip' })
-  kpi() {
-    return this.contacts.kpi();
+  @Get('filters')
+  @ApiOperation({ summary: 'The figures and the filter choices of the contact list, each with the number of contacts it gives' })
+  filters(@Query() query: ContactListQueryDto) {
+    return this.contacts.filters(query);
   }
 
   @Get('export')
@@ -54,14 +54,14 @@ export class ContactsController {
   @Post('bulk/archive')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive contacts' })
-  bulkArchive(@Body() dto: BulkContactIdsDto) {
-    return this.contacts.bulkArchive(dto.ids);
+  bulkArchive(@Body() dto: BulkContactIdsDto, @CurrentUser() user: AuthUser) {
+    return this.contacts.bulkArchive(dto.ids, user);
   }
 
   @Post()
   @ApiOperation({ summary: 'Create contact' })
-  create(@Body() dto: CreateContactDto) {
-    return this.contacts.create(dto);
+  create(@Body() dto: CreateContactDto, @CurrentUser() user: AuthUser) {
+    return this.contacts.create(dto, user);
   }
 
   @Get(':id')
@@ -70,39 +70,10 @@ export class ContactsController {
     return this.contacts.getById(id);
   }
 
-  @Get(':id/activities')
-  @ApiOperation({ summary: 'Contact activity history' })
-  listActivities(
-    @Param('id') id: string,
-    @Query('type') type?: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-    @Query('pageSize') pageSize?: string,
-  ) {
-    return this.contacts.listActivities(id, {
-      type,
-      from,
-      to,
-      pageSize: pageSize ? Number(pageSize) : undefined,
-    });
-  }
-
-  @Get(':id/quotes')
-  @ApiOperation({ summary: 'Quotes where contact is named recipient' })
-  listQuotes(@Param('id') id: string) {
-    return this.contacts.listQuotes(id);
-  }
-
-  @Get(':id/neighbors')
-  @ApiOperation({ summary: 'Previous / next contact by name, for the detail pager' })
-  neighbors(@Param('id') id: string) {
-    return this.contacts.neighbors(id);
-  }
-
-  @Get(':id/work-orders')
-  @ApiOperation({ summary: 'Work orders that name this contact, at its customers' })
-  listWorkOrders(@Param('id') id: string) {
-    return this.contacts.listWorkOrders(id);
+  @Get(':id/overview')
+  @ApiOperation({ summary: "The contact page's header and Overview, and how much each of its tabs holds" })
+  overview(@Param('id') id: string) {
+    return this.contacts.overview(id);
   }
 
   @Patch(':id')
@@ -113,19 +84,26 @@ export class ContactsController {
     @CurrentUser() user: AuthUser,
   ) {
     refuseUnlessManager(user, parseCrmRecordStatus(dto.status) === 'ARCHIVED');
-    return this.contacts.update(id, dto);
+    return this.contacts.update(id, dto, user);
   }
 
   @Post(':id/archive')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive contact' })
-  archive(@Param('id') id: string) {
-    return this.contacts.archive(id);
+  archive(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.contacts.archive(id, user);
   }
 
   @Post(':id/set-primary')
   @ApiOperation({ summary: 'Set contact as primary for a customer' })
-  setPrimary(@Param('id') id: string, @Body() dto: SetPrimaryContactDto) {
-    return this.contacts.setPrimary(id, dto.customerId);
+  setPrimary(@Param('id') id: string, @Body() dto: SetPrimaryContactDto, @CurrentUser() user: AuthUser) {
+    return this.contacts.setPrimary(id, dto.customerId, user);
+  }
+
+  @Post(':id/unlink')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Take a contact off one customer; the contact itself stays' })
+  unlink(@Param('id') id: string, @Body() dto: SetPrimaryContactDto, @CurrentUser() user: AuthUser) {
+    return this.contacts.unlink(id, dto.customerId, user);
   }
 }

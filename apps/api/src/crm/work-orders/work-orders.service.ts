@@ -27,6 +27,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { linkedWorkOrderPhotos, notSignature } from '../../common/r2-media';
 import { PrismaService } from '../../prisma/prisma.service';
+import { contactJobIds } from '../common/contact-matches';
 import { billedByJob, invoicedTotals, ticketTotals } from '../common/job-billing';
 import { allowCustomer, CUSTOMER_FACTS, customerChecks, customerNotes, customerWords, notePassedCustomer, type CustomerCheck } from '../common/customer-check';
 import { agreedPrices } from '../common/agreed-prices';
@@ -305,6 +306,7 @@ export class WorkOrdersService {
     ];
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.locationId) and.push({ locationId: query.locationId });
+    if (query.contactId) and.push({ id: { in: await contactJobIds(this.prisma, query.contactId) } });
     if (query.quoteId) and.push({ quoteId: query.quoteId });
     if (query.rep) and.push({ customer: accountOwnerWhere(query.rep) });
     const { from, to } = query.period ? resolvePeriod(query, await this.jobCalendar()) : query;

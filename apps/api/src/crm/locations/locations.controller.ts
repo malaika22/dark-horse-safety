@@ -38,10 +38,10 @@ export class LocationsController {
     return this.locations.list(query);
   }
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Location list KPI strip' })
-  kpi() {
-    return this.locations.kpi();
+  @Get('filters')
+  @ApiOperation({ summary: 'The figures and the filter choices of the site list, each with the number of sites it gives' })
+  filters(@Query() query: LocationListQueryDto) {
+    return this.locations.filters(query);
   }
 
   @Get('export')
@@ -59,20 +59,26 @@ export class LocationsController {
   @Post('bulk/archive')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Bulk archive locations' })
-  bulkArchive(@Body() dto: BulkLocationIdsDto) {
-    return this.locations.bulkArchive(dto.ids);
+  bulkArchive(@Body() dto: BulkLocationIdsDto, @CurrentUser() user: AuthUser) {
+    return this.locations.bulkArchive(dto.ids, user);
   }
 
   @Post()
   @ApiOperation({ summary: 'Create location' })
-  create(@Body() dto: CreateLocationDto) {
-    return this.locations.create(dto);
+  create(@Body() dto: CreateLocationDto, @CurrentUser() user: AuthUser) {
+    return this.locations.create(dto, user);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Location detail' })
   get(@Param('id') id: string) {
     return this.locations.getById(id);
+  }
+
+  @Get(':id/overview')
+  @ApiOperation({ summary: "The site page's header and Overview, and how much each of its tabs holds" })
+  overview(@Param('id') id: string) {
+    return this.locations.overview(id);
   }
 
   @Patch(':id')
@@ -83,13 +89,13 @@ export class LocationsController {
     @CurrentUser() user: AuthUser,
   ) {
     refuseUnlessManager(user, parseCrmRecordStatus(dto.status) === 'ARCHIVED');
-    return this.locations.update(id, dto);
+    return this.locations.update(id, dto, user);
   }
 
   @Post(':id/archive')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Archive location' })
-  archive(@Param('id') id: string) {
-    return this.locations.archive(id);
+  archive(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.locations.archive(id, user);
   }
 }

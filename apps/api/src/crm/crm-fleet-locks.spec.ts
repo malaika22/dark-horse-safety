@@ -306,7 +306,7 @@ describe('edits that carry something only a manager may do', () => {
   };
   db.$transaction = (run: (tx: unknown) => unknown) => run(db);
   const make = <T>(type: new (...args: never[]) => T) =>
-    Reflect.construct(type, [db, { next: () => Promise.resolve('T-1') }]) as T;
+    Reflect.construct(type, [db, { next: () => Promise.resolve('T-1') }, {}, {}, { record: () => Promise.resolve() }]) as T;
   beforeEach(() => {
     found = { id: 'x' };
     written = undefined;

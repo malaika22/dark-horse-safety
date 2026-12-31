@@ -98,28 +98,11 @@ export const crmApi = {
   // ── Contacts ─────────────────────────────────────────────────────────────
   listContacts: (params?: CrmListParams) =>
     api.get<ApiList<CrmContact>>(`/crm/contacts${q(params)}`),
-  contactsKpi: () => api.get<ApiData<Record<string, number>>>("/crm/contacts/kpi"),
+  /** The figures and filter choices of the list, with the same search and filters as listContacts. */
+  contactFilters: (params?: CrmListParams) => api.get<ApiData<CrmContactFilters>>(`/crm/contacts/filters${q(params)}`),
   getContact: (id: string) =>
     api.get<ApiData<CrmContact>>(`/crm/contacts/${id}`),
-  getContactActivities: (
-    id: string,
-    params?: { type?: string; from?: string; to?: string; pageSize?: number },
-  ) =>
-    api.get<ApiData<{ items: CrmSalesActivity[]; total: number }>>(
-      `/crm/contacts/${id}/activities${q(params)}`,
-    ),
-  getContactQuotes: (id: string) =>
-    api.get<ApiData<{ items: CrmQuote[]; total: number }>>(
-      `/crm/contacts/${id}/quotes`,
-    ),
-  getContactWorkOrders: (id: string) =>
-    api.get<ApiData<{ items: CrmWorkOrder[]; total: number; lifetimeValue?: number | null }>>(
-      `/crm/contacts/${id}/work-orders`,
-    ),
-  getContactNeighbors: (id: string) =>
-    api.get<ApiData<{ prevId: string | null; nextId: string | null; position: number; total: number }>>(
-      `/crm/contacts/${id}/neighbors`,
-    ),
+  getContactOverview: (id: string) => api.get<ApiData<CrmContactOverview>>(`/crm/contacts/${id}/overview`),
   createContact: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmContact>>("/crm/contacts", body),
   updateContact: (id: string, body: Record<string, unknown>) =>
@@ -134,6 +117,8 @@ export const crmApi = {
     api.post<ApiData<CrmContact>>(`/crm/contacts/${id}/set-primary`, {
       customerId,
     }),
+  /** Takes the contact off one customer; the contact stays. */
+  unlinkContact: (id: string, customerId: string) => api.post<ApiData<CrmContact>>(`/crm/contacts/${id}/unlink`, { customerId }),
   exportContacts: (params?: CrmListParams) =>
     api.get<ApiData<{ csv?: string; pdf?: string; xlsx?: string; filename: string }>>(
       `/crm/contacts/export${q(params)}`,
@@ -142,13 +127,14 @@ export const crmApi = {
   // ── Locations ────────────────────────────────────────────────────────────
   listLocations: (params?: CrmListParams) =>
     api.get<ApiList<CrmLocation>>(`/crm/locations${q(params)}`),
-  locationsKpi: () =>
-    api.get<ApiData<Record<string, number | string>>>("/crm/locations/kpi"),
+  /** The figures and filter choices of the list, with the same search and filters as listLocations. */
+  locationFilters: (params?: CrmListParams) => api.get<ApiData<CrmLocationFilters>>(`/crm/locations/filters${q(params)}`),
   /** Same search and filters as listLocations; no paging. */
   locationsMapPins: (params?: CrmListParams) =>
     api.get<ApiData<CrmMapPin[]>>(`/crm/locations/map-pins${q(params)}`),
   getLocation: (id: string) =>
     api.get<ApiData<CrmLocation>>(`/crm/locations/${id}`),
+  getLocationOverview: (id: string) => api.get<ApiData<CrmLocationOverview>>(`/crm/locations/${id}/overview`),
   createLocation: (body: Record<string, unknown>) =>
     api.post<ApiData<CrmLocation>>("/crm/locations", body),
   updateLocation: (id: string, body: Record<string, unknown>) =>
@@ -908,6 +894,8 @@ export const crmApi = {
   unlinkQuoteJob: (id: string, workOrderId: string, reason: string) =>
     api.post<ApiData<{ quoteNumber: string; code: string; quoteOpen: boolean }>>(`/crm/quotes/${id}/work-orders/${workOrderId}/unlink`, { reason }),
   /** Jobs linked, unlinked and made, newest first. */
+  /** What was added, changed and archived on a customer, contact or site, newest first. */
+  getAccountHistory: (type: "CUSTOMER" | "CONTACT" | "LOCATION", id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/${type}/${id}?pageSize=100`),
   getQuoteHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/QUOTE/${id}?pageSize=100`),
   duplicateQuote: (id: string) =>
     api.post<ApiData<CrmQuote>>(`/crm/quotes/${id}/duplicate`),
@@ -1317,6 +1305,7 @@ export type CrmCustomerOverview = Omit<CrmCustomerDetail, "contacts"> & {
     routeRules: number;
     requirements: number;
     expenses: number;
+    history: number;
   };
   firstJobAt: string | null;
   lastJob: { id: string; code: string; serviceDate: string } | null;
@@ -1384,9 +1373,29 @@ export type CrmContact = {
     roleAtCustomer?: string | null;
     customer?: { id: string; name: string; code?: string; openJobs?: number };
   }[];
-  activities?: CrmSalesActivity[];
-  quotes?: CrmQuote[];
+  /** Lists and the overview: from the client's files, not made in the app. */
+  imported?: boolean;
 };
+
+/** The contact page's header and Overview; the other tabs load their own lists. */
+export type CrmContactOverview = CrmContact & {
+  counts: { jobs: number; quotes: number; activities: number; history: number };
+  /** Of the jobs on the Work orders tab. */
+  billed: { total: number; jobs: number };
+  /** Of the quotes on the Quotes tab. */
+  quoted: number;
+  lastJob: { id: string; code: string; serviceDate: string } | null;
+  nextJob: { id: string; code: string; serviceDate: string } | null;
+  latestJobs: CrmWorkOrder[];
+  latestActivities: CrmSalesActivity[];
+  nextFollowUp: { id: string; type: string; subject: string | null; followUpAt: string } | null;
+  /** Previous / next contact by name. */
+  neighbors: { prevId: string | null; nextId: string | null; position: number; total: number };
+};
+
+/** `all`: the rows with every filter but the figures on top. */
+export type CrmContactFilters = { all: number; choices: Record<"customerId" | "assignedRepId" | "isPrimary" | "hasPhone" | "hasEmail", CrmChoice[]> };
+export type CrmLocationFilters = { all: number; choices: Record<"customerId" | "state" | "county" | "gps" | "workOrders", CrmChoice[]> };
 
 export type CrmLocation = {
   id: string;
@@ -1424,8 +1433,9 @@ export type CrmLocation = {
   musterPoint?: string | null;
   sitePhotos?: unknown;
   evacuationMapUrl?: string | null;
-  openJobs?: number;
-  gpsStatus?: string | null;
+  /** Work orders at the site, on lists. */
+  jobs?: number;
+  imported?: boolean;
   city?: string | null;
   customerId: string;
   customer?: { id: string; name: string; code?: string; clockInRadius?: string | null } | null;
@@ -1434,48 +1444,49 @@ export type CrmLocation = {
   lastVisitedAt?: string | null;
   /** The client's last job date at the site (YYYY-MM-DD, locations seed), shown when no work order visited it. */
   clientLastJobDate?: string | null;
-  /** Detail only: previous / next site in the list's default order (customer, site name). */
-  neighbors?: { prevId: string | null; nextId: string | null; position: number; total: number };
-  workOrders?: {
-    id: string;
-    code?: string;
-    serviceDate?: string | null;
-    createdAt?: string;
-    status?: string;
-    shownStatus?: string | null;
-    jobLabel?: JobLabel | null;
-  }[];
-  routeRules?: {
-    id: string;
-    code?: string;
-    routeLabel?: string | null;
-    geofenceRadius?: string | null;
-    gpsRequired?: boolean;
-    clockInWindow?: string | null;
-    routeFrom?: string | null;
-    expectedTravelTime?: string | null;
-    status?: string;
-    locationId?: string | null;
-    customerId?: string;
-  }[];
+};
+
+/** The site page's header and Overview; the other tabs load their own lists. */
+export type CrmLocationOverview = CrmLocation & {
+  siteContactRef: { id: string; fullName: string; mobile: string | null; officePhone: string | null; email: string | null; archivedAt: string | null } | null;
+  counts: {
+    jobs: number;
+    openJobs: number;
+    /** JSAs and permits filed on this site's jobs. */
+    forms: number;
+    /** Quotes that became a job at this site; `customerQuotes`: all of its customer's. */
+    quotes: number;
+    customerQuotes: number;
+    activities: number;
+    /** Route rules of the site and its customer's for all sites. */
+    rules: number;
+    history: number;
+  };
+  billed: { total: number; jobs: number };
+  nextJob: { id: string; code: string; serviceDate: string } | null;
+  latestJobs: CrmWorkOrder[];
+  latestActivities: CrmSalesActivity[];
+  /** What applies when somebody clocks in here, as the phone reads it. */
+  clockIn: {
+    ft: number;
+    source: "SITE_RULE" | "SITE" | "CUSTOMER_RULE" | "CUSTOMER" | "DEFAULT";
+    /** The route rule of the site, else the one for all sites of its customer. */
+    rule: { id: string; code: string; routeLabel: string | null; locationId: string | null; gpsRequired: boolean; clockInWindow: string | null; routeFrom: string | null; expectedTravelTime: string | null } | null;
+  };
+  /** Of the last 30 days. */
+  gpsFlags: Array<{ id: string; flaggedAt: string; flagType: string }>;
+  /** Previous / next site by customer, then name. */
+  neighbors: { prevId: string | null; nextId: string | null; position: number; total: number };
 };
 
 export type CrmMapPin = {
   id: string;
-  name?: string;
-  label?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  status?: string;
-  customerId?: string;
-  customer?: { id: string; name: string } | null;
-  gpsRequired?: boolean;
-  gpsStatus?: string | null;
-  geofenceRadius?: string | null;
-  openJobs?: number;
-  x?: number;
-  y?: number;
-  active?: boolean;
+  name: string;
+  status: string;
+  latitude: number | null;
+  longitude: number | null;
+  customer: { id: string; name: string } | null;
+  jobs: number;
 };
 
 export type CrmPricingRule = {

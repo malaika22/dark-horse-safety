@@ -139,7 +139,6 @@ export class RouteRulesService {
           latitude: true,
           longitude: true,
           status: true,
-          gpsStatus: true,
         },
       }),
       this.prisma.routeRule.findMany({
@@ -175,8 +174,7 @@ export class RouteRulesService {
       const needsSetup =
         loc.latitude == null ||
         loc.longitude == null ||
-        loc.status === CrmRecordStatus.NEEDS_REVIEW ||
-        /missing|unset|offline|fail/i.test(loc.gpsStatus ?? '');
+        loc.status === CrmRecordStatus.NEEDS_REVIEW;
       if (needsSetup) sitesWithNoRule += 1;
     }
 

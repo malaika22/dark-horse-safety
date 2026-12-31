@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import { DashboardToolbarButton, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
-import type { CrmRecordEvent } from "@/lib/crm-api";
+import { crmApi, type CrmRecordEvent } from "@/lib/crm-api";
 import { cancelledWords, editedWords, movedWords } from "@/lib/job-history";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { RecordLoad, useRecordData } from "./record-list";
 import { EmptyLine, RecordEmpty, RecordPanel } from "./record-parts";
 
 /** "Sep 25, 2026, 1:57 PM CT · 95d ago": the date, then how long ago. */
@@ -73,6 +74,12 @@ const ACTIONS: Record<string, string> = {
   EXPENSE_AUTO_APPROVED: "Approved by itself: a small amount with a receipt",
   EXPENSE_RETURNED: "Sent back",
   EXPENSE_ARCHIVED: "Expense removed",
+  CUSTOMER_ADDED: "Customer added",
+  CUSTOMER_ARCHIVED: "Customer archived",
+  CONTACT_ADDED: "Contact added",
+  CONTACT_ARCHIVED: "Contact archived",
+  SITE_ADDED: "Site added",
+  SITE_ARCHIVED: "Site archived",
 };
 
 /** The step that came last. */
@@ -136,7 +143,39 @@ function itemLabel(event: CrmRecordEvent) {
   return changedWords(event, fields).join(" · ") || "Item changed";
 }
 
+/** Fields of a customer, contact or site whose own name does not read well. */
+const FIELD_NAMES: Record<string, string> = {
+  isnId: "ISNetworld ID",
+  veriforceId: "Veriforce ID",
+  netsuiteId: "NetSuite ID",
+  taxAccountNumber: "Tax ID",
+  w9: "W-9",
+  poRequired: "Customer PO required",
+  gpsRequired: "GPS required",
+  emsNumber: "EMS number",
+  apiNumber: "API number",
+  linkedIn: "LinkedIn",
+};
+const fieldName = (key: string) => FIELD_NAMES[key] ?? sentenceCase(key.replace(/([A-Z])/g, " $1").toUpperCase());
+
+/** "Terms from Net 30 to Net 45 · Notes changed": what changed on a customer, contact or site. */
+function recordLabel({ old, new: next }: CrmRecordEvent) {
+  const show = (value: unknown) => (value === true ? "yes" : value === false ? "no" : /^[A-Z_]+$/.test(String(value)) ? sentenceCase(String(value).replace(/_/g, " ")) : String(value));
+  return (
+    [...new Set([...Object.keys(old ?? {}), ...Object.keys(next ?? {})])]
+      .map((key) => {
+        const [from, to] = [old?.[key] ?? null, next?.[key] ?? null];
+        const name = fieldName(key);
+        // The history says only that a phone number or an address changed; a long note is read on the record.
+        if (key === "notes" || key === "accessNotes" || from === "changed" || to === "changed" || show(from).length + show(to).length > 160) return `${name} changed`;
+        return to === null ? `${name} ${show(from)} removed` : from === null ? `${name} ${show(to)} added` : typeof to === "boolean" ? `${name}: ${show(to)}` : `${name} from ${show(from)} to ${show(to)}`;
+      })
+      .join(" · ") || "Saved"
+  );
+}
+
 function eventLabel(event: CrmRecordEvent) {
+  if (["CUSTOMER_CHANGED", "CONTACT_CHANGED", "SITE_CHANGED"].includes(event.action)) return recordLabel(event);
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   if (event.action === "ITEM_CHANGED") return itemLabel(event);
@@ -219,4 +258,11 @@ export function HistoryTimeline({
       ) : null}
     </RecordPanel>
   );
+}
+
+/** The History tab of a customer, contact or site. `count`: how many the page counted, so a new one loads it again. */
+export function AccountHistory({ type, id, count }: { type: "CUSTOMER" | "CONTACT" | "LOCATION"; id: string; count: number }) {
+  const history = useRecordData(`${type}|${id}|${count}`, () => crmApi.getAccountHistory(type, id));
+  if (history.busy && !history.data) return <RecordLoad what="history" error={null} onRetry={history.reload} />;
+  return <HistoryTimeline history={history.data} recorded={[]} onRetry={history.reload} />;
 }

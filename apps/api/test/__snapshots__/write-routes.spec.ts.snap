@@ -97,6 +97,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /crm/contacts | signed-in | office only | JwtAuthGuard | ContactsModule.ContactsController.create",
   "POST /crm/contacts/:id/archive | manager | office only | JwtAuthGuard+ManagerGuard | ContactsModule.ContactsController.archive",
   "POST /crm/contacts/:id/set-primary | signed-in | office only | JwtAuthGuard | ContactsModule.ContactsController.setPrimary",
+  "POST /crm/contacts/:id/unlink | manager | office only | JwtAuthGuard+ManagerGuard | ContactsModule.ContactsController.unlink",
   "POST /crm/contacts/bulk/archive | manager | office only | JwtAuthGuard+ManagerGuard | ContactsModule.ContactsController.bulkArchive",
   "POST /crm/customers | signed-in | office only | JwtAuthGuard | CustomersModule.CustomersController.create",
   "POST /crm/customers/:id/archive | manager | office only | JwtAuthGuard+ManagerGuard | CustomersModule.CustomersController.archive",

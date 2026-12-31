@@ -113,6 +113,6 @@ export const formsApi = {
   approve: (id: string, round: number, note?: string, state?: "RETURNED") => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/approve`, { round, expectedState: state, note: note || undefined }),
   /** Back to the technician, who is told why and sends it again. */
   returnForm: (id: string, round: number, reason: string, sections: string[] = []) => api.post<ApiData<FormDecision>>(`/forms/${encodeURIComponent(id)}/return`, { round, reason, sections }),
-  list: (params: { customerId?: string; q?: string; page?: number; pageSize?: number }) =>
+  list: (params: { customerId?: string; locationId?: string; q?: string; page?: number; pageSize?: number }) =>
     api.get<ApiList<FormLine>>(`/forms${ApiClient.query(params)}`),
 };
