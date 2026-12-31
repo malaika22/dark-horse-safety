@@ -4,8 +4,11 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { YARD_TZ, yardYmd } from '../../common/utils/yard-time.util';
 import { actorName } from '../../hr/payroll-review/cycle-checks';
-import { filedForms } from '../common/filed-forms';
+import { assertNotClientRecord } from '../../common/client-record';
 import { opsPayCycle } from '../common/cycle-work-orders';
+import { filedForms } from '../common/filed-forms';
+import { billingWords, hoursWords, invoiceRefusal, ticketBilling } from '../common/ticket-billing';
+import { billingNeighbors, type BillingListParams } from './billing-list';
 import {
   EXCEPTION_STATUSES,
   findAllTickets,
@@ -21,7 +24,10 @@ import {
 import { ticketTotals } from '../../crm/common/job-billing';
 import { ticketLines, ticketValue } from '../common/ticket-packet';
 
-/** Billing reconciliation and the NetSuite handoff queue (GET/PATCH /operations/billing, /operations/netsuite). */
+/**
+ * Billing of one ticket (GET/PATCH /operations/billing/:id; the list is in billing-list) and the NetSuite queue, which no
+ * page shows: NetSuite is not connected.
+ */
 
 export const NETSUITE_NOT_CONNECTED =
   "NetSuite isn't connected yet: nothing was sent and no ticket was changed.";
@@ -102,16 +108,6 @@ const LIST_SELECT = {
 } satisfies Prisma.SalesTicketSelect;
 
 type Window = Awaited<ReturnType<typeof timeDataWindow>>;
-
-export type BillingListParams = {
-  q?: string;
-  status?: string;
-  sort?: string;
-  direction?: 'asc' | 'desc';
-  page?: number;
-  pageSize?: number;
-  cycleId?: string;
-};
 
 /** The job day: the client's job date, else the WO's service date (date-only, its UTC day). */
 const dayOf = (t: {
@@ -272,193 +268,6 @@ const countBy = <T>(rows: T[], key: (r: T) => string) =>
     {},
   );
 
-/** Where a record sits in its list (0 = not in it) and the ones before and after it. */
-export function neighborsIn(rows: { id: string }[], id: string) {
-  const at = rows.findIndex((r) => r.id === id);
-  return {
-    position: at + 1,
-    total: rows.length,
-    previousId: rows[at - 1]?.id ?? null,
-    nextId: rows[at + 1]?.id ?? null,
-  };
-}
-
-/** The tickets of one pay cycle (job date; `cycleId=all` for every ticket), and those the filters list, in list order. */
-async function billingRows(prisma: PrismaService, params: BillingListParams) {
-  const allTime = params.cycleId === 'all';
-  const pay = allTime
-    ? null
-    : await opsPayCycle(prisma, new Date(), params.cycleId || undefined);
-  const range = pay ? { from: yardYmd(pay.start), to: yardYmd(pay.end) } : null;
-  const q = params.q?.trim();
-  const where: Prisma.SalesTicketWhereInput = {
-    archivedAt: null,
-    AND: [
-      ...(range
-        ? [
-            {
-              OR: [
-                { jobDateLabel: { gte: range.from, lte: range.to } },
-                {
-                  jobDateLabel: null,
-                  workOrder: {
-                    serviceDate: {
-                      gte: new Date(`${range.from}T00:00:00.000Z`),
-                      lte: new Date(`${range.to}T00:00:00.000Z`),
-                    },
-                  },
-                },
-              ],
-            },
-          ]
-        : []),
-      ...(q ? [ticketSearch(q)] : []),
-    ],
-  };
-  const [tickets, totals, linked, window] = await Promise.all([
-    findAllTickets(prisma, { where, select: LIST_SELECT }),
-    ticketTotals(prisma),
-    linkedTicketHours(prisma),
-    timeDataWindow(prisma),
-  ]);
-
-  const rows = tickets.map((t) => {
-    const { worked, billed, delta, recon } = ticketHours(t, linked, window);
-    const amount = money(totals.get(t.id) ?? ticketValue(t));
-    // No ticket rate = the dollar value of an hours gap is unknown.
-    const rate = money(t.submittedRate);
-    const issueValue =
-      delta != null && rate ? money(Math.abs(delta) * rate) : null;
-    const tech = techLabel(t.employee);
-    const ns = netsuiteState(t, recon);
-    return {
-      id: t.id,
-      code: t.code,
-      stNumbers: t.submissionNumber,
-      workOrderId: t.workOrderId,
-      workOrderCode: t.workOrder?.code ?? null,
-      workOrderYear: t.workOrder?.serviceDate
-        ? String(t.workOrder.serviceDate.getUTCFullYear())
-        : null,
-      customerName: t.customer.name,
-      locationLabel: t.locationLabel ?? t.workOrder?.location?.name ?? null,
-      // The technician who filed the ticket; the customer is a separate column.
-      submittedBy: tech,
-      employsName: tech,
-      employsCompany: t.customer.name.toUpperCase(),
-      reconciliation: recon,
-      reconciliationLabel: recon.replace(/_/g, ' '),
-      workedHours: worked,
-      billedHours: billed,
-      deltaHours: delta,
-      workedLabel: hoursLabel(worked),
-      billedLabel: hoursLabel(billed),
-      differenceLabel: signed(delta),
-      netsuiteStatus: ns.label,
-      ready: ns.ready,
-      amount,
-      amountLabel: moneyLabel(amount),
-      issueValue,
-      issueLabel:
-        t.issueLabel ?? (issueValue != null ? moneyLabel(issueValue) : '—'),
-      approvalStatus: t.approvalStatus,
-      jobDateLabel: dayOf(t),
-    };
-  });
-
-  const status = (params.status ?? '').toUpperCase();
-  const listed = rows.filter((r) =>
-    status === 'ALL'
-      ? true
-      : status
-        ? r.reconciliation === status
-        : // Looked up by number or name, a ticket is found whatever its state.
-          params.q?.trim() || EXCEPTION_STATUSES.includes(r.reconciliation),
-  );
-  const keys: Record<
-    string,
-    (r: (typeof rows)[number]) => string | number | null
-  > = {
-    customer: (r) => r.customerName.toUpperCase(),
-    difference: (r) => (r.deltaHours == null ? null : Math.abs(r.deltaHours)),
-    amount: (r) => r.amount,
-  };
-  sortRows(
-    listed,
-    keys[params.sort ?? ''] ?? ((r) => r.jobDateLabel),
-    params.direction === 'asc' ? 'asc' : 'desc',
-  );
-  return { pay, range, rows, listed, linked, window };
-}
-
-/** Billing reconciliation list, paged, with its figures. */
-export async function billingOverview(
-  prisma: PrismaService,
-  params: BillingListParams = {},
-) {
-  const { pay, range, rows, listed } = await billingRows(prisma, params);
-
-  const of = (...s: string[]) =>
-    rows.filter((r) => s.includes(r.reconciliation));
-  const under = of('UNDER_BILLED');
-  const over = of('OVER_BILLED');
-  const missing = of('MISSING_TIME', 'NOT_BILL');
-  const matched = of('MATCHED', 'BILLED');
-  // Matched share of the tickets that can be reconciled (worked and billed hours both known).
-  const reconcilable = rows.filter(
-    (r) => r.workedHours != null && r.billedHours != null,
-  ).length;
-  const exceptions = rows.filter((r) =>
-    EXCEPTION_STATUSES.includes(r.reconciliation),
-  ).length;
-  const underValue = money(under.reduce((s, r) => s + (r.issueValue ?? 0), 0));
-  const underNoRate = under.filter((r) => r.issueValue == null).length;
-  const underHours = under.reduce((s, r) => s + Math.abs(r.deltaHours ?? 0), 0);
-  const ready = rows.filter((r) => r.ready);
-  const readyValue = money(ready.reduce((s, r) => s + r.amount, 0));
-  const cycleLabel = !range
-    ? 'ALL TIME'
-    : `${pay?.cycle?.code ? `${pay.cycle.code} · ` : ''}${range.from} – ${range.to}`;
-
-  return {
-    data: {
-      kpis: {
-        ticketsThisCycle: rows.length,
-        cycleLabel,
-        matched: matched.length,
-        matchedPct: reconcilable
-          ? Math.round((matched.length / reconcilable) * 100)
-          : 0,
-        reconcilable,
-        needsCorrection: exceptions,
-        needsCorrectionMeta: `${under.length} UNDER · ${over.length} OVER · ${missing.length} MISSING DATA`,
-        unbilledValue: underValue,
-        unbilledValueLabel: moneyLabel(underValue),
-        unbilledMeta: `${underHours.toFixed(1)} H UNDERBILLED${underNoRate ? ` · ${underNoRate} NO RATE` : ''}`,
-        readyForNetsuite: ready.length,
-        readyForNetsuiteValueLabel: moneyLabel(readyValue),
-        // legacy aliases
-        variances: exceptions,
-        underbilled: under.length,
-        overbilled: over.length,
-        missing: missing.length,
-        underValue,
-        underValueLabel: moneyLabel(underValue),
-        periodLabel: cycleLabel,
-      },
-      ...pageOf(listed, params.page, params.pageSize),
-      statusCounts: countBy(rows, (r) => r.reconciliation),
-      cycle: range
-        ? {
-            id: pay?.cycle?.id ?? null,
-            code: pay?.cycle?.code ?? null,
-            ...range,
-          }
-        : null,
-    },
-  };
-}
-
 /** Worked-hours basis of the client's R3 (e.g. "time entries carrying this ticket number"), or null. */
 async function workedBasis(
   prisma: PrismaService,
@@ -473,7 +282,10 @@ async function workedBasis(
   return found.length ? found.join(' / ') : null;
 }
 
-/** `list`: the filters of the list the ticket was opened from, for Previous / Next; without a cycle, every exception. */
+/**
+ * Billing of one ticket: where it stands, its hours and the forms of its job. `list`: the filters of the Billing page the
+ * ticket was opened from, for Previous and Next.
+ */
 export async function billingDetail(
   prisma: PrismaService,
   idOrCode: string,
@@ -489,245 +301,61 @@ export async function billingDetail(
         { workOrder: { code: idOrCode } },
       ],
     },
-    include: {
-      customer: { select: { id: true, name: true } },
-      workOrder: {
-        select: {
-          id: true,
-          code: true,
-          scheduledStart: true,
-          scheduledEnd: true,
-          serviceDate: true,
-          location: { select: { name: true, county: true, city: true } },
-        },
-      },
-      employee: { select: { firstName: true, lastName: true } },
+    select: {
+      id: true,
+      code: true,
+      submissionNumber: true,
+      workOrder: { select: { id: true, code: true, scheduledStart: true, scheduledEnd: true } },
     },
   });
-  if (!t) throw new NotFoundException('Billing reconciliation not found');
+  if (!t) throw new NotFoundException('Sales ticket not found');
 
-  const packet = packetOf(t);
-  const [linkedEntries, { listed, linked, window }, formPo, basis] =
-    await Promise.all([
-      prisma.timeEntry.findMany({
-        // a client row that repeats another entry (duplicateOfId) is not listed twice
-        where: { salesTicketId: t.id, archivedAt: null, duplicateOfId: null },
-        orderBy: [{ workDate: 'asc' }, { clockIn: 'asc' }],
-        select: {
-          employeeId: true,
-          workDate: true,
-          clockIn: true,
-          clockOut: true,
-          hours: true,
-          category: true,
-          billable: true,
-          status: true,
-          employee: { select: { firstName: true, lastName: true } },
-        },
-      }),
-      billingRows(prisma, {
-        ...list,
-        cycleId: list.cycleId === 'current' ? undefined : list.cycleId || 'all',
-      }),
-      packet.locationCard?.poNumber
-        ? null
-        : ticketPoNumber(prisma, t.submissionNumber),
-      workedBasis(prisma, t.submissionNumber),
-    ]);
-  const {
-    worked,
-    billed: billedKnown,
-    delta: knownDelta,
-    recon,
-  } = ticketHours(t, linked, window);
-  const billed = billedKnown ?? 0;
-  const delta = knownDelta ?? 0;
-  const rate = money(t.submittedRate);
-  const unbilled = money(Math.abs(delta) * rate);
-  // Over billed = billed more than worked; otherwise the gap is worked time not billed.
-  const varianceWord = delta > 0 ? 'OVER BILLED' : 'UNBILLED';
-  const span = jobSpan(linkedEntries);
-  const ns = netsuiteState(t, recon);
-  // No sample fallbacks: an imported ticket shows its own values or a dash.
-  const tech = techLabel(t.employee);
-  const jobDate = dayOf(t) ?? '—';
-  const location =
-    t.locationLabel ??
-    t.workOrder?.location?.name ??
-    packet.summary?.location ??
-    '—';
-
+  const [facts, entries, { view, hours: only, ...neighbors }, basis, forms] = await Promise.all([
+    ticketBilling(prisma, [t.id]),
+    prisma.timeEntry.findMany({
+      // a client row that repeats another entry (duplicateOfId) is not listed twice
+      where: { salesTicketId: t.id, archivedAt: null, duplicateOfId: null },
+      select: { workDate: true, clockIn: true, clockOut: true, hours: true, category: true, billable: true },
+    }),
+    billingNeighbors(prisma, t.id, { ...list, cycleId: list.cycleId || 'all' }),
+    workedBasis(prisma, t.submissionNumber),
+    t.workOrder ? filedForms(prisma, t.workOrder.id, t.workOrder.code) : [],
+  ]);
+  const fact = facts.get(t.id)!;
   // Non-billable and training time is listed but is not job time.
-  const counts = (e: (typeof linkedEntries)[number]) =>
-    e.billable && (e.category === 'REGULAR' || e.category === 'OVERTIME');
-  const techTime = linkedEntries.length
-    ? linkedEntries.map((e) => ({
-        name: techLabel(e.employee),
-        employeeId: e.employeeId,
-        date: e.workDate.toISOString().slice(0, 10),
-        clockIn: e.clockIn ?? '—',
-        clockOut: e.clockOut ?? '—',
-        hours: hours(e.hours),
-        billable: counts(e) ? `${hours(e.hours)}H` : 'NOT BILLABLE',
-        category: e.category.replace(/_/g, ' '),
-        status: e.status,
-      }))
-    : Array.isArray(packet.techTime)
-      ? packet.techTime
-      : [];
-  const techs = [
-    ...new Map(
-      linkedEntries.map((e) => [
-        e.employeeId,
-        { name: techLabel(e.employee), id: e.employeeId },
-      ]),
-    ).values(),
-  ].filter((e) => e.name !== '—');
-  const listedHours = hours(
-    linkedEntries.filter(counts).reduce((s, e) => s + Number(e.hours), 0),
+  const listed = hours(
+    entries
+      .filter((e) => e.billable && (e.category === 'REGULAR' || e.category === 'OVERTIME'))
+      .reduce((sum, e) => sum + Number(e.hours), 0),
   );
-
-  // Imported tickets carry no packet docs: use the forms filed on the work order (as the WO page lists them).
-  const compliance =
-    Array.isArray(packet.complianceDocs) && packet.complianceDocs.length
-      ? packet.complianceDocs
-      : t.workOrder
-        ? await filedForms(prisma, t.workOrder.id, t.workOrder.code)
-        : [];
-  const submittedCount = compliance.filter(
-    (d: any) => String(d.status).toUpperCase() === 'SUBMITTED',
-  ).length;
-
-  const unknown =
-    worked == null && billedKnown == null
-      ? 'NO WORKED OR BILLED HOURS ON RECORD'
-      : worked == null
-        ? 'NO WORKED HOURS ON RECORD'
-        : 'NO HOURLY BILLING ON THE TICKET';
-  const noWorked = inTimeWindow(window, dayOf(t))
-    ? 'NO TIME ENTRY CARRIES THIS TICKET NUMBER'
-    : 'NO TIMESHEETS IN THE CLIENT DATA FOR THIS DATE';
+  const span = jobSpan(entries);
 
   return {
     data: {
       id: t.id,
       code: t.code,
-      stNumbers: t.submissionNumber,
-      billingFlag: recon.replace(/_/g, ''),
-      reconciliation: recon,
-      statusLabel: recon.replace(/_/g, ' '),
-      headerBreadcrumb: `Billing Reconciliation / ${t.workOrder?.code ?? t.code}`,
-      title: 'BILLING RECONCILIATION DETAIL',
-      subtitle: `${t.customer.name.toUpperCase()} · ${String(location).toUpperCase()} · ${jobDate}`,
-      neighbors: neighborsIn(listed, t.id),
-      workOrder: {
-        id: t.workOrderId,
-        code: t.workOrder?.code ?? '—',
-        location: [
-          location,
-          t.workOrder?.location?.county,
-          t.workOrder?.location?.city,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-          .toUpperCase(),
-        serviceDate: jobDate,
-        customer: t.customer.name.toUpperCase(),
-        customerId: t.customer.id,
-        // The technicians on the ticket's time, else the one who filed it.
-        assigned: techs.length
-          ? techs
-          : tech !== '—'
-            ? [{ name: tech, id: t.employeeId }]
-            : [],
+      neighbors,
+      /** What the list it was opened from shows. */
+      list: { view, hours: only },
+      billing: billingWords(fact),
+      hours: {
+        result: fact.hours,
+        words: hoursWords(fact),
+        worked: fact.worked,
+        billed: fact.billed,
+        difference: fact.difference,
+        /** How the client counted the worked hours; app time is counted from the time entries. */
+        basis,
+        // The list is all time linked to the ticket; the client's figure counts only entries that carry the ticket number.
+        note:
+          fact.worked != null && entries.length && listed !== fact.worked
+            ? `The worked hours are the client's own total. The time entries on this ticket come to ${listed.toFixed(1)} h.`
+            : null,
         // Imported jobs have no schedule: the linked time's first clock-in and last clock-out.
-        jobStart: t.workOrder?.scheduledStart ?? span.start ?? '—',
-        jobEnd: t.workOrder?.scheduledEnd ?? span.end ?? '—',
+        jobStart: t.workOrder?.scheduledStart ?? span.start,
+        jobEnd: t.workOrder?.scheduledEnd ?? span.end,
       },
-      salesTicket: {
-        id: t.id,
-        code: t.code,
-        linkedLabel: `${t.code} LINKED`,
-        hoursLabel:
-          billedKnown == null
-            ? 'NO HOURLY LINE BILLED'
-            : `${billed.toFixed(1)} SITE SAFETY HOURS BILLED`,
-        source: 'SALES TICKET',
-        poNumber: packet.locationCard?.poNumber ?? formPo ?? '—',
-        status: recon.replace(/_/g, ' '),
-      },
-      netsuiteCorrection: {
-        status: packet.netsuiteCorrection?.status ?? ns.label,
-        type: knownDelta == null ? '—' : `${Math.abs(delta).toFixed(1)} H`,
-        action:
-          knownDelta == null
-            ? `UNKNOWN · ${unknown}`
-            : delta === 0
-              ? 'NONE · BILLED HOURS MATCH WORKED HOURS'
-              : rate
-                ? `REVIEW ${Math.abs(delta).toFixed(1)} H ${varianceWord} · ${moneyLabel(unbilled)} AT $${rate}/H`
-                : `REVIEW ${Math.abs(delta).toFixed(1)} H ${varianceWord} · NO RATE ON TICKET`,
-        reason:
-          packet.netsuiteCorrection?.reason ??
-          (worked == null
-            ? `${t.code} HAS NO WORKED HOURS TO COMPARE AGAINST (${noWorked}).`
-            : billedKnown == null
-              ? `${t.code} HAS NO BILLED HOURS; ${worked.toFixed(1)} H WORKED.`
-              : `${t.code} BILLED ${billed.toFixed(1)} H AGAINST ${worked.toFixed(1)} H WORKED.${
-                  delta
-                    ? ` REVIEW THE ${Math.abs(delta).toFixed(1)} H${rate ? ` / ${moneyLabel(unbilled)}` : ''} VARIANCE.`
-                    : ''
-                }`),
-        reference: packet.netsuiteCorrection?.reference ?? '',
-      },
-      comparison: {
-        deltaLabel: knownDelta == null ? 'Δ —' : `Δ ${signed(delta, ' H')}`,
-        workedHours: worked,
-        workedLabel: hoursLabel(worked, ' H'),
-        workedMeta:
-          worked == null
-            ? noWorked
-            : basis
-              ? `CLIENT'S RECORD: ${basis.toUpperCase()}`
-              : techs.length
-                ? `${techs.length} TECH${techs.length > 1 ? 'S' : ''} · ${jobDate}`
-                : 'APP-LOGGED TIME',
-        billedHours: billedKnown,
-        billedLabel: hoursLabel(billedKnown, ' H'),
-        billedMeta: `FROM ${t.code}`,
-        varianceHours: knownDelta,
-        varianceLabel: signed(knownDelta, ' H'),
-        varianceMeta:
-          knownDelta == null
-            ? '—'
-            : delta === 0
-              ? 'MATCHED'
-              : rate
-                ? `${moneyLabel(unbilled)} ${varianceWord}`
-                : varianceWord,
-      },
-      techTime,
-      // The list is all time linked to the ticket; the client's R3 counts only entries that carry the ticket number.
-      techTimeNote:
-        worked != null && linkedEntries.length && listedHours !== worked
-          ? `WORKED HOURS ARE THE CLIENT'S TOTAL (${hoursLabel(worked, ' H')}); THE ${listedHours.toFixed(1)} H OF BILLABLE TIME LISTED IS EVERY ENTRY LINKED TO THE TICKET.`
-          : null,
-      compliance: {
-        submittedLabel: `${submittedCount} OF ${compliance.length} SUBMITTED`,
-        items: compliance,
-      },
-      adminNotes: Array.isArray(packet.adminNotes) ? packet.adminNotes : [],
-      auditHistory: Array.isArray(packet.auditNotes)
-        ? packet.auditNotes.map((n: any) => ({
-            when: n.when ?? '—',
-            title: n.title ?? '—',
-            detail: n.detail ?? '',
-          }))
-        : [],
-      reviewed: !!packet.billingReviewedAt,
-      reviewedLabel: packet.billingReviewedAt
-        ? `REVIEWED ${packet.billingReviewedWhen ?? yardYmd(new Date(packet.billingReviewedAt))}${packet.billingReviewedBy ? ` BY ${packet.billingReviewedBy}` : ''}`
-        : null,
+      forms,
     },
   };
 }
@@ -743,6 +371,11 @@ export async function markBillingReviewed(
     where: { OR: [{ id }, { code: id }], archivedAt: null },
   });
   if (!t) throw new NotFoundException('Ticket not found');
+  assertNotClientRecord('TICKET', t);
+  if (dto.markNetsuiteUpdated) {
+    const refusal = invoiceRefusal((await ticketBilling(prisma, [t.id])).get(t.id)!);
+    if (refusal) throw new ConflictException(refusal);
+  }
   const by = asciiSafe(await actorName(prisma, user));
   const now = new Date();
   const when = yardStamp(now);
@@ -784,13 +417,11 @@ export async function markBillingReviewed(
     },
     ...(Array.isArray(packet.auditNotes) ? packet.auditNotes : []),
   ];
-  // A pre-platform ticket keeps the client's NetSuite status (R8); the correction is recorded on the ticket.
-  const flip = updated && t.netsuiteStatus !== 'PRE_PLATFORM';
   await prisma.salesTicket.update({
     where: { id: t.id },
     data: {
       detailPacket: packet as Prisma.InputJsonValue,
-      ...(flip
+      ...(updated
         ? {
             netsuiteStatus: 'CORRECTED_NETSUITE',
             workflowStep: 'CORRECTION_NEEDED',
@@ -801,10 +432,12 @@ export async function markBillingReviewed(
   return billingDetail(prisma, t.id);
 }
 
+export type NetsuiteListParams = Omit<BillingListParams, 'view' | 'hours'>;
+
 /** NetSuite handoff queue: every ticket with its export status, paged, searched and sorted on the server. */
 export async function netsuiteOverview(
   prisma: PrismaService,
-  params: BillingListParams = {},
+  params: NetsuiteListParams = {},
 ) {
   const q = params.q?.trim();
   const [tickets, totals, linked, window, pay] = await Promise.all([

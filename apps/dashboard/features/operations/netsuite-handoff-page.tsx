@@ -334,7 +334,7 @@ export function NetsuiteHandoffPage() {
           onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
           showDirectionInTrigger={false}
         />
-        <DashboardToolbarButton onClick={() => router.push("/operations/billing")}>Billing Reconciliation</DashboardToolbarButton>
+        <DashboardToolbarButton onClick={() => router.push("/operations/billing")}>Billing</DashboardToolbarButton>
       </div>
 
       {total === 0 && !loading && !filtered ? (

@@ -21,17 +21,8 @@ import { poTotal, type PoLine } from '../common/po-total';
 import { clientRecordReason } from '../../common/client-record';
 import { billedRowIds, invoicedTotals, ticketTotals } from '../../crm/common/job-billing';
 import { appDocument, jobCharges } from '../../crm/work-orders/work-order-detail';
-import {
-  EXCEPTION_STATUSES,
-  findAllTickets,
-  inTimeWindow,
-  linkedTicketHours,
-  reconcileTicket,
-  ticketDelta,
-  ticketPoNumber,
-  timeDataWindow,
-  workedHoursOf,
-} from '../common/ticket-hours';
+import { ticketPoNumber } from '../common/ticket-hours';
+import { billingWords, hoursWords, isInvoiced, ticketBilling, ticketFacts, type TicketFacts } from '../common/ticket-billing';
 import { JobFlowService } from '../../crm/work-orders/job-flow.service';
 import { assignmentOf, tell, type NoticeText } from '../../mobile/notices';
 import { OFFICE_LINES, ticketLines, ticketValue, valueWith, withAudit, type OfficeLine, type TicketLine } from '../common/ticket-packet';
@@ -122,17 +113,8 @@ export function fieldLockReason(row: {
   netsuiteStatus: string | null;
   detailPacket: Prisma.JsonValue | null;
 }) {
-  const packet = row.detailPacket as {
-    invoiceSend?: { status?: string };
-  } | null;
-  if (row.status !== SalesTicketStatus.RETURNED) {
-    if (
-      packet?.invoiceSend?.status === 'SENT' ||
-      row.netsuiteStatus === 'SENT_INVOICE' ||
-      row.netsuiteStatus === 'CORRECTED_NETSUITE'
-    )
-      return 'This ticket is already invoiced, so it is read-only.';
-  } else if (row.netsuiteStatus !== 'PRE_PLATFORM') return null;
+  if (isInvoiced(row)) return 'This ticket is already invoiced, so it is read-only.';
+  if (row.status === SalesTicketStatus.RETURNED && row.netsuiteStatus !== 'PRE_PLATFORM') return null;
   return readOnlyReason(row);
 }
 
@@ -270,11 +252,8 @@ export class SalesTicketsService {
         roleTitle: string;
       } | null;
     },
-    /** ticketTotals of this ticket. */
-    total: number | undefined,
-    worked: number | null = null,
+    fact: TicketFacts,
     dispatched: string[] = [],
-    timeWindow: { from: string; to: string } | null = null,
   ) {
     const hrs = hours(row.submittedHours);
     const submittedRate = money(row.submittedRate);
@@ -282,28 +261,7 @@ export class SalesTicketsService {
     const corrections = Array.isArray(row.corrections)
       ? (row.corrections as Correction[])
       : [];
-    const amount = money(total ?? ticketValue(row));
-    // Tickets with no hourly line have no billed hours: unknown, not 0.
-    const billedKnown = row.billedHours != null ? hours(row.billedHours) : null;
-    // Worked = linked technician time; never a copy of the billed hours.
-    const workedHours = workedHoursOf(
-      row.workedHours != null ? hours(row.workedHours) : null,
-      worked,
-    );
-    const jobDay =
-      row.jobDateLabel ??
-      (row.workOrder?.serviceDate ? yardYmd(row.workOrder.serviceDate) : null);
-    const deltaHours = ticketDelta(
-      row.deltaHours != null ? hours(row.deltaHours) : null,
-      workedHours,
-      billedKnown,
-    );
-    const reconciliation = reconcileTicket(
-      row.reconciliation,
-      workedHours,
-      billedKnown,
-      inTimeWindow(timeWindow, jobDay),
-    );
+    const amount = money(fact.total);
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, any>)
@@ -337,37 +295,19 @@ export class SalesTicketsService {
       techExtraCount: listTech?.extra ?? (row.techExtraCount || extraTechs),
       serviceItem: row.serviceItem,
       status: row.status,
-      // Imported tickets often have no job date of their own; the linked work order's service date is the job date.
-      jobDateLabel: jobDay,
-      hours: workedHours,
-      billedHours: billedKnown,
-      deltaHours,
-      billedDeltaLabel:
-        billedKnown == null
-          ? '—'
-          : deltaHours == null
-            ? billedKnown.toFixed(1)
-            : `${billedKnown.toFixed(1)} (${deltaHours >= 0 ? '+' : ''}${deltaHours.toFixed(1)})`,
-      reconciliation,
-      reconciliationLabel: reconciliation.replace(/_/g, ' '),
+      jobDateLabel: fact.day,
+      hours: fact.worked,
+      billedHours: fact.billed,
+      deltaHours: fact.difference,
+      /** Where it stands with billing and what to do next, as the Billing page says. */
+      billing: { ...billingWords(fact), hours: fact.hours, hoursWords: hoursWords(fact) },
       amount,
       amountLabel: `$${amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-      issueLabel:
-        row.issueLabel ??
-        (deltaHours
-          ? `${deltaHours > 0 ? '+' : ''}${deltaHours.toFixed(1)}H`
-          : '-'),
       approvalStatus: row.approvalStatus,
       // Same value the Status filter uses (list() filters on status).
       approvalLabel: row.status.replace(/_/g, ' ').toUpperCase(),
-      netsuiteStatus: row.netsuiteStatus,
-      netsuiteLabel: (row.netsuiteStatus ?? 'NOT_SENT')
-        .replace('PRE_PLATFORM', 'PRE-PLATFORM')
-        .replace(/_/g, ' ')
-        .replace('SENT INVOICE', 'SENT - INVOICE')
-        .toUpperCase(),
+      clientRecord: fact.client,
       stMissing: row.stMissing ?? false,
-      billingFlag: row.billingFlag,
       workflowStep: row.workflowStep ?? STEP_OF_STATUS[row.status] ?? null,
       readOnly: lockedReason != null,
       readOnlyReason: lockedReason,
@@ -399,7 +339,6 @@ export class SalesTicketsService {
   }
 
   private mapDetail(
-    worked: number | null,
     row: SalesTicket & {
       customer: { id: string; name: string };
       workOrder: {
@@ -417,11 +356,10 @@ export class SalesTicketsService {
       officeLines: SalesTicketOfficeLine[];
       versions: SalesTicketVersion[];
     },
-    total: number | undefined,
+    fact: TicketFacts,
     dispatched: string[] = [],
-    timeWindow: { from: string; to: string } | null = null,
   ) {
-    const base = this.mapTicket(row, total, worked, dispatched, timeWindow);
+    const base = this.mapTicket(row, fact, dispatched);
     const packet =
       row.detailPacket && typeof row.detailPacket === 'object'
         ? (row.detailPacket as Record<string, unknown>)
@@ -463,21 +401,10 @@ export class SalesTicketsService {
    * One ticket with everything its page shows. Tickets imported from GoCanvas have no stored packet: their lines, contacts
    * and pictures come from the client's record. What was saved in the app wins.
    */
-  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[1]) {
-    const [hoursMap, techs, timeWindow, totals] = await Promise.all([
-      linkedTicketHours(this.prisma, [row.id]),
-      this.dispatchedTechs([row.workOrderId]),
-      timeDataWindow(this.prisma),
-      ticketTotals(this.prisma, [row.id]),
-    ]);
+  private async detailOf(row: Parameters<SalesTicketsService['mapDetail']>[0]) {
+    const [billing, techs] = await Promise.all([ticketBilling(this.prisma, [row.id]), this.dispatchedTechs([row.workOrderId])]);
     const dispatched = (row.workOrderId && techs.get(row.workOrderId)) || [];
-    const base = this.mapDetail(
-      hoursMap.get(row.id) ?? null,
-      row,
-      totals.get(row.id),
-      shortNames(dispatched),
-      timeWindow,
-    );
+    const base = this.mapDetail(row, billing.get(row.id)!, shortNames(dispatched));
     const facts = await this.ticketFacts(row);
     // Lines sent from the field win over the imported ones.
     const client = ticketLines(base.detail) ? null : facts.clientBilling;
@@ -818,25 +745,14 @@ export class SalesTicketsService {
       }),
     ]);
     const rows = biggest ? biggest.flatMap((id) => found.find((row) => row.id === id) ?? []) : found;
-    const [totals, worked, techs, timeWindow] = await Promise.all([
-      ticketTotals(this.prisma, rows.map((r) => r.id)),
-      linkedTicketHours(
-        this.prisma,
-        rows.map((r) => r.id),
-      ),
+    const [billing, techs] = await Promise.all([
+      ticketBilling(this.prisma, rows.map((r) => r.id)),
       this.dispatchedTechs(rows.map((r) => r.workOrderId)),
-      timeDataWindow(this.prisma),
     ]);
     return {
       data: paginate(
         rows.map((r) =>
-          this.mapTicket(
-            r,
-            totals.get(r.id),
-            worked.get(r.id) ?? null,
-            shortNames((r.workOrderId && techs.get(r.workOrderId)) || []),
-            timeWindow,
-          ),
+          this.mapTicket(r, billing.get(r.id)!, shortNames((r.workOrderId && techs.get(r.workOrderId)) || [])),
         ),
         total,
         page,
@@ -854,128 +770,18 @@ export class SalesTicketsService {
     return ids.sort((a, b) => of(b) - of(a) || a.id.localeCompare(b.id)).slice(skip, skip + take).map(({ id }) => id);
   }
 
+  /** Every ticket, whatever the filters. The hours and what is not approved are counted as on the Billing page. */
   private async queueKpi() {
-    const [allActive, totals, worked, timeWindow] = await Promise.all([
-      findAllTickets(this.prisma, {
-        where: { archivedAt: null },
-        select: {
-          id: true,
-          status: true,
-          billedHours: true,
-          workedHours: true,
-          reconciliation: true,
-          approvalStatus: true,
-          submittedValue: true,
-          adjustedValue: true,
-          jobDateLabel: true,
-          workOrder: { select: { serviceDate: true } },
-        },
-      }),
-      ticketTotals(this.prisma),
-      linkedTicketHours(this.prisma),
-      timeDataWindow(this.prisma),
-    ]);
-    type Row = (typeof allActive)[number];
-    // Same rules as the rows (mapTicket) and billing reconciliation.
-    const workedOf = (t: Row) =>
-      workedHoursOf(
-        t.workedHours != null ? hours(t.workedHours) : null,
-        worked.get(t.id),
-      );
-    const jobDayOf = (t: Row) =>
-      t.jobDateLabel ??
-      (t.workOrder?.serviceDate ? yardYmd(t.workOrder.serviceDate) : null);
-    const recon = new Map(
-      allActive.map((t) => [
-        t.id,
-        reconcileTicket(
-          t.reconciliation,
-          workedOf(t),
-          t.billedHours != null ? hours(t.billedHours) : null,
-          inTimeWindow(timeWindow, jobDayOf(t)),
-        ),
-      ]),
-    );
-    const reconOf = (t: Row) => recon.get(t.id)!;
-    // Only tickets with both linked time and billed hours can match.
-    const reconcilable = allActive.filter(
-      (t) => workedOf(t) != null && t.billedHours != null,
-    ).length;
-
-    const approvedValue = allActive
-      .filter(
-        (t) =>
-          t.status === SalesTicketStatus.APPROVED ||
-          t.approvalStatus === 'APPROVED',
-      )
-      .reduce((s, t) => s + money(totals.get(t.id) ?? ticketValue(t)), 0);
-
-    const billedHoursSum = allActive.reduce(
-      (s, t) => s + hours(t.billedHours),
-      0,
-    );
-    const workedHoursSum = allActive.reduce(
-      (s, t) => s + (workedOf(t) ?? 0),
-      0,
-    );
-    // Same rule as billing reconciliation: billed hours equal the linked worked hours.
-    const matched = allActive.filter((t) =>
-      ['MATCHED', 'BILLED'].includes(reconOf(t)),
-    ).length;
-    // Waiting on a reviewer, or an hours exception (the counts in needsReviewMeta).
-    const needsReview = allActive.filter(
-      (t) =>
-        t.approvalStatus === 'PENDING_REVIEW' ||
-        t.status === SalesTicketStatus.UNDER_REVIEW ||
-        t.status === SalesTicketStatus.SUBMITTED ||
-        EXCEPTION_STATUSES.includes(reconOf(t)),
-    ).length;
-    const under = allActive.filter((t) => reconOf(t) === 'UNDER_BILLED').length;
-    const over = allActive.filter((t) => reconOf(t) === 'OVER_BILLED').length;
-    const missing = allActive.filter(
-      (t) => reconOf(t) === 'MISSING_TIME' || reconOf(t) === 'NOT_BILL',
-    ).length;
-
-    const waiting = allActive.filter(
-      (t) =>
-        t.status === SalesTicketStatus.SUBMITTED ||
-        t.status === SalesTicketStatus.UNDER_REVIEW,
-    ).length;
-    const returned = allActive.filter(
-      (t) => t.status === SalesTicketStatus.RETURNED,
-    ).length;
-    const adjusted = allActive.filter(
-      (t) => t.status === SalesTicketStatus.ADJUSTED,
-    ).length;
-
-    return {
-      waitingReview: waiting,
-      returned,
-      adjusted,
-      total: allActive.length,
-      approvedValue: Math.round(approvedValue),
-      approvedValueLabel: `$${Math.round(approvedValue).toLocaleString('en-US')}`,
-      // KPIs cover every active ticket, not a billing period.
-      periodLabel: 'ALL TICKETS',
-      billedHours: Math.round(billedHoursSum * 10) / 10,
-      billableHours: Math.round(workedHoursSum * 10) / 10,
-      // Hours worked but not billed, on the under-billed tickets only (billing reconciliation's figure).
-      underbilledHours:
-        Math.round(
-          allActive
-            .filter((t) => reconOf(t) === 'UNDER_BILLED')
-            .reduce(
-              (s, t) =>
-                s + Math.max(0, (workedOf(t) ?? 0) - hours(t.billedHours)),
-              0,
-            ) * 10,
-        ) / 10,
-      matched: matched,
-      reconcilable,
-      matchedPct: reconcilable ? Math.round((matched / reconcilable) * 100) : 0,
-      needsReview: needsReview,
-      needsReviewMeta: `${under} UNDER · ${over} OVER · ${missing} MISSING`,
-    };
+    const [kpi] = await this.prisma.$queryRaw<
+      Array<{ total: number; approvedValue: number; notApproved: number; returned: number; billedHours: number; workedHours: number; underbilledHours: number; matched: number; compared: number }>
+    >(Prisma.sql`
+      SELECT count(*)::int AS total, COALESCE(sum(total) FILTER (WHERE status = 'APPROVED'), 0)::float8 AS "approvedValue",
+        count(*) FILTER (WHERE state = 'approval')::int AS "notApproved", count(*) FILTER (WHERE state = 'approval' AND status = 'RETURNED')::int AS returned,
+        COALESCE(sum(billed), 0)::float8 AS "billedHours", COALESCE(sum(worked), 0)::float8 AS "workedHours",
+        COALESCE(-sum(difference) FILTER (WHERE hours = 'under'), 0)::float8 AS "underbilledHours",
+        count(*) FILTER (WHERE hours = 'match')::int AS matched, count(difference)::int AS compared
+      FROM (${ticketFacts([], Prisma.sql`true`)}) f`);
+    return kpi;
   }
 
   async getOne(id: string) {

@@ -177,7 +177,7 @@ export const APP_NAV: NavItem[] = [
       },
       {
         id: "ops-billing",
-        label: "Billing Reconciliation",
+        label: "Billing",
         href: "/operations/billing",
       },
       {
