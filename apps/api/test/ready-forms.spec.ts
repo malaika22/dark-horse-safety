@@ -1,8 +1,9 @@
 import { randomUUID } from 'crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { Prisma, PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { yardTodayYmd } from '../src/common/utils/yard-time.util';
+import { READY_FORMS } from '../src/forms/ready-form-templates';
+import { READY_KINDS } from '../src/forms/ready-forms';
 import type { MobileDefinition, MobileField } from '../src/mobile/mobile-form-schema';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createDatabaseTestApp, describeWithDatabase, forgetOverrides } from './test-app';
@@ -18,12 +19,12 @@ type Shown = {
 };
 type Packet = { status: string; missingForms: string[]; forms: Array<{ id: string; kind: string; name: string; href: string | null }> };
 type Filed = { href: string; kind: string; expiryAt: string };
+type Template = { code: string; title: string; approved: boolean; sections: unknown[]; forms: Array<{ id: string; title: string; status: string; older: boolean; differs?: string }> };
 
-const { run } = jest.requireActual<{ run: (prisma: PrismaClient) => Promise<{ added: number; alreadyThere: number }> }>('../scripts/add-ready-forms.cjs');
 const CODES = ['SF-READY-JSA', 'SF-READY-PTW', 'SF-READY-PTW-HOT-WORK', 'SF-READY-PTW-CONFINED-SPACE', 'SF-READY-PTW-RESCUE-PLAN'];
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-/** The five ready-made safety forms: from the data step to a filed form on the job. Every answer is invented. */
+/** The ready templates: from the list an admin picks from to a filed form on the job. Every answer is invented. */
 describeWithDatabase('ready-made safety forms', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
@@ -31,8 +32,8 @@ describeWithDatabase('ready-made safety forms', () => {
   const tag = `QA-READY-${randomUUID()}`.toUpperCase();
   const today = yardTodayYmd();
   const started = new Date();
-  /** Where the data step ran on this database before: its own forms, under another code until the end. */
-  let setAside: Array<{ id: string; code: string }>;
+  /** Forms made from a template on this database before: under another code and name until the end. */
+  let setAside: Array<{ id: string; code: string; title: string }>;
   let customerId: string;
   let tech: { id: string; userId: string | null };
   let settingBefore: boolean;
@@ -60,13 +61,19 @@ describeWithDatabase('ready-made safety forms', () => {
   const publish = (id: string, name: QaName = 'ADMIN') => call(name, 'post', `/safety/forms/${id}/publish`);
   const archive = (id: string, name: QaName = 'ADMIN') => call(name, 'post', `/safety/forms/${id}/archive`);
   const stored = (code: string) => prisma.safetyForm.findUniqueOrThrow({ where: { code } });
-  const onPhone = async () => (ok(await phone('get', '/forms?tab=OPTIONAL')).items as Array<{ code: string }>).map((form) => form.code).filter((code) => CODES.includes(code));
+  const template = async (code: string) => (ok(await call('ADMIN', 'get', '/safety/forms/templates')).items as Template[]).find((one) => one.code === code)!;
+  const pick = (code: string, name: QaName = 'ADMIN') => call(name, 'post', `/safety/forms/templates/${code}`);
+  /** The templates of the forms in `ids` that are on the phones. */
+  const onPhone = async () => {
+    const shown = new Set((ok(await phone('get', '/forms?tab=OPTIONAL')).items as Array<{ formId: string }>).map((form) => form.formId));
+    return CODES.filter((code) => shown.has(ids[code]));
+  };
 
   /** Only what is required, answered as a technician could. */
   const answers = async (formId: string, set: Record<string, unknown> = {}) => {
     const { definition } = ok(await phone('get', `/forms/${formId}/template`)) as { definition: MobileDefinition };
     const answer = ({ type, options, label }: MobileField): unknown =>
-      type === 'TIME' ? '07:00' : type === 'NUMBER' ? 20 : type === 'CHECKBOX' ? true : type === 'MULTIPLE_CHOICES' ? [options[0]] : options.length ? options[0]
+      type === 'TIME' ? '07:00' : type === 'DATE' ? today : type === 'NUMBER' ? 20 : type === 'CHECKBOX' ? true : type === 'MULTIPLE_CHOICES' ? [options[0]] : options.length ? options[0]
       : type === 'SIGNATURE' ? { fileName: 's.png', contentBase64: PIXEL } : /O2 \(/.test(label) ? '20.9' : /\((?:<|\d)/.test(label) ? '0' : 'QA';
     const values: Record<string, unknown> = { ...set };
     for (const field of definition.sections.flatMap((section) => section.fields))
@@ -96,8 +103,8 @@ describeWithDatabase('ready-made safety forms', () => {
     prisma = app.get(PrismaService);
     for (const name of ['ADMIN', 'SUPERVISOR', 'OPERATOR', 'TECHNICIAN'] as const) tokens[name] = await signInAs(app, name);
     tech = await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-ONE' }, select: { id: true, userId: true } });
-    setAside = await prisma.safetyForm.findMany({ where: { code: { in: CODES } }, select: { id: true, code: true } });
-    for (const { id, code } of setAside) await prisma.safetyForm.update({ where: { id }, data: { code: `${tag}-${code}` } });
+    setAside = await prisma.safetyForm.findMany({ where: { OR: [{ code: { startsWith: 'SF-READY-' } }, { code: { startsWith: 'SF-FIELD-' } }] }, select: { id: true, code: true, title: true } });
+    for (const { id, code, title } of setAside) await prisma.safetyForm.update({ where: { id }, data: { code: `${tag}-${code}`, title: `${tag}-${title}` } });
     customerId = (await prisma.customer.create({ data: { code: tag, name: tag } })).id;
     settingBefore = Boolean((ok(await office('get', '/crm/form-rules/start-check')) as { on: boolean }).on);
   });
@@ -121,7 +128,7 @@ describeWithDatabase('ready-made safety forms', () => {
       await prisma.salesTicket.deleteMany({ where: { customerId } });
       await prisma.customer.delete({ where: { id: customerId } });
       await prisma.safetyForm.deleteMany({ where: { id: { in: forms.formId.in } } });
-      for (const { id, code } of setAside) await prisma.safetyForm.update({ where: { id }, data: { code } });
+      for (const { id, code, title } of setAside) await prisma.safetyForm.update({ where: { id }, data: { code, title } });
     }
     await app?.close();
   });
@@ -129,18 +136,35 @@ describeWithDatabase('ready-made safety forms', () => {
     await prisma.formRule.updateMany({ where: { id: { in: ruleIds } }, data: { archivedAt: new Date(), status: 'ARCHIVED' } });
   });
 
-  it('are added once, as drafts, and never put back over what an admin did', async () => {
-    expect(await run(prisma)).toEqual({ added: 5, alreadyThere: 0 });
-    const forms = await prisma.safetyForm.findMany({ where: { code: { in: CODES } } });
-    expect(forms.map((form) => form.status)).toEqual(Array(5).fill('DRAFT'));
-    for (const form of forms) ids[form.code] = form.id;
+  it('are picked by admins only, and become a draft with all the questions', async () => {
+    for (const name of ['SUPERVISOR', 'OPERATOR', 'TECHNICIAN'] as const) {
+      refused(await call(name, 'get', '/safety/forms/templates'), 403, 'FORBIDDEN');
+      refused(await pick('SF-READY-BBS', name), 403, 'FORBIDDEN');
+    }
+    const { items } = ok(await call('ADMIN', 'get', '/safety/forms/templates')) as { items: Template[] };
+    expect(items.map(({ code, approved, forms }) => [code, approved, forms])).toEqual(READY_FORMS.map(({ code, approved }) => [code, approved, []]));
+    expect((await pick('SF-READY-NOTHING')).status).toBe(404);
 
-    const kept = forms.find((form) => form.code === 'SF-READY-JSA')!;
-    const edited = { title: `${tag} JSA`, status: 'ARCHIVED' as const, definition: [{ id: 'a', title: 'A', fields: [] }] };
-    await prisma.safetyForm.update({ where: { id: kept.id }, data: edited });
-    expect(await run(prisma)).toEqual({ added: 0, alreadyThere: 5 });
-    expect(await stored('SF-READY-JSA')).toMatchObject({ id: kept.id, ...edited });
-    await prisma.safetyForm.update({ where: { id: kept.id }, data: { title: kept.title, status: 'DRAFT', definition: kept.definition as Prisma.InputJsonValue } });
+    for (const { code, title, sections } of READY_FORMS) {
+      const form = ok(await pick(code)) as { id: string; code: string };
+      ids[code] = form.id;
+      expect(await stored(form.code)).toMatchObject({ title, status: 'DRAFT', definition: sections });
+      expect((await template(code)).forms).toEqual([{ id: form.id, title, status: 'DRAFT', older: false }]);
+    }
+  });
+
+  it('can be picked twice, and never change a form that is already there', async () => {
+    const { title } = await prisma.safetyForm.findUniqueOrThrow({ where: { id: ids['SF-READY-JSA'] } });
+    // One of the first five, which a data step made: published, renamed and changed by an admin.
+    const old = await prisma.safetyForm.create({ data: { code: 'SF-READY-JSA', title: `${tag} JSA`, status: 'ACTIVE', definition: [{ id: 'a', title: 'A', fields: [] }] } });
+    ownForms.push(old.id);
+    const before = await prisma.safetyForm.findMany({ where: { id: { in: [old.id, ids['SF-READY-JSA']] } }, orderBy: { id: 'asc' } });
+    const second = ok(await pick('SF-READY-JSA')) as { id: string; title: string };
+    ownForms.push(second.id);
+    expect(second.title).toBe(`${title} (2)`);
+    expect(await prisma.safetyForm.findMany({ where: { id: { in: [old.id, ids['SF-READY-JSA']] } }, orderBy: { id: 'asc' } })).toEqual(before);
+    expect((await template('SF-READY-JSA')).forms.map(({ id, older }) => [id, older]).sort()).toEqual([[ids['SF-READY-JSA'], false], [second.id, false], [old.id, true]].sort());
+    await prisma.safetyForm.delete({ where: { id: old.id } });
   });
 
   it('are not on the phones until an admin publishes them, and supervisors can change a draft first', async () => {
@@ -151,21 +175,22 @@ describeWithDatabase('ready-made safety forms', () => {
     for (const name of ['SUPERVISOR', 'OPERATOR', 'TECHNICIAN'] as const) expect([(await publish(id, name)).status, (await archive(id, name)).status]).toEqual([403, 403]);
     // The status is not something a save can change.
     expect((await office('patch', `/safety/forms/${id}`, { status: 'ACTIVE' })).status).toBe(400);
-    expect((await stored('SF-READY-JSA')).status).toBe('DRAFT');
+    const jsa = () => prisma.safetyForm.findUniqueOrThrow({ where: { id } });
+    expect((await jsa()).status).toBe('DRAFT');
 
     type Section = { fields: Array<{ id: string; label: string }> };
     const { sections } = ok(await office('get', `/safety/forms/${id}`)) as { sections: Section[] };
     ok(await office('patch', `/safety/forms/${id}`, { sections }));
     // A save as the page sends it keeps everything, the conditions included.
-    expect((await stored('SF-READY-JSA')).definition).toEqual(sections);
-    const without = sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.id !== 'language_barrier') }));
-    refused(await office('patch', `/safety/forms/${id}`, { sections: without }), 409, 'NEVER_ASKED', /TRANSLATING/);
+    expect((await jsa()).definition).toEqual(sections);
+    const without = sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.id !== 'other_hazards') }));
+    refused(await office('patch', `/safety/forms/${id}`, { sections: without }), 409, 'NEVER_ASKED', /HIGH POTENTIAL CONSEQUENCES/);
 
     refused(await archive(id), 409, 'NOT_PUBLISHED');
     expect(ok(await publish(id))).toMatchObject({ status: 'ACTIVE', neededBy: { rules: [], jobs: [] } });
     refused(await publish(id), 409, 'ALREADY_PUBLISHED');
     expect(await onPhone()).toEqual(['SF-READY-JSA']);
-    expect((ok(await phone('get', `/forms/${id}/template`)) as { definition: MobileDefinition }).definition.sections).toHaveLength(10);
+    expect((ok(await phone('get', `/forms/${id}/template`)) as { definition: MobileDefinition }).definition.sections).toHaveLength(7);
     const history = ok(await office('get', `/history/SAFETY_FORM/${id}`)) as unknown as { items: Array<{ action: string; userName: string; new: object }> };
     expect(history.items).toMatchObject([{ action: 'PUBLISHED', new: { status: 'ACTIVE' }, userName: expect.stringMatching(/\S/) as unknown }]);
     expect((await call('TECHNICIAN', 'get', `/history/SAFETY_FORM/${id}`)).status).toBe(403);
@@ -184,7 +209,7 @@ describeWithDatabase('ready-made safety forms', () => {
   });
 
   it('are filed on the phone and read as the client\'s forms are: viewer, job page and JSA / PTW Review', async () => {
-    for (const code of CODES.slice(1)) ok(await publish(ids[code]));
+    for (const code of Object.keys(ids).filter((one) => one !== 'SF-READY-JSA')) ok(await publish(ids[code]));
     expect((await onPhone()).sort()).toEqual([...CODES].sort());
     const options = ok(await office('get', '/crm/form-rules/options')) as { forms: Array<{ id: string }> };
     expect(options.forms.map((form) => form.id)).toEqual(expect.arrayContaining(Object.values(ids)));
@@ -192,10 +217,10 @@ describeWithDatabase('ready-made safety forms', () => {
     const job = await makeJob();
     refused(await phone('post', `/forms/${ids['SF-READY-JSA']}/submissions`, { workOrderId: job.id, values: {} }), 400, 'VALIDATION_ERROR');
     const filed: Record<string, string> = {
-      jsa: await file(ids['SF-READY-JSA'], job.id, { crew__1__name: 'Q. Example', crew__2__name: 'R. Example', crew__2__training_valid: 'NO' }),
+      jsa: await file(ids['SF-READY-JSA'], job.id, { crew__1__name: 'Q. Example', crew__2__name: 'R. Example', crew__2__company_position: 'QA', crew__2__signature: { fileName: 's.png', contentBase64: PIXEL }, crew__2__time: '07:00' }),
       permit: await file(ids['SF-READY-PTW'], job.id, { type_confined_space: 'NO', type_hot_work: 'YES', type_loto: 'NO', expiration_time: '19:00', gas__1__o2: '18.0', hot_fire_watch: 'NO' }),
       hot: await file(ids['SF-READY-PTW-HOT-WORK'], job.id, { expiration_time: '05:00' }),
-      confined: await file(ids['SF-READY-PTW-CONFINED-SPACE'], job.id),
+      confined: await file(ids['SF-READY-PTW-CONFINED-SPACE'], job.id, { crew__2__name: 'R. Example' }),
       rescue: await file(ids['SF-READY-PTW-RESCUE-PLAN'], job.id, { verified_rescue: false }),
     };
     const { forms } = await packet(job.id);
@@ -214,18 +239,67 @@ describeWithDatabase('ready-made safety forms', () => {
     // Where the phone was is said once, above the answers.
     expect(jsa.filledIn).toEqual({ at: null, place: { lat: 31.5, lng: -101.5, milesFromSite: null }, note: null });
     expect(JSON.stringify(jsa.sections)).not.toContain('31.5');
-    expect(jsa.problems.map((problem) => problem.text)).toEqual(['Training not valid: answered No', '1 name without a signature in Crew sign-off']);
+    expect(jsa.problems).toEqual([]);
+    expect((await read(filed.confined)).problems.map((problem) => problem.text)).toEqual(['1 name without a signature in Crew sign-off']);
     const permit = await read(filed.permit);
     expect(permit.summary).toEqual(expect.arrayContaining([{ label: 'Permit type', value: 'HOT WORK PERMIT' }, { label: 'Valid until', value: '19:00' }]));
     expect(permit.problems.map((problem) => problem.text)).toEqual(['1 gas reading outside the limits printed on the form', 'No trained fire watch assigned: answered No']);
     expect((await read(filed.rescue)).problems.map((problem) => problem.text)).toEqual(['Rescue plan statement not confirmed: answered No']);
-    expect(Object.keys(ok(await office('get', `/forms/problems?workOrderId=${job.id}`)) as object).sort()).toEqual([filed.jsa, filed.permit, filed.rescue].sort());
+    expect(Object.keys(ok(await office('get', `/forms/problems?workOrderId=${job.id}`)) as object).sort()).toEqual([filed.confined, filed.permit, filed.rescue].sort());
 
     const list = ok(await office('get', `/forms?q=${job.code}`)) as unknown as { items: Array<{ id: string }> };
     expect(list.items.map((form) => form.id).sort()).toEqual(Object.values(filed).sort());
     const permits = ok(await office('get', `/safety/filed-forms?q=${job.code}&pageSize=50`)) as unknown as { items: Filed[] };
     const found = Object.fromEntries(permits.items.map((row) => [row.href.replace('/forms/', ''), [row.kind, Boolean(row.expiryAt)]]));
     expect(found).toEqual({ [filed.jsa]: ['jsa', false], [filed.permit]: ['permit', true], [filed.hot]: ['permit', true], [filed.confined]: ['permit', true], [filed.rescue]: ['permit', false] });
+  });
+
+  it('stand with the client\'s filings of the same kind, whatever the form is called', async () => {
+    const job = await makeJob();
+    const rest = READY_FORMS.map(({ code }) => code).filter((code) => !CODES.includes(code));
+    await prisma.safetyForm.update({ where: { id: ids['SF-READY-NOISE'] }, data: { title: `${tag} LOUD` } });
+    const filed = new Map<string, string>();
+    for (const code of rest) filed.set(code, await file(ids[code], job.id));
+
+    const { forms } = await packet(job.id);
+    expect(Object.fromEntries(rest.map((code) => [code, forms.find((form) => form.id === filed.get(code))?.kind]))).toEqual(Object.fromEntries(rest.map((code) => [code, READY_KINDS[code].meta.kind])));
+    expect(forms.find((form) => form.id === filed.get('SF-READY-NOISE'))!.name).toBe(`${tag} LOUD`);
+    for (const code of rest) {
+      const list = ok(await office('get', `/safety/forms/filed?q=${job.code}&kind=${READY_KINDS[code].filed}`)) as unknown as { items: Array<{ id: string; href: string }> };
+      expect(list.items.map(({ href }) => href)).toEqual([`/forms/${filed.get(code)}`]);
+      const shown = ok(await office('get', `/forms/${filed.get(code)}`)) as unknown as Shown;
+      expect({ code, problems: shown.problems.map(({ text }) => text) }).toEqual({ code, problems: [] });
+    }
+  });
+
+  it('has the phone app\'s own version beside it, of the same kind and never changed', async () => {
+    const { FIELD_FORMS } = jest.requireActual<{ FIELD_FORMS: Array<{ code: string; title: string; sections: object[] }> }>('../scripts/field-forms.cjs');
+    const { code, title, sections } = FIELD_FORMS.find((one) => one.code === 'SF-FIELD-CUSTOMER-EQUIPMENT')!;
+    const own = await prisma.safetyForm.create({ data: { code, title, status: 'ACTIVE', definition: sections } });
+    ownForms.push(own.id);
+    const { forms } = await template('SF-READY-CUSTOMER-OWNED');
+    expect(forms.find(({ id }) => id === own.id)).toMatchObject({ status: 'ACTIVE', older: false, differs: expect.stringMatching(/one piece of equipment/) as string });
+    const second = ok(await pick('SF-READY-CUSTOMER-OWNED')) as { id: string };
+    ownForms.push(second.id);
+    expect(await prisma.safetyForm.findUniqueOrThrow({ where: { id: own.id } })).toEqual(own);
+
+    const job = await makeJob();
+    const filed = await file(own.id, job.id, { company_name: 'QA COMPANY', work_number: 'QA 1' });
+    // As one that was filed before the form had a kind.
+    const { meta } = await prisma.safetyFormSubmission.findUniqueOrThrow({ where: { id: filed } });
+    const { kind, ...before } = meta as Record<string, unknown>;
+    expect(kind).toBe('SITE');
+    await prisma.safetyFormSubmission.update({ where: { id: filed }, data: { meta: before as object } });
+    expect((await packet(job.id)).forms).toMatchObject([{ id: filed, kind: 'SITE', name: title }]);
+    const list = ok(await office('get', `/safety/forms/filed?q=${job.code}&kind=customer-equipment`)) as unknown as { items: Array<{ href: string }> };
+    expect(list.items.map(({ href }) => href)).toEqual([`/forms/${filed}`]);
+    const shown = ok(await office('get', `/forms/${filed}`)) as unknown as Shown;
+    expect(shown.sections.flatMap(({ items }) => items).map(({ question, text }) => [question, text])).toEqual(expect.arrayContaining([['COMPANY NAME', 'QA COMPANY'], ['WORK NUMBER', 'QA 1']]));
+  });
+
+  it('can be filed without a job, and then keeps no customer', async () => {
+    const { submissionId } = ok(await phone('post', `/forms/${ids['SF-READY-CUSTOMER-OWNED']}/submissions`, { values: await answers(ids['SF-READY-CUSTOMER-OWNED']) })) as { submissionId: string };
+    expect(await prisma.safetyFormSubmission.findUniqueOrThrow({ where: { id: submissionId } })).toMatchObject({ status: 'SUBMITTED', workOrderId: null, workOrderCode: null, customerName: null });
   });
 
   it('hold a job until they are filed, and stay on the phones while a job or a rule needs them', async () => {

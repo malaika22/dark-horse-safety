@@ -29,6 +29,8 @@ describe('what the form system wrote by itself', () => {
   it('never takes the questions people answer', () => {
     for (const question of ['INSPECTION DATE', 'DATE OF SERVICE - START', 'COMPANY NAME', 'WORK NUMBER', 'TESTING TIME', 'EMPLOYEE AUDITED', 'constructor'])
       expect(fact(question, 'Alex Example')).toBe(false);
+    // Typed on a form that asks them, for a filing without a job.
+    expect([fact('COMPANY NAME', 'Example Energy'), fact('WORK NUMBER', '12345'), fact('CLIENT NAME (IF APPLICABLE)', 'Example Energy')]).toEqual([false, false, false]);
     // A blank DATE was left blank; a blank SUBMISSION DATE was nobody's to fill in.
     expect(fact('DATE', '')).toBe(false);
     expect(fact('SUBMISSION DATE', '')).toBe(true);

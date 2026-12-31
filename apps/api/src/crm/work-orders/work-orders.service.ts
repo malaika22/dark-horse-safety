@@ -57,6 +57,7 @@ import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/pe
 import { actorName, sealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
+import { READY_FILING_KINDS, readyFormKind } from '../../forms/ready-forms';
 import { jobTypeNames, ruleAsks } from '../../forms/required-forms';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
 import { jobOverview } from './job-overview';
@@ -2235,11 +2236,13 @@ export class WorkOrdersService {
       quoteAmount: wo.quote ? Number(wo.quote.amount) : null,
       loadedAmount: wo.amount == null ? null : Number(wo.amount),
     });
-    // The kinds the approval rule counts, in the order the packet has always listed them.
+    // The kinds the approval rule counts, in the order the packet has always listed them. A submission (only those can be
+    // returned) counts whatever its kind, as in jobFormsDone, and has a name of its own.
+    const submission = (f: FiledForm) => f.returned !== undefined;
     const filed = filedForms
-      .filter((f) => ['JSA', 'PERMIT', 'OTHER', 'AIR', 'SITE'].includes(f.kind))
+      .filter((f) => ['JSA', 'PERMIT', 'OTHER', 'AIR', 'SITE'].includes(f.kind) || submission(f))
       .map((f) => ({
-        name: `${FORM_KIND_LABEL[f.kind] ?? f.name} · ${f.date ? fmtShortDate(new Date(f.date)) : '—'}`,
+        name: `${(submission(f) ? null : FORM_KIND_LABEL[f.kind]) ?? f.name} · ${f.date ? fmtShortDate(new Date(f.date)) : '—'}`,
         status: f.draft ? 'DRAFT' : f.returned ? 'RETURNED' : 'SUBMITTED',
         href: f.href,
       }));
@@ -2774,13 +2777,15 @@ export class WorkOrdersService {
     ]);
     const by = (name: string | null) => (name?.trim() ? clientTechName(name) : null);
     const forms = submissions.map((s): FiledForm => {
-      const meta = (s.meta ?? {}) as { kind?: string; permitType?: string | null };
+      // One filed before its form had a kind has none of its own.
+      const meta = { ...readyFormKind(s.form.code), ...(s.meta as object | null) } as { kind?: string; permitType?: string | null };
       // The client's forms are known by their GoCanvas number, the app's by code.
       const handoffNumber = (s.values as { submission_number?: unknown } | null)?.submission_number;
       const isPermit = /JSA|PERMIT|PTW/i.test(`${s.form.title} ${s.form.code}`) || meta.kind === 'JSA' || meta.kind === 'PERMIT';
       const permitId = typeof handoffNumber === 'string' && handoffNumber ? handoffNumber : isPermit && s.status !== 'DRAFT' ? s.code : null;
       return {
-        kind: meta.kind === 'JSA' || meta.kind === 'PERMIT' ? meta.kind : 'OTHER',
+        // Beside the client's of its kind, when the form was made from a ready template.
+        kind: READY_FILING_KINDS.find((kind) => kind === meta.kind) ?? 'OTHER',
         name:
           meta.kind === 'JSA'
             ? 'Job Safety Analysis'

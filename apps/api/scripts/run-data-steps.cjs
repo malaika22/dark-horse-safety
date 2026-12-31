@@ -42,8 +42,6 @@ const STEPS = [
   { id: 'job-contacts', script: 'link-job-contacts.cjs', needs: ['links-after-v8'] },
   // PO required and PO number of each client work order, from the client's own work order form (P4-S4).
   { id: 'job-po', script: 'fill-job-po.cjs', needs: ['v8'] },
-  // Five safety forms made from the client's own questions, as drafts: an admin publishes them.
-  { id: 'ready-forms', script: 'add-ready-forms.cjs' },
   // The job of each time entry, as a link beside the typed code (P6-S8). After the loaders that rewrite the codes.
   { id: 'time-jobs', script: 'link-time-jobs.cjs', needs: ['links-after-v8'] },
   // The employee named on each company card expense, as a link beside the client's row (P6-S11).

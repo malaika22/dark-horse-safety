@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useCanManage } from "@/features/app-shell/managers-only";
-import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { formText } from "@/features/forms/form-text";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
@@ -12,7 +11,6 @@ import { RecordTable, type RecordColumn } from "@/features/records/record-table"
 import { RecordTabs } from "@/features/records/record-tabs";
 import { useIsAdmin } from "@/features/settings/settings-frame";
 import { safetyApi, type SafetyFormListItem } from "@/lib/safety-api";
-import { toastApiError } from "@/lib/toast";
 import { openListTab, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { ClientFormList } from "./client-form-list";
@@ -78,28 +76,16 @@ function Templates({ forms, error, onRetry }: { forms?: SafetyFormListItem[]; er
   const router = useRouter();
   const canManage = useCanManage();
   const isAdmin = useIsAdmin();
-  const { askPrompt, dialogs } = useCrmDialogs();
-  const add = async () => {
-    const title = (await askPrompt({ title: "New form for technicians", label: "Name of the form", confirmLabel: "Create draft" }))?.trim();
-    if (!title) return;
-    try {
-      const { data } = await safetyApi.createForm(title);
-      router.push(`/safety/forms/${data.id}`);
-    } catch (err) {
-      toastApiError(err);
-    }
-  };
   const own = [...(forms ?? [])].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.title.localeCompare(b.title));
 
   return (
     <>
-      {dialogs}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-3xl font-sans text-[14px] leading-5 text-[#A1A1AA]">
           Technicians see only the forms that are on the phones.{" "}
           {isAdmin ? "Open a draft to read it, change it and publish it." : canManage ? "You can open and change a draft; an admin publishes it." : "An admin decides which ones those are."}
         </p>
-        {isAdmin ? <DashboardToolbarButton onClick={() => void add()}>New form</DashboardToolbarButton> : null}
+        {isAdmin ? <DashboardToolbarButton onClick={() => router.push("/safety/forms/new")}>New form</DashboardToolbarButton> : null}
       </div>
       {!forms ? (
         <DashboardPanel className="p-4">
@@ -110,7 +96,7 @@ function Templates({ forms, error, onRetry }: { forms?: SafetyFormListItem[]; er
           <RecordTable label="Forms for technicians" columns={columns} rows={own} getKey={(form) => form.id} rowHref={href} />
         </DashboardPanel>
       ) : (
-        <RecordEmpty title="No forms for technicians yet" later="A new form starts as a draft. It reaches the phones when an admin publishes it." />
+        <RecordEmpty title="No forms for technicians yet" later="A new form starts as a draft. It reaches the phones when an admin publishes it." action={isAdmin && { label: "Pick an approved form", href: "/safety/forms/new" }} />
       )}
     </>
   );

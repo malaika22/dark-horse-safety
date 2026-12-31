@@ -1582,9 +1582,10 @@ The office can publish a form at any time (Safety → Form templates). Only publ
 The ready-made safety forms use more of this than the forms before them:
 
 - **Conditions.** `visibleWhen` is `{ "field": "<key>", "equals": <value> }`: show the field only while that answer is exactly this value. `equals` is a text such as `"YES"` for a choice, or `true` for a checkbox. A hidden field is never checked, also when it is `required`. Leave hidden answers out of `values`. When every field of a section is hidden, hide the section.
-- **Lines.** There are no repeating groups. People, gas readings and equipment are a fixed number of numbered lines: key `crew__2__name`, label `2. NAME`. Only line 1 can be required. Lines left empty are not shown in the office, so the app may show one line and an "Add another" button for the next.
+- **Lines.** There are no repeating groups. People, gas readings and equipment are a fixed number of numbered lines: key `crew__2__name`, label `2. NAME`. Only line 1 can be `required`. Lines left empty are not shown in the office, so the app may show one line and an "Add another" button for the next.
 - **Checkbox.** Leave a checkbox nobody touched out of `values`. `false` is an answer: the office sees it as "No".
-- **Length.** A form can have about 190 fields (about 90 before the numbered lines). Draw the list lazily and save drafts often.
+- **Words to read.** `STATIC_TEXT` is text the technician reads before the question under it, such as the steps of a life-saving rule. The text is the `label`; show its line breaks. It has no answer: send nothing for it.
+- **Length.** A form can have about 300 fields (about 90 before the numbered lines). Draw the list lazily and save drafts often.
 - **Lines that were started.** `validation.requiredInLine: true` marks a question that must be answered once anything else on its line (`reading__2__…`) is. An untouched line asks for nothing. Mark these with a * when the line is open; the server checks them on submit (`400`), never on a draft.
 - **Photos.** `validation.maxPhotos`, when it is there, is the most pictures that question takes. A `PHOTO` answer is one file or a list of up to 10: `[ "<url already stored>", { "fileName": "2.jpg", "contentBase64": "…" } ]`. Send the list as it should be: a picture left out of it is gone. A text that is not an address answers `400`.
 - **Files.** One request, all files together, must stay under 12 MB: make pictures and signatures small before sending.

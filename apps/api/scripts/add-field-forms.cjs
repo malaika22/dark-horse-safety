@@ -1,6 +1,6 @@
 /**
- * Puts the ten forms of the app's design (field-forms.cjs) in the database as drafts, as add-ready-forms.cjs does with the
- * JSA and the permits. A form whose code is there already is never touched. Safe to run twice.
+ * Puts the ten forms of the app's design (field-forms.cjs) in the database once, as drafts, so an admin can read, change
+ * and publish them under Safety → Form templates. A form whose code is there already is never touched. Safe to run twice.
  *
  *   node scripts/add-field-forms.cjs
  */
