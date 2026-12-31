@@ -27,7 +27,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/contacts/new", breadcrumb: "Accounts / Contacts / Add Contact", pageTitle: null },
   {
     path: "/crm/requirements/new",
-    breadcrumb: "CRM / Customer / Customer Requests / Add Requirement",
+    breadcrumb: "Accounts / Customers / Requirements / Add Requirement",
     pageTitle: null,
   },
   {
@@ -37,7 +37,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/crm/route-rules/new",
-    breadcrumb: "CRM / Customer / Route & Ops Rules / Add Route Rule",
+    breadcrumb: "Accounts / Locations / Route Rules / Add Route Rule",
     pageTitle: "Add Route Rule",
   },
   {
@@ -48,11 +48,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/crm/accounts", breadcrumb: "Accounts / Customers", pageTitle: "Customers" },
   { path: "/crm/contacts", breadcrumb: "Accounts / Contacts", pageTitle: "Contacts" },
   {
-    path: "/crm/requirements",
-    breadcrumb: "CRM / Customer / Customer Requests",
-    pageTitle: "Customer Requests",
-  },
-  {
     path: "/crm/price-list",
     breadcrumb: "CRM / Customer / Price List",
     pageTitle: "Price List",
@@ -61,12 +56,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     path: "/crm/form-rules",
     breadcrumb: "CRM / Customer / Required Forms",
     pageTitle: "Required Forms",
-  },
-  {
-    path: "/crm/route-rules",
-    // "&": the breadcrumb splits on every "/".
-    breadcrumb: "CRM / Customer / Route & Ops Rules",
-    pageTitle: "Route / Ops Rules",
   },
   {
     path: "/crm/locations",
@@ -309,13 +298,13 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/crm\/requirements\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Customer Requests / Edit Requirement",
+      breadcrumb: "Accounts / Customers / Requirements / Edit Requirement",
       pageTitle: null,
     };
   }
   if (/^\/crm\/route-rules\/[^/]+\/edit$/.test(pathname)) {
     return {
-      breadcrumb: "CRM / Customer / Route & Ops Rules / Edit Route Rule",
+      breadcrumb: "Accounts / Locations / Route Rules / Edit Route Rule",
       pageTitle: "Edit Route Rule",
     };
   }

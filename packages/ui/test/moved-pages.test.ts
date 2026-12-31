@@ -18,6 +18,18 @@ const apiTexts = readdirSync(API, { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".ts") && !file.endsWith(".spec.ts"))
   .map((file) => ({ file: `api/${file}`, text: readFileSync(join(API, file), "utf8") }));
 
+/** The first redirect that fits, as Next picks it, without the settings that keep their names. */
+const opens = async (address: string) => {
+  const url = new URL(address, "http://localhost");
+  for (const { source, destination, has = [] } of await nextConfig.redirects!()) {
+    if (source !== url.pathname) continue;
+    const found = has.map((one) => new RegExp(`^${one.value}$`).exec(url.searchParams.get(one.key ?? "") ?? ""));
+    if (found.includes(null)) continue;
+    return Object.entries(Object.assign({}, ...found.map((match) => match!.groups)) as Record<string, string>).reduce((to, [name, value]) => to.replace(`:${name}`, value), destination);
+  }
+  return null;
+};
+
 describe("pages that became a tab of another page", () => {
   it("are gone, and their address opens a tab that exists", () => {
     expect(moved.length).toBeGreaterThanOrEqual(10);
@@ -41,6 +53,19 @@ describe("pages that became a tab of another page", () => {
     expect(moved.filter(({ to }) => to === "/fleet/assets").map(({ from, tab }) => [from, tab])).toEqual([["/fleet/asset-readiness", "ANY"], ["/fleet/unaccounted", "missing"]]);
   });
 
+  it("include the customers' requirements, on the customer's page when asked for one", async () => {
+    expect(await opens("/crm/requirements?status=EXPIRED&sort=dueDate")).toBe("/crm/accounts?tab=requirements");
+    expect(await opens("/crm/requirements?customerId=c-1&status=EXPIRED")).toBe("/crm/accounts/c-1?tab=rules&customerId=");
+    expect(await opens("/crm/requirements/r-1/edit")).toBeNull();
+    for (const form of ["new", "[id]/edit"]) expect(existsSync(join(DASHBOARD, "app/(app)/crm/requirements", form, "page.tsx"))).toBe(true);
+  });
+
+  it("include the route rules, with the locations", async () => {
+    expect(await opens("/crm/route-rules?customer=c-1&gps=1&view=map")).toBe("/crm/locations?tab=rules");
+    expect(await opens("/crm/route-rules/r-1/edit")).toBeNull();
+    for (const form of ["new", "[id]/edit"]) expect(existsSync(join(DASHBOARD, "app/(app)/crm/route-rules", form, "page.tsx"))).toBe(true);
+  });
+
   it("include Mobile Sync; one sync error keeps its page", () => {
     expect(moved).toContainEqual({ from: "/settings/mobile-sync", to: "/settings/integrations", tab: "mobile-sync" });
     expect(existsSync(join(DASHBOARD, "app/(app)/settings/mobile-sync/errors/[code]/page.tsx"))).toBe(true);
@@ -59,18 +84,6 @@ describe("pages that became a tab of another page", () => {
 });
 
 describe("the JSA / PTW Review and Compliance Documents lists, now Safety Forms", () => {
-  /** The first redirect that fits, as Next picks it, without the settings that keep their names. */
-  const opens = async (address: string) => {
-    const url = new URL(address, "http://localhost");
-    for (const { source, destination, has = [] } of await nextConfig.redirects!()) {
-      if (source !== url.pathname) continue;
-      const found = has.map((one) => new RegExp(`^${one.value}$`).exec(url.searchParams.get(one.key ?? "") ?? ""));
-      if (found.includes(null)) continue;
-      return Object.entries(Object.assign({}, ...found.map((match) => match!.groups)) as Record<string, string>).reduce((to, [name, value]) => to.replace(`:${name}`, value), destination);
-    }
-    return null;
-  };
-
   it("are gone; single records are not", () => {
     for (const from of merged) {
       expect([from, existsSync(join(DASHBOARD, "app/(app)", from, "page.tsx"))]).toEqual([from, false]);

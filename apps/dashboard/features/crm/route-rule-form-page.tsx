@@ -15,6 +15,7 @@ import { fleetApi } from "@/lib/fleet-api";
 import { toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
+import { useUrlReady } from "@/lib/use-url-search";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions, withoutPlaceholderCustomer } from "./use-customer-options";
 
@@ -44,10 +45,13 @@ function initialParam(key: string) {
   return new URLSearchParams(window.location.search).get(key) ?? "";
 }
 
-/**
- * Add / Edit Route Rule — Figma layout + live API.
- */
-export function RouteRuleFormPage({
+/** Add / Edit Route Rule — Figma layout + live API. */
+export function RouteRuleFormPage(props: { mode?: "create" | "edit"; ruleId?: string }) {
+  // The first render may still read the previous page's URL: wait for ?customerId= and ?locationId=.
+  return useUrlReady() ? <RouteRuleForm {...props} /> : null;
+}
+
+function RouteRuleForm({
   mode = "create",
   ruleId,
 }: {
@@ -73,12 +77,11 @@ export function RouteRuleFormPage({
 
   const [customerId, setCustomerId] = React.useState(() => (isEdit ? "" : initialParam("customerId")));
   const [locationId, setLocationId] = React.useState(() => (isEdit ? "" : initialParam("locationId")));
-  // Opened from a site or customer page: Cancel and Save go back there.
+  // Opened from a site or customer page: Cancel and Save go back to its rules.
   const [backHref] = React.useState(() => {
-    if (isEdit) return "/crm/route-rules";
     const loc = initialParam("locationId");
     const cust = initialParam("customerId");
-    return loc ? `/crm/locations/${loc}` : cust ? `/crm/accounts/${cust}` : "/crm/route-rules";
+    return loc ? `/crm/locations/${loc}?tab=rules` : cust ? `/crm/accounts/${cust}?tab=rules` : "/crm/locations?tab=rules";
   });
   const [geofenceRadius, setGeofenceRadius] = React.useState("");
   const [geofenceIsOverride, setGeofenceIsOverride] = React.useState(false);
@@ -424,8 +427,8 @@ export function RouteRuleFormPage({
     return (
       <div className="space-y-3 bg-shell p-6 font-sans text-sm uppercase text-[#71717B]">
         <p>Route rule not found. It may have been deleted.</p>
-        <button type="button" onClick={() => router.push("/crm/route-rules")} className="text-[#60A5FA] hover:underline">
-          Back to Route / Ops Rules
+        <button type="button" onClick={() => router.push(backHref)} className="text-[#60A5FA] hover:underline">
+          Back to route rules
         </button>
       </div>
     );
