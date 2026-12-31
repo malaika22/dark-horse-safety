@@ -13,6 +13,7 @@ import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass,
 import { TimeCategoriesPage } from "./time-categories-page";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { FieldBones, PanelBones, Skeleton, TabBones } from "@/features/loading/skeletons";
 
 const CYCLE = ["WEEKLY", "BIWEEKLY", "SEMIMONTHLY"];
 const LONG = ["OVER 12H / SHIFT", "OVER 10H / SHIFT"];
@@ -39,8 +40,25 @@ function inputOf(rules: PayrollRules): PayrollRulesInput {
 /** Settings → Payroll Rules: the rules, the pay cycles with their holidays, and the kinds of time. */
 export function PayrollRulesPage() {
   // The first render may still read the previous page's URL.
-  return useUrlReady() ? <PayrollTabs /> : null;
+  return useUrlReady() ? (
+    <PayrollTabs />
+  ) : (
+    <Skeleton what="the payroll rules" look="page">
+      <TabBones count={3} />
+      <RulesBones />
+    </Skeleton>
+  );
 }
+
+const RulesBones = () => (
+  <>
+    <PanelBones className="p-5">
+      <FieldBones count={4} />
+    </PanelBones>
+    <PanelBones lines={5} className="p-5" />
+    <PanelBones lines={3} className="p-5" />
+  </>
+);
 
 function PayrollTabs() {
   const isAdmin = useIsAdmin();
@@ -93,7 +111,12 @@ function PayrollRulesForm() {
     }
   }
 
-  if (!form || !saved) return null;
+  if (!form || !saved)
+    return (
+      <Skeleton what="the payroll rules" className="space-y-5">
+        <RulesBones />
+      </Skeleton>
+    );
 
   return (
     <LockedFields locked={!isAdmin} className="space-y-5 pb-24">

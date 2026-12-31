@@ -26,6 +26,7 @@ import { useDebouncedValue } from "@/lib/use-url-search";
 import { addDaysYmd, formatYardDate } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { canOverride, isBlocked, notAboutJob } from "@/lib/dispatch-checks";
+import { FormSkeleton } from "@/features/loading/skeletons";
 import { DispatchChecks, OverrideReason, useDispatchChecks } from "./dispatch-checks";
 import { onlySite, startJobForm, type JobFormStart } from "./job-form-start";
 import { TruckSelect } from "./truck-select";
@@ -107,7 +108,8 @@ export function WorkOrderFormPage({ workOrderId }: { workOrderId?: string }) {
   };
   const key = JSON.stringify(asked);
   const { data, error, busy, reload } = useRecordData(key, () => startJobForm(asked));
-  if (busy || !data) {
+  if (busy || (!data && !error)) return <FormSkeleton what="the form" look="records" back={false} sections={[4, 4, 4]} />;
+  if (!data) {
     return (
       <div data-readable className="bg-shell p-5">
         {error && !workOrderId ? (

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
@@ -10,6 +10,7 @@ import { toastApiError } from "@/lib/toast";
 import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { TileBones, ToolbarBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Date" },
@@ -99,7 +100,11 @@ export function ToolboxTalksPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{summary?.month ?? 0} this month · attendance {summary?.rate == null ? "—" : `${summary.rate}%`} · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+      {summary ? (
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{summary?.month ?? 0} this month · attendance {summary?.rate == null ? "—" : `${summary.rate}%`} · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+      ) : (
+        <Bone className="h-3 w-72 max-w-full" />
+      )}
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
@@ -109,7 +114,9 @@ export function ToolboxTalksPage() {
             <DashboardStatCell icon="folder" title="Missing attendance" value={String(summary.missing)} meta={summary.missingMeta} />
           </DashboardStatRow>
         </DashboardStatGrid>
-      ) : null}
+      ) : (
+        <TileBones kind="list" count={4} icons />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search meeting, roster, topic, location, facilitator..." />
         <DashboardToolbarButton onClick={() => { setDraft({ topic: url.topic, facilitator: url.facilitator, location: url.location, sign: url.sign, range: url.range }); setOpen(true); }}>Filter</DashboardToolbarButton>
@@ -117,16 +124,21 @@ export function ToolboxTalksPage() {
           <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(dir) => update({ dir })} showDirectionInTrigger={false} />
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["missing", `Missing attendance · ${summary?.missing ?? 0}`]].map(([id, label]) => (
-          <button key={id || "all"} type="button" onClick={() => update({ chip: id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${url.chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
-        ))}
-      </div>
+      {summary ? (
+        <div className="flex flex-wrap gap-2">
+          {[["", "All"], ["missing", `Missing attendance · ${summary?.missing ?? 0}`]].map(([id, label]) => (
+            <button key={id || "all"} type="button" onClick={() => update({ chip: id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${url.chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
+          ))}
+        </div>
+      ) : (
+        <ToolbarBones search={false} filters={2} />
+      )}
       <DashboardDataTable
         columns={columns}
         rows={items}
         getRowId={(row) => row.id}
-        emptyMessage={!loaded ? "Loading..." : filtersOn ? "No meetings match this search or filter." : "No toolbox talks yet."}
+        loading={!loaded && "toolbox talks"}
+        emptyMessage={filtersOn ? "No meetings match this search or filter." : "No toolbox talks yet."}
         onRowClick={(row) => router.push(`/safety/toolbox-talks/${encodeURIComponent(row.id)}`)}
         rowHref={(row) => `/safety/toolbox-talks/${encodeURIComponent(row.id)}`}
       />

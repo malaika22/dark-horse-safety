@@ -8,6 +8,7 @@ import { formatYardDate } from "@/lib/yard-time";
 import { RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
 import { Facts, RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { PanelBones, Skeleton, TableBones, TableSkeleton } from "@/features/loading/skeletons";
 import { people } from "./payroll-left";
 import { hours } from "./time-words";
 
@@ -62,7 +63,7 @@ export function OffCycleRuns({ overview, error, onChanged }: { overview: Overvie
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const list = useRecordData(JSON.stringify([q, page]), () => hrApi.listOffCycle({ q: q || undefined, page, pageSize: PAGE_SIZE }));
 
-  if (!overview) return <RecordLoad what="the off-cycle runs" error={error} onRetry={onChanged} />;
+  if (!overview) return <RecordLoad skeleton={<Skeleton what="the off-cycle runs"><PanelBones><TableBones cols={ENTRIES.length} records bare /></PanelBones><PanelBones><TableBones cols={RUNS.length} records bare /></PanelBones></Skeleton>} what="the off-cycle runs" error={error} onRetry={onChanged} />;
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -127,7 +128,7 @@ export function OffCycleRuns({ overview, error, onChanged }: { overview: Overvie
               }}
             />
             {!list.data ? (
-              <RecordLoad what="the entries" error={list.error} onRetry={list.reload} />
+              <RecordLoad skeleton={<TableSkeleton what="the entries" cols={ENTRIES.length} bare />} what="the entries" error={list.error} onRetry={list.reload} />
             ) : list.data.items.length ? (
               <div aria-busy={list.busy} className={cn("overflow-x-auto transition-opacity", list.busy && "pointer-events-none opacity-50")}>
                 <RecordTable label="Time changed after the lock" className="sm:min-w-[820px]" columns={ENTRIES} rows={list.data.items} getKey={(row) => row.id} />

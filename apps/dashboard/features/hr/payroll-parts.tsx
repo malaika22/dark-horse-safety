@@ -25,6 +25,7 @@ import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-p
 import { FilterChoice, RecordLoad, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { TableSkeleton } from "@/features/loading/skeletons";
 import { leftToDo, people } from "./payroll-left";
 import { hours } from "./time-words";
 
@@ -238,7 +239,7 @@ export function PayrollStep({
       </div>
 
       {!list ? (
-        <RecordLoad what="the people" error={listError} onRetry={reload} />
+        <RecordLoad skeleton={<TableSkeleton what="the people" cols={7} />} what="the people" error={listError} onRetry={reload} />
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next answer loads. */}

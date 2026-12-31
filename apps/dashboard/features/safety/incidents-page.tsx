@@ -25,6 +25,7 @@ import { safetyRecordsApi, type IncidentListRow, type IncidentSummary } from "@/
 import { LogIncidentDialog } from "./log-incident-dialog";
 import { toastApiError } from "@/lib/toast";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Date" },
@@ -129,6 +130,8 @@ export function IncidentsPage() {
   const filterCount = Object.values(applied).filter(Boolean).length;
   const searching = Boolean(query || url.chip || filterCount);
 
+  if (!rows) return <ListSkeleton what="incidents" tiles={5} icons filters={3} cols={columns.length} />;
+
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
@@ -136,18 +139,18 @@ export function IncidentsPage() {
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="OPEN" value={rows ? String(summary.open) : "—"} meta={summary.openMeta} />
-          <DashboardStatCell icon="time" title="NEAR MISS" value={rows ? String(summary.nearMiss) : "—"} meta={summary.nearMissMeta} />
-          <DashboardStatCell icon="alert" title="RECORDABLE" value={rows ? String(summary.recordable) : "—"} meta={summary.recordableMeta} />
+          <DashboardStatCell icon="document" title="OPEN" value={String(summary.open)} meta={summary.openMeta} />
+          <DashboardStatCell icon="time" title="NEAR MISS" value={String(summary.nearMiss)} meta={summary.nearMissMeta} />
+          <DashboardStatCell icon="alert" title="RECORDABLE" value={String(summary.recordable)} meta={summary.recordableMeta} />
           <DashboardStatCell icon="folder" title="DAYS SINCE" value={String(summary.daysSince ?? "—")} meta={summary.daysMeta} />
-          <DashboardStatCell icon="lightning" title="OVERDUE" value={rows ? String(summary.overdue) : "—"} meta={summary.overdueMeta} />
+          <DashboardStatCell icon="lightning" title="OVERDUE" value={String(summary.overdue)} meta={summary.overdueMeta} />
         </DashboardStatRow>
       </DashboardStatGrid>
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={isAdmin ? "Search INC#, employee, location, customer, description..." : "Search INC#, employee, location, customer, investigator..."} className="min-w-[240px] flex-1" />
         <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>{filterCount ? `Filter · ${filterCount}` : "Filter"}</DashboardToolbarButton>
         <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir === "asc" ? "asc" : "desc"} onFieldChange={(sort) => setUrl({ sort })} onDirectionChange={(dir: DashboardSortDirection) => setUrl({ dir })} showDirectionInTrigger={false} />
-        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows ?? []) }]} />
+        <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
       </div>
       <div className="flex flex-wrap gap-2">
         {chips.map((item) => (
@@ -158,11 +161,11 @@ export function IncidentsPage() {
       </div>
       <DashboardDataTable
         columns={columns}
-        rows={rows ?? []}
+        rows={rows}
         getRowId={(row) => row.id}
         onRowClick={(row) => router.push("/safety/incidents/" + encodeURIComponent(row.id))}
         rowHref={(row) => "/safety/incidents/" + encodeURIComponent(row.id)}
-        emptyMessage={!rows ? "Loading incidents..." : searching ? "No incidents match these filters." : "No incidents yet."}
+        emptyMessage={searching ? "No incidents match these filters." : "No incidents yet."}
       />
       <DashboardDrawer
         open={open}

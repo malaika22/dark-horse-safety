@@ -43,7 +43,7 @@ import {
 import { useSession } from "@/features/app-shell/session-context";
 import { RecordLink } from "@/features/records/record-parts";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORT_OPTIONS = [
   { id: "nextDueAt", label: "Next Due" },
@@ -383,7 +383,7 @@ export function CustomerOwnedEquipmentPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table (and the search box focus).
   if (!loaded && !error) {
-    return <CrmListSkeleton kpiCount={5} />;
+    return <ListSkeleton what="the equipment" tiles={5} filters={3} cols={columns.length} />;
   }
   if (error && !loaded) {
     return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;

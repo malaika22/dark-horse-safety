@@ -9,6 +9,7 @@ import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shel
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { listBackHref, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "outstanding", label: "Outstanding first" },
@@ -62,13 +63,7 @@ export function PolicyAcknowledgementsPage() {
     );
   }
 
-  if (!log) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading acknowledgements...</p>
-      </div>
-    );
-  }
+  if (!log) return <ListSkeleton what="acknowledgements" heading tiles={4} icons filters={2} cols={5} />;
   const columns: DashboardDataTableColumn<(typeof log.items)[number]>[] = [
     { id: "name", header: "Employee", cell: (row) => row.name },
     { id: "sent", header: "Sent", cell: (row) => row.sent },

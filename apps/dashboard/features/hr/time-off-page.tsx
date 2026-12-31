@@ -24,7 +24,6 @@ import {
   type HrTimeOffRequest,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import {
@@ -41,6 +40,7 @@ import {
   useUrlSearch,
 } from "@/lib/use-url-search";
 import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
+import { CalendarBones, ListSkeleton, Skeleton } from "@/features/loading/skeletons";
 
 /** Short dates ("Jun 20") in yard time; the year only when it is not this year. */
 function shortDay(value: string) {
@@ -447,7 +447,11 @@ export function TimeOffPage() {
 
   // Full-page loader only before the first answer; later loads keep the page (and the search box focus).
   if (!loadedOnce && !error) {
-    return <PageLoader />;
+    return (
+      <ListSkeleton what="time off" tiles={5} icons filterTabs={2} filters={4} cols={view === "calendar" ? undefined : columns.length}>
+        {view === "calendar" ? <CalendarBones /> : null}
+      </ListSkeleton>
+    );
   }
 
   if (error && !loadedOnce) {
@@ -547,7 +551,6 @@ export function TimeOffPage() {
               >
                 {filtersOn ? `Filter (${filtersOn})` : "Filter"}
               </DashboardToolbarButton>
-              {loading ? <BrandLoader /> : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -631,9 +634,9 @@ export function TimeOffPage() {
 
         {view === "calendar" ? (
           calLoading && !calendar ? (
-            <div className="flex justify-center py-16">
-              <BrandLoader />
-            </div>
+            <Skeleton what="the calendar">
+              <CalendarBones />
+            </Skeleton>
           ) : (
             <TimeOffCalendarView
               year={calendar?.year ?? calYear}

@@ -20,7 +20,6 @@ import { crmApi, type CrmQuoteAttachment } from "@/lib/crm-api";
 import { parseMoney, toIsoDate } from "@/lib/crm-ui";
 import { yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmPickModal } from "./crm-action-modals";
 import {
   AddCustomItemModal,
@@ -31,6 +30,7 @@ import { SendQuoteModal, type SendQuotePayload } from "./send-quote-modal";
 import { DocumentPlusIcon } from "./crm-list-page-shell";
 import { useCrmDialogs } from "./use-crm-dialogs";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 type LineKind = "standard" | "custom";
 
@@ -872,9 +872,7 @@ export function CreateQuotePage({
   }
 
   if (!ready) {
-    return (
-      <PageLoader label="Loading quote" />
-    );
+    return <FormSkeleton what="the quote" divided sections={[10, 4]} />;
   }
 
   const cancelHref =

@@ -16,7 +16,6 @@ import {
   type HrOnCallMonth,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSession } from "@/features/app-shell/session-context";
 import { openListTab, useUrlParams, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
@@ -28,6 +27,7 @@ import {
   GenerateRotationModal,
   SwapRequestModal,
 } from "@/features/hr/on-call-modals";
+import { CalendarBones, PanelBones, Skeleton, TabBones, TileBones } from "@/features/loading/skeletons";
 
 // ?month=YYYY-MM; "" is the yard's current month.
 const URL_DEFAULTS = { month: "" };
@@ -108,8 +108,23 @@ function ZonePill({ zone }: { zone: string }) {
 /** HR → On-Call: who is on call, and the rules the rotation follows. */
 export function OnCallPage() {
   // The first render may still read the previous page's URL.
-  return useUrlReady() ? <OnCallTabs /> : <PageLoader />;
+  return useUrlReady() ? (
+    <OnCallTabs />
+  ) : (
+    <Skeleton what="the rotation" look="page">
+      <TabBones count={2} />
+      <RotationBones />
+    </Skeleton>
+  );
 }
+
+const RotationBones = () => (
+  <>
+    <TileBones kind="list" count={3} icons />
+    <CalendarBones cell="min-h-[108px]" />
+    <PanelBones lines={6} />
+  </>
+);
 
 function OnCallTabs() {
   const tab = useUrlValue("tab");
@@ -237,7 +252,9 @@ function Rotation() {
 
   if (loading && !data.year) {
     return (
-      <PageLoader />
+      <Skeleton what="the rotation" className="space-y-5">
+        <RotationBones />
+      </Skeleton>
     );
   }
 
@@ -284,17 +301,13 @@ function Rotation() {
               ‹
             </button>
             <span className="inline-flex min-w-[88px] items-center justify-center">
-              {loading ? (
-                <BrandLoader />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setUrl({ month: "" })}
-                  className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
-                >
-                  This month
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setUrl({ month: "" })}
+                className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
+              >
+                This month
+              </button>
             </span>
             <button
               type="button"

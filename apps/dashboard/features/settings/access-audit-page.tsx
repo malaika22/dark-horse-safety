@@ -6,6 +6,7 @@ import { toastApiError } from "@/lib/toast";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { TileBones, ToolbarBones } from "@/features/loading/skeletons";
 
 const emptyFilters = { type: "ALL", result: "ALL", severity: "ALL", actor: "ALL", range: "ALL" };
 
@@ -85,7 +86,9 @@ export function AccessAuditPage() {
           <Stat icon="alert" value={summary.logins} label="Sign-ins today" caption="Logins" />
           <Stat icon="folder" value={summary.failed} label="This week" caption="Failed" />
         </DashboardStatRow></DashboardStatGrid>
-      ) : null}
+      ) : (
+        <TileBones kind="list" count={5} icons />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Search actor, action or target" className={`${fieldClass} max-w-sm`} />
@@ -108,19 +111,23 @@ export function AccessAuditPage() {
         <button type="button" onClick={() => void exportCsv()} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: "PERMISSION", label: `Permission changes · ${summary?.permission ?? 0}` },
-          { id: "USER", label: `User changes · ${summary?.user ?? 0}` },
-          { id: "AUTH", label: `Auth · ${summary?.auth ?? 0}` },
-          { id: "DATA", label: `Data access · ${summary?.data ?? 0}` },
-          { id: "ALL", label: "All" },
-        ].map((item) => (
-          <button key={item.id} type="button" onClick={() => { setPage(1); setChip(item.id); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", chip === item.id ? "border-white text-white" : "border-[#27272A] text-[#A1A1AA]")}>
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {summary ? (
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: "PERMISSION", label: `Permission changes · ${summary?.permission ?? 0}` },
+            { id: "USER", label: `User changes · ${summary?.user ?? 0}` },
+            { id: "AUTH", label: `Auth · ${summary?.auth ?? 0}` },
+            { id: "DATA", label: `Data access · ${summary?.data ?? 0}` },
+            { id: "ALL", label: "All" },
+          ].map((item) => (
+            <button key={item.id} type="button" onClick={() => { setPage(1); setChip(item.id); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", chip === item.id ? "border-white text-white" : "border-[#27272A] text-[#A1A1AA]")}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <ToolbarBones search={false} filters={5} />
+      )}
 
       <SettingsPanel>
         <DashboardDataTable
@@ -131,6 +138,7 @@ export function AccessAuditPage() {
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
           onRowClick={setSelected}
+          loading={!data && "audit events"}
           emptyMessage="No audit events match these filters."
         />
         <div className="flex justify-end gap-2 px-4 py-3">

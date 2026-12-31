@@ -18,6 +18,7 @@ import { CrmFormPageShell } from "./crm-form-page-shell";
 import { LocationGpsPanel } from "./location-gps-panel";
 import { useCustomerOptions } from "./use-customer-options";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -592,11 +593,7 @@ export function LocationFormPage({
   }
 
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
-        Loading…
-      </div>
-    );
+    return <FormSkeleton what="the location" divided sections={[1, 10, 6]} />;
   }
 
   const inheritHint = `Inherits ${customerRadius || "the 500 FT default"} from ${

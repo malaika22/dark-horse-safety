@@ -30,7 +30,7 @@ import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { formatYardDate } from "@/lib/yard-time";
 import { dayText, rangeText } from "@/features/dashboard/period-picker";
 import { FilterChip } from "@/features/records/record-list";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 function approvalTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -293,7 +293,7 @@ export function SalesTicketsPage() {
 
   // The full-page states are for the first load only: a refetch keeps the search box mounted and focused.
   if (!loaded && loading) {
-    return <CrmListSkeleton kpiCount={4} />;
+    return <ListSkeleton what="sales tickets" tiles={4} icons filters={4} cols={9} />;
   }
   if (!loaded && loadError) {
     return (
@@ -376,10 +376,10 @@ export function SalesTicketsPage() {
 
       {loadError ? (
         <OpsLoadFailedState description={loadError} onRetry={refresh} />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !loading ? (
         // Its own block, not a table row: a wide table would push the text off a narrow screen.
         <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
-          {loading ? "Loading…" : emptyMessage}
+          {emptyMessage}
         </p>
       ) : (
         <DashboardDataTable
@@ -390,7 +390,7 @@ export function SalesTicketsPage() {
           onRowClick={(row) =>
             router.push(`/operations/sales-tickets/${row.id}`)
           }
-          emptyMessage={emptyMessage}
+          loading="sales tickets"
         />
       )}
 

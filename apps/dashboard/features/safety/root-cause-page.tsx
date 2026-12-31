@@ -11,6 +11,7 @@ import { safetyRecordsApi, type RootCause } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 export function RootCausePage() {
   const params = useParams<{ id: string }>();
@@ -53,13 +54,7 @@ export function RootCausePage() {
       </div>
     );
   }
-  if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading root cause analysis...</p>
-      </div>
-    );
-  }
+  if (!row) return <RecordSkeleton what="the root cause analysis" look="page" facts={0} left={[2, 5]} right={[1, 1, 1]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>

@@ -23,6 +23,7 @@ import { useCustomerOptions } from "./use-customer-options";
 import { PhotoCropper } from "./photo-cropper";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
 import { formatYardDate } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -535,11 +536,7 @@ export function ContactFormPage({
   }
 
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
-        Loading contact…
-      </div>
-    );
+    return <FormSkeleton what="the contact" divided sections={[1, 12]} />;
   }
 
   const photoMeta = photoMetaLabel(photo, photoUrl ? "Photo on file" : null);

@@ -48,6 +48,7 @@ import {
 } from "./eod-flow-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 function shortRepName(rep?: {
   firstName?: string | null;
@@ -1080,7 +1081,7 @@ export function EodReportsPage() {
       hasData={!initialLoading}
       error={error}
       onRetry={reload}
-      kpiCount={5}
+      skeleton={<ListSkeleton what="end-of-day reports" tiles={5} filters={4} cols={12} />}
     >
     <div className="space-y-5 overflow-x-hidden bg-shell p-5">
       <DashboardStatGrid>

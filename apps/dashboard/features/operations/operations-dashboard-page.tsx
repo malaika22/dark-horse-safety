@@ -15,6 +15,7 @@ import { hours } from "@/features/hr/time-words";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable } from "@/features/records/record-table";
+import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 
 const JOBS = "/operations/work-orders";
 
@@ -215,10 +216,28 @@ export function OperationsDashboardPage() {
   const cycleId = useSearchParams().get("cycleId") ?? "";
   const { data, error, busy, reload } = useRecordData(`operations:${cycleId}`, () => operationsApi.dashboardOperations(cycleId || undefined));
   if (!data) {
-    return (
+    return error ? (
       <div className="p-5">
         <RecordLoad what="the Operations dashboard" error={error} onRetry={reload} />
       </div>
+    ) : (
+      <Skeleton what="the Operations dashboard" look="dashboard">
+        <SectionBones>
+          <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+        </SectionBones>
+        <HeadingBones actions={1} />
+        <TileBones kind="dashboard" count={3} />
+        <SectionBones>
+          <ChartBones />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+        </SectionBones>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <TableBones records cols={3} rows={5} />
+          <TableBones records cols={3} rows={5} />
+        </div>
+      </Skeleton>
     );
   }
   return (

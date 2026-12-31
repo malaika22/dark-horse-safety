@@ -30,6 +30,7 @@ import { RecordSelect } from "@/features/records/record-list";
 import { Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { downloadCsv, fleetBadgeTone, monthName } from "./fleet-ui";
 import { dayText } from "@/features/dashboard/period-picker";
+import { CardBones, ListSkeleton } from "@/features/loading/skeletons";
 import { PROBLEMS, TRUCK_STATUS_RANK, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
 
 // Tab, filters (comma list) and sort live in the URL, so refresh and Back from a truck keep the view.
@@ -90,7 +91,14 @@ export function TrucksPage() {
 
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={load}>
+      <OpsDetailStateGate
+        loading={!error}
+        skeleton={
+          <ListSkeleton what="trucks" look="records" heading tiles={6} filterTabs={3} filters={6}>
+            <CardBones />
+          </ListSkeleton>
+        }
+        error={error ?? undefined} onRetry={load}>
         {null}
       </OpsDetailStateGate>
     );

@@ -11,6 +11,7 @@ import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shel
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { MapLink, RecordHeader, RecordLink, RecordPanel, type Fact } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { FormChanges, FormReviewBar, FormRounds, REVIEW_STATE } from "./form-review";
 import { plainForm } from "./form-text";
@@ -136,6 +137,7 @@ export function FormPage({ id }: { id: string }) {
   return (
     <OpsDetailStateGate
       loading={!result || result.round !== round}
+      skeleton={<RecordSkeleton what="the form" facts={5} left={[8, 5]} right={[]} />}
       error={result?.error}
       errorTitle={result?.missing ? "This form does not exist" : undefined}
       backHref={result?.missing ? "/safety/filed-forms" : undefined}

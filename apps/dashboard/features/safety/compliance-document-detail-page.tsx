@@ -16,6 +16,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -121,13 +122,7 @@ export function ComplianceDocumentDetailPage() {
     );
   }
 
-  if (!doc) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading document...</p>
-      </div>
-    );
-  }
+  if (!doc) return <RecordSkeleton what="the document" look="page" facts={0} left={[9]} right={[5, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
   const detail = doc.detail;
   const links = doc.links;
   const pages: Record<string, string | null | undefined> = { "WORK ORDER": links?.job, CUSTOMER: links?.customer, "CUSTOMER OF THE JOB": links?.jobCustomer?.href };

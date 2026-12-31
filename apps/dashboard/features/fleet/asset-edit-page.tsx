@@ -13,9 +13,9 @@ import {
   type FleetAssetKind,
 } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmLoadFailedState } from "@/features/crm/crm-states";
 import { yardTodayYmd, yardYmd } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 import { ASSET_CATEGORIES } from "./asset-add-page";
 
 const control =
@@ -180,11 +180,7 @@ export function AssetEditPage({ code }: { code: string }) {
     );
   }
 
-  if (loading || !draft || !detail) {
-    return (
-      <PageLoader label="Loading asset" />
-    );
-  }
+  if (loading || !draft || !detail) return <FormSkeleton what="the asset" className="space-y-4 bg-shell p-5" sections={[7, 11, 4, 3, 10]} columns={3} />;
 
   const layout = layoutOf(draft);
   const short = draft.quantity != null && draft.minimum != null ? draft.minimum - draft.quantity : 0;

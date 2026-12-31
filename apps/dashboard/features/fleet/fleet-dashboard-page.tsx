@@ -13,6 +13,7 @@ import { RecordLoad, RecordSelect, useRecordData } from "@/features/records/reco
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
+import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones } from "@/features/loading/skeletons";
 import { NO_TYPE, UNUSABLE } from "./asset-list";
 import { monthName } from "./fleet-ui";
 import { PROBLEMS, assetHref, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
@@ -371,10 +372,29 @@ export function FleetDashboardPage() {
   const go = (month: string) => router.push(month === data?.latestMonth?.id ? "/fleet" : href("/fleet", { month }), { scroll: false });
 
   if (!data) {
-    return (
+    return error ? (
       <div className="p-5">
         <RecordLoad what="the Fleet dashboard" error={error} onRetry={reload} />
       </div>
+    ) : (
+      <Skeleton what="the Fleet dashboard" look="dashboard">
+        <HeadingBones actions={1} />
+        <SectionBones>
+          <CardBones count={3} className="gap-2 md:grid-cols-1 lg:grid-cols-3" />
+        </SectionBones>
+        <SectionBones>
+          <ChartBones />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+        </SectionBones>
+        <SectionBones>
+          <TableBones records cols={6} rows={5} />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-6 xl:grid-cols-2" />
+        </SectionBones>
+      </Skeleton>
     );
   }
   const { month, latestMonth, months } = data;

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { crmApi, downloadPdf, type CrmQuote } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { QuotePreviewOverlay, previewOf } from "./quote-flow-modals";
 
 export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
@@ -33,11 +33,7 @@ export function QuotePreviewPage({ quoteId }: { quoteId: string }) {
   }, [quoteId]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-[320px] items-center justify-center bg-shell p-6">
-        <BrandLoader label="Loading preview" />
-      </div>
-    );
+    return <RecordSkeleton what="the preview" facts={0} left={[8]} right={[]} />;
   }
   if (!quote) {
     return (

@@ -11,6 +11,7 @@ import { RecordLoad, RecordSearch, RecordSelect, useRecordData } from "@/feature
 import { Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { useIsAdmin } from "@/features/settings/settings-frame";
+import { ListSkeleton, TableSkeleton } from "@/features/loading/skeletons";
 
 const FILTERS = { q: "", state: "", kind: "", employeeId: "" };
 const URL_DEFAULTS = { ...FILTERS, page: "1", pageSize: "25" };
@@ -41,7 +42,7 @@ const shiftHref = (date: string) => `/hr/on-call-rotation?month=${date.slice(0, 
 /** Operations → Technician messages: what they send from the phone, to read and to answer. */
 export function TechMessagesPage() {
   // On a link from another page the first render still reads the old address.
-  return useUrlReady() ? <TechMessages /> : null;
+  return useUrlReady() ? <TechMessages /> : <ListSkeleton what="messages" look="records" heading filters={3} cols={6} />;
 }
 
 function TechMessages() {
@@ -141,7 +142,7 @@ function TechMessages() {
 
       {!data ? (
         <DashboardPanel className="p-4">
-          <RecordLoad what="messages" error={error} onRetry={reload} />
+          <RecordLoad what="messages" error={error} onRetry={reload} skeleton={<TableSkeleton what="messages" cols={6} bare />} />
         </DashboardPanel>
       ) : data.items.length ? (
         <div aria-busy={busy} className={cn("space-y-4", busy && "opacity-60")}>

@@ -10,6 +10,7 @@ import { formatYardDateTime } from "@/lib/yard-time";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { FilterChip, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { ListAndPanelBones, Skeleton, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { RejectGpsFlagModal, RequestMoreInfoModal } from "./gps-flag-modals";
 
 /** The open flag, kept in the address so links and refresh keep it. */
@@ -158,7 +159,7 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
   const loaded = useRecordData(id, () => (id ? hrApi.getGpsFlag(id) : Promise.resolve({ data: null })));
   const flag = loaded.data?.id === id ? loaded.data : null;
 
-  if (!overview) return <RecordLoad what="the GPS flags" error={error} onRetry={onChanged} />;
+  if (!overview) return <RecordLoad skeleton={<Skeleton what="the GPS flags"><ToolbarBones search={false} /><TileBones kind="list" count={3} /><ListAndPanelBones /></Skeleton>} what="the GPS flags" error={error} onRetry={onChanged} />;
   const views = (
     <div className="flex flex-wrap items-center gap-2">
       {[

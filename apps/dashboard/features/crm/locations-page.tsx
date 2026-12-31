@@ -15,6 +15,7 @@ import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/feat
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { ListSkeleton, MapBones, Skeleton } from "@/features/loading/skeletons";
 import { CrmLocationsListPanel, CrmMapPanel, CrmViewModeToggle } from "./crm-map-split-view";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
@@ -106,8 +107,10 @@ const COLUMNS: RecordColumn<CrmLocation>[] = [
 export function LocationsPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <LocationsTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <LocationsTabs /> : <ListSkeleton {...SHAPE} look="records" tabs={2} />;
 }
+
+const SHAPE = { what: "locations", records: true, tiles: 3, filters: 8, children: <MapBones /> };
 
 function LocationsTabs() {
   const tab = useUrlValue("tab");
@@ -176,7 +179,7 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
   if (!list.data || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<ListSkeleton {...SHAPE} look="bare" />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -222,10 +225,13 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
   const map = showMap ? (
     pins.error ? (
       <DashboardToolbarButton onClick={pins.reload}>The map could not load. Try again</DashboardToolbarButton>
+    ) : !pins.data ? (
+      <Skeleton what="the map">
+        <MapBones places={0} full={view === "map"} />
+      </Skeleton>
     ) : (
       <CrmMapPanel
-        pins={pins.data ?? []}
-        loading={!pins.data}
+        pins={pins.data}
         selectedId={url.site || null}
         onPinClick={(site) => setUrl({ site })}
         onOpenSite={(id) => router.push(`/crm/locations/${id}`)}

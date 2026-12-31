@@ -46,6 +46,7 @@ import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constan
 import type { RequirementRow } from "./crm-types";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 type Badge = { label: string; variant: DashboardBadgeVariant };
 /** What the panels under the list show: of the requirement picked, or of the whole list. */
@@ -851,7 +852,7 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
       hasData={!initialLoading}
       error={error}
       onRetry={reload}
-      kpiCount={4}
+      skeleton={<ListSkeleton what="requirements" look="bare" className="space-y-5" tiles={4} filters={4} cols={9} />}
     >
     <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>

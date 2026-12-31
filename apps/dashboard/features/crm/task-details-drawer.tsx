@@ -11,6 +11,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 
 function userShort(
   user?: {
@@ -166,9 +167,7 @@ export function TaskDetailsDrawer({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 scrollbar-hidden">
           {loading && !task ? (
-            <p className="py-8 font-sans text-[13px] uppercase text-[#A1A1AA]">
-              Loading…
-            </p>
+            <LinesSkeleton what="the task" lines={7} />
           ) : !task ? (
             <p className="py-8 font-sans text-[13px] uppercase text-[#A1A1AA]">
               Task not found

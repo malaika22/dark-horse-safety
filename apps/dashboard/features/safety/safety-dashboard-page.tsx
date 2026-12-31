@@ -9,6 +9,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { AMBER, GREEN, GREY, Legend, Pill, RED, SectionHead, SegBar, StatCard } from "@/features/dashboard/cockpit-ui";
+import { LineBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 import { LogIncidentDialog } from "./log-incident-dialog";
 
 /** Safety & Compliance → Safety Dashboard (Figma 98018:84959). */
@@ -27,6 +28,19 @@ function leadTone(value: string): string {
   const n = parseFloat(value);
   if (Number.isNaN(n)) return "#E4E4E7";
   return value.includes("%") ? (n >= 80 ? GREEN : AMBER) : AMBER;
+}
+
+function SafetyDashboardSkeleton() {
+  return (
+    <Skeleton what="the safety dashboard" look="page">
+      <SectionBones><TileBones kind="dashboard" count={4} /></SectionBones>
+      <SectionBones><DashboardPanel className="p-4"><LineBones lines={2} /></DashboardPanel></SectionBones>
+      <SectionBones><TileBones kind="dashboard" count={4} /></SectionBones>
+      <SectionBones><DashboardPanel className="p-4"><LineBones lines={5} /></DashboardPanel></SectionBones>
+      <SectionBones><TableBones cols={7} rows={6} /></SectionBones>
+      <SectionBones><TileBones kind="dashboard" count={4} /></SectionBones>
+    </Skeleton>
+  );
 }
 
 export function SafetyDashboardPage() {
@@ -56,13 +70,7 @@ export function SafetyDashboardPage() {
     [router, loadedAt],
   );
 
-  if (!data) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading safety dashboard...</p>
-      </div>
-    );
-  }
+  if (!data) return <SafetyDashboardSkeleton />;
 
   const { record, incidents, leading, documents, behaviours } = data;
   const maxCount = Math.max(1, ...behaviours.items.map((b) => b.count));

@@ -13,6 +13,7 @@ import { HistoryTimeline } from "@/features/records/history-timeline";
 import { useRecordData } from "@/features/records/record-list";
 import { Facts, RecordHeader, RecordLink, money } from "@/features/records/record-parts";
 import { quantityLabel, splitItem } from "@/features/records/ticket-lines";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { EditInvoice, exportLines, INVOICE_STATE, invoiceName, MarkInvoiceSent } from "./invoices";
 import { OpsDetailStateGate } from "./operations-states";
 
@@ -23,7 +24,7 @@ export function InvoicePage({ id }: { id: string }) {
   const history = useRecordData(id, () => operationsApi.invoiceHistory(id));
   const [dialog, setDialog] = React.useState<"edit" | "send" | "undo" | null>(null);
   const [undoing, setUndoing] = React.useState(false);
-  if (!data) return <OpsDetailStateGate loading={!error} error={error} onRetry={reload}>{null}</OpsDetailStateGate>;
+  if (!data) return <OpsDetailStateGate loading={!error} skeleton={<RecordSkeleton what="the invoice" facts={5} left={[10]} right={[]} />} error={error} onRetry={reload}>{null}</OpsDetailStateGate>;
   const saved = () => {
     setDialog(null);
     reload();

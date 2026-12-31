@@ -11,11 +11,11 @@ import { safetyRecordsApi, type AuditItem, type AuditRecord } from "@/lib/safety
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { listBackHref } from "@/lib/use-url-search";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { PanelBones, RecordSkeleton, TableBones } from "@/features/loading/skeletons";
 
 type Photo = { url: string; columnName: string | null; kind: string | null };
 
@@ -42,6 +42,22 @@ function KV({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="text-[#A1A1AA]">{label}</span>
       <span className="break-words text-[#E4E4E7]">{value || "—"}</span>
     </div>
+  );
+}
+
+function AuditSkeleton() {
+  return (
+    <RecordSkeleton what="the audit" look="page" facts={0} tiles={4}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4">
+          <TableBones cols={4} />
+          <PanelBones lines={8} />
+        </div>
+        <div className="space-y-4">
+          <PanelBones lines={4} />
+        </div>
+      </div>
+    </RecordSkeleton>
   );
 }
 
@@ -85,7 +101,7 @@ export function AuditDetailPage() {
     );
   }
   if (!audit) {
-    return <PageLoader label="Loading audit" />;
+    return <AuditSkeleton />;
   }
   const index = selected >= 0 ? selected : Math.max(0, audit.items.findIndex((item) => item.status === "OPEN"));
   const finding: AuditItem | undefined = audit.items[index];

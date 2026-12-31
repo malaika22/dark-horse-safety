@@ -35,6 +35,7 @@ import {
 } from "./eod-flow-modals";
 import { repDayActivitiesHref } from "./eod-reports-page";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type ThreadComment = {
   id: string;
@@ -652,6 +653,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
     return (
       <CrmDetailStateGate
         loading={loading}
+        skeleton={<RecordSkeleton what="the report" look="page" facts={0} tiles={4} left={[6]} right={[3]} columns="lg:grid-cols-3 lg:[&>*:first-child]:col-span-2" />}
         error={loadError}
         missing={!loading && !detail && !loadError}
         missingTitle="Report Not Found"

@@ -9,6 +9,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { openListTab, pushUrl, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { ListSkeleton, TileBones } from "@/features/loading/skeletons";
 import { ReportRuns } from "./report-runs-page";
 
 function tone(status: string): DashboardBadgeVariant {
@@ -21,7 +22,7 @@ function tone(status: string): DashboardBadgeVariant {
 /** Reports: the reports themselves, and every time one was run. */
 export function ReportsHubPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <ReportTabs /> : null;
+  return useUrlReady() ? <ReportTabs /> : <ListSkeleton what="reports" tabs={2} tiles={4} icons filters={2} cols={8} />;
 }
 
 function ReportTabs() {
@@ -47,6 +48,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
   const router = useRouter();
   const [items, setItems] = React.useState<HubReport[]>([]);
   const [summary, setSummary] = React.useState<HubSummary | null>(null);
+  const [loaded, setLoaded] = React.useState(false);
   const [query, setQuery] = useUrlSearch();
   const [sort, setSort] = React.useState("next");
   const [filtersOpen, setFiltersOpen] = React.useState(false);
@@ -72,7 +74,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
       cadence: cadence || undefined,
       status: status || undefined,
       recipients: recipients || undefined,
-    }).then((res) => { setItems(res.data.items); setSummary(res.data.summary); }).catch((error) => toastApiError(error));
+    }).then((res) => { setItems(res.data.items); setSummary(res.data.summary); }).catch((error) => toastApiError(error)).finally(() => setLoaded(true));
   }, [query, sort, category, cadence, status, recipients]);
 
   React.useEffect(() => { load(); }, [load]);
@@ -113,14 +115,18 @@ function ReportList({ onRun }: { onRun: () => void }) {
 
   return (
     <div className="space-y-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell icon="lightning" title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
-          <DashboardStatCell icon="time" className={(summary?.due ?? 0) > 0 ? "!bg-[#3A2A06]" : undefined} title="Due this cycle" value={String(summary?.due ?? 0)} meta={summary?.dueMeta ?? ""} />
-          <DashboardStatCell icon="alert" className={(summary?.failed ?? 0) > 0 ? "!bg-[#460809]" : undefined} title="Failed" value={String(summary?.failed ?? 0)} meta={summary?.failedMeta ?? ""} />
-          <DashboardStatCell icon="document" title="Last run" value={summary?.lastRun ?? "—"} meta={summary?.lastRunMeta ?? ""} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {loaded ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={4}>
+            <DashboardStatCell icon="lightning" title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
+            <DashboardStatCell icon="time" className={(summary?.due ?? 0) > 0 ? "!bg-[#3A2A06]" : undefined} title="Due this cycle" value={String(summary?.due ?? 0)} meta={summary?.dueMeta ?? ""} />
+            <DashboardStatCell icon="alert" className={(summary?.failed ?? 0) > 0 ? "!bg-[#460809]" : undefined} title="Failed" value={String(summary?.failed ?? 0)} meta={summary?.failedMeta ?? ""} />
+            <DashboardStatCell icon="document" title="Last run" value={summary?.lastRun ?? "—"} meta={summary?.lastRunMeta ?? ""} />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : (
+        <TileBones kind="list" count={4} icons />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports..." className="min-w-[240px] flex-1" />
         <DashboardToolbarButton onClick={() => setFiltersOpen(true)}>Filter</DashboardToolbarButton>
@@ -135,7 +141,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
           ) : null}
         </div>
       </div>
-      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} rowHref={(row) => "/reports/r/" + row.id} emptyMessage="No reports match these filters." />
+      <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} rowHref={(row) => "/reports/r/" + row.id} loading={!loaded && "reports"} emptyMessage="No reports match these filters." />
       <p className="text-[12px] uppercase text-[#A1A1AA]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
 
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>

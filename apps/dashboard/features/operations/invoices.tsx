@@ -12,6 +12,7 @@ import { FilterFigures, RecordLoad, RecordPager, useRecordData } from "@/feature
 import { EmptyLine, RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { TicketLines, splitItem } from "@/features/records/ticket-lines";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { dueDate } from "./billing-list";
 
 export const INVOICE_STATE: Record<InvoiceState, { label: string; variant: DashboardBadgeVariant }> = {
@@ -45,7 +46,7 @@ export function exportLines(filename: string, tickets: InvoiceTicket[]) {
 export function InvoicesOf({ of, empty }: { of: { ticketId: string } | { workOrderId: string } | { customerId: string }; empty?: string }) {
   const [page, setPage] = React.useState(1);
   const { data, error, reload } = useRecordData(JSON.stringify([of, page]), () => operationsApi.listInvoices({ ...of, page, pageSize: 25 }));
-  if (!data) return error ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : null;
+  if (!data) return error || empty ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : null;
   if (!data.total && !empty) return null;
   return (
     <RecordPanel title={data.total ? `Invoices · ${data.total}` : "Invoices"} icon="document">
@@ -128,7 +129,7 @@ export function InvoiceList() {
         <DashboardToolbarButton onClick={() => pushUrl({ view: "", state: "", q: "", page: "", pageSize: "" })}>Back to the tickets</DashboardToolbarButton>
       </div>
       {!data ? (
-        <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel>
+        error ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : <ListSkeleton what="the invoices" look="bare" records tiles={4} filters={0} cols={7} />
       ) : (
         <>
           <FilterFigures

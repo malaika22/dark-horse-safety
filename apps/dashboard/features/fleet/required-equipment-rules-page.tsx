@@ -32,6 +32,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { LinesSkeleton, PanelBones, TileBones } from "@/features/loading/skeletons";
 
 const LIST_DEFAULTS = { status: "", view: "grouped", page: "1", size: "25" };
 
@@ -411,26 +412,22 @@ export function RequiredEquipmentRulesPage() {
         </div>
       ) : null}
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {(kpi.length
-            ? kpi
-            : [
-                { title: "Active Rules", value: "—", meta: "LOADING" },
-                { title: "Job Types Covered", value: "—", meta: "LOADING" },
-                { title: "Marked Blocks Dispatch", value: "—", meta: "LOADING" },
-                { title: "Customer Overrides", value: "—", meta: "LOADING" },
-              ]
-          ).map((cell) => (
-            <DashboardStatCell
-              key={cell.title}
-              title={cell.title}
-              value={cell.value}
-              meta={cell.meta}
-            />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {kpi.length ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={4}>
+            {kpi.map((cell) => (
+              <DashboardStatCell
+                key={cell.title}
+                title={cell.title}
+                value={cell.value}
+                meta={cell.meta}
+              />
+            ))}
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : loading ? (
+        <TileBones kind="list" count={4} />
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-4">
@@ -485,9 +482,7 @@ export function RequiredEquipmentRulesPage() {
             </div>
 
             {loading && !groups.length ? (
-              <p className="px-4 py-8 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
-                Loading rules…
-              </p>
+              <LinesSkeleton what="rules" lines={8} className="px-3 py-3" />
             ) : null}
 
             {!loading && !flatRules.length ? (
@@ -615,109 +610,117 @@ export function RequiredEquipmentRulesPage() {
           />
         </div>
 
-        <aside className="space-y-4">
-          <DashboardPanel className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                Currently Blocking
-              </h3>
-              <span className="rounded-md bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
-                {insights?.currentlyBlocking.count ?? 0} WOs
-              </span>
-            </div>
-            <ul className="space-y-3">
-              {(insights?.currentlyBlocking.items ?? []).map((item) => (
-                <li key={item.id}>
-                  <Link
-                    href={`/operations/work-orders/${item.id}`}
-                    className="font-sans text-[13px] uppercase text-[#E4E4E7] hover:underline"
-                  >
-                    {item.code}
-                  </Link>
-                  <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
-                    {item.missing}
-                  </p>
-                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                    {item.dateLabel} · {item.customerName}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            {!insights?.currentlyBlocking.items?.length ? (
-              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                No equipment check records yet
-              </p>
-            ) : null}
-            {insights?.currentlyBlocking.inventoryNote ? (
-              <div className="mt-3 rounded-lg border-[0.5px] border-[#E8C547]/40 bg-[#3A3218] px-3 py-2 font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
-                {insights.currentlyBlocking.inventoryNote}
+        {insights || !loading ? (
+          <aside className="space-y-4">
+            <DashboardPanel className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+                  Currently Blocking
+                </h3>
+                <span className="rounded-md bg-[#3A1C1C] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
+                  {insights?.currentlyBlocking.count ?? 0} WOs
+                </span>
               </div>
-            ) : null}
-          </DashboardPanel>
-
-          <DashboardPanel className="p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-                Coverage Gaps
-              </h3>
-              <span className="rounded-md bg-[#3A3218] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E8C547]">
-                {insights?.coverageGaps.count ?? 0} Uncovered
-              </span>
-            </div>
-            {(insights?.coverageGaps.items ?? []).map((gap) => (
-              <div key={gap.jobType} className="mb-3">
-                <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                  {gap.jobType}
-                </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
-                  {gap.message}
-                </p>
-                {canManage ? (
-                  <button
-                    type="button"
-                    onClick={() => openAdd(gap.jobType)}
-                    className="mt-2 font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
-                  >
-                    + Add Rules
-                  </button>
-                ) : null}
-              </div>
-            ))}
-            {!insights?.coverageGaps.items?.length ? (
-              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                All job types covered
-              </p>
-            ) : null}
-          </DashboardPanel>
-
-          <DashboardPanel className="p-4">
-            <h3 className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
-              {insights?.mostMissed.title ?? "Most-Missed by Truck"}
-            </h3>
-            <ul className="space-y-3">
-              {(insights?.mostMissed.items ?? []).map((row) => (
-                <li key={`${row.truck}-${row.driver}`}>
-                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
-                    {row.truck} — {row.driver}
-                  </p>
-                  {row.items.map((it) => (
-                    <p
-                      key={it.equipment}
-                      className="mt-0.5 font-sans text-[12px] uppercase text-[#A1A1AA]"
+              <ul className="space-y-3">
+                {(insights?.currentlyBlocking.items ?? []).map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={`/operations/work-orders/${item.id}`}
+                      className="font-sans text-[13px] uppercase text-[#E4E4E7] hover:underline"
                     >
-                      {it.equipment} ({it.absences} Absences)
+                      {item.code}
+                    </Link>
+                    <p className="mt-0.5 font-sans text-[12px] uppercase text-[#E86A6A]">
+                      {item.missing}
                     </p>
-                  ))}
-                </li>
+                    <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+                      {item.dateLabel} · {item.customerName}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {!insights?.currentlyBlocking.items?.length ? (
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+                  No equipment check records yet
+                </p>
+              ) : null}
+              {insights?.currentlyBlocking.inventoryNote ? (
+                <div className="mt-3 rounded-lg border-[0.5px] border-[#E8C547]/40 bg-[#3A3218] px-3 py-2 font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
+                  {insights.currentlyBlocking.inventoryNote}
+                </div>
+              ) : null}
+            </DashboardPanel>
+
+            <DashboardPanel className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+                  Coverage Gaps
+                </h3>
+                <span className="rounded-md bg-[#3A3218] px-2 py-0.5 font-sans text-[12px] uppercase text-[#E8C547]">
+                  {insights?.coverageGaps.count ?? 0} Uncovered
+                </span>
+              </div>
+              {(insights?.coverageGaps.items ?? []).map((gap) => (
+                <div key={gap.jobType} className="mb-3">
+                  <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
+                    {gap.jobType}
+                  </p>
+                  <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
+                    {gap.message}
+                  </p>
+                  {canManage ? (
+                    <button
+                      type="button"
+                      onClick={() => openAdd(gap.jobType)}
+                      className="mt-2 font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
+                    >
+                      + Add Rules
+                    </button>
+                  ) : null}
+                </div>
               ))}
-            </ul>
-            {!insights?.mostMissed.items?.length ? (
-              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                No missed-equipment records yet
-              </p>
-            ) : null}
-          </DashboardPanel>
-        </aside>
+              {!insights?.coverageGaps.items?.length ? (
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+                  All job types covered
+                </p>
+              ) : null}
+            </DashboardPanel>
+
+            <DashboardPanel className="p-4">
+              <h3 className="mb-3 font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
+                {insights?.mostMissed.title ?? "Most-Missed by Truck"}
+              </h3>
+              <ul className="space-y-3">
+                {(insights?.mostMissed.items ?? []).map((row) => (
+                  <li key={`${row.truck}-${row.driver}`}>
+                    <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
+                      {row.truck} — {row.driver}
+                    </p>
+                    {row.items.map((it) => (
+                      <p
+                        key={it.equipment}
+                        className="mt-0.5 font-sans text-[12px] uppercase text-[#A1A1AA]"
+                      >
+                        {it.equipment} ({it.absences} Absences)
+                      </p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+              {!insights?.mostMissed.items?.length ? (
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
+                  No missed-equipment records yet
+                </p>
+              ) : null}
+            </DashboardPanel>
+          </aside>
+        ) : (
+          <aside className="space-y-4">
+            <PanelBones icon={false} lines={3} />
+            <PanelBones icon={false} lines={3} />
+            <PanelBones icon={false} lines={3} />
+          </aside>
+        )}
       </div>
 
       <DashboardModal

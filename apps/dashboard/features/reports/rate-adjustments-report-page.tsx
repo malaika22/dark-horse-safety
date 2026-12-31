@@ -33,13 +33,11 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
-import {
-  OpsLoadFailedState,
-  OpsLoadingListState,
-} from "@/features/operations/operations-states";
+import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 type Filters = {
   customerId: string;
@@ -357,13 +355,7 @@ export function RateAdjustmentsReportPage() {
     [],
   );
 
-  if (loading && !report) {
-    return (
-      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-        <OpsLoadingListState rows={6} />
-      </div>
-    );
-  }
+  if (loading && !report) return <ListSkeleton what="the rate adjustments" tiles={4} icons filters={3} cols={columns.length} />;
 
   if (loadError && !report) {
     return (

@@ -7,6 +7,7 @@ import { RecordTable, type RecordColumn } from "@/features/records/record-table"
 import type { ClientForm } from "@/lib/safety-api";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { TableSkeleton } from "@/features/loading/skeletons";
 import { clientFormName, filedFormsHref } from "./filed-form-words";
 
 const DEFAULTS = { area: "" };
@@ -33,7 +34,7 @@ export function ClientFormList({ forms, error, onRetry }: { forms?: ClientForm[]
   if (!forms) {
     return (
       <DashboardPanel className="p-4">
-        <RecordLoad what="the client's old forms" error={error} onRetry={onRetry} />
+        <RecordLoad what="the client's old forms" error={error} onRetry={onRetry} skeleton={<TableSkeleton what="the client's old forms" cols={COLUMNS.length} bare />} />
       </DashboardPanel>
     );
   }

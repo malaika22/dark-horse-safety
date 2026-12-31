@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Bone,
   DashboardBadge,
   DashboardDataTable,
   DashboardDrawer,
@@ -26,6 +27,7 @@ import { safetyRecordsApi, type PolicySummary, type SafetyPolicy } from "@/lib/s
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { TileBones, ToolbarBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "ack", label: "Ack rate" },
@@ -159,27 +161,39 @@ export function SafetyPoliciesPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
+        {loaded ? (
+          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
+        ) : (
+          <Bone className="h-3 w-72 max-w-full" />
+        )}
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
-          <DashboardStatCell icon="document" title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
-          <DashboardStatCell icon="time" title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
-          <DashboardStatCell icon="alert" title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {loaded ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={3}>
+            <DashboardStatCell icon="document" title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
+            <DashboardStatCell icon="time" title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
+            <DashboardStatCell icon="alert" title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : (
+        <TileBones kind="list" count={3} icons />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search policy, code, category, owner..." className="min-w-0 flex-1 sm:min-w-[240px]" />
         <DashboardToolbarButton onClick={() => { setDraft({ category: url.category, status: url.status, ack: url.ack, owner: url.owner }); setOpen(true); }}>Filter</DashboardToolbarButton>
         <DashboardSortMenu options={SORTS} field={url.sort} direction={url.direction as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(direction) => update({ direction })} showDirectionInTrigger={false} />
         <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
       </div>
-      <div className="flex flex-wrap gap-2">
-        {chips.map((item) => (
-          <button key={item.label} type="button" onClick={() => update({ chip: item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
-        ))}
-      </div>
-      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${encodeURIComponent(row.id)}`)} rowHref={(row) => `/safety/policies/${encodeURIComponent(row.id)}`} emptyMessage={!loaded ? "Loading policies..." : filtered ? "No policies match this search or filter." : "No policies yet."} />
+      {loaded ? (
+        <div className="flex flex-wrap gap-2">
+          {chips.map((item) => (
+            <button key={item.label} type="button" onClick={() => update({ chip: item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
+          ))}
+        </div>
+      ) : (
+        <ToolbarBones search={false} filters={4} />
+      )}
+      <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${encodeURIComponent(row.id)}`)} rowHref={(row) => `/safety/policies/${encodeURIComponent(row.id)}`} loading={!loaded && "policies"} emptyMessage={filtered ? "No policies match this search or filter." : "No policies yet."} />
       <p className="text-[12px] uppercase tracking-wide text-[#A1A1AA]">Acknowledgements aren&apos;t collected in the app yet, so no policy counts as signed off</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { update(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">

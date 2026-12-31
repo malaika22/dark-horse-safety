@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type ReportFailure } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { HeadingBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 
 export function ReportFailurePage() {
   const params = useParams<{ id: string }>();
@@ -14,13 +15,17 @@ export function ReportFailurePage() {
     if (!params.id) return;
     safetyRecordsApi.reportRun(params.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
   }, [params.id]);
-  if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading failure...</p>
-      </div>
+  if (!row) return (
+      <Skeleton what="the failed run" look="page">
+        <HeadingBones actions={1} />
+        <PanelBones icon={false} lines={3} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <PanelBones icon={false} />
+          <PanelBones icon={false} />
+        </div>
+        <PanelBones icon={false} />
+      </Skeleton>
     );
-  }
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
