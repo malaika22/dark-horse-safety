@@ -7,7 +7,7 @@ import { isLive, livePackets } from '../hr/closeouts/closeout-packet';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
-import { fieldLine, hourly, linesTotal, OFFICE_LINES, officeLinesOf, packetOf, ticketLines, ticketValue, valueWith, withAudit } from '../operations/common/ticket-packet';
+import { fieldLine, hourly, linesTotal, OFFICE_LINES, officeLinesOf, packetOf, sentForm, ticketLines, ticketValue, valueWith, withAudit } from '../operations/common/ticket-packet';
 import { fieldLockReason } from '../operations/sales-tickets/sales-tickets.service';
 import { declineOf, isUnanswered, unanswered } from '../operations/dispatch/response-window';
 import { nextCode } from '../common/services/next-code';
@@ -550,7 +550,16 @@ export class MobileJobsService {
       };
       const verifiedBy = employeeName(employee);
       const verifiedAt = new Date().toISOString();
-      const detail = { lineItems, notes: dto.notes ?? null, verifiedBy, verifiedAt };
+      const start = dto.details?.serviceStart;
+      if (start && dto.details?.serviceEnd && dto.details.serviceEnd < start) throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'The service cannot end before it starts.', details: { serviceEnd: ['Choose the start date or a later day.'] } });
+      // What the phone leaves out of a correction stays as it was sent before.
+      const sent = existing ? sentForm(packetOf(existing)) : {};
+      const form = {
+        details: dto.details ? { ...dto.details } : (sent.details ?? null),
+        locationSignUrl: (await this.ctx.fileUrl('tickets', undefined, dto.locationSign && imageFile(dto.locationSign))) ?? sent.locationSignUrl ?? null,
+        signatureUrl: (await this.ctx.fileUrl('tickets', undefined, dto.signature && imageFile(dto.signature))) ?? sent.signatureUrl ?? null,
+      };
+      const detail = { lineItems, notes: dto.notes ?? null, verifiedBy, verifiedAt, fieldForm: form };
       let t: { id: string; code: string; status: string };
       if (existing) {
         // A discount is about the job, so it stays. A correction was about the lines that are replaced now, so it comes off:
@@ -618,10 +627,12 @@ export class MobileJobsService {
     const t = await this.ctx.mustFind(this.ticketFor(a.workOrderId, employee.id), 'Sales ticket');
     const packet = packetOf(t);
     const lines = ticketLines(packet) ?? [];
+    const form = sentForm(packet);
     return {
       data: {
         id: t.id, code: t.code, status: t.status, workOrderCode: a.workOrder.code, customer: a.workOrder.customer.name,
-        lineItems: lines.map((line) => ({ item: line.item, hours: line.qty, rate: line.rate, amount: line.amount })),
+        lineItems: lines.map((line) => ({ item: line.item, hours: line.qty, rate: line.rate, amount: line.amount, unit: line.unit ?? null })),
+        details: form.details ?? null, locationSignUrl: form.locationSignUrl ?? null, signatureUrl: form.signatureUrl ?? null,
         notes: typeof packet.notes === 'string' ? packet.notes : null,
         amount: num(t.submittedValue), verifiedBy: packet.verifiedBy ?? null, verifiedAt: packet.verifiedAt ?? null,
         // The office's own corrections and discounts, and what the ticket comes to with them; `amount` is the technician's lines.

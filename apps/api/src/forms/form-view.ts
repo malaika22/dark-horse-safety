@@ -315,6 +315,9 @@ export function formChanges(before: AppRound, after: AppRound): FormChange[] {
   return changes;
 }
 
+/** Signatures of a person other than the one who sent the form: the form does not say who. */
+const SOMEONE_ELSE = /CUSTOMER|COMPANY REP|APPROVED BY|SUPERVISOR|INVESTIGATOR|TRANSLATOR|TECHNICIAN #[2-9]/i;
+
 /** A form filed in the phone app, read by the version of the form it was filled in on. */
 export function appFormBody(definition: MobileDefinition, values: Record<string, unknown>, signer: string | null): FormBody {
   const known = new Set<string>();
@@ -340,7 +343,7 @@ export function appFormBody(definition: MobileDefinition, values: Record<string,
         question: field.label || field.key,
         kind,
         ...appAnswer(field, answer),
-        ...(kind === 'signature' ? { signer } : {}),
+        ...(kind === 'signature' ? { signer: SOMEONE_ELSE.test(field.label) ? null : signer } : {}),
       });
     }
     if (group !== undefined) {

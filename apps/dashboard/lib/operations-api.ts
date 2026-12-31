@@ -1079,6 +1079,19 @@ export type SalesTicketDetail = SalesTicket & {
     // Saved in the app.
     /** The technician's own notes. */
     notes?: string | null;
+    /** What else the ticket form on the phone asks. */
+    fieldForm?: {
+      details?: {
+        employeeType?: string;
+        purchaseType?: string;
+        shippingMethod?: string;
+        purchaseOrder?: string;
+        serviceType?: string;
+        serviceStart?: string;
+        serviceEnd?: string;
+        customerComments?: string;
+      } | null;
+    } | null;
     /** Who checked the ticket on the phone before sending it, and when. */
     verifiedBy?: string | null;
     verifiedAt?: string | null;
