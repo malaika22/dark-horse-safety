@@ -1,8 +1,8 @@
 /**
- * The yes/no questions of the client's JSAs, permits and rescue plans, sorted by hand. Only a No in the first list is a
+ * The yes/no questions of the client's JSAs, permits and rescue plans and of the ready templates, sorted by hand. Only a No in the first list is a
  * problem, with the plain words to say it in. An entry ending in "…" is the start of a long statement (answered True or
  * False). A new question fails form-checks.spec.ts until a person puts it in one of the three lists.
- * The ready-made forms (scripts/ready-forms.cjs) put the client's typing mistakes right, so a few are here in both spellings.
+ * The ready templates (ready-form-templates.ts) put the client's typing mistakes right, so a few are here in both spellings.
  */
 export const NO_IS_BAD: Record<string, string> = {
   // Job safety analysis
@@ -44,7 +44,7 @@ export const NO_IS_BAD: Record<string, string> = {
   // On-site rescue plan
   'HAS TRAINING ON TASK BEEN VERIFIED?': 'Training on the task not verified',
   'PLEASE CHECK TO VERIFY THE FOLLOWING: …': 'Rescue plan statement not confirmed',
-  // Gas sampling and incident reports (scripts/field-forms.cjs)
+  // Gas sampling and incident reports
   'HAS YOUR EQUIPMENT BEEN INSPECTED & WITHIN CALIBRATION?': 'Detection equipment not inspected or out of calibration',
   'WAS THE SUPERVISOR INFORMED IMMEDIATELY?': 'Supervisor not informed immediately',
 };
@@ -67,8 +67,10 @@ export const NO_IS_FINE = [
   'IS PRE-RIGGING REQUIRED?',
   'IS "PRE-RIGGING" REQUIRED?',
   'ARE WORK PERMITS REQUIRED? IF SO, WHICH ONES?',
+  'HEARING PROTECTION REQUIRED',
   'HEARING PROTECTION REQUIRED?',
   'WAS THE EMPLOYEE TAKEN TO THE HOSPITAL?',
+  'IS THERE BREATHING AIR EQUIPMENT ON THIS RIG',
 ];
 
 /** No can also mean "there is none here", so it is shown but not called a problem. */

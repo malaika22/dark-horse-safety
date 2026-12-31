@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { ExportService } from '../../common/services/export.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
+import { readyFiledKind } from '../../forms/ready-forms';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { FiledListQueryDto } from './dto/safety-form.dto';
 
@@ -54,10 +55,11 @@ const items = (list: Prisma.Sql) =>
 /**
  * Every filed form as one list. `ref`: the code a submission or a sales ticket has in the app.
  * JSAs and permits are submissions, with whatever is filed on the phones; the rest is read
- * from the client's own records. A calibration or rental report has one line per asset on it, as the client counted them.
+ * from the client's own records. A form made from a ready template stands with the client's of its kind. A calibration or rental report has one line per asset on it, as the client counted them.
  */
 const FILED = Prisma.sql`
-  SELECT s.id, CASE f.code WHEN 'SF-HANDOFF-JSA' THEN 'job-safety-analysis' WHEN 'SF-HANDOFF-PTW' THEN 'permit-to-work' ELSE f.code END AS kind,
+  SELECT s.id, CASE f.code WHEN 'SF-HANDOFF-JSA' THEN 'job-safety-analysis' WHEN 'SF-HANDOFF-PTW' THEN 'permit-to-work'
+      ELSE COALESCE(${readyFiledKind(Prisma.sql`f.code`)}, f.code) END AS kind,
     CASE f.code WHEN 'SF-HANDOFF-JSA' THEN CASE WHEN s."submissionNumber" LIKE '%-JSA' THEN 'JSA' ELSE 'JSA-NEW' END
       WHEN 'SF-HANDOFF-PTW' THEN COALESCE(s."formName", f.title) ELSE f.title END AS name,
     COALESCE(s."submissionNumber", s.code) AS number,
@@ -103,7 +105,7 @@ const FILED = Prisma.sql`
     FROM "HandoffRecord" WHERE dataset = 'work_order') h,
     jsonb_array_elements_text(CASE WHEN jsonb_typeof(h.tickets) = 'array' THEN h.tickets ELSE '[]'::jsonb END) AS t(number)`;
 
-/** Where one opens: a form's own page, or the page of the stop card, incident or sales ticket it became. */
+/** Where one opens: a form's own page, or the page of the client's stop card, incident or sales ticket it became. */
 export function filedHref({
   id,
   kind,
@@ -114,8 +116,9 @@ export function filedHref({
 }: Pick<Row, 'id' | 'kind' | 'number' | 'ticket' | 'job' | 'client'>): string {
   const at = (path: string, ref: string) =>
     `${path}/${encodeURIComponent(ref)}`;
-  if (kind === 'bbs-stop-card') return at('/safety/bbs', number);
-  if (kind === 'incident-investigation') return at('/safety/incidents', number);
+  if (client && kind === 'bbs-stop-card') return at('/safety/bbs', number);
+  if (client && kind === 'incident-investigation')
+    return at('/safety/incidents', number);
   if (kind === 'sales-ticket') {
     if (ticket) return at('/operations/sales-tickets', ticket);
     // A few client tickets were never made into one of the app's: their job shows them.
@@ -195,7 +198,7 @@ export class FiledListService {
     return found;
   }
 
-  /** A form filed in the app is its own kind, by the code of its template. */
+  /** A form made in the app from no template is its own kind, by its code. */
   private async titles() {
     const own = await this.prisma.safetyForm.findMany({
       select: { code: true, title: true },

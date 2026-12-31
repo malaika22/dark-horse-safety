@@ -6,11 +6,24 @@
  *   phone number, customer or place is in this file.
  * - What the app keeps with every form is not asked again: who filled it in, when, where the phone was, and the time of the
  *   signature. The company and the work number are asked, because these forms can also be filed without a job.
- * - Lines are numbered as in ready-forms.cjs (`reading__2__dba`). What a line needs once it is started has
+ * - The phone has no repeating lines, so a group has a fixed number of numbered ones (`reading__2__dba`). What a line needs once it is started has
  *   `validation.requiredInLine`; only what every form must have is `required` on line 1.
  * - The sales ticket is not here: it is sent with POST /jobs/:id/sales-ticket, so its amounts reach billing.
  */
-const { fields: { text, number, time, date, gps, photo, signature, choice, several, yesNo, must, when, section } } = require('./ready-forms.cjs');
+const field = (type) => (id, label, more = {}) => ({ id, type, label, ...more });
+const text = field('TEXT');
+const number = field('NUMBER');
+const time = field('TIME');
+const date = field('DATE');
+const gps = field('GPS');
+const photo = field('PHOTO');
+const signature = field('SIGNATURE');
+const choice = (id, label, options) => ({ id, type: 'SINGLE_CHOICE', label, options });
+const several = (id, label, options) => ({ id, type: 'MULTIPLE_CHOICES', label, options });
+const yesNo = (id, label) => choice(id, label, ['YES', 'NO']);
+const must = (...fields) => fields.map((one) => ({ ...one, required: true }));
+const when = (id, equals, fields) => fields.map((one) => ({ ...one, visibleWhen: { field: id, equals } }));
+const section = (id, title, ...fields) => ({ id, title, fields: fields.flat() });
 
 const CONDITION = ['GOOD', 'FAIR', 'REPAIRED', 'REQUIRES REPAIR', 'OUT OF SERVICE'];
 const EXTINGUISHER_CONDITION = ['GOOD', 'FAIR', 'REPAIRED', 'REQUIRES SERVICE', 'OUT OF SERVICE'];

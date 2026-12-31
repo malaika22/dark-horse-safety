@@ -82,6 +82,18 @@ export type SafetyFormDetail = SafetyFormHead & {
   neededBy: { rules: string[]; jobs: Array<{ id: string; code: string }> } | null;
 };
 
+/** A ready form to start from, and the forms that were made from it. */
+export type FormTemplate = {
+  code: string;
+  title: string;
+  about: string;
+  /** One of the forms the client approved. */
+  approved: boolean;
+  sections: SafetyFormSection[];
+  /** `older`: made from an edition before the one that is offered now. */
+  forms: Array<{ id: string; title: string; status: string; older: boolean }>;
+};
+
 export type SafetyFormSubmissionRow = {
   id: string;
   code: string;
@@ -198,6 +210,10 @@ export const safetyApi = {
   createForm(title: string) {
     return api.post<ApiData<SafetyFormDetail>>("/safety/forms", { title });
   },
+
+  /** The ready forms to start from, and a draft with all questions of one of them (admins only). */
+  formTemplates: () => api.get<ApiData<{ items: FormTemplate[] }>>("/safety/forms/templates"),
+  createFromTemplate: (code: string) => api.post<ApiData<SafetyFormDetail>>(`/safety/forms/templates/${code}`),
 
   /** The client's old forms by name, and how many filed forms there are in all. */
   clientForms: () => api.get<ApiData<{ items: ClientForm[]; filed: number }>>("/safety/forms/client"),

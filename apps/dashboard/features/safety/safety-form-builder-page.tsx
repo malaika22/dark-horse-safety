@@ -37,7 +37,7 @@ import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { useIsAdmin } from "@/features/settings/settings-frame";
-import { FormQuestions, askedWhen, formStatus } from "./safety-form-questions";
+import { FormQuestions, askedQuestions, askedWhen, formStatus } from "./safety-form-questions";
 
 function uid(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -135,7 +135,7 @@ function FieldRow({
   return (
     <div className={cn("flex items-start gap-2 rounded-lg p-2", selected && "ring-1 ring-[#3B82F6]")} onClick={onSelect}>
       <div className="min-w-0 flex-1 space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
-        <LabelBox label="Question" value={field.label} onChange={(label) => onChange({ ...field, label })} onFocus={onSelect} />
+        <LabelBox label="Question" value={field.label} lines={field.type === "STATIC_TEXT"} onChange={(label) => onChange({ ...field, label })} onFocus={onSelect} />
         <p>
           {sentenceCase(field.type.replace(/_/g, " "))}
           {field.required ? " · Required" : ""}
@@ -148,17 +148,17 @@ function FieldRow({
   );
 }
 
-/** A question can be long: the box grows with it. */
-function LabelBox({ label, value, onChange, onFocus }: { label: string; value: string; onChange: (value: string) => void; onFocus?: () => void }) {
+/** A question can be long: the box grows with it. Only words to read (`lines`) can have more than one line. */
+function LabelBox({ label, value, lines, onChange, onFocus }: { label: string; value: string; lines?: boolean; onChange: (value: string) => void; onFocus?: () => void }) {
   return (
     <textarea
       aria-label={label}
       // For a browser that does not size the box to its text.
-      rows={Math.max(1, Math.ceil(value.length / 70))}
+      rows={value.split("\n").reduce((rows, text) => rows + Math.max(1, Math.ceil(text.length / 70)), 0)}
       className="field-sizing-content w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[14px] leading-5 text-[#E4E4E7] outline-none focus:border-[#3B82F6]"
       value={value}
       onFocus={onFocus}
-      onChange={(event) => onChange(event.target.value.replace(/\n/g, " "))}
+      onChange={(event) => onChange(lines ? event.target.value : event.target.value.replace(/\n/g, " "))}
     />
   );
 }
@@ -325,7 +325,7 @@ function FieldLibraryPanel({
         <div className="space-y-3 p-4">
           {selectedField ? (
             <>
-              <LabelBox label="Question" value={selectedField.label} onChange={(label) => onUpdateField({ ...selectedField, label })} />
+              <LabelBox label="Question" value={selectedField.label} lines={selectedField.type === "STATIC_TEXT"} onChange={(label) => onUpdateField({ ...selectedField, label })} />
               {asked ? (
                 <div className="space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
                   <p>{asked}</p>
@@ -659,6 +659,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   }
 
   const allFields = sections.flatMap((section) => section.fields);
+  const asked = askedQuestions(sections);
   const selectedField = allFields.find((field) => field.id === selectedFieldId) ?? null;
   const client = Boolean(form?.clientHistory);
   const live = form?.status === "ACTIVE";
@@ -678,8 +679,8 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
               client
                 ? []
                 : [
-                    { label: "Questions", value: allFields.length.toLocaleString("en-US") },
-                    { label: "Required", value: allFields.filter((field) => field.required).length.toLocaleString("en-US") },
+                    { label: "Questions", value: asked.length.toLocaleString("en-US") },
+                    { label: "Required", value: asked.filter((field) => field.required).length.toLocaleString("en-US") },
                     { label: "Last changed", value: formatYardDate(form.updatedAt) },
                     { label: "Last saved by", value: form.updatedByName ? personCase(form.updatedByName) : null },
                   ]
@@ -781,7 +782,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                 {
                   id: "questions",
                   label: "Questions",
-                  count: allFields.length,
+                  count: asked.length,
                   empty: !allFields.length && { title: "No questions yet", why: "A form without questions can't be published." },
                   render: () => <FormQuestions sections={form.sections} />,
                 },
