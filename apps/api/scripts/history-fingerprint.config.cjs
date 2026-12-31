@@ -221,7 +221,9 @@ const tables = {
   },
   TimeEntry: {
     history: `"importKey" IS NOT NULL`,
-    ignored: 'clockInAt clockOutAt code', // set by the mobile clock only
+    // clockInAt, clockOutAt, code: set by the mobile clock only. workOrderId: the link the data step time-jobs puts
+    // beside the client's typed code (workOrderCode, which stays hashed).
+    ignored: 'clockInAt clockOutAt code workOrderId',
     columns: `id employeeId workDate cycleLabel workOrderShort workOrderCode category clockIn clockOut source hours
       workHours travelHours billable gpsFlagged gpsLabel status locked correctionRequested notes gpsTrail
       archivedAt createdAt systemSuggestedHours correctionApplied correctionReason jobLocation jobType

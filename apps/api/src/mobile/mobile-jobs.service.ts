@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, UnprocessableEntity
 import { Prisma } from '@prisma/client';
 import { assertNotClientRecord } from '../common/client-record';
 import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
+import { tieJobTime } from '../hr/time-entries/job-time';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
@@ -590,8 +591,13 @@ export class MobileJobsService {
         });
         t = { id: existing.id, code: existing.code, status: 'SUBMITTED' };
       } else {
-        t = await this.prisma.salesTicket.create({
-          data: { code: `ST-M-${Date.now().toString(36).toUpperCase()}`, workOrderId: a.workOrderId, customerId: a.workOrder.customerId, employeeId: employee.id, ...common, detailPacket: detail },
+        // The ticket and the job's time that now belongs to it are saved together.
+        t = await this.prisma.$transaction(async (tx) => {
+          const made = await tx.salesTicket.create({
+            data: { code: `ST-M-${Date.now().toString(36).toUpperCase()}`, workOrderId: a.workOrderId, customerId: a.workOrder.customerId, employeeId: employee.id, ...common, detailPacket: detail },
+          });
+          await tieJobTime(tx, a.workOrderId);
+          return made;
         });
       }
       await this.prisma.mobileNotification.updateMany({ where: { userId, type: 'SALES_TICKET_NEEDS_CORRECTION', dedupeKey: { startsWith: `st:${t.id}` } }, data: { resolved: true } });

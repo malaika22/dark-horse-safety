@@ -66,6 +66,8 @@ function setup(ticket: Row | null, closeout: Row | null = null) {
       findFirst: jest.fn(() => Promise.resolve(joined())),
       updateMany: jest.fn(updateMany('ticket')),
       create: jest.fn(create('ticket', 'SUBMITTED')),
+      // tieJobTime: the job has no ticket to tie time to in these tests.
+      findMany: jest.fn().mockResolvedValue([]),
     },
     closeoutReview: {
       findUnique: jest.fn(() => Promise.resolve(db.closeout)),

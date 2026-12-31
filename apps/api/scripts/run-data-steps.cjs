@@ -44,6 +44,8 @@ const STEPS = [
   { id: 'job-po', script: 'fill-job-po.cjs', needs: ['v8'] },
   // Five safety forms made from the client's own questions, as drafts: an admin publishes them.
   { id: 'ready-forms', script: 'add-ready-forms.cjs' },
+  // The job of each time entry, as a link beside the typed code (P6-S8). After the loaders that rewrite the codes.
+  { id: 'time-jobs', script: 'link-time-jobs.cjs', needs: ['links-after-v8'] },
 ];
 
 const LAST_RUN = 'data-steps';

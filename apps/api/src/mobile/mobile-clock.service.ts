@@ -3,6 +3,7 @@ import { Prisma, TimeEntry, TimeEntryCategory } from '@prisma/client';
 import { NOT_CLIENT, isClientRecord } from '../common/client-record';
 import { nextCode } from '../common/services/next-code';
 import { JobFlowService, jobOnHold, technicianUser } from '../crm/work-orders/job-flow.service';
+import { tieJobTime } from '../hr/time-entries/job-time';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClockInDto, ClockOutDto, GpsExplanationDto, PauseDto, QueueReportDto, ResumeDto, SyncDto } from './dto/mobile.dto';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, hhmm, isoDate, newNote, num } from './mobile-context.service';
@@ -132,6 +133,7 @@ export class MobileClockService {
             cycleLabel,
             workOrderShort: wo?.code,
             workOrderCode: wo?.code,
+            workOrderId: wo?.id,
             category,
             clockIn: hhmm(at),
             clockInAt: at,
@@ -153,6 +155,8 @@ export class MobileClockService {
             editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
           },
         });
+        // Time clocked after the job's ticket was made is on that ticket too.
+        if (wo) await tieJobTime(tx, wo.id);
         // The first clock-in by someone who is on the job starts it; later ones, and other jobs' states, change nothing.
         const onJob = wo && (await tx.dispatchAssignment.count({ where: { workOrderId: wo.id, employeeId: e.id, status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] } } }));
         if (wo && onJob && !isClientRecord('JOB', wo)) await this.flow.tryMove(tx, wo.id, 'START', { by: 'TECHNICIAN', user: technicianUser(userId) });
