@@ -119,7 +119,7 @@ export function DispatchList({ cards, menu }: { cards: DispatchCard[]; menu: (ca
       : []),
   ];
   return (
-    <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3">
+    <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2">
       <RecordTable
         label="Jobs of the week"
         className="sm:min-w-[1000px]"

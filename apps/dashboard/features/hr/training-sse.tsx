@@ -23,7 +23,7 @@ const SSE_MAX = 130;
 const BY_WORDS: Record<HrSseForm["by"], string> = { MENTOR: "Mentor", SSE: "SSE", ONBOARDING: "Onboarding form" };
 
 const quiet = "text-[#A1A1AA]";
-const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3";
+const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2";
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 const under = (text: React.ReactNode) => <span className={cn("block text-[13px]", quiet)}>{text}</span>;
 /** "—" is a form that names nobody. */

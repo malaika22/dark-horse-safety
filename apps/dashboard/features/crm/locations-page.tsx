@@ -342,7 +342,7 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
               />
             ) : null}
             {view === "list" ? (
-              <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3">
+              <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2">
                 <RecordTable label="Sites" className="sm:min-w-[960px]" columns={COLUMNS} rows={rows} getKey={(site) => site.id} rowHref={(site) => `/crm/locations/${site.id}`} menu={rowMenu} />
               </div>
             ) : null}

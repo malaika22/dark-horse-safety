@@ -355,7 +355,7 @@ function Billing() {
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable label={words.title} className="sm:min-w-[980px]" columns={columnsFor(view, view === "hours" || Boolean(data.hours), href, toInvoice && canManage ? { rows: picked, onPick: (row) => setPicked((rows) => (rows.some(({ id }) => id === row.id) ? rows.filter(({ id }) => id !== row.id) : [...rows, row])) } : null)} rows={items} getKey={(row) => row.id} rowHref={href} />
           </div>
           {view === "noticket" ? null : <p className={cn("font-sans text-[13px] leading-5", quiet)}>“Charged as” is read from the names of the items on the ticket. Worked hours come from the time entries on that ticket.</p>}
