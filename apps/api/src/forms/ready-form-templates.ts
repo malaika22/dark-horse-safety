@@ -11,8 +11,8 @@ import type { ReadyFormCode } from './ready-forms';
  * - `required`: at least 98 of 100 of the client's forms that asked it have an answer. Never a picture, and never what is
  *   only known after the work (exit times, the end of the job), because a form is filed once, often before the work.
  * - The phone has no repeating lines, so a group has a fixed number of them: field `crew__2__name`, question "2. NAME".
- *   About nine in ten of the client's forms fit; only the first line can be required. The form viewer makes a table of
- *   them again (form-view appFormBody), one per section.
+ *   About nine in ten of the client's forms fit. What a line needs is required on the first line, and on any other once
+ *   it is started (`requiredInLine`). The form viewer makes a table of them again (form-view appFormBody), one per section.
  * - Labels stay in capitals: form-checks and safety-questions know the client's questions by them.
  * - `leftOut`: every question of the client's form that is not asked, with the reason (ready-forms.spec.ts checks that
  *   none is missing).
@@ -26,6 +26,7 @@ type Field = {
   placeholder?: string;
   required?: boolean;
   options?: string[];
+  validation?: { requiredInLine?: true; maxPhotos?: number };
   visibleWhen?: { field: string; equals: string };
 };
 type Section = { id: string; title: string; fields: Field[] };
@@ -49,7 +50,7 @@ const GAS = 'Number, OL or NA';
 const PHONE = 'Phone number';
 const OTHER_PLACE = "Only when it is not the job's own location";
 
-type More = { placeholder?: string };
+type More = Pick<Field, 'placeholder' | 'validation'>;
 const field = (type: Field['type']) => (id: string, label: string, more: More = {}): Field => ({ id, type, label, ...more });
 const text = field('TEXT');
 const number = field('NUMBER');
@@ -57,6 +58,8 @@ const date = field('DATE');
 const time = field('TIME');
 const position = field('GPS');
 const photo = field('PHOTO');
+/** Several pictures in one question, where the paper prints "PICTURE #1", "PICTURE #2" ... */
+const pictures = (id: string, label: string, maxPhotos: number) => photo(id, label, { validation: { maxPhotos } });
 const signature = field('SIGNATURE');
 /** Words to read; nothing to answer. */
 const read = field('STATIC_TEXT');
@@ -68,16 +71,22 @@ const yesNo = (id: string, label: string) => choice(id, label, YES_NO);
 
 const must = (...fields: Field[]) => fields.map((one): Field => ({ ...one, required: true }));
 const when = (id: string, equals: string, fields: Field[]) => fields.map((one): Field => ({ ...one, visibleWhen: { field: id, equals } }));
-/** `count` lines of the same questions. What is required is required on the first line only. */
-const lines = (group: string, count: number, fields: Field[]) =>
+/**
+ * `count` lines of the same questions. What is required belongs to every line that was started; `first`: line 1 has to be
+ * there.
+ */
+const lines = (group: string, count: number, fields: Field[], { first = true, inLine = true } = {}) =>
   Array.from({ length: count }, (_, at) =>
     fields.map(({ required, ...one }): Field => ({
       ...one,
       id: `${group}__${at + 1}__${one.id}`,
       label: count > 1 ? `${at + 1}. ${one.label}` : one.label,
-      ...(required && at === 0 ? { required: true } : {}),
+      ...(required && inLine ? { validation: { ...one.validation, requiredInLine: true as const } } : {}),
+      ...(required && first && at === 0 ? { required: true } : {}),
     })),
   ).flat();
+/** The three separate permits are on live already, so they stay as they were: only their line 1 asks for it. */
+const LIVE = { inLine: false };
 const section = (id: string, title: string, ...fields: Array<Field | Field[]>): Section => ({ id, title, fields: fields.flat() });
 
 const FILED = 'The app keeps the customer, the job, the date and the technician with every form';
@@ -413,10 +422,7 @@ const PTW: ReadyForm = {
       yesNo('equipment_put_away', 'ALL DARK HORSE SAFETY TOOLS & EQUIPMENT HAVE BEEN CLEANED AND PUT AWAY'),
       must(signature('technician_1_signature', 'DARK HORSE SAFETY TECHNICIAN #1')),
       signature('technician_2_signature', 'DARK HORSE SAFETY TECHNICIAN #2'),
-      photo('photo_1', 'PHOTO #1'),
-      photo('photo_2', 'PHOTO #2'),
-      photo('photo_3', 'PHOTO #3'),
-      photo('photo_4', 'PHOTO #4')),
+      pictures('photos', 'PHOTOS', 4)),
   ],
   leftOut: [
     SYSTEM_MADE,
@@ -496,9 +502,9 @@ const HOT_WORK: ReadyForm = {
         ...must(text('h2s', 'H2S (0PPM - 10PPM)', { placeholder: GAS }), text('co', 'CO (35PPM - 200PPM)', { placeholder: GAS })),
         text('norm', 'NORM (<50 uR/Hr)', { placeholder: GAS }),
         text('benzene', 'BENZENE / C6H6 (0PPM - 1PPM)', { placeholder: GAS }),
-      ])),
+      ], LIVE)),
     section('crew', 'Crew sign-off',
-      lines('crew', 4, must(text('name', 'NAME'), time('time', 'TIME STAMP'), signature('signature', 'SIGNATURE')))),
+      lines('crew', 4, must(text('name', 'NAME'), time('time', 'TIME STAMP'), signature('signature', 'SIGNATURE')), LIVE)),
     section('end', 'End of the job',
       must(signature('technician_signature', 'TECHNICIAN SIGNATURE')),
       text('company_rep_name', 'COMPANY REP NAME'),
@@ -574,7 +580,7 @@ const CONFINED_SPACE: ReadyForm = {
         ),
         text('norm', 'NORM (<50 uR/Hr)', { placeholder: GAS }),
         text('benzene', 'BENZENE (0PPM - 1PPM / 1PPM TWA)', { placeholder: GAS }),
-      ])),
+      ], LIVE)),
     section('entry_log', 'Entry log',
       lines('entry', 5, [text('name', 'NAME'), time('in', 'ENTRY TIME'), time('out', 'EXIT TIME')])),
     section('crew', 'Crew sign-off',
@@ -584,7 +590,7 @@ const CONFINED_SPACE: ReadyForm = {
         yesNo('training_valid', 'IS CONFINED SPACE TRAINING VALID?'),
         time('time', 'TIME STAMP'),
         signature('signature', 'SIGNATURE'),
-      ))),
+      ), LIVE)),
     section('rescue', 'Rescue', must(text('rescue_procedures', 'RESCUE PROCEDURES'))),
     section('end', 'End of the job',
       must(signature('technician_signature', 'TECHNICIAN SIGNATURE'), signature('company_rep_signature', 'COMPANY REP SIGNATURE')),
@@ -663,7 +669,7 @@ const RESCUE_PLAN: ReadyForm = {
       must(text('space_description', 'DESCRIPTION OF SPACE'))),
     section('pictures', 'Pictures', photo('image_1', 'IMAGE 1'), photo('image_2', 'IMAGE 2'), photo('image_3', 'IMAGE 3'), photo('image_4', 'IMAGE 4')),
     section('crew', 'Crew sign-off',
-      lines('crew', 6, must(text('name_company', 'NAME & COMPANY'), time('time', 'TIME STAMP'), signature('signature', 'SIGNATURE')))),
+      lines('crew', 6, must(text('name_company', 'NAME & COMPANY'), time('time', 'TIME STAMP'), signature('signature', 'SIGNATURE')), LIVE)),
     section('end', 'End of the job',
       must(signature('technician_1_signature', 'TECHNICIAN #1 SIGNATURE')),
       signature('technician_2_signature', 'TECHNICIAN #2 SIGNATURE'),
@@ -695,9 +701,7 @@ const CUSTOMER_OWNED: ReadyForm = {
       ])),
     section('summary', 'Summary',
       must(signature('employee_signature', 'EMPLOYEE SIGNATURE')),
-      photo('picture_1', 'PICTURE #1'),
-      photo('picture_2', 'PICTURE #2'),
-      photo('picture_3', 'PICTURE #3')),
+      pictures('pictures', 'PICTURES', 3)),
   ],
   leftOut: [SYSTEM_MADE, ['Company information', ['COMPANY NAME', 'WORK NUMBER'], FILED]],
 };
@@ -764,11 +768,7 @@ const RENTAL: ReadyForm = {
         ...must(text('number', 'ASSET NUMBER')),
         text('description', 'ASSET DESCRIPTION'),
         ...must(choice('condition', 'EQUIPMENT CONDITION', ['GOOD', 'DAMAGED', 'REPLACED'])),
-        // The paper prints the same words four times; two questions of one line cannot share a name.
-        photo('picture_1', 'PICTURE OF EQUIPMENT #1'),
-        photo('picture_2', 'PICTURE OF EQUIPMENT #2'),
-        photo('picture_3', 'PICTURE OF EQUIPMENT #3'),
-        photo('picture_4', 'PICTURE OF EQUIPMENT #4'),
+        pictures('pictures', 'PICTURES OF EQUIPMENT', 4),
       ])),
     section('summary', 'Summary', text('notes', 'NOTES'), must(signature('technician_signature', 'TECHNICIAN SIGNATURE'))),
   ],
@@ -879,12 +879,7 @@ const INCIDENT: ReadyForm = {
       text('witnesses', 'NAMES OF WITNESSES'),
       text('actions', 'ACTIONS RECOMMENDED OR TO BE TAKEN TO PREVENT RECURRENCE')),
     section('pictures', 'Pictures of damage',
-      photo('picture_1', 'PICTURE #1'),
-      photo('picture_2', 'PICTURE #2'),
-      photo('picture_3', 'PICTURE #3'),
-      photo('picture_4', 'PICTURE #4'),
-      photo('picture_5', 'PICTURE #5'),
-      photo('picture_6', 'PICTURE #6')),
+      pictures('pictures', 'PICTURES', 6)),
     section('signatures', 'Signatures',
       must(text('investigator_name', 'INVESTIGATOR NAME'), signature('investigator_signature', 'INVESTIGATOR SIGNATURE')),
       text('supervisor_name', 'SUPERVISOR NAME'),
@@ -897,15 +892,14 @@ const AGENTS = ['ABC', 'BC', 'CO2', 'PK', 'K', 'HALON'];
 const SIZES = ['2.5#', '5#', '10#', '20#', '30#', '150#'];
 const YEAR = 'Year, or month and year';
 const BREATHING_AIR = 'breathing_air';
-/** Equipment of a rig: a line for each, with its state and two pictures. */
+/** Equipment of a rig: a line for each, with its state and up to two pictures. */
 const equipment = (count: number, group: string) =>
   lines(group, count, [
     ...must(text('description', 'EQUIPMENT DESCRIPTION')),
     text('serial', 'SERIAL # (IF APPLICABLE)'),
     text('expiration', 'EXPIRATION DATE (IF APPLICABLE)', { placeholder: 'Month and year, or NA' }),
     ...must(choice('condition', 'OVERALL CONDITION', ['GOOD', 'FAIR', 'REQUIRES REPAIR', 'REPAIRED', 'OUT OF SERVICE'])),
-    photo('picture_1', 'PICTURE #1'),
-    photo('picture_2', 'PICTURE #2'),
+    pictures('pictures', 'PICTURES', 2),
   ]);
 
 const RIG_INSPECTION: ReadyForm = {
@@ -944,11 +938,10 @@ const RIG_INSPECTION: ReadyForm = {
       // Not every rig has monitors.
       lines('monitor', 9, [
         text('serial', 'SERIAL NUMBER'),
-        text('brand', 'BRAND'),
-        choice('result', 'PASS / FAIL / REPAIR', ['PASS', 'FAIL', 'REPAIR']),
+        ...must(text('brand', 'BRAND'), choice('result', 'PASS / FAIL / REPAIR', ['PASS', 'FAIL', 'REPAIR'])),
         photo('front', 'FRONT'),
         photo('back', 'BACK'),
-      ])),
+      ], { first: false })),
     section('equipment', 'Equipment description', equipment(5, 'item')),
     section('breathing', 'Breathing air equipment inspection',
       must(yesNo(BREATHING_AIR, 'IS THERE BREATHING AIR EQUIPMENT ON THIS RIG')),

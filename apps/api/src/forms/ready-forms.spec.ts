@@ -7,7 +7,7 @@ import { foldsNo, formProblems, formSummary, gasLimit } from './form-checks';
 import type { FormLayout } from './form-layouts';
 import { appAnswerTo, appFormBody } from './form-view';
 import { READY_FORMS, type ReadyForm } from './ready-form-templates';
-import { readyFormCode, readyFormKind, readyTemplateOf, type ReadyFormCode } from './ready-forms';
+import { READY_KINDS, readyFormCode, readyFormKind, readyTemplateOf, type ReadyFormCode } from './ready-forms';
 import { isSorted } from './safety-questions';
 
 const LAYOUTS = JSON.parse(gunzipSync(readFileSync(join(__dirname, '..', '..', 'data', 'form-layouts.json.gz'))).toString('utf8')) as Record<string, FormLayout>;
@@ -142,8 +142,11 @@ const NOT_PRINTED: Partial<Record<ReadyFormCode, string[]>> = {
 const form = (code: ReadyFormCode) => READY_FORMS.find((one) => one.code === code)!;
 const fields = ({ sections }: ReadyForm) => sections.flatMap((section) => section.fields);
 const plain = (label: string) => label.replace(/^\d+\.\s*/, '').replace(/\s+/g, ' ').trim();
+/** The paper prints "PICTURE #1", "PICTURE #2" where one question takes that many: "PICTURES". */
+const printedAs = ({ label, validation }: ReadyForm['sections'][number]['fields'][number]) =>
+  Array.from({ length: validation?.maxPhotos ?? 1 }, (_, at) => (validation?.maxPhotos ? `${plain(label).replace(/^(PICTURE|PHOTO)S/, '$1')} #${at + 1}` : plain(label)));
 /** "Section / QUESTION" of all that is asked, each line's question once; words to read are not questions. */
-const askedOn = (one: ReadyForm) => [...new Set(one.sections.flatMap(({ title, fields: list }) => list.filter(({ type }) => type !== 'STATIC_TEXT').map(({ label }) => `${title} / ${plain(label)}`)))];
+const askedOn = (one: ReadyForm) => [...new Set(one.sections.flatMap(({ title, fields: list }) => list.filter(({ type }) => type !== 'STATIC_TEXT').flatMap((field) => printedAs(field).map((label) => `${title} / ${label}`))))];
 const leftOutOf = (one: ReadyForm) => one.leftOut.flatMap(([section, questions]) => questions.map((question) => `${section} / ${question}`));
 /** An invented answer to a question. */
 const answer = ({ type, options, label }: MobileField): unknown =>
@@ -168,8 +171,8 @@ describe.each(READY_FORMS.map((one) => [one.title, one] as const))('the ready-ma
     const { sections } = normalizeDefinition(one.sections);
     const sent = sections.flatMap((section) => section.fields);
     expect(sections.map(({ key, title }) => [key, title])).toEqual(one.sections.map(({ id, title }) => [id, title]));
-    expect(sent.map(({ key, type, label, required, options, visibleWhen }) => ({ key, type, label, required, options, visibleWhen }))).toEqual(
-      fields(one).map(({ id, type, label, required, options, visibleWhen }) => ({ key: id, type, label, required: Boolean(required), options: options ?? [], visibleWhen: visibleWhen ?? null })),
+    expect(sent.map(({ key, type, label, required, options, validation, visibleWhen }) => ({ key, type, label, required, options, validation, visibleWhen }))).toEqual(
+      fields(one).map(({ id, type, label, required, options, validation, visibleWhen }) => ({ key: id, type, label, required: Boolean(required), options: options ?? [], validation: validation ?? {}, visibleWhen: visibleWhen ?? null })),
     );
     expect(new Set(sent.map((field) => field.key)).size).toBe(sent.length);
     expect(new Set(sections.map((section) => section.key)).size).toBe(sections.length);
@@ -182,7 +185,7 @@ describe.each(READY_FORMS.map((one) => [one.title, one] as const))('the ready-ma
 
   it('never requires a picture, or a line after the first', () => {
     const required = fields(one).filter((field) => field.required);
-    expect(required.filter((field) => field.type === 'PHOTO')).toEqual([]);
+    expect([...required, ...fields(one).filter((field) => field.validation?.requiredInLine)].filter((field) => field.type === 'PHOTO')).toEqual([]);
     expect(required.filter((field) => /__(?!1__)\d+__/.test(field.id))).toEqual([]);
   });
 
@@ -256,6 +259,38 @@ describe('the kind of a form made from a template', () => {
     expect(readyTemplateOf('SF-READY-JSA')).toEqual({ template: 'SF-READY-JSA', edition: 1 });
     expect([form('SF-READY-JSA').edition, form('SF-READY-PTW').edition, form('SF-READY-PTW-HOT-WORK').edition]).toEqual([2, 2, 1]);
     for (const code of ['SF-HOT-WORK-CHECK', 'SF-READY-OTHER', 'SF-READY-JSA-COPY', 'SF-HANDOFF-JSA']) expect([readyTemplateOf(code), readyFormKind(code)]).toEqual([null, {}]);
+  });
+});
+
+describe("the phone app's own versions of the papers (scripts/field-forms.cjs)", () => {
+  const { FIELD_FORMS } = jest.requireActual<{ FIELD_FORMS: Array<{ code: string }> }>('../../scripts/field-forms.cjs');
+  it('are of the kind of the template for the same paper; a purchase order is of none', () => {
+    expect(Object.fromEntries(FIELD_FORMS.map(({ code }) => [code, readyTemplateOf(code)?.template ?? null]))).toEqual({
+      'SF-FIELD-CUSTOMER-EQUIPMENT': 'SF-READY-CUSTOMER-OWNED', 'SF-FIELD-NOISE': 'SF-READY-NOISE', 'SF-FIELD-RENTAL-EQUIPMENT': 'SF-READY-RENTAL',
+      'SF-FIELD-MONITOR-INSPECTION': 'SF-READY-CALIBRATION', 'SF-FIELD-VENDOR-PO': null, 'SF-FIELD-GAS-SAMPLING': 'SF-READY-AIR-QUALITY', 'SF-FIELD-BBS-STOP-CARD': 'SF-READY-BBS',
+      'SF-FIELD-FIRE-EXTINGUISHER': 'SF-READY-EXTINGUISHER', 'SF-FIELD-INCIDENT': 'SF-READY-INCIDENT', 'SF-FIELD-AXIS-RIG': 'SF-READY-RIG-INSPECTION',
+    });
+    expect([readyFormKind('SF-FIELD-NOISE'), readyFormKind('SF-FIELD-VENDOR-PO')]).toEqual([READY_KINDS['SF-READY-NOISE'].meta, {}]);
+    // Another version, not an older one.
+    expect(readyTemplateOf('SF-FIELD-NOISE')).toEqual({ template: 'SF-READY-NOISE', differs: expect.any(String) as string });
+  });
+});
+
+describe('a line that was started', () => {
+  const missing = (code: ReadyFormCode, set: Record<string, unknown>) => {
+    const { definition, values } = filled(form(code), set);
+    return Object.keys(validateValues(definition, values, { draft: false })).sort();
+  };
+  it('needs what the paper asks on every line', () => {
+    expect(missing('SF-READY-NOISE', { reading__3__place: 'QA PUMP' })).toEqual(['reading__3__hearing_protection', 'reading__3__reading']);
+    expect(missing('SF-READY-JSA', { crew__2__name: 'Pat Example' })).toEqual(['crew__2__company_position', 'crew__2__signature', 'crew__2__time']);
+  });
+  it('is not needed on a rig without monitors, and there the serial number can be missing', () => {
+    expect(missing('SF-READY-RIG-INSPECTION', { breathing_air: 'NO' })).toEqual([]);
+    expect(missing('SF-READY-RIG-INSPECTION', { breathing_air: 'NO', monitor__1__brand: 'QA' })).toEqual(['monitor__1__result']);
+  });
+  it('asks no more than before on the three permits that are on live', () => {
+    expect(missing('SF-READY-PTW-HOT-WORK', { crew__2__name: 'Pat Example' })).toEqual([]);
   });
 });
 

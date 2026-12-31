@@ -102,7 +102,10 @@ export const CHARGED_TICKET = {
 
 /** The technician's lines, then the office's own. */
 const appLines = (lines: TicketLine[], office: OfficeLine[]): BillLine[] => [
-  ...lines.map((l) => billLine(l.item, l.qty, l.rate, l.amount)),
+  ...lines.map((l) => {
+    const line = billLine(l.item, l.qty, l.rate, l.amount);
+    return l.unit ? { ...line, unit: l.unit === 'EACH' ? null : l.unit } : line;
+  }),
   ...office.map(({ label, amount, ...line }) => ({ item: label, quantity: null, unit: null, unitPrice: null, total: amount, office: line })),
 ];
 

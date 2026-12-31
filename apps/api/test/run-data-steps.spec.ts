@@ -125,15 +125,16 @@ describe('data steps runner', () => {
       'job-po',
       'time-jobs',
       'expense-people',
+      'field-forms',
     ]);
     expect(first).toMatchObject({ failed: [], waiting: [] });
 
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(11);
+    expect(second.done).toHaveLength(12);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 11 steps are done',
+      'Data steps: nothing to do, all 12 steps are done',
     ]);
   });
 
@@ -141,9 +142,10 @@ describe('data steps runner', () => {
     const db = bench();
     db.exits.handoff = 1;
     const first = await db.start();
-    expect(db.started).toEqual(['media-ties', 'handoff']);
+    // The forms of the phone app's design need none of the client's records.
+    expect(db.started).toEqual(['media-ties', 'handoff', 'field-forms']);
     expect(first).toMatchObject({
-      ran: ['media-ties'],
+      ran: ['media-ties', 'field-forms'],
       failed: ['handoff'],
       waiting: [
         'links',
@@ -230,6 +232,7 @@ describe('data steps runner', () => {
       'job-po',
       'time-jobs',
       'expense-people',
+      'field-forms',
     ]);
     expect(first.done).toEqual([
       'handoff',
@@ -245,6 +248,7 @@ describe('data steps runner', () => {
       'job-po',
       'time-jobs',
       'expense-people',
+      'field-forms',
     ]);
     expect(db.table.has('step:links-after-v8')).toBe(true);
 
@@ -265,6 +269,7 @@ describe('data steps runner', () => {
         'step:job-po': '1',
         'step:time-jobs': '1',
         'step:expense-people': '1',
+        'step:field-forms': '1',
       },
       [...STEPS, { id: 'new-step', script: 'new.cjs', needs: ['v8'] }],
     );
@@ -284,6 +289,7 @@ describe('data steps runner', () => {
       'step:job-po': '1',
       'step:time-jobs': '1',
       'step:expense-people': '1',
+      'step:field-forms': '1',
       'supplement-links': 'customers,quotes',
     });
     await db.start();
@@ -310,6 +316,7 @@ describe('data steps runner', () => {
       'step:job-po': '1',
       'step:time-jobs': '1',
       'step:expense-people': '1',
+      'step:field-forms': '1',
     };
     const db = bench(live);
     // No key on the server: the script exits with 1.

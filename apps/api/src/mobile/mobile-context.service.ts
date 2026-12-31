@@ -134,6 +134,18 @@ export class MobileContext {
   ): Promise<T> {
     if (!clientRequestId) return fn();
     const key = `${userId}:${clientRequestId}`;
+    // Sent again while the first one still runs (the phone gave up waiting): it gets that one's answer.
+    // shortcut: only within this server process; claim the key in the database when the API runs on more than one.
+    const running = this.running.get(key);
+    if (running) return running as Promise<T>;
+    const answer = this.once(key, fn).finally(() => this.running.delete(key));
+    this.running.set(key, answer);
+    return answer;
+  }
+
+  private readonly running = new Map<string, Promise<unknown>>();
+
+  private async once<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const hit = await this.prisma.mobileRequestLog.findUnique({
       where: { key },
     });

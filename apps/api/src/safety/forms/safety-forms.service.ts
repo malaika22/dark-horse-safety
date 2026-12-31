@@ -132,7 +132,7 @@ export const formCode = (title: string) => {
     .replace(/[^A-Z0-9]+/g, '-')
     .slice(0, 24)
     .replace(/^-|-$/g, '');
-  return `SF-${/^(?:HANDOFF|READY)\b/.test(slug) ? 'FORM-' : ''}${slug || 'FORM'}`;
+  return `SF-${/^(?:HANDOFF|READY|FIELD)\b/.test(slug) ? 'FORM-' : ''}${slug || 'FORM'}`;
 };
 const CLIENT_READ_ONLY =
   "GoCanvas form from the client's history: read-only. Its questions were not captured; each submission shows its own answers.";
@@ -462,11 +462,14 @@ export class SafetyFormsService {
     return this.getOne(id);
   }
 
-  /** The ready templates, each with the forms already made from it: `older` ones were made before its questions changed. */
+  /**
+   * The ready templates, each with its forms that are there already: `older` ones were made before its questions changed,
+   * and one with `differs` is another version of the same paper.
+   */
   async templates() {
     const forms = await this.prisma.safetyForm.findMany({
       where: {
-        OR: READY_FORMS.map(({ code }) => ({ code: { startsWith: code } })),
+        OR: [{ code: { startsWith: 'SF-READY-' } }, { code: { startsWith: 'SF-FIELD-' } }],
       },
       orderBy: { createdAt: 'desc' },
       select: { id: true, code: true, title: true, status: true },
@@ -481,9 +484,10 @@ export class SafetyFormsService {
           sections: ready.sections,
           forms: forms.flatMap(({ code, ...form }) => {
             const made = readyTemplateOf(code);
-            return made?.template === ready.code
-              ? [{ ...form, older: made.edition < ready.edition }]
-              : [];
+            if (made?.template !== ready.code) return [];
+            return 'differs' in made
+              ? [{ ...form, older: false, differs: made.differs }]
+              : [{ ...form, older: made.edition < ready.edition }];
           }),
         })),
       },

@@ -73,6 +73,9 @@ const BAD_STATE = /^(?:FAIL(?:ED)?|BAD|POOR|REPAIR|OUT OF SERVICE|DAMAGED|DEFECT
 export const badItem = (question: string, answer: string | null) =>
   ASKS_STATE.test(question) && BAD_STATE.test((answer ?? '').trim());
 
+/** The "at risk" column of a stop card or hazard list. */
+const atRisk = (answer: string | null) => /^AT[ -]RISK$/i.test((answer ?? '').trim());
+
 // ---- Yes and No -------------------------------------------------------------------------------------------------
 
 /** The hazard lists of the two hot work forms: "BELTS, CONVEYORS & FEEDERS", "TANK TOPS" ... where No means it is not there. */
@@ -133,9 +136,11 @@ export function formProblems(sections: FormSection[]): FormProblem[] {
   const add = (kind: FormProblem['kind'], text: string, places: FormPlace[]) => problems.push({ kind, text, places });
   const gas: FormPlace[] = [];
   const items: FormPlace[] = [];
+  const risks: FormPlace[] = [];
   sections.forEach(({ table, ...section }, s) => {
     section.items.forEach((item, i) => {
       if (badItem(item.question, item.text)) items.push({ section: s, item: i, label: `${item.question}: ${item.text}` });
+      if (atRisk(item.text)) risks.push({ section: s, item: i, label: item.question });
     });
     if (!table) return;
     const readings = gasOf(table);
@@ -154,6 +159,7 @@ export function formProblems(sections: FormSection[]): FormProblem[] {
   if (gas.length) add('GAS', `${count(gas.length, 'gas reading')} outside the limits printed on the form`, gas);
   problems.push(...noAnswers(sections));
   if (items.length) add('ITEM', `${count(items.length, 'item')} did not pass the inspection`, items);
+  if (risks.length) add('ITEM', `${count(risks.length, 'point')} marked At risk`, risks);
   sections.forEach(({ table, title }, s) => {
     const [name, sign] = table ? signColumns(table) : [-1, -1];
     if (!table || sign < 0) return;

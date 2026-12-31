@@ -136,10 +136,12 @@ describe('a No that is a problem', () => {
   it('has each question in one list only, and only questions that are on a form', () => {
     const lists = [...Object.keys(NO_IS_BAD), ...NO_IS_FINE, ...NO_IS_UNCLEAR];
     expect(new Set(lists).size).toBe(lists.length);
-    // The ready templates ask some of them with the client's typing mistakes put right; forms made from an older edition
-    // still ask what is left out now.
-    const ready = READY_FORMS.flatMap(({ sections, leftOut }) => [...sections.flatMap(({ fields }) => fields.map(({ label }) => label)), ...leftOut.flatMap(([, left]) => left)]);
-    const labels = [...questions.map(({ label }) => label), ...ready].map((label) => label.replace(/^\d+\. /, ''));
+    // The ready templates and the forms of the phone app's design ask some of them with the client's typing mistakes put
+    // right; forms made from an older edition still ask what is left out now.
+    const { FIELD_FORMS } = jest.requireActual<{ FIELD_FORMS: Array<{ sections: Array<{ fields: Array<{ label: string }> }> }> }>('../../scripts/field-forms.cjs');
+    const ready = [...READY_FORMS, ...FIELD_FORMS].flatMap(({ sections }) => sections.flatMap(({ fields }) => fields.map(({ label }) => label)));
+    const left = READY_FORMS.flatMap(({ leftOut }) => leftOut.flatMap(([, questions]) => questions));
+    const labels = [...questions.map(({ label }) => label), ...ready, ...left].map((label) => label.replace(/^\d+\. /, ''));
     expect(lists.filter((one) => !(one.endsWith('…') ? labels.some((label) => label.startsWith(one.slice(0, -1).trim())) : labels.includes(one)))).toEqual([]);
     expect(isSorted('IS THE NEW QUESTION SORTED?')).toBe(false);
   });

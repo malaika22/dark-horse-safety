@@ -57,7 +57,7 @@ import { periodCalendar, periodInfo, resolvePeriod } from '../../common/utils/pe
 import { actorName, sealedAmount } from '../../hr/payroll-review/cycle-checks';
 import { currentStaffWhere } from '../../hr/employees/staff';
 import { recordFormId, type RecordKind } from '../../forms/form-records';
-import { READY_FILING_KINDS } from '../../forms/ready-forms';
+import { READY_FILING_KINDS, readyFormKind } from '../../forms/ready-forms';
 import { jobTypeNames, ruleAsks } from '../../forms/required-forms';
 import { assetForms, calibrationForms, jobCharges, openItems, uniqueForms, type FiledForm } from './work-order-detail';
 import { jobOverview } from './job-overview';
@@ -2777,7 +2777,8 @@ export class WorkOrdersService {
     ]);
     const by = (name: string | null) => (name?.trim() ? clientTechName(name) : null);
     const forms = submissions.map((s): FiledForm => {
-      const meta = (s.meta ?? {}) as { kind?: string; permitType?: string | null };
+      // One filed before its form had a kind has none of its own.
+      const meta = { ...readyFormKind(s.form.code), ...(s.meta as object | null) } as { kind?: string; permitType?: string | null };
       // The client's forms are known by their GoCanvas number, the app's by code.
       const handoffNumber = (s.values as { submission_number?: unknown } | null)?.submission_number;
       const isPermit = /JSA|PERMIT|PTW/i.test(`${s.form.title} ${s.form.code}`) || meta.kind === 'JSA' || meta.kind === 'PERMIT';

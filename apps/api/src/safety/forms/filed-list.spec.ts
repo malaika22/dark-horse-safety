@@ -55,6 +55,7 @@ describe('the code of a new form', () => {
     expect(formCode('Handoff JSA')).toBe('SF-FORM-HANDOFF-JSA');
     // Only a form made from a ready template has a code of one.
     expect(formCode('Ready JSA')).toBe('SF-FORM-READY-JSA');
+    expect(formCode('Field noise')).toBe('SF-FORM-FIELD-NOISE');
     expect(formCode('¿?')).toBe('SF-FORM');
   });
 });

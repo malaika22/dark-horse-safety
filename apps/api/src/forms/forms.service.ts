@@ -5,7 +5,7 @@ import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedP
 import { yardYmd } from '../common/utils/yard-time.util';
 import { customerIdsByName, linked } from '../fleet/common/record-links';
 import { MILES_PER_METER, haversineMeters } from '../mobile/mobile-context.service';
-import { normalizeDefinition, type MobileDefinition } from '../mobile/mobile-form-schema';
+import { definitionOf } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { formProblems, formSummary, markForm } from './form-checks';
 import { filingIn, filingOnRecord, placeOf, type Filing, type Place } from './filing-facts';
@@ -13,7 +13,7 @@ import { formLayout, type FormLayout } from './form-layouts';
 import {
   airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, submittalBody, type ClientRecord, type RecordKind,
 } from './form-records';
-import { reviewOf, roundsOf } from './form-review';
+import { reviewOf, roundsOf, sectionsOf } from './form-review';
 import { whyNotReturnable } from './form-review.service';
 import { answersFromPermit, answersFromRows, appFormBody, formBody, formChanges, type AppRound, type FormAnswers, type FormBody, type FormChange } from './form-view';
 
@@ -34,7 +34,7 @@ type Row = { source_row?: number; fields?: Record<string, unknown> };
 type DetailRow = { dataset: string; payload: Row & Record<string, unknown> };
 type Submission = SafetyFormSubmission & { form: { code: string; title: string; definition: Prisma.JsonValue } };
 const decided = {
-  id: true, round: true, decision: true, reason: true, decidedAt: true, decidedByName: true, endedAt: true,
+  id: true, round: true, decision: true, reason: true, decidedAt: true, decidedByName: true, endedAt: true, sections: true,
 } satisfies Prisma.FormReviewSelect;
 type Decided = Prisma.FormReviewGetPayload<{ select: typeof decided }>;
 
@@ -244,7 +244,12 @@ export class FormsService {
         decidedAt: standing?.decidedAt ?? null,
         /** Why it can't be returned, in words; null when it can. */
         returnBlocked: state === 'WAITING' ? ((await whyNotReturnable(this.prisma, row))?.message ?? null) : null,
-        rounds: roundsOf(decisions, row.submittedAt),
+        rounds: roundsOf(decisions, row.submittedAt).map((one) => ({
+          ...one,
+          decisions: one.decisions.map((decision) => ({ ...decision, sections: sectionsOf(answers.definition, decision.sections).map((section) => section.title) })),
+        })),
+        /** The sections a return can name. */
+        parts: answers.definition.sections.filter((section) => section.title && section.fields.some((field) => !field.displayOnly)).map(({ key, title }) => ({ key, title })),
       },
     };
   }
@@ -495,11 +500,11 @@ export class FormsService {
   }
 
   private appRound(row: Submission, { values, meta }: { values: Prisma.JsonValue; meta: Prisma.JsonValue }): AppRound & { place: Place | null; filledAt: Date | null; note: string | null } {
-    const kept = (meta ?? {}) as { definition?: MobileDefinition; signatureUrl?: string; capturedAt?: unknown; note?: string; gps?: { lat?: unknown; lng?: unknown } | null };
+    const kept = (meta ?? {}) as { signatureUrl?: string; capturedAt?: unknown; note?: string; gps?: { lat?: unknown; lng?: unknown } | null };
     const { lat, lng } = kept.gps ?? {};
     return {
       // As the form was when it was filled in; later versions may ask other things.
-      definition: Array.isArray(kept.definition?.sections) ? kept.definition : normalizeDefinition(row.form.definition),
+      definition: definitionOf(meta, row.form),
       values: (values ?? {}) as Record<string, unknown>,
       signatureUrl: kept.signatureUrl,
       place: typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null,

@@ -14,10 +14,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { pushUrl, useUrlValue } from "@/lib/use-url-search";
 import { FormQuestions, askedQuestions, formStatus } from "./safety-form-questions";
 
-/** Two of the approved papers are parts of the app, not forms to fill in. */
+/** Two of the approved papers are parts of the app, not forms to fill in. `form`: one there is for the same paper, and what to know about it. */
 const BUILT_IN = [
   { title: "Sales Ticket", about: "Technicians fill it in on the phone for each job.", href: "/operations/sales-tickets", link: "Open sales tickets" },
-  { title: "Vendor Purchase Order", about: "The office makes it for a job.", href: "/operations/purchase-orders", link: "Open purchase orders" },
+  { title: "Vendor Purchase Order", about: "The office makes it for a job.", href: "/operations/purchase-orders", link: "Open purchase orders", form: "SF-FIELD-VENDOR-PO", formNote: "What is filed on it does not become a purchase order." },
 ];
 
 const NEWER = "A newer approved version exists. Your form stays as it is until you change it.";
@@ -44,6 +44,8 @@ function Chooser() {
   const router = useRouter();
   const { askPrompt, dialogs } = useCrmDialogs();
   const { data, error, reload } = useRecordData("form-templates", () => safetyApi.formTemplates());
+  // Only for the forms of the papers that are built into the app: without the list the page still works.
+  const { data: list } = useRecordData("forms", () => safetyApi.listForms());
   const [busy, setBusy] = React.useState(false);
   const code = useUrlValue("form");
   const looking = data?.items.find((item) => item.code === code);
@@ -95,7 +97,7 @@ function Chooser() {
     <>
       {dialogs}
       <p className="max-w-3xl font-sans text-[14px] leading-5 text-[#A1A1AA]">
-        Pick a form to start from. You get a draft that you can read, change and publish. The forms do not ask who fills them in, when and where, nor the customer and work number of the job: the app keeps those by itself.
+        Pick a form to start from. You get a draft that you can read, change and publish. The forms do not ask who fills them in, when and where, nor the customer and work number of the job: the app keeps those by itself. On a form filed without a job, the customer is not known.
       </p>
       <RecordPanel title="Approved forms">{group(true)}</RecordPanel>
       <RecordPanel title="Single permits">{group(false)}</RecordPanel>
@@ -104,7 +106,7 @@ function Chooser() {
           items={BUILT_IN}
           getKey={(item) => item.title}
           render={(item) => (
-            <Choice title={item.title} about={item.about}>
+            <Choice title={item.title} about={item.about} more={item.form ? <Listed forms={list?.items.filter((form) => form.code === item.form) ?? []} note={item.formNote} /> : null}>
               <RecordLink href={item.href}>{item.link}</RecordLink>
             </Choice>
           )}
@@ -122,7 +124,9 @@ function Chooser() {
 }
 
 const onlyOlder = ({ forms }: FormTemplate) => forms.length > 0 && forms.every((form) => form.older);
-const pickLabel = (template: FormTemplate) => (onlyOlder(template) ? "Use the newer version" : template.forms.length ? "Make another copy" : "Use this form");
+/** `differs`: another version of the same paper, and how it differs. */
+type Listed = Pick<FormTemplate["forms"][number], "id" | "title" | "status"> & { differs?: string };
+const pickLabel = (template: FormTemplate) => (onlyOlder(template) ? "Use the newer version" : template.forms.length && template.forms.every((form: Listed) => form.differs) ? "Use this version" : template.forms.length ? "Make another copy" : "Use this form");
 
 function Choice({ title, about, note, status, more, children }: { title?: string; about: string; note?: string; status?: { label: string; variant: DashboardBadgeVariant }; more?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -143,18 +147,26 @@ function Choice({ title, about, note, status, more, children }: { title?: string
   );
 }
 
-/** The forms that were made from a template before, so that a second one is not made by mistake. */
+/** The forms that are there already for the same paper, so that a second one is not made by mistake. */
 function Made({ template }: { template: FormTemplate }) {
-  const { forms } = template;
+  return (
+    <>
+      <Listed forms={template.forms} />
+      {onlyOlder(template) ? <p className="mt-1 text-[13px] text-[#FFB900]">{NEWER}</p> : null}
+    </>
+  );
+}
+
+function Listed({ forms, note }: { forms: Listed[]; note?: string }) {
   if (!forms.length) return null;
   return (
     <div className="mt-1 space-y-1 text-[13px] text-[#E4E4E7]">
       {forms.map((form) => (
         <p key={form.id}>
-          Already in the list: <RecordLink href={`/safety/forms/${form.id}`}>{formText(form.title)}</RecordLink> ({formStatus(form.status).label})
+          Already in the list: <RecordLink href={`/safety/forms/${form.id}`}>{formText(form.title)}</RecordLink> ({formStatus(form.status).label}).{" "}
+          {form.differs ? `Another version of this form: ${form.differs}.` : note}
         </p>
       ))}
-      {onlyOlder(template) ? <p className="text-[#FFB900]">{NEWER}</p> : null}
     </div>
   );
 }

@@ -29,7 +29,7 @@ describeWithDatabase('mobile day', () => {
       .send(body);
     return { status: res.status, data: (res.body as Json).data as Json, error: (res.body as Json).error as Json };
   }
-  const mobile = (method: 'get' | 'post' | 'put', path: string, body?: object) => call(method, `/mobile/v1${path}`, body);
+  const mobile = (method: 'get' | 'post' | 'put' | 'delete', path: string, body?: object) => call(method, `/mobile/v1${path}`, body);
 
   beforeAll(async () => {
     app = await createDatabaseTestApp();
@@ -259,6 +259,20 @@ describeWithDatabase('mobile day', () => {
       const returned = (await mobile('get', `/jobs/${job.id}/closeout/status`)).data;
       expect(returned).toMatchObject({ status: 'NEEDS_REVIEW', decisionNote: 'Send the ticket', decidedBy: 'Office' });
       expect(returned.flaggedItems.map((item: Json) => item.code)).toContain('SALES_TICKET_MISSING');
+      // What the office's own checks say about it, returned or on hold; not while it only waits.
+      const ticket = await prisma.salesTicket.create({ data: { code: `${code}-V`, workOrderId: job.workOrderId, customerId, serviceItem: 'QA', submittedRate: 10, submittedHours: 90, submittedValue: 900 } });
+      const entry = await prisma.timeEntry.create({ data: { code: `${code}-V`, employeeId, workDate: new Date(`${yardTodayYmd()}T00:00:00.000Z`), cycleLabel: 'QA', workOrderId: job.workOrderId, workOrderCode: code, clockIn: '07:00', hours: 8 } });
+      try {
+        const codes = async () => (await mobile('get', `/jobs/${job.id}/closeout/status`)).data.flaggedItems.map((item: Json) => item.code);
+        expect(await codes()).toContain('HOURS_VARIANCE');
+        await prisma.closeoutReview.update({ where: { id: closeout.id }, data: { status: 'HELD' } });
+        expect(await codes()).toContain('HOURS_VARIANCE');
+        await prisma.closeoutReview.update({ where: { id: closeout.id }, data: { status: 'PENDING' } });
+        expect(await codes()).toEqual([]);
+      } finally {
+        await prisma.timeEntry.delete({ where: { id: entry.id } });
+        await prisma.salesTicket.delete({ where: { id: ticket.id } });
+      }
       await prisma.closeoutReview.update({ where: { id: closeout.id }, data: { status: 'ACCEPTED' } });
       expect((await mobile('put', path, { mileage: 1 })).error.code).toBe('INVALID_STATE');
     } finally {
@@ -308,6 +322,23 @@ describeWithDatabase('mobile day', () => {
     await mobile('post', '/clock/out', {});
     expect((await mobile('get', `/jobs/${job.id}/time`)).data).toMatchObject({ totals: { hoursWorked: expect.any(Number) }, items: expect.arrayContaining([expect.objectContaining({ inProgress: false })]) });
     expect((await mobile('get', `/jobs/${randomUUID()}/time`)).status).toBe(404);
+  });
+
+  it('discards a saved draft for good, and never a form that was sent', async () => {
+    const form = await prisma.safetyForm.create({ data: { code: `${code}-D`, title: 'QA Draft', status: 'ACTIVE', definition: {} } });
+    try {
+      const body = { workOrderId: job.workOrderId, values: {} };
+      const draft = (await mobile('put', `/forms/${form.id}/draft`, body)).data.submissionId;
+      expect((await call('delete', `/mobile/v1/forms/submissions/${draft}`, undefined, await signInAs(app, 'TECHNICIAN_2'))).status).toBe(404);
+      expect((await mobile('delete', `/forms/submissions/${draft}`)).data).toEqual({ submissionId: draft, discarded: true });
+      expect((await mobile('get', `/forms/submissions/${draft}`)).status).toBe(404);
+      expect((await mobile('delete', `/forms/submissions/${draft}`)).status).toBe(404);
+      const sent = (await mobile('post', `/forms/${form.id}/submissions`, body)).data.submissionId;
+      expect((await mobile('delete', `/forms/submissions/${sent}`)).error.code).toBe('INVALID_STATE');
+      expect((await mobile('get', `/forms/submissions/${sent}`)).data.status).toBe('SUBMITTED');
+    } finally {
+      await prisma.safetyForm.delete({ where: { id: form.id } });
+    }
   });
 
   it('lists forms with the active job, and takes a form code for an extra form', async () => {

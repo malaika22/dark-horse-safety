@@ -18,6 +18,8 @@ const DESCRIPTIONS: [RegExp, string][] = [
   [/customer.owned/i, 'Inspection of equipment the customer owns'],
   [/rental/i, 'Rental equipment used on the job'],
   [/tailgate|toolbox|safety meeting/i, 'Crew safety meeting record'],
+  [/monitor inspection/i, 'Bump test of the gas monitors at the site'],
+  [/purchase order/i, 'Items bought from a vendor, with the approval'],
   [/sales ticket/i, 'Work and charges for the customer to sign'],
 ];
 

@@ -19,7 +19,7 @@ type Shown = {
 };
 type Packet = { status: string; missingForms: string[]; forms: Array<{ id: string; kind: string; name: string; href: string | null }> };
 type Filed = { href: string; kind: string; expiryAt: string };
-type Template = { code: string; title: string; approved: boolean; sections: unknown[]; forms: Array<{ id: string; title: string; status: string; older: boolean }> };
+type Template = { code: string; title: string; approved: boolean; sections: unknown[]; forms: Array<{ id: string; title: string; status: string; older: boolean; differs?: string }> };
 
 const CODES = ['SF-READY-JSA', 'SF-READY-PTW', 'SF-READY-PTW-HOT-WORK', 'SF-READY-PTW-CONFINED-SPACE', 'SF-READY-PTW-RESCUE-PLAN'];
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -103,7 +103,7 @@ describeWithDatabase('ready-made safety forms', () => {
     prisma = app.get(PrismaService);
     for (const name of ['ADMIN', 'SUPERVISOR', 'OPERATOR', 'TECHNICIAN'] as const) tokens[name] = await signInAs(app, name);
     tech = await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-ONE' }, select: { id: true, userId: true } });
-    setAside = await prisma.safetyForm.findMany({ where: { code: { startsWith: 'SF-READY-' } }, select: { id: true, code: true, title: true } });
+    setAside = await prisma.safetyForm.findMany({ where: { OR: [{ code: { startsWith: 'SF-READY-' } }, { code: { startsWith: 'SF-FIELD-' } }] }, select: { id: true, code: true, title: true } });
     for (const { id, code, title } of setAside) await prisma.safetyForm.update({ where: { id }, data: { code: `${tag}-${code}`, title: `${tag}-${title}` } });
     customerId = (await prisma.customer.create({ data: { code: tag, name: tag } })).id;
     settingBefore = Boolean((ok(await office('get', '/crm/form-rules/start-check')) as { on: boolean }).on);
@@ -217,10 +217,10 @@ describeWithDatabase('ready-made safety forms', () => {
     const job = await makeJob();
     refused(await phone('post', `/forms/${ids['SF-READY-JSA']}/submissions`, { workOrderId: job.id, values: {} }), 400, 'VALIDATION_ERROR');
     const filed: Record<string, string> = {
-      jsa: await file(ids['SF-READY-JSA'], job.id, { crew__1__name: 'Q. Example', crew__2__name: 'R. Example' }),
+      jsa: await file(ids['SF-READY-JSA'], job.id, { crew__1__name: 'Q. Example', crew__2__name: 'R. Example', crew__2__company_position: 'QA', crew__2__signature: { fileName: 's.png', contentBase64: PIXEL }, crew__2__time: '07:00' }),
       permit: await file(ids['SF-READY-PTW'], job.id, { type_confined_space: 'NO', type_hot_work: 'YES', type_loto: 'NO', expiration_time: '19:00', gas__1__o2: '18.0', hot_fire_watch: 'NO' }),
       hot: await file(ids['SF-READY-PTW-HOT-WORK'], job.id, { expiration_time: '05:00' }),
-      confined: await file(ids['SF-READY-PTW-CONFINED-SPACE'], job.id),
+      confined: await file(ids['SF-READY-PTW-CONFINED-SPACE'], job.id, { crew__2__name: 'R. Example' }),
       rescue: await file(ids['SF-READY-PTW-RESCUE-PLAN'], job.id, { verified_rescue: false }),
     };
     const { forms } = await packet(job.id);
@@ -239,12 +239,13 @@ describeWithDatabase('ready-made safety forms', () => {
     // Where the phone was is said once, above the answers.
     expect(jsa.filledIn).toEqual({ at: null, place: { lat: 31.5, lng: -101.5, milesFromSite: null }, note: null });
     expect(JSON.stringify(jsa.sections)).not.toContain('31.5');
-    expect(jsa.problems.map((problem) => problem.text)).toEqual(['1 name without a signature in Crew sign-off']);
+    expect(jsa.problems).toEqual([]);
+    expect((await read(filed.confined)).problems.map((problem) => problem.text)).toEqual(['1 name without a signature in Crew sign-off']);
     const permit = await read(filed.permit);
     expect(permit.summary).toEqual(expect.arrayContaining([{ label: 'Permit type', value: 'HOT WORK PERMIT' }, { label: 'Valid until', value: '19:00' }]));
     expect(permit.problems.map((problem) => problem.text)).toEqual(['1 gas reading outside the limits printed on the form', 'No trained fire watch assigned: answered No']);
     expect((await read(filed.rescue)).problems.map((problem) => problem.text)).toEqual(['Rescue plan statement not confirmed: answered No']);
-    expect(Object.keys(ok(await office('get', `/forms/problems?workOrderId=${job.id}`)) as object).sort()).toEqual([filed.jsa, filed.permit, filed.rescue].sort());
+    expect(Object.keys(ok(await office('get', `/forms/problems?workOrderId=${job.id}`)) as object).sort()).toEqual([filed.confined, filed.permit, filed.rescue].sort());
 
     const list = ok(await office('get', `/forms?q=${job.code}`)) as unknown as { items: Array<{ id: string }> };
     expect(list.items.map((form) => form.id).sort()).toEqual(Object.values(filed).sort());
@@ -269,6 +270,36 @@ describeWithDatabase('ready-made safety forms', () => {
       const shown = ok(await office('get', `/forms/${filed.get(code)}`)) as unknown as Shown;
       expect({ code, problems: shown.problems.map(({ text }) => text) }).toEqual({ code, problems: [] });
     }
+  });
+
+  it('has the phone app\'s own version beside it, of the same kind and never changed', async () => {
+    const { FIELD_FORMS } = jest.requireActual<{ FIELD_FORMS: Array<{ code: string; title: string; sections: object[] }> }>('../scripts/field-forms.cjs');
+    const { code, title, sections } = FIELD_FORMS.find((one) => one.code === 'SF-FIELD-CUSTOMER-EQUIPMENT')!;
+    const own = await prisma.safetyForm.create({ data: { code, title, status: 'ACTIVE', definition: sections } });
+    ownForms.push(own.id);
+    const { forms } = await template('SF-READY-CUSTOMER-OWNED');
+    expect(forms.find(({ id }) => id === own.id)).toMatchObject({ status: 'ACTIVE', older: false, differs: expect.stringMatching(/one piece of equipment/) as string });
+    const second = ok(await pick('SF-READY-CUSTOMER-OWNED')) as { id: string };
+    ownForms.push(second.id);
+    expect(await prisma.safetyForm.findUniqueOrThrow({ where: { id: own.id } })).toEqual(own);
+
+    const job = await makeJob();
+    const filed = await file(own.id, job.id, { company_name: 'QA COMPANY', work_number: 'QA 1' });
+    // As one that was filed before the form had a kind.
+    const { meta } = await prisma.safetyFormSubmission.findUniqueOrThrow({ where: { id: filed } });
+    const { kind, ...before } = meta as Record<string, unknown>;
+    expect(kind).toBe('SITE');
+    await prisma.safetyFormSubmission.update({ where: { id: filed }, data: { meta: before as object } });
+    expect((await packet(job.id)).forms).toMatchObject([{ id: filed, kind: 'SITE', name: title }]);
+    const list = ok(await office('get', `/safety/forms/filed?q=${job.code}&kind=customer-equipment`)) as unknown as { items: Array<{ href: string }> };
+    expect(list.items.map(({ href }) => href)).toEqual([`/forms/${filed}`]);
+    const shown = ok(await office('get', `/forms/${filed}`)) as unknown as Shown;
+    expect(shown.sections.flatMap(({ items }) => items).map(({ question, text }) => [question, text])).toEqual(expect.arrayContaining([['COMPANY NAME', 'QA COMPANY'], ['WORK NUMBER', 'QA 1']]));
+  });
+
+  it('can be filed without a job, and then keeps no customer', async () => {
+    const { submissionId } = ok(await phone('post', `/forms/${ids['SF-READY-CUSTOMER-OWNED']}/submissions`, { values: await answers(ids['SF-READY-CUSTOMER-OWNED']) })) as { submissionId: string };
+    expect(await prisma.safetyFormSubmission.findUniqueOrThrow({ where: { id: submissionId } })).toMatchObject({ status: 'SUBMITTED', workOrderId: null, workOrderCode: null, customerName: null });
   });
 
   it('hold a job until they are filed, and stay on the phones while a job or a rule needs them', async () => {

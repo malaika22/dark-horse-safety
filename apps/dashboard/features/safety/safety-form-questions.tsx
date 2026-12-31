@@ -3,7 +3,10 @@
 import { sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { RecordPanel, RecordRows } from "@/features/records/record-parts";
 import { formText } from "@/features/forms/form-text";
-import type { SafetyFormField, SafetyFormSection } from "@/lib/safety-api";
+import type { SafetyFormField as StoredField, SafetyFormSection } from "@/lib/safety-api";
+
+/** `requiredInLine`: needed on every line that was started. `maxPhotos`: the most pictures one question takes. */
+type SafetyFormField = StoredField & { validation?: { requiredInLine?: boolean; maxPhotos?: number } };
 
 /** Whether technicians have the form, in words. */
 export function formStatus(status: string): { label: string; variant: DashboardBadgeVariant } {
@@ -21,7 +24,8 @@ const TYPES: Record<string, string> = {
   GPS: "Position of the phone",
 };
 
-function answerKind({ type, options }: SafetyFormField) {
+function answerKind({ type, options, validation }: SafetyFormField) {
+  if (type === "PHOTO" && (validation?.maxPhotos ?? 0) > 1) return `Up to ${validation!.maxPhotos} photos`;
   if (!CHOICES.includes(type)) return TYPES[type] ?? sentenceCase(type.replace(/_/g, " "));
   return `${type === "MULTIPLE_CHOICES" ? "Choose any" : "Choose one"}: ${(options ?? []).map((option) => formText(option)).join(", ") || "no choices yet"}`;
 }
@@ -50,7 +54,7 @@ function Question({ field, asked }: { field: SafetyFormField; asked: string | nu
     <div className="min-w-0 break-words">
       <p className="whitespace-pre-line">
         {formText(field.label)}
-        {field.required ? <span className="text-[13px] text-[#FFB900]"> · Required</span> : null}
+        {field.required ? <span className="text-[13px] text-[#FFB900]"> · Required</span> : field.validation?.requiredInLine ? <span className="text-[13px] text-[#A1A1AA]"> · Required once the line is started</span> : null}
       </p>
       <p className="text-[13px] text-[#A1A1AA]">{answerKind(field)}</p>
       {asked ? <p className="text-[13px] text-[#A1A1AA]">{asked}</p> : null}
@@ -67,6 +71,7 @@ export function FormQuestions({ sections }: { sections: SafetyFormSection[] }) {
         const conditions = section.fields.map((field) => askedWhen(field, all));
         // Said once when the whole section depends on one answer.
         const whole = section.fields.length > 1 && conditions[0] && conditions.every((one) => one === conditions[0]) ? conditions[0] : null;
+        const fields: SafetyFormField[] = section.fields;
         const lines = new Map<string, number>();
         for (const field of section.fields) {
           const at = line(field.id);
@@ -80,7 +85,7 @@ export function FormQuestions({ sections }: { sections: SafetyFormSection[] }) {
             <RecordRows items={shown} getKey={(field) => field.id} render={(field) => <Question field={field} asked={whole ? null : askedWhen(field, all)} />} />
             {repeated.length ? (
               <p className="mt-3 border-t-[0.5px] border-[#27272A] pt-3 font-sans text-[14px] leading-5 text-[#A1A1AA]">
-                The numbered questions are asked again for {repeated.map((count) => (count === 2 ? "line 2" : `lines 2 to ${count}`)).join(" and ")}. Those lines can stay empty.
+                The numbered questions are asked again for {repeated.map((count) => (count === 2 ? "line 2" : `lines 2 to ${count}`)).join(" and ")}. Those lines can stay empty{fields.some((field) => field.validation?.requiredInLine) ? "; one that is started needs its required answers" : ""}.
               </p>
             ) : null}
           </RecordPanel>

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton, cn, personCase, plainText, useConfirm } from "@dark-horse-safety/ui";
+import { assetUrl } from "@/lib/api";
 import {
   operationsApi,
   type BillingDetail,
@@ -105,6 +106,7 @@ function LinesTab({ ticket, onTakeOff }: { ticket: SalesTicketDetail; onTakeOff?
             <span className="tabular-nums">{money(total)}</span>
           </DashboardPanel>
         ) : null}
+        <TicketForm form={ticket.detail.fieldForm} />
         {notes?.trim() ? (
           <RecordPanel title="Technician's notes" icon="document">
             <p className="whitespace-pre-line break-words font-sans text-[14px] leading-6 text-[#E4E4E7]">{notes}</p>
@@ -113,6 +115,28 @@ function LinesTab({ ticket, onTakeOff }: { ticket: SalesTicketDetail; onTakeOff?
       </div>
       <Contacts ticket={ticket} />
     </div>
+  );
+}
+
+/** What the technician filled in on the phone besides the lines. */
+function TicketForm({ form }: { form: Packet["fieldForm"] }) {
+  const d = form?.details;
+  if (!d || !Object.values(d).some(Boolean)) return null;
+  return (
+    <RecordPanel title="From the ticket form" icon="document">
+      <Facts
+        items={[
+          { label: "Employee type", value: d.employeeType },
+          { label: "Purchase type", value: d.purchaseType },
+          { label: "Shipping", value: d.shippingMethod },
+          { label: "Purchase order", value: d.purchaseOrder },
+          { label: "Service type", value: d.serviceType },
+          { label: "Service start", value: d.serviceStart ? formatYardDate(d.serviceStart) : null },
+          { label: "Service end", value: d.serviceEnd ? formatYardDate(d.serviceEnd) : null },
+          { label: "Customer comments", value: d.customerComments },
+        ]}
+      />
+    </RecordPanel>
   );
 }
 
@@ -191,10 +215,10 @@ function Picture({ photo }: { photo: Packet["photos"][number] }) {
     );
   }
   return (
-    <a href={photo.url} target="_blank" rel="noreferrer" className="block">
+    <a href={assetUrl(photo.url)} target="_blank" rel="noreferrer" className="block">
       {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
       <img
-        src={photo.url}
+        src={assetUrl(photo.url)}
         alt={what}
         loading="lazy"
         onError={() => setMissing(true)}
