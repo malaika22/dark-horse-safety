@@ -85,6 +85,26 @@ function techName(row: Row) {
   );
 }
 
+/** "First Last" of the signed-in user, for "decided by". */
+export async function userName(prisma: PrismaService, userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { firstName: true, lastName: true, email: true },
+  });
+  const name = [user?.firstName, user?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  return name || user?.email || userId;
+}
+
+/** A decision or question without words tells the technician nothing. */
+function required(value: string | undefined, message: string) {
+  const text = value?.trim();
+  if (!text) throw new BadRequestException({ code: 'REASON_REQUIRED', message });
+  return text;
+}
+
 @Injectable()
 export class TimeEditRequestsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -124,7 +144,6 @@ export class TimeEditRequestsService {
       adminNote: row.adminNote,
       messages: messagesOf(row),
       decisionNote: row.decisionNote,
-      decidedByName: row.decidedByName,
       needsClarification: row.needsClarification,
       lockedCycle: row.lockedCycle,
       payrollCycleLabel: row.payrollCycleLabel,
@@ -135,6 +154,7 @@ export class TimeEditRequestsService {
         (row.dollarDelta != null ? moneyLabel(dec(row.dollarDelta)) : null),
       auditWarning: row.auditWarning,
       offCycleRunLabel: row.offCycleRunLabel,
+      decidedByName: row.decidedByName ?? row.overrideByName,
       overrideByName: row.overrideByName,
       overrideAt: row.overrideAt?.toISOString() ?? null,
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
@@ -378,7 +398,7 @@ export class TimeEditRequestsService {
 
     await this.refuseClientEntry(row.timeEntryId);
     const note = dto.note?.trim() || null;
-    const decidedByName = await this.userName(userId);
+    const decidedByName = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.APPROVED,
@@ -417,8 +437,9 @@ export class TimeEditRequestsService {
     const now = new Date();
     await this.refuseClientEntry(row.timeEntryId);
     const note = dto.note?.trim() || null;
+    const adminNote = required(dto.adminNote, 'Write down why this locked cycle is changed.');
     // The audit trail names whoever confirmed it, never a name sent by the page.
-    const overrideByName = await this.userName(userId);
+    const overrideByName = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.APPROVED,
@@ -428,7 +449,7 @@ export class TimeEditRequestsService {
         overrideByName,
         decisionNote: note,
         decidedByName: overrideByName,
-        adminNote: dto.adminNote?.trim() ?? row.adminNote,
+        adminNote,
       });
       await applyCorrection(tx, row, overrideByName, { locked: false });
       await timeEditsDecided(tx, userId, [row], 'APPROVED', note);
@@ -447,8 +468,8 @@ export class TimeEditRequestsService {
       throw new BadRequestException('Request already resolved');
     }
 
-    const note = dto.reason?.trim() || null;
-    const decidedByName = await this.userName(userId);
+    const note = required(dto.reason, 'Give the reason for rejecting this request.');
+    const decidedByName = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.REJECTED,
@@ -479,15 +500,13 @@ export class TimeEditRequestsService {
       throw new BadRequestException('Request already resolved');
     }
 
-    const message = dto.message?.trim();
-    const name = await this.userName(userId);
+    const message = required(dto.message, 'Write the question for the technician.');
+    const name = await userName(this.prisma, userId);
     await this.prisma.$transaction(async (tx) => {
       await this.answer(tx, row, {
         status: TimeEditRequestStatus.NEEDS_CLARIFICATION,
         needsClarification: true,
-        messages: message
-          ? [...messagesOf(row), { at: new Date().toISOString(), from: 'OFFICE', name, text: message }]
-          : undefined,
+        messages: [...messagesOf(row), { at: new Date().toISOString(), from: 'OFFICE', name, text: message }],
       });
       await tell(tx, userId, [
         {
@@ -496,7 +515,7 @@ export class TimeEditRequestsService {
           at: new Date(),
           type: 'TIME_CORRECTION_NEEDS_INFO',
           title: 'More information needed',
-          body: `Your time edit for ${row.dateLabel} needs a reply${message ? `: ${message}` : '.'}`,
+          body: `Your time edit for ${row.dateLabel} needs a reply: ${message}`,
           actionLabel: 'Reply',
           reference: { type: 'EDIT_REQUEST', id },
         },
@@ -527,18 +546,6 @@ export class TimeEditRequestsService {
       include: employeeInclude,
     });
     return { data: this.mapRow(updated) };
-  }
-
-  private async userName(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { firstName: true, lastName: true, email: true },
-    });
-    const name = [user?.firstName, user?.lastName]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    return name || user?.email || userId;
   }
 
   async exportLog() {

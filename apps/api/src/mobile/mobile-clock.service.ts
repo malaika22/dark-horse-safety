@@ -124,7 +124,10 @@ export class MobileClockService {
 
       const cycleLabel = await this.ctx.cycleLabelFor(at);
       const code = await nextCode(this.prisma, 'timeEntry');
-      const entry = await this.flow.run(async (tx) => {
+      // The entry and its flags together, so an entry is never flagged with nothing to decide on.
+      const { entry, gpsFlag, assignmentFlag } = await this.flow.run(async (tx) => {
+        const onJob = wo && (await tx.dispatchAssignment.count({ where: { workOrderId: wo.id, employeeId: e.id, status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] } } }));
+        const notAssigned = Boolean(wo) && !onJob;
         const made = await tx.timeEntry.create({
           data: {
             code,
@@ -149,8 +152,8 @@ export class MobileClockService {
             clockInLat: dto.lat,
             clockInLng: dto.lng,
             clockInDistanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : undefined,
-            gpsFlagged: type !== null,
-            gpsLabel: type ? 'FLAGGED' : 'CLEAR',
+            gpsFlagged: type !== null || notAssigned,
+            gpsLabel: type || notAssigned ? 'FLAGGED' : 'CLEAR',
             status: 'PENDING',
             editHistory: [{ at: at.toISOString(), what: 'Clocked in (mobile)', actor: employeeName(e) }] as Prisma.InputJsonValue,
           },
@@ -158,40 +161,39 @@ export class MobileClockService {
         // Time clocked after the job's ticket was made is on that ticket too.
         if (wo) await tieJobTime(tx, wo.id);
         // The first clock-in by someone who is on the job starts it; later ones, and other jobs' states, change nothing.
-        const onJob = wo && (await tx.dispatchAssignment.count({ where: { workOrderId: wo.id, employeeId: e.id, status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] } } }));
         if (wo && onJob && !isClientRecord('JOB', wo)) await this.flow.tryMove(tx, wo.id, 'START', { by: 'TECHNICIAN', user: technicianUser(userId) });
-        return made;
+        const flag = {
+          employeeId: e.id,
+          eventAt: at,
+          distanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : 0,
+          geofenceFt: Math.round(r),
+          workOrder: wo?.code,
+          customer: wo?.customer.name,
+          jobLat: loc?.latitude,
+          jobLng: loc?.longitude,
+          clockLat: dto.lat,
+          clockLng: dto.lng,
+          timeEntryId: made.id,
+        };
+        return {
+          entry: made,
+          gpsFlag: type ? await this.raiseFlag(tx, userId, { ...flag, type, eventType: fromHome ? 'CLOCK-IN FROM HOME' : 'CLOCK-IN' }) : { raised: false },
+          assignmentFlag: notAssigned ? await this.raiseFlag(tx, userId, { ...flag, type: 'NOT_ASSIGNED', eventType: 'CLOCK-IN' }) : { raised: false },
+        };
       });
-
-      const flagged = type;
-      const gpsFlag = flagged
-        ? await this.flow.run((tx) => this.raiseFlag(tx, userId, {
-            employeeId: e.id,
-            type: flagged,
-            eventAt: at,
-            distanceMi: distM !== null ? +(distM * MILES_PER_METER).toFixed(2) : 0,
-            geofenceFt: Math.round(r),
-            workOrder: wo?.code,
-            customer: wo?.customer.name,
-            eventType: fromHome ? 'CLOCK-IN FROM HOME' : 'CLOCK-IN',
-            jobLat: loc?.latitude,
-            jobLng: loc?.longitude,
-            clockLat: dto.lat,
-            clockLng: dto.lng,
-            timeEntryId: entry.id,
-          }))
-        : { raised: false };
       await this.link.recordHeartbeat(e);
-      return { data: { ...(await this.view(entry)), gpsFlag, formsMissingBeforeWork } };
+      return { data: { ...(await this.view(entry)), gpsFlag, assignmentFlag, formsMissingBeforeWork } };
     });
   }
 
   /** Saves the flag for the office's review and asks the technician to explain it. */
   private async raiseFlag(tx: Prisma.TransactionClient, userId: string, data: Prisma.HrGpsFlagUncheckedCreateInput) {
     const flag = await tx.hrGpsFlag.create({ data });
+    const notAssigned = flag.type === 'NOT_ASSIGNED';
     await this.ctx.notify(tx, userId, {
       thread: `gps:${flag.id}`, type: 'GPS_FLAG_NEEDS_EXPLANATION',
-      title: 'GPS flag needs an explanation', body: `Your ${flagEvent(flag) === 'CLOCK_OUT' ? 'clock-out' : 'clock-in'} was flagged. Add an explanation.`,
+      title: notAssigned ? 'Clock-in needs an explanation' : 'GPS flag needs an explanation',
+      body: notAssigned ? `You are not on the crew of ${flag.workOrder}. Add an explanation.` : `Your ${flagEvent(flag) === 'CLOCK_OUT' ? 'clock-out' : 'clock-in'} was flagged. Add an explanation.`,
       actionLabel: 'Explain', reference: { type: 'GPS_FLAG', id: flag.id },
     });
     return { raised: true, id: flag.id, type: flagType(flag), explanationRequired: true };
@@ -408,7 +410,7 @@ export class MobileClockService {
         homeLocation: profile?.homeLat != null ? { lat: profile.homeLat, lng: profile.homeLng, address: profile.homeAddress } : null,
         jobLocation: f.jobLat != null ? { lat: f.jobLat, lng: f.jobLng } : null,
         clockLocation: f.clockLat != null ? { lat: f.clockLat, lng: f.clockLng } : null,
-        distanceFromJobMeters: f.type === 'GPS_UNAVAILABLE' ? null : Math.round(num(f.distanceMi) / MILES_PER_METER),
+        distanceFromJobMeters: f.type === 'GPS_UNAVAILABLE' || (f.type === 'NOT_ASSIGNED' && (f.clockLat == null || f.jobLat == null)) ? null : Math.round(num(f.distanceMi) / MILES_PER_METER),
         explanation: f.explanation,
         // Older rows hold a plain label instead of the file.
         photoUrl: f.photoLabel && /^(https?:\/\/|\/)/i.test(f.photoLabel) ? f.photoLabel : null,

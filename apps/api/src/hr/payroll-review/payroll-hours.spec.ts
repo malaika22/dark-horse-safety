@@ -1,5 +1,9 @@
+import type { CycleCheck } from './cycle-checks';
 import {
+  addPay,
   payBasis,
+  payFromChecks,
+  payFromHours,
   payrollStatus,
   requestHours,
   timesheetHours,
@@ -186,13 +190,36 @@ describe('requestHours', () => {
   });
 });
 
+describe('gross pay', () => {
+  it('is worked out in cents, and its parts always add up to it', () => {
+    // 1.115 x 3 parts: rounding each on its own would give a cent more than the total.
+    const pay = payFromHours({ rt: 0.1, ot: 0.1, leave: 0.1 }, 11.15, 1.5)!;
+    expect(pay).toEqual({ rt: 1.11, ot: 1.67, leave: 1.12, other: 0, total: 3.9 });
+    expect(addPay([pay.rt, pay.ot, pay.leave])).toBe(pay.total);
+    expect(payFromHours({ rt: 8, ot: 2, leave: 0 }, 10, 1.5)?.total).toBe(110);
+    expect(payFromHours({ rt: 8, ot: 0, leave: 0 }, null, 1.5)).toBeNull();
+    expect(addPay([0.1, 0.2, 0.3])).toBe(0.6);
+  });
+
+  it('is the sum of the checks, and not known when one cannot be read', () => {
+    const one = { regularPay: 100.1, overtimePay: 0.2, ptoPay: 0, otherPay: 5, hasPay: true } as CycleCheck;
+    expect(payFromChecks([one, one])).toEqual({ rt: 200.2, ot: 0.4, leave: 0, other: 10, total: 210.6 });
+    expect(payFromChecks([one, { ...one, hasPay: false }])).toBeNull();
+  });
+});
+
 describe('payrollStatus', () => {
-  const open = { paidOn: null, payrollReportAt: null };
-  const paid = { paidOn: '2026-09-25', payrollReportAt: null };
-  const fine = { hasCheck: false, blocked: false, toReview: false };
+  const open = { paidOn: null };
+  const paid = { paidOn: '2026-09-25' };
+  const fine = {
+    hasCheck: false,
+    exported: false,
+    blocked: false,
+    toReview: false,
+  };
 
   it('a paid cycle is paid, whatever is still open in the app', () => {
-    const person = { hasCheck: true, blocked: true, toReview: true };
+    const person = { ...fine, hasCheck: true, blocked: true, toReview: true };
     expect(payrollStatus(person, paid)).toBe('PAID');
     expect(payrollStatus(fine, paid)).toBe('NO_CHECK');
   });
@@ -201,8 +228,9 @@ describe('payrollStatus', () => {
     expect(payrollStatus({ ...fine, blocked: true }, open)).toBe('BLOCK');
     expect(payrollStatus({ ...fine, toReview: true }, open)).toBe('REVIEW');
     expect(payrollStatus(fine, open)).toBe('READY');
-    expect(payrollStatus(fine, { ...open, payrollReportAt: new Date() })).toBe(
-      'EXPORTED',
-    );
+    // Per person: the others in the cycle still have to be exported.
+    expect(
+      payrollStatus({ ...fine, exported: true, toReview: true }, open),
+    ).toBe('EXPORTED');
   });
 });

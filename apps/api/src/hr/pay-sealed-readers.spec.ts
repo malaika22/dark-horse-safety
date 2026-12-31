@@ -202,6 +202,11 @@ describe('pay readers in the plain, sealed and half-way states', () => {
             Promise.resolve({ payload: { check_date: '2026-10-09' } }),
           findMany: () => Promise.resolve(handoff),
         },
+        employee: {
+          count: () => Promise.resolve(1),
+          findMany: () =>
+            Promise.resolve([{ id: 'e1', code: 'PAY-T', displayName: 'T' }]),
+        },
         restrictedRecord: restricted(rows),
       });
       const gross = async () =>
@@ -248,7 +253,7 @@ describe('pay readers in the plain, sealed and half-way states', () => {
     expect((await payRates(prisma, codes)).unreadable).toBe(2);
   });
 
-  it('gross payroll from hours and rates is not available while a rate is sealed and cannot be opened', async () => {
+  it('gross payroll from hours and rates says for how many people it is not known while a rate cannot be opened', async () => {
     const people = [
       { id: 'e1', code: 'PAY-1', payRate: null, firstName: 'A', lastName: 'B' },
       { id: 'e2', code: 'EMP-2', payRate: 10, firstName: 'C', lastName: 'D' },
@@ -266,6 +271,18 @@ describe('pay readers in the plain, sealed and half-way states', () => {
               _count: { _all: 1 },
             })),
           ),
+        findMany: () =>
+          Promise.resolve(
+            people.map((p) => ({
+              id: p.id,
+              employeeId: p.id,
+              category: 'REGULAR',
+              status: 'LOCKED',
+              billable: true,
+              hours: 10,
+              workDate: new Date('1999-09-08T00:00:00.000Z'),
+            })),
+          ),
         aggregate: () => Promise.resolve({ _min: {}, _max: {} }),
       },
       employee: {
@@ -276,13 +293,14 @@ describe('pay readers in the plain, sealed and half-way states', () => {
         sealed(EDITS_DATASET, 'PAY-1', { pay_rate_from_checks: '20' }),
       ]),
     });
-    const total = async () =>
+    const gross = async () =>
       (await new HrCockpitService(prisma).cockpit({ id: 'u1' } as never)).data
-        .gross?.total;
+        .gross;
     // Half way: one rate sealed, one still in the plain column.
-    expect(await total()).toBe(300);
+    expect(await gross()).toMatchObject({ total: 300, withoutPay: 0 });
     delete process.env.RESTRICTED_DATA_KEY;
-    expect(await total()).toBeNull();
+    // The same as on Payroll: the one that is known, and that one person is missing in it.
+    expect(await gross()).toMatchObject({ total: 100, withoutPay: 1, techs: 2 });
   });
 });
 

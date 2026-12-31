@@ -2,12 +2,12 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import { Prisma, TimeEditRequest, TimeOffRequest } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { cycleStatus, ensureCycles, paidDates } from '../hr/pay-cycle/cycle-calendar';
-import { TimeEditMessage, correctedHours, messagesOf } from '../hr/time-edit-requests/correction';
+import { TimeEditMessage, messagesOf } from '../hr/time-edit-requests/correction';
 import { TimeOffService } from '../hr/time-off/time-off.service';
 import { isImported } from '../hr/time-off/time-off-status';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { EditRequestDto, EditRespondDto, EntryNoteDto, EntryNotesDto, EditPreviewDto, TimeOffCreateDto, TimeOffPreviewDto, TimesheetQuery } from './dto/mobile.dto';
-import { clockMinutes, shiftInstants } from './shift-instants';
+import { changedTime, clockMinutes, shiftInstants } from './shift-instants';
 import { siteRadiusFt } from './site-radius';
 import { MILES_PER_METER, MobileContext, dateOnly, employeeName, haversineMeters, isoDate, newNote, num } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
@@ -245,7 +245,7 @@ export class MobileTimeService {
   }
 
   /** What the entry would be with the asked times. Breaks stay out, as in a clock-out. */
-  private async asked(t: { id: string; hours: Prisma.Decimal } & Parameters<typeof correctedHours>[0], dto: EditPreviewDto) {
+  private async asked(t: { id: string; hours: Prisma.Decimal } & Parameters<typeof changedTime>[0], dto: EditPreviewDto) {
     const clockIn = dto.requestedClockIn ? asClock(dto.requestedClockIn, 'requestedClockIn') : null;
     const clockOut = dto.requestedClockOut ? asClock(dto.requestedClockOut, 'requestedClockOut') : null;
     if (!clockIn && !clockOut) throw badRequest('Provide a new clock-in or clock-out time.');
@@ -255,7 +255,7 @@ export class MobileTimeService {
     if (clockIn && clockInAt && clockInAt.getTime() > now) throw badRequest('That time has not come yet.', { requestedClockIn: 'Must be in the past.' });
     if (clockOut && clockOutAt && clockOutAt.getTime() > now) throw badRequest('That time has not come yet.', { requestedClockOut: 'Must be in the past.' });
     const pauses = await this.prisma.timeEntryPause.findMany({ where: { timeEntryId: t.id } });
-    const hours = correctedHours(t, { clockIn, clockOut }, pauses);
+    const hours = changedTime(t, { clockIn, clockOut }, pauses)?.hours ?? null;
     return { clockIn, clockOut, hours, delta: hours == null ? 0 : +(hours - num(t.hours)).toFixed(2) };
   }
 

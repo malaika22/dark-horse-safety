@@ -17,6 +17,7 @@ import {
   sentenceCase,
 } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi, type HrTimeEditRequest, type HrTimeEditRequestKpi } from "@/lib/hr-api";
+import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
@@ -226,7 +227,7 @@ function Conversation({ messages }: { messages: NonNullable<HrTimeEditRequest["m
           <li key={index} className="py-2.5 text-[14px] leading-5 text-[#E4E4E7]">
             <p className="break-words">{message.text}</p>
             {message.attachmentUrl ? (
-              <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className="break-all underline underline-offset-2">
+              <a href={assetUrl(message.attachmentUrl)} target="_blank" rel="noreferrer" className="break-all underline underline-offset-2">
                 {message.attachmentName || "Open the file"}
               </a>
             ) : null}
@@ -328,13 +329,13 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
       <div className="grid gap-4 border-y-[0.5px] border-[#27272A] py-4 sm:grid-cols-3">
         {locked ? (
           <>
-            {figure("Hours now", hoursLabel(request.originalHours), request.payrollCycleLabel)}
+            {figure(open ? "Hours now" : "Hours before", hoursLabel(request.originalHours), request.payrollCycleLabel)}
             {figure("Hours asked for", hoursLabel(request.requestedHours), request.cycleClosedLabel)}
             {figure("Difference", request.deltaLabel, request.dollarDeltaLabel)}
           </>
         ) : (
           <>
-            {figure("Time now", formatRange(request.originalClockIn, request.originalClockOut), request.originalHours == null ? null : hoursLabel(request.originalHours))}
+            {figure(open ? "Time now" : "Time before", formatRange(request.originalClockIn, request.originalClockOut), request.originalHours == null ? null : hoursLabel(request.originalHours))}
             {figure("Asked for", formatRange(request.requestedClockIn, request.requestedClockOut), request.requestedHours == null ? null : hoursLabel(request.requestedHours))}
             {figure("Difference", request.deltaLabel, sentenceCase(request.differenceKind))}
           </>
@@ -345,7 +346,7 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
       {request.messages?.length ? <Conversation messages={request.messages} /> : null}
       {locked ? block("Before you change a locked cycle", request.auditWarning, "border-[#7F1D1D] bg-[#2A1212] text-[#FCA5A5]") : block("Phone position", request.gpsContext)}
       {open ? (
-        <DashboardTextAreaField label="Office note (optional)" rows={3} placeholder="Only the office sees this" value={note} onChange={(event) => setNote(event.target.value)} />
+        <DashboardTextAreaField label={locked ? "Reason for changing a locked cycle (required)" : "Office note (optional)"} rows={3} placeholder="Only the office sees this" value={note} onChange={(event) => setNote(event.target.value)} />
       ) : (
         <>
           {block(request.status === "APPROVED" ? "Note for the technician" : "Reason given to the technician", request.decisionNote)}
@@ -354,7 +355,7 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
       )}
       {open ? null : (
         <p className={muted}>
-          {[request.resolvedAt ? `Decided ${formatYardDateTime(request.resolvedAt)}` : null, (request.decidedByName ?? request.overrideByName) ? `by ${personCase((request.decidedByName ?? request.overrideByName)!)}` : null].filter(Boolean).join(" ")}
+          {[request.resolvedAt ? `Decided ${formatYardDateTime(request.resolvedAt)}` : null, request.decidedByName ? `by ${personCase(request.decidedByName)}` : null].filter(Boolean).join(" ")}
         </p>
       )}
 
@@ -371,8 +372,8 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
           {locked ? (
             <button
               type="button"
-              disabled={busy || !isAdmin}
-              title={isAdmin ? undefined : "Only an admin can override a locked cycle"}
+              disabled={busy || !isAdmin || !note.trim()}
+              title={!isAdmin ? "Only an admin can override a locked cycle" : note.trim() ? undefined : "Write down the reason first"}
               onClick={() => setModal("override")}
               className="inline-flex h-8 items-center justify-center rounded-lg bg-[#DC2626] px-4 text-[13px] leading-none text-white disabled:opacity-50"
             >
@@ -413,7 +414,7 @@ function RequestPanel({ request, onChanged }: { request: HrTimeEditRequest; onCh
         busy={busy}
         onClose={() => setModal(null)}
         // The API records the signed-in admin as the approver.
-        onConfirm={() => void run(() => hrApi.adminOverrideTimeEditRequest(request.id, { adminNote: note || undefined }), "Override confirmed")}
+        onConfirm={() => void run(() => hrApi.adminOverrideTimeEditRequest(request.id, { adminNote: note.trim() }), "Override confirmed")}
       />
       {dialogs}
     </DashboardPanel>

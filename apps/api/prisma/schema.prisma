@@ -1317,9 +1317,47 @@ model PayCycle {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
+  exports PayrollExport[]
+
   @@index([startDate])
   @@index([cycleNumber])
   @@index([status])
+}
+
+/// One file made for ADP. A cycle can have several: people who were not ready the first time go in a later one.
+model PayrollExport {
+  id             String   @id @default(uuid())
+  cycleId        String
+  cycle          PayCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  /// 1, 2, 3 within the cycle.
+  number         Int
+  exportedByName String
+  createdAt      DateTime @default(now())
+  /// The file as it was made, sealed as in RestrictedRecord because it holds pay. Empty on a server without a key.
+  keyId          String?
+  iv             Bytes?
+  tag            Bytes?
+  data           Bytes?
+
+  people PayrollExportPerson[]
+
+  @@unique([cycleId, number])
+}
+
+/// Who an export holds, with the hours it told ADP to pay. Nobody is in two exports of the same cycle.
+model PayrollExportPerson {
+  exportId      String
+  export        PayrollExport @relation(fields: [exportId], references: [id], onDelete: Cascade)
+  cycleId       String
+  employeeId    String
+  employee      Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  regularHours  Decimal       @db.Decimal(10, 1)
+  overtimeHours Decimal       @db.Decimal(10, 1)
+  leaveHours    Decimal       @db.Decimal(10, 1)
+
+  @@id([cycleId, employeeId])
+  @@index([exportId])
+  @@index([employeeId])
 }
 
 /// Singleton org-wide pay cycle / OT / PTO policy (id = "default").
@@ -1462,6 +1500,7 @@ model Employee {
   reports                 Employee[]            @relation("EmployeeSupervisor")
   timeEntryRecords        TimeEntry[]
   timeEditRequests        TimeEditRequest[]
+  payrollExports          PayrollExportPerson[]
   timeOffRequests         TimeOffRequest[]
   supervisorRoutes        SupervisorRoute[]     @relation("RouteSupervisor")
   trainingRecords         TrainingRecord[]      @relation("TrainingEmployee")
@@ -1645,6 +1684,7 @@ model TimeEditRequest {
   messages           Json?
   /// What the technician is told with the decision.
   decisionNote       String?
+  /// Who approved or rejected it.
   decidedByName      String?
   needsClarification Boolean               @default(false)
   lockedCycle        Boolean               @default(false)
@@ -1964,6 +2004,8 @@ enum HrGpsFlagType {
   OUTSIDE_GEOFENCE
   LATE_CLOCK_IN
   GPS_UNAVAILABLE
+  /// Clocked in on a job this person is not assigned to. The clock-in itself is never refused.
+  NOT_ASSIGNED
 }
 
 enum HrGpsFlagDecision {
@@ -2010,6 +2052,8 @@ model HrGpsFlag {
   rejectReason  HrGpsRejectReason?
   decisionNotes String?
   notifyVia     HrGpsNotifyVia?
+  /// Who accepted or rejected it.
+  decidedByName String?
   resolvedAt    DateTime?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt

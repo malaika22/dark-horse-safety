@@ -184,6 +184,7 @@ describe('pay amounts', () => {
     '/hr/payroll-review/lock-preview',
     '/hr/payroll-review/off-cycle',
     '/hr/payroll-review/off-cycle/kpi',
+    '/hr/payroll-review/off-cycle/preview',
     '/hr/payroll-export/kpi',
     '/hr/payroll-export/confirm',
     '/hr/time-edit-requests',

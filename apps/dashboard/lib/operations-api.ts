@@ -278,7 +278,7 @@ export type MainDashboard = {
     overdue: { amount: number; customers: number; oldestDays: number | null };
   };
   /** Only in the answer for admins. */
-  gross?: { value: number | null; before: number | null; source: "PAY_CHECKS" | "TIME_ENTRIES"; people: number };
+  gross?: { value: number | null; before: number | null; source: "PAY_CHECKS" | "TIME_ENTRIES"; people: number; withoutPay: number };
   /** Pay cycles up to the one shown, oldest first. */
   chart: Array<{ id: string; from: string; to: string; jobs: number; billed: number | null }>;
   attention: {
