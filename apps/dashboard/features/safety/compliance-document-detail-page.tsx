@@ -124,7 +124,7 @@ export function ComplianceDocumentDetailPage() {
   if (!doc) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading document...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading document...</p>
       </div>
     );
   }
@@ -139,10 +139,10 @@ export function ComplianceDocumentDetailPage() {
         <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{doc.id}</h1>
         <p className="mt-1 break-words font-sans text-[14px] uppercase text-[#A1A1AA]">{detail.subtitle.replace(/_/g, " ")}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {detail.badges.map((badge) => <DashboardBadge pill key={badge} variant={badgeTone(badge)}>{badge}</DashboardBadge>)}
-          <span className="text-xs uppercase text-[#71717B]">Submitted {[formatYardDate(doc.submittedAt), doc.submittedTime].filter(Boolean).join(", ")}{doc.technician ? <> · by <RecordLink href={links?.people[doc.technician]}>{doc.technician}</RecordLink></> : null} <PointLink point={doc.gps}>Where it was filled in</PointLink></span>
+          {detail.badges.map((badge) => <DashboardBadge key={badge} variant={badgeTone(badge)}>{badge}</DashboardBadge>)}
+          <span className="text-xs uppercase text-[#A1A1AA]">Submitted {[formatYardDate(doc.submittedAt), doc.submittedTime].filter(Boolean).join(", ")}{doc.technician ? <> · by <RecordLink href={links?.people[doc.technician]}>{doc.technician}</RecordLink></> : null} <PointLink point={doc.gps}>Where it was filled in</PointLink></span>
         </div>
-        {locked ? <p className="mt-2 text-[12px] uppercase text-[#71717B]">{locked}</p> : null}
+        {locked ? <p className="mt-2 text-[12px] uppercase text-[#A1A1AA]">{locked}</p> : null}
       </div>
       {detail.payrollBanner ? <div className="rounded-lg border-[0.5px] border-[#6B5A2E] bg-[#3A3218] px-4 py-3 text-xs uppercase tracking-wide text-[#E6D7A2]">{detail.payrollBanner}</div> : null}
       {detail.mismatchBanner ? (
@@ -153,14 +153,14 @@ export function ComplianceDocumentDetailPage() {
       ) : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <DashboardPanel className="min-w-0 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] uppercase tracking-wide text-[#71717B]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] uppercase tracking-wide text-[#A1A1AA]">
             <span className="min-w-0 break-words">{detail.fileName.replace(/_/g, " ")}</span>
           </div>
           <div className="min-w-0 space-y-3 rounded-lg bg-[#141414] p-4 sm:p-6">
             <h2 className="text-center text-lg uppercase text-white">{doc.documentType.replace(/_/g, " ")}</h2>
             {detail.preview.map((row) => (
               <div key={row.label} className={`flex flex-wrap justify-between gap-x-4 gap-y-1 border-b-[0.5px] border-[#18181B] py-2 text-sm ${row.highlight ? "bg-[#3A3218] px-2" : ""}`}>
-                <span className="text-[#71717B]">{row.label}</span>
+                <span className="text-[#A1A1AA]">{row.label}</span>
                 <RecordLink href={pages[row.label]} className="min-w-0 break-words text-right text-white">{row.value}</RecordLink>
               </div>
             ))}
@@ -168,19 +168,19 @@ export function ComplianceDocumentDetailPage() {
               <div className="min-w-0 pt-3">
                 <h3 className="mb-2 text-xs uppercase tracking-wide text-white">{detail.table.title}</h3>
                 <div className="max-h-[420px] max-w-full overflow-auto rounded-md border-[0.5px] border-[#27272A] [scrollbar-width:thin]">
-                  <table className="w-full border-collapse text-left text-[12px] uppercase">
+                  <table className="clear-table w-full border-collapse text-left text-[12px] uppercase">
                     <thead className="sticky top-0 bg-[#18181B]">
                       <tr>
                         {detail.table.columns.map((column) => (
-                          <th key={column} scope="col" className="whitespace-nowrap px-3 py-2 font-normal text-[#71717B]">{column}</th>
+                          <th key={column} scope="col" className="whitespace-nowrap px-3 py-2">{column}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {detail.table.rows.map((cells, index) => (
-                        <tr key={index} className="border-t-[0.5px] border-[#27272A]">
+                        <tr key={index}>
                           {cells.map((cell, cellIndex) => (
-                            <td key={cellIndex} className="whitespace-nowrap px-3 py-2 text-[#E4E4E7]">{cell}</td>
+                            <td key={cellIndex} className="whitespace-nowrap px-3 py-2">{cell}</td>
                           ))}
                         </tr>
                       ))}
@@ -198,9 +198,9 @@ export function ComplianceDocumentDetailPage() {
               <div key={field.label} className="flex items-center justify-between gap-2 border-b-[0.5px] border-[#27272A] pb-2.5 last:border-0">
                 <div className="min-w-0">
                   <p className="break-words text-[12px] uppercase leading-4 text-[#E4E4E7]"><RecordLink href={pages[field.label]}>{String(field.value ?? "—").replace(/_/g, " ")}</RecordLink></p>
-                  <p className="mt-1 text-[12px] uppercase leading-4 text-[#71717B]">{field.label}</p>
+                  <p className="mt-1 text-[12px] uppercase leading-4 text-[#A1A1AA]">{field.label}</p>
                 </div>
-                {field.badge ? <DashboardBadge pill variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
+                {field.badge ? <DashboardBadge variant={badgeTone(field.badge)}>{field.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>
@@ -212,7 +212,7 @@ export function ComplianceDocumentDetailPage() {
                   <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
                     {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
                     <img src={photo.url} alt={photo.name} loading="lazy" className="h-24 w-full object-cover" />
-                    <span className="block truncate px-2 py-1 text-[11px] uppercase text-[#71717B]">{photo.name}</span>
+                    <span className="block truncate px-2 py-1 text-[11px] uppercase text-[#A1A1AA]">{photo.name}</span>
                   </a>
                 ))}
               </div>
@@ -225,9 +225,9 @@ export function ComplianceDocumentDetailPage() {
                 <div key={`${version.name}-${index}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                   <div className="min-w-0">
                     <p className="break-words text-sm text-white">{version.name}</p>
-                    <p className="text-[12px] text-[#71717B]">{version.meta}</p>
+                    <p className="text-[12px] text-[#A1A1AA]">{version.meta}</p>
                   </div>
-                  <DashboardBadge pill variant={badgeTone(version.state)}>{version.state}</DashboardBadge>
+                  <DashboardBadge variant={badgeTone(version.state)}>{version.state}</DashboardBadge>
                 </div>
               ))}
             </DashboardPanel>
@@ -238,9 +238,9 @@ export function ComplianceDocumentDetailPage() {
               <div key={`${entry.title}-${index}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div className="min-w-0">
                   <p className="text-sm text-white">{entry.title}</p>
-                  <p className="break-words text-[12px] text-[#71717B]">{entry.meta}</p>
+                  <p className="break-words text-[12px] text-[#A1A1AA]">{entry.meta}</p>
                 </div>
-                {entry.badge ? <DashboardBadge pill variant={badgeTone(entry.badge)}>{entry.badge}</DashboardBadge> : null}
+                {entry.badge ? <DashboardBadge variant={badgeTone(entry.badge)}>{entry.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>
@@ -253,11 +253,11 @@ export function ComplianceDocumentDetailPage() {
         footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setResolveOpen(false)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={busy || !reason.trim()} onClick={release}>Resolve</DashboardToolbarButton></div>}
       >
         {detail.mismatchBanner ? <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm uppercase text-white">{detail.mismatchBanner}</p> : null}
-        <label className="block text-[12px] uppercase text-[#71717B]">Resolution *</label>
+        <label className="block text-[12px] uppercase text-[#A1A1AA]">Resolution *</label>
         <p className="mb-3 rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">CORRECT THE REFERENCE TO {doc.woNumber} (WORK ORDER ON FILE)</p>
-        <label className="block text-[12px] uppercase text-[#71717B]" htmlFor="resolve-reason">Reason *</label>
+        <label className="block text-[12px] uppercase text-[#A1A1AA]" htmlFor="resolve-reason">Reason *</label>
         <textarea id="resolve-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="mb-2 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
-        <p className="text-[12px] uppercase text-[#71717B]">The audit trail records the reason, your name and the time.</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">The audit trail records the reason, your name and the time.</p>
       </DashboardModal>
       <DashboardModal
         open={waiveOpen}

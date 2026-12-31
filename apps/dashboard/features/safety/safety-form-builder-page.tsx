@@ -46,7 +46,7 @@ function uid(prefix: string) {
 function DragHandle() {
   return (
     <span
-      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#71717B] readable:text-[#A1A1AA]"
+      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#A1A1AA]"
       aria-hidden
     >
       <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
@@ -66,7 +66,7 @@ function TrashBtn({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#71717B] readable:text-[#A1A1AA] transition hover:bg-[#18181B] hover:text-[#E4E4E7]"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition hover:bg-[#18181B] hover:text-[#E4E4E7]"
       aria-label="Delete"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -91,7 +91,7 @@ function RequiredToggle({
 }) {
   return (
     <label className="flex items-center gap-2">
-      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
         Required
       </span>
       <button
@@ -291,7 +291,7 @@ function FieldLibraryPanel({
               "flex-1 px-2 py-3 font-sans text-[12px] uppercase readable:normal-case",
               tab === id
                 ? "border-b-2 border-[#3B82F6] text-[#E4E4E7]"
-                : "text-[#71717B] readable:text-[#A1A1AA]",
+                : "text-[#A1A1AA]",
             )}
           >
             {label}
@@ -303,7 +303,7 @@ function FieldLibraryPanel({
         <div className="max-h-[70vh] space-y-5 overflow-y-auto p-4">
           {library.map((cat) => (
             <div key={cat.category}>
-              <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+              <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 {cat.category}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -335,7 +335,7 @@ function FieldLibraryPanel({
                 </div>
               ) : null}
               <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                   Placeholder
                 </span>
                 <input
@@ -350,7 +350,7 @@ function FieldLibraryPanel({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                   Type
                 </span>
                 <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
@@ -367,7 +367,7 @@ function FieldLibraryPanel({
                 selectedField.type === "SINGLE_CHOICE" ||
                 selectedField.type === "MULTIPLE_CHOICES") && (
                 <label className="block space-y-1">
-                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                     Options (one per line)
                   </span>
                   <textarea
@@ -387,7 +387,7 @@ function FieldLibraryPanel({
               )}
             </>
           ) : (
-            <p className="font-sans text-[13px] text-[#71717B] readable:text-[#A1A1AA]">
+            <p className="font-sans text-[13px] text-[#A1A1AA]">
               Choose a question to change its settings.
             </p>
           )}
@@ -459,7 +459,7 @@ function FormSubmissions({ formId }: { formId: string }) {
   const chip = (active: boolean) =>
     cn(
       "rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase readable:normal-case",
-      active ? "border-[#3B82F6] text-[#E4E4E7]" : "border-[#27272A] text-[#71717B] readable:text-[#A1A1AA] hover:text-[#E4E4E7]",
+      active ? "border-[#3B82F6] text-[#E4E4E7]" : "border-[#27272A] text-[#A1A1AA] hover:text-[#E4E4E7]",
     );
 
   return (
@@ -486,7 +486,7 @@ function FormSubmissions({ formId }: { formId: string }) {
       {error ? (
         <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E31C23]">{error}</p>
       ) : rows === null ? (
-        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">Loading filed forms…</p>
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">Loading filed forms…</p>
       ) : (
         <>
           <DashboardDataTable

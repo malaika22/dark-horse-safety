@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  DashboardBadge,
   DashboardDataTable,
   DashboardPagination,
   DashboardSearchInput,
@@ -34,12 +35,12 @@ import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function approvalTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("APPROVED")) return "border-[#3D8B6E] text-[#5ECF8E]";
-  if (s.includes("CORRECTION")) return "border-[#C47A3A] text-[#E8A05C]";
-  if (s.includes("PENDING")) return "border-[#C4A83A] text-[#E8C547]";
-  if (s.includes("REJECTED")) return "border-[#B84A4A] text-[#E86A6A]";
-  if (s.includes("DRAFT")) return "border-[#7A5CA8] text-[#B794F4]";
-  return "border-[#27272A] text-[#71717B]";
+  if (s.includes("APPROVED")) return "bg-[#173404] text-[#C0DD97]";
+  if (s.includes("CORRECTION")) return "bg-[#412402] text-[#FAC775]";
+  if (s.includes("PENDING")) return "bg-[#412402] text-[#FAC775]";
+  if (s.includes("REJECTED")) return "bg-[#460809] text-[#FF8589]";
+  if (s.includes("DRAFT")) return "bg-[#2F0D68] text-[#C4B1FF]";
+  return "bg-[#2A2A2F] text-[#C4C4CC]";
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -166,11 +167,11 @@ export function SalesTicketsPage() {
         header: "Ticket / WO",
         className: "min-w-[120px]",
         cell: (row) => (
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={`/operations/sales-tickets/${row.id}`}
-                className="font-sans text-[13px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.code}
@@ -188,7 +189,7 @@ export function SalesTicketsPage() {
                     ? `/operations/work-orders/${row.workOrderId}`
                     : `/operations/sales-tickets/${row.id}`
                 }
-                className="font-sans text-[12px] uppercase text-[#71717B] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.workOrderCode}
@@ -203,26 +204,26 @@ export function SalesTicketsPage() {
         className: "min-w-[180px]",
         wrap: true,
         cell: (row) => (
-          <div className="flex flex-col">
+          <div className="flex flex-col gap-0.5">
             <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.customerName ?? "—"}</span>
-            {row.locationLabel ? <span className="font-sans text-[12px] uppercase text-[#71717B]">{row.locationLabel}</span> : null}
+            {row.locationLabel ? <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.locationLabel}</span> : null}
           </div>
         ),
       },
       {
         id: "tech",
         header: "Assigned Tech",
-        className: "min-w-[130px]",
+        className: "min-w-[110px]",
         cell: (row) => (
           <div>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.techName ?? row.employeeName ?? "—"}
               {(row.techExtraCount ?? 0) > 0 ? (
-                <span className="text-[#71717B]"> +{row.techExtraCount}</span>
+                <span className="text-[#A1A1AA]"> +{row.techExtraCount}</span>
               ) : null}
             </p>
             {row.techStatus ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.techStatus}</p>
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.techStatus}</p>
             ) : null}
           </div>
         ),
@@ -244,13 +245,15 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <div className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.billedHours == null ? null : <p>{hours1(row.billedHours)} billed</p>}
-            {row.hours == null ? null : <p className="text-[#71717B]">{hours1(row.hours)} worked</p>}
+            {row.hours == null ? null : <p className="text-[#A1A1AA]">{hours1(row.hours)} worked</p>}
           </div>
         ),
       },
       {
         id: "amt",
         header: "Amount",
+        align: "right",
+        strong: true,
         className: "min-w-[90px]",
         cell: (row) => (
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -265,7 +268,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] uppercase",
+              "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
               approvalTone(row.approvalStatus ?? row.status),
             )}
           >
@@ -280,9 +283,9 @@ export function SalesTicketsPage() {
         wrap: true,
         cell: (row) => (
           <div className="font-sans text-[13px] normal-case">
-            <p className="text-[#E4E4E7]">{row.billing.label}</p>
+            <DashboardBadge className="normal-case" variant={["approval", "po", "ready", "prepared"].includes(row.billing.state) ? "warning" : row.billing.state === "sent" ? "success" : "neutral"}>{row.billing.label}</DashboardBadge>
             {row.billing.checks.map((check) => (
-              <p key={check} className="text-[12px] text-[#A1A1AA]">{check}</p>
+              <p key={check} className="mt-1 text-[12px] text-[#A1A1AA]">{check}</p>
             ))}
           </div>
         ),
@@ -378,7 +381,7 @@ export function SalesTicketsPage() {
         <OpsLoadFailedState description={loadError} onRetry={refresh} />
       ) : rows.length === 0 ? (
         // Its own block, not a table row: a wide table would push the text off a narrow screen.
-        <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
           {loading ? "Loading…" : emptyMessage}
         </p>
       ) : (

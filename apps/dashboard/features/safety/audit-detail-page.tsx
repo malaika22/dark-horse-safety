@@ -39,7 +39,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 function KV({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-3 py-1 text-[12px] uppercase leading-5">
-      <span className="text-[#71717B]">{label}</span>
+      <span className="text-[#A1A1AA]">{label}</span>
       <span className="break-words text-[#E4E4E7]">{value || "—"}</span>
     </div>
   );
@@ -99,17 +99,17 @@ export function AuditDetailPage() {
     { id: "id", className: "w-[64px]", header: "#", cell: (row) => <span className="whitespace-nowrap">{row.id}</span> },
     { id: "text", className: "w-[55%]", header: "Question / finding", cell: (row) => <p className="whitespace-normal">{row.text}</p> },
     { id: "answer", className: "w-[130px]", header: "Answer", cell: (row) => row.answer || "Added in app" },
-    { id: "status", className: "w-[100px]", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", className: "w-[100px]", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{audit.id}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{audit.name} · {audit.type} · auditor <RecordLink href={person(detail?.names?.auditor)}>{audit.auditor}</RecordLink> · {[formatYardDate(audit.dateOn), audit.sent?.time].filter(Boolean).join(", ")} · scope {audit.scope || "—"} <PointLink point={audit.sent?.gps}>Where it was filled in</PointLink></p>
+        <p className="text-xs uppercase text-[#A1A1AA]">{audit.name} · {audit.type} · auditor <RecordLink href={person(detail?.names?.auditor)}>{audit.auditor}</RecordLink> · {[formatYardDate(audit.dateOn), audit.sent?.time].filter(Boolean).join(", ")} · scope {audit.scope || "—"} <PointLink point={audit.sent?.gps}>Where it was filled in</PointLink></p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <DashboardBadge pill variant={tone(audit.status)}>{audit.status}</DashboardBadge>
-          <span className="text-xs text-[#71717B]">{audit.findings} finding{audit.findings === 1 ? "" : "s"} · {audit.open} open</span>
-          {audit.client ? <span className="text-xs uppercase text-[#71717B]">{CLIENT_REASON}</span> : null}
+          <DashboardBadge variant={tone(audit.status)}>{audit.status}</DashboardBadge>
+          <span className="text-xs text-[#A1A1AA]">{audit.findings} finding{audit.findings === 1 ? "" : "s"} · {audit.open} open</span>
+          {audit.client ? <span className="text-xs uppercase text-[#A1A1AA]">{CLIENT_REASON}</span> : null}
         </div>
       </div>
       <DashboardStatGrid>
@@ -151,7 +151,7 @@ export function AuditDetailPage() {
               {detail.checks.map((check, i) => (
                 <div key={`${check.check}-${check.serial}-${i}`} className="rounded-md bg-[#09090B] px-3 py-2 text-[12px] uppercase">
                   <p className="text-[#E4E4E7]">{check.check} · {check.serial || "No serial"} · {check.condition || "Condition not recorded"}</p>
-                  <p className="text-[#71717B]">{check.answers.map((answer) => `${answer.label}: ${answer.value}`).join(" · ")}</p>
+                  <p className="text-[#A1A1AA]">{check.answers.map((answer) => `${answer.label}: ${answer.value}`).join(" · ")}</p>
                 </div>
               ))}
             </Panel>
@@ -161,18 +161,18 @@ export function AuditDetailPage() {
           {finding ? (
             <Panel title={`${finding.id} · ${finding.status}`}>
               <p className="text-sm text-white">{finding.text}</p>
-              <p className="text-[12px] uppercase text-[#71717B]">Answer · {finding.answer || "Added in app"}{finding.addedBy ? ` · ${finding.addedBy} · ${formatYardDateTime(finding.addedAt)}` : ""}</p>
+              <p className="text-[12px] uppercase text-[#A1A1AA]">Answer · {finding.answer || "Added in app"}{finding.addedBy ? ` · ${finding.addedBy} · ${formatYardDateTime(finding.addedAt)}` : ""}</p>
               {finding.action ? <Link href={`/safety/corrective-actions/${encodeURIComponent(finding.action)}`} className="block text-xs uppercase text-[#E6D7A2]">{finding.action} · open</Link> : null}
               {finding.status === "OPEN" || finding.status === "CLOSED" ? (
                 <>
-                  <p className="text-[12px] uppercase text-[#71717B]">Evidence of closure</p>
+                  <p className="text-[12px] uppercase text-[#A1A1AA]">Evidence of closure</p>
                   {finding.evidence?.length ? finding.evidence.map((item, i) => (
                     <div key={i} className="rounded-md bg-[#09090B] px-3 py-2 text-[12px]">
                       <p className="text-[#E4E4E7]">{item.note}</p>
-                      <p className="uppercase text-[#71717B]">{item.by} · {formatYardDateTime(item.at)}</p>
+                      <p className="uppercase text-[#A1A1AA]">{item.by} · {formatYardDateTime(item.at)}</p>
                     </div>
-                  )) : <p className="text-[12px] uppercase text-[#71717B]">{audit.client ? "Not recorded" : "None yet"}</p>}
-                  {finding.closedBy ? <p className="text-[12px] uppercase text-[#71717B]">Closed by {finding.closedBy} · {formatYardDateTime(finding.closedAt)}</p> : null}
+                  )) : <p className="text-[12px] uppercase text-[#A1A1AA]">{audit.client ? "Not recorded" : "None yet"}</p>}
+                  {finding.closedBy ? <p className="text-[12px] uppercase text-[#A1A1AA]">Closed by {finding.closedBy} · {formatYardDateTime(finding.closedAt)}</p> : null}
                   {canManage && finding.status === "OPEN" ? (
                     <div className="flex gap-2">
                       <DashboardToolbarButton disabled={!editable} title={reason} onClick={() => setModal("evidence")}>Add evidence</DashboardToolbarButton>
@@ -186,7 +186,7 @@ export function AuditDetailPage() {
           {detail?.signers.length ? (
             <Panel title="Signed by">
               {detail.signers.map((signer) => <KV key={signer.role} label={signer.role} value={signer.name} />)}
-              <p className="text-[12px] uppercase text-[#71717B]">The form records no signing time; the audit is dated {formatYardDate(audit.dateOn)}.</p>
+              <p className="text-[12px] uppercase text-[#A1A1AA]">The form records no signing time; the audit is dated {formatYardDate(audit.dateOn)}.</p>
             </Panel>
           ) : null}
           {photos.length ? (
@@ -194,7 +194,7 @@ export function AuditDetailPage() {
               {photos.map((photo) => (
                 <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block">
                   <img src={photo.url} alt={photo.columnName ?? "Audit photo"} className="h-28 w-full rounded-md object-cover" />
-                  <p className="mt-1 text-[12px] uppercase text-[#71717B]">{photo.columnName || photo.kind || "Photo"}</p>
+                  <p className="mt-1 text-[12px] uppercase text-[#A1A1AA]">{photo.columnName || photo.kind || "Photo"}</p>
                 </a>
               ))}
             </Panel>
@@ -204,7 +204,7 @@ export function AuditDetailPage() {
               {audit.history.map((item, i) => (
                 <div key={i}>
                   <p className="text-sm text-white">{item.text}</p>
-                  <p className="text-[12px] uppercase text-[#71717B]">{item.by} · {formatYardDateTime(item.at)}</p>
+                  <p className="text-[12px] uppercase text-[#A1A1AA]">{item.by} · {formatYardDateTime(item.at)}</p>
                 </div>
               ))}
             </Panel>

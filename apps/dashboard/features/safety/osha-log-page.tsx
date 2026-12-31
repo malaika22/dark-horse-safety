@@ -152,7 +152,7 @@ export function OshaLogPage() {
   if (!log) {
     return (
       <div className="space-y-2 overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">{failed ? "The OSHA log could not be loaded." : "Loading OSHA log..."}</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{failed ? "The OSHA log could not be loaded." : "Loading OSHA log..."}</p>
         {failed ? <DashboardToolbarButton onClick={() => setUrl({ year: "" })}>Show this year</DashboardToolbarButton> : null}
       </div>
     );
@@ -161,13 +161,13 @@ export function OshaLogPage() {
   const company = log.company;
   const filtered = Boolean(q || url.chip || url.classification || url.injury || url.location || url.privacy);
   const columns: DashboardDataTableColumn<OshaCase>[] = [
-    { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#71717B]">{row.incidentId}</p>{row.history?.[0] ? <p className="text-[12px] text-[#71717B]">{row.history[0].text} · {row.history[0].meta}</p> : null}</div> },
+    { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#A1A1AA]">{row.incidentId}</p>{row.history?.[0] ? <p className="text-[12px] text-[#A1A1AA]">{row.history[0].text} · {row.history[0].meta}</p> : null}</div> },
     { id: "employee", header: "EMPLOYEE", cell: (row) => row.employee },
     { id: "title", header: "JOB TITLE", cell: (row) => row.title },
     { id: "date", header: "DATE", cell: (row) => row.date },
     { id: "where", header: "WHERE OCCURRED", cell: (row) => row.where },
     { id: "description", header: "DESCRIPTION", cell: (row) => row.description },
-    { id: "class", header: "CLASSIFY", cell: (row) => <DashboardBadge pill variant={classTone(row.classification)}>{row.classification}</DashboardBadge> },
+    { id: "class", header: "CLASSIFY", cell: (row) => <DashboardBadge variant={classTone(row.classification)}>{row.classification}</DashboardBadge> },
     { id: "away", header: "DAYS AWAY", cell: (row) => row.daysAway },
     { id: "restr", header: "DAYS RESTR", cell: (row) => row.daysRestricted },
     { id: "injury", header: "INJURY TYPE", cell: (row) => row.injuryType },
@@ -180,7 +180,7 @@ export function OshaLogPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
           {tab === "300"
             ? `FORM 300 · LOG OF WORK-RELATED INJURIES AND ILLNESSES · ${log.year} · ${summary.recordables} RECORDABLE CASES`
             : `FORM 300A · SUMMARY · ${log.year} · POST ${company.postWindow}`}
@@ -200,7 +200,7 @@ export function OshaLogPage() {
               <DashboardStatCell icon="folder" title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NO CASE ON THE LOG"} />
             </DashboardStatRow>
           </DashboardStatGrid>
-          <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#71717B]">
+          <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#A1A1AA]">
             {formula ? "Hide" : "Show"} how TRIR and DART are worked out
           </button>
           {formula ? <div className="whitespace-pre-line rounded-lg border-[0.5px] border-[#18181B] bg-[#1C1C1C] p-4 text-xs uppercase text-[#E4E4E7]">{summary.formula}</div> : null}
@@ -221,7 +221,7 @@ export function OshaLogPage() {
             ))}
           </div>
           <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.id} emptyMessage={filtered ? "No cases match this search or filter." : `No cases on the ${log.year} log.`} />
-          <p className="text-[12px] uppercase text-[#71717B]">
+          <p className="text-[12px] uppercase text-[#A1A1AA]">
             Statutory columns (A)–(M) · cases added from incidents marked OSHA recordable · hours worked from time entries · {isAdmin ? "" : "injury descriptions are for admins only · "}privacy cases hide the name
           </p>
         </>
@@ -261,12 +261,12 @@ export function OshaLogPage() {
             <DashboardPanel className="space-y-2 p-4">
               <h3 className="text-xs uppercase text-white">Certification and posting</h3>
               <p className="text-sm text-white">CERTIFY BY {company.certifyBy}</p>
-              <DashboardBadge pill variant={company.complete ? "neutral" : "operations"}>{company.complete ? "YEAR COMPLETE" : "YEAR IN PROGRESS"}</DashboardBadge>
-              <p className="text-xs text-[#71717B]">
+              <DashboardBadge variant={company.complete ? "neutral" : "operations"}>{company.complete ? "YEAR COMPLETE" : "YEAR IN PROGRESS"}</DashboardBadge>
+              <p className="text-xs text-[#A1A1AA]">
                 {certification ? `CERTIFIED BY ${certification.name}, ${certification.title} · ${certification.date}` : "NOT CERTIFIED"}
               </p>
               <p className="text-sm text-white">POST {company.postWindow}</p>
-              <p className="text-xs text-[#71717B]">WHERE EMPLOYEES CAN SEE IT</p>
+              <p className="text-xs text-[#A1A1AA]">WHERE EMPLOYEES CAN SEE IT</p>
             </DashboardPanel>
           </div>
         </div>
@@ -296,10 +296,10 @@ function Metric({ label, value, note }: { label: string; value: number; note?: s
     <div className="flex items-center justify-between border-b-[0.5px] border-[#18181B] py-2">
       <div>
         <p className="text-sm text-white">{label}</p>
-        {note ? <p className="text-[12px] text-[#71717B]">{note}</p> : null}
+        {note ? <p className="text-[12px] text-[#A1A1AA]">{note}</p> : null}
       </div>
       {/* Neutral: a 0 only says the log is empty, not that the year was safe. */}
-      <DashboardBadge pill variant="neutral">{value}</DashboardBadge>
+      <DashboardBadge variant="neutral">{value}</DashboardBadge>
     </div>
   );
 }
@@ -308,10 +308,10 @@ function Metric({ label, value, note }: { label: string; value: number; note?: s
 function Field({ label, value, source }: { label: string; value: string | null; source?: string }) {
   return (
     <div>
-      <p className="text-[12px] uppercase text-[#71717B]">{label}</p>
+      <p className="text-[12px] uppercase text-[#A1A1AA]">{label}</p>
       <div className="mt-1 flex items-center justify-between gap-2">
         <p className="text-sm text-white">{value ?? "NOT SET"}</p>
-        <DashboardBadge pill variant={value ? "neutral" : "warning"}>{source ?? (value ? "FROM COMPANY PROFILE" : "SET IN SETTINGS · COMPANY PROFILE")}</DashboardBadge>
+        <DashboardBadge variant={value ? "neutral" : "warning"}>{source ?? (value ? "FROM COMPANY PROFILE" : "SET IN SETTINGS · COMPANY PROFILE")}</DashboardBadge>
       </div>
     </div>
   );

@@ -139,7 +139,7 @@ export function OverviewTab({ person, openTab }: { person: HrEmployeeDetail; ope
           render={(note) => (
             <>
               <p className="whitespace-pre-line break-words normal-case">{note.text}</p>
-              <p className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">{formatYardDate(note.createdAt)}</p>
+              <p className="text-[12px] text-[#A1A1AA]">{formatYardDate(note.createdAt)}</p>
             </>
           )}
         />
@@ -251,7 +251,7 @@ export function TimeTab({ employeeId, entries }: { employeeId: string; entries: 
     <Loaded load={load} what="Time">
       {({ items, total, pageSize }) => (
         <>
-          <p className="font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#A1A1AA]">
             {count(entries, "time entry", "time entries")} in {count(total, "pay cycle")}, newest first · <RecordLink href={`/hr/time-entries?tech=${employeeId}&cycle=all`}>Open in Time Entries</RecordLink>
           </p>
           {items.map((cycle, index) => (
@@ -259,11 +259,11 @@ export function TimeTab({ employeeId, entries }: { employeeId: string; entries: 
               <details open={index === 0} className="group">
                 <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7] [&::-webkit-details-marker]:hidden">
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-                    <span aria-hidden className="text-[#71717B] readable:text-[#A1A1AA] transition-transform group-open:rotate-90">
+                    <span aria-hidden className="text-[#A1A1AA] transition-transform group-open:rotate-90">
                       ›
                     </span>
                     <span>Cycle {cycle.label}</span>
-                    {cycle.start ? <span className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">{dayRange(cycle.start, cycle.end)}</span> : null}
+                    {cycle.start ? <span className="text-[12px] text-[#A1A1AA]">{dayRange(cycle.start, cycle.end)}</span> : null}
                     {cycle.byType.length > 1 ? (
                       <span className="basis-full text-[12px] text-[#A1A1AA]">{cycle.byType.map((t) => `${hours(t.hours)} ${words(t.type)}`).join(" · ")}</span>
                     ) : null}

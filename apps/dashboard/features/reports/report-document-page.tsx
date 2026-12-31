@@ -29,7 +29,7 @@ export function ReportDocumentPage() {
   if (!doc) {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">{failed ? "This report couldn't be loaded." : "Loading report..."}</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{failed ? "This report couldn't be loaded." : "Loading report..."}</p>
         {failed ? <DashboardToolbarButton onClick={() => router.push("/reports")}>All reports</DashboardToolbarButton> : null}
       </div>
     );
@@ -46,10 +46,10 @@ export function ReportDocumentPage() {
         </div>
       </div>
       <section className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141416] p-5">
-        <p className="text-[12px] uppercase text-[#71717B]">Dark Horse Display</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">Dark Horse Display</p>
         <h1 className="mt-2 font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">{doc.title}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{doc.kicker}</p>
-        <p className="text-[12px] uppercase text-[#71717B]">{doc.period} · {doc.generated} · {doc.code}</p>
+        <p className="text-xs uppercase text-[#A1A1AA]">{doc.kicker}</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">{doc.period} · {doc.generated} · {doc.code}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {doc.scopes.map((item) => (
             <span key={item} className="rounded-full bg-[#18181B] px-3 py-1 text-[12px] uppercase text-white">{item}</span>
@@ -60,7 +60,7 @@ export function ReportDocumentPage() {
           {doc.kpis.map((item) => (
             <div key={item.label}>
               <p className={`text-2xl font-semibold ${item.tone === "bad" ? "text-[#E07A7A]" : item.tone === "good" ? "text-[#7DCEA0]" : "text-white"}`}>{item.value}</p>
-              <p className="text-[12px] uppercase text-[#71717B]">{item.label}</p>
+              <p className="text-[12px] uppercase text-[#A1A1AA]">{item.label}</p>
             </div>
           ))}
           {doc.aside ? <p className="ml-auto max-w-xs rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">{doc.aside}</p> : null}
@@ -68,13 +68,13 @@ export function ReportDocumentPage() {
         {doc.notice ? <p className="mt-4 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 text-[12px] uppercase text-[#E6D7A2]">{doc.notice}</p> : null}
         {doc.columns.length ? (
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs uppercase">
-              <thead><tr>{doc.columns.map((column) => <th key={column} className="border-b-[0.5px] border-[#18181B] py-2 pr-3 text-[#71717B]">{column}</th>)}</tr></thead>
+            <table className="clear-table w-full text-left text-xs uppercase">
+              <thead><tr>{doc.columns.map((column) => <th key={column} className="px-3 py-2 first:rounded-l-md last:rounded-r-md">{column}</th>)}</tr></thead>
               <tbody>
                 {doc.rows.map((line, index) => (
                   <tr key={index} className={line.tone === "bad" ? "bg-[#3A1C1C]" : line.tone === "warn" ? "bg-[#2A2618]" : line.tone === "sub" ? "bg-[#18181B]" : ""}>
                     {line.cells.map((cell, cellIndex) => (
-                      <td key={cellIndex} className="border-b-[0.5px] border-[#18181B] py-2 pr-3 text-white">
+                      <td key={cellIndex} className="px-3 py-2">
                         {cell.tone ? <DashboardBadge variant={tone(cell.tone)}>{cell.text}</DashboardBadge> : cell.text}
                       </td>
                     ))}
@@ -84,9 +84,9 @@ export function ReportDocumentPage() {
             </table>
           </div>
         ) : null}
-        {doc.footnote ? <p className="mt-3 text-[12px] uppercase text-[#71717B]">{doc.footnote}</p> : null}
-        <p className="mt-4 text-[12px] uppercase text-[#71717B]">{doc.source}</p>
-        <p className="text-[12px] uppercase text-[#71717B]">Confidential · Dark Horse Display</p>
+        {doc.footnote ? <p className="mt-3 text-[12px] uppercase text-[#A1A1AA]">{doc.footnote}</p> : null}
+        <p className="mt-4 text-[12px] uppercase text-[#A1A1AA]">{doc.source}</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">Confidential · Dark Horse Display</p>
       </section>
     </div>
   );

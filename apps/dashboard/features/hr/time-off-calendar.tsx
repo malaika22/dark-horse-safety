@@ -107,7 +107,7 @@ export function TimeOffCalendarView({
           ].map(([type, label]) => (
             <span
               key={type}
-              className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#71717B]"
+              className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]"
             >
               <span className={cn("h-2 w-2 rounded-full", typeDot(type))} />
               {label}
@@ -120,7 +120,7 @@ export function TimeOffCalendarView({
         {WEEKDAYS.map((d) => (
           <div
             key={d}
-            className="px-2 py-2 text-center font-sans text-[12px] uppercase text-[#6B6B6B]"
+            className="px-2 py-2 text-center font-sans text-[12px] uppercase text-[#A1A1AA]"
           >
             {d}
           </div>
@@ -145,7 +145,7 @@ export function TimeOffCalendarView({
                       "mb-1 font-sans text-[12px] uppercase",
                       isToday(cell.day)
                         ? "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#E4E4E7] px-1 text-[#0B0B0C]"
-                        : "text-[#71717B]",
+                        : "text-[#A1A1AA]",
                     )}
                     aria-current={isToday(cell.day) ? "date" : undefined}
                   >
@@ -167,7 +167,7 @@ export function TimeOffCalendarView({
                       </button>
                     ))}
                     {dayEvents.length > 3 ? (
-                      <p className="px-1 font-sans text-[12px] uppercase text-[#6B6B6B]">
+                      <p className="px-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                         +{dayEvents.length - 3} more
                       </p>
                     ) : null}

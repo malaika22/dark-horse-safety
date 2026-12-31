@@ -167,11 +167,10 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
                 ? "success"
                 : "neutral"
           }
-          pill
         >
           {status}
         </DashboardBadge>
-        <span className="font-sans text-[12px] uppercase text-[#71717B]">
+        <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           {task.code} · {task.taskType} · {task.priority}
         </span>
       </div>
@@ -196,7 +195,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
               key={label}
               className="flex items-start justify-between gap-4 border-b-[0.5px] border-divider py-3 last:border-b-0"
             >
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {label}
               </p>
               <div className="max-w-[65%] text-right">
@@ -209,7 +208,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
                   </p>
                 ) : null}
                 {label === "Linked Quote" && task.quote ? (
-                  <p className="mt-1 font-sans text-[12px] uppercase leading-snug text-[#71717B]">
+                  <p className="mt-1 font-sans text-[12px] uppercase leading-snug text-[#A1A1AA]">
                     Pinned to V{task.quote.revision ?? 1}. If the quote is
                     revised, this task keeps referencing that version unless
                     re-pinned.
@@ -221,7 +220,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         </div>
         {task.notes ? (
           <div className="mt-5">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Notes
             </p>
             <p className="mt-1.5 font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
@@ -243,7 +242,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         ) : null}
         {task.salesActivityId ? (
           <div className="mt-5">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Created From
             </p>
             <Link

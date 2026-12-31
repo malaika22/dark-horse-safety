@@ -104,7 +104,7 @@ export function DashboardControlHeader({
       )}
 
       <div className="flex min-w-0 w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:flex-nowrap lg:justify-end lg:gap-4">
-        <p className="max-w-full truncate font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] sm:max-w-[14rem] sm:shrink-0 md:max-w-none md:text-[14px]">
+        <p className="max-w-full truncate font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] sm:max-w-[14rem] sm:shrink-0 md:max-w-none md:text-[14px]">
           {syncLabel}
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
@@ -112,7 +112,7 @@ export function DashboardControlHeader({
             <button
               type="button"
               aria-label="Notifications"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] text-[#A1A1AA] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
             >
               <BellIcon />
             </button>

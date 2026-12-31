@@ -377,7 +377,7 @@ function StackedCell({
     <div className="min-w-0">
       <div className="truncate">{title}</div>
       {subtitle ? (
-        <div className="truncate text-[12px] uppercase text-[#71717B]">
+        <div className="truncate text-[12px] uppercase text-[#A1A1AA]">
           {subtitle}
         </div>
       ) : null}
@@ -420,7 +420,7 @@ export function AttentionPanel({
         <p className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
           Needs Attention — Not Submitted
           {summary ? (
-            <span className="text-[#71717B]"> ({summary})</span>
+            <span className="text-[#A1A1AA]"> ({summary})</span>
           ) : null}
         </p>
       </div>
@@ -433,7 +433,6 @@ export function AttentionPanel({
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <DashboardBadge
                 variant={item.kind === "missing" ? "error" : "warning"}
-                pill
               >
                 {item.kind === "missing" ? "Missing" : "Late"}
               </DashboardBadge>
@@ -445,7 +444,7 @@ export function AttentionPanel({
               </span>
               <span
                 className={`font-sans text-[12px] uppercase ${
-                  item.kind === "missing" ? "text-[#FF6B6B]" : "text-[#71717B]"
+                  item.kind === "missing" ? "text-[#FF6B6B]" : "text-[#A1A1AA]"
                 }`}
               >
                 {item.detail}
@@ -932,7 +931,7 @@ export function EodReportsPage() {
         className: "min-w-[80px] hidden 2xl:table-cell",
         cell: (row) =>
           row.meetingsMissing ? (
-            <span className="text-[#71717B]">Missing</span>
+            <span className="text-[#A1A1AA]">Missing</span>
           ) : (
             row.meetings
           ),
@@ -956,7 +955,6 @@ export function EodReportsPage() {
         cell: (row) => (
           <DashboardBadge
             variant={row.status.variant}
-            pill
             className="max-w-full"
           >
             {row.status.label}
@@ -973,11 +971,11 @@ export function EodReportsPage() {
               <span aria-hidden>✓</span>
               <span className="truncate">
                 Reviewed{" "}
-                <span className="text-[#71717B]">{row.reviewed.detail}</span>
+                <span className="text-[#A1A1AA]">{row.reviewed.detail}</span>
               </span>
             </span>
           ) : (
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Awaiting
             </span>
           ),
@@ -1145,7 +1143,7 @@ export function EodReportsPage() {
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
                 filtersApplied ? (
-                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                  <FilterCheckMarkIcon className="shrink-0 text-[#A1A1AA]" />
                 ) : undefined
               }
               onClick={() => {

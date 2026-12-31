@@ -70,7 +70,7 @@ export function CorrectiveActionDetailPage() {
   if (!row) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading corrective action...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading corrective action...</p>
       </div>
     );
   }
@@ -84,7 +84,7 @@ export function CorrectiveActionDetailPage() {
           <section>
             <SectionHead title={`${row.id} · ${row.summary || row.description}`} href={source ?? undefined} action="View source record" />
             <DashboardPanel className="divide-y-[0.5px] divide-transparent px-4 py-2">
-              <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge pill variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{pending ? <DashboardBadge pill variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
+              <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{pending ? <DashboardBadge variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
               <KV label="Source record" value={source ? <Link href={source} className="text-[#E6D7A2]">{row.source} {row.sourceRef}</Link> : `${row.source} ${row.sourceRef}`} />
               <KV label="Description" value={row.description} />
               <KV label="Owner" value={<RecordLink href={row.ownerHref}>{row.owner}</RecordLink>} />
@@ -106,9 +106,9 @@ export function CorrectiveActionDetailPage() {
               {row.evidence.length ? row.evidence.map((file, i) => (
                 <div key={i} className="rounded-md bg-[#09090B] px-3 py-2 text-[12px]">
                   <p className="text-[#E4E4E7]">{file.name}</p>
-                  <p className="uppercase text-[#71717B]">{file.by ? `${file.by} · ${formatYardDateTime(file.at)}` : file.meta}</p>
+                  <p className="uppercase text-[#A1A1AA]">{file.by ? `${file.by} · ${formatYardDateTime(file.at)}` : file.meta}</p>
                 </div>
-              )) : <p className="text-[12px] uppercase text-[#71717B]">{row.client ? "Not recorded" : "None yet · added when the action is marked complete"}</p>}
+              )) : <p className="text-[12px] uppercase text-[#A1A1AA]">{row.client ? "Not recorded" : "None yet · added when the action is marked complete"}</p>}
             </DashboardPanel>
           </section>
         </div>
@@ -140,7 +140,7 @@ export function CorrectiveActionDetailPage() {
               {row.history.map((item, i) => (
                 <div key={i} className="py-2.5">
                   <p className="text-[12px] uppercase text-[#E4E4E7]">{item.text}</p>
-                  <p className="text-[12px] uppercase text-[#71717B]">{[item.by && `${item.by} · ${formatYardDateTime(item.at)}`, item.meta].filter(Boolean).join(" · ") || "—"}</p>
+                  <p className="text-[12px] uppercase text-[#A1A1AA]">{[item.by && `${item.by} · ${formatYardDateTime(item.at)}`, item.meta].filter(Boolean).join(" · ") || "—"}</p>
                 </div>
               ))}
             </DashboardPanel>
@@ -159,7 +159,7 @@ export function CorrectiveActionDetailPage() {
 function KV({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 py-2 font-sans text-[12px] uppercase leading-5">
-      <span className="text-[#71717B]">{label}</span>
+      <span className="text-[#A1A1AA]">{label}</span>
       <span className="break-words text-[#E4E4E7]">{value}</span>
     </div>
   );

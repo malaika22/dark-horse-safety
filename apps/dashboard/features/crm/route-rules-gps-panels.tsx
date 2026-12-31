@@ -226,7 +226,7 @@ export function RouteViewModeToggle({
             "rounded-md px-3 py-1.5 font-sans text-[12px] font-normal uppercase transition-colors sm:px-3.5",
             value === m.id
               ? "bg-[#E4E4E7] text-[#09090B]"
-              : "text-[#71717B] hover:text-[#E4E4E7]",
+              : "text-[#A1A1AA] hover:text-[#E4E4E7]",
           )}
         >
           {m.label}
@@ -257,7 +257,7 @@ function HierarchyRow({
       : item.gpsTone === "optional"
         ? "text-[#F5A623]"
         : item.gpsTone === "not_required"
-          ? "text-[#71717B]"
+          ? "text-[#A1A1AA]"
           : "text-[#E4E4E7]";
 
   const showMenu = tone === "customer" || tone === "site";
@@ -278,7 +278,7 @@ function HierarchyRow({
           {item.detail}
         </p>
         {item.meta ? (
-          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
             {item.meta}
           </p>
         ) : null}
@@ -320,7 +320,7 @@ export function RouteRulesHierarchyList({
           icon="activity"
           title="Route Rules"
           trailing={
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               {custom} custom {custom === 1 ? "rule" : "rules"} · Most specific wins
             </span>
           }
@@ -337,7 +337,7 @@ export function RouteRulesHierarchyList({
                   className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: l.color }}
                 />
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {l.label}
                 </span>
               </div>
@@ -347,7 +347,7 @@ export function RouteRulesHierarchyList({
       </div>
 
       <div className="border-t-[0.5px] border-[#27272A]">
-        <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
+        <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#A1A1AA] sm:px-5">
           System Default
         </p>
         <HierarchyRow
@@ -365,11 +365,11 @@ export function RouteRulesHierarchyList({
           empty
         ) : (
           <>
-            <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
+            <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#A1A1AA] sm:px-5">
               Customer Defaults · {customerDefaults.length}
             </p>
             {customerDefaults.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#A1A1AA] sm:px-5">
                 No customer defaults
               </p>
             ) : (
@@ -383,11 +383,11 @@ export function RouteRulesHierarchyList({
               ))
             )}
 
-            <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-5">
+            <p className="px-4 py-2 font-sans text-[12px] font-normal uppercase text-[#A1A1AA] sm:px-5">
               Site Overrides · {siteOverrides.length}
             </p>
             {siteOverrides.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#A1A1AA] sm:px-5">
                 No site overrides
               </p>
             ) : (
@@ -426,13 +426,13 @@ function MapPinPopover({
       <p className="font-sans text-[13px] font-[590] uppercase leading-tight text-[#E4E4E7]">
         {site.label}
       </p>
-      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+      <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
         {site.customer?.trim() || "—"}
       </p>
 
       <div className="mt-3 space-y-2.5 border-t-[0.5px] border-[#27272A] pt-3">
         <div className="flex items-start justify-between gap-3">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Resolved Rule
           </span>
           <span className="max-w-[150px] text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -440,7 +440,7 @@ function MapPinPopover({
           </span>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Source
           </span>
           <span className="inline-flex items-center gap-1.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -456,7 +456,7 @@ function MapPinPopover({
         </div>
         {site.flagCount > 0 ? (
           <div className="flex items-center justify-between gap-3">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               GPS Flags
             </span>
             <span className="font-sans text-[12px] uppercase text-[#F87171]">
@@ -537,7 +537,7 @@ export function RouteGeofenceMap({
           icon="activity"
           title="Map View"
           trailing={
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Geofenced sites and route rules
             </span>
           }
@@ -559,7 +559,7 @@ export function RouteGeofenceMap({
           <MapPinPopover site={selectedPin} onEditRule={onEditRule} />
         ) : null}
         {sites.length === 0 ? (
-          <div className="absolute top-3 left-1/2 z-[1000] -translate-x-1/2 rounded-md bg-[#161616]/90 px-3 py-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+          <div className="absolute top-3 left-1/2 z-[1000] -translate-x-1/2 rounded-md bg-[#161616]/90 px-3 py-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
             No sites match
           </div>
         ) : null}
@@ -575,14 +575,14 @@ export function RouteGeofenceMap({
                 className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: l.color }}
               />
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {l.label}
               </span>
             </div>
           ))}
           <div className="flex items-center gap-1.5 text-[#DC2626]">
             <FlagIcon />
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               GPS Flags
             </span>
           </div>
@@ -599,7 +599,7 @@ export function RouteGeofenceMap({
                 className="h-2.5 w-2.5 rounded-full border-[0.5px] border-dashed"
                 style={{ borderColor: l.color }}
               />
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {l.label}
               </span>
             </div>
@@ -705,7 +705,7 @@ export function RouteGpsFlagsSection({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-[#27272A] px-4 py-2.5 sm:px-5">
         <div className="inline-flex items-center gap-2">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Group by
           </span>
           {(["site", "date"] as const).map((g) => (
@@ -717,7 +717,7 @@ export function RouteGpsFlagsSection({
                 "rounded-md px-2.5 py-1 font-sans text-[12px] font-normal uppercase transition-colors",
                 groupBy === g
                   ? "bg-[#18181B] text-[#E4E4E7]"
-                  : "text-[#71717B] hover:text-[#E4E4E7]",
+                  : "text-[#A1A1AA] hover:text-[#E4E4E7]",
               )}
             >
               By {g}
@@ -735,9 +735,9 @@ export function RouteGpsFlagsSection({
       </div>
 
       <div className="overflow-x-auto border-t-[0.5px] border-[#27272A]">
-        <table className="w-full min-w-[980px] border-collapse text-left">
+        <table className="clear-table w-full min-w-[980px] border-collapse text-left">
           <thead>
-            <tr className="border-b-[0.5px] border-[#27272A]">
+            <tr>
               {[
                 "Site",
                 "Technician",
@@ -750,7 +750,7 @@ export function RouteGpsFlagsSection({
               ].map((h) => (
                 <th
                   key={h || "actions"}
-                  className="px-3 py-2.5 font-sans text-[12px] font-normal uppercase text-[#71717B] sm:px-4"
+                  className="px-3 py-2.5 font-sans text-[12px] uppercase sm:px-4"
                 >
                   {h}
                 </th>
@@ -762,7 +762,7 @@ export function RouteGpsFlagsSection({
               <tr>
                 <td
                   colSpan={8}
-                  className="px-4 py-6 font-sans text-[12px] uppercase text-[#71717B]"
+                  className="px-4 py-6 font-sans text-[12px] uppercase text-[#A1A1AA]"
                 >
                   No GPS flags in the last 30 days
                 </td>
@@ -774,13 +774,13 @@ export function RouteGpsFlagsSection({
                 return (
                   <tr
                     key={row.id}
-                    className="border-b-[0.5px] border-[#27272A] last:border-b-0"
+                    
                   >
-                    <td className="px-3 py-3.5 sm:px-4">
+                    <td data-strong className="px-3 py-3.5 sm:px-4">
                       <p className="font-sans text-[13px] font-normal uppercase leading-tight text-[#E4E4E7]">
                         {row.site}
                       </p>
-                      <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                      <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {row.customer}
                       </p>
                     </td>
@@ -799,7 +799,7 @@ export function RouteGpsFlagsSection({
                         {date}
                       </p>
                       {time ? (
-                        <p className="mt-1 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
+                        <p className="mt-1 font-sans text-[12px] uppercase tabular-nums text-[#A1A1AA]">
                           {time}
                         </p>
                       ) : null}
@@ -814,7 +814,7 @@ export function RouteGpsFlagsSection({
                         {row.distanceOutside ?? "—"}
                       </p>
                       {row.radiusApplied ? (
-                        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                        <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                           Radius {row.radiusApplied}
                         </p>
                       ) : null}

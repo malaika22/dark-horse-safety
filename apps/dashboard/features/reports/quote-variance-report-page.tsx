@@ -99,7 +99,7 @@ function QuoteVarianceFiltersDrawer({
     >
       <div className="space-y-4 px-5 py-4">
         <label className="flex items-center justify-between gap-3">
-          <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
             Customer
           </span>
           <DashboardSelect
@@ -118,7 +118,7 @@ function QuoteVarianceFiltersDrawer({
         </label>
 
         <label className="flex items-center justify-between gap-3">
-          <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
             Rep
           </span>
           <DashboardSelect
@@ -135,14 +135,14 @@ function QuoteVarianceFiltersDrawer({
         </label>
 
         <div className="flex items-start justify-between gap-3">
-          <span className="shrink-0 pt-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+          <span className="shrink-0 pt-2 font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
             Date Range
           </span>
           <DashboardDateRange label="Date" from={draft.from} to={draft.to} onChange={(range) => onChange({ ...draft, ...range })} />
         </div>
 
         <label className="flex items-center justify-between gap-3">
-          <span className="max-w-[120px] shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B]">
+          <span className="max-w-[120px] shrink-0 font-sans text-[12px] font-normal uppercase leading-snug text-[#A1A1AA]">
             Variance Above Threshold
           </span>
           <DashboardSelect
@@ -287,7 +287,7 @@ export function QuoteVarianceReportPage() {
                 {report.meta.brand}
               </p>
             </div>
-            <p className="max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+            <p className="max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
               {report.meta.subtitle}
             </p>
           </div>
@@ -295,7 +295,7 @@ export function QuoteVarianceReportPage() {
             <p className="font-sans text-[12px] uppercase text-[#C8C8C8]">
               Pay Cycle: {report.meta.payCycleLabel}
             </p>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Generated {report.meta.generatedAtLabel} ·{" "}
               {report.meta.generatedBy}
             </p>
@@ -308,7 +308,7 @@ export function QuoteVarianceReportPage() {
               <p className="font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7]">
                 {report.kpis.quotesConverted}
               </p>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {report.kpis.quotesConvertedMeta}
               </p>
             </div>
@@ -316,7 +316,7 @@ export function QuoteVarianceReportPage() {
               <p className="font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7]">
                 {report.kpis.totalQuotedLabel}
               </p>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {report.kpis.totalQuotedMeta}
               </p>
             </div>
@@ -324,7 +324,7 @@ export function QuoteVarianceReportPage() {
               <p className="font-sans text-[28px] font-[590] uppercase leading-none text-[#E4E4E7]">
                 {report.kpis.totalInvoicedLabel}
               </p>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {report.kpis.totalInvoicedMeta}
               </p>
             </div>
@@ -341,7 +341,7 @@ export function QuoteVarianceReportPage() {
               >
                 {report.kpis.avgVarianceLabel}
               </p>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {report.kpis.avgVarianceMeta}
               </p>
             </div>
@@ -354,7 +354,7 @@ export function QuoteVarianceReportPage() {
         </div>
 
         <div className="mt-6">
-          <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+          <p className="mb-3 font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
             Variance Distribution
           </p>
           <div className="flex h-40 items-end gap-3 sm:gap-5">
@@ -377,7 +377,7 @@ export function QuoteVarianceReportPage() {
                     }}
                   />
                 </div>
-                <span className="text-center font-sans text-[12px] uppercase leading-tight text-[#71717B]">
+                <span className="text-center font-sans text-[12px] uppercase leading-tight text-[#A1A1AA]">
                   {b.label}
                 </span>
               </div>
@@ -389,9 +389,9 @@ export function QuoteVarianceReportPage() {
         </div>
 
         <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[900px] border-collapse">
+          <table className="clear-table w-full min-w-[900px] border-collapse">
             <thead>
-              <tr className="border-b-[0.5px] border-[#18181B]">
+              <tr>
                 {[
                   "Customer",
                   "Quote",
@@ -404,7 +404,7 @@ export function QuoteVarianceReportPage() {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-2 py-2 text-left font-sans text-[12px] font-normal uppercase text-[#71717B]"
+                    className="px-2 py-2 text-left font-sans text-[12px] uppercase"
                   >
                     {h}
                   </th>
@@ -422,17 +422,17 @@ export function QuoteVarianceReportPage() {
                 </tr>
               ) : null}
               {report.rows.map((row) => (
-                <tr key={row.id} className="border-b-[0.5px] border-[#18181B]">
-                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                <tr key={row.id}>
+                  <td data-strong className="px-2 py-2.5 font-sans text-[12px] uppercase">
                     <RecordLink href={`/crm/accounts/${row.customerId}`}>{row.customerName}</RecordLink>
                   </td>
-                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
+                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase">
                     <RecordLink href={`/crm/quotes/${row.id}`}>{row.quoteNumber}</RecordLink>
                   </td>
-                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase">
                     {row.quotedLabel}
                   </td>
-                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase">
                     {row.invoicedLabel}
                   </td>
                   <td
@@ -451,30 +451,30 @@ export function QuoteVarianceReportPage() {
                   >
                     {row.variancePctLabel}
                   </td>
-                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase">
                     {row.reason}
                   </td>
-                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                  <td className="px-2 py-2.5 font-sans text-[12px] uppercase">
                     {row.repName}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-[0.5px] border-[#27272A]">
-                <td className="px-2 py-3 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+              <tr>
+                <td data-strong className="px-2 py-3 font-sans text-[12px] uppercase">
                   {report.totals.quoteCountLabel}
                 </td>
                 <td className="px-2 py-3" />
-                <td className="px-2 py-3 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+                <td className="px-2 py-3 font-sans text-[12px] uppercase">
                   {report.totals.quotedLabel}
                 </td>
-                <td className="px-2 py-3 font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
+                <td className="px-2 py-3 font-sans text-[12px] uppercase">
                   {report.totals.invoicedLabel}
                 </td>
                 <td
                   className={cn(
-                    "px-2 py-3 font-sans text-[12px] font-normal uppercase",
+                    "px-2 py-3 font-sans text-[12px] uppercase",
                     toneClass(report.totals.tone),
                   )}
                 >
@@ -482,7 +482,7 @@ export function QuoteVarianceReportPage() {
                 </td>
                 <td
                   className={cn(
-                    "px-2 py-3 font-sans text-[12px] font-normal uppercase",
+                    "px-2 py-3 font-sans text-[12px] uppercase",
                     toneClass(report.totals.tone),
                   )}
                 >
@@ -495,14 +495,14 @@ export function QuoteVarianceReportPage() {
         </div>
 
         <div className="mt-6 flex flex-col gap-3 border-t-[0.5px] border-[#18181B] pt-4 sm:flex-row sm:items-end sm:justify-between">
-          <p className="max-w-2xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+          <p className="max-w-2xl font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
             {report.footerNote}
           </p>
           <div className="text-left sm:text-right">
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {report.approvedBy}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Approved By
             </p>
           </div>

@@ -246,13 +246,13 @@ export function HistoryTimeline({
         {entries.map((entry) => (
           <li key={entry.id} className="border-l-[1px] border-[#27272A] pl-3">
             <p className="break-words text-[#E4E4E7]">{entry.label}</p>
-            <p className="text-[#71717B] readable:text-[#A1A1AA]">{entry.meta}</p>
+            <p className="text-[#A1A1AA]">{entry.meta}</p>
             {entry.detail ? <p className="whitespace-pre-line break-words text-[#A1A1AA]">{entry.detail}</p> : null}
           </li>
         ))}
       </ol>
       {history && history.total > history.items.length ? (
-        <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+        <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
           Latest {history.items.length} of {history.total}
         </p>
       ) : null}

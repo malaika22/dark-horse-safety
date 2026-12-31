@@ -358,7 +358,7 @@ export function CalibrationFormPage() {
             <DashboardDateInput type="datetime-local" className={fieldClass} value={when} onChange={(e) => setWhen(e.target.value)} />
           </Field>
         </div>
-        <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           {technician
             ? `Defaults to the asset technician${parentTruck ? ` on ${parentTruck}` : ""}. Techs and fleet mechanics can be typed over it.`
             : "No technician is stored on this asset. Enter who performed the calibration."}
@@ -418,7 +418,7 @@ export function CalibrationFormPage() {
 
       {bump ? (
         <Section title="Bump test">
-          <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">Daily check. A full calibration stays on its own interval.</p>
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Daily check. A full calibration stays on its own interval.</p>
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Bump test gas"><input className={fieldClass} value={bumpGas} onChange={(e) => setBumpGas(e.target.value)} /></Field>
             <Field label="Response time"><input className={fieldClass} value={bumpResponse} onChange={(e) => setBumpResponse(e.target.value)} /></Field>
@@ -438,11 +438,11 @@ export function CalibrationFormPage() {
       ) : (
         <Section title="Sensor readings">
           {!detail?.asset.sensors.length && readings.length ? (
-            <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">Gases from the last calibration form of this asset; span values are its cal gas concentrations.</p>
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Gases from the last calibration form of this asset; span values are its cal gas concentrations.</p>
           ) : null}
           {readings.length ? (
             <div className="overflow-x-auto">
-              <div className="grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] gap-3 font-sans text-[12px] uppercase text-[#71717B]">
+              <div className="grid min-w-[640px] grid-cols-[1.2fr_1fr_1fr_auto] gap-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 <span>Gas</span><span>Span value</span><span>Reading</span><span>Result</span>
               </div>
               {readings.map((row, index) => (
@@ -454,21 +454,21 @@ export function CalibrationFormPage() {
                       <input className={fieldClass} aria-label="Gas" placeholder="Gas" value={row.gas} onChange={(e) => updateReading(index, { gas: e.target.value })} />
                     )}
                     {row.alarmLow || row.alarmHigh ? (
-                      <p className="font-sans text-[12px] uppercase text-[#6B6B6E]" title={`Low alarm ${row.alarmLow || "—"} · High alarm ${row.alarmHigh || "—"} · From asset record · Sensors · ${assetCode}`}>
+                      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]" title={`Low alarm ${row.alarmLow || "—"} · High alarm ${row.alarmHigh || "—"} · From asset record · Sensors · ${assetCode}`}>
                         Low {row.alarmLow || "—"} · High {row.alarmHigh || "—"}
                       </p>
                     ) : null}
                   </div>
                   <input className={fieldClass} value={row.span} onChange={(e) => updateReading(index, { span: e.target.value })} />
                   <input className={fieldClass} value={row.reading} onChange={(e) => updateReading(index, { reading: e.target.value })} />
-                  <span className={`font-sans text-[13px] uppercase ${row.result === "FAIL" ? "text-[#FF8A9A]" : row.result === "PASS" ? "text-[#7DCEA0]" : "text-[#71717B]"}`}>
+                  <span className={`font-sans text-[13px] uppercase ${row.result === "FAIL" ? "text-[#FF8A9A]" : row.result === "PASS" ? "text-[#7DCEA0]" : "text-[#A1A1AA]"}`}>
                     {row.result || "—"}
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="font-sans text-[13px] uppercase text-[#71717B]">No sensors or earlier gas readings are stored for this asset. Add each gas you calibrated.</p>
+            <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">No sensors or earlier gas readings are stored for this asset. Add each gas you calibrated.</p>
           )}
           <DashboardToolbarButton
             onClick={() => setReadings((rows) => [...rows, { gas: "", span: "", reading: "", result: "", alarmLow: "", alarmHigh: "" }])}
@@ -481,8 +481,8 @@ export function CalibrationFormPage() {
       {!bump ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Section title="Certificate & readings photo">
-            <p className="font-sans text-[12px] uppercase text-[#6B6B6E]">The certificate number is assigned when this record is saved.</p>
-            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">The certificate number is assigned when this record is saved.</p>
+            <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#A1A1AA]">
               {photoName || "Readings display photo · optional"}
               <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void onPhoto(file).catch(toastApiError); }} />
             </label>
@@ -538,7 +538,7 @@ export function CalibrationFormPage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-      <h2 className="font-sans text-[13px] uppercase text-[#71717B]">{title}</h2>
+      <h2 className="font-sans text-[13px] uppercase text-[#A1A1AA]">{title}</h2>
       {children}
     </section>
   );
@@ -546,7 +546,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block font-sans text-[12px] uppercase text-[#71717B]">
+    <label className="block font-sans text-[12px] uppercase text-[#A1A1AA]">
       {label}
       <div className="mt-1">{children}</div>
     </label>
@@ -559,7 +559,7 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
       <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         <span className="block font-sans text-[13px] uppercase text-[#E4E4E7]">{label}</span>
-        {hint ? <span className="block font-sans text-[12px] uppercase text-[#6B6B6E]">{hint}</span> : null}
+        {hint ? <span className="block font-sans text-[12px] uppercase text-[#A1A1AA]">{hint}</span> : null}
       </span>
     </label>
   );

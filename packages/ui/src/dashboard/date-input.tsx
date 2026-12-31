@@ -144,7 +144,7 @@ export function DashboardDateInput({
             onClick={(event) => {
               if ((event.nativeEvent as PointerEvent).pointerType === "touch" && !locked) setOpen(true);
             }}
-            className="w-full min-w-0 flex-1 truncate bg-transparent leading-[inherit] text-inherit [font-size:inherit] [text-transform:inherit] outline-none placeholder:text-[#71717B] disabled:cursor-not-allowed"
+            className="w-full min-w-0 flex-1 truncate bg-transparent leading-[inherit] text-inherit [font-size:inherit] [text-transform:inherit] outline-none placeholder:text-[#A1A1AA] disabled:cursor-not-allowed"
           />
           {name ? <input type="hidden" name={name} form={form} value={value} disabled={disabled} /> : null}
           <PopoverTrigger asChild>
@@ -198,7 +198,7 @@ export function DashboardDateInput({
         )}
         {type === "datetime-local" ? (
           <div className="flex items-center gap-3 border-t-[0.5px] border-[#27272A] px-3 py-2">
-            <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">Time</span>
+            <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">Time</span>
             <DashboardSelect
               aria-label="Time"
               value={value.slice(11, 16)}
@@ -448,7 +448,7 @@ function Calendar({
       <div ref={gridRef} role="grid" aria-label={`${MONTHS[month - 1]} ${year}`} onKeyDown={onKeyDown}>
         <div role="row" className="grid grid-cols-7">
           {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((name) => (
-            <span key={name} role="columnheader" aria-label={name} className="flex h-8 w-9 items-center justify-center font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+            <span key={name} role="columnheader" aria-label={name} className="flex h-8 w-9 items-center justify-center font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               {name.slice(0, 2)}
             </span>
           ))}

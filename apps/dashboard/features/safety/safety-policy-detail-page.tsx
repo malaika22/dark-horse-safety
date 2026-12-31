@@ -90,7 +90,7 @@ export function SafetyPolicyDetailPage() {
   if (!policy) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading policy...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading policy...</p>
       </div>
     );
   }
@@ -103,11 +103,11 @@ export function SafetyPolicyDetailPage() {
         <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{policy.name}</h1>
         <p className="mt-1 font-sans text-[14px] uppercase text-[#A1A1AA]">{policy.version} · {policy.status} · EFFECTIVE {policy.effectiveDate} · CATEGORY {policy.category}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <DashboardBadge pill variant={policy.status === "ACTIVE" ? "success" : "operations"}>{policy.status}</DashboardBadge>
-          <DashboardBadge pill variant="operations">{policy.version}</DashboardBadge>
+          <DashboardBadge variant={policy.status === "ACTIVE" ? "success" : "operations"}>{policy.status}</DashboardBadge>
+          <DashboardBadge variant="operations">{policy.version}</DashboardBadge>
           <AckBadge policy={policy} suffix=" ACKNOWLEDGED" />
-          <DashboardBadge pill variant="operations">{policy.category}</DashboardBadge>
-          <span className="text-xs text-[#71717B]">{policy.code} · OWNER {policy.owner} · LAST REVISED {policy.lastRevised}</span>
+          <DashboardBadge variant="operations">{policy.category}</DashboardBadge>
+          <span className="text-xs text-[#A1A1AA]">{policy.code} · OWNER {policy.owner} · LAST REVISED {policy.lastRevised}</span>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -123,7 +123,7 @@ export function SafetyPolicyDetailPage() {
                 </div>
               ))
             ) : (
-              <p className="text-sm uppercase text-[#71717B]">No policy text yet.</p>
+              <p className="text-sm uppercase text-[#A1A1AA]">No policy text yet.</p>
             )}
           </div>
         </DashboardPanel>
@@ -133,7 +133,7 @@ export function SafetyPolicyDetailPage() {
             <DashboardSelectField label="WHO MUST ACKNOWLEDGE" value={policy.audience} disabled={!editable} onChange={(event) => save({ audience: event.target.value })} options={AUDIENCES.map((item) => ({ value: item, label: item }))} />
             <DashboardToggle label="RE-ACKNOWLEDGEMENT REQUIRED ON REVISION" checked={policy.reack} className={editable ? undefined : "pointer-events-none opacity-60"} onCheckedChange={editable ? (checked) => save({ reack: checked }) : undefined} />
             <DashboardSelectField label="ACKNOWLEDGEMENT DEADLINE" value={policy.deadline} disabled={!editable} onChange={(event) => save({ deadline: event.target.value })} options={DEADLINES.map((item) => ({ value: item, label: item }))} />
-            <p className="text-[12px] uppercase text-[#71717B]">Acknowledgements aren&apos;t collected in the app yet; these settings are kept for when they are.</p>
+            <p className="text-[12px] uppercase text-[#A1A1AA]">Acknowledgements aren&apos;t collected in the app yet; these settings are kept for when they are.</p>
           </DashboardPanel>
           <DashboardPanel className="space-y-3 p-4">
             <PanelTitle>Version history</PanelTitle>
@@ -141,9 +141,9 @@ export function SafetyPolicyDetailPage() {
               <div key={`${version.version}-${version.date}-${index}`} className="flex items-start justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div className="min-w-0">
                   <p className="text-sm text-white">{version.version} · {version.date}</p>
-                  <p className="text-[12px] text-[#71717B]">{version.state} BY {version.owner} · {version.ack}</p>
+                  <p className="text-[12px] text-[#A1A1AA]">{version.state} BY {version.owner} · {version.ack}</p>
                 </div>
-                <DashboardBadge pill variant={stateTone(version.state)}>{version.state}</DashboardBadge>
+                <DashboardBadge variant={stateTone(version.state)}>{version.state}</DashboardBadge>
               </div>
             ))}
           </DashboardPanel>
@@ -153,7 +153,7 @@ export function SafetyPolicyDetailPage() {
               {policy.history.map((entry, index) => (
                 <div key={index} className="border-b-[0.5px] border-[#18181B] pb-2">
                   <p className="text-sm text-white">{entry.text}</p>
-                  <p className="text-[12px] text-[#71717B]">{entry.meta}</p>
+                  <p className="text-[12px] text-[#A1A1AA]">{entry.meta}</p>
                 </div>
               ))}
             </DashboardPanel>

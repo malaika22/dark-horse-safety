@@ -73,12 +73,12 @@ export function CorrectiveActionModal({
     >
       {inspection ? (
         <div className="space-y-4">
-          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
             For {inspection.assetCode} · {inspection.assetLabel}
           </p>
           {inspection.findings.filter((f) => f.failed).length ? (
             <div>
-              <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Findings
               </p>
               <div className="space-y-2">
@@ -114,7 +114,7 @@ export function CorrectiveActionModal({
             ] as const
           ).map(([label, value, setter]) => (
             <label key={label} className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 {label} *
               </span>
               <input
@@ -126,7 +126,7 @@ export function CorrectiveActionModal({
           ))}
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Due Date
               </span>
               <DashboardDateInput
@@ -136,7 +136,7 @@ export function CorrectiveActionModal({
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Priority
               </span>
               <DashboardSelect

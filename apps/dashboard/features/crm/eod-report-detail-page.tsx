@@ -131,7 +131,7 @@ function Card({
     >
       {title ? (
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
-          <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
             {title}
           </p>
           {trailing}
@@ -147,7 +147,7 @@ function Card({
 function MetaPair({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
         {label}
       </p>
       <p className="mt-1.5 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
@@ -176,7 +176,7 @@ function ChevronNav({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
         {label}
       </span>
       <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B]">
@@ -203,7 +203,7 @@ function ChevronNav({
         </button>
       </div>
       {hint ? (
-        <span className="font-sans text-[12px] uppercase text-[#71717B]">
+        <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           {hint}
         </span>
       ) : null}
@@ -214,7 +214,7 @@ function ChevronNav({
 function PipelineRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] py-2.5 last:border-b-0">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
         {label}
       </span>
       <span className="text-right font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
@@ -883,11 +883,10 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           variant={
             submittedLate ? "warning" : statusVariant(detail.status)
           }
-          pill
         >
           {statusLabel}
         </DashboardBadge>
-        <span className="font-sans text-[12px] uppercase text-[#71717B]">
+        <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           {repName} · {fmtLongDate(detail.reportDate)} ·{" "}
           {fmtTime(detail.submittedAt)} · {timing}
         </span>
@@ -942,7 +941,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 <p className="font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
                   {repName}
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {fmtLongDate(detail.reportDate)}
                 </p>
               </div>
@@ -972,7 +971,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                   ))}
                 </ul>
               ) : activities.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {totalActs > 0
                     ? `${totalActs} counted · no activity detail on file`
                     : "No activities logged"}
@@ -1022,7 +1021,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             }`}
           >
             {tasks.length === 0 ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 No follow-up tasks
               </p>
             ) : (
@@ -1043,7 +1042,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                         className={cn(
                           "font-sans text-[12px] uppercase leading-relaxed",
                           t.done
-                            ? "text-[#71717B] line-through"
+                            ? "text-[#A1A1AA] line-through"
                             : "text-[#E4E4E7]",
                         )}
                       >
@@ -1052,7 +1051,6 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                     </label>
                     <DashboardBadge
                       variant={t.done ? "success" : "info"}
-                      pill
                     >
                       {t.done ? "Done" : "Open"}
                     </DashboardBadge>
@@ -1091,7 +1089,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
           <Card title="Notes">
             <ul className="space-y-4">
               {defaultComments.length === 0 ? (
-                <li className="font-sans text-[12px] uppercase text-[#71717B]">
+                <li className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   No manager notes yet
                 </li>
               ) : null}
@@ -1110,7 +1108,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                       <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                         {shortName(c.author)}
                       </span>
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {fmtStamp(c.at)}
                       </span>
                     </div>
@@ -1127,7 +1125,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 onChange={(e) => setNoteDraft(e.target.value)}
                 rows={2}
                 aria-label="Add a note"
-                className="w-full rounded-lg border-0 bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
+                className="w-full rounded-lg border-0 bg-[#18181B] px-3 py-2 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
                 placeholder="Add a note…"
               />
               <DashboardToolbarButton
@@ -1148,13 +1146,13 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
             >
               {parsed.ack ? "Acknowledged" : "Acknowledge Report"}
             </DashboardToolbarButton>
-            <p className="mt-3 text-center font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mt-3 text-center font-sans text-[12px] uppercase text-[#A1A1AA]">
               {parsed.ack
                 ? `Acknowledged by ${shortName(parsed.ack.by)} · ${fmtStamp(parsed.ack.at)}`
                 : "Not Yet Acknowledged"}
             </p>
             {parsed.ack?.approvedBy ? (
-              <p className="mt-1 text-center font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-1 text-center font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Approved by {shortName(parsed.ack.approvedBy)} · {fmtStamp(parsed.ack.approvedAt)}
               </p>
             ) : null}

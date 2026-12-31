@@ -148,8 +148,8 @@ export function CorrectiveActionsPage() {
     { id: "assigned", className: "min-w-[100px]", header: "Source date", cell: (row) => <span className="whitespace-nowrap">{formatYardDate(row.assignedOn)}</span> },
     { id: "due", header: "Due", cell: (row) => <span className="whitespace-nowrap">{formatYardDate(row.dueOn)}</span> },
     { id: "overdue", header: "Days overdue", cell: (row) => row.overdueDays ? `${row.overdueDays}D` : "—" },
-    { id: "verification", header: "Verification", cell: (row) => row.verification === "PENDING" ? <DashboardBadge pill variant="warning">Awaiting</DashboardBadge> : row.verification === "NOT RECORDED" ? "Not recorded" : row.verification },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "verification", header: "Verification", cell: (row) => row.verification === "PENDING" ? <DashboardBadge variant="warning">Awaiting</DashboardBadge> : row.verification === "NOT RECORDED" ? "Not recorded" : row.verification },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "actions", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "open", label: "Open", onSelect: () => router.push(href(row)) },
@@ -162,7 +162,7 @@ export function CorrectiveActionsPage() {
   const filtered = Boolean(q || source || status || owner || due || verify);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#71717B]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
+      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
@@ -196,7 +196,7 @@ export function CorrectiveActionsPage() {
           <p className="text-sm uppercase text-white">{loading ? "Loading corrective actions…" : filtered ? "No corrective actions match this search or filter" : current.empty}</p>
           {!loading && !filtered && !view ? (
             <>
-              <p className="mt-2 text-[12px] uppercase text-[#71717B]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
+              <p className="mt-2 text-[12px] uppercase text-[#A1A1AA]">New ones appear here from incidents, at-risk BBS cards, failed inspections, audits and customers</p>
               <DashboardToolbarButton className="mt-4" onClick={() => setState({ view: "all" })}>View all · {summary?.all ?? 0}</DashboardToolbarButton>
             </>
           ) : null}
@@ -204,7 +204,7 @@ export function CorrectiveActionsPage() {
       ) : (
         <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push(href(row))} rowHref={href} />
       )}
-      <p className="text-[12px] uppercase text-[#71717B]">Showing {items.length} of {summary ? current.count(summary) : 0} · {current.label}</p>
+      <p className="text-[12px] uppercase text-[#A1A1AA]">Showing {items.length} of {summary ? current.count(summary) : 0} · {current.label}</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setState(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Source" value={draft.source} onChange={(event) => setDraft({ ...draft, source: event.target.value })} placeholder="ALL" hint="Incident · BBS · inspection · audit · customer · internal." options={SOURCES.map((value) => ({ value, label: value }))} />

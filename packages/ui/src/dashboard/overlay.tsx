@@ -141,7 +141,7 @@ export function DashboardMenuPopover({
                 >
                   {item.label}
                   {item.hint ? (
-                    <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#71717B] readable:text-[#A1A1AA]">
+                    <span className="mt-1 block font-sans text-[12px] normal-case leading-snug tracking-normal text-[#A1A1AA]">
                       {item.hint}
                     </span>
                   ) : null}
@@ -259,7 +259,7 @@ export function DashboardCloseButton({ className }: { className?: string }) {
     <DialogClose
       aria-label="Close"
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]",
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]",
         className,
       )}
     >
@@ -323,7 +323,7 @@ export function useConfirm() {
           <button
             type="button"
             onClick={() => settle(false)}
-            className="h-8 rounded-lg px-3 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:text-[#E4E4E7]"
+            className="h-8 rounded-lg px-3 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] readable:hover:text-[#E4E4E7] transition-colors hover:text-[#E4E4E7]"
           >
             Cancel
           </button>

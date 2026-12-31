@@ -114,7 +114,7 @@ export function CyclePicker({
               >
                 <span>
                   {c.dates}
-                  {c.state ? <span className="ml-2 text-[#71717B]">{c.state}</span> : null}
+                  {c.state ? <span className="ml-2 text-[#A1A1AA]">{c.state}</span> : null}
                 </span>
                 {c.id === value ? tick : null}
               </button>

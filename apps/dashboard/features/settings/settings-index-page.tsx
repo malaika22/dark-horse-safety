@@ -38,7 +38,7 @@ type Overview = {
   categories?: TimeCategory[];
 };
 
-const ring = "flex size-8 shrink-0 items-center justify-center rounded-full bg-[#09090B] text-[#71717B] shadow-[inset_0_0_0_0.5px_#3F3F46]";
+const ring = "flex size-8 shrink-0 items-center justify-center rounded-full bg-[#09090B] text-[#A1A1AA] shadow-[inset_0_0_0_0.5px_#3F3F46]";
 
 function badgeTone(badge: string): "green" | "amber" | "red" | "grey" {
   const b = badge.toUpperCase();
@@ -143,14 +143,14 @@ export function SettingsIndexPage() {
                     <span className={ring}><Icon icon={Clock01Icon} /></span>
                     <div className="min-w-0">
                       <p className="text-[13px] uppercase text-[#E4E4E7]">{c.name}</p>
-                      <p className="text-[12px] uppercase text-[#71717B]">{[c.paid ? "Paid" : "Unpaid", c.billable ? "Billable" : "Non-billable", c.countsToOt ? "Counts to OT" : null].filter(Boolean).join(" · ")}</p>
+                      <p className="text-[12px] uppercase text-[#A1A1AA]">{[c.paid ? "Paid" : "Unpaid", c.billable ? "Billable" : "Non-billable", c.countsToOt ? "Counts to OT" : null].filter(Boolean).join(" · ")}</p>
                     </div>
                   </div>
                   <Pill tone={c.billable ? "green" : c.paid ? "amber" : "grey"}>{c.payrollCode || c.code}</Pill>
                 </div>
               ))}
             </DashboardPanel>
-            <p className="mt-2 text-[12px] uppercase text-[#71717B]">Payroll codes map to ADP manual entry</p>
+            <p className="mt-2 text-[12px] uppercase text-[#A1A1AA]">Payroll codes map to ADP manual entry</p>
           </section>
         </div>
 
@@ -177,7 +177,7 @@ export function SettingsIndexPage() {
                     <span className={ring}><Icon icon={Link04Icon} /></span>
                     <div className="min-w-0">
                       <p className="text-[13px] uppercase text-[#E4E4E7]">{i.name}</p>
-                      <p className="truncate text-[12px] uppercase text-[#71717B]">{i.summary}</p>
+                      <p className="truncate text-[12px] uppercase text-[#A1A1AA]">{i.summary}</p>
                     </div>
                   </div>
                   {i.badge ? <Pill tone={badgeTone(i.badge)}>{i.badge}</Pill> : null}
@@ -193,11 +193,11 @@ export function SettingsIndexPage() {
                   <span className={ring}><Icon icon={File02Icon} /></span>
                   <div className="min-w-0">
                     <p className="text-[13px] uppercase text-[#E4E4E7]">{e.action}</p>
-                    <p className="truncate text-[12px] uppercase text-[#71717B]">{[e.target, e.actor, e.timeLabel].filter(Boolean).join(" · ")}</p>
+                    <p className="truncate text-[12px] uppercase text-[#A1A1AA]">{[e.target, e.actor, e.timeLabel].filter(Boolean).join(" · ")}</p>
                   </div>
                 </div>
               ))}
-              {audit && audit.items.length === 0 ? <p className="p-4 text-[12px] uppercase text-[#71717B]">No changes logged yet</p> : null}
+              {audit && audit.items.length === 0 ? <p className="p-4 text-[12px] uppercase text-[#A1A1AA]">No changes logged yet</p> : null}
             </DashboardPanel>
           </section>
         </div>

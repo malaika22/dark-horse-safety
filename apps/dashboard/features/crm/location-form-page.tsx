@@ -593,7 +593,7 @@ export function LocationFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
         Loading…
       </div>
     );
@@ -621,7 +621,7 @@ export function LocationFormPage({
           title: "Site Photos",
           content: (
             <div className="space-y-4">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Photos of the gate, access road, or other landmarks help a
                 technician find the site after dark.
               </p>
@@ -687,7 +687,7 @@ export function LocationFormPage({
                 <button
                   type="button"
                   onClick={() => addPhotoRef.current?.click()}
-                  className="flex aspect-[4/3] w-[140px] flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7] sm:w-[156px]"
+                  className="flex aspect-[4/3] w-[140px] flex-col items-center justify-center gap-2 rounded-lg border-[0.5px] border-dashed border-[#27272A] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#E4E4E7] sm:w-[156px]"
                 >
                   <span className="text-lg leading-none">+</span>
                   <span className="font-sans text-[12px] uppercase">
@@ -707,7 +707,7 @@ export function LocationFormPage({
                   }}
                 />
               </div>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 PNG or JPG. Add as many as are useful — gate, access road, tank
                 battery, landmarks.
               </p>
@@ -799,7 +799,7 @@ export function LocationFormPage({
                   containerClassName="md:col-span-2"
                 />
                 <div className="space-y-1.5 md:col-span-2">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Geofence Radius
                   </span>
                   <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -826,12 +826,12 @@ export function LocationFormPage({
                         setGeofenceRadius(customerRadius);
                         setGeofenceOverride(false);
                       }}
-                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
+                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
                     >
                       Reset
                     </button>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {inheritHint}
                   </p>
                 </div>
@@ -897,7 +897,7 @@ export function LocationFormPage({
           title: "Emergency Information",
           content: (
             <div className="space-y-5">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Required for every site. Distance/drive time is calculated from
                 the coordinates above.
               </p>
@@ -922,7 +922,7 @@ export function LocationFormPage({
                   containerClassName="md:col-span-2"
                 />
                 <div className="space-y-1.5 md:col-span-2">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Distance / Drive Time
                   </span>
                   <div className="relative flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-14">
@@ -976,7 +976,7 @@ export function LocationFormPage({
                   placeholder="Phone number"
                 />
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Muster Point
                   </span>
                   <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -1004,14 +1004,14 @@ export function LocationFormPage({
                       Set Pin
                     </button>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Optional — pin it on the map above for a precise spot.
                   </p>
                 </div>
               </DashboardFormGrid>
 
               <div className="space-y-2">
-                <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                   Evacuation Route Map
                 </span>
                 <button
@@ -1045,13 +1045,13 @@ export function LocationFormPage({
                     />
                   ) : (
                     <>
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] border-[#27272A] text-[#71717B]">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full border-[0.5px] border-[#27272A] text-[#A1A1AA]">
                         ↑
                       </span>
                       <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">
                         Click or drag to upload evacuation map
                       </span>
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         PNG or JPG — a marked-up satellite screenshot works for
                         now.
                       </span>
@@ -1062,7 +1062,7 @@ export function LocationFormPage({
                     </>
                   )}
                   {evacuationMeta ? (
-                    <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                    <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                       {evacuationMeta}
                     </span>
                   ) : null}

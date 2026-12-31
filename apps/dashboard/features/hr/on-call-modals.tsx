@@ -39,7 +39,7 @@ function ChipToggle({
               "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
               active
                 ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
-                : "border-[#27272A] bg-transparent text-[#71717B]",
+                : "border-[#27272A] bg-transparent text-[#A1A1AA]",
             )}
           >
             {o.label}
@@ -80,7 +80,7 @@ function ToggleSwitch({
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">
       {children}
     </span>
   );
@@ -162,7 +162,7 @@ export function SwapRequestModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA]"
           >
             Cancel
           </button>
@@ -340,7 +340,7 @@ export function AssignmentDetailModal({
             <button
               type="button"
               onClick={onRequestSwap}
-              className="font-sans text-[12px] uppercase text-[#71717B]"
+              className="font-sans text-[12px] uppercase text-[#A1A1AA]"
             >
               Request Swap
             </button>
@@ -348,7 +348,7 @@ export function AssignmentDetailModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA]"
           >
             Close
           </button>
@@ -421,7 +421,7 @@ export function AssignmentDetailModal({
               error={wrongMinutes ? "1 to 1440" : null}
             />
           </div>
-          <p className="mt-1.5 font-sans text-[12px] text-[#71717B]">
+          <p className="mt-1.5 font-sans text-[12px] text-[#A1A1AA]">
             {usual.length
               ? `Empty uses the on-call rules: ${usual.join(", ")}.`
               : "Empty shows no time on the phone: the on-call rules have none yet."}
@@ -613,7 +613,7 @@ export function GenerateRotationModal({
             <button
               type="button"
               onClick={onClose}
-              className="font-sans text-[12px] uppercase text-[#71717B]"
+              className="font-sans text-[12px] uppercase text-[#A1A1AA]"
             >
               Cancel
             </button>
@@ -625,7 +625,7 @@ export function GenerateRotationModal({
                 if (step <= 4) setPreview(null);
                 setStep((s) => Math.max(0, s - 1));
               }}
-              className="font-sans text-[12px] uppercase text-[#71717B]"
+              className="font-sans text-[12px] uppercase text-[#A1A1AA]"
             >
               Back
             </button>
@@ -633,7 +633,7 @@ export function GenerateRotationModal({
           <button
             type="button"
             onClick={onClose}
-            className={cn("font-sans text-[12px] uppercase text-[#71717B]", step === 0 && "hidden")}
+            className={cn("font-sans text-[12px] uppercase text-[#A1A1AA]", step === 0 && "hidden")}
           >
             Cancel
           </button>
@@ -649,7 +649,7 @@ export function GenerateRotationModal({
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
             {stepLabel}
           </p>
           <div className="flex gap-1">
@@ -745,7 +745,7 @@ export function GenerateRotationModal({
             </div>
             <div>
               <FieldLabel>Notes</FieldLabel>
-              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+              <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                 {PATTERN_NOTES[pattern] ||
                   "Select a rotation pattern to see how assignments will be generated."}
               </div>
@@ -788,7 +788,7 @@ export function GenerateRotationModal({
                 <p className="font-sans text-[12px] uppercase text-[#D88C51]">
                   {preview.summary.label}
                 </p>
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Rules: max {preview.rules.maxConsecutive ?? "no limit"} days in a row · {preview.rules.minGap} rest day
                   {preview.rules.minGap === 1 ? "" : "s"} between stretches ·{" "}
                   {preview.rules.requireBackup ? "backup required" : "no backup"}
@@ -806,13 +806,13 @@ export function GenerateRotationModal({
                         className={cn(
                           "min-w-0 flex-1 truncate font-sans text-[12px] uppercase",
                           row.status === "CONFLICT"
-                            ? "text-[#3F3F46]"
+                            ? "text-[#71717B]"
                             : "text-[#E4E4E7]",
                         )}
                       >
                         {row.name || "—"}
                       </span>
-                      <span className="w-24 shrink-0 truncate font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="w-24 shrink-0 truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {row.backupName ? `Backup ${row.backupName}` : "—"}
                       </span>
                       <span
@@ -830,7 +830,7 @@ export function GenerateRotationModal({
                 </div>
               </>
             ) : (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Loading preview…
               </p>
             )}
@@ -867,7 +867,7 @@ export function GenerateRotationModal({
                   key={row.label}
                   className="flex items-start justify-between gap-4"
                 >
-                  <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
+                  <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {row.label}
                   </span>
                   <span className="min-w-0 text-right font-sans text-[12px] uppercase text-[#E4E4E7]">
@@ -882,7 +882,7 @@ export function GenerateRotationModal({
                 (and their swap requests) will be replaced.
               </p>
             ) : null}
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Assignments are saved as drafts. Technicians see them after Publish to Mobile.
             </p>
           </div>

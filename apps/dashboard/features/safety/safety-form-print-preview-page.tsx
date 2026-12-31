@@ -16,7 +16,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 function MetaCell({ label, value, href }: { label: string; value: string; href?: string }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#71717B]">
+      <p className="font-sans text-[12px] uppercase tracking-[0.04em] text-[#A1A1AA]">
         {label}
       </p>
       {href ? (
@@ -35,7 +35,7 @@ function MetaCell({ label, value, href }: { label: string; value: string; href?:
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="break-inside-avoid rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
-      <p className="mb-3 font-sans text-[12px] font-medium uppercase text-[#71717B]">{title}</p>
+      <p className="mb-3 font-sans text-[12px] font-medium uppercase text-[#A1A1AA]">{title}</p>
       {children}
     </div>
   );
@@ -101,7 +101,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
             <div className="flex min-w-0 items-center gap-2">
               <Link
                 href={`/safety/forms/${formId}`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#71717B] hover:bg-[#18181B] hover:text-[#E4E4E7]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#E4E4E7]"
                 aria-label="Close"
               >
                 ✕
@@ -127,7 +127,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                 <p className="break-words font-sans text-[14px] font-semibold uppercase text-[#E4E4E7]">
                   {preview.form.title}
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {sub.formType}
                   {sub.formVersion ? ` · GoCanvas version ${sub.formVersion}` : ""}
                 </p>
@@ -136,7 +136,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                 <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {sub.submissionNumber ?? sub.code}
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {preview.previewDate}
                 </p>
               </div>
@@ -157,7 +157,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
             </div>
 
             {empty ? (
-              <p className="font-sans text-[13px] uppercase text-[#71717B]">
+              <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
                 No answers were captured for this submission.
               </p>
             ) : null}
@@ -180,7 +180,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                       <div className="min-w-0">
                         <p className="break-words font-sans text-[13px] uppercase text-[#E4E4E7]">{item.title}</p>
                         {item.note ? (
-                          <p className="break-words font-sans text-[12px] uppercase text-[#71717B]">{item.note}</p>
+                          <p className="break-words font-sans text-[12px] uppercase text-[#A1A1AA]">{item.note}</p>
                         ) : null}
                       </div>
                       <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">{item.status}</span>
@@ -197,7 +197,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                     <thead>
                       <tr>
                         {table.columns.map((c) => (
-                          <th key={c} className="px-2 py-1 text-left font-medium text-[#71717B]">{c}</th>
+                          <th key={c} className="px-2 py-1 text-left font-medium text-[#A1A1AA]">{c}</th>
                         ))}
                       </tr>
                     </thead>
@@ -222,7 +222,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                     <li key={`${p.name}-${i}`} className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="break-words font-sans text-[13px] uppercase text-[#E4E4E7]">{p.name}</p>
-                        <p className="break-words font-sans text-[12px] uppercase text-[#71717B]">
+                        <p className="break-words font-sans text-[12px] uppercase text-[#A1A1AA]">
                           {[p.role, p.meta].filter(Boolean).join(" · ")}
                         </p>
                       </div>
@@ -240,7 +240,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                     <figure key={photo.url} className="min-w-0">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={photo.url} alt={photo.columnName} loading="lazy" className="h-28 w-full rounded-md bg-[#E4E4E7] object-contain" />
-                      <figcaption className="mt-1 break-words font-sans text-[11px] uppercase text-[#71717B]">
+                      <figcaption className="mt-1 break-words font-sans text-[11px] uppercase text-[#A1A1AA]">
                         {photo.columnName}
                       </figcaption>
                     </figure>
@@ -250,7 +250,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
             ) : null}
 
             <div className="flex flex-wrap items-end justify-between gap-4 border-t-[0.5px] border-[#27272A] pt-4">
-              <div className="space-y-1 font-sans text-[12px] uppercase text-[#71717B]">
+              <div className="space-y-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 <p>Submission ID: {sub.submissionNumber ?? sub.code}</p>
                 <p>Submitted By: {sub.submittedByName ?? "Not recorded"}</p>
                 <p>Submitted At: {submitted}</p>
@@ -260,7 +260,7 @@ export function SafetyFormPrintPreviewPage({ formId }: { formId: string }) {
                   "rounded-full border-[0.5px] px-4 py-2 font-sans text-[12px] uppercase",
                   locked
                     ? "border-[#3B82F6] text-[#3B82F6]"
-                    : "border-[#27272A] text-[#71717B]",
+                    : "border-[#27272A] text-[#A1A1AA]",
                 )}
               >
                 {locked ? "Locked Submission" : sub.status}

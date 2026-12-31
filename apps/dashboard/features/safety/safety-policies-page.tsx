@@ -47,8 +47,8 @@ function categoryTone(category: string): DashboardBadgeVariant {
 
 /** "3 / 11": green only when everyone required has signed; "—" when no audience is tracked. */
 export function AckBadge({ policy, suffix = "" }: { policy: SafetyPolicy; suffix?: string }) {
-  if (!policy.required) return <DashboardBadge pill variant="operations">NO ACKNOWLEDGEMENTS TRACKED</DashboardBadge>;
-  return <DashboardBadge pill variant={policy.acknowledged < policy.required ? "warning" : "success"}>{policy.acknowledged} / {policy.required}{suffix}</DashboardBadge>;
+  if (!policy.required) return <DashboardBadge variant="operations">NO ACKNOWLEDGEMENTS TRACKED</DashboardBadge>;
+  return <DashboardBadge variant={policy.acknowledged < policy.required ? "warning" : "success"}>{policy.acknowledged} / {policy.required}{suffix}</DashboardBadge>;
 }
 
 const POLICY_FIELDS: SafetyFormField[] = [
@@ -129,13 +129,13 @@ export function SafetyPoliciesPage() {
   );
 
   const columns: DashboardDataTableColumn<SafetyPolicy>[] = [
-    { id: "name", header: "POLICY", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#71717B]">{row.code}{row.note ? ` · ${row.note}` : ""}</p></div> },
+    { id: "name", header: "POLICY", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#A1A1AA]">{row.code}{row.note ? ` · ${row.note}` : ""}</p></div> },
     { id: "version", header: "VERSION", cell: (row) => row.version },
     { id: "effective", header: "EFFECTIVE DATE", className: "whitespace-nowrap", cell: (row) => row.effectiveDate },
-    { id: "category", header: "CATEGORY", cell: (row) => <DashboardBadge pill variant={categoryTone(row.category)}>{row.category}</DashboardBadge> },
+    { id: "category", header: "CATEGORY", cell: (row) => <DashboardBadge variant={categoryTone(row.category)}>{row.category}</DashboardBadge> },
     { id: "ack", header: "ACK RATE", cell: (row) => <AckBadge policy={row} /> },
     { id: "revised", header: "LAST REVISED", className: "whitespace-nowrap", cell: (row) => row.lastRevised },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={row.status === "ACTIVE" ? "success" : "operations"}>{row.status}</DashboardBadge> },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={row.status === "ACTIVE" ? "success" : "operations"}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
         { id: "view", label: "View", onSelect: () => router.push(`/safety/policies/${encodeURIComponent(row.id)}`) },
@@ -159,7 +159,7 @@ export function SafetyPoliciesPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Safety policies · {summary.active} active · {summary.pending} pending acknowledgement · {summary.updated} updated this month</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={3}>
@@ -180,7 +180,7 @@ export function SafetyPoliciesPage() {
         ))}
       </div>
       <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${encodeURIComponent(row.id)}`)} rowHref={(row) => `/safety/policies/${encodeURIComponent(row.id)}`} emptyMessage={!loaded ? "Loading policies..." : filtered ? "No policies match this search or filter." : "No policies yet."} />
-      <p className="text-[12px] uppercase tracking-wide text-[#71717B]">Acknowledgements aren&apos;t collected in the app yet, so no policy counts as signed off</p>
+      <p className="text-[12px] uppercase tracking-wide text-[#A1A1AA]">Acknowledgements aren&apos;t collected in the app yet, so no policy counts as signed off</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { update(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="CATEGORY" placeholder="ALL" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value })} options={filters.categories.filter((item) => item !== "ALL").map((item) => ({ value: item, label: item }))} />

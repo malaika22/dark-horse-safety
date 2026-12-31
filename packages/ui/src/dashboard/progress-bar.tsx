@@ -34,7 +34,7 @@ export function DashboardSegmentedProgress({
             <span />
           )}
           {sublabel ? (
-            <span className="min-w-0 break-words text-right font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px] md:leading-none">
+            <span className="min-w-0 break-words text-right font-sans text-[12px] font-normal uppercase leading-snug text-[#A1A1AA] md:text-[13px] md:leading-none">
               {sublabel}
             </span>
           ) : null}
@@ -62,13 +62,13 @@ export function DashboardSegmentedProgress({
 
       {startLabel || todayLabel || endLabel ? (
         <div className="mt-2.5 flex justify-between gap-2 font-sans text-[12px] font-normal uppercase leading-none sm:text-[12px]">
-          <span className="min-w-0 truncate text-[#71717B]">{startLabel}</span>
+          <span className="min-w-0 truncate text-[#A1A1AA]">{startLabel}</span>
           {todayLabel ? (
             <span className="shrink-0 text-[#22C55E]">{todayLabel}</span>
           ) : (
             <span />
           )}
-          <span className="min-w-0 truncate text-right text-[#71717B]">{endLabel}</span>
+          <span className="min-w-0 truncate text-right text-[#A1A1AA]">{endLabel}</span>
         </div>
       ) : null}
     </div>
@@ -135,14 +135,14 @@ export function DashboardWorkloadBar({
             : null}
         </div>
         {trailingLabel ? (
-          <span className="shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[12px]">
+          <span className="shrink-0 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[12px]">
             {trailingLabel}
           </span>
         ) : null}
       </div>
       <div
         className={cn(
-          "mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[12px]",
+          "mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[12px]",
           showTotal && "justify-between",
         )}
       >
@@ -162,7 +162,7 @@ export function DashboardWorkloadBar({
           ))}
         </div>
         {showTotal ? (
-          <span className="shrink-0 text-[#71717B]">
+          <span className="shrink-0 text-[#A1A1AA]">
             {total} total
           </span>
         ) : null}

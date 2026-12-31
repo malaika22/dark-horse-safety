@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardBadge,
   DashboardExportMenu,
   DashboardPagination,
   DashboardRowActionMenu,
@@ -69,7 +70,8 @@ const count = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 /** The same words as the job's own page (lib/job-label). */
-const statusWord = (state: string) => jobStatusBadge({ status: state, jobLabel: state === "NO_PAPERWORK" ? state : null }).label;
+const statusBadge = (state: string) => jobStatusBadge({ status: state, jobLabel: state === "NO_PAPERWORK" ? state : null });
+const statusWord = (state: string) => statusBadge(state).label;
 /** The client's label, else the step the job is at (Scheduled and Waiting for review are worked out by the API). */
 const stateOf = (row: CrmOpsWorkOrderRow) => row.jobLabel ?? row.shownStatus ?? row.status;
 /** The office has to do something before these go on. */
@@ -103,13 +105,13 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "job",
     header: "Job",
-    className: "w-[150px]",
+    className: "w-[160px]",
     cell: (row) => {
       const state = stateOf(row);
       return (
         <>
           <RecordLink href={`/operations/work-orders/${row.id}`} className="font-[510]">{row.code}</RecordLink>
-          <span className={cn("block", WAITS.includes(state) ? act : quiet)}>{statusWord(state)}</span>
+          <div className="mt-1"><DashboardBadge variant={WAITS.includes(state) ? "warning" : statusBadge(state).variant}>{statusWord(state)}</DashboardBadge></div>
         </>
       );
     },
@@ -135,7 +137,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "type",
     header: "Job type",
-    className: "w-[140px]",
+    className: "w-[125px]",
     cell: (row) => (row.jobType === "—" ? <span className={quiet}>Not given</span> : typeWords(row.jobType)),
   },
   {
@@ -156,7 +158,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "crew",
     header: "Crew",
-    className: "w-[125px]",
+    className: "w-[115px]",
     cell: (row) => {
       const crew = row.technicians ?? [];
       if (!crew.length) return <span className={isOpen(stateOf(row)) ? act : quiet}>No crew</span>;
@@ -210,7 +212,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "billed",
     header: "Billed",
-    align: "right",
+    align: "right", strong: true,
     className: "w-[130px]",
     cell: (row) => {
       const { text, act: waits } = billedWord(row);
@@ -377,7 +379,7 @@ function JobList() {
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={jobs.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", jobs.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={jobs.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", jobs.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Work orders"
               className="sm:min-w-[1070px]"

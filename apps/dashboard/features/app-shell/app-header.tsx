@@ -198,12 +198,12 @@ function BreadcrumbTrail({ breadcrumb }: { breadcrumb: string }) {
       {parts.map((part, i) => (
         <Fragment key={`${part}-${i}`}>
           {i > 0 ? (
-            <ChevronRightIcon className="shrink-0 text-[#71717B]" />
+            <ChevronRightIcon className="shrink-0 text-[#A1A1AA]" />
           ) : null}
           <span
             className={cn(
               "truncate",
-              i === parts.length - 1 ? "text-[#E4E4E7]" : "text-[#71717B]",
+              i === parts.length - 1 ? "text-[#E4E4E7]" : "text-[#A1A1AA]",
             )}
           >
             {part}
@@ -280,11 +280,11 @@ function HeaderNotifications() {
         }
       >
         {loading ? (
-          <p className="font-sans text-[13px] uppercase text-[#71717B]">
+          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
             Loading…
           </p>
         ) : items.length === 0 ? (
-          <p className="font-sans text-[13px] uppercase text-[#71717B]">
+          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
             No notifications
           </p>
         ) : (
@@ -332,7 +332,7 @@ export function SidebarUserMenu() {
             {name}
           </span>
         </span>
-        <UnfoldMoreIcon className="shrink-0 text-[#71717B]" />
+        <UnfoldMoreIcon className="shrink-0 text-[#A1A1AA]" />
       </button>
 
       <DashboardMenuPopover

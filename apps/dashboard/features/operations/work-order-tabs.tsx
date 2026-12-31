@@ -263,7 +263,7 @@ export function BillingTab({ packet, onLinkQuote }: { packet: CrmJobPacket; onLi
         <TicketLines key={`${doc.kind}-${doc.number}-${index}`} doc={doc} open={documents.length <= 3} />
       ))}
       {packet.imported || !documents.length ? null : <InvoicesOf of={{ workOrderId: packet.id }} empty="Not on an invoice yet" />}
-      {hasUnits ? <p className="font-sans text-[12px] text-[#71717B]">Hours, days and miles are read from the item&apos;s name.</p> : null}
+      {hasUnits ? <p className="font-sans text-[12px] text-[#A1A1AA]">Hours, days and miles are read from the item&apos;s name.</p> : null}
       <RelatedList
         title="Bought from vendors for this job"
         icon="document"
@@ -337,7 +337,7 @@ function PaySummary({ packet }: { packet: CrmJobPacket }) {
             { label: "Gross pay", value: pay.grossPay == null ? "Not available" : money(pay.grossPay) },
           ]}
         />
-        <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B]">
+        <p className="mt-3 font-sans text-[12px] leading-5 text-[#A1A1AA]">
           Paychecks whose pay period covers this job. One check can cover several jobs, so don&apos;t add these across jobs.
           {pay.viaAlias ? " Matched through a payroll name alias." : ""}
         </p>

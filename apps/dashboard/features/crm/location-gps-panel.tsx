@@ -201,14 +201,14 @@ export function LocationGpsPanel({
         <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
           Add Coordinates
         </p>
-        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="mt-0.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
           Coordinate format: Decimal Degrees (DD) · Pasted DMS accepted
         </p>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#A1A1AA]">
             ⌕
           </span>
           <input
@@ -223,7 +223,7 @@ export function LocationGpsPanel({
               }
             }}
             placeholder="Search address or paste coordinates (DD or DMS)"
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46] focus:border-[#3F3F46] disabled:opacity-60"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA] focus:border-[#3F3F46] disabled:opacity-60"
           />
         </div>
         <button
@@ -257,7 +257,7 @@ export function LocationGpsPanel({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Location & Radius
           </span>
           <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -268,7 +268,7 @@ export function LocationGpsPanel({
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             County
           </span>
           <div className="relative flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-14">
@@ -283,7 +283,7 @@ export function LocationGpsPanel({
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             State
           </span>
           <div className="relative flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 pr-14">

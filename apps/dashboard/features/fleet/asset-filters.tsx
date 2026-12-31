@@ -146,7 +146,7 @@ export function AssetFiltersDrawer({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</span>
+      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">{label}</span>
       {children}
     </label>
   );

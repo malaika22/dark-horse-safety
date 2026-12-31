@@ -65,7 +65,7 @@ export function PolicyAcknowledgementsPage() {
   if (!log) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading acknowledgements...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading acknowledgements...</p>
       </div>
     );
   }
@@ -74,14 +74,14 @@ export function PolicyAcknowledgementsPage() {
     { id: "sent", header: "Sent", cell: (row) => row.sent },
     { id: "viewed", header: "Viewed", cell: (row) => row.viewed },
     { id: "acked", header: "Acknowledged", cell: (row) => row.acknowledged },
-    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge pill variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
+    { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
   const filtered = Boolean(q || url.chip || url.status);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div className="min-w-0">
         <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{log.policy}</h1>
-        <p className="text-xs uppercase text-[#71717B]">Effective {log.published} · deadline {log.deadline}</p>
+        <p className="text-xs uppercase text-[#A1A1AA]">Effective {log.published} · deadline {log.deadline}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={4}>

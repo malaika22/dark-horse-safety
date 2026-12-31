@@ -37,11 +37,11 @@ function LightningIcon() {
 }
 
 const INPUT =
-  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]";
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
       {children}
     </span>
   );
@@ -194,7 +194,7 @@ function TagMultiSelect({
             className="inline-flex items-center gap-1.5 rounded-md bg-[#18181B] px-2 py-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#E4E4E7]"
           >
             {v}
-            <span aria-hidden className="text-[#71717B]">
+            <span aria-hidden className="text-[#A1A1AA]">
               ×
             </span>
           </button>
@@ -207,7 +207,7 @@ function TagMultiSelect({
             if (!next || values.includes(next)) return;
             onChange([...values, next]);
           }}
-          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
+          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent font-sans text-[12px] uppercase text-[#A1A1AA] outline-none"
         >
           <option value="">Add…</option>
           {options
@@ -526,7 +526,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     {detail.status.replaceAll("_", " ")}
                   </DashboardBadge>
                 </div>
-                <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {[detail.roleTitle, detail.email]
                     .filter(Boolean)
                     .join(" · ")}
@@ -541,7 +541,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 >
                   Previous
                 </DashboardToolbarButton>
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {neighborIndex >= 0
                     ? `${neighborIndex + 1} of ${neighborIds.length}`
                     : "—"}
@@ -756,12 +756,12 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   />
                 </div>
                 <div className="mt-5">
-                  <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+                  <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
                     Pay Rate Change History
                   </p>
                   <div className="space-y-2">
                     {(detail.payHistory ?? []).length === 0 ? (
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         No pay history yet.
                       </p>
                     ) : (
@@ -770,13 +770,13 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                           key={row.id}
                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#18181B] px-3 py-2"
                         >
-                          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                             {row.date}
                           </span>
                           <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                             {row.label}
                           </span>
-                          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                             By {row.by ?? "—"}
                           </span>
                         </div>
@@ -822,7 +822,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                 <div>
                   <FieldLabel>Certificate Upload</FieldLabel>
                   <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
-                    <span className="truncate font-sans text-[12px] uppercase text-[#71717B]">
+                    <span className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
                       {form.certFileName || "No file selected"}
                     </span>
                     <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">
@@ -896,7 +896,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                     onChange={(v) => set("mobileAppAccess", v)}
                   />
                 </div>
-                <p className="font-sans text-[12px] text-[#71717B]">
+                <p className="font-sans text-[12px] text-[#A1A1AA]">
                   Only for a person who has a login. An admin gives logins under
                   Access on the employee page.
                 </p>

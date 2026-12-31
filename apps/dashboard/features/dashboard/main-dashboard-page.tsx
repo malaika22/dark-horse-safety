@@ -140,7 +140,7 @@ function Customers({ data }: { data: MainDashboard }) {
     { id: "customer", header: "Customer", cell: (c) => <RecordLink href={`/crm/accounts/${c.id}`}>{nameCase(c.name)}</RecordLink> },
     { id: "jobs", header: "Jobs", align: "right", cell: (c) => <RecordLink href={to.jobs({ customerId: c.id })}>{c.jobs.toLocaleString("en-US")}</RecordLink> },
     { id: "hours", header: "Hours on jobs", align: "right", cell: (c) => (c.hours ? hours(c.hours) : <Quiet>None</Quiet>) },
-    { id: "billed", header: "Billed", align: "right", cell: (c) => (c.billed === null ? <Quiet>Not billed yet</Quiet> : money(c.billed)) },
+    { id: "billed", header: "Billed", align: "right", strong: true, cell: (c) => (c.billed === null ? <Quiet>Not billed yet</Quiet> : money(c.billed)) },
     { id: "share", header: "Of all billed", align: "right", cell: (c) => (c.billed === null || !all ? <Quiet>None</Quiet> : `${((c.billed / all) * 100).toFixed(1)}%`) },
   ];
   return (

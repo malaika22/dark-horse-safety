@@ -43,12 +43,12 @@ export function DashboardSearchInput({
         containerClassName,
       )}
     >
-      <SearchIcon className="shrink-0 text-[#71717B] readable:text-[#A1A1AA]" />
+      <SearchIcon className="shrink-0 text-[#A1A1AA]" />
       <input
         type="search"
         placeholder={placeholder}
         className={cn(
-          "min-w-0 flex-1 bg-transparent font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-white outline-none placeholder:text-[#71717B]",
+          "min-w-0 flex-1 bg-transparent font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-white outline-none placeholder:text-[#A1A1AA]",
           className,
         )}
         {...props}

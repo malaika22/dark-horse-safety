@@ -133,7 +133,7 @@ export function CrmViewModeToggle({
           className={`rounded-md px-4 py-2 font-sans text-[12px] font-normal uppercase leading-none transition-colors md:text-[13px] ${
             value === mode.id
               ? "bg-[#E4E4E7] text-[#0D0D0D]"
-              : "bg-transparent text-[#71717B] hover:text-[#E4E4E7]"
+              : "bg-transparent text-[#A1A1AA] hover:text-[#E4E4E7]"
           }`}
         >
           {mode.label}

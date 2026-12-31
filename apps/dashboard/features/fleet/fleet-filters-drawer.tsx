@@ -54,7 +54,7 @@ export function countActiveFleetFilters(values: FleetFilterValues): number {
 const inputClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
 const labelClass =
-  "mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]";
+  "mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]";
 
 type FleetFiltersDrawerProps = {
   open: boolean;

@@ -190,24 +190,24 @@ export function AssetAddPage() {
         <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Asset identity</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Asset id · auto</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Asset id · auto</span>
             <input className={`${control} ${errors.assetCode ? "border-[#E5484D]" : ""}`} value={form.assetCode} placeholder="Assigned on save" onChange={(event) => set("assetCode", event.target.value.toUpperCase())} />
-            {errors.assetCode ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.assetCode}</span> : <span className="font-sans text-[12px] uppercase text-[#71717B]">Leave blank to assign the next id. A typed id must be unique.</span>}
+            {errors.assetCode ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.assetCode}</span> : <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Leave blank to assign the next id. A typed id must be unique.</span>}
           </label>
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Asset name</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Asset name</span>
             <input className={`${control} ${errors.name ? "border-[#E5484D]" : ""}`} value={form.name} onChange={(event) => set("name", event.target.value)} />
             {errors.name ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.name}</span> : null}
           </label>
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Category</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Category</span>
             <DashboardSelect className={control} value={form.category} onChange={(event) => set("category", event.target.value)}>
               <option value="">Not set</option>
               {ASSET_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
             </DashboardSelect>
           </label>
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Type</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Type</span>
             <DashboardSelect className={control} value={form.kind} onChange={(event) => set("kind", event.target.value as FleetAssetKind)}>
               <option value="ASSET">Asset</option>
               <option value="RENTAL">Rental</option>
@@ -217,34 +217,34 @@ export function AssetAddPage() {
           </label>
           {form.kind !== "CONSUMABLE" ? (
             <label className="flex flex-col gap-2">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">Serial #</span>
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Serial #</span>
               <input className={`${control} ${errors.serial ? "border-[#E5484D]" : ""}`} value={form.serial} onChange={(event) => set("serial", event.target.value)} />
               {errors.serial ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.serial}</span> : null}
             </label>
           ) : null}
-          <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Manufacturer</span><input className={control} value={form.manufacturer} onChange={(event) => set("manufacturer", event.target.value)} /></label>
-          <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Model</span><input className={control} value={form.model} onChange={(event) => set("model", event.target.value)} /></label>
+          <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Manufacturer</span><input className={control} value={form.manufacturer} onChange={(event) => set("manufacturer", event.target.value)} /></label>
+          <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Model</span><input className={control} value={form.model} onChange={(event) => set("model", event.target.value)} /></label>
         </div>
       </section>
       <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
         <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Location & assignment</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Home *</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Home *</span>
             <DashboardSelect className={`${control} ${errors.home ? "border-[#E5484D]" : ""}`} value={form.home} onChange={(event) => set("home", event.target.value)}>
               <option value="">Select truck or location</option>
               {places.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
             </DashboardSelect>
           </label>
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Assigned technician</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Assigned technician</span>
             <DashboardSelect className={control} value={form.technician} onChange={(event) => set("technician", event.target.value)}>
               <option value="">Auto from home truck</option>
               {employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
             </DashboardSelect>
           </label>
           <label className="flex flex-col gap-2">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Status</span>
             <DashboardSelect className={control} value={form.status} onChange={(event) => set("status", event.target.value)}>
               {["READY", "OUT OF SERVICE"].map((item) => <option key={item}>{item}</option>)}
             </DashboardSelect>
@@ -256,24 +256,24 @@ export function AssetAddPage() {
         {form.kind !== "CONSUMABLE" ? (
           <div className="grid gap-3 md:grid-cols-3">
             <label className="flex flex-col gap-2">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">Calibration date</span>
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Calibration date</span>
               <DashboardDateInput className={control} value={form.calibrationDate} onChange={(event) => set("calibrationDate", event.target.value)} />
             </label>
             <label className="flex flex-col gap-2">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">Calibration interval</span>
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Calibration interval</span>
               <input className={control} value={form.calibrationInterval} placeholder="e.g. 180 DAYS" onChange={(event) => set("calibrationInterval", event.target.value)} />
             </label>
             <label className="flex flex-col gap-2">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">Next calibration due</span>
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Next calibration due</span>
               <DashboardDateInput className={`${control} ${errors.nextCalibrationDue ? "border-[#E5484D]" : ""}`} value={form.nextCalibrationDue} onChange={(event) => set("nextCalibrationDue", event.target.value)} />
               {errors.nextCalibrationDue ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.nextCalibrationDue}</span> : null}
             </label>
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-3">
-            <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Quantity</span><input className={control} type="number" value={form.quantity ?? ""} onChange={(event) => set("quantity", event.target.value === "" ? null : Number(event.target.value))} /></label>
-            <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Minimum</span><input className={control} type="number" value={form.minimum ?? ""} onChange={(event) => set("minimum", event.target.value === "" ? null : Number(event.target.value))} /></label>
-            <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#71717B]">Unit</span><input className={control} value={form.unit} onChange={(event) => set("unit", event.target.value)} /></label>
+            <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Quantity</span><input className={control} type="number" value={form.quantity ?? ""} onChange={(event) => set("quantity", event.target.value === "" ? null : Number(event.target.value))} /></label>
+            <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Minimum</span><input className={control} type="number" value={form.minimum ?? ""} onChange={(event) => set("minimum", event.target.value === "" ? null : Number(event.target.value))} /></label>
+            <label className="flex flex-col gap-2"><span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Unit</span><input className={control} value={form.unit} onChange={(event) => set("unit", event.target.value)} /></label>
           </div>
         )}
         {gas ? (
@@ -283,7 +283,7 @@ export function AssetAddPage() {
       <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
         <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Purchase & value</h2>
         <label className="flex max-w-xs flex-col gap-2">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">Replacement value *</span>
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Replacement value *</span>
           <input className={`${control} ${errors.replacementValue ? "border-[#E5484D]" : ""}`} type="number" min="0" step="0.01" value={form.replacementValue ?? ""} onChange={(event) => set("replacementValue", event.target.value === "" ? null : Number(event.target.value))} />
           {errors.replacementValue ? <span className="font-sans text-[12px] uppercase text-[#FF8A9A]">{errors.replacementValue}</span> : null}
         </label>
@@ -291,7 +291,7 @@ export function AssetAddPage() {
       <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
         <h2 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Notes</h2>
         <label className="flex flex-col gap-2">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">Notes</span>
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Notes</span>
           <textarea className={`${control} h-20 py-2`} value={form.notes} onChange={(event) => set("notes", event.target.value)} />
         </label>
       </section>

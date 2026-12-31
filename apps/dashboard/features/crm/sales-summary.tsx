@@ -147,7 +147,7 @@ function NextSteps({ rows, onPick }: { rows: StepRow[]; onPick: Pick }) {
         getKey={(row) => row.next}
         columns={[
           { id: "next", header: "Next step", cell: (row) => nextStepWords(row.next) },
-          { id: "total", header: "Written", align: "right", cell: (row) => <Num n={row.total} label={nextStepWords(row.next)} onOpen={() => onPick({ nextAction: row.next })} /> },
+          { id: "total", header: "Written", align: "right", strong: true, cell: (row) => <Num n={row.total} label={nextStepWords(row.next)} onOpen={() => onPick({ nextAction: row.next })} /> },
           { id: "open", header: "Still open", align: "right", cell: (row) => (row.open ? <Num n={row.open} label={`${nextStepWords(row.next)}, still open`} onOpen={() => onPick({ nextAction: row.next, show: "open" })} /> : null) },
         ]}
       />

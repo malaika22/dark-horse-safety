@@ -216,7 +216,7 @@ export function NewTrainingRecordPage() {
         </div>
         <div className="space-y-4 p-4">
           <div>
-            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
               Certificate Upload
             </span>
             {form.certificateName ? (
@@ -224,7 +224,7 @@ export function NewTrainingRecordPage() {
                 <p className="min-w-0 truncate font-sans text-[13px] uppercase text-[#E4E4E7]">
                   {form.certificateName}
                   {form.certificateSize ? (
-                    <span className="ml-2 text-[#71717B]">
+                    <span className="ml-2 text-[#A1A1AA]">
                       {form.certificateSize}
                     </span>
                   ) : null}
@@ -239,7 +239,7 @@ export function NewTrainingRecordPage() {
                       certificateUrl: "",
                     }))
                   }
-                  className="shrink-0 font-sans text-[14px] text-[#71717B] hover:text-[#E4E4E7]"
+                  className="shrink-0 font-sans text-[14px] text-[#A1A1AA] hover:text-[#E4E4E7]"
                   aria-label="Remove file"
                 >
                   ×

@@ -49,7 +49,7 @@ function StatusDot({ status }: { status: ReportStatus }) {
   if (status === "SUBMITTED") return <span title={label} aria-label={label} className="inline-block size-[9px] rounded-full bg-[#E4E4E7]" />;
   if (status === "LATE") return <span title={label} aria-label={label} className="inline-block size-[9px] rounded-full border border-[#A1A1AA]" />;
   if (status === "MISSING") return <span title={label} aria-label={label} className="font-sans text-[12px] leading-none text-[#F87171]">×</span>;
-  return <span title={label} aria-label={label} className="font-sans text-[12px] leading-none text-[#52525B]">–</span>;
+  return <span title={label} aria-label={label} className="font-sans text-[12px] leading-none text-[#A1A1AA]">–</span>;
 }
 
 const attentionId = (item: AccountabilityAttention) => `${item.repId}|${item.kind}|${item.label}`;
@@ -109,7 +109,7 @@ function OverviewTab() {
   }, [week]);
   React.useEffect(load, [load]);
   const reminders = useReminders(REMIND_MESSAGE.ALL, load);
-  if (!data) return <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>;
+  if (!data) return <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>;
 
   const groups = (["EOD", "WEEKLY", "MONTHLY"] as const)
     .map((kind) => ({ kind, items: data.attention.filter((item) => item.kind === kind && item.status === "MISSING") }))
@@ -140,31 +140,31 @@ function OverviewTab() {
       ) : null}
 
       <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-panel px-4 py-2 sm:px-5">
-        <table className="w-full min-w-[640px] table-fixed font-sans text-[12px] uppercase">
+        <table className="clear-table w-full min-w-[640px] table-fixed font-sans text-[12px] uppercase">
           <thead>
-            <tr className="border-b-[0.5px] border-[#27272A] text-left text-[#A1A1AA]">
-              <th className="w-[140px] py-3 font-normal">Rep</th>
-              <th className="w-[230px] py-3 font-normal">
+            <tr className="text-left">
+              <th className="w-[140px] rounded-l-md px-3 py-2.5">Rep</th>
+              <th className="w-[230px] py-2.5">
                 <span className="inline-flex items-center gap-2">
-                  <button type="button" aria-label="Previous week" onClick={() => setWeek(data.week.previous)} className="text-[#71717B] hover:text-white">‹</button>
+                  <button type="button" aria-label="Previous week" onClick={() => setWeek(data.week.previous)} className="text-[#A1A1AA] hover:text-white">‹</button>
                   Daily ({data.week.label}{data.week.latestData ? " · latest data" : ""})
-                  <button type="button" aria-label="Next week" disabled={data.week.next > yardTodayYmd()} onClick={() => setWeek(data.week.next)} className="text-[#71717B] hover:text-white disabled:opacity-30">›</button>
+                  <button type="button" aria-label="Next week" disabled={data.week.next > yardTodayYmd()} onClick={() => setWeek(data.week.next)} className="text-[#A1A1AA] hover:text-white disabled:opacity-30">›</button>
                 </span>
-                <span className="mt-1 flex gap-[30px] text-[#71717B]" aria-hidden>
+                <span className="mt-1 flex gap-[30px] text-[#A1A1AA]" aria-hidden>
                   {["M", "T", "W", "T", "F"].map((day, i) => <span key={i} className="flex w-[10px] justify-center">{day}</span>)}
                 </span>
               </th>
-              <th className="w-[80px] py-3 text-center font-normal">Weekly</th>
-              <th className="w-[90px] py-3 text-center font-normal" title={data.month}>Monthly</th>
-              <th className="w-[70px] py-3 text-center font-normal">Score</th>
-              <th aria-hidden />
+              <th className="w-[80px] py-3 text-center">Weekly</th>
+              <th className="w-[90px] py-3 text-center" title={data.month}>Monthly</th>
+              <th className="w-[70px] py-3 text-center">Score</th>
+              <th aria-hidden className="rounded-r-md" />
             </tr>
           </thead>
           <tbody>
             {data.reps.length ? (
               data.reps.map((rep) => (
-                <tr key={rep.id} className="border-b-[0.5px] border-[#27272A] text-[#E4E4E7]">
-                  <td className="py-4">{rep.name}</td>
+                <tr key={rep.id}>
+                  <td data-strong className="px-3 py-4">{rep.name}</td>
                   <td className="py-4">
                     <span className="flex items-center gap-[30px]">
                       {rep.daily.map((day) => <span key={day.day} className="flex w-[10px] justify-center" title={day.label}><StatusDot status={day.status} /></span>)}
@@ -177,7 +177,7 @@ function OverviewTab() {
                 </tr>
               ))
             ) : (
-              <tr><td colSpan={6} className="py-6 text-[#71717B]">No EOD reports or sales activity this week. Reps show up here for the weeks they report or log activity.</td></tr>
+              <tr><td colSpan={6} className="py-6 text-[#A1A1AA]">No EOD reports or sales activity this week. Reps show up here for the weeks they report or log activity.</td></tr>
             )}
           </tbody>
         </table>
@@ -201,7 +201,7 @@ function ReviewModal({ title, onClose, onSave }: { title: string | null; onClose
       title={title ?? ""}
       footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => onSave(note)}>Mark reviewed</DashboardToolbarButton></div>}
     >
-      <label className="font-sans text-[12px] uppercase text-[#71717B]">Review note (optional)</label>
+      <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Review note (optional)</label>
       <textarea value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} className="mt-1 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-sm text-white" />
     </DashboardModal>
   );
@@ -381,12 +381,12 @@ const bookClubDetail = (row: BookClubRow) => (
     {row.answers.length ? (
       row.answers.map((qa) => (
         <div key={qa.question}>
-          <p className="text-[12px] uppercase text-[#71717B]">{qa.question}</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">{qa.question}</p>
           <p className="mt-1 whitespace-pre-line">{qa.answer}</p>
         </div>
       ))
     ) : (
-      <p className="text-[#71717B]">{row.takeaway || "No answers on file."}</p>
+      <p className="text-[#A1A1AA]">{row.takeaway || "No answers on file."}</p>
     )}
   </div>
 );
@@ -436,7 +436,7 @@ export function AccountabilityPage() {
             aria-selected={tab === item}
             onClick={() => router.replace(item === "overview" ? "/crm/accountability" : `/crm/accountability?tab=${item}`)}
             className={`-mb-px border-b-[1.5px] px-0.5 pb-2 font-sans text-[13px] uppercase leading-5 transition-colors ${
-              tab === item ? "border-[#E4E4E7] text-[#E4E4E7]" : "border-transparent text-[#71717B] hover:text-[#E4E4E7]"
+              tab === item ? "border-[#E4E4E7] text-[#E4E4E7]" : "border-transparent text-[#A1A1AA] hover:text-[#E4E4E7]"
             }`}
           >
             {TAB_LABELS[item]}

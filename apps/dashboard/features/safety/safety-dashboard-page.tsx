@@ -59,7 +59,7 @@ export function SafetyDashboardPage() {
   if (!data) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading safety dashboard...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading safety dashboard...</p>
       </div>
     );
   }
@@ -90,11 +90,11 @@ export function SafetyDashboardPage() {
           <StatCard icon={Alert02Icon} title="Recordables YTD" value={record.ytd} meta={`Of ${incidents.logged} incidents logged this year`} />
           <StatCard icon={Search01Icon} title="DART" value={rate(record.dart)} meta={rateMeta(record.dartCases, "DART cases")} />
         </div>
-        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="mt-2 text-left font-sans text-[12px] uppercase leading-4 text-[#71717B] underline-offset-2 hover:underline">
+        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="mt-2 text-left font-sans text-[12px] uppercase leading-4 text-[#A1A1AA] underline-offset-2 hover:underline">
           {formula ? "Hide" : "Show"} how TRIR and DART are worked out
         </button>
         {formula ? (
-          <div className="mt-1 space-y-1 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+          <div className="mt-1 space-y-1 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">
             <p>TRIR = (recordable cases × 200,000) ÷ hours worked · {record.recordables} recordables in the rolling 12 months</p>
             <p>DART = (days-away + restricted / transfer cases × 200,000) ÷ hours worked · {record.dartCases} DART cases in the rolling 12 months</p>
             <p>Hours worked · rolling 12 months · {record.hours ? `${record.hours} from time entries` : "not available (no time entries)"}</p>
@@ -107,7 +107,7 @@ export function SafetyDashboardPage() {
         <SectionHead title="Incidents · year to date" href="/safety/incidents" action="View incidents" />
         <DashboardPanel className="space-y-3 p-4">
           <p className="font-sans text-[20px] leading-7 text-[#E4E4E7]">
-            {incidents.logged} <span className="text-[13px] uppercase text-[#71717B]">Incidents logged</span>
+            {incidents.logged} <span className="text-[13px] uppercase text-[#A1A1AA]">Incidents logged</span>
           </p>
           <SegBar height={6} parts={[{ value: incidents.open, color: AMBER }, { value: incidents.closed, color: GREEN }, { value: incidents.noStatus, color: GREY }]} />
           <Legend items={[{ color: AMBER, label: `${incidents.open} open` }, { color: GREEN, label: `${incidents.closed} closed` }, { color: GREY, label: `${incidents.noStatus} no status on the source form` }, { color: RED, label: `${incidents.recordable} marked recordable` }]} />
@@ -133,7 +133,7 @@ export function SafetyDashboardPage() {
             <div className="space-y-2 p-4">
               {behaviours.items.map((b) => (
                 <div key={b.name} className="flex items-center gap-4">
-                  <span className="w-[140px] shrink-0 font-sans text-[12px] uppercase leading-4 text-[#71717B]">{b.name}</span>
+                  <span className="w-[140px] shrink-0 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">{b.name}</span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#27272A]">
                     <div className="h-full rounded-full" style={{ width: `${Math.max(8, (b.count / maxCount) * 100)}%`, background: b.count >= maxCount ? RED : AMBER }} />
                   </div>
@@ -142,9 +142,9 @@ export function SafetyDashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="p-4 font-sans text-[12px] uppercase leading-4 text-[#71717B]">No at-risk BBS cards in the last 30 days</p>
+            <p className="p-4 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">No at-risk BBS cards in the last 30 days</p>
           )}
-          <div className="border-t-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+          <div className="border-t-[0.5px] border-[#27272A] px-4 py-3 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">
             {behaviours.cards} at-risk {behaviours.cards === 1 ? "card" : "cards"} · {formatYardDate(behaviours.from)} – {formatYardDate(behaviours.to)}
           </div>
         </DashboardPanel>
@@ -154,30 +154,30 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Open corrective actions" href="/safety/corrective-actions" action="View all" />
         <DashboardPanel className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left font-sans text-[12px] uppercase">
+          <table className="clear-table w-full min-w-[760px] border-collapse text-left font-sans text-[12px] uppercase">
             <thead>
-              <tr className="border-b-[0.5px] border-[#27272A] text-[#E4E4E7]">
+              <tr>
                 {["CA #", "Description", "Source", "Owner", "Due", "Days overdue", "Status"].map((h) => (
-                  <th key={h} className="px-4 py-3 font-normal">{h}</th>
+                  <th key={h} className="px-4 py-3">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {data.actions.map((a) => (
-                <tr key={a.id} {...rowLinkProps(() => router.push(`/safety/corrective-actions/${a.id}`), `/safety/corrective-actions/${a.id}`)} className="cursor-pointer border-b-[0.5px] border-[#27272A] last:border-0 hover:bg-[#27272A]/40">
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{a.id}</td>
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{a.description}</td>
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{a.source}</td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-[#E4E4E7]">{a.owner}</td>
-                  <td className="px-4 py-2.5 text-[#E4E4E7]">{a.due}</td>
-                  <td className="px-4 py-2.5" style={{ color: a.overdue && a.overdue !== "—" ? RED : "#71717B" }}>{a.overdue || "—"}</td>
+                <tr key={a.id} {...rowLinkProps(() => router.push(`/safety/corrective-actions/${a.id}`), `/safety/corrective-actions/${a.id}`)} className="cursor-pointer">
+                  <td data-strong className="px-4 py-2.5">{a.id}</td>
+                  <td className="px-4 py-2.5">{a.description}</td>
+                  <td className="px-4 py-2.5">{a.source}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5">{a.owner}</td>
+                  <td className="px-4 py-2.5">{a.due}</td>
+                  <td className="px-4 py-2.5" style={{ color: a.overdue && a.overdue !== "—" ? RED : "#A1A1AA" }}>{a.overdue || "—"}</td>
                   <td className="px-4 py-2.5"><Pill tone={statusTone(a.status)}>{a.status}</Pill></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </DashboardPanel>
-        <p className="mt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+        <p className="mt-2 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">
           {openCount} open · {overdueCount} overdue · {pendingCount} pending closure
         </p>
       </section>

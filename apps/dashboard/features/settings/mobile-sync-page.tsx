@@ -335,7 +335,7 @@ export function MobileSync() {
           emptyMessage={summary?.devices === 0 ? "No device yet. When a technician signs in to the field app, their phone or tablet shows here with its status, queue, errors and last sync." : "No devices match these filters."}
         />
         {openRow ? <DeviceQueue row={openRow} /> : null}
-        <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
+        <p className="px-4 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">
           Showing {from}–{to} of {data?.total ?? 0} devices · page {data?.page ?? 1} of {pages} · offline threshold 6h
         </p>
         <div className="flex justify-end gap-2 px-4 pb-4">
@@ -363,14 +363,14 @@ export function MobileSync() {
             {history.events.map((event) => (
               <div key={event.id} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] pb-3">
                 <div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">{event.whenLabel}</p>
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{event.whenLabel}</p>
                   <p className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">{event.title}</p>
-                  {event.detail ? <p className="font-sans text-[12px] uppercase text-[#71717B]">{event.detail}</p> : null}
+                  {event.detail ? <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{event.detail}</p> : null}
                 </div>
                 <SettingsStatusBadge value={event.status} variant={deviceVariant(event.status)} />
               </div>
             ))}
-            {history.events.length === 0 ? <p className="font-sans text-[12px] uppercase text-[#71717B]">No history for this device.</p> : null}
+            {history.events.length === 0 ? <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">No history for this device.</p> : null}
           </div>
         </Drawer>
       ) : null}
@@ -382,9 +382,9 @@ export function MobileSync() {
             <ContactLine label="Call" value={contact.phone ?? "—"} action="Call" href={contact.phone ? `tel:${contact.phone}` : undefined} />
             <ContactLine label="Text message" value={contact.phone ?? "—"} action="Message" href={contact.phone ? `sms:${contact.phone}` : undefined} />
             <ContactLine label="Email" value={contact.email ?? "—"} action="Email" href={contact.email ? `mailto:${contact.email}` : undefined} />
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Current status</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Current status</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.statusLabel}{contact.lastSyncDetail ? ` · ${contact.lastSyncDetail}` : ""}</p>
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{contact.lastLocation ?? "—"}</p>
           </DialogContent>
         </Dialog>
@@ -396,7 +396,7 @@ export function MobileSync() {
           <p className="mt-3 font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">
             This will push {forcing.queued} queued item{forcing.queued === 1 ? "" : "s"} immediately. Device is currently offline — items will sync when the device reconnects.
           </p>
-          <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
             {forcing.queueItems.map((item) => item.itemType).join(" · ") || "No queued items"}
             {forcing.failed ? ` · the failed item still needs its error resolved` : ""}
           </p>
@@ -409,19 +409,19 @@ export function MobileSync() {
 
       {resetting ? (
         <Modal title={`Reset device · ${resetting.deviceId}`} onClose={() => setResetting(null)}>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">{resetting.technician} · {resetting.truck} · destructive</p>
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{resetting.technician} · {resetting.truck} · destructive</p>
           <div className="mt-3 rounded-lg border-[0.5px] border-[#3B0A0D] bg-[#3A171C] px-3 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#FB2C36]">
             This clears the local app cache. Queued items not yet uploaded will be lost.
             <span className="mt-1 block">{resetting.queued} queued items on this device · {resetting.failed} failed item{resetting.failed === 1 ? "" : "s"}</span>
           </div>
-          <label className="mt-4 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+          <label className="mt-4 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">
             Reason (required)
             <DashboardSelect className={`${fieldClass} mt-2`} value={reason} onChange={(event) => setReason(event.target.value)}>
               <option value="">Choose a reason</option>
               {(data?.resetReasons ?? []).map((item) => <option key={item} value={item}>{item}</option>)}
             </DashboardSelect>
           </label>
-          <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Logged with your name, the reason and the device ID</p>
+          <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">Logged with your name, the reason and the device ID</p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={() => setResetting(null)} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] uppercase text-[#E4E4E7]">Cancel</button>
             <button type="button" disabled={!reason} onClick={() => void confirmReset()} className="rounded-lg bg-[#8F2D2D] px-4 py-2 text-[12px] font-[590] uppercase text-white disabled:opacity-40">Reset device</button>
@@ -505,11 +505,11 @@ function DeviceActions({ row, onViewQueue, onHistory, onForce, onReset, onContac
 function DeviceQueue({ row }: { row: FieldDevice }) {
   return (
     <div className="border-t-[0.5px] border-[#27272A] px-4 py-3">
-      <p className="mb-2 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
+      <p className="mb-2 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">
         Device queue · {row.deviceId} · {row.queued} queued · {row.failed} failed · uploads when the device reconnects
       </p>
       {row.queueItems.length === 0 ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">No items in the device queue.</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">No items in the device queue.</p>
       ) : (
         <DashboardDataTable
           embedded
@@ -562,7 +562,7 @@ function Drawer({ title, subtitle, onClose, children }: { title: string; subtitl
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{title}</p>
-            {subtitle ? <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">{subtitle}</p> : null}
           </div>
           <button type="button" onClick={onClose} className="text-[#E4E4E7]" aria-label="Close">×</button>
         </div>
@@ -574,12 +574,12 @@ function Drawer({ title, subtitle, onClose, children }: { title: string; subtitl
 
 function FilterSelect({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
-    <label className="mb-4 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+    <label className="mb-4 block font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">
       {label}
       <DashboardSelect className={`${fieldClass} mt-2`} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </DashboardSelect>
-      {hint ? <span className="mt-1 block text-[#6E6E73]">{hint}</span> : null}
+      {hint ? <span className="mt-1 block text-[#A1A1AA]">{hint}</span> : null}
     </label>
   );
 }
@@ -602,7 +602,7 @@ function ContactLine({ label, value, action, href }: { label: string; value: str
   return (
     <div className="mt-3 flex items-center justify-between gap-3">
       <div>
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</p>
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</p>
       </div>
       {href ? <a href={href} className="rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">{action}</a> : null}

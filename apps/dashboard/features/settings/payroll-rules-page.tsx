@@ -122,7 +122,7 @@ function PayrollRulesForm() {
         <div className="mt-4 flex items-center justify-between border-t-[0.5px] border-[#27272A] pt-4">
           <div>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">7th-day rule</p>
-            <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Full OT rate on the 7th consecutive day</p>
+            <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">Full OT rate on the 7th consecutive day</p>
           </div>
           <Toggle on={form.seventhDayRule} onClick={() => set("seventhDayRule", !form.seventhDayRule)} />
         </div>
@@ -159,7 +159,7 @@ function PayrollRulesForm() {
         <div className="mt-4 grid gap-4 md:grid-cols-[1fr_220px] md:items-end">
           <div>
             <p className={labelClass}>Export to</p>
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">Payroll provider</p>
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Payroll provider</p>
           </div>
           <Select label="" value={form.exportTo} options={EXPORTS} onChange={(value) => set("exportTo", value)} />
         </div>
@@ -173,7 +173,7 @@ function PayrollRulesForm() {
 
       {isAdmin ? (
         <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-[0.5px] border-[#27272A] bg-[#121214]/95 px-6 py-3">
-          <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">
             {dirty ? "Unsaved changes" : "Saved"}
           </p>
           <div className="flex gap-2">
@@ -248,7 +248,7 @@ function RuleRow({ title, detail, children }: { title: string; detail: string; c
     <div className="mt-4 flex items-center justify-between gap-4 border-t-[0.5px] border-[#27272A] pt-4">
       <div>
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{title}</p>
-        <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{detail}</p>
+        <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">{detail}</p>
       </div>
       {children}
     </div>
@@ -260,7 +260,7 @@ function Readout({ label, detail, value }: { label: string; detail: string; valu
     <div className="mt-4 grid gap-2 border-t-[0.5px] border-[#27272A] pt-4 md:grid-cols-[1fr_220px] md:items-center">
       <div>
         <p className={labelClass}>{label}</p>
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">{detail}</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{detail}</p>
       </div>
       <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</div>
     </div>

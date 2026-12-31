@@ -384,7 +384,7 @@ export function RequestTimeOffPage() {
             ) : null}
           </div>
           <div>
-            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
               All Day or Partial
             </span>
             <div className="flex flex-wrap items-center gap-5 pt-1">
@@ -459,7 +459,7 @@ export function RequestTimeOffPage() {
           </div>
 
           {preview?.balanceNote ? (
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Balance not checked: {preview.balanceNote}
             </p>
           ) : null}
@@ -483,7 +483,7 @@ export function RequestTimeOffPage() {
 
           {form.allowOverride && !preview?.balanceNote ? (
             <div>
-              <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+              <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                 Override Permitted By
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -496,7 +496,7 @@ export function RequestTimeOffPage() {
                     <button
                       type="button"
                       onClick={() => removeRole(role)}
-                      className="text-[#71717B] hover:text-white"
+                      className="text-[#A1A1AA] hover:text-white"
                       aria-label={`Remove ${role}`}
                     >
                       ×
@@ -507,7 +507,7 @@ export function RequestTimeOffPage() {
                   <button
                     type="button"
                     onClick={() => setRoleMenuOpen((o) => !o)}
-                    className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-dashed border-[#27272A] px-3 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#71717B] hover:text-[#E4E4E7]"
+                    className="inline-flex h-8 items-center rounded-lg border-[0.5px] border-dashed border-[#27272A] px-3 font-sans text-[12px] uppercase text-[#A1A1AA] hover:border-[#71717B] hover:text-[#E4E4E7]"
                   >
                     + Add Role
                   </button>
@@ -528,7 +528,7 @@ export function RequestTimeOffPage() {
                       {ROLE_OPTIONS.every((r) =>
                         form.overrideRoles.includes(r),
                       ) ? (
-                        <p className="px-3 py-2 font-sans text-[12px] uppercase text-[#71717B]">
+                        <p className="px-3 py-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
                           All roles added
                         </p>
                       ) : null}
@@ -587,11 +587,11 @@ export function RequestTimeOffPage() {
           ) : null}
 
           <div>
-            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+            <span className="mb-2 block font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
               Attachment (E.G. Sick Note)
             </span>
             {/* No private file storage for HR documents yet, so nothing is uploaded here. */}
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Attachments can&apos;t be stored here yet. Keep sick notes in the employee&apos;s file.
             </p>
           </div>

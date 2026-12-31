@@ -49,7 +49,7 @@ export const MAX_CERTIFICATE_BYTES = 8 * 1024 * 1024;
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">
       {children}
     </span>
   );
@@ -76,7 +76,7 @@ function TextInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
       />
     </label>
   );
@@ -103,7 +103,7 @@ function SelectInput({
         onChange={(e) => onChange(e.target.value)}
         className={cn(
           "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase outline-none",
-          value ? "text-[#E4E4E7]" : "text-[#3F3F46]",
+          value ? "text-[#E4E4E7]" : "text-[#A1A1AA]",
         )}
       >
         <option value="">{placeholder || "Select"}</option>
@@ -139,7 +139,7 @@ function ChipToggle({
               "rounded-full border-[0.5px] px-3 py-1.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] transition-colors",
               active
                 ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#0B0B0C]"
-                : "border-[#27272A] bg-transparent text-[#71717B]",
+                : "border-[#27272A] bg-transparent text-[#A1A1AA]",
             )}
           >
             {o.label}
@@ -281,7 +281,7 @@ export function AssignTrainingModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA]"
           >
             Cancel
           </button>
@@ -332,7 +332,7 @@ export function AssignTrainingModal({
                 "rounded-full border-[0.5px] border-dashed px-3 py-1.5 font-sans text-[12px] font-normal uppercase",
                 selectedEmployees.length === 0
                   ? "border-transparent bg-[#E4E4E7] text-[#0B0B0C]"
-                  : "border-[#27272A] text-[#71717B]",
+                  : "border-[#27272A] text-[#A1A1AA]",
               )}
             >
               + Add Technician
@@ -360,7 +360,7 @@ export function AssignTrainingModal({
                     )}
                   >
                     <span>{e.name}</span>
-                    <span className="text-[#71717B]">{e.code}</span>
+                    <span className="text-[#A1A1AA]">{e.code}</span>
                   </button>
                 );
               })}
@@ -490,7 +490,7 @@ export function CertificateRecordModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA]"
           >
             Cancel
           </button>
@@ -554,7 +554,7 @@ export function CertificateRecordModal({
                 <p className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                   {form.fileName}
                 </p>
-                <p className="font-sans text-[12px] text-[#71717B]">
+                <p className="font-sans text-[12px] text-[#A1A1AA]">
                   {form.fileSize || "—"}
                 </p>
               </div>
@@ -563,7 +563,7 @@ export function CertificateRecordModal({
                 onClick={() =>
                   setForm((f) => ({ ...f, fileName: "", fileSize: "", fileUrl: "" }))
                 }
-                className="text-[#71717B]"
+                className="text-[#A1A1AA]"
                 aria-label="Remove file"
               >
                 ×

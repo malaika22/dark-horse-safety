@@ -345,7 +345,7 @@ export function LogActivityFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
         Loading activity…
       </div>
     );
@@ -410,7 +410,7 @@ export function LogActivityFormPage({
                     placeholder="Select duration"
                     emptyMessage="No durations found"
                   />
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Options:{" "}
                     {durationOptions.length
                       ? durationOptions.map((o) => o.label).join(" · ")
@@ -428,7 +428,7 @@ export function LogActivityFormPage({
                     emptyMessage="No customers found"
                   />
                   {sourceCustomer && !customerId ? (
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                    <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                       Typed on the call log: {sourceCustomer} (no customer record). Pick one to link it.
                     </p>
                   ) : null}
@@ -463,7 +463,7 @@ export function LogActivityFormPage({
                     emptyMessage="No contacts for this customer"
                   />
                   {sourceContact && !contactId ? (
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                    <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                       Typed on the call log: {sourceContact} (no contact record).
                     </p>
                   ) : null}
@@ -480,14 +480,14 @@ export function LogActivityFormPage({
                     }
                     emptyMessage="No locations for this customer"
                   />
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     This customer&apos;s locations only.
                   </p>
                 </div>
               </DashboardFormGrid>
 
               <div className="space-y-2">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Attendees
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -501,7 +501,7 @@ export function LogActivityFormPage({
                           type="button"
                           aria-label={`Remove ${a.label}`}
                           onClick={() => removeAttendee(a.id)}
-                          className="text-[#71717B] hover:text-[#E4E4E7]"
+                          className="text-[#A1A1AA] hover:text-[#E4E4E7]"
                         >
                           ×
                         </button>
@@ -511,7 +511,7 @@ export function LogActivityFormPage({
                       type="button"
                       onClick={() => setAddingAttendee((v) => !v)}
                       disabled={!customerId}
-                      className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7] disabled:opacity-40"
+                      className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#E4E4E7] disabled:opacity-40"
                     >
                       + Add attendee
                     </button>
@@ -527,19 +527,19 @@ export function LogActivityFormPage({
                             className="rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                           >
                             {a.label}
-                            <span className="ml-1 text-[#71717B]">
+                            <span className="ml-1 text-[#A1A1AA]">
                               · {a.kind === "user" ? "DH" : "Customer"}
                             </span>
                           </button>
                         ))
                       ) : (
-                        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                           No more attendees available for this customer.
                         </p>
                       )}
                     </div>
                   ) : null}
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Shown for meetings. Add anyone from this customer or Dark
                     Horse who was present.
                   </p>

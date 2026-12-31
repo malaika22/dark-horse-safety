@@ -290,7 +290,7 @@ function Rotation() {
                 <button
                   type="button"
                   onClick={() => setUrl({ month: "" })}
-                  className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
+                  className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
                 >
                   This month
                 </button>
@@ -340,10 +340,7 @@ function Rotation() {
                 )}
               >
                 <span
-                  className={cn(
-                    "mb-1.5 font-sans text-[12px] font-normal leading-none",
-                    cell.inMonth ? "text-[#71717B]" : "text-[#3A3A3A]",
-                  )}
+                  className={cn("mb-1.5 font-sans text-[12px] font-normal leading-none", cell.inMonth ? "text-[#A1A1AA]" : "text-[#71717B]")}
                 >
                   {cell.day}
                 </span>
@@ -367,7 +364,7 @@ function Rotation() {
                       {a.employeeName}
                     </p>
                     {a.zone ? <ZonePill zone={a.zone} /> : null}
-                    <p className="mt-auto truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+                    <p className="mt-auto truncate font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
                       {a.backupName ? `Backup: ${a.backupName}` : "Backup: —"}
                     </p>
                   </div>
@@ -405,13 +402,13 @@ function Rotation() {
                   style={{ width: `${Math.max(t.pct, 8)}%` }}
                 />
               </div>
-              <span className="w-16 shrink-0 text-right font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]">
+              <span className="w-16 shrink-0 text-right font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#A1A1AA]">
                 {t.days} days
               </span>
             </div>
           ))}
           {data.techCounts.length === 0 ? (
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               No assignments this month
             </p>
           ) : null}
@@ -445,7 +442,7 @@ function Rotation() {
             <button
               type="button"
               onClick={() => setPublishOpen(false)}
-              className="font-sans text-[12px] uppercase text-[#71717B]"
+              className="font-sans text-[12px] uppercase text-[#A1A1AA]"
             >
               Cancel
             </button>

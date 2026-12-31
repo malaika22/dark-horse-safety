@@ -180,14 +180,14 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
       </div>
 
       <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">Equipment identity</h2>
+        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Equipment identity</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Equipment name</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Equipment name</span>
             <input className={field} value={form.name} onChange={(e) => set("name", e.target.value)} />
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Type</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Type</span>
             <DashboardSelect className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
               <option value="">Select a type</option>
               {withStored(TYPES, form.type).map((type) => (
@@ -196,7 +196,7 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
             </DashboardSelect>
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Owning customer</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Owning customer</span>
             <input
               className={field}
               list="customer-owned-customers"
@@ -218,15 +218,15 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
             </datalist>
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Serial / unit no.</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Serial / unit no.</span>
             <input className={field} value={form.serial} onChange={(e) => set("serial", e.target.value)} />
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Location / well</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Location / well</span>
             <input className={field} value={form.location} onChange={(e) => set("location", e.target.value)} />
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Status</span>
             <DashboardSelect
               className={field}
               value={form.operationalStatus}
@@ -240,10 +240,10 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
       </section>
 
       <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">Inspection requirements</h2>
+        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Inspection requirements</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Inspection frequency</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Inspection frequency</span>
             <DashboardSelect className={field} value={form.frequency} onChange={(e) => set("frequency", e.target.value)}>
               <option value="">Not set</option>
               {withStored(FREQUENCIES, form.frequency).map((item) => (
@@ -252,15 +252,15 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
             </DashboardSelect>
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Inspection form to use</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Inspection form to use</span>
             <input className={field} value={form.formName} onChange={(e) => set("formName", e.target.value)} />
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Next due</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Next due</span>
             <DashboardDateInput className={field} value={form.nextDue} onChange={(e) => set("nextDue", e.target.value)} />
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Last inspected</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Last inspected</span>
             <DashboardDateInput
               className={field}
               value={form.lastInspected}
@@ -268,7 +268,7 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
             />
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Last result</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Last result</span>
             <DashboardSelect className={field} value={form.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
               <option value="">Not recorded</option>
               {withStored(RESULTS, form.lastResult).map((item) => (
@@ -277,19 +277,19 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
             </DashboardSelect>
           </label>
           <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Ownership</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Ownership</span>
             <input className={field} value="CUSTOMER OWNED" readOnly />
           </label>
         </div>
       </section>
 
       <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">Photo</h2>
+        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Photo</h2>
         <label className="flex h-28 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] text-center">
           <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
             {form.photoUrl ? "Photo attached" : "Upload equipment photo"}
           </span>
-          <span className="font-sans text-[12px] text-[#71717B]">PNG · JPG</span>
+          <span className="font-sans text-[12px] text-[#A1A1AA]">PNG · JPG</span>
           <input
             type="file"
             accept="image/png,image/jpeg"
@@ -303,7 +303,7 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
       </section>
 
       <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">Notes</h2>
+        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Notes</h2>
         <textarea
           aria-label="Notes"
           rows={4}
@@ -314,7 +314,7 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            className="font-sans text-[12px] uppercase text-[#71717B]"
+            className="font-sans text-[12px] uppercase text-[#A1A1AA]"
             onClick={() => router.push(listBackHref(LIST))}
           >
             Cancel

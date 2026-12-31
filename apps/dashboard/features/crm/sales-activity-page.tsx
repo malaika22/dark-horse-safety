@@ -734,7 +734,7 @@ function SalesList() {
           {rows.length ? (
             <>
               {/* Old rows stay readable but dimmed while the next page loads. */}
-              <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+              <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
                 <RecordTable
                   label="Sales activity"
                   className="sm:min-w-[1040px]"

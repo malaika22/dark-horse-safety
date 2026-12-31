@@ -117,7 +117,7 @@ export function IncidentsPage() {
     { id: "investigator", className: "min-w-[90px] max-w-[110px]", header: "INVESTIGATOR", cell: (row) => row.investigator },
     { id: "cause", className: "min-w-[100px] max-w-[130px]", header: "ROOT CAUSE", cell: (row) => <span className="block truncate">{row.rootCause}</span> },
     { id: "action", className: "min-w-[100px] max-w-[130px]", header: "CORRECTIVE ACTION", cell: (row) => <span className="block truncate">{row.action}</span> },
-    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge pill variant={incidentTone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={incidentTone(row.status)}>{row.status}</DashboardBadge> },
   ];
 
   const chips = [
@@ -132,7 +132,7 @@ export function IncidentsPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Incident investigation · open {summary.open} · under investigation {summary.investigating} · recordable {summary.recordable}</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Incident investigation · open {summary.open} · under investigation {summary.investigating} · recordable {summary.recordable}</p>
       </div>
       <DashboardStatGrid>
         <DashboardStatRow columns={5}>

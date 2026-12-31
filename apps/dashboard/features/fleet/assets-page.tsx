@@ -226,12 +226,12 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
       {
         id: "cal",
         header: "Calibration",
-        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.calibrationTone || "neutral")}>{sentenceCase(row.calibration)}</DashboardBadge>,
+        cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.calibrationTone || "neutral")}>{sentenceCase(row.calibration)}</DashboardBadge>,
       },
       {
         id: "status",
         header: "Status",
-        cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>,
+        cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>,
       },
       {
         id: "problems",
@@ -441,7 +441,7 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
         </div>
       )}
       {group === "FLAT" ? (
-      <div className="flex flex-wrap items-center justify-between gap-3 font-sans text-[12px] uppercase text-[#71717B]">
+      <div className="flex flex-wrap items-center justify-between gap-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
         <span>
           Showing {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, filtered.length)} of {filtered.length}
         </span>
@@ -464,7 +464,7 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
         </div>
       </div>
       ) : (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">{filtered.length} assets in {groups.size} groups</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{filtered.length} assets in {groups.size} groups</p>
       )}
       <DashboardModal
         open={Boolean(bulk)}

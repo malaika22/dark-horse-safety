@@ -48,7 +48,7 @@ const TIME: RecordColumn<HrCloseoutDetail["timeRows"][number]>[] = [
 const LINES: RecordColumn<HrCloseoutDetail["salesLines"][number]>[] = [
   { id: "item", header: "Line", cell: (line) => sentenceCase(plainText(line.item)) },
   { id: "hours", header: "Hours or quantity", align: "right", cell: (line) => line.hours?.toLocaleString("en-US") },
-  { id: "total", header: "Total", align: "right", cell: (line) => money(line.total) },
+  { id: "total", header: "Total", align: "right", strong: true, cell: (line) => money(line.total) },
 ];
 
 /** Operations → Review → a closeout: what the technician sent, what the job's records say, and the decision. */

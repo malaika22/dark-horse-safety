@@ -175,8 +175,8 @@ function IconSquare({
     <span
       className={cn(
         "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-        tone === "neutral" && "bg-[#18181B] text-[#71717B]",
-        tone === "muted" && "bg-[#18181B] text-[#71717B]",
+        tone === "neutral" && "bg-[#18181B] text-[#A1A1AA]",
+        tone === "muted" && "bg-[#18181B] text-[#A1A1AA]",
         tone === "success" && "bg-[#203B2C] text-[#ACEBCE]",
         tone === "danger" && "rounded-full bg-[#7F1D1D] text-[#FFBBCA]",
         tone === "dangerSoft" && "rounded-full bg-[#3A2020] text-[#E8A0A0]",
@@ -240,8 +240,8 @@ export function OpsStatePanel({
               "mt-1.5 font-sans text-[12px] uppercase leading-relaxed",
               tone === "gold" && "text-[#CAC897]/90",
               tone === "blue" && "text-[#6EA8FE]/90",
-              tone === "danger" && "text-[#71717B]",
-              tone === "neutral" && "text-[#71717B]",
+              tone === "danger" && "text-[#A1A1AA]",
+              tone === "neutral" && "text-[#A1A1AA]",
               descriptionClassName,
             )}
           >

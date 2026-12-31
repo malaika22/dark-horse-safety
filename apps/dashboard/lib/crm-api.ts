@@ -2006,6 +2006,8 @@ export type CrmQuoteFilters = {
   /** The value of the quotes shown. */
   shownAmount: number;
   choices: Record<"status" | "after" | "followUp" | "customerId" | "ownerId", CrmChoice[]>;
+  /** The quotes behind "To follow up", so the list can mark them. */
+  followUpIds: string[];
   period: PeriodInfo;
 };
 

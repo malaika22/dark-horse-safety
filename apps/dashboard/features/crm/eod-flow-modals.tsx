@@ -16,7 +16,7 @@ function CloseTextBtn({ onClick, label = "Cancel" }: { onClick: () => void; labe
     <button
       type="button"
       onClick={onClick}
-      className="font-sans text-[13px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
+      className="font-sans text-[13px] font-normal uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
     >
       {label}
     </button>
@@ -143,12 +143,12 @@ export function EodSendReminderModal({
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
             These Reps Have A Missing Or Late Report:
           </p>
           <ul className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
             {items.length === 0 ? (
-              <li className="px-3.5 py-3 font-sans text-[12px] uppercase text-[#71717B]">
+              <li className="px-3.5 py-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 No missing or late reports
               </li>
             ) : (
@@ -172,11 +172,10 @@ export function EodSendReminderModal({
                   </button>
                   <DashboardBadge
                     variant={item.kind === "missing" ? "error" : "warning"}
-                    pill
                   >
                     {item.kind === "missing" ? "Missing" : "Late"}
                   </DashboardBadge>
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {item.dateLabel} · {item.detail}
                     {item.noLogin ? " · No login, can't be reminded" : ""}
                   </span>
@@ -192,7 +191,7 @@ export function EodSendReminderModal({
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Message
           </p>
           <textarea
@@ -204,7 +203,7 @@ export function EodSendReminderModal({
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Send Via
           </span>
           <button
@@ -336,7 +335,7 @@ export function EodRequestDetailModal({
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
             What&apos;s Missing?
           </p>
           <ul className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
@@ -360,19 +359,19 @@ export function EodRequestDetailModal({
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Note To Rep
           </p>
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Add context on what you need (optional)"
-            className="h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B]"
+            className="h-10 w-full rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </div>
 
         <div className="space-y-1.5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Due Back By
           </p>
           <div className="relative">
@@ -392,7 +391,7 @@ export function EodRequestDetailModal({
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Notify Via
           </span>
           <button

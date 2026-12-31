@@ -175,7 +175,7 @@ function SeriesList() {
             <RecordEmpty title="Nothing on this page" action={{ label: "First page", onClick: () => setUrl({ page: "1" }) }} />
           ) : items.length ? (
             <>
-              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", busy && "pointer-events-none opacity-50")}>
+              <div aria-busy={busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", busy && "pointer-events-none opacity-50")}>
                 <RecordTable label="Recurring series" className="sm:min-w-[900px]" columns={COLUMNS} rows={items} getKey={(row) => row.id} rowHref={(row) => `/operations/recurring-series/${row.id}`} />
               </div>
               <DashboardPagination

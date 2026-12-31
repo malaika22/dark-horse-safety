@@ -39,7 +39,7 @@ export function LocationDetailPage({ id }: { id: string }) {
       <PageLoader label="Loading location" />
     );
   }
-  if (!detail) return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Location not found.</p>;
+  if (!detail) return <p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Location not found.</p>;
 
   const place = detail.location;
   const capacity = place?.maxCapacity ?? 0;
@@ -53,12 +53,12 @@ export function LocationDetailPage({ id }: { id: string }) {
             {detail.card.name}
             {place?.city ? ` · ${place.city}${place.state ? `, ${place.state}` : ""}` : ""}
           </h1>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {detail.children.length} assets
             {detail.card.lastAudit ? ` · audited ${detail.card.lastAudit}` : ""}
           </p>
         </div>
-        <DashboardBadge pill variant={detail.card.status === "ACTIVE" ? "success" : "warning"}>{detail.card.statusLabel}</DashboardBadge>
+        <DashboardBadge variant={detail.card.status === "ACTIVE" ? "success" : "warning"}>{detail.card.statusLabel}</DashboardBadge>
       </div>
       <div className="grid gap-3 md:grid-cols-4">
         <Stat label="Capacity used" value={capacity ? `${used}%` : "—"} meta={capacity ? `${detail.children.length} of ${capacity}` : "No capacity set"} />
@@ -120,17 +120,17 @@ export function LocationDetailPage({ id }: { id: string }) {
         </div>
       </div>
       {detail.children.length === 0 ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">No equipment is kept here. Move an asset here from its page and it shows up.</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">No equipment is kept here. Move an asset here from its page and it shows up.</p>
       ) : view === "LIST" ? (
         <div className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
           {detail.children.map((row) => (
             <div key={row.id} className="grid grid-cols-4 items-center gap-3 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
               <div>
                 <p className="font-sans text-[13px] uppercase text-[#E4E4E7]"><RecordLink href={assetHref(row.assetCode)}>{row.assetLabel}</RecordLink></p>
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.assetCode}</p>
               </div>
               <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.equipmentType}</span>
-              <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+              <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
               <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</span>
             </div>
           ))}
@@ -142,9 +142,9 @@ export function LocationDetailPage({ id }: { id: string }) {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="font-sans text-[13px] uppercase text-[#E4E4E7]"><RecordLink href={assetHref(row.assetCode)}>{row.assetLabel}</RecordLink></p>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.equipmentType} · {row.assetCode}</p>
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.equipmentType} · {row.assetCode}</p>
                 </div>
-                <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
+                <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.statusLabel}</DashboardBadge>
               </div>
               <p className="mt-3 font-sans text-[12px] uppercase text-[#C8C8C8]">Calib {row.calibration} · Repair {row.repair}</p>
             </article>
@@ -159,9 +159,9 @@ export function LocationDetailPage({ id }: { id: string }) {
 function Stat({ label, value, meta }: { label: string; value: string; meta: string }) {
   return (
     <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
+      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</p>
       <p className="mt-2 font-sans text-[22px] text-[#E4E4E7]">{value}</p>
-      <p className="font-sans text-[12px] uppercase text-[#6B6B6D]">{meta}</p>
+      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{meta}</p>
     </div>
   );
 }

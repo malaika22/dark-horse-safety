@@ -72,7 +72,7 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
           <div className="grid gap-4 sm:grid-cols-2">
             {editable.map((field) => (
               <label key={field.key} className="block min-w-0">
-                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">{field.label}</span>
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">{field.label}</span>
                 <input
                   value={draft[field.key!] ?? ""}
                   autoComplete="off"
@@ -114,7 +114,7 @@ function PrivateDetails({ employeeId, loaded }: { employeeId: string; loaded: Hr
           ) : null}
         </>
       )}
-      <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B]">
+      <p className="mt-3 font-sans text-[12px] leading-5 text-[#A1A1AA]">
         {state.reason ? `${state.reason}. ` : ""}Admins only. Each edit is logged.
       </p>
     </RecordPanel>

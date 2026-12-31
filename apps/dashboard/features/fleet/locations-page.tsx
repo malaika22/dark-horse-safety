@@ -95,11 +95,11 @@ export function LocationsPage() {
       {/* Scrolls sideways on a phone instead of squeezing six columns into 375px. */}
       <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A]">
         <div className="min-w-[720px]">
-        <div className="grid grid-cols-[1.2fr_0.8fr_1.2fr_0.6fr_0.8fr_0.7fr] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#71717B]">
+        <div className="grid grid-cols-[1.2fr_0.8fr_1.2fr_0.6fr_0.8fr_0.7fr] gap-2 border-b-[0.5px] border-[#27272A] px-4 py-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
           <span>Location</span><span>Type</span><span>City / address</span><span>Assets</span><span>Last audited</span><span>Status</span>
         </div>
         {visible.length === 0 ? (
-          <p className="px-4 py-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
+          <p className="px-4 py-6 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
             {rows.length === 0 ? "No locations yet." : `No locations match “${q.trim()}”.`}
           </p>
         ) : null}
@@ -113,7 +113,7 @@ export function LocationsPage() {
             <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">{row.assets ?? 0}</span>
             <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.lastAudit ?? "—"}</span>
             <div className="flex items-center justify-between">
-              <DashboardBadge pill variant={row.status === "ACTIVE" ? "success" : "neutral"}>{row.cardStatus?.replace("_", " ") ?? row.status}</DashboardBadge>
+              <DashboardBadge variant={row.status === "ACTIVE" ? "success" : "neutral"}>{row.cardStatus?.replace("_", " ") ?? row.status}</DashboardBadge>
               <DashboardRowActionMenu
                 items={[
                   { id: "open", label: "Open Location", onSelect: () => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`) },

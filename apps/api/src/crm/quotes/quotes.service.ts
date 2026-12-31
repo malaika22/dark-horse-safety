@@ -373,6 +373,7 @@ export class QuotesService {
     return {
       data: {
         ...countQuotes(quotes, { status, after, followUp, customerId, ownerId }, new Set(followUps.map((quote) => quote.id))),
+        followUpIds: followUps.map((quote) => quote.id),
         period: periodInfo(period, calendar),
       },
     };

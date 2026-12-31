@@ -688,7 +688,7 @@ function CustomerForm({
   }
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
         Loading…
       </div>
     );
@@ -752,7 +752,7 @@ function CustomerForm({
                 <button
                   type="button"
                   onClick={() => logoInputRef.current?.click()}
-                  className="font-sans text-[12px] font-normal uppercase text-[#71717B] hover:text-[#E4E4E7]"
+                  className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
                 >
                   Click or drag to upload
                 </button>
@@ -765,7 +765,7 @@ function CustomerForm({
                       ? `${logoPending.name.toUpperCase()} · ${logoPending.sizeLabel}`
                       : "No logo uploaded")}
                 </p>
-                <p className="max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                <p className="max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                   New uploads open a crop tool before saving. PNG, JPG or SVG —
                   square works best.
                 </p>
@@ -808,7 +808,7 @@ function CustomerForm({
                 </div>
                 {cropOpen && (logoPending || logoUrl) ? (
                   <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
-                    <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
+                    <p className="mb-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
                       Crop to square center · {logoDims || "image"}
                     </p>
                     <div className="mb-3 flex justify-center">
@@ -986,7 +986,7 @@ function CustomerForm({
               </DashboardFormGrid>
 
               <div className="space-y-3">
-                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA] md:text-[13px]">
                   Billing Address
                 </p>
                 <DashboardFormGrid className="gap-x-4 gap-y-5">
@@ -1056,7 +1056,7 @@ function CustomerForm({
 
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+                  <p className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA] md:text-[13px]">
                     Mailing Address
                   </p>
                   <div className="flex items-center gap-2.5">
@@ -1087,7 +1087,7 @@ function CustomerForm({
                   </div>
                 </div>
                 {sameAsBilling ? (
-                  <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#71717B] md:text-[13px]">
+                  <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#A1A1AA] md:text-[13px]">
                     Using Billing Address — {addressSummary(billing)}
                   </div>
                 ) : (
@@ -1183,7 +1183,7 @@ function CustomerForm({
                 placeholder="$0.00"
               />
               <div className="flex flex-col gap-2">
-                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                   Tax Exempt?
                 </span>
                 <div className="flex h-10 items-center">
@@ -1270,7 +1270,7 @@ function CustomerForm({
           content: (
             <div className="space-y-5">
               <div className="space-y-3">
-                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                   MSA On File
                 </span>
                 <ComplianceOnFileToggle
@@ -1344,7 +1344,7 @@ function CustomerForm({
               </div>
 
               <div className="space-y-2">
-                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                   W-9 On File
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
@@ -1389,7 +1389,7 @@ function CustomerForm({
             <div className="space-y-6">
               <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
                 <div className="min-w-0 flex-1 space-y-2">
-                  <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                     Default Clock-in Radius
                   </span>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1415,8 +1415,8 @@ function CustomerForm({
                         className={cn(
                           "h-10 rounded-lg border-[0.5px] border-[#27272A] px-3 font-sans text-[12px] font-normal uppercase transition-colors",
                           !radiusOverride
-                            ? "bg-[#18181B] text-[#71717B]"
-                            : "bg-[#18181B] text-[#71717B] hover:text-[#71717B]",
+                            ? "bg-[#18181B] text-[#A1A1AA]"
+                            : "bg-[#18181B] text-[#A1A1AA] hover:text-[#E4E4E7]",
                         )}
                       >
                         System Default
@@ -1428,7 +1428,7 @@ function CustomerForm({
                           "h-10 rounded-lg border-[0.5px] border-[#27272A] px-3 font-sans text-[12px] font-normal uppercase transition-colors",
                           radiusOverride
                             ? "bg-[#27272A] text-[#E4E4E7]"
-                            : "bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]",
+                            : "bg-[#18181B] text-[#A1A1AA] hover:text-[#E4E4E7]",
                         )}
                       >
                         Set Override
@@ -1482,7 +1482,7 @@ function CustomerForm({
               </div>
 
               <div className="space-y-2">
-                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                   Default Required Forms
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1500,7 +1500,7 @@ function CustomerForm({
                             prev.filter((f) => f !== form),
                           )
                         }
-                        className="text-[#71717B] hover:text-[#E4E4E7]"
+                        className="text-[#A1A1AA] hover:text-[#E4E4E7]"
                       >
                         ×
                       </button>
@@ -1509,7 +1509,7 @@ function CustomerForm({
                   <button
                     type="button"
                     onClick={() => setAddingForm((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-dashed border-[#27272A] bg-transparent px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:border-[#3F3F46] hover:text-[#E4E4E7]"
+                    className="inline-flex items-center gap-1 rounded-md border-[0.5px] border-dashed border-[#27272A] bg-transparent px-2.5 py-1.5 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#E4E4E7]"
                   >
                     + Add Form
                   </button>
@@ -1517,7 +1517,7 @@ function CustomerForm({
                 {addingForm ? (
                   <div className="flex flex-wrap gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-2">
                     {formChipOptions.length === 0 ? (
-                      <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="px-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                         No form templates available
                       </span>
                     ) : (
@@ -1541,13 +1541,13 @@ function CustomerForm({
                     formChipOptions.every((o) =>
                       requiredForms.includes(o.id),
                     ) ? (
-                      <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="px-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                         All forms added
                       </span>
                     ) : null}
                   </div>
                 ) : null}
-                <p className="max-w-3xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                <p className="max-w-3xl font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                   Automatically required on every new work order for this
                   customer. Techs cannot complete a work order until these forms
                   are submitted.
@@ -1625,7 +1625,7 @@ function ComplianceFileRow({
             viewBox="0 0 16 16"
             fill="none"
             aria-hidden
-            className="shrink-0 text-[#71717B]"
+            className="shrink-0 text-[#A1A1AA]"
           >
             <path
               d="M4.5 1.5h5.086L13.5 5.414V13.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z"
@@ -1642,7 +1642,7 @@ function ComplianceFileRow({
             {name}
           </span>
           {size ? (
-            <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">
               {size}
             </span>
           ) : null}
@@ -1650,13 +1650,13 @@ function ComplianceFileRow({
             type="button"
             aria-label={`Remove ${name}`}
             onClick={onClear}
-            className="shrink-0 text-[#71717B] hover:text-[#E4E4E7]"
+            className="shrink-0 text-[#A1A1AA] hover:text-[#E4E4E7]"
           >
             ×
           </button>
         </span>
       ) : (
-        <span className="font-sans text-[12px] uppercase text-[#71717B]">
+        <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           No file attached
         </span>
       )}

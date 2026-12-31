@@ -10,6 +10,8 @@ export type RecordColumn<T> = {
   /** Numbers and amounts line up on the right. */
   align?: "right";
   className?: string;
+  /** White and a little bolder, to find a row by: its name and its amount. The first column always is. */
+  strong?: boolean;
   /** Nothing to say for this row: the cell stays empty, and on a phone its label goes too. */
   cell: (row: T) => React.ReactNode;
 };
@@ -41,16 +43,16 @@ export function RecordTable<T>({
 }) {
   const router = useRouter();
   return (
-    <table aria-label={label} className={cn("relative w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block", className)}>
+    <table aria-label={label} className={cn("clear-table relative w-full border-collapse text-left font-sans text-[14px] leading-5 max-sm:block", className)}>
       <thead className="max-sm:sr-only">
         <tr>
           {columns.map((column) => (
-            <th key={column.id} scope="col" className={cn("border-b-[0.5px] border-[#27272A] pb-2 pr-4 text-[12px] font-normal uppercase text-[#A1A1AA]", column.align === "right" && "text-right", column.className)}>
+            <th key={column.id} scope="col" className={cn("px-3 py-2 text-[12px] uppercase first:rounded-l-md last:rounded-r-md", column.align === "right" && "text-right", column.className)}>
               {column.header}
             </th>
           ))}
           {menu ? (
-            <th scope="col" className="w-10 border-b-[0.5px] border-[#27272A]">
+            <th scope="col" className="w-10 rounded-r-md">
               <span className="sr-only">Actions</span>
             </th>
           ) : null}
@@ -61,7 +63,7 @@ export function RecordTable<T>({
           <tr
             key={getKey(row, index)}
             {...(rowHref ? rowLinkProps(() => (onRow ? onRow(row) : router.push(rowHref(row))), rowHref(row)) : null)}
-            className={cn("border-b-[0.5px] border-[#27272A] last:border-b-0 max-sm:relative max-sm:block max-sm:py-3", rowHref && "cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.03]")}
+            className={cn("max-sm:relative max-sm:block max-sm:py-3", rowHref && "cursor-pointer focus-visible:bg-[#202024]")}
           >
             {columns.map((column, at) => {
               const value = column.cell(row);
@@ -69,8 +71,9 @@ export function RecordTable<T>({
               return (
                 <td
                   key={column.id}
+                  data-strong={column.strong || !at || undefined}
                   className={cn(
-                    "break-words py-3 pr-4 align-top max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:py-0.5 max-sm:pr-0",
+                    "break-words px-3 py-3 align-top max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:px-0 max-sm:py-1",
                     at === 0 && menu && "max-sm:pr-10",
                     column.align === "right" && "tabular-nums sm:text-right",
                     blank && "max-sm:hidden",

@@ -57,7 +57,7 @@ export function LinkToExistingContactModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7]"
+            className="font-sans text-[13px] font-normal uppercase text-[#A1A1AA] transition-colors hover:text-[#E4E4E7]"
           >
             Cancel
           </button>
@@ -75,7 +75,7 @@ export function LinkToExistingContactModal({
       }
     >
       {list.length === 0 ? (
-        <p className="py-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="py-6 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
           No contacts found
         </p>
       ) : (

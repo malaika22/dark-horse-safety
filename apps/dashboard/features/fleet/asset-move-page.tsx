@@ -111,14 +111,14 @@ export function AssetMovePage({ code }: { code: string }) {
           <div className="flex h-12 w-12 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] text-[#C8C8C8]">▣</div>
           <div>
             <div className="font-sans text-[16px] uppercase text-[#E4E4E7]">{asset.name} · {asset.assetCode}</div>
-            <div className="font-sans text-[12px] uppercase text-[#71717B]">{asset.category || asset.equipmentType} · {asset.kind}{asset.technician ? ` · ${asset.technician}` : ""}</div>
+            <div className="font-sans text-[12px] uppercase text-[#A1A1AA]">{asset.category || asset.equipmentType} · {asset.kind}{asset.technician ? ` · ${asset.technician}` : ""}</div>
           </div>
         </div>
         <div className="grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
           <PlaceCard label="From · current location" place={from} />
-          <div className="hidden items-center text-[#71717B] md:flex">→</div>
+          <div className="hidden items-center text-[#A1A1AA] md:flex">→</div>
           <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
-            <div className="font-sans text-[12px] uppercase text-[#71717B]">To · new location</div>
+            <div className="font-sans text-[12px] uppercase text-[#A1A1AA]">To · new location</div>
             <DashboardSelect className={`${control} mt-3`} value={to} onChange={(event) => setTo(event.target.value)}>
               <option value="">Select a truck or location</option>
               {detail.places.filter((place) => place.name !== from?.name).map((place) => (
@@ -210,7 +210,7 @@ export function AssetMovePage({ code }: { code: string }) {
 function PlaceCard({ label, place }: { label: string; place: FleetAssetDetail["from"] }) {
   return (
     <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
-      <div className="font-sans text-[12px] uppercase text-[#71717B]">{label}</div>
+      <div className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</div>
       <div className="mt-3 font-sans text-[16px] uppercase text-[#E4E4E7]">{place?.name ?? "Unassigned"}</div>
       <div className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">
         {place ? `${place.unit}${place.driver ? ` · ${place.driver}` : ""} · ${place.assets} assets` : "No current truck or yard"}
@@ -222,7 +222,7 @@ function PlaceCard({ label, place }: { label: string; place: FleetAssetDetail["f
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-2">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       {children}
     </label>
   );

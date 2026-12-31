@@ -159,7 +159,7 @@ export const DashboardToolbarButton = React.forwardRef<
   return (
     <>
       {button}
-      <span className="self-center font-sans text-[12px] uppercase readable:normal-case leading-4 text-[#71717B] readable:text-[#A1A1AA]">{reason}</span>
+      <span className="self-center font-sans text-[12px] uppercase readable:normal-case leading-4 text-[#A1A1AA]">{reason}</span>
     </>
   );
 });
@@ -198,7 +198,7 @@ export function DashboardFilterChips({
           className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border-[0.5px] border-[#27272A] bg-[#27272A] px-2.5 font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-white transition-colors hover:bg-[#3D3D3D]"
         >
           {chip.label}
-          <span aria-hidden className="text-[#71717B] readable:text-[#A1A1AA]">
+          <span aria-hidden className="text-[#A1A1AA]">
             ×
           </span>
         </button>
@@ -207,7 +207,7 @@ export function DashboardFilterChips({
         <button
           type="button"
           onClick={onClearAll}
-          className="inline-flex h-7 items-center gap-1 px-1 font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] readable:hover:text-white transition-colors hover:text-white"
+          className="inline-flex h-7 items-center gap-1 px-1 font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#A1A1AA] readable:hover:text-white transition-colors hover:text-white"
         >
           <span aria-hidden>×</span>
           {clearAllLabel}

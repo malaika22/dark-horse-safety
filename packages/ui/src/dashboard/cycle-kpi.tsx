@@ -14,7 +14,7 @@ function CycleKpiIcon({
   name: CycleKpiIconName;
   className?: string;
 }) {
-  const iconClass = cn("h-5 w-5 shrink-0 text-[#71717B]", className);
+  const iconClass = cn("h-5 w-5 shrink-0 text-[#A1A1AA]", className);
 
   switch (name) {
     case "unbilled":
@@ -158,7 +158,7 @@ export function DashboardCycleKpiCard({
       <div className="flex items-start justify-between gap-3">
         <p
           title={title}
-          className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]"
+          className="min-w-0 flex-1 truncate font-sans text-[13px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]"
         >
           {title}
         </p>
@@ -176,12 +176,12 @@ export function DashboardCycleKpiCard({
         {metaHighlight ? (
           <>
             {metaPrefix ? (
-              <span className="text-[#71717B]">{metaPrefix}</span>
+              <span className="text-[#A1A1AA]">{metaPrefix}</span>
             ) : null}
             <span className="text-[#22C55E]">{metaHighlight}</span>
           </>
         ) : (
-          <span className="text-[#71717B]">{meta}</span>
+          <span className="text-[#A1A1AA]">{meta}</span>
         )}
       </p>
     </div>

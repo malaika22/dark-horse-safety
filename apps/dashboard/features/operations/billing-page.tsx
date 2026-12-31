@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, nameCase, personCase } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, nameCase, personCase } from "@dark-horse-safety/ui";
 import { fetchAllPages } from "@/lib/crm-api";
 import { operationsApi, type BillingItem, type BillingPage as BillingData, type BillingViewId, type OpsCycleOption } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -102,16 +102,16 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
           </>
         ),
     },
-    !jobs && { id: "total", header: "Total", align: "right", className: "w-[115px]", cell: (row) => money(row.amount ?? 0) },
+    !jobs && { id: "total", header: "Total", align: "right", strong: true, className: "w-[115px]", cell: (row) => money(row.amount ?? 0) },
     {
       id: "stands",
       header: "Where it stands",
       className: byHours ? "w-[210px]" : "w-[270px]",
       cell: (row) => (
         <>
-          <span className={cn(["approval", "po", "ready", "prepared"].includes(row.state ?? "") || jobs ? act : quiet)}>{row.label}</span>
+          <DashboardBadge variant={["approval", "po", "ready", "prepared"].includes(row.state ?? "") || jobs ? "warning" : row.state === "sent" ? "success" : "neutral"}>{row.label}</DashboardBadge>
           {row.checks.map((check) => (
-            <span key={check} className="block">{check}</span>
+            <span key={check} className="mt-1 block">{check}</span>
           ))}
         </>
       ),
@@ -340,7 +340,7 @@ function Billing() {
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
-          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable label={words.title} className="sm:min-w-[980px]" columns={columnsFor(view, view === "hours" || Boolean(data.hours), href, toInvoice && canManage ? { rows: picked, onPick: (row) => setPicked((rows) => (rows.some(({ id }) => id === row.id) ? rows.filter(({ id }) => id !== row.id) : [...rows, row])) } : null)} rows={items} getKey={(row) => row.id} rowHref={href} />
           </div>
           {view === "noticket" ? null : <p className={cn("font-sans text-[13px] leading-5", quiet)}>“Charged as” is read from the names of the items on the ticket. Worked hours come from the time entries on that ticket.</p>}

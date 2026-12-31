@@ -91,7 +91,7 @@ function SectionCard({
           </span>
         </div>
         {meta ? (
-          <span className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+          <span className="shrink-0 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
             {meta}
           </span>
         ) : null}
@@ -105,20 +105,20 @@ function StatusPill({ status }: { status: string }) {
   const s = status.toUpperCase();
   const tone =
     s === "OPEN"
-      ? "bg-[#C9A227] text-[#111111]"
+      ? "bg-[#412402] text-[#FAC775]"
       : s === "UPCOMING"
-        ? "bg-[#203B2C] text-[#ACEBCE]"
+        ? "bg-[#2A2A2F] text-[#C4C4CC]"
         : s.startsWith("PAID")
-          ? "bg-[#032E15] text-[#05DF72]"
+          ? "bg-[#173404] text-[#C0DD97]"
         : s === "LOCKED"
-          ? "bg-[#3B2A55] text-[#D4C4F0]"
+          ? "bg-[#2F0D68] text-[#C4B1FF]"
           : s.startsWith("ENDED")
-            ? "bg-[#3A2A12] text-[#F5C26B]"
-          : "bg-[#18181B] text-[#71717B]";
+            ? "bg-[#412402] text-[#FAC775]"
+          : "bg-[#2A2A2F] text-[#C4C4CC]";
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2.5 py-1 font-sans text-[12px] font-normal uppercase tracking-[-0.01em]",
+        "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
         tone,
       )}
     >
@@ -142,7 +142,7 @@ function FieldInput({
 }) {
   return (
     <label className={cn("block min-w-0", className)}>
-      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+      <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
         {label}
       </span>
       <input
@@ -151,7 +151,7 @@ function FieldInput({
         placeholder={placeholder}
         onChange={(e) => onChange?.(e.target.value)}
         readOnly={!onChange}
-        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
+        className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
       />
     </label>
   );
@@ -160,7 +160,7 @@ function FieldInput({
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
         {label}
       </span>
       <span className="text-right font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
@@ -360,14 +360,14 @@ export function PayCycleSettingsPage() {
   if (adminOnly)
     return (
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Only admins can see pay cycle settings.</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Only admins can see pay cycle settings.</p>
       </div>
     );
 
   if (loading && !data) {
     return (
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>
       </div>
     );
   }
@@ -375,7 +375,7 @@ export function PayCycleSettingsPage() {
   if (!data) {
     return (
       <div>
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
           Failed to load pay cycle settings.
         </p>
       </div>
@@ -388,7 +388,7 @@ export function PayCycleSettingsPage() {
     <>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {data.headerSubtitle}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -415,9 +415,9 @@ export function PayCycleSettingsPage() {
           meta={`${data.year} — ${data.cycleCount} Cycle${data.cycleCount === 1 ? "" : "s"}`}
         >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse">
+            <table className="clear-table w-full min-w-[920px] border-collapse">
               <thead>
-                <tr className="border-b-[0.5px] border-[#18181B] text-left">
+                <tr className="text-left">
                   {[
                     "Cycle",
                     "Date Range",
@@ -431,7 +431,7 @@ export function PayCycleSettingsPage() {
                   ].map((h) => (
                     <th
                       key={h}
-                      className="px-2 py-2.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]"
+                      className="px-2 py-2.5 font-sans text-[12px] uppercase tracking-[-0.01em]"
                     >
                       {h}
                     </th>
@@ -443,7 +443,7 @@ export function PayCycleSettingsPage() {
                   <tr>
                     <td
                       colSpan={9}
-                      className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]"
+                      className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#A1A1AA]"
                     >
                       No pay cycles found
                     </td>
@@ -453,32 +453,32 @@ export function PayCycleSettingsPage() {
                     <tr
                       key={row.id}
                       className={cn(
-                        "border-b-[0.5px] border-[#18181B] last:border-0",
+                       "",
                         row.isCurrent && "bg-[#1A2744]",
                       )}
                     >
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <td data-strong className="px-2 py-3 font-sans text-[12px] uppercase">
                         {row.cycleLabel}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {row.dateRange}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#71717B]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {row.lockTime}
                       </td>
                       <td className="px-2 py-3">
                         <StatusPill status={row.status} />
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {row.checkDate ? formatDay(row.checkDate) : "Not paid yet"}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {row.people ?? "Not started"}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {hoursLabel(row.hours)}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {row.amountLabel ?? money(row.amount)}
                       </td>
                       <td className="px-2 py-3">
@@ -516,7 +516,7 @@ export function PayCycleSettingsPage() {
         <SectionCard
           title="Time & Overtime Rules"
         >
-          <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mb-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
             Payroll and the phone both use the weekly limit to show overtime. The rate is paid on time entries marked as overtime.
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -545,18 +545,18 @@ export function PayCycleSettingsPage() {
           meta={data.holidaysMeta}
         >
           <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">A calendar only: the hours are not added to anybody’s pay.</p>
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">A calendar only: the hours are not added to anybody’s pay.</p>
             <DashboardToolbarButton onClick={openHolidayAdd}>+ Add Holiday</DashboardToolbarButton>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse">
+            <table className="clear-table w-full min-w-[560px] border-collapse">
               <thead>
-                <tr className="border-b-[0.5px] border-[#18181B] text-left">
+                <tr className="text-left">
                   {["Date", "Holiday", "Hours Credited", "Quick Action"].map(
                     (h) => (
                       <th
                         key={h}
-                        className="px-2 py-2.5 font-sans text-[12px] font-normal uppercase tracking-[-0.01em] text-[#71717B]"
+                        className="px-2 py-2.5 font-sans text-[12px] uppercase tracking-[-0.01em]"
                       >
                         {h}
                       </th>
@@ -569,7 +569,7 @@ export function PayCycleSettingsPage() {
                   <tr>
                     <td
                       colSpan={4}
-                      className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#71717B]"
+                      className="px-2 py-8 text-center font-sans text-[12px] uppercase text-[#A1A1AA]"
                     >
                       No observed holidays
                     </td>
@@ -578,15 +578,15 @@ export function PayCycleSettingsPage() {
                   data.holidays.map((h) => (
                     <tr
                       key={h.id}
-                      className="border-b-[0.5px] border-[#18181B] last:border-0"
+                      
                     >
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#C8C8C8]">
+                      <td data-strong className="px-2 py-3 font-sans text-[12px] uppercase">
                         {h.dateLabel}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {h.name}
                       </td>
-                      <td className="px-2 py-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+                      <td className="px-2 py-3 font-sans text-[12px] uppercase">
                         {hoursLabel(h.hoursCredited)}
                       </td>
                       <td className="px-2 py-3">
@@ -617,7 +617,7 @@ export function PayCycleSettingsPage() {
                 <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
                   {current.dateRange}
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+                <p className="mt-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
                   {current.status} · {current.activeEmployees} Active Employees
                 </p>
                 <div className="mt-3 space-y-0.5 border-t-[0.5px] border-[#18181B] pt-3">
@@ -656,7 +656,7 @@ export function PayCycleSettingsPage() {
                 </div>
               </>
             ) : (
-              <p className="py-4 text-center font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="py-4 text-center font-sans text-[12px] uppercase text-[#A1A1AA]">
                 No open cycle.
               </p>
             )}
@@ -727,7 +727,7 @@ export function PayCycleSettingsPage() {
               {data.notes}
             </p>
           ) : (
-            <p className="py-2 font-sans text-[12px] uppercase text-[#71717B]">No notes yet.</p>
+            <p className="py-2 font-sans text-[12px] uppercase text-[#A1A1AA]">No notes yet.</p>
           )}
         </SectionCard>
       </div>
@@ -970,7 +970,7 @@ export function PayCycleSettingsPage() {
       >
         <div className="grid gap-3">
           <label className="block min-w-0">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
               Date
             </span>
             <DashboardDateInput

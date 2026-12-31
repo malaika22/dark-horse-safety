@@ -99,7 +99,7 @@ export function RepairDetailPage({ code }: { code: string }) {
     );
   }
   if (!repair) {
-    return <p className="p-6 font-sans text-[13px] uppercase text-[#71717B]">Loading repair request…</p>;
+    return <p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Loading repair request…</p>;
   }
 
   const peers = repair.peers ?? [];
@@ -150,7 +150,7 @@ export function RepairDetailPage({ code }: { code: string }) {
           </h1>
           <div className="flex items-center gap-1">
             <button type="button" disabled={!prev} onClick={() => prev && router.push(`/fleet/repair-requests/${prev}`)} className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] text-[#E4E4E7] disabled:opacity-40">‹</button>
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">{index >= 0 ? `${index + 1} of ${peers.length}` : "—"}</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{index >= 0 ? `${index + 1} of ${peers.length}` : "—"}</span>
             <button type="button" disabled={!next} onClick={() => next && router.push(`/fleet/repair-requests/${next}`)} className="rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] text-[#E4E4E7] disabled:opacity-40">›</button>
           </div>
         </div>
@@ -163,12 +163,12 @@ export function RepairDetailPage({ code }: { code: string }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <DashboardBadge pill variant={fleetBadgeTone(repair.priorityTone)}>{repair.priorityLabel}</DashboardBadge>
+              <DashboardBadge variant={fleetBadgeTone(repair.priorityTone)}>{repair.priorityLabel}</DashboardBadge>
               {repair.issueType ? (
                 <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{repair.issueType}</span>
               ) : null}
             </div>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
               {repair.parentTruck ? <>{place(repair.parentTruck)} · </> : null}
               {repair.reportedBy ? <>Reported by {person(repair.reportedBy)} · </> : null}
               {repair.dateLabel}
@@ -177,7 +177,7 @@ export function RepairDetailPage({ code }: { code: string }) {
               <p className="mt-1 font-sans text-[13px] text-[#A1A1AA]">From the client&apos;s records. What they wrote is read-only; status, parts and notes are kept beside it.</p>
             ) : null}
           </div>
-          <DashboardBadge pill variant={fleetBadgeTone(repair.statusTone)}>{repair.statusLabel}</DashboardBadge>
+          <DashboardBadge variant={fleetBadgeTone(repair.statusTone)}>{repair.statusLabel}</DashboardBadge>
         </div>
       </section>
 
@@ -236,13 +236,13 @@ export function RepairDetailPage({ code }: { code: string }) {
           ) : null}
           <Panel title="Activity timeline">
             {repair.timeline.length === 0 ? (
-              <p className="font-sans text-[13px] uppercase text-[#71717B]">No activity yet.</p>
+              <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">No activity yet.</p>
             ) : (
               <ul className="space-y-2">
                 {repair.timeline.map((event) => (
                   <li key={event.id} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#27272A] py-2">
                     <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{event.label}</span>
-                    <span className="text-right font-sans text-[12px] uppercase text-[#71717B]">
+                    <span className="text-right font-sans text-[12px] uppercase text-[#A1A1AA]">
                       {event.by ? <>{person(event.by)} · </> : null}
                       {stamp(event.at)}
                     </span>
@@ -253,14 +253,14 @@ export function RepairDetailPage({ code }: { code: string }) {
           </Panel>
           <Panel title="Parts">
             {repair.parts.length === 0 ? (
-              <p className="font-sans text-[13px] uppercase text-[#71717B]">No parts are recorded on this request.</p>
+              <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">No parts are recorded on this request.</p>
             ) : (
               <ul className="space-y-3">
                 {repair.parts.map((part) => (
                   <li key={part.id} className="grid gap-2 border-b-[0.5px] border-[#27272A] py-2 sm:grid-cols-[1.4fr_1fr_auto]">
                     <div>
                       <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{part.name}{part.sku ? ` · ${part.sku}` : ""}</p>
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {part.orderedAt ? `Ordered ${stamp(part.orderedAt)}` : "Ordered"}
                         {part.vendor ? ` · ${part.vendor}` : ""}
                         {part.cost != null ? ` · ${money(part.cost)}` : ""}
@@ -432,7 +432,7 @@ function Panel({ title, extra, children }: { title: string; extra?: React.ReactN
   return (
     <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="font-sans text-[13px] uppercase text-[#71717B]">{title}</h3>
+        <h3 className="font-sans text-[13px] uppercase text-[#A1A1AA]">{title}</h3>
         {extra}
       </div>
       {children}
@@ -443,7 +443,7 @@ function Panel({ title, extra, children }: { title: string; extra?: React.ReactN
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="font-sans text-[12px] uppercase text-[#71717B]">{label}</dt>
+      <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</dt>
       <dd className="mt-1 font-sans text-[13px] uppercase text-[#E4E4E7]">{value || "—"}</dd>
     </div>
   );
@@ -452,7 +452,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className="font-sans text-[12px] uppercase text-[#71717B]">{label}</dt>
+      <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</dt>
       <dd className="text-right font-sans text-[13px] uppercase text-[#E4E4E7]">{value || "—"}</dd>
     </div>
   );
@@ -514,15 +514,15 @@ function EditModal({
     >
       <div className="grid gap-3">
         {repair.clientRecord ? null : (
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Issue<textarea className={fieldClass} rows={3} value={issue} onChange={(e) => setIssue(e.target.value)} /></label>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Priority<DashboardSelect className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</DashboardSelect></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Status<DashboardSelect className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</DashboardSelect></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">ETA<DashboardDateInput className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Location<input className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Priority<DashboardSelect className={fieldClass} value={priority} onChange={(e) => setPriority(e.target.value)}>{unsetPriority ? <option value="">Not set</option> : null}{["URGENT", "HIGH", "MEDIUM", "LOW"].map((item) => <option key={item}>{item}</option>)}</DashboardSelect></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Status<DashboardSelect className={fieldClass} value={status} onChange={(e) => setStatus(e.target.value)}>{["OPEN", "IN_REPAIR", "AWAITING_PARTS"].map((item) => <option key={item} value={item}>{STATUS_LABELS[item]}</option>)}</DashboardSelect></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Vendor<input className={fieldClass} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">ETA<DashboardDateInput className={fieldClass} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Assigned<input className={fieldClass} value={assigned} onChange={(e) => setAssigned(e.target.value)} /></label>
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Location<input className={fieldClass} value={location} onChange={(e) => setLocation(e.target.value)} /></label>
         </div>
       </div>
     </DashboardModal>
@@ -669,30 +669,30 @@ function ResolveModal({
         </div>
       }
     >
-      <p className="mb-4 font-sans text-[12px] uppercase text-[#71717B]">Confirm the repair outcome and return location.</p>
+      <p className="mb-4 font-sans text-[12px] uppercase text-[#A1A1AA]">Confirm the repair outcome and return location.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="font-sans text-[12px] uppercase text-[#71717B]">Outcome
+        <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Outcome
           <DashboardSelect className={fieldClass} value={resolution} onChange={(e) => setResolution(e.target.value)}>
             {["REPAIRED", "REPLACED", "NO FAULT FOUND", "WRITTEN OFF"].map((item) => <option key={item}>{item}</option>)}
           </DashboardSelect>
         </label>
-        <label className="font-sans text-[12px] uppercase text-[#71717B]">Resolved by
+        <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Resolved by
           <input className={fieldClass} list="resolve-people" value={resolvedBy} onChange={(e) => setResolvedBy(e.target.value)} />
           <datalist id="resolve-people">{people.map((person) => <option key={person} value={person} />)}</datalist>
         </label>
         {repair.clientCost ? (
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">Cost on the client&apos;s form
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Cost on the client&apos;s form
             <span className="mt-2 block text-[13px] text-[#E4E4E7]">{money(repair.actualCost)}</span>
           </p>
         ) : (
-          <label className="font-sans text-[12px] uppercase text-[#71717B]">Actual cost
+          <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Actual cost
             <input className={fieldClass} value={cost} onChange={(e) => setCost(e.target.value)} placeholder={repair.parts.some((part) => part.cost != null) ? "Confirm vs parts" : ""} />
           </label>
         )}
-        <label className="font-sans text-[12px] uppercase text-[#71717B]">Parts used
+        <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Parts used
           <input className={fieldClass} value={partsUsed} onChange={(e) => setPartsUsed(e.target.value)} />
         </label>
-        <label className="font-sans text-[12px] uppercase text-[#71717B] sm:col-span-2">Return asset to
+        <label className="font-sans text-[12px] uppercase text-[#A1A1AA] sm:col-span-2">Return asset to
           <DashboardSelect className={fieldClass} value={returnTo} onChange={(e) => setReturnTo(e.target.value)}>
             <option value="">Select a truck or location</option>
             {trucks.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
@@ -709,7 +709,7 @@ function ResolveModal({
         {repair.inspectionCode ? `Close ${repair.inspectionCode} re-inspection follow-up` : "Close re-inspection follow-up"}
       </label>
       <div className="mt-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#101010] p-3">
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">What will happen</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">What will happen</p>
         <p className="mt-1 font-sans text-[13px] uppercase leading-relaxed text-[#C8C8C8]">{happen.join(" ")}</p>
       </div>
       {error ? (

@@ -12,7 +12,7 @@ import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 function KvRow({ label, value }: { label: string; value?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
-      <span className="shrink-0 font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#71717B]">
+      <span className="shrink-0 font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#A1A1AA]">
         {label}
       </span>
       <span className="min-w-0 text-right font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
@@ -34,7 +34,7 @@ function FooterCancel({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="px-2 font-sans text-[12px] font-normal uppercase readable:normal-case text-[#71717B] hover:text-[#E4E4E7] disabled:opacity-50"
+      className="px-2 font-sans text-[12px] font-normal uppercase readable:normal-case text-[#A1A1AA] hover:text-[#E4E4E7] disabled:opacity-50"
     >
       Cancel
     </button>
@@ -97,7 +97,7 @@ function NotInFile({ title, rows }: { title: string; rows: HrExportPerson[] }) {
   if (!rows.length) return null;
   return (
     <div className="mt-4">
-      <h3 className="mb-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+      <h3 className="mb-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
         {title} ({rows.length})
       </h3>
       <ul className="max-h-48 divide-y-[0.5px] divide-[#27272A] overflow-y-auto rounded-lg border-[0.5px] border-[#27272A] px-4 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7]">

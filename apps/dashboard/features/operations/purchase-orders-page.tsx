@@ -38,10 +38,10 @@ import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function statusTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("NOT BILLED")) return "bg-[#3A1C1C] text-[#E86A6A]";
-  if (s.includes("APPROVED") || s.includes("BILLED")) return "bg-[#1C3A2A] text-[#5ECF8E]";
-  if (s.includes("NEEDS") || s.includes("REVIEW")) return "bg-[#3A3218] text-[#E8C547]";
-  return "bg-[#18181B] text-[#71717B]";
+  if (s.includes("NOT BILLED")) return "bg-[#460809] text-[#FF8589]";
+  if (s.includes("APPROVED") || s.includes("BILLED")) return "bg-[#173404] text-[#C0DD97]";
+  if (s.includes("NEEDS") || s.includes("REVIEW")) return "bg-[#412402] text-[#FAC775]";
+  return "bg-[#2A2A2F] text-[#C4C4CC]";
 }
 
 const LIST_DEFAULTS = { status: "", sort: "date", dir: "desc", page: "1", size: "25" };
@@ -156,7 +156,7 @@ export function PurchaseOrdersPage() {
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#C8C8C8]">{dash(row.type)}</p>
             {row.itemsLabel ? (
-              <p className="max-w-[280px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.itemsLabel}>
+              <p className="max-w-[280px] truncate font-sans text-[12px] uppercase text-[#A1A1AA]" title={row.itemsLabel}>
                 {row.itemsLabel}
               </p>
             ) : null}
@@ -170,7 +170,7 @@ export function PurchaseOrdersPage() {
           <div className="space-y-0.5">
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{dash(row.employsName)}</p>
             {row.employsCompany ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.employsCompany}</p>
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.employsCompany}</p>
             ) : null}
           </div>
         ),
@@ -178,6 +178,8 @@ export function PurchaseOrdersPage() {
       {
         id: "total",
         header: "Total",
+        align: "right",
+        strong: true,
         cell: (row) => <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.amountLabel}</span>,
       },
       {
@@ -189,17 +191,17 @@ export function PurchaseOrdersPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <span
               className={cn(
-                "inline-flex rounded-full px-2 py-0.5 font-sans text-[12px] uppercase",
+                "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
                 statusTone(row.statusLabel),
               )}
             >
               {row.statusLabel}
             </span>
             {row.note ? (
-              <p className="max-w-[220px] truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.note}>
+              <p className="max-w-[220px] truncate font-sans text-[12px] uppercase text-[#A1A1AA]" title={row.note}>
                 {row.note}
               </p>
             ) : null}
@@ -300,7 +302,7 @@ export function PurchaseOrdersPage() {
       {items.length ? (
         <DashboardDataTable columns={columns} rows={items} getRowId={(r) => r.id} />
       ) : searching ? (
-        <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-10 text-center font-sans text-[12px] uppercase text-[#71717B]">
+        <div className="rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] px-6 py-10 text-center font-sans text-[12px] uppercase text-[#A1A1AA]">
           {query ? `No match for "${query}"` : "No match"}
           {params.status ? ` in ${statusLabel}` : ""}
         </div>
@@ -324,7 +326,7 @@ export function PurchaseOrdersPage() {
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b-[0.5px] border-[#18181B] py-2">
-      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       <span className="min-w-0 text-right font-sans text-[13px] uppercase text-[#E4E4E7]">{value}</span>
     </div>
   );
@@ -362,7 +364,7 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
   return (
     <DashboardDrawer open={Boolean(poKey)} onClose={onClose} title={poKey ?? "Purchase order"} widthClassName="max-w-lg">
       {!detail ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           {failed ? "Couldn't load this purchase order." : "Loading…"}
         </p>
       ) : (
@@ -413,13 +415,13 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Lines</p>
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">Lines</p>
             {detail.lines.length ? (
               <ul className="space-y-2">
                 {detail.lines.map((l, i) => (
                   <li key={i} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
                     <p>{dash(l.item)}</p>
-                    <p className="text-[12px] text-[#71717B]">
+                    <p className="text-[12px] text-[#A1A1AA]">
                       {[
                         l.section,
                         l.qty != null ? `QTY ${l.qty}` : null,
@@ -434,12 +436,12 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
                 ))}
               </ul>
             ) : (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">No priced lines on the form</p>
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">No priced lines on the form</p>
             )}
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">Photos</p>
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">Photos</p>
             {detail.photos.length ? (
               <div className="grid grid-cols-3 gap-2">
                 {detail.photos.map((url, i) => (
@@ -450,7 +452,7 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
                 ))}
               </div>
             ) : (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">No photos</p>
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">No photos</p>
             )}
           </div>
         </div>

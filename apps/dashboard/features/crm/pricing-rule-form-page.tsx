@@ -531,7 +531,7 @@ export function PricingRuleFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
         Loading…
       </div>
     );
@@ -539,7 +539,7 @@ export function PricingRuleFormPage({
 
   if (isEdit && !canEditPrice({ approvalStatus, ownerId })) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
         You can edit your own price while it waits for approval. An admin or supervisor can change this one.
       </div>
     );
@@ -709,7 +709,7 @@ export function PricingRuleFormPage({
                   error={errors.rateType}
                 />
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                     Rate <span className="text-[#E5484D]">*</span>
                   </span>
                   <div
@@ -719,7 +719,7 @@ export function PricingRuleFormPage({
                         : "border-[#27272A] focus-within:border-[#3F3F46]"
                     }`}
                   >
-                    <span className="mr-1 font-sans text-[13px] text-[#71717B] md:text-[13px]">
+                    <span className="mr-1 font-sans text-[13px] text-[#A1A1AA] md:text-[13px]">
                       $
                     </span>
                     <input
@@ -743,7 +743,7 @@ export function PricingRuleFormPage({
                       {errors.rate}
                     </span>
                   ) : null}
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Numeric entry only. Symbol and thousands separators applied
                     automatically.
                   </p>
@@ -751,10 +751,10 @@ export function PricingRuleFormPage({
               </DashboardFormGrid>
 
               <div className="rounded-lg border-[0.5px] border-[#27272A] bg-transparent px-3 py-3">
-                <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <p className="mb-2 font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
                   Fields below depend on rate type
                 </p>
-                <ul className="space-y-1 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                <ul className="space-y-1 font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                   <li>
                     · Per Hour — shows minimum charge (hrs), OT multiplier, OT
                     threshold.
@@ -843,7 +843,7 @@ export function PricingRuleFormPage({
                     }}
                     error={errors.effectiveFrom}
                   />
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Rate changes should start on the first day of a pay cycle.
                   </p>
                 </div>
@@ -872,7 +872,7 @@ export function PricingRuleFormPage({
                   placeholder="Why this rate?"
                   rows={4}
                 />
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {notes.length} / 500
                 </p>
               </div>
@@ -901,7 +901,7 @@ export function PricingRuleFormPage({
 
               {appliesToMatch.value === "SPECIFIC_WELLS" ? (
                 <div className="space-y-2">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Wells This Rate Applies To
                   </span>
                   <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2.5 py-2">
@@ -916,7 +916,7 @@ export function PricingRuleFormPage({
                           onClick={() =>
                             setWells((prev) => prev.filter((x) => x !== w))
                           }
-                          className="text-[#71717B] hover:text-[#E4E4E7]"
+                          className="text-[#A1A1AA] hover:text-[#E4E4E7]"
                         >
                           ×
                         </button>
@@ -925,7 +925,7 @@ export function PricingRuleFormPage({
                     <button
                       type="button"
                       onClick={() => setAddingWell((v) => !v)}
-                      className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
+                      className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1 font-sans text-[12px] uppercase text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
                     >
                       + Add Well
                     </button>
@@ -956,7 +956,7 @@ export function PricingRuleFormPage({
                           </button>
                         ))}
                       {!wellOptions.length ? (
-                        <span className="px-1 font-sans text-[12px] uppercase text-[#71717B]">
+                        <span className="px-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                           {wellQuery.trim() ? "No wells match" : "No wells for this customer"}
                         </span>
                       ) : null}
@@ -967,7 +967,7 @@ export function PricingRuleFormPage({
                       {errors.wells}
                     </span>
                   ) : null}
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Leave empty and set &apos;Applies To&apos; to All Sites to
                     use this rate everywhere for this customer.
                   </p>
@@ -976,7 +976,7 @@ export function PricingRuleFormPage({
 
               <DashboardFormGrid className="gap-x-4 gap-y-5">
                 <div className="space-y-2">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Approval Status
                   </span>
                   <div className="flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -993,7 +993,7 @@ export function PricingRuleFormPage({
                   disabled
                 />
               </DashboardFormGrid>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {isApprover
                   ? "Rules created by delegated users require admin approval before taking effect. Rules created by an admin apply immediately."
                   : "An admin or supervisor must approve this price before it is used."}

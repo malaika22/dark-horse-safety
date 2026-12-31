@@ -418,14 +418,14 @@ function RouteRuleForm({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
         Loading…
       </div>
     );
   }
   if (notFound) {
     return (
-      <div className="space-y-3 bg-shell p-6 font-sans text-sm uppercase text-[#71717B]">
+      <div className="space-y-3 bg-shell p-6 font-sans text-sm uppercase text-[#A1A1AA]">
         <p>Route rule not found. It may have been deleted.</p>
         <button type="button" onClick={() => router.push(backHref)} className="text-[#60A5FA] hover:underline">
           Back to route rules
@@ -469,7 +469,7 @@ function RouteRuleForm({
           "shrink-0 rounded-md border-[0.5px] px-2.5 py-1.5 font-sans text-[12px] uppercase",
           active
             ? "border-[#1E3A5F] bg-[#1E3A5F] text-[#60A5FA]"
-            : "border-[#27272A] bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]",
+            : "border-[#27272A] bg-[#18181B] text-[#A1A1AA] hover:text-[#E4E4E7]",
         )}
       >
         {children}
@@ -518,7 +518,7 @@ function RouteRuleForm({
 
                 {/* Row 2: Geofence | GPS Required */}
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Geofence Radius <span className="text-[#E5484D]">*</span>
                   </span>
                   <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -546,12 +546,12 @@ function RouteRuleForm({
                     <button
                       type="button"
                       onClick={resetGeofenceInherited}
-                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#71717B] hover:text-[#E4E4E7]"
+                      className="shrink-0 rounded-md border-[0.5px] border-[#27272A] px-2 py-1 font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
                     >
                       Reset to Inherited
                     </button>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {inheritedFrom === "customer"
                       ? `Inherited: ${inheritedRadius} from ${customerName || "customer"}. `
                       : inheritedFrom === "site"
@@ -564,7 +564,7 @@ function RouteRuleForm({
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     GPS Required
                   </span>
                   <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -590,7 +590,7 @@ function RouteRuleForm({
                       />
                     </button>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Off by default (system default: GPS optional). Turn on to
                     require GPS inside the geofence at clock-in.
                   </p>
@@ -598,12 +598,12 @@ function RouteRuleForm({
 
                 {/* Row 3: Clock-in window | Origin type */}
                 <div className="space-y-2">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Allowed Clock-in Window
                   </span>
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         Allowed from
                       </span>
                       <input
@@ -615,12 +615,12 @@ function RouteRuleForm({
                         }
                         className="h-9 w-14 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 text-center font-sans text-[13px] uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46]"
                       />
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         min before
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         Until
                       </span>
                       <input
@@ -632,12 +632,12 @@ function RouteRuleForm({
                         }
                         className="h-9 w-14 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 text-center font-sans text-[13px] uppercase text-[#E4E4E7] outline-none focus:border-[#3F3F46]"
                       />
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         min after
                       </span>
                     </div>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Reference point: the dispatched job start time (not shift
                     start, which isn&apos;t a defined moment in this product).
                   </p>
@@ -661,7 +661,7 @@ function RouteRuleForm({
                           ]
                     }
                   />
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Determines whether travel is billable. Home is usually a
                     commute; yard or previous job is usually billable. Feeds
                     time categories and billing.
@@ -685,7 +685,7 @@ function RouteRuleForm({
                     onChange={(e) => setPreferredRoute(e.target.value)}
                     placeholder="Highway 349"
                   />
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     The way techs actually drive. Informational only — does not
                     affect billing.
                   </p>
@@ -693,7 +693,7 @@ function RouteRuleForm({
 
                 {/* Row 5: Travel time | Mileage */}
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Expected Travel Time
                   </span>
                   <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -708,7 +708,7 @@ function RouteRuleForm({
                       placeholder="Not set"
                       className="min-w-0 flex-1 bg-transparent font-sans text-[13px] uppercase text-[#E4E4E7] outline-none md:text-[13px]"
                     />
-                    <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
+                    <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">
                       min
                     </span>
                     <ModeButton
@@ -730,14 +730,14 @@ function RouteRuleForm({
                       Override
                     </ModeButton>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Calculated from route from and the site&apos;s coordinates.
                     Same pattern as hospital distance on Add Location.
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     Mileage Rate Override
                   </span>
                   <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -770,7 +770,7 @@ function RouteRuleForm({
 
                 {/* Row 6: GPS accuracy | Behavior */}
                 <div className="space-y-1.5">
-                  <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                     GPS Accuracy Requirement
                   </span>
                   <div className="flex h-10 items-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
@@ -799,7 +799,7 @@ function RouteRuleForm({
                       Override
                     </ModeButton>
                   </div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Mobile flags a clock-in as &apos;accuracy too low&apos;
                     beyond this threshold.
                   </p>
@@ -825,7 +825,7 @@ function RouteRuleForm({
                           ]
                     }
                   />
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Options: Block Clock-In · Proceed With Flag. Inherited from
                     system default unless overridden.
                   </p>
@@ -996,7 +996,7 @@ function RouteRuleForm({
                   value={testCoords}
                   onChange={(e) => setTestCoords(e.target.value)}
                   placeholder="Drop a point on the map, or paste coordinates"
-                  className="h-10 min-w-0 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46] focus:border-[#3F3F46]"
+                  className="h-10 min-w-0 flex-1 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA] focus:border-[#3F3F46]"
                 />
                 <DashboardToolbarButton
                   variant="primary"
@@ -1019,7 +1019,7 @@ function RouteRuleForm({
                   {testResult.message}
                 </div>
               ) : (
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Example shown. A point inside the radius instead reads:
                   &apos;✓ Inside geofence (312 ft from centre)&apos; in green.
                 </p>

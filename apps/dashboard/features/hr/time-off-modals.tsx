@@ -39,7 +39,7 @@ function requestedAmount(hours: number, days: number) {
 function Fact({ label, value }: { label: string; value?: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">{label}</p>
+      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</p>
       <p className="mt-1 break-words font-sans text-[13px] font-normal text-[#E4E4E7]">
         {value === null || value === undefined || value === "" ? "—" : value}
       </p>
@@ -271,13 +271,13 @@ export function DenyTimeOffModal({
         </div>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {review?.summary}
           </p>
 
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Requested
               </p>
               <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
@@ -285,7 +285,7 @@ export function DenyTimeOffModal({
               </p>
             </div>
             <div>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Current Balance
               </p>
               <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
@@ -293,7 +293,7 @@ export function DenyTimeOffModal({
               </p>
             </div>
             <div>
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Coverage
               </p>
               <p className="mt-1 font-sans text-[16px] font-normal uppercase text-[#E4E4E7]">
@@ -303,7 +303,7 @@ export function DenyTimeOffModal({
           </div>
 
           <div>
-            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Reason for Denial (Required)
             </p>
             <textarea
@@ -311,7 +311,7 @@ export function DenyTimeOffModal({
               onChange={(e) => setReason(e.target.value)}
               rows={4}
               placeholder="EXPLAIN WHY THIS TIME OFF REQUEST IS BEING DENIED..."
-              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
             />
           </div>
         </div>
@@ -402,7 +402,7 @@ export function ApproveTimeOffModal({
         </div>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {review.summary}
           </p>
 
@@ -421,7 +421,7 @@ export function ApproveTimeOffModal({
           ) : null}
 
           <div>
-            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Coverage Check
             </p>
             {review.coverageChecks.length === 0 ? (
@@ -438,7 +438,7 @@ export function ApproveTimeOffModal({
                     className="flex items-start justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         {c.label}
                       </p>
                       <p className="mt-1 font-sans text-[12px] uppercase leading-snug text-[#E4E4E7]">
@@ -462,13 +462,13 @@ export function ApproveTimeOffModal({
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Balance Validation
             </p>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
               <div className="grid min-w-0 flex-1 grid-cols-3 gap-3">
                 <div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Current Balance
                   </p>
                   <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
@@ -476,7 +476,7 @@ export function ApproveTimeOffModal({
                   </p>
                 </div>
                 <div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Requested
                   </p>
                   <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
@@ -484,7 +484,7 @@ export function ApproveTimeOffModal({
                   </p>
                 </div>
                 <div>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Balance After
                   </p>
                   <p className="mt-1 font-sans text-[14px] font-normal uppercase text-[#E4E4E7]">
@@ -505,7 +505,7 @@ export function ApproveTimeOffModal({
                 {review.balance.status.replace("_", " ")}
               </span>
               {review.balance.note ? (
-                <p className="w-full font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="w-full font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Not checked: {review.balance.note}
                 </p>
               ) : null}
@@ -513,7 +513,7 @@ export function ApproveTimeOffModal({
           </div>
 
           <div>
-            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Note to the Employee (Optional)
             </p>
             <textarea
@@ -521,7 +521,7 @@ export function ApproveTimeOffModal({
               onChange={(e) => setNote(e.target.value)}
               rows={3}
               placeholder="E.G. COORDINATED BACKUP COVERAGE WITH SUPERVISOR..."
-              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#6B6B6B]"
+              className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
             />
           </div>
         </div>

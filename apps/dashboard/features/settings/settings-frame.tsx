@@ -37,7 +37,7 @@ export function AccessSectionLinks({ current }: { current: (typeof ACCESS_LINKS)
         <Link
           key={link.id}
           href={link.href}
-          className={cn("font-sans text-[12px] uppercase", link.id === current ? "text-white" : "text-[#71717B] hover:text-white")}
+          className={cn("font-sans text-[12px] uppercase", link.id === current ? "text-white" : "text-[#A1A1AA] hover:text-white")}
         >
           {link.label}
         </Link>
@@ -53,7 +53,7 @@ export function SettingsPanel({ children, className }: { children: ReactNode; cl
 export const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase tracking-[-0.01em] text-[#E4E4E7] outline-none focus:border-white/30";
 
-export const labelClass = "mb-1.5 block font-sans text-[12px] font-normal uppercase tracking-[0.08em] text-[#71717B]";
+export const labelClass = "mb-1.5 block font-sans text-[12px] font-normal uppercase tracking-[0.08em] text-[#A1A1AA]";
 
 const SUCCESS_BADGES = new Set([
   "YES", "ACTIVE", "APPROVED", "GOCANVAS", "SAFE", "GOOD", "SUCCESS", "INFO",

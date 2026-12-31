@@ -20,9 +20,9 @@ export type DashboardBadgeVariant =
 const variantTone: Partial<
   Record<DashboardBadgeVariant, { background: string; border: string; color: string }>
 > = {
-  success: { background: "#032E15", border: "transparent", color: "#05DF72" },
-  /* Pending */
-  warning: { background: "#461901", border: "transparent", color: "#FFB900" },
+  success: { background: "#173404", border: "transparent", color: "#C0DD97" },
+  /* Somebody has to act */
+  warning: { background: "#412402", border: "transparent", color: "#FAC775" },
   /* Missing / Failed */
   error: { background: "#460809", border: "transparent", color: "#FF6467" },
   /* Needs Review / billing alert */
@@ -35,9 +35,9 @@ const variantTone: Partial<
   /* Exception queue — muted maroon */
   billing: { background: "#460809", border: "transparent", color: "#FF6467" },
   /* Exception queue — charcoal pills */
-  operations: { background: "#27272A", border: "transparent", color: "#71717B" },
-  fleet: { background: "#27272A", border: "transparent", color: "#71717B" },
-  neutral: { background: "#27272A", border: "transparent", color: "#71717B" },
+  operations: { background: "#2A2A2F", border: "transparent", color: "#C4C4CC" },
+  fleet: { background: "#2A2A2F", border: "transparent", color: "#C4C4CC" },
+  neutral: { background: "#2A2A2F", border: "transparent", color: "#C4C4CC" },
   customer: { background: "#2A2618", border: "#C4A35A", color: "#C4A35A" },
   gold: { background: "#2A2618", border: "#C4A35A", color: "#C4A35A" },
 };
@@ -61,12 +61,10 @@ const variantClasses: Record<DashboardBadgeVariant, string> = {
 
 export interface DashboardBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: DashboardBadgeVariant;
-  pill?: boolean;
 }
 
 export function DashboardBadge({
   variant = "neutral",
-  pill = true,
   className,
   style,
   children,
@@ -78,11 +76,8 @@ export function DashboardBadge({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center border-[0.5px] font-sans text-[12px] font-normal uppercase readable:normal-case leading-4",
-        pill ? "rounded-full px-1.5 py-0.5" : "rounded-[4px] px-1.5 py-0.5",
+        "inline-flex max-w-full items-center rounded-md border-[0.5px] px-2 py-0.5 font-sans text-[12px] font-normal uppercase readable:normal-case leading-4",
         variantClasses[variant],
-        // Grey on grey is too faint to read.
-        tone?.color === "#71717B" && "readable:text-[#D4D4D8]!",
         className,
       )}
       style={

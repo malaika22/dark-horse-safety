@@ -161,14 +161,14 @@ function chipsFromFilters(
 
 /** In place of contact, sites and rules while the list answers a question about work or money. */
 function figureColumns(work: boolean, quiet: boolean): DashboardDataTableColumn<CustomerRow>[] {
-  const muted = (text: string) => <span className="text-[#71717B]">{text}</span>;
+  const muted = (text: string) => <span className="text-[#A1A1AA]">{text}</span>;
   return [
     ...(work
       ? ([
           {
             id: "billed",
             header: quiet ? "Billed before" : "Billed",
-            align: "right",
+            align: "right", strong: true,
             cell: ({ figures: f }) => (f?.billed == null ? muted("Not billed") : money(f.billed)),
           },
           { id: "work", header: "Jobs", align: "right", cell: ({ figures: f }) => f?.jobs?.toLocaleString("en-US") ?? null },
@@ -542,7 +542,7 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
         header: "Status",
         className: "min-w-[90px] max-w-[130px]",
         cell: (row) => (
-          <DashboardBadge variant={row.status.variant} pill className="max-w-full">
+          <DashboardBadge variant={row.status.variant} className="max-w-full">
             {row.status.label}
           </DashboardBadge>
         ),
@@ -599,7 +599,7 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
           ) : (
           <DashboardTableBadgeStack>
             {row.routeGps.map((item) => (
-              <DashboardBadge key={item.label} variant={item.variant} pill className="max-w-full">
+              <DashboardBadge key={item.label} variant={item.variant} className="max-w-full">
                 {item.label}
               </DashboardBadge>
             ))}
@@ -616,7 +616,7 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
           ) : (
           <DashboardTableBadgeStack>
             {row.requirements.map((item) => (
-              <DashboardBadge key={item.label} variant={item.variant} pill className="max-w-full">
+              <DashboardBadge key={item.label} variant={item.variant} className="max-w-full">
                 {item.label}
               </DashboardBadge>
             ))}

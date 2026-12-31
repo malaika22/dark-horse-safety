@@ -134,7 +134,7 @@ export function LocationFormPage({ id }: { id?: string }) {
   if (missing || !canManage) {
     return (
       <div className="space-y-3 bg-shell p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
           {missing ? "This location doesn't exist or was removed." : "Only admins and supervisors can add or edit locations."}
         </p>
         <DashboardToolbarButton onClick={() => router.push("/fleet/trucks/locations")}>Back to locations</DashboardToolbarButton>
@@ -205,7 +205,7 @@ export function LocationFormPage({ id }: { id?: string }) {
       <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent className="max-w-md p-5">
             <DialogTitle className="font-sans text-[14px] uppercase text-[#E4E4E7]">Confirm coordinates</DialogTitle>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">They go into the form; Save Location saves them.</p>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">They go into the form; Save Location saves them.</p>
             <dl className="mt-4 space-y-2 font-sans text-[13px] uppercase">
               <Row label="Address" value={[form.address, form.city, form.state].filter(Boolean).join(", ") || "—"} />
               <Row label="Coordinates" value={form.latitude && form.longitude ? `${form.latitude}, ${form.longitude}` : "—"} />
@@ -224,7 +224,7 @@ export function LocationFormPage({ id }: { id?: string }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="mb-1 block font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       {children}
     </label>
   );
@@ -233,7 +233,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-[#71717B]">{label}</dt>
+      <dt className="text-[#A1A1AA]">{label}</dt>
       <dd className="text-[#E4E4E7]">{value}</dd>
     </div>
   );

@@ -60,7 +60,7 @@ const COLUMNS: RecordColumn<RecurringSeriesJob>[] = [
         <span className={quiet}>Nobody assigned</span>
       ),
   },
-  { id: "billed", header: "Billed", align: "right", className: "w-[130px]", cell: (row) => (row.billed == null ? <span className={quiet}>Not billed</span> : money(row.billed)) },
+  { id: "billed", header: "Billed", align: "right", strong: true, className: "w-[130px]", cell: (row) => (row.billed == null ? <span className={quiet}>Not billed</span> : money(row.billed)) },
 ];
 
 export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
@@ -187,7 +187,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             count: series.workOrders.length,
             empty: !series.workOrders.length && { icon: "clipboard", title: "This series made no work order yet", later: "Every work order it makes shows here, with its status." },
             render: () => (
-              <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3">
+              <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 sm:px-2 sm:pt-2">
                 <RecordTable label={`Work orders of ${code}`} columns={COLUMNS} rows={series.workOrders} getKey={(row) => row.id} rowHref={(row) => `/operations/work-orders/${row.id}`} />
               </div>
             ),

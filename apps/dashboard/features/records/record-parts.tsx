@@ -52,7 +52,7 @@ export function PointLink({ point, children }: { point?: string | null; children
 
 /** The one honest line for something this record doesn't have ("Not billed", "No forms filed"). */
 export function EmptyLine({ children }: { children: React.ReactNode }) {
-  return <p className="font-sans text-[12px] uppercase readable:text-[13px] readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">{children}</p>;
+  return <p className="font-sans text-[12px] uppercase readable:text-[13px] readable:normal-case leading-5 text-[#A1A1AA]">{children}</p>;
 }
 
 export type Fact = { label: string; value: React.ReactNode };
@@ -65,7 +65,7 @@ export function Facts({ items, className }: { items: Fact[]; className?: string 
     <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-4 font-sans uppercase min-[420px]:grid-cols-2", className)}>
       {filled.map(({ label, value }) => (
         <div key={label} className="min-w-0">
-          <dt className="text-[12px] leading-4 text-[#71717B] readable:text-[13px] readable:normal-case readable:text-[#A1A1AA]">{label}</dt>
+          <dt className="text-[12px] leading-4 text-[#A1A1AA] readable:text-[13px] readable:normal-case">{label}</dt>
           <dd className="mt-1 break-words text-[13px] leading-5 text-[#E4E4E7] readable:text-[14px] readable:normal-case">{value}</dd>
         </div>
       ))}
@@ -340,7 +340,7 @@ export function RelatedRow({ title, meta, trailing }: { title: React.ReactNode; 
       <div className="min-w-0 break-words">
         <div>{title}</div>
         {details.length ? (
-          <div className="text-[12px] text-[#71717B] readable:text-[13px] readable:text-[#A1A1AA]">
+          <div className="text-[12px] text-[#A1A1AA] readable:text-[13px]">
             {details.map((detail, index) => (
               <React.Fragment key={index}>
                 {index ? " · " : null}

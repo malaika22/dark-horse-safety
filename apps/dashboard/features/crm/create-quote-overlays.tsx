@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
+  "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]";
 
 function CloseX({ onClick }: { onClick: () => void }) {
   return (
@@ -12,7 +12,7 @@ function CloseX({ onClick }: { onClick: () => void }) {
       type="button"
       aria-label="Close"
       onClick={onClick}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path
@@ -76,7 +76,7 @@ export function JobTemplatePickerModal({
             <DialogTitle className="font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               Pick Job Template
             </DialogTitle>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Apply package line items to this quote
             </p>
           </div>
@@ -84,7 +84,7 @@ export function JobTemplatePickerModal({
         </div>
         <div className="max-h-[70vh] space-y-1 overflow-y-auto p-2">
           {list.length === 0 ? (
-            <p className="px-4 py-6 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="px-4 py-6 font-sans text-[12px] uppercase text-[#A1A1AA]">
               Select a customer with prices of its own to load live packages.
             </p>
           ) : (
@@ -101,7 +101,7 @@ export function JobTemplatePickerModal({
                 <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
                   {pkg.label}
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                <p className="mt-1 font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                   {pkg.hint}
                 </p>
               </button>
@@ -157,7 +157,7 @@ export function AddCustomItemModal({
               {mode === "edit" ? "Edit Line Item" : "Add Custom Item"}
             </DialogTitle>
             {mode === "create" ? (
-              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Not in the service catalogue
               </p>
             ) : null}
@@ -167,7 +167,7 @@ export function AddCustomItemModal({
 
         <div className="mt-5 space-y-4">
           <label className="block space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Item Name<span className="text-[#FF4D4D]">*</span>
             </span>
             <input
@@ -178,7 +178,7 @@ export function AddCustomItemModal({
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Description
             </span>
             <input
@@ -190,7 +190,7 @@ export function AddCustomItemModal({
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1.5">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Qty<span className="text-[#FF4D4D]">*</span>
               </span>
               <input
@@ -201,7 +201,7 @@ export function AddCustomItemModal({
               />
             </label>
             <label className="block space-y-1.5">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Rate<span className="text-[#FF4D4D]">*</span>
               </span>
               <input

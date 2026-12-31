@@ -43,7 +43,7 @@ export function BrandLoader({
         />
       </div>
       {size !== "sm" ? (
-        <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
           {label}
         </p>
       ) : null}

@@ -309,7 +309,7 @@ export function RepairRequestsPage() {
             <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
               {row.assetCode}
             </div>
-            <div className="truncate font-sans text-[12px] uppercase text-[#71717B]">
+            <div className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
               {row.assetLabel}
             </div>
           </div>
@@ -339,7 +339,7 @@ export function RepairRequestsPage() {
         id: "priority",
         header: "Priority",
         cell: (row) => (
-          <DashboardBadge pill variant={fleetBadgeTone(row.priorityTone)}>
+          <DashboardBadge variant={fleetBadgeTone(row.priorityTone)}>
             {row.priorityLabel}
           </DashboardBadge>
         ),
@@ -393,7 +393,7 @@ export function RepairRequestsPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
             {row.statusLabel}
           </DashboardBadge>
         ),
@@ -515,7 +515,7 @@ export function RepairRequestsPage() {
 
       {workflow.length ? (
         <section className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-panel p-3 sm:p-4">
-          <p className="mb-3 font-sans text-[13px] font-normal uppercase text-[#71717B]">
+          <p className="mb-3 font-sans text-[13px] font-normal uppercase text-[#A1A1AA]">
             Workflow
           </p>
           <div className="flex min-w-max gap-3">
@@ -528,7 +528,7 @@ export function RepairRequestsPage() {
                   <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
                     {col.statusLabel}
                   </span>
-                  <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {col.count}
                   </span>
                 </div>
@@ -597,7 +597,7 @@ export function RepairRequestsPage() {
               onDirectionChange={(dir) => setUrl({ dir, page: "1" })}
               showDirectionInTrigger={false}
             />
-            <span className="hidden font-sans text-[12px] uppercase text-[#71717B] sm:inline">
+            <span className="hidden font-sans text-[12px] uppercase text-[#A1A1AA] sm:inline">
               Urgent rows stay pinned
             </span>
             <DashboardExportMenu
@@ -619,7 +619,7 @@ export function RepairRequestsPage() {
       />
 
       {chips.length || overdueOnly ? (
-        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#71717B]">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
           <span>Filtered by:</span>
           {chips.map((chip) => (
             <span
@@ -779,7 +779,7 @@ export function RepairRequestsPage() {
         }
       >
         <label className="block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">
             {modalTitle}
           </span>
           <DashboardInput

@@ -261,10 +261,10 @@ export function CustomerOwnedEquipmentPage() {
             <div className="truncate font-sans text-[12px] uppercase text-[#E4E4E7]" title={row.description}>
               {row.description}
             </div>
-            <div className="truncate font-sans text-[12px] uppercase text-[#71717B]" title={row.serial || undefined}>
+            <div className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]" title={row.serial || undefined}>
               {row.serial ? `SN ${row.serial}` : "SN —"}
             </div>
-            <DashboardBadge pill variant="review" className="mt-1">
+            <DashboardBadge variant="review" className="mt-1">
               Customer Owned
             </DashboardBadge>
           </div>
@@ -334,7 +334,7 @@ export function CustomerOwnedEquipmentPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
             {row.statusLabel}
           </DashboardBadge>
         ),
@@ -484,7 +484,7 @@ export function CustomerOwnedEquipmentPage() {
       {!loading && total === 0 ? (
         <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-6 py-10 text-center">
           <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">No customer-owned equipment matches</p>
-          <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
             {debouncedQ ? `Nothing found for “${debouncedQ}” with these filters.` : "No records with these filters."}
           </p>
           {filterCount > 0 ? (
@@ -548,7 +548,7 @@ export function CustomerOwnedEquipmentPage() {
         {detail ? (
           <div className="space-y-4 font-sans text-[12px] uppercase">
             <section>
-              <p className="mb-2 text-[#71717B]">Equipment Info</p>
+              <p className="mb-2 text-[#A1A1AA]">Equipment Info</p>
               <p className="text-[#E4E4E7]">{detail.description}</p>
               {detail.model ? (
                 <p className="text-[#C8C8C8]">Model: {detail.model}</p>
@@ -558,21 +558,21 @@ export function CustomerOwnedEquipmentPage() {
               ) : null}
             </section>
             <section>
-              <p className="mb-2 text-[#71717B]">Owning Customer</p>
+              <p className="mb-2 text-[#A1A1AA]">Owning Customer</p>
               <p className="text-[#E4E4E7]"><RecordLink href={detail.customerId && `/crm/accounts/${detail.customerId}`}>{detail.customerName || "—"}</RecordLink></p>
               {detail.formCustomerName && detail.formCustomerName !== detail.customerName ? (
-                <p className="text-[#71717B]">On the client form: {detail.formCustomerName}</p>
+                <p className="text-[#A1A1AA]">On the client form: {detail.formCustomerName}</p>
               ) : null}
             </section>
             <section>
-              <p className="mb-2 text-[#71717B]">Location / Well</p>
+              <p className="mb-2 text-[#A1A1AA]">Location / Well</p>
               <p className="text-[#E4E4E7]">
                 {detail.wellSite || "—"}
                 {detail.county ? ` · ${detail.county}` : ""}
               </p>
             </section>
             <section>
-              <p className="mb-2 text-[#71717B]">Inspection History</p>
+              <p className="mb-2 text-[#A1A1AA]">Inspection History</p>
               <p className="text-[#C8C8C8]">
                 Last: {detail.dateLabel ?? "—"}{" "}
                 {detail.lastInspectionResult

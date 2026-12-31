@@ -138,20 +138,20 @@ export function PermitDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{row.id}</h1>
-          <p className="break-words text-xs uppercase text-[#71717B]">{[row.type, row.job, hasWo ? `WO ${row.wo}` : "", row.customer, row.location].filter((part) => part && part !== "—").join(" · ")}</p>
+          <p className="break-words text-xs uppercase text-[#A1A1AA]">{[row.type, row.job, hasWo ? `WO ${row.wo}` : "", row.customer, row.location].filter((part) => part && part !== "—").join(" · ")}</p>
         </div>
       </div>
       {form ? <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 text-[14px] text-[#E4E4E7]">This form was filed in the app. <Link href={`/forms/${form}`} className="underline underline-offset-2">Open the form</Link> to read its answers, approve it or return it.</p> : null}
       {row.readOnly ? <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 text-[12px] uppercase text-[#A1A1AA]">{row.readOnly}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <DashboardBadge pill variant="operations">{row.type}</DashboardBadge>
-        <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge>
-        {row.hardGate && !row.overridden ? <DashboardBadge pill variant="error">Hard gate</DashboardBadge> : null}
-        {row.overridden ? <DashboardBadge pill variant="warning">Overridden</DashboardBadge> : null}
-        {row.nonCompliant ? <DashboardBadge pill variant="error">Non-compliant</DashboardBadge> : null}
-        {row.expiring ? <DashboardBadge pill variant="error">{row.expiresIn}</DashboardBadge> : null}
-        <span className="text-[12px] uppercase text-[#71717B]">{[`Technician ${row.person || row.technician}`, row.truck && row.truck !== "—" ? row.truck : "", row.submittedWhen ? `submitted ${row.submittedWhen}` : ""].filter(Boolean).join(" · ")} <PointLink point={row.gps}>Where it was filled in</PointLink></span>
-        <span className="ml-auto text-[12px] uppercase text-[#71717B]">{row.queueIndex ? `${row.queueIndex} of ${row.queueTotal} in review · oldest first${row.nextId ? ` · next ${row.nextId} · ${row.nextTechnician}` : ""}` : timing}</span>
+        <DashboardBadge variant="operations">{row.type}</DashboardBadge>
+        <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge>
+        {row.hardGate && !row.overridden ? <DashboardBadge variant="error">Hard gate</DashboardBadge> : null}
+        {row.overridden ? <DashboardBadge variant="warning">Overridden</DashboardBadge> : null}
+        {row.nonCompliant ? <DashboardBadge variant="error">Non-compliant</DashboardBadge> : null}
+        {row.expiring ? <DashboardBadge variant="error">{row.expiresIn}</DashboardBadge> : null}
+        <span className="text-[12px] uppercase text-[#A1A1AA]">{[`Technician ${row.person || row.technician}`, row.truck && row.truck !== "—" ? row.truck : "", row.submittedWhen ? `submitted ${row.submittedWhen}` : ""].filter(Boolean).join(" · ")} <PointLink point={row.gps}>Where it was filled in</PointLink></span>
+        <span className="ml-auto text-[12px] uppercase text-[#A1A1AA]">{row.queueIndex ? `${row.queueIndex} of ${row.queueTotal} in review · oldest first${row.nextId ? ` · next ${row.nextId} · ${row.nextTechnician}` : ""}` : timing}</span>
         {row.nextId ? <DashboardToolbarButton onClick={() => { if (row.nextId) router.push(row.nextFormId ? `/forms/${row.nextFormId}` : "/safety/permits/" + encodeURIComponent(row.nextId)); }}>Next</DashboardToolbarButton> : null}
       </div>
       {row.overridden && overrideEntry ? (
@@ -171,7 +171,7 @@ export function PermitDetailPage() {
                 {item.label === "JSA DOCUMENT #" ? (
                   <Link href={`/safety/filed-forms?q=${encodeURIComponent(item.value)}`} className="break-words text-sm text-white underline">{item.value}</Link>
                 ) : <p className="break-words text-sm text-white">{item.value}</p>}
-                <p className="text-[12px] uppercase text-[#71717B]">{item.label}</p>
+                <p className="text-[12px] uppercase text-[#A1A1AA]">{item.label}</p>
               </div>
             ))}
           </DashboardPanel>
@@ -182,7 +182,7 @@ export function PermitDetailPage() {
                 {row.photos.map((photo) => (
                   <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer" className="block min-w-0">
                     <img src={photo.url} alt={photo.name || photo.columnName} className="h-32 w-full rounded-md object-cover" />
-                    <p className="mt-1 break-words text-[12px] uppercase text-[#71717B]">{photo.name || photo.columnName}</p>
+                    <p className="mt-1 break-words text-[12px] uppercase text-[#A1A1AA]">{photo.name || photo.columnName}</p>
                   </a>
                 ))}
               </div>
@@ -195,9 +195,9 @@ export function PermitDetailPage() {
                 <div key={`${item.title}-${index}`} className="flex items-start justify-between gap-3 border-b-[0.5px] border-[#18181B] py-2">
                   <div className="min-w-0">
                     <p className="break-words text-sm text-white">{item.title}</p>
-                    {item.note ? <p className="break-words text-[12px] uppercase text-[#71717B]">{item.note}</p> : null}
+                    {item.note ? <p className="break-words text-[12px] uppercase text-[#A1A1AA]">{item.note}</p> : null}
                   </div>
-                  <DashboardBadge pill variant={tone(item.status)}>{item.status}</DashboardBadge>
+                  <DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge>
                 </div>
               ))}
             </DashboardPanel>
@@ -210,17 +210,17 @@ export function PermitDetailPage() {
               <div key={`${person.name}-${index}`} className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="break-words text-sm text-white">{person.name} · {person.role}</p>
-                  <p className="break-words text-[12px] uppercase text-[#71717B]">{person.meta}</p>
+                  <p className="break-words text-[12px] uppercase text-[#A1A1AA]">{person.meta}</p>
                 </div>
-                <DashboardBadge pill variant={tone(person.status)}>{person.status}</DashboardBadge>
+                <DashboardBadge variant={tone(person.status)}>{person.status}</DashboardBadge>
               </div>
-            )) : <p className="text-[12px] uppercase text-[#71717B]">None on the form</p>}
+            )) : <p className="text-[12px] uppercase text-[#A1A1AA]">None on the form</p>}
           </DashboardPanel>
           {hasWo ? (
             <DashboardPanel className="space-y-2 p-4">
               {panelTitle("Linked work order")}
               <p className="text-sm text-white">WO <RecordLink href={row.links?.job}>{row.wo}</RecordLink> · {row.job}</p>
-              <p className="text-[12px] uppercase text-[#71717B]">{row.customer && row.customer !== "—" ? <><RecordLink href={row.links?.customer ?? row.links?.jobCustomer?.href}>{row.customer}</RecordLink> · </> : null}{[row.location, row.date].filter((part) => part && part !== "—").join(" · ")}</p>
+              <p className="text-[12px] uppercase text-[#A1A1AA]">{row.customer && row.customer !== "—" ? <><RecordLink href={row.links?.customer ?? row.links?.jobCustomer?.href}>{row.customer}</RecordLink> · </> : null}{[row.location, row.date].filter((part) => part && part !== "—").join(" · ")}</p>
               <DashboardToolbarButton onClick={() => router.push(jobHref)}>View work order</DashboardToolbarButton>
             </DashboardPanel>
           ) : null}
@@ -230,9 +230,9 @@ export function PermitDetailPage() {
               <div key={`${item.title}-${index}`} className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="break-words text-sm text-white">{item.title}</p>
-                  <p className="break-words text-[12px] uppercase text-[#71717B]">{item.meta}</p>
+                  <p className="break-words text-[12px] uppercase text-[#A1A1AA]">{item.meta}</p>
                 </div>
-                {item.badge ? <DashboardBadge pill variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}
+                {item.badge ? <DashboardBadge variant={tone(item.badge)}>{item.badge}</DashboardBadge> : null}
               </div>
             ))}
           </DashboardPanel>
@@ -242,7 +242,7 @@ export function PermitDetailPage() {
               {row.priorOverrides.map((item) => (
                 <div key={item.title}>
                   <p className="text-sm text-white">{item.title}</p>
-                  <p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p>
+                  <p className="text-[12px] uppercase text-[#A1A1AA]">{item.meta}</p>
                 </div>
               ))}
             </DashboardPanel>
@@ -251,19 +251,19 @@ export function PermitDetailPage() {
       </div>
 
       <DashboardModal open={rejectOpen} onClose={close(setRejectOpen)} title={`Reject ${row.id}`} footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={close(setRejectOpen)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!reason.trim()} onClick={reject}>Reject</DashboardToolbarButton></div>}>
-        <p className="text-[12px] uppercase text-[#71717B]">Marks the form rejected here, with your name and the time. Nothing is sent to the technician.</p>
-        <p className="mt-3 text-[12px] uppercase text-[#71717B]">Form</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">Marks the form rejected here, with your name and the time. Nothing is sent to the technician.</p>
+        <p className="mt-3 text-[12px] uppercase text-[#A1A1AA]">Form</p>
         <p className="rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">{row.id} · {row.technician}{hasWo ? ` · WO ${row.wo}` : ""}</p>
-        <label className="mt-3 block text-[12px] uppercase text-[#71717B]">Reason *<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · kept in the review history" className={`${field} mt-1`} /></label>
+        <label className="mt-3 block text-[12px] uppercase text-[#A1A1AA]">Reason *<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · kept in the review history" className={`${field} mt-1`} /></label>
       </DashboardModal>
 
       <DashboardModal open={extendOpen} onClose={close(setExtendOpen)} title={`Extend ${row.id}`} footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={close(setExtendOpen)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!reason.trim() || !expiry} onClick={extend}>Extend permit</DashboardToolbarButton></div>}>
-        <p className="text-[12px] uppercase text-[#71717B]">PTW only · new expiry and reason required</p>
-        <p className="mt-3 text-[12px] uppercase text-[#71717B]">Current expiry</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">PTW only · new expiry and reason required</p>
+        <p className="mt-3 text-[12px] uppercase text-[#A1A1AA]">Current expiry</p>
         <p className="rounded-md bg-[#18181B] px-3 py-2 text-sm text-white">{row.expiry || "Not on the form"}</p>
-        <label className="mt-3 block text-[12px] uppercase text-[#71717B]">New expiry * · yard (Texas) time<DashboardDateInput required type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)} className={`${field} mt-1`} /></label>
-        <label className="mt-3 block text-[12px] uppercase text-[#71717B]">Reason *<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · why the permit runs longer" className={`${field} mt-1`} /></label>
-        <p className="mt-2 text-[12px] uppercase text-[#71717B]">The extension is logged on the permit with your name and the time. Nothing is sent to anyone.</p>
+        <label className="mt-3 block text-[12px] uppercase text-[#A1A1AA]">New expiry * · yard (Texas) time<DashboardDateInput required type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)} className={`${field} mt-1`} /></label>
+        <label className="mt-3 block text-[12px] uppercase text-[#A1A1AA]">Reason *<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · why the permit runs longer" className={`${field} mt-1`} /></label>
+        <p className="mt-2 text-[12px] uppercase text-[#A1A1AA]">The extension is logged on the permit with your name and the time. Nothing is sent to anyone.</p>
       </DashboardModal>
 
       <DashboardModal open={overrideOpen} onClose={close(setOverrideOpen)} title="Override hard gate" footer={denied ? <div className="flex justify-end"><DashboardToolbarButton onClick={close(setOverrideOpen)}>Close</DashboardToolbarButton></div> : <div className="flex justify-end gap-2"><DashboardToolbarButton onClick={close(setOverrideOpen)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!reason.trim()} onClick={override}>Override — I understand</DashboardToolbarButton></div>}>
@@ -277,14 +277,14 @@ export function PermitDetailPage() {
             <p className="text-white">Permit · {row.id} · {row.technician}</p>
             {hasWo ? <p className="text-white">Work order · WO {row.wo} · {row.customer}</p> : null}
             <div className="rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">Overriding lifts this permit&apos;s gate here and marks the permit non-compliant. It is recorded in the history with your name and the time. Nothing is sent to anyone.</div>
-            <label className="block text-[12px] uppercase text-[#71717B]">Reason for override (required)<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · kept in the review history" className={`${field} mt-1`} /></label>
-            <p className="text-[12px] uppercase text-[#71717B]">Recorded as · {sessionDisplayName(user)} (you)</p>
+            <label className="block text-[12px] uppercase text-[#A1A1AA]">Reason for override (required)<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · kept in the review history" className={`${field} mt-1`} /></label>
+            <p className="text-[12px] uppercase text-[#A1A1AA]">Recorded as · {sessionDisplayName(user)} (you)</p>
           </div>
         )}
       </DashboardModal>
 
       <DashboardModal open={returnOpen} onClose={close(setReturnOpen)} title={`Return ${row.id}`} footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={close(setReturnOpen)}>Cancel</DashboardToolbarButton><DashboardToolbarButton variant="primary" disabled={!reason.trim()} onClick={sendBack}>Return for correction</DashboardToolbarButton></div>}>
-        <p className="text-[12px] uppercase text-[#71717B]">Marks the form returned for correction here, with your name and the time. Nothing is sent to the technician.</p>
+        <p className="text-[12px] uppercase text-[#A1A1AA]">Marks the form returned for correction here, with your name and the time. Nothing is sent to the technician.</p>
         <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required · what needs to be corrected" className={`${field} mt-3`} />
       </DashboardModal>
     </div>

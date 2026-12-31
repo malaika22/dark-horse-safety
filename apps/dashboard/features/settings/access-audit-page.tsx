@@ -116,7 +116,7 @@ export function AccessAuditPage() {
           { id: "DATA", label: `Data access · ${summary?.data ?? 0}` },
           { id: "ALL", label: "All" },
         ].map((item) => (
-          <button key={item.id} type="button" onClick={() => { setPage(1); setChip(item.id); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", chip === item.id ? "border-white text-white" : "border-[#27272A] text-[#71717B]")}>
+          <button key={item.id} type="button" onClick={() => { setPage(1); setChip(item.id); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", chip === item.id ? "border-white text-white" : "border-[#27272A] text-[#A1A1AA]")}>
             {item.label}
           </button>
         ))}
@@ -182,14 +182,14 @@ function AuditDrawer({ event, onClose }: { event: AccessAuditEvent; onClose: () 
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-sans text-[18px] uppercase leading-6 text-[#E4E4E7]">{event.action} · {event.target}</p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">{drawer.kind} · Event {drawer.eventCode}</p>
+            <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">{drawer.kind} · Event {drawer.eventCode}</p>
           </div>
           <button type="button" onClick={onClose} className="text-[#E4E4E7]">×</button>
         </div>
         <div className="mt-4">
           {rows.filter(([, value]) => value).map(([label, value]) => (
             <div key={label} className="grid grid-cols-[110px_1fr] gap-3 border-b-[0.5px] border-[#27272A] py-3 font-sans text-[12px] uppercase">
-              <span className="text-[#71717B]">{label}</span>
+              <span className="text-[#A1A1AA]">{label}</span>
               <span className={label === "Before" ? "text-[#E6D7A2]" : label === "After" ? "text-[#7FD3A0]" : "text-[#E4E4E7]"}>{value}</span>
             </div>
           ))}
@@ -223,7 +223,7 @@ function Select({ label, hint, value, options, onChange }: { label: string; hint
       <DashboardSelect className={`${fieldClass} mt-1`} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option}>{option}</option>)}
       </DashboardSelect>
-      {hint ? <span className="mt-1 block font-sans text-[12px] uppercase text-[#6E6E73]">{hint}</span> : null}
+      {hint ? <span className="mt-1 block font-sans text-[12px] uppercase text-[#A1A1AA]">{hint}</span> : null}
     </label>
   );
 }
