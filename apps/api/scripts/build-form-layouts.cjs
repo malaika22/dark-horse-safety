@@ -2,6 +2,7 @@
  * Build data/form-layouts.json.gz: for every form of the client, its questions in the order the form asks them.
  *
  *   node scripts/build-form-layouts.cjs <the client's unzipped "handoff" folder, standard files>
+ *   node scripts/build-form-layouts.cjs --names   only puts the names of form-sections.cjs (`shown`) in the file that is there
  *
  * The database keeps a form's answers as JSON, which loses the order they were asked in. The client's files keep it
  * (their columns are in the form's order), so it is read from there once and kept in the repo. Only questions, never
@@ -264,7 +265,23 @@ async function main(folder, out = OUT) {
   console.log(`${Object.keys(layouts).length} forms, ${questions} questions, ${(body.length / 1024).toFixed(1)} KB`);
 }
 
-if (require.main === module) {
+/** Without the client's folder: the questions form-sections.cjs names itself get that name; nothing else changes. */
+function rename(out = OUT) {
+  const layouts = JSON.parse(zlib.gunzipSync(fs.readFileSync(out)));
+  let changed = 0;
+  for (const [name, { sections }] of Object.entries(layouts))
+    for (const question of sections.flatMap((section) => section.questions)) {
+      const label = OURS[name]?.shown?.[question.q];
+      if (!label || label === question.label) continue;
+      question.label = label;
+      changed += 1;
+    }
+  fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(layouts), { level: 9 }));
+  console.log(`${changed} questions renamed`);
+}
+
+if (require.main === module && process.argv[2] === '--names') rename();
+else if (require.main === module) {
   const folder = process.argv[2];
   if (!folder || !fs.existsSync(path.join(folder, 'supplement'))) {
     console.error('Usage: node scripts/build-form-layouts.cjs <handoff folder>');

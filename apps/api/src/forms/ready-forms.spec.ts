@@ -6,27 +6,151 @@ import { neverAsked, notPublishable } from '../safety/forms/form-publishing';
 import { foldsNo, formProblems, formSummary, gasLimit } from './form-checks';
 import type { FormLayout } from './form-layouts';
 import { appAnswerTo, appFormBody } from './form-view';
-import { readyFormKind } from './ready-forms';
+import { READY_FORMS, type ReadyForm } from './ready-form-templates';
+import { readyFormCode, readyFormKind, readyTemplateOf, type ReadyFormCode } from './ready-forms';
 import { isSorted } from './safety-questions';
 
-type Field = { id: string; type: string; label: string; required?: boolean; options?: string[]; visibleWhen?: { field: string; equals: string } };
-type ReadyForm = {
-  code: string;
-  title: string;
-  layout: string;
-  sections: Array<{ id: string; title: string; fields: Field[] }>;
-  leftOut: Array<[section: string, questions: string[], why: string]>;
-};
-const { READY_FORMS, spelled } = jest.requireActual<{ READY_FORMS: ReadyForm[]; spelled: (label: string) => string }>('../../scripts/ready-forms.cjs');
 const LAYOUTS = JSON.parse(gunzipSync(readFileSync(join(__dirname, '..', '..', 'data', 'form-layouts.json.gz'))).toString('utf8')) as Record<string, FormLayout>;
 
-const form = (code: string) => READY_FORMS.find((one) => one.code === code)!;
+/** Typing mistakes on the client's forms, which the templates put right. */
+const SPELLING = [
+  ['PER-JOB', 'PRE-JOB'], ['ADQUATE', 'ADEQUATE'], ['ADDITONAL', 'ADDITIONAL'], ['PNUMATIC', 'PNEUMATIC'], ['REFERANCE', 'REFERENCE'],
+  ['RETRIVAL', 'RETRIEVAL'], ['RESUSITATOR', 'RESUSCITATOR'], ['TECHNICAN', 'TECHNICIAN'], ['METHODS OR RESCUE', 'METHODS OF RESCUE'],
+  ['STATIONSED', 'STATIONED'], ['AVACUATION', 'EVACUATION'], ['PERMITED', 'PERMITTED'], ['ADDITIONAL HAZARD THAT NEED', 'ADDITIONAL HAZARDS THAT NEED'],
+  ['PROPMT', 'PROMPT'], ['ADVACENT', 'ADJACENT'], ['GUAGE', 'GAUGE'],
+];
+const spelled = (label: string) => SPELLING.reduce((text, [wrong, right]) => text.replace(new RegExp(`\\b${wrong}\\b`, 'g'), right), label.trim());
+
+const HEADER: [string, string[]] = ['Every page', ['LOGO', 'NO.', 'EMPLOYEE NAME', 'SUBMISSION DATE', 'SUBMISSION TIME', 'SUBMISSION LOCATION', 'SUBMISSION ID', 'SUBMITTED BY', 'CAPTURED AT', 'PAGE']];
+const EQUIPMENT = ['EQUIPMENT DESCRIPTION', 'SERIAL # (IF APPLICABLE)', 'EXPIRATION DATE (IF APPLICABLE)', 'OVERALL CONDITION', 'PICTURE #1', 'PICTURE #2'];
+/**
+ * What each approved paper prints, in its order: the proof that nothing on it was forgotten. The words are the paper's,
+ * typing mistakes too, except where the paper prints a column's head cut short ("TIME", "O2") or a picture four times
+ * under one name. The JSA and the permit have the section names of the form viewer.
+ */
+const PAPERS: Partial<Record<ReadyFormCode, Array<[string, string[]]>>> = {
+  'SF-READY-JSA': [
+    ['Job details', ['COMPANY NAME', 'CONTACT NAME & PHONE NUMBER', 'COMPANY HSE REP', 'LOCATION NAME / WELL NUMBER / RIG #', 'JOB DESCRIPTION', 'JOB START TIME']],
+    ['Emergency information', ['POLICE', 'EMS', 'FIRE', 'NEAREST HOSPITAL & PHONE NUMBER', 'EMERGENCY RESPONSE PROCEDURES']],
+    ['Life-saving rule steps', [
+      'CONFINED SPACE ENTRY', 'BYPASSING SAFETY CONTROLS', 'ENERGY ISOLATION', 'ELECTRICAL', 'EXCAVATION', 'SAFE MECHANICAL LIFTING', 'HOT WORK',
+      'WORKING AROUND MOBILE EQUIPMENT', 'WORKING AT HEIGHTS', 'BREAKING CONTAINMENT', 'DRIVING', 'WORK AUTHORIZATION', 'LINE OF FIRE',
+    ]],
+    ['Other hazards', ['CHECK ALL THAT APPLY:']],
+    ['Crew sign-off', ['NAME', 'COMPANY & POSITION', 'SIGNATURE', 'TIME STAMP', 'TRAINING VERIFICATION']],
+    // The end time is printed beside the start time; it is only known after the work.
+    ['End of the job', ['TECHNICIAN SIGNATURE', 'JOB END TIME']],
+  ],
+  'SF-READY-PTW': [
+    ['Job details', ['COMPANY NAME', 'WORK NUMBER', 'CONTACT NAME & PHONE NUMBER', 'LOCATION NAME / WELL NUMBER / RIG #', 'NAME OF SUPERVISOR ON SITE IN CHARGE OF CREW', 'PERMIT TYPE', 'PURPOSE OF PERMIT (JOB DESCRIPTION)', 'START TIME', 'EXPIRATION TIME']],
+    ['Briefing and communication', [
+      'HAS PER-JOB MEETING BEEN CONDUCTED?', 'JSA DOCUMENT #', 'HOW WILL YOU AND THE CREW COMMUNICATE?', 'WHAT IS THE WEATHER CONDITION?',
+      'I HAVE COMMUNICATED WITH THE CREW AND THEY UNDERSTAND ALL PROCEDURES ARE TO BE FOLLOWED AND COMPLETED PRIOR TO ANY SERVICE OR MAINTENANCE WORK AND / OR BEFORE ANY AREA WHERE PERMITED WORK POSES A HAZARD TO THE EMPLOYEE. FAILURE TO FOLLOW PROCEDURE MAY RESULT IN DISCIPLINARY ACTION UP TO AND INCLUDING BEING REMOVED FROM THE JOB SITE.',
+    ]],
+    ['Gas monitors', ['MAKE & MODEL', 'EQUIPMENT PHOTO', 'SERIAL NUMBER', 'LAST CALIBRATION DATE']],
+    ['Gas readings', ['TESTING TIME', 'SAMPLE LOCATION', 'O2 (19.5% - 23.5%)', 'LEL (10%-20%)', 'H2S (0PPM - 10PPM)', 'CO (35PPM - 200PPM)', 'NORM (<50 uR/Hr)', 'BENZENE (0PPM - 1PPM / 1PPM TWA)']],
+    ['Confined space', ['PERMIT TYPE', 'ELEVATION', 'PORTAL SIZE', 'SPACE ACCESS', 'INTERNAL CONFIGURATION', 'PROVIDE INFORMATION ON THE SPACE BEING ENTERED. TANK SERIAL #', 'LINE(S) BROKEN - CAPPED - BLANKED', 'VENTILATION', 'PURGE - FLUSH & VENT', 'SECURED AREA']],
+    ['Rescue plan', ['METHODS OR RESCUE', 'SUMMARIZATION OF ON-SITE RESCUE PLAN', 'IS PRE-RIGGING REQUIRED?', 'RESCUE EQUIPMENT REQUIRED']],
+    ['Breathing equipment', ['ASSET NUMBER', 'EQUIPMENT PHOTO', 'CONDITION']],
+    ['Crew sign-off', ['NAME & COMPANY', 'SIGNATURE', 'TIME STAMP', 'DUTY', 'TRAINING VERIFICATION']],
+    ['Entry log', ['ENTRY TIME', 'NAME OF ENTRANT', 'EXIT TIME']],
+    ['End of the job', ['NOTES & COMMENTS', 'ALL DARK HORSE SAFETY TOOLS & EQUIPMENT HAVE BEEN CLEANED AND PUT AWAY', 'DARK HORSE SAFETY TECHNICIAN #1', 'DARK HORSE SAFETY TECHNICIAN #2', 'PHOTO #1', 'PHOTO #2', 'PHOTO #3', 'PHOTO #4']],
+  ],
+  'SF-READY-AIR-QUALITY': [
+    ['Company information', ['WORK NUMBER', 'COMPANY NAME', 'CONTACT NAME & PHONE NUMBER', 'LOCATION NAME / WELL NUMBER / RIG #', 'DETECTION EQUIPMENT TYPE', 'EQUIPMENT SERIAL NUMBER', 'HAS YOUR EQUIPMENT BEEN INSPECTED & WITHIN CALIBRATION?']],
+    ['Continuous monitoring with BW MAX XT II', ['TESTING TIME', 'O2 (19.5% - 23.5%)', 'LEL (10%-20%)', 'H2S (0PPM - 10PPM)', 'CO (35PPM - 200PPM)', 'LOCATION PHOTO']],
+    ['Summary', ['COMMENTS', 'TECHNICIAN SIGNATURE']],
+  ],
+  'SF-READY-NOISE': [
+    ['Company information', ['COMPANY NAME', 'CONTACT NAME & PHONE NUMBER', 'WORK NUMBER', 'LOCATION NAME / WELL NUMBER / RIG #']],
+    ['Continuous monitoring results', ['LOCATION / EQUIPMENT TYPE', 'READING (DBA)', 'HEARING PROTECTION REQUIRED']],
+    ['Summary', ['TECHNICIAN SIGNATURE', 'COMMENTS']],
+  ],
+  'SF-READY-BBS': [
+    ['Job site information', ['COMPANY NAME', 'LOCATION', 'JOB TYPE', 'TYPE OF OBSERVATION']],
+    ['Scorecard', [
+      'WORK PERMIT / JSA', 'TRAINED ON TASK', 'TRAINED ON BBS', 'EYE / HEAD', 'PROPER PPE', 'PROPER POSITION',
+      'SMALLER LOADS', "DON'T TWIST BODY", 'GET CLOSE TO ITEM', 'AWARE OF HAZARDS', 'PROPMT CLEAN UP',
+      'EQUIPMENT', 'CHEMICALS', 'ADVACENT WORK', 'TOOLS ARE SAFE', 'LOCK OUT / TAG OUT',
+      'FALL HAZARDS', 'ASK FOR HELP', 'NOT RUSHING', 'HOUSEKEEPING', 'TRIPPING HAZARDS',
+    ]],
+    ['Employee acknowledgement', ['EMPLOYEE SIGNATURE', 'COMMENTS', 'PICTURE']],
+  ],
+  'SF-READY-INCIDENT': [
+    ['Incident information', ['CLIENT NAME (IF APPLICABLE)', 'REPORT DATE', 'INCIDENT TYPE', 'INCIDENT LOCATION']],
+    ['General information', [
+      'WEATHER CONDITIONS', 'WAS THE SUPERVISOR INFORMED IMMEDIATELY?', 'WERE EMERGENCY SERVICES CONTACTED?', 'IF YES, WAS AN AMBULANCE DISPATCHED?', 'WAS THE EMPLOYEE TAKEN TO THE HOSPITAL?',
+      'LIST ANY EQUIPMENT INVOLVED', 'WHICH BODY PARTS WERE INJURED', 'LIST THE ROOT CAUSE OF THE ACCIDENT / INCIDENT', 'NAMES OF WITNESSES', 'ACTIONS RECOMMENDED OR TO BE TAKEN TO PREVENT RECURRENCE',
+    ]],
+    ['Pictures of damage', ['PICTURE #1', 'PICTURE #2', 'PICTURE #3', 'PICTURE #4', 'PICTURE #5', 'PICTURE #6']],
+    ['Signatures', ['INVESTIGATOR NAME', 'INVESTIGATOR SIGNATURE', 'SUPERVISOR NAME', 'SUPERVISOR SIGNATURE']],
+  ],
+  'SF-READY-EXTINGUISHER': [
+    ['Company information', ['COMPANY NAME', 'CONTACT NAME & PHONE NUMBER', 'WORK NUMBER', 'LOCATION NAME / WELL NUMBER / RIG #']],
+    ['Fire extinguisher inspection', ['LOCATION', 'SERIAL NUMBER', 'AGENT', 'BRAND', 'SIZE', '6 YR DATE', 'HYDRO DATE', 'CONDITION', 'SERVICE PERFORMED', 'COMMENTS']],
+    ['Summary', ['COMMENTS', 'EMPLOYEE SIGNATURE']],
+  ],
+  'SF-READY-CUSTOMER-OWNED': [
+    ['Company information', ['COMPANY NAME', 'WORK NUMBER', 'CONTACT NAME & PHONE NUMBER', 'LOCATION NAME OR EQUIPMENT INFORMATION']],
+    ['Equipment description', ['EQUIPMENT DESCRIPTION', 'OVERALL CONDITION', 'ADDITIONAL COMMENTS']],
+    ['Summary', ['EMPLOYEE SIGNATURE', 'PICTURE #1', 'PICTURE #2', 'PICTURE #3']],
+  ],
+  'SF-READY-RIG-INSPECTION': [
+    ['Company information', ['WORK NUMBER', 'CONTACT NAME & PHONE NUMBER', 'LOCATION SIGN', 'JOB #:', 'INSPECTION DATE', 'RIG #', 'OPERATOR & LOCATION NAME']],
+    ['Fire extinguisher inspection', ['SERIAL NUMBER', 'AGENT', 'BRAND', 'SIZE', 'MANF DATE', 'ANNUAL DUE DATE', '6 YR DATE', 'HYDRO DATE', 'CONDITION', 'GUAGE', 'TAG / INSPECTION']],
+    ['Monitor inspection', ['SERIAL NUMBER', 'BRAND', 'PASS / FAIL / REPAIR', 'FRONT', 'BACK']],
+    ['Equipment description', EQUIPMENT],
+    ['Breathing air equipment inspection', EQUIPMENT],
+    ['Summary', ['ADDITIONAL COMMENTS', 'APPROVED BY:', 'TECHNICIAN SIGNATURE']],
+  ],
+  'SF-READY-CALIBRATION': [
+    ['Company information', ['COMPANY NAME', 'CONTACT NAME & PHONE NUMBER', 'WORK ORDER NUMBER', 'RIG NUMBER (IF APPLICABLE)']],
+    ['Gas cylinder information', ['LOT NUMBER', 'EXPIRATION DATE', 'TEMPERATURE']],
+    ['Gas levels', ['HYDROGEN SULFIDE', 'METHANE', 'NITROGEN', 'CARBON MONOXIDE', 'OXYGEN']],
+    ['Serial number', ['SERIAL NUMBER', 'BRAND', 'PASS OR FAIL', 'REPLACED']],
+    ['Summary', ['TECHNICIAN SIGNATURE', 'CUSTOMER SIGNATURE', 'COMMENTS']],
+  ],
+  'SF-READY-RENTAL': [
+    ['Company information', ['COMPANY NAME', 'WORK ORDER NUMBER', 'LOCATION', 'CONTACT NAME & PHONE NUMBER', 'TASK']],
+    ['Asset number', ['ASSET NUMBER', 'ASSET DESCRIPTION', 'EQUIPMENT CONDITION', 'PICTURE OF EQUIPMENT #1', 'PICTURE OF EQUIPMENT #2', 'PICTURE OF EQUIPMENT #3', 'PICTURE OF EQUIPMENT #4']],
+    ['Summary', ['NOTES', 'TECHNICIAN SIGNATURE']],
+  ],
+};
+/** Asked by the same version of the client's form, though the paper does not print it; "section" alone is all of it. */
+const NOT_PRINTED: Partial<Record<ReadyFormCode, string[]>> = {
+  'SF-READY-JSA': [
+    'Job details / NAME OF SUPERVISOR IN CHARGE OF CREW & PHONE NUMBER',
+    'Emergency information / NON-EMERGENCY PHONE NUMBERS',
+    'Other hazards / ARE THERE ANY OTHER ADDITIONAL HAZARDS THAT NEED TO BE ADDRESSED?',
+    'Extra job steps',
+    'End of the job / COMMENTS',
+    'End of the job / PICTURES FOR REFERENCE',
+  ],
+  'SF-READY-PTW': [
+    'Job details / PERMIT TYPE: CONFINED SPACE PERMIT',
+    'Job details / PERMIT TYPE: HOT WORK PERMIT',
+    'Job details / PERMIT TYPE: LOTO PERMIT (ENERGY CONTROL)',
+    'Briefing and communication / HAVE YOU ESTABLISHED A COMMUNICATION METHOD ON LOCATION WHILE WORK IS BEING PERFORMED?',
+    'Fire extinguishers',
+    'Hot work',
+    'Rescue plan / ANCHORAGE INFORMATION',
+    'Lock-out and tag-out',
+  ],
+  'SF-READY-RIG-INSPECTION': ['Breathing air equipment inspection / IS THERE BREATHING AIR EQUIPMENT ON THIS RIG'],
+};
+
+const form = (code: ReadyFormCode) => READY_FORMS.find((one) => one.code === code)!;
 const fields = ({ sections }: ReadyForm) => sections.flatMap((section) => section.fields);
 const plain = (label: string) => label.replace(/^\d+\.\s*/, '').replace(/\s+/g, ' ').trim();
+/** "Section / QUESTION" of all that is asked, each line's question once; words to read are not questions. */
+const askedOn = (one: ReadyForm) => [...new Set(one.sections.flatMap(({ title, fields: list }) => list.filter(({ type }) => type !== 'STATIC_TEXT').map(({ label }) => `${title} / ${plain(label)}`)))];
+const leftOutOf = (one: ReadyForm) => one.leftOut.flatMap(([section, questions]) => questions.map((question) => `${section} / ${question}`));
 /** An invented answer to a question. */
 const answer = ({ type, options, label }: MobileField): unknown =>
   type === 'TIME' ? '07:00'
   : type === 'NUMBER' ? 20
+  : type === 'DATE' ? '2026-01-31'
+  : type === 'GPS' ? { lat: 31.5, lng: -101.5 }
   : type === 'CHECKBOX' ? true
   : type === 'MULTIPLE_CHOICES' ? [options[0]]
   : options.length ? options[0]
@@ -62,20 +186,11 @@ describe.each(READY_FORMS.map((one) => [one.title, one] as const))('the ready-ma
     expect(required.filter((field) => /__(?!1__)\d+__/.test(field.id))).toEqual([]);
   });
 
-  it("asks every question of the client's form, in its section and order, or says why not", () => {
-    const layout = LAYOUTS[one.layout].sections;
-    const leftOut = new Set(one.leftOut.flatMap(([section, questions]) => questions.map((question) => `${section} / ${question}`)));
-    const questions = layout.flatMap(({ title, questions: list }) => list.map(({ label }) => `${title} / ${plain(spelled(label))}`));
-    const asked = new Set(one.sections.flatMap(({ title, fields: list }) => list.map(({ label }) => `${title} / ${plain(label)}`)));
-    expect(questions.filter((question) => !asked.has(question) && !leftOut.has(question))).toEqual([]);
-    // Nothing is said to be left out that is asked or that the client's form never had.
-    expect([...leftOut].filter((question) => asked.has(question) || !questions.includes(question))).toEqual([]);
+  it('has a name, one line on what it is for, and nothing the app makes by itself', () => {
+    expect(one.about.length).toBeLessThan(120);
+    const never = [...HEADER[1], 'COMPANY NAME', 'CUSTOMER', 'WORK NUMBER', 'WORK ORDER NUMBER', 'COORDINATES'];
+    expect(askedOn(one).filter((question) => never.includes(question.split(' / ').slice(1).join(' / ')))).toEqual([]);
     expect(one.leftOut.every(([, , why]) => why.length > 10)).toBe(true);
-    // No question of our own.
-    expect([...asked].filter((question) => !questions.includes(question)).map((question) => question.split(': ')[0])).toEqual(
-      one.code === 'SF-READY-PTW' ? ['Job details / PERMIT TYPE', 'Job details / PERMIT TYPE', 'Job details / PERMIT TYPE'] : [],
-    );
-    expect(one.sections.map((section) => section.title)).toEqual(layout.map((section) => section.title).filter((title) => one.sections.some((section) => section.title === title)));
   });
 
   it('is sent with only its required answers, and refused without one of them', () => {
@@ -93,24 +208,67 @@ describe.each(READY_FORMS.map((one) => [one.title, one] as const))('the ready-ma
     );
     expect(unsorted).toEqual([]);
   });
+});
 
-  it('is known by its code as a JSA or a permit', () => {
-    expect(readyFormKind(one.code).kind).toBe(one.code === 'SF-READY-JSA' ? 'JSA' : 'PERMIT');
-    // appPermits, the forms list and the job page look for these words in the code; an admin may change the title.
-    expect(one.code).toMatch(/JSA|PTW/);
+describe.each(READY_FORMS.filter((one) => one.approved).map((one) => [one.title, one] as const))('the approved paper of %s', (_title, one) => {
+  it('is asked question by question, in its sections and order, or it says why not', () => {
+    const printed = [HEADER, ...PAPERS[one.code]!].flatMap(([section, questions]) => questions.map((question) => `${section} / ${spelled(question)}`));
+    const leftOut = leftOutOf(one);
+    const extra = NOT_PRINTED[one.code] ?? [];
+    const ours = (question: string) => extra.includes(question) || extra.includes(question.split(' / ')[0]);
+    const asked = askedOn(one);
+    expect(asked.filter((question) => !ours(question))).toEqual(printed.filter((question) => !leftOut.includes(question)));
+    // Nothing is said to be left out that is asked, or that neither the paper nor the client's form ever had.
+    const layout = one.layout ? LAYOUTS[one.layout].sections.flatMap(({ title, questions }) => questions.map(({ label }) => `${title} / ${plain(spelled(label))}`)) : [];
+    expect(leftOut.filter((question) => asked.includes(question) || ![...printed, ...layout].includes(question))).toEqual([]);
+    expect(extra.filter((question) => !asked.some((other) => other === question || other.startsWith(`${question} / `)))).toEqual([]);
+  });
+});
+
+describe.each(READY_FORMS.filter((one) => one.layout).map((one) => [one.title, one] as const))("the client's filed forms like %s", (_title, one) => {
+  it('asked nothing that is not asked now, or it says why not', () => {
+    const layout = LAYOUTS[one.layout!].sections;
+    const asked = askedOn(one);
+    const questions = layout.flatMap(({ title, questions: list }) => list.map(({ label }) => `${title} / ${plain(spelled(label))}`));
+    expect(questions.filter((question) => !asked.includes(question) && !leftOutOf(one).includes(question))).toEqual([]);
+    // No question of our own.
+    expect(asked.filter((question) => !questions.includes(question)).map((question) => question.split(': ')[0])).toEqual(
+      one.code === 'SF-READY-PTW' ? ['Job details / PERMIT TYPE', 'Job details / PERMIT TYPE', 'Job details / PERMIT TYPE'] : [],
+    );
+    // The approved forms have the order of their paper.
+    if (!one.approved) expect(one.sections.map((section) => section.title)).toEqual(layout.map((section) => section.title).filter((title) => one.sections.some((section) => section.title === title)));
+  });
+});
+
+describe('the kind of a form made from a template', () => {
+  it('is kept in its code, for every copy and edition, whatever it is called', () => {
+    for (const { code, edition } of READY_FORMS) {
+      const made = readyFormCode(code, edition);
+      expect(readyTemplateOf(made)).toEqual({ template: code, edition });
+      expect(readyFormKind(made)).toEqual(readyFormKind(code));
+      // appPermits, the forms list and the job page look for these words in the code; an admin may change the title.
+      expect(/JSA|PTW/.test(made)).toBe(['JSA', 'PERMIT'].includes(readyFormKind(made).kind!));
+    }
+    expect(readyFormKind('SF-READY-JSA-V2-MK3F9A1C')).toEqual({ kind: 'JSA' });
+    expect(readyFormKind('SF-READY-PTW-HOT-WORK-V1-MK3F9A1C')).toEqual({ kind: 'PERMIT', permitType: 'HOT_WORK_PERMIT' });
+  });
+  it('of the five a data step added long ago is edition 1, and any other form has none', () => {
+    expect(readyTemplateOf('SF-READY-JSA')).toEqual({ template: 'SF-READY-JSA', edition: 1 });
+    expect([form('SF-READY-JSA').edition, form('SF-READY-PTW').edition, form('SF-READY-PTW-HOT-WORK').edition]).toEqual([2, 2, 1]);
+    for (const code of ['SF-HOT-WORK-CHECK', 'SF-READY-OTHER', 'SF-READY-JSA-COPY', 'SF-HANDOFF-JSA']) expect([readyTemplateOf(code), readyFormKind(code)]).toEqual([null, {}]);
   });
 });
 
 describe('questions that depend on another answer', () => {
   it('are not in the way while they are not asked, though they are required', () => {
-    const jsa = form('SF-READY-JSA');
+    const incident = form('SF-READY-INCIDENT');
     const hidden = (set: Record<string, unknown>, leave: string[]) => {
-      const { definition, values } = filled(jsa, set);
+      const { definition, values } = filled(incident, set);
       for (const key of leave) delete values[key];
       return Object.keys(validateValues(definition, values, { draft: false }));
     };
-    expect(hidden({ equipment_inspected: 'NO' }, ['inspection_report'])).toEqual([]);
-    expect(hidden({ equipment_inspected: 'YES' }, ['inspection_report'])).toEqual(['inspection_report']);
+    expect(hidden({ emergency_services: 'NO' }, ['ambulance'])).toEqual([]);
+    expect(hidden({ emergency_services: 'YES' }, ['ambulance'])).toEqual(['ambulance']);
   });
 
   it('open the parts of the permit to work that its type needs, and no other', () => {
@@ -128,12 +286,12 @@ describe('questions that depend on another answer', () => {
   });
 
   it('are named when they could never be asked again', () => {
-    const jsa = form('SF-READY-JSA');
-    const without = jsa.sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.id !== 'language_barrier') }));
-    expect(neverAsked(without)).toMatch(/NAME OF CREW MEMBER TRANSLATING.*not on the form any more/);
-    const renamed = jsa.sections.map((section) => ({ ...section, fields: section.fields.map((field) => (field.id === 'language_barrier' ? { ...field, options: ['SI', 'NO'] } : field)) }));
+    const { sections } = form('SF-READY-INCIDENT');
+    const without = sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.id !== 'emergency_services') }));
+    expect(neverAsked(without)).toMatch(/IF YES, WAS AN AMBULANCE DISPATCHED.*not on the form any more/);
+    const renamed = sections.map((section) => ({ ...section, fields: section.fields.map((field) => (field.id === 'emergency_services' ? { ...field, options: ['SI', 'NO'] } : field)) }));
     expect(neverAsked(renamed)).toMatch(/not one of its choices any more/);
-    expect(neverAsked(jsa.sections)).toBeNull();
+    expect(neverAsked(sections)).toBeNull();
   });
 });
 
@@ -177,6 +335,24 @@ describe('a filed ready-made form in the viewer', () => {
     const titles = sections.map((section) => section.title);
     expect(titles).toContain('Hot work');
     for (const title of ['Confined space', 'Rescue plan', 'Entry log']) expect(titles).not.toContain(title);
+  });
+
+  it('shows where the job stands on each life-saving rule, without the statements to read', () => {
+    const { definition, values } = filled(form('SF-READY-JSA'), { rule_hot_work: 'NOT APPLICABLE' });
+    const { sections } = appFormBody(definition, values, null);
+    const rules = sections.find((section) => section.title === 'Life-saving rule steps')!;
+    expect(rules.items).toHaveLength(13);
+    expect(rules.items.map(({ question, text }) => [question, text])).toContainEqual(['HOT WORK', 'NOT APPLICABLE']);
+    expect(JSON.stringify(sections)).not.toMatch(/OBTAIN AUTHORIZATION|STOP WORK/);
+    // On the phone they stand before the question they belong to.
+    const [words, state] = definition.sections.find((section) => section.key === 'life_saving_rules')!.fields;
+    expect([words.type, words.displayOnly, words.label.split('\n')]).toEqual(['STATIC_TEXT', true, expect.arrayContaining(['CONFINED SPACE ENTRY', '1. I CONFIRM ENERGY SOURCES ARE ISOLATED'])]);
+    expect([state.label, state.options]).toEqual(['CONFINED SPACE ENTRY', ['COMPLETE', 'NOT APPLICABLE']]);
+  });
+
+  it('names a monitor of a rig that did not pass', () => {
+    const { definition, values } = filled(form('SF-READY-RIG-INSPECTION'), { breathing_air: 'NO', monitor__1__brand: 'QA', monitor__1__result: 'PASS', monitor__2__brand: 'QA', monitor__2__result: 'REPAIR' }, (field) => field.required && !field.visibleWhen);
+    expect(formProblems(appFormBody(definition, values, null).sections).filter((problem) => problem.kind === 'ITEM')).toHaveLength(1);
   });
 
   it('leaves questions of any other form as they were', () => {

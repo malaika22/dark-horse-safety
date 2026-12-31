@@ -17,6 +17,8 @@ import {
 } from '../../mobile/mobile-form-schema';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsService } from '../../common/services/record-events.service';
+import { READY_FORMS } from '../../forms/ready-form-templates';
+import { readyFormCode, readyTemplateOf } from '../../forms/ready-forms';
 import { isRequiredForm, requiredFormsOf } from '../../forms/required-forms';
 import { PrismaService } from '../../prisma/prisma.service';
 import { linkedWorkOrderPhotos } from '../../common/r2-media';
@@ -120,14 +122,17 @@ export const FIELD_LIBRARY = [
 
 /** The client's GoCanvas forms (load-handoff-links.cjs): history, read-only here. */
 export const isClientForm = (code: string) => code.startsWith('SF-HANDOFF-');
-/** "SF-HOT-WORK-CHECK". Never a client form's code: "Handoff checklist" would be read-only. */
+/**
+ * "SF-HOT-WORK-CHECK". Never a client form's code ("Handoff checklist" would be read-only), nor one of a ready template
+ * ("Ready JSA" would be filed as a JSA).
+ */
 export const formCode = (title: string) => {
   const slug = title
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '-')
     .slice(0, 24)
     .replace(/^-|-$/g, '');
-  return `SF-${/^HANDOFF\b/.test(slug) ? 'FORM-' : ''}${slug || 'FORM'}`;
+  return `SF-${/^(?:HANDOFF|READY)\b/.test(slug) ? 'FORM-' : ''}${slug || 'FORM'}`;
 };
 const CLIENT_READ_ONLY =
   "GoCanvas form from the client's history: read-only. Its questions were not captured; each submission shows its own answers.";
@@ -450,6 +455,61 @@ export class SafetyFormsService {
         title,
         version: 'V1.0',
         definition: [],
+        updatedByName: actor,
+      },
+    });
+    return this.getOne(id);
+  }
+
+  /** The ready templates, each with the forms already made from it: `older` ones were made before its questions changed. */
+  async templates() {
+    const forms = await this.prisma.safetyForm.findMany({
+      where: {
+        OR: READY_FORMS.map(({ code }) => ({ code: { startsWith: code } })),
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, code: true, title: true, status: true },
+    });
+    return {
+      data: {
+        items: READY_FORMS.map((ready) => ({
+          code: ready.code,
+          title: ready.title,
+          about: ready.about,
+          approved: ready.approved,
+          sections: ready.sections,
+          forms: forms.flatMap(({ code, ...form }) => {
+            const made = readyTemplateOf(code);
+            return made?.template === ready.code
+              ? [{ ...form, older: made.edition < ready.edition }]
+              : [];
+          }),
+        })),
+      },
+    };
+  }
+
+  /** A draft with all the questions of a ready template. A second one gets a number behind its name. */
+  async createFromTemplate(code: string, actor: string) {
+    const ready = READY_FORMS.find((one) => one.code === code);
+    if (!ready) throw new NotFoundException('Template not found');
+    const taken = new Set(
+      (
+        await this.prisma.safetyForm.findMany({
+          where: { title: { startsWith: ready.title, mode: 'insensitive' } },
+          select: { title: true },
+        })
+      ).map(({ title }) => title.toLowerCase()),
+    );
+    let title = ready.title;
+    for (let n = 2; taken.has(title.toLowerCase()); n++)
+      title = `${ready.title} (${n})`;
+    const { id } = await this.prisma.safetyForm.create({
+      data: {
+        code: readyFormCode(ready.code, ready.edition),
+        title,
+        version: 'V1.0',
+        definition: ready.sections,
         updatedByName: actor,
       },
     });

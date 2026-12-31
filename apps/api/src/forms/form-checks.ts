@@ -66,7 +66,7 @@ function gasOf({ columns, rows }: Table) {
 
 // ---- Inspected items --------------------------------------------------------------------------------------------
 
-const ASKS_STATE = /CONDITION|PASS OR FAIL|RESULT|^(?:AIR HOSE|HOSE REEL|REGULATOR|CYLINDER FITTING)$/i;
+const ASKS_STATE = /CONDITION|PASS OR FAIL|PASS \/ FAIL|RESULT|^(?:AIR HOSE|HOSE REEL|REGULATOR|CYLINDER FITTING)$/i;
 const BAD_STATE = /^(?:FAIL(?:ED)?|BAD|POOR|REPAIR|OUT OF SERVICE|DAMAGED|DEFECTIVE|(?:REQUIRES|NEEDS) (?:REPAIR|SERVICE|REPLACEMENT))$/i;
 
 /** The technician's own word that an item did not pass. "NA", "FAIR" and a blank are not. */

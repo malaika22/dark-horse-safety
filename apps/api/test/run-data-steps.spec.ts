@@ -123,7 +123,6 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
-      'ready-forms',
       'time-jobs',
       'expense-people',
     ]);
@@ -132,9 +131,9 @@ describe('data steps runner', () => {
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(12);
+    expect(second.done).toHaveLength(11);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 12 steps are done',
+      'Data steps: nothing to do, all 11 steps are done',
     ]);
   });
 
@@ -142,10 +141,9 @@ describe('data steps runner', () => {
     const db = bench();
     db.exits.handoff = 1;
     const first = await db.start();
-    // The ready-made forms need none of the client's records.
-    expect(db.started).toEqual(['media-ties', 'handoff', 'ready-forms']);
+    expect(db.started).toEqual(['media-ties', 'handoff']);
     expect(first).toMatchObject({
-      ran: ['media-ties', 'ready-forms'],
+      ran: ['media-ties'],
       failed: ['handoff'],
       waiting: [
         'links',
@@ -220,7 +218,7 @@ describe('data steps runner', () => {
     expect(db.started).toEqual(['media-ties']);
   });
 
-  it("on today's live markers starts no base, supplement or v8 load: only the photo-tie and links loaders, which never had a marker, the pay sealing, the two job detail steps, the ready-made forms and the people of the expenses", async () => {
+  it("on today's live markers starts no base, supplement or v8 load: only the photo-tie and links loaders, which never had a marker, the pay sealing, the two job detail steps and the people of the expenses", async () => {
     const db = bench(LIVE_MARKERS);
     const first = await db.start();
     // One run of the links loader: v8 was done before it, so it also counts as the run after v8.
@@ -230,7 +228,6 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
-      'ready-forms',
       'time-jobs',
       'expense-people',
     ]);
@@ -246,7 +243,6 @@ describe('data steps runner', () => {
       'pay-sealed',
       'job-contacts',
       'job-po',
-      'ready-forms',
       'time-jobs',
       'expense-people',
     ]);
@@ -267,7 +263,6 @@ describe('data steps runner', () => {
         'step:pay-sealed': '1',
         'step:job-contacts': '1',
         'step:job-po': '1',
-        'step:ready-forms': '1',
         'step:time-jobs': '1',
         'step:expense-people': '1',
       },
@@ -287,7 +282,6 @@ describe('data steps runner', () => {
       'step:pay-sealed': '1',
       'step:job-contacts': '1',
       'step:job-po': '1',
-      'step:ready-forms': '1',
       'step:time-jobs': '1',
       'step:expense-people': '1',
       'supplement-links': 'customers,quotes',
@@ -314,7 +308,6 @@ describe('data steps runner', () => {
       'step:links-after-v8': '1',
       'step:job-contacts': '1',
       'step:job-po': '1',
-      'step:ready-forms': '1',
       'step:time-jobs': '1',
       'step:expense-people': '1',
     };

@@ -19,7 +19,7 @@ describe('where a filed form opens', () => {
     expect(filedHref({ ...row, kind: 'rental-equipment' })).toBe(
       '/forms/asset~2025%201-X',
     );
-    // The code of a form made in the app is its kind.
+    // The code of a form made in the app is its kind, except one made from a ready template: that has the client's.
     expect(filedHref({ ...row, kind: 'SF-READY-JSA', client: false })).toBe(
       '/forms/row-1',
     );
@@ -32,6 +32,9 @@ describe('where a filed form opens', () => {
     expect(filedHref({ ...row, kind: 'incident-investigation' })).toBe(
       '/safety/incidents/2025%201-X',
     );
+    // A stop card or an investigation filed in the app made no such record.
+    for (const kind of ['bbs-stop-card', 'incident-investigation'])
+      expect(filedHref({ ...row, kind, client: false })).toBe('/forms/row-1');
     const ticket = { ...row, kind: 'sales-ticket' };
     expect(filedHref({ ...ticket, ticket: 't1', job: 'j1' })).toBe(
       '/operations/sales-tickets/t1',
@@ -50,6 +53,8 @@ describe('the code of a new form', () => {
       'SF-A-VERY-LONG-NAME-FOR-A-F',
     );
     expect(formCode('Handoff JSA')).toBe('SF-FORM-HANDOFF-JSA');
+    // Only a form made from a ready template has a code of one.
+    expect(formCode('Ready JSA')).toBe('SF-FORM-READY-JSA');
     expect(formCode('¿?')).toBe('SF-FORM');
   });
 });

@@ -65,10 +65,32 @@ export class SafetyFormsController {
     return this.service.create(dto.title, await this.actor(user));
   }
 
-  @Get('client')
+  @UseGuards(AdminGuard)
+  @Get('templates')
   @ApiOperation({
     summary:
-      "The client's old forms by name, with how many were filed on each",
+      'The ready templates with their questions, and the forms already made from each (admins only)',
+  })
+  templates() {
+    return this.service.templates();
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('templates/:code')
+  @ApiOperation({
+    summary:
+      'Start a form from a ready template, as a draft with all its questions (admins only)',
+  })
+  async createFromTemplate(
+    @Param('code') code: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.createFromTemplate(code, await this.actor(user));
+  }
+
+  @Get('client')
+  @ApiOperation({
+    summary: "The client's old forms by name, with how many were filed on each",
   })
   clientForms() {
     return this.filedList.clientForms();

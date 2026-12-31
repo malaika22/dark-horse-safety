@@ -41,10 +41,14 @@ const line = (id: string) => {
   return group ? { group, number: Number(number) } : null;
 };
 
+/** What a technician is asked: words to read are no question, and the lines of a group ask the same again. */
+export const askedQuestions = (sections: SafetyFormSection[]) =>
+  sections.flatMap((section) => section.fields).filter((field) => !field.type.startsWith("STATIC_") && (line(field.id)?.number ?? 1) === 1);
+
 function Question({ field, asked }: { field: SafetyFormField; asked: string | null }) {
   return (
     <div className="min-w-0 break-words">
-      <p>
+      <p className="whitespace-pre-line">
         {formText(field.label)}
         {field.required ? <span className="text-[13px] text-[#FFB900]"> · Required</span> : null}
       </p>

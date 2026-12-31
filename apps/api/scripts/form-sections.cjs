@@ -44,10 +44,14 @@ const JSA = {
     ],
     NAME: ['Crew sign-off', { safety, first: ['NAME', 'COMPANY & POSITION', 'IS TRAINING VALID?', 'TIME STAMP'] }],
   },
-  // From 24 January 2026 the form asks the state of 13 life-saving rule (LSR) steps; the export kept no names for them.
+  // From 24 January 2026 the form asks the state of 13 life-saving rules (LSR). The export kept no names for them: these
+  // are from the client's approved form, in its order.
   // The older form has one STATUS, the JSA's own.
   rename: (q, answers) => (q === 'STATUS' && 'STATUS.1' in answers ? 'STATUS.0' : q),
-  shown: Object.fromEntries([...Array.from({ length: 13 }, (_, i) => [`STATUS.${i}`, `LSR STEP ${i + 1}`]), ['STATUS.13', 'STATUS']]),
+  shown: Object.fromEntries([
+    'CONFINED SPACE ENTRY', 'BYPASSING SAFETY CONTROLS', 'ENERGY ISOLATION', 'ELECTRICAL', 'EXCAVATION', 'SAFE MECHANICAL LIFTING', 'HOT WORK',
+    'WORKING AROUND MOBILE EQUIPMENT', 'WORKING AT HEIGHTS', 'BREAKING CONTAINMENT', 'DRIVING', 'WORK AUTHORIZATION', 'LINE OF FIRE', 'STATUS',
+  ].map((name, i) => [`STATUS.${i}`, name])),
   notLoaded: ['CONTACT NAME & PHONE NUMBER', 'NAME OF CREW MEMBER TRANSLATING', 'SIGNATURE OF TRANSLATOR',
     'STOP - PLEASE EXPLAIN WHY YOU HAVE NOT COMPLETED AN EQUIPMENT INSPECTION'],
   inHeader: ['WORK NUMBER', 'WORK ORDER NUMBER', 'STATUS'],

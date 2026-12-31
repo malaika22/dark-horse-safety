@@ -81,10 +81,12 @@ describe('a filed form, as it was filled in', () => {
   it('never calls blank what the form did not ask, or what we do not hold', async () => {
     const all = (body: FormBody) => JSON.stringify(body);
     // The new version's questions are not on a 2024 form, nor the old ones on a form of today.
-    expect(all(await jsa('2024-05-01'))).not.toContain('LSR STEP 1');
+    expect(all(await jsa('2024-05-01'))).not.toContain('ENERGY ISOLATION');
     const today = await jsa('2026-06-01', [{ source_row: 1, fields: { 'COMPANY NAME': 'Example Oil' } }]);
     expect(all(today)).not.toContain('HAVE YOU WALKED YOUR WORK AREA?');
-    expect(section(today, 'Life-saving rule steps')?.notHeld).toHaveLength(13);
+    const rules = section(today, 'Life-saving rule steps')?.notHeld;
+    expect(rules).toHaveLength(13);
+    expect([rules?.[0], rules?.[12]]).toEqual(['CONFINED SPACE ENTRY', 'LINE OF FIRE']);
     const job = section(await jsa(), 'Job details');
     expect(job?.notHeld).toEqual(['CONTACT NAME & PHONE NUMBER']);
     expect(job?.blank).not.toContain('CONTACT NAME & PHONE NUMBER');

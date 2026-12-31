@@ -1,6 +1,6 @@
 /** Short forms the client writes; they stay in capitals. */
 const SHORT_FORMS = new Set(
-  "ABC AED ANSI AQR ASAP BBS BOP BW CBRN CGA CO2 CPR CSA DHS DOT EHS EIN EMS EOD ESD FR GFCI GPS H2S HQ HR HSE IADC ID JHA JSA LEL LLC LLP LOTO LP LPG LSR MSA NA NM NORM OL OSHA PDF PEC PIC PID PM PO PPE PPM PSI PTO PTW PVC QA QHSE RAE SCBA SDS SIMOPS SOP SRB SSE ST TBT TWA TX UL US USA VIN VOC WO XL XT XTII".split(" "),
+  "ABC AED ANSI AQR ASAP BBS BC BOP BW CBRN CGA CO2 CPR CSA DBA DHS DOT EHS EIN EMS EOD ESD FR GFCI GPS H2S HQ HR HSE IADC ID II JHA JSA LEL LLC LLP LOTO LP LPG LSR MSA NA NM NORM OL OSHA PDF PEC PIC PID PK PM PO PPE PPM PSI PTO PTW PVC QA QHSE RAE SCBA SDS SIMOPS SOP SRB SSE ST TBT TWA TX UL US USA VIN VOC WO XL XT XTII".split(" "),
 );
 const LITTLE_WORDS = new Set(["A", "AN", "AND", "AT", "BY", "FOR", "IN", "OF", "ON", "OR", "THE", "TO", "WITH"]);
 const SHORT_WORDS = new Set("ACE AIR ALL BAY BIG BOB CAR CO DAN DAY DR EL GAS INC JAL JIM JOB JOE JR KIM LAB LEE LOS MAX MR MRS NEW NO OAK OIL OLD ONE PAD PIT RAY RED RIG RIO ROB ROY SAM SAN SKY SR SUN TED TIM TOM TOP TWO WAY".split(" "));
@@ -42,8 +42,8 @@ export function nameCase(text: string): string {
   });
 }
 
-/** What the client's forms write in capitals but is read letter by letter: "N/A", "S/N", "07:00 AM", the gas "CO (PPM)", "D" ring. */
-const KEPT = /\b[NS]\/[AN]\b|(?<=\d ?)[AP]M\b|\bCO(?= \((?:\d|PPM))|^CO$|"[A-Z]"/g;
+/** What the client's forms write in capitals but is read letter by letter: "N/A", "S/N", "07:00 AM", the gas "CO (PPM)", "D" ring, a meter, a class "K" extinguisher. */
+const KEPT = /\b[NS]\/[AN]\b|(?<=\d ?)[AP]M\b|\bCO(?= \((?:\d|PPM))|^(?:CO|K)$|"[A-Z]"|\bBW MAX\b/g;
 /**
  * After ". ", "? " or a new line, and after "1. "; not after a short form ("ETC. ", "NO. "), nor where a long line only
  * goes on in the next.
