@@ -45,3 +45,32 @@ export function shiftInstants(e: ShiftRow): { clockInAt: Date | null; clockOutAt
   const nextDay = inMin !== null && outMin < inMin;
   return { clockInAt, clockOutAt: yardInstant(day, outMin + (nextDay ? DAY_MIN : 0)) };
 }
+
+type Pause = { startedAt: Date; endedAt: Date | null };
+type WorkedRow = ShiftRow & { billable: boolean; nonBillableHours?: unknown; payrollHours?: unknown };
+
+/** Hours from start to end without the pauses in between, to two decimals. A pause never ended runs until the end. */
+export function workedHours(from: Date, to: Date, pauses: Pause[]) {
+  const within = (at: Date) => Math.min(Math.max(at.getTime(), from.getTime()), to.getTime());
+  const paused = pauses.reduce((sum, p) => sum + within(p.endedAt ?? to) - within(p.startedAt), 0);
+  return Math.round(Math.max(0, to.getTime() - from.getTime() - paused) / 36_000) / 100;
+}
+
+/** Every field of an entry that holds its hours, so what is shown, billed and paid never differ after a change of time. */
+export const hoursData = (entry: Pick<WorkedRow, 'billable' | 'nonBillableHours' | 'payrollHours'>, hours: number) => ({
+  hours,
+  workHours: hours,
+  billableHours: entry.billable ? Math.round(Math.max(0, hours - Number(entry.nonBillableHours ?? 0)) * 100) / 100 : 0,
+  nonBillableHours: entry.billable ? undefined : hours,
+  // Only over hours the office had set for pay before.
+  payrollHours: entry.payrollHours == null ? undefined : hours,
+});
+
+/** An entry with another clock-in or clock-out; null while one of the two times is not known. */
+export function changedTime(entry: WorkedRow, change: { clockIn?: string | null; clockOut?: string | null }, pauses: Pause[]) {
+  const clockIn = change.clockIn ?? entry.clockIn;
+  const clockOut = change.clockOut ?? entry.clockOut;
+  const { clockInAt, clockOutAt } = shiftInstants({ ...entry, clockIn, clockOut });
+  if (!clockInAt || !clockOutAt) return null;
+  return { clockIn, clockOut, clockInAt, clockOutAt, ...hoursData(entry, workedHours(clockInAt, clockOutAt, pauses)) };
+}

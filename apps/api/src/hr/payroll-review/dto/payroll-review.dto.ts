@@ -1,5 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  ArrayNotEmpty,
+  Equals,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
 
 // Payroll Review and Payroll Export list the same rows with the same statuses (payrollStatus()).
@@ -53,9 +61,16 @@ export class AskEmployeeDto {
   message?: string;
 }
 
-export class ResolveGpsDto {
-  @IsIn(['confirm', 'error'])
-  action!: 'confirm' | 'error';
+export class ProcessOffCycleDto {
+  /** The requests the preview showed: nothing else is processed. */
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  ids!: string[];
+
+  /** Never by accident: the page sends it after its question was answered with yes. */
+  @Equals(true, { message: 'Confirm the run first' })
+  confirm!: boolean;
 }
 
 export class UnlockCycleDto {

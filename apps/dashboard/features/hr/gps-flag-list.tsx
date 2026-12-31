@@ -3,23 +3,25 @@
 import * as React from "react";
 import { DashboardBadge, DashboardPanel, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, cn, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import { hrApi, type HrGpsFlagDetail, type HrGpsFlagListItem, type HrGpsFlagsOverview } from "@/lib/hr-api";
+import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useRememberListUrl, useUrlParams } from "@/lib/use-url-search";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { RecordLoad, useRecordData } from "@/features/records/record-list";
+import { FilterChip, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RejectGpsFlagModal, RequestMoreInfoModal } from "./gps-flag-modals";
 
 /** The open flag, kept in the address so links and refresh keep it. */
-const URL_DEFAULTS = { id: "" };
+const URL_DEFAULTS = { id: "", view: "" };
 const muted = "text-[13px] leading-5 text-[#A1A1AA]";
 
 type Flag = HrGpsFlagListItem;
 const noGps = (flag: Flag) => flag.type === "GPS_UNAVAILABLE";
+const notAssigned = (flag: Flag) => flag.type === "NOT_ASSIGNED";
 const eventWords = (flag: Flag) => (flag.at === "CLOCK_OUT" ? "clock-out" : "clock-in");
 /** "No GPS at clock-in" */
-const problemWords = (flag: Flag) => (noGps(flag) ? `No GPS at ${eventWords(flag)}` : flag.type === "OUTSIDE_GEOFENCE" ? `Outside the job site at ${eventWords(flag)}` : flag.typeLabel);
+const problemWords = (flag: Flag) => (notAssigned(flag) ? "Not assigned to the job" : noGps(flag) ? `No GPS at ${eventWords(flag)}` : flag.type === "OUTSIDE_GEOFENCE" ? `Outside the job site at ${eventWords(flag)}` : flag.typeLabel);
 const DECISIONS: Record<string, string> = { MORE_INFO: "Waiting for the technician", ACCEPTED: "Accepted", REJECTED: "Rejected" };
 const stateWords = (flag: Flag) => DECISIONS[flag.decision] ?? (flag.explained ? "Explained" : "No explanation yet");
 const isOpen = (flag: Flag) => ["PENDING", "MORE_INFO"].includes(flag.decision);
@@ -150,15 +152,36 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
   const { askConfirm, dialogs } = useCrmDialogs();
   const [asking, setAsking] = React.useState<"reject" | "info" | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const flags = overview?.flags ?? [];
+  const past = url.view === "DECIDED";
+  const flags = (past ? overview?.decided : overview?.flags) ?? [];
   const id = url.id || flags[0]?.id || "";
   const loaded = useRecordData(id, () => (id ? hrApi.getGpsFlag(id) : Promise.resolve({ data: null })));
   const flag = loaded.data?.id === id ? loaded.data : null;
 
   if (!overview) return <RecordLoad what="the GPS flags" error={error} onRetry={onChanged} />;
+  const views = (
+    <div className="flex flex-wrap items-center gap-2">
+      {[
+        { view: "", label: "To decide", n: overview.kpis.openFlags },
+        { view: "DECIDED", label: "Decided", n: overview.decidedCount },
+      ].map(({ view, label, n }) => (
+        <FilterChip key={label} on={url.view === view} onClick={() => setUrl({ view, id: "" })}>
+          {label} ({n.toLocaleString("en-US")})
+        </FilterChip>
+      ))}
+    </div>
+  );
   if (!id) {
     return (
-      <RecordEmpty icon="clipboard" title="No GPS flag waits for a decision" later="A clock-in or clock-out from the phone shows here when it had no GPS or was away from the job site." action={{ label: "Refresh", onClick: onChanged }} />
+      <div className="space-y-4">
+        {views}
+        <RecordEmpty
+          icon="clipboard"
+          title={past ? "No GPS flag was decided yet" : "No GPS flag waits for a decision"}
+          later="A clock-in or clock-out from the phone shows here when it had no GPS, was away from the job site, or was on a job the person is not assigned to."
+          action={{ label: "Refresh", onClick: onChanged }}
+        />
+      </div>
     );
   }
   const refresh = () => {
@@ -189,11 +212,12 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
 
   return (
     <div className="space-y-4">
-      {flags.length ? (
+      {views}
+      {flags.length && !past ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={3}>
             <DashboardStatCell title="Open flags" value={String(kpis.openFlags)} meta="Waiting for a decision" />
-            {flags.every(noGps) ? null : <DashboardStatCell title="Average distance" value={kpis.avgDistance.toLowerCase()} meta="From the job site" />}
+            {flags.every((row) => noGps(row) || notAssigned(row)) ? null : <DashboardStatCell title="Average distance" value={kpis.avgDistance.toLowerCase()} meta="From the job site" />}
             <DashboardStatCell title="Oldest flag" value={`${oldest} ${oldest === 1 ? "day" : "days"}`} meta="Since the clock-in or clock-out" />
           </DashboardStatRow>
         </DashboardStatGrid>
@@ -213,11 +237,11 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
                   >
                     <span className="flex justify-between gap-2">
                       <span className="min-w-0 break-words">{personCase(row.employee)}</span>
-                      {noGps(row) ? null : <span className="shrink-0">{row.distanceLabel.toLowerCase()}</span>}
+                      {noGps(row) || notAssigned(row) ? null : <span className="shrink-0">{row.distanceLabel.toLowerCase()}</span>}
                     </span>
                     <span className={cn("flex justify-between gap-2", muted)}>
                       <span>{formatYardDateTime(row.eventAt)}</span>
-                      <span className="shrink-0">{row.ageLabel.toLowerCase()}</span>
+                      {past ? null : <span className="shrink-0">{row.ageLabel.toLowerCase()}</span>}
                     </span>
                     <span className={cn("block", muted)}>
                       {problemWords(row)}. {stateWords(row)}
@@ -227,7 +251,7 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
               ))}
             </ul>
           ) : (
-            <EmptyLine>No other flag waits for a decision</EmptyLine>
+            <EmptyLine>{past ? "No other flag was decided" : "No other flag waits for a decision"}</EmptyLine>
           )}
         </DashboardPanel>
 
@@ -255,7 +279,8 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
               <Facts
                 items={[
                   { label: `Time of the ${eventWords(flag)}`, value: formatYardDateTime(flag.eventAt) },
-                  { label: "Flag age", value: flag.flagAge.toLowerCase() },
+                  { label: "Flag age", value: isOpen(flag) ? flag.flagAge.toLowerCase() : null },
+                  { label: "Decided", value: flag.decidedAt ? [formatYardDateTime(flag.decidedAt), flag.decidedBy && `by ${personCase(flag.decidedBy)}`].filter(Boolean).join(" ") : null },
                   { label: "Work order", value: flag.workOrder },
                   { label: "Customer", value: flag.customer ? nameCase(flag.customer) : null },
                   { label: "Rejected because", value: flag.rejectReason ? (REJECTED_FOR[flag.rejectReason] ?? flag.rejectReason) : null },
@@ -309,9 +334,9 @@ function Photo({ flag }: { flag: HrGpsFlagDetail }) {
   return (
     <div>
       <h3 className={cn("mb-1", muted)}>Photo</h3>
-      <a href={flag.photoLabel!} target="_blank" rel="noreferrer" className="flex items-center gap-3">
+      <a href={assetUrl(flag.photoLabel)} target="_blank" rel="noreferrer" className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- an uploaded file, not a build asset */}
-        <img src={flag.photoLabel!} alt="Photo attached by the technician" className="h-14 w-14 shrink-0 rounded-lg border-[0.5px] border-[#27272A] object-cover" />
+        <img src={assetUrl(flag.photoLabel)} alt="Photo attached by the technician" className="h-14 w-14 shrink-0 rounded-lg border-[0.5px] border-[#27272A] object-cover" />
         <span className="text-[14px] text-[#60A5FA] underline">Open photo</span>
       </a>
       {flag.photoMeta ? <p className={cn("mt-1", muted)}>{flag.photoMeta}</p> : null}

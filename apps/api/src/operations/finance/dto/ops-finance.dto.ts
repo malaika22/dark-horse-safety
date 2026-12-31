@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsIn,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -12,6 +13,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { HOURS_RESULTS, type HoursResult } from '../../common/ticket-billing';
+import { BILLING_VIEWS, type BillingView } from '../billing-list';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -40,8 +43,20 @@ export class MarkBillingReviewedDto {
   markNetsuiteUpdated?: boolean;
 }
 
-/** Billing list: status = one reconciliation status (default: every exception); cycleId = a pay cycle or "all". */
+/** The Billing page: one view, and in it one hours result. status: a link from before the views. cycleId: a pay cycle, "current" or "all". */
 export class BillingListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @IsIn(BILLING_VIEWS)
+  view?: BillingView;
+
+  @IsOptional()
+  @IsIn(HOURS_RESULTS)
+  hours?: HoursResult;
+
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
   @IsOptional()
   @IsString()
   status?: string;
@@ -49,13 +64,21 @@ export class BillingListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsString()
   cycleId?: string;
+
+  /** Each app ticket with its lines, for the export that is typed into NetSuite. */
+  @IsOptional()
+  @IsIn(['1'])
+  lines?: '1';
 }
 
-/** NetSuite queue: status = one export status. */
-export class NetsuiteListQueryDto extends ListQueryDto {
+export class InvoiceNotesDto {
   @IsOptional()
   @IsString()
-  status?: string;
+  invoiceNotes?: string;
+
+  @IsOptional()
+  @IsString()
+  netsuiteRef?: string;
 }
 
 export class PoLineItemDto {

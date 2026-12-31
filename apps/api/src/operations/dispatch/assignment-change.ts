@@ -53,7 +53,10 @@ function asksAgain(row: AssignmentRow, data: Prisma.DispatchAssignmentUncheckedU
  * Changes one assignment and tells the technician, both or neither. Only if it is still as it was read: when two
  * people decide at once the second is refused, so nobody is told twice. `also`: one more sentence for the notice.
  */
-export async function changeAssignment(tx: Prisma.TransactionClient, row: AssignmentRow, user: AuthUser, data: Prisma.DispatchAssignmentUncheckedUpdateManyInput, also?: string) {
+export async function changeAssignment(tx: Prisma.TransactionClient, row: AssignmentRow, user: AuthUser, change: Prisma.DispatchAssignmentUncheckedUpdateManyInput, also?: string) {
+  // A yes counts for the one who gave it: somebody else has to answer for themselves.
+  const handedOver = Boolean(change.employeeId) && change.employeeId !== row.employeeId && (change.status ?? row.status) === DispatchAssignmentStatus.ACCEPTED;
+  const data = handedOver ? { ...change, status: DispatchAssignmentStatus.POSTED, acceptedAt: null, responseMinutes: null } : change;
   const { count } = await tx.dispatchAssignment.updateMany({
     where: {
       id: row.id,
@@ -73,11 +76,12 @@ export async function changeAssignment(tx: Prisma.TransactionClient, row: Assign
 /** The columns of an assignment on its new day: what was sent stays sent, anything else waits to be posted. */
 export function movedTo(row: AssignmentRow, day: Date, actor: string, reason: string) {
   const sent = row.status === DispatchAssignmentStatus.POSTED || row.status === DispatchAssignmentStatus.ACCEPTED;
+  const [from, to] = [row.scheduledDate, day].map((date) => date.toISOString().slice(0, 10));
   return {
     scheduledDate: day,
     status: sent ? row.status : DispatchAssignmentStatus.TO_DISPATCH,
     conflictKind: 'NONE',
     conflictLabel: null,
-    notes: appendNote(row.notes, `RESCHEDULED ${row.scheduledDate.toISOString().slice(0, 10)} → ${day.toISOString().slice(0, 10)}`, actor, reason),
+    notes: appendNote(row.notes, from === to ? `CHANGED ${to}` : `RESCHEDULED ${from} → ${to}`, actor, reason),
   } satisfies Prisma.DispatchAssignmentUncheckedUpdateManyInput;
 }

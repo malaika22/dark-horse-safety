@@ -67,6 +67,13 @@ describe("pages that became a tab of another page", () => {
     for (const form of ["new", "[id]/edit"]) expect(existsSync(join(DASHBOARD, "app/(app)/crm/route-rules", form, "page.tsx"))).toBe(true);
   });
 
+  it("include NetSuite and the invoice preview; an invoice has its own page", async () => {
+    for (const from of ["/operations/netsuite", "/operations/netsuite/:id/error", "/operations/invoices/:id"]) expect([from, page(from)]).toEqual([from, false]);
+    expect(await opens("/operations/netsuite")).toBe("/operations/billing");
+    expect(page("/operations/billing/invoices/:id")).toBe(true);
+    expect(texts.filter(({ text }) => text.includes("/operations/netsuite")).map(({ file }) => file)).toEqual([]);
+  });
+
   it("include Mobile Sync; one sync error keeps its page", () => {
     expect(moved).toContainEqual({ from: "/settings/mobile-sync", to: "/settings/integrations", tab: "mobile-sync" });
     expect(existsSync(join(DASHBOARD, "app/(app)/settings/mobile-sync/errors/[code]/page.tsx"))).toBe(true);
@@ -91,6 +98,28 @@ describe("pages that became a tab of another page", () => {
     const gone = [...moved.map(({ from }) => from), ...merged];
     const left = [...texts, ...apiTexts].flatMap(({ file, text }) => gone.filter((from) => (from.endsWith("/:id") ? new RegExp(`["'\`]${from.slice(0, -3)}(\\$\\{|"\\s*\\+)`) : new RegExp(`["'\`]${from}["'\`?]`)).test(text)).map((from) => `${file}: ${from}`));
     expect(left).toEqual([]);
+  });
+});
+
+describe("a customer's expenses, now in the list of all expenses", () => {
+  const sources = ["/crm/accounts/:id/expenses", "/crm/accounts/:id/expenses/new", "/crm/accounts/:id/expenses/:expense"];
+
+  it("open the same customer, the form and the same expense there", async () => {
+    const all = await nextConfig.redirects!();
+    // In this order: Next takes the first that fits, and "new" would also fit as an expense.
+    expect(all.filter(({ source }) => sources.includes(source)).map(({ source, destination }) => [source, destination])).toEqual([
+      [sources[0], "/operations/expenses?customer=:id&period=all"],
+      [sources[1], "/operations/expenses?customer=:id&period=all&new=1"],
+      [sources[2], "/operations/expenses?customer=:id&period=all&open=:expense"],
+    ]);
+    expect(page("/operations/expenses")).toBe(true);
+    expect(existsSync(join(DASHBOARD, "app/(app)/crm/accounts/[id]/expenses"))).toBe(false);
+    // Its working function has no other place, so it stays.
+    expect(existsSync(join(DASHBOARD, "app/(app)/crm/accounts/[id]/card-reconciliation/page.tsx"))).toBe(true);
+  });
+
+  it("have no link left", () => {
+    expect([...texts, ...apiTexts].filter(({ text }) => /\/crm\/accounts\/[^"'`\s]*\/expenses/.test(text)).map(({ file }) => file)).toEqual([]);
   });
 });
 

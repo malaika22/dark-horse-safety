@@ -1,4 +1,4 @@
-import type { Prisma, SalesTicketOfficeLine } from '@prisma/client';
+import { Prisma, type SalesTicketOfficeLine } from '@prisma/client';
 
 type PacketRow = { detailPacket: Prisma.JsonValue | null };
 
@@ -44,13 +44,19 @@ export function fieldLine(l: {
 
 export type BillUnit = 'HOUR' | 'DAY' | 'MILE';
 
-/** Read from the item's name (the lines carry no unit); null when the name states none. */
-export function lineUnit(item: string): BillUnit | null {
-  if (/PER HOUR|HOURLY|TECH TIME|HRS|\/HR/i.test(item)) return 'HOUR';
-  if (/PER DAY|DAY RATE|DAILY|PER SHIFT/i.test(item)) return 'DAY';
-  if (/MILEAGE|PER MILE|MILES/i.test(item)) return 'MILE';
-  return null;
-}
+/** The unit is read from the item's name (the lines carry none), the first that fits. */
+const UNIT_NAMES: Record<BillUnit, RegExp> = {
+  HOUR: /PER HOUR|HOURLY|TECH TIME|HRS|\/HR/i,
+  DAY: /PER DAY|DAY RATE|DAILY|PER SHIFT/i,
+  MILE: /MILEAGE|PER MILE|MILES/i,
+};
+
+/** Null when the name states no unit. */
+export const lineUnit = (item: string): BillUnit | null =>
+  (Object.keys(UNIT_NAMES) as BillUnit[]).find((unit) => UNIT_NAMES[unit].test(item)) ?? null;
+
+/** The same test in a query, on a column `item`. */
+export const itemIs = (unit: BillUnit) => Prisma.sql`item ~* ${UNIT_NAMES[unit].source}`;
 
 /** The ticket's hours and hourly rate. Miles and days are priced per item, so they are never hours. */
 export function hourly(lines: TicketLine[]) {

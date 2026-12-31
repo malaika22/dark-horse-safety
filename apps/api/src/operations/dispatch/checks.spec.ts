@@ -32,14 +32,14 @@ describe('dispatch checks of a person', () => {
     const job = (code: string, startTime: string | null, endTime: string | null, on = day, dates = {}) => ({ assignmentId: code, workOrderId: `w-${code}`, code, span: spanOf({ day: on, startTime, endTime, job: dates }) });
     const said = (...jobs: ReturnType<typeof job>[]) => otherJobs({ ...person, otherJobs: jobs }, span).map((check) => [check.outcome, check.text]);
     expect(said(job('QA-1', '09:59', '12:00'), job('QA-2', '10:00', '12:00'), job('QA-3', '11:00', null))).toEqual([
-      ['BLOCK', 'Q. Tech is already on QA-1 at that time, 09:59 to 12:00.'],
-      ['OK', 'Q. Tech is also on QA-2, 10:00 to 12:00, which does not overlap.'],
-      ['WARNING', "Q. Tech is also on QA-3, from 11:00, no end time. Make sure the two don't overlap."],
+      ['BLOCK', 'Q. Tech is already on QA-1 at that time, 9:59 AM to 12:00 PM.'],
+      ['OK', 'Q. Tech is also on QA-2, 10:00 AM to 12:00 PM, which does not overlap.'],
+      ['WARNING', "Q. Tech is also on QA-3, from 11:00 AM, no end time. Make sure the two don't overlap."],
     ]);
     // The night before, past midnight into this day; and one that ended before midnight says nothing.
-    expect(said(job('QA-4', '22:00', '06:30', '2030-03-09'))).toEqual([['BLOCK', 'Q. Tech is already on QA-4 at that time, Mar 9 22:00 to Mar 10 06:30.']]);
+    expect(said(job('QA-4', '22:00', '06:30', '2030-03-09'))).toEqual([['BLOCK', 'Q. Tech is already on QA-4 at that time, Mar 9 10:00 PM to Mar 10 6:30 AM.']]);
     expect(said(job('QA-5', '14:00', '18:00', '2030-03-09'))).toEqual([['OK', 'Q. Tech has no other job that day.']]);
-    expect(otherJobs({ ...person, otherJobs: [job('QA-6', '06:00', '10:00')] }, spanOf({ day, job: {} }))[0].text).toBe("Q. Tech is also on QA-6, 06:00 to 10:00. This job has no start or no end time. Make sure the two don't overlap.");
+    expect(otherJobs({ ...person, otherJobs: [job('QA-6', '06:00', '10:00')] }, spanOf({ day, job: {} }))[0].text).toBe("Q. Tech is also on QA-6, 6:00 AM to 10:00 AM. This job has no start or no end time. Make sure the two don't overlap.");
   });
 
   it('counts a certificate as expired only when no renewal is good on that day', () => {

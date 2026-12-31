@@ -148,6 +148,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/fleet", breadcrumb: "Fleet & Assets / Fleet Dashboard", pageTitle: null },
   { path: "/operations/tech-messages", breadcrumb: "Operations / Technician messages", pageTitle: null },
   { path: "/operations/review", breadcrumb: "Operations / Review", pageTitle: null },
+  { path: "/operations/expenses", breadcrumb: "Operations / Expenses", pageTitle: null },
   {
     path: "/operations/purchase-orders/new",
     breadcrumb: "Operations / Purchase Orders",
@@ -158,11 +159,7 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     breadcrumb: "Operations",
     pageTitle: "Purchase Orders",
   },
-  {
-    path: "/operations/billing",
-    breadcrumb: "Operations",
-    pageTitle: "Billing Reconciliation",
-  },
+  { path: "/operations/billing", breadcrumb: "Operations / Billing", pageTitle: null },
   {
     path: "/operations/sales-tickets",
     breadcrumb: "Operations",
@@ -309,25 +306,6 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Accounts / Contacts / Edit Contact", pageTitle: null };
   }
 
-  // Expenses (customer-scoped) — before generic account detail match
-  if (/^\/crm\/accounts\/[^/]+\/expenses\/new$/.test(pathname)) {
-    return {
-      breadcrumb: "Accounts / Customers / Expenses / Add Expense",
-      pageTitle: "Expenses",
-    };
-  }
-  if (/^\/crm\/accounts\/[^/]+\/expenses\/[^/]+$/.test(pathname)) {
-    return {
-      breadcrumb: "Accounts / Customers / Expenses / Edit Expense",
-      pageTitle: "Expenses",
-    };
-  }
-  if (/^\/crm\/accounts\/[^/]+\/expenses$/.test(pathname)) {
-    return {
-      breadcrumb: "Accounts / Customers / Expenses",
-      pageTitle: "Expenses",
-    };
-  }
   if (/^\/crm\/accounts\/[^/]+\/card-reconciliation$/.test(pathname)) {
     return {
       breadcrumb: "Accounts / Customers / Card Reconciliation",
@@ -402,14 +380,8 @@ function headerMetaForPath(pathname: string): HeaderMeta {
       pageTitle: null,
     };
   }
-  if (/^\/operations\/billing\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Reconciliation / Detail", pageTitle: null };
-  }
-  if (/^\/operations\/netsuite\/[^/]+\/error$/.test(pathname)) {
-    return { breadcrumb: "Operations / NetSuite Error", pageTitle: null };
-  }
-  if (/^\/operations\/invoices\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Operations / Invoice Preview", pageTitle: null };
+  if (/^\/operations\/billing\/invoices\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "Operations / Billing / Invoice", pageTitle: null };
   }
   if (/^\/safety\/forms\/[^/]+\/preview$/.test(pathname)) {
     return { breadcrumb: "Safety & Comp. / Forms / Print Preview", pageTitle: null };

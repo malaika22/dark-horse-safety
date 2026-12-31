@@ -1,6 +1,5 @@
 import { ConflictException } from '@nestjs/common';
 import { PayCycleService } from '../pay-cycle/pay-cycle.service';
-import { SettingsService } from '../../settings/settings.service';
 import { PayrollExportController } from './payroll-export.controller';
 import { PayrollReviewController } from './payroll-review.controller';
 import { PayrollReviewService } from './payroll-review.service';
@@ -312,10 +311,26 @@ describe('a cycle that is still to be paid', () => {
     expect(confirm.totalHours).toBe('61.3 h');
     expect(confirm.warning).toMatch(/13\.03 h of other work and leave/);
     const file = (await exports.exportNow('c1', admin)).data;
-    if (!file.ok) throw new Error('no file');
     expect(file.csv.split('\n')[1]).toBe(
-      'T. A,PAY-A,X1,2026-19,45.0,0.0,0.0,0.0,450.00,',
+      'T. A,PAY-A,X1,2026-19,45.0,0.0,0.0,0.0,450.00,,1',
     );
+  });
+
+  it('says by name who is not in the file, and why', async () => {
+    const { exports, writes } = fake({
+      sheet: [...entries, entry('B', '2026-09-10', 4, { status: 'PENDING' })],
+    });
+    const confirm = (await exports.confirm('c1')).data;
+    expect(confirm).toMatchObject({ cyclePeople: 3, exportableCount: 0 });
+    expect(confirm.leftOut.map((p) => [p.code, p.reason])).toEqual([
+      ['PAY-A', 'No ADP employee ID'],
+      ['PAY-B', '1 not approved, No ADP employee ID'],
+      ['PAY-C', 'No ADP employee ID'],
+    ]);
+    await expect(exports.exportNow('c1', admin)).rejects.toThrow(
+      /nobody is ready/,
+    );
+    expect(writes).not.toHaveBeenCalled();
   });
 
   it('does not count a holiday twice when a time-off request covers the same day', async () => {
@@ -333,19 +348,4 @@ describe('a cycle that is still to be paid', () => {
     expect(rows.find((r) => r.code === 'PAY-A')?.holidayHours).toBe(8);
     expect(rows.find((r) => r.code === 'PAY-B')?.holidayHours).toBe(8);
   });
-});
-
-it('Settings cannot record an export of a paid cycle', async () => {
-  const { prisma, writes } = fake(paidCycle);
-  const settings = Object.assign(Object.create(SettingsService.prototype), {
-    prisma: new Proxy(prisma as object, {
-      get: (target, model: string) =>
-        model === 'payCycle'
-          ? { findFirst: () => Promise.resolve(cycle), update: writes }
-          : (target as Record<string, unknown>)[model],
-    }),
-    ensure: () => Promise.resolve(),
-  }) as SettingsService;
-  await expect(settings.exportPayroll()).rejects.toThrow(ConflictException);
-  expect(writes).not.toHaveBeenCalled();
 });

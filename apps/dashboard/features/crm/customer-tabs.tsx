@@ -32,6 +32,7 @@ import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-tim
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { InvoicesOf } from "@/features/operations/invoices";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { CrmHistoryModal } from "./crm-action-modals";
@@ -407,6 +408,7 @@ export function BillingTab({ customer }: { customer: Customer }) {
   return (
     <>
       <BalancePanel customer={customer} />
+      <InvoicesOf of={{ customerId: customer.id }} />
       {billed.length ? (
         <>
           <RecordPanel title="Billed" icon="document">

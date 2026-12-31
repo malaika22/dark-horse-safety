@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { settle, tell } from '../../mobile/notices';
+import { userName } from '../time-edit-requests/time-edit-requests.service';
 import { APP_ENTRY } from '../time-entries/client-rows';
 import { GpsFlagDecisionDto } from './dto/gps-flags.dto';
 
@@ -22,6 +23,7 @@ function shortName(first: string, last: string) {
 function typeLabel(type: HrGpsFlagType) {
   if (type === HrGpsFlagType.OUTSIDE_GEOFENCE) return 'Outside Geofence';
   if (type === HrGpsFlagType.GPS_UNAVAILABLE) return 'GPS Unavailable';
+  if (type === HrGpsFlagType.NOT_ASSIGNED) return 'Not Assigned To The Job';
   return 'Late Clock-In Location';
 }
 
@@ -61,6 +63,12 @@ function ageDays(d: Date) {
 /** eventType of a flag raised at the end of a shift; every other one is about the clock-in. */
 const CLOCK_OUT = 'CLOCK-OUT';
 
+const OPEN = [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO];
+/** shortcut: the newest decided flags only, page them once an office looks further back than this. */
+const DECIDED_SHOWN = 200;
+/** These two say nothing about a distance. */
+const noDistance = (type: HrGpsFlagType) => type === HrGpsFlagType.GPS_UNAVAILABLE || type === HrGpsFlagType.NOT_ASSIGNED;
+
 const REJECT_REASON: Record<HrGpsRejectReason, string | null> = {
   INSUFFICIENT_EXPLANATION: 'the explanation was not enough.',
   POLICY_VIOLATION: 'it goes against company policy.',
@@ -80,6 +88,8 @@ export class GpsFlagsService {
     distanceMi: { toNumber?: () => number } | number | string;
     decision: HrGpsFlagDecision;
     explanation: string | null;
+    decidedByName: string | null;
+    resolvedAt: Date | null;
     employee: { firstName: string; lastName: string };
   }) {
     const dist =
@@ -88,7 +98,6 @@ export class GpsFlagsService {
       'toNumber' in row.distanceMi
         ? row.distanceMi.toNumber!()
         : Number(row.distanceMi);
-    const unavailable = row.type === HrGpsFlagType.GPS_UNAVAILABLE;
     return {
       id: row.id,
       employeeId: row.employeeId,
@@ -97,12 +106,14 @@ export class GpsFlagsService {
       eventAt: row.eventAt.toISOString(),
       eventAtLabel: formatEventAt(row.eventAt),
       ageLabel: formatAge(row.eventAt),
-      distanceLabel: unavailable ? '-' : `${dist.toFixed(1)} MI`,
+      distanceLabel: noDistance(row.type) ? '-' : `${dist.toFixed(1)} MI`,
       distanceMi: dist,
       type: row.type,
       typeLabel: typeLabel(row.type),
       decision: row.decision,
       explained: Boolean(row.explanation),
+      decidedBy: row.decidedByName,
+      decidedAt: row.resolvedAt?.toISOString() ?? null,
     };
   }
 
@@ -128,6 +139,8 @@ export class GpsFlagsService {
     decision: HrGpsFlagDecision;
     rejectReason: HrGpsRejectReason | null;
     decisionNotes: string | null;
+    decidedByName: string | null;
+    resolvedAt: Date | null;
     employee: { firstName: string; lastName: string };
   }) {
     const list = this.mapListRow(row);
@@ -143,6 +156,8 @@ export class GpsFlagsService {
       title: `${list.employee} - ${row.eventType} - ${row.eventAt.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }).toUpperCase()}`,
       alertBanner: unavailable
         ? `GPS SIGNAL UNAVAILABLE AT ${row.eventType === CLOCK_OUT ? 'CLOCK-OUT' : 'CLOCK-IN'}`
+        : row.type === HrGpsFlagType.NOT_ASSIGNED
+        ? `CLOCKED IN ON ${row.workOrder ?? 'A JOB'} WITHOUT BEING ASSIGNED TO IT`
         : `${pastFenceLabel(dist, row.geofenceFt)} PAST THE ${row.geofenceFt} FT GEOFENCE (${dist.toFixed(1)} MI FROM SITE)`,
       timeOfEvent: list.eventAtLabel,
       workOrder: row.workOrder,
@@ -167,21 +182,15 @@ export class GpsFlagsService {
   }
 
   async overview() {
-    const open = await this.prisma.hrGpsFlag.findMany({
-      where: {
-        decision: {
-          in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO],
-        },
-      },
-      orderBy: { eventAt: 'desc' },
-      include: {
-        employee: { select: { firstName: true, lastName: true } },
-      },
-    });
+    const include = { employee: { select: { firstName: true, lastName: true } } };
+    const decidedOnes = { decision: { notIn: OPEN } };
+    const [open, decided, decidedCount] = await Promise.all([
+      this.prisma.hrGpsFlag.findMany({ where: { decision: { in: OPEN } }, orderBy: { eventAt: 'desc' }, include }),
+      this.prisma.hrGpsFlag.findMany({ where: decidedOnes, orderBy: { resolvedAt: { sort: 'desc', nulls: 'last' } }, take: DECIDED_SHOWN, include }),
+      this.prisma.hrGpsFlag.count({ where: decidedOnes }),
+    ]);
 
-    const withDistance = open.filter(
-      (r) => r.type !== HrGpsFlagType.GPS_UNAVAILABLE,
-    );
+    const withDistance = open.filter((r) => !noDistance(r.type));
     const avgDistance =
       withDistance.length === 0
         ? 0
@@ -203,6 +212,9 @@ export class GpsFlagsService {
           oldestMeta: 'Awaiting review',
         },
         flags: open.map((r) => this.mapListRow(r)),
+        /** Accepted and rejected, the last decided first. */
+        decided: decided.map((r) => this.mapListRow(r)),
+        decidedCount,
       },
     };
   }
@@ -231,11 +243,15 @@ export class GpsFlagsService {
     if (dto.decision === HrGpsFlagDecision.REJECTED && !dto.rejectReason) {
       throw new BadRequestException('Select a rejection reason');
     }
+    if (dto.decision === HrGpsFlagDecision.REJECTED && dto.rejectReason === HrGpsRejectReason.OTHER && !dto.notes?.trim()) {
+      throw new BadRequestException('Write down why it is rejected');
+    }
     if (dto.decision === HrGpsFlagDecision.MORE_INFO && !dto.notes?.trim()) {
       throw new BadRequestException('Enter a message to the technician');
     }
 
     const notes = dto.notes?.trim() || null;
+    const decidedByName = dto.decision === HrGpsFlagDecision.MORE_INFO ? null : await userName(this.prisma, userId);
     // A decision ends the review, so the entry no longer blocks payroll; asking for more info keeps it flagged, and so
     // does the entry's other flag (one at clock-in, one at clock-out) while it is undecided.
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -247,6 +263,7 @@ export class GpsFlagsService {
           rejectReason: dto.rejectReason ?? null,
           notifyVia: dto.notifyVia ?? null,
           decisionNotes: notes,
+          decidedByName,
           resolvedAt:
             dto.decision === HrGpsFlagDecision.MORE_INFO ? null : new Date(),
         },
@@ -258,7 +275,7 @@ export class GpsFlagsService {
         const open = await tx.hrGpsFlag.count({
           where: {
             timeEntryId: existing.timeEntryId,
-            decision: { in: [HrGpsFlagDecision.PENDING, HrGpsFlagDecision.MORE_INFO] },
+            decision: { in: OPEN },
           },
         });
         if (!open) await tx.timeEntry.updateMany({

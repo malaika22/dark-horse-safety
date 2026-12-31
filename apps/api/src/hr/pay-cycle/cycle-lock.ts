@@ -216,7 +216,7 @@ export async function lockCheck(db: Tx, cycle: Days & { id: string }) {
 }
 
 /** The cycle, held until the transaction ends: of two people at once, the second sees what the first one did. */
-async function holdCycle(tx: Tx, id: string) {
+export async function holdCycle(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM "PayCycle" WHERE id = ${id} FOR UPDATE`;
   const cycle = await tx.payCycle.findUnique({ where: { id } });
   if (!cycle) throw new NotFoundException('Pay cycle not found');

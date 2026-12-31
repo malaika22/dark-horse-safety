@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { RecordEventsModule } from '../../common/record-events.module';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   CardReconciliationsController,
@@ -7,6 +8,7 @@ import {
 import { CardReconciliationsService } from './card-reconciliations.service';
 
 @Module({
+  imports: [RecordEventsModule],
   controllers: [
     CardReconciliationsController,
     CustomerCardReconciliationsController,
