@@ -635,86 +635,29 @@ export const operationsApi = {
       body,
     ),
 
-  listRecurringSeries: (params?: {
-    page?: number;
-    pageSize?: number;
-    q?: string;
-    status?: string;
-  }) =>
-    api.get<
-      ApiList<RecurringWorkOrderSeries> & {
-        summary: { total: number; active: number; label: string };
-      }
-    >(`/operations/recurring-series${q(params)}`),
+  listRecurringSeries: (params?: { page?: number; pageSize?: number; q?: string; status?: string }) =>
+    api.get<ApiData<RecurringSeriesList>>(`/operations/recurring-series${q(params)}`),
 
-  getRecurringSeries: (id: string) =>
-    api.get<ApiData<RecurringSeriesDetail>>(
-      `/operations/recurring-series/${id}`,
-    ),
+  getRecurringSeries: (id: string) => api.get<ApiData<RecurringSeriesDetail>>(`/operations/recurring-series/${id}`),
 
-  recurringSeriesOptions: () =>
-    api.get<ApiData<RecurringSeriesOptions>>(
-      `/operations/recurring-series/options`,
-    ),
+  getRecurringSeriesHistory: (id: string) => api.get<ApiList<CrmRecordEvent>>(`/history/RECURRING_SERIES/${id}?pageSize=100`),
 
-  createRecurringSeries: (body: {
-    customerId: string;
-    jobType: string;
-    frequency:
-      | "WEEKLY"
-      | "FORTNIGHTLY"
-      | "MONTHLY"
-      | "QUARTERLY"
-      | "ANNUALLY";
-    /** First service day "YYYY-MM-DD" (yard day); the API requires it. */
-    nextOccurrence?: string;
-    endsAfterOccurrences?: number;
-    /** Older form of endsAfterOccurrences: made + remaining. */
-    generatedCount?: number;
-    remainingCount?: number;
-    /** Work order already made for the first day; becomes occurrence 01. */
-    firstWorkOrderId?: string;
-    notes?: string;
-  }) =>
-    api.post<ApiData<RecurringWorkOrderSeries>>(
-      `/operations/recurring-series`,
-      body,
-    ),
+  /** Makes the first work order and its series together, or neither. `job` is what crmApi.createWorkOrder takes. */
+  createRecurringSeries: (body: { job: Record<string, unknown>; frequency: RecurringSeriesFrequency; endsAfterOccurrences: number }) =>
+    api.post<ApiData<{ id: string; code: string; seriesId: string }>>("/operations/recurring-series", body),
 
-  updateRecurringSeries: (
-    id: string,
-    body: {
-      jobType?: string;
-      frequency?:
-        | "WEEKLY"
-        | "FORTNIGHTLY"
-        | "MONTHLY"
-        | "QUARTERLY"
-        | "ANNUALLY";
-      endsAfterOccurrences?: number;
-      crewTemplate?: string | null;
-      estimatedDurationHours?: number | null;
-      requiredForms?: string | null;
-      requiredEquipment?: string | null;
-      notes?: string | null;
-    },
-  ) =>
-    api.patch<
-      ApiData<RecurringSeriesDetail & { lastUpdate?: { message: string } }>
-    >(`/operations/recurring-series/${id}`, body),
+  /** Only what is sent changes, for the work orders not made yet. */
+  updateRecurringSeries: (id: string, body: RecurringSeriesChange) => api.patch<ApiData<RecurringSeriesDetail>>(`/operations/recurring-series/${id}`, body),
 
-  cancelRecurringSeries: (id: string, body: { reason: string }) =>
-    api.post<
-      ApiData<
-        RecurringSeriesDetail & {
-          cancelResult?: {
-            remainingStopped: number;
-            generatedIntact: number;
-            message: string;
-          };
-        }
-      >
-    >(`/operations/recurring-series/${id}/cancel`, body ?? {}),
+  /** `day` is the planned day on screen: refused when it is not the next one any more. */
+  makeNextWorkOrder: (id: string, body: { day: string; leaveOut?: string[]; overrideReason?: string }) =>
+    api.post<ApiData<{ id: string; code: string; day: string }>>(`/operations/recurring-series/${id}/make-next`, body),
+
+  pauseRecurringSeries: (id: string, reason: string) => api.post<ApiData<RecurringSeriesDetail>>(`/operations/recurring-series/${id}/pause`, { reason }),
+
+  resumeRecurringSeries: (id: string) => api.post<ApiData<RecurringSeriesDetail>>(`/operations/recurring-series/${id}/resume`),
+
+  endRecurringSeries: (id: string, reason: string) => api.post<ApiData<RecurringSeriesDetail>>(`/operations/recurring-series/${id}/cancel`, { reason }),
 };
 
 export type SalesTicketStatus =
@@ -1101,87 +1044,72 @@ export type SalesTicketCorrectionField = {
   label: string;
 };
 
-export type RecurringSeriesStatus = "ACTIVE" | "ENDED" | string;
+export type RecurringSeriesStatus = "ACTIVE" | "PAUSED" | "ENDED";
 
-export type RecurringSeriesFrequency =
-  | "WEEKLY"
-  | "FORTNIGHTLY"
-  | "MONTHLY"
-  | "QUARTERLY"
-  | "ANNUALLY"
-  | string;
+export type RecurringSeriesFrequency = "WEEKLY" | "FORTNIGHTLY" | "MONTHLY" | "QUARTERLY" | "ANNUALLY";
 
-export type RecurringSeriesOccurrence = {
-  id: string;
-  occurrenceNumber: number;
-  occurrenceLabel: string;
-  workOrderId: string | null;
-  workOrderCode: string;
-  serviceDate: string;
-  serviceDateLabel: string | null;
-  crewLabel: string;
-  status: string;
-  /** The linked job's status as its own page words it; null while the occurrence has no job. */
-  shownStatus?: string | null;
-};
-
-export type RecurringWorkOrderSeries = {
+export type RecurringSeriesRow = {
   id: string;
   code: string;
-  customerId: string;
-  customerName: string;
+  status: RecurringSeriesStatus;
+  customer: { id: string; name: string };
+  site: { id: string; name: string } | null;
   jobType: string;
   frequency: RecurringSeriesFrequency;
-  nextOccurrence: string | null;
-  nextOccurrenceLabel: string | null;
-  nextOccurrenceLongLabel?: string | null;
-  generatedCount: number;
-  remainingCount: number;
-  status: RecurringSeriesStatus;
-  startDate?: string | null;
-  startDateLabel?: string | null;
-  dayRule?: string | null;
-  endsAfterOccurrences?: number;
-  crewTemplate?: string | null;
-  estimatedDurationHours?: number | null;
-  requiredForms?: string | null;
-  requiredEquipment?: string | null;
-  notes?: string | null;
-  totalPlanned?: number;
-  generatedOfLabel?: string;
+  /** "Every Monday", "Every month on the 28th". */
+  repeats: string | null;
+  /** The day the planned days are counted from, "YYYY-MM-DD". */
+  startDate: string | null;
+  /** The first planned day from today on without a work order; null when nothing is planned: paused, ended, or all made. */
+  nextDay: string | null;
+  /** How many work orders the series makes in all, and how many it made. */
+  endsAfter: number;
+  made: number;
+  crew: Array<{ id: string; name: string; truck: string | null }>;
+};
+
+export type RecurringSeriesList = ApiList<RecurringSeriesRow>["data"] & { counts: Record<"ALL" | RecurringSeriesStatus, number> };
+
+export type RecurringSeriesJob = {
+  id: string;
+  code: string;
+  status: string;
+  shownStatus?: string | null;
+  plannedDay: string | null;
+  /** Its own day now: another one when it was moved. */
+  day: string | null;
+  crew: Array<{ id: string; name: string }>;
+  billed: number | null;
+};
+
+export type RecurringSeriesDetail = Omit<RecurringSeriesRow, "customer"> & {
+  customer: { id: string; name: string; requiresPo: boolean; stop: string | null; warning: string | null };
+  contact: { id: string; name: string } | null;
+  title: string | null;
+  scope: string | null;
+  /** "06:00", yard time. */
+  startTime: string | null;
+  endTime: string | null;
+  /** How many days each work order runs. */
+  jobDays: number;
+  poNumber: string | null;
   createdAt: string;
-  updatedAt: string;
+  /** Newest planned day first, cancelled ones included. */
+  workOrders: RecurringSeriesJob[];
 };
 
-export type RecurringSeriesDetail = RecurringWorkOrderSeries & {
-  isEnded?: boolean;
-  statusHeadline?: string | null;
-  settings: {
-    frequency: string;
-    dayRule: string;
-    startLabel: string;
-    generateLabel: string;
-    endsLabel: string;
-    footerNote?: string;
-    footerTone?: "muted" | "warning";
-  };
-  template: {
-    crewTemplate: string;
-    estimatedDuration: string;
-    requiredForms: string;
-    requiredEquipment: string;
-  };
-  cancelPreview: {
-    question: string;
-    remainingHeadline: string;
-    intactNote: string;
-    keepLabel: string;
-    confirmLabel: string;
-  };
-  occurrences: RecurringSeriesOccurrence[];
-};
-
-export type RecurringSeriesOptions = {
-  frequencies: Array<{ value: string; label: string }>;
-  jobTypes: Array<{ value: string; label: string }>;
+export type RecurringSeriesChange = {
+  jobType?: string;
+  frequency?: RecurringSeriesFrequency;
+  startDate?: string;
+  endsAfterOccurrences?: number;
+  locationId?: string | null;
+  contactId?: string | null;
+  title?: string | null;
+  scope?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  jobDays?: number;
+  poNumber?: string | null;
+  crew?: Array<{ technicianId: string; truck?: string }>;
 };

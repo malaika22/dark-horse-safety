@@ -266,6 +266,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
             { label: packet.jobDays && packet.jobDays.span > 1 ? "Dates" : "Date", value: jobDays(packet.jobDays) },
             { label: "Priority", value: packet.highPriority ? "High" : null },
             { label: "Job type", value: packet.jobInfo.jobType === "—" ? null : sentenceCase(packet.jobInfo.jobType) },
+            { label: "Recurring series", value: packet.series ? <RecordLink href={`/operations/recurring-series/${packet.series.id}`}>{packet.series.code}</RecordLink> : null },
             {
               label: packet.crew.length > 1 ? "Technicians" : "Technician",
               value: people.length ? (

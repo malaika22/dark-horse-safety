@@ -2438,6 +2438,8 @@ export type CrmJobPacket = {
   contactId: string | null;
   /** What is to be done, typed when the job was made. */
   scope?: string | null;
+  /** The recurring series that made this job. */
+  series?: { id: string; code: string } | null;
   /** Marked urgent by the office; the phone shows it on the job. */
   highPriority?: boolean;
   /** Forms this one job needs besides the rules' forms. */

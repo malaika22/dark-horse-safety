@@ -1,26 +1,33 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsInt,
-  IsNumber,
+  IsISO8601,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
   Max,
+  MaxLength,
   Min,
-  MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { CreateWorkOrderDto } from '../../../crm/work-orders/dto/work-order.dto';
+import type { Frequency } from '../recurring-schedule';
 
-const FREQUENCIES = [
+const FREQUENCIES: Frequency[] = [
   'WEEKLY',
   'FORTNIGHTLY',
   'MONTHLY',
   'QUARTERLY',
   'ANNUALLY',
-] as const;
-
+];
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+/** "06:00", or empty to clear it. */
+const CLOCK = /^(([01]\d|2[0-3]):[0-5]\d)?$/;
 
 export class RecurringSeriesListQueryDto {
   @IsOptional()
@@ -40,121 +47,132 @@ export class RecurringSeriesListQueryDto {
   @IsString()
   q?: string;
 
-  /** ALL | ACTIVE | ENDED */
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsIn(['ACTIVE', 'PAUSED', 'ENDED'])
+  status?: 'ACTIVE' | 'PAUSED' | 'ENDED';
 }
 
+/** A series starts with its first work order: both are made, or neither. */
 export class CreateRecurringSeriesDto {
-  @IsUUID()
-  customerId!: string;
+  /** The first work order, as POST /crm/work-orders takes it. It needs a day and a job type. */
+  @ValidateNested()
+  @Type(() => CreateWorkOrderDto)
+  @IsNotEmpty()
+  job!: CreateWorkOrderDto;
 
-  @IsString()
-  @MinLength(1)
-  jobType!: string;
+  @IsIn(FREQUENCIES)
+  frequency!: Frequency;
 
-  /** WEEKLY, FORTNIGHTLY (every 2 weeks), MONTHLY, QUARTERLY, ANNUALLY. */
-  @IsIn([...FREQUENCIES])
-  frequency!: (typeof FREQUENCIES)[number];
-
-  /** First service day, a yard (Texas) day "YYYY-MM-DD". */
-  @Matches(YMD, { message: 'Start date must be a YYYY-MM-DD day' })
-  nextOccurrence!: string;
-
-  /** How many occurrences the series has in all. */
-  @IsOptional()
-  @Type(() => Number)
+  /** How many work orders the series makes in all, the first one included. */
   @IsInt()
   @Min(1)
   @Max(500)
-  endsAfterOccurrences?: number;
-
-  /** Older callers send the plan as made + remaining instead of endsAfterOccurrences. */
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(500)
-  generatedCount?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(500)
-  remainingCount?: number;
-
-  /** A work order already made for the first day; it becomes occurrence 01. */
-  @IsOptional()
-  @IsUUID()
-  firstWorkOrderId?: string;
-
-  @IsOptional()
-  @IsString()
-  notes?: string;
-
-  @IsOptional()
-  @IsString()
-  crewTemplate?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  estimatedDurationHours?: number;
-
-  @IsOptional()
-  @IsString()
-  requiredForms?: string;
-
-  @IsOptional()
-  @IsString()
-  requiredEquipment?: string;
+  endsAfterOccurrences!: number;
 }
 
-/** Text fields and hours: null clears them. */
+export class SeriesTechnicianDto {
+  @IsUUID('all')
+  technicianId!: string;
+
+  /** The truck this person takes, by its fleet name. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  truck?: string | null;
+}
+
+/** Only what is sent changes, for the work orders not made yet. Null or empty clears a field. */
 export class UpdateRecurringSeriesDto {
   @IsOptional()
   @IsString()
-  @MinLength(1)
+  @IsNotEmpty()
+  @MaxLength(200)
   jobType?: string;
 
   @IsOptional()
-  @IsIn([...FREQUENCIES])
-  frequency?: (typeof FREQUENCIES)[number];
+  @IsIn(FREQUENCIES)
+  frequency?: Frequency;
+
+  /** The day the planned days are counted from, "YYYY-MM-DD". */
+  @IsOptional()
+  @Matches(YMD, { message: 'The first day must be a YYYY-MM-DD day' })
+  @IsISO8601({ strict: true })
+  startDate?: string;
 
   @IsOptional()
-  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(500)
   endsAfterOccurrences?: number;
 
   @IsOptional()
-  @IsString()
-  crewTemplate?: string | null;
+  @IsUUID()
+  locationId?: string | null;
 
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  estimatedDurationHours?: number | null;
-
-  @IsOptional()
-  @IsString()
-  requiredForms?: string | null;
+  @IsUUID()
+  contactId?: string | null;
 
   @IsOptional()
   @IsString()
-  requiredEquipment?: string | null;
+  @MaxLength(200)
+  title?: string | null;
 
   @IsOptional()
   @IsString()
-  notes?: string | null;
+  @MaxLength(8000)
+  scope?: string | null;
+
+  @IsOptional()
+  @Matches(CLOCK, { message: 'The start time must look like 06:00' })
+  startTime?: string | null;
+
+  @IsOptional()
+  @Matches(CLOCK, { message: 'The end time must look like 14:00' })
+  endTime?: string | null;
+
+  /** How many days each work order runs. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(366)
+  jobDays?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  poNumber?: string | null;
+
+  /** Everybody who usually goes: replaces the list. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => SeriesTechnicianDto)
+  crew?: SeriesTechnicianDto[];
 }
 
-export class CancelRecurringSeriesDto {
+export class MakeNextWorkOrderDto {
+  /** The planned day the person saw, "YYYY-MM-DD". Refused (409) when it is not the next one any more. */
+  @Matches(YMD, { message: 'The planned day must be a YYYY-MM-DD day' })
+  day!: string;
+
+  /** Employee ids of the usual people who don't go this time. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('all', { each: true })
+  leaveOut?: string[];
+
+  /** Why it goes ahead although the customer or a dispatch check stops it. */
+  @IsOptional()
   @IsString()
-  @MinLength(1, { message: 'Give a reason for ending the series' })
+  @MaxLength(2000)
+  overrideReason?: string;
+}
+
+export class SeriesReasonDto {
+  @IsString()
+  @MaxLength(2000)
   reason!: string;
 }

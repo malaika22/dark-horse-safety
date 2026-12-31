@@ -20,7 +20,7 @@ import { poDay } from './job-po';
 
 const FACTS = {
   id: true, code: true, status: true, recordKind: true, updatedAt: true, title: true, category: true, scope: true,
-  customerId: true, locationId: true, contactId: true, quoteId: true, poNumber: true, poRequired: true, poDate: true, highPriority: true, quoteLinkSource: true,
+  customerId: true, locationId: true, contactId: true, quoteId: true, poNumber: true, poRequired: true, poDate: true, highPriority: true, quoteLinkSource: true, series: { select: { code: true } },
   serviceDate: true, serviceEndDate: true, scheduledStart: true, scheduledEnd: true,
   customer: { select: { name: true, requiresPo: true } },
   location: { select: { name: true } },
@@ -227,7 +227,8 @@ export class JobEditService {
   }
 
   /** Why the job keeps its customer, or null. What was already sent, clocked or billed on it is that customer's. */
-  private async customerFixed(db: Tx, job: Pick<Job, 'id' | 'code' | 'status' | 'quoteId' | 'quoteLinkSource'>) {
+  private async customerFixed(db: Tx, job: Pick<Job, 'id' | 'code' | 'status' | 'quoteId' | 'quoteLinkSource' | 'series'>) {
+    if (job.series) return `${job.code} is part of recurring series ${job.series.code}, so it keeps the customer of the series.`;
     if (job.quoteId) return `${job.code} ${job.quoteLinkSource ? 'is linked to' : 'was made from'} a quote, so it keeps the customer of the quote.`;
     if (!['DRAFT', 'PENDING', 'OPEN'].includes(job.status)) return `${job.code} is not open any more, so it keeps its customer.`;
     if (await db.dispatchAssignment.count({ where: { workOrderId: job.id, status: 'ACCEPTED' } })) return `A technician accepted ${job.code}, so it keeps its customer.`;

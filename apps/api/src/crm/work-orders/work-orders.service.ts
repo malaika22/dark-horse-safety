@@ -716,7 +716,8 @@ export class WorkOrdersService {
     };
   }
 
-  async create(dto: CreateWorkOrderDto, user: AuthUser) {
+  /** `within` runs in the transaction that makes the job, before anybody is put on it: what it refuses, makes no job. */
+  async create(dto: CreateWorkOrderDto, user: AuthUser, within?: (tx: Prisma.TransactionClient, job: { id: string; code: string }) => Promise<unknown>) {
     // Job days are date-only: stored at UTC midnight of the yard day the form sent.
     const dayOf = (value?: string) => (value ? new Date(`${value.slice(0, 10)}T00:00:00.000Z`) : undefined);
     const serviceDate = dayOf(dto.serviceDate);
@@ -802,6 +803,7 @@ export class WorkOrdersService {
         // Its own first line says "Made from quote ...".
         await this.closeQuote(tx, quote, { id: wo.id, code, jobType: dto.category, site: wo.location?.name, day: dto.serviceDate?.slice(0, 10), user, at: new Date() });
       }
+      await within?.(tx, wo);
       await this.addCrew(tx, wo, techIds, truckOf, crew, user);
       return wo;
     });
@@ -842,7 +844,7 @@ export class WorkOrdersService {
   }
 
   /** The site and the contact of a job are the customer's own. */
-  private async checkOwnership(customerId: string, locationId?: string | null, contactId?: string | null) {
+  async checkOwnership(customerId: string, locationId?: string | null, contactId?: string | null) {
     const [site, contact] = await Promise.all([
       locationId ? this.prisma.location.count({ where: { id: locationId, customerId } }) : 1,
       contactId
@@ -873,7 +875,7 @@ export class WorkOrdersService {
   }
 
   /** Distinct, existing technicians; a job day is needed to put them on the board. */
-  private async checkTechnicians(ids: string[] | undefined, serviceDate: Date | null | undefined) {
+  async checkTechnicians(ids: string[] | undefined, serviceDate: Date | null | undefined) {
     const techIds = [...new Set(ids ?? [])];
     if (!techIds.length) return techIds;
     if (!serviceDate) {
@@ -887,7 +889,7 @@ export class WorkOrdersService {
   }
 
   /** The truck of each technician, by technician. Only for people put on the board in the same call. */
-  private async checkTrucks(techIds: string[], trucks: TechnicianTruckDto[] = []) {
+  async checkTrucks(techIds: string[], trucks: TechnicianTruckDto[] = []) {
     if (trucks.some(({ technicianId }) => !techIds.includes(technicianId))) {
       throw new BadRequestException({ code: 'TRUCK_WITHOUT_TECHNICIAN', message: 'A truck goes with a technician. Pick who takes it.' });
     }
@@ -2113,6 +2115,7 @@ export class WorkOrdersService {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
         contact: { select: { fullName: true, mobile: true, officePhone: true } },
+        series: { select: { id: true, code: true } },
         dispatchAssignments: {
           where: { status: { not: DispatchAssignmentStatus.CANCELLED } },
           orderBy: { scheduledDate: 'asc' },
@@ -2562,6 +2565,8 @@ export class WorkOrdersService {
         locationLabel: wo.location ? locationLabelOf(wo.location) : null,
         quote: wo.quote,
         quoteLinkSource: wo.quoteLinkSource,
+        /** The recurring series that made this job. */
+        series: wo.series,
         assignedRep: wo.assignedRep
           ? {
               ...wo.assignedRep,
