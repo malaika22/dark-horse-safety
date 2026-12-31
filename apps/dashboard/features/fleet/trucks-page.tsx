@@ -11,9 +11,6 @@ import {
   DashboardModal,
   DashboardSearchInput,
   DashboardSelectField,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   nameCase,
@@ -30,6 +27,7 @@ import { RecordSelect } from "@/features/records/record-list";
 import { Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { downloadCsv, fleetBadgeTone, monthName } from "./fleet-ui";
 import { dayText } from "@/features/dashboard/period-picker";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { PROBLEMS, TRUCK_STATUS_RANK, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
 
 // Tab, filters (comma list) and sort live in the URL, so refresh and Back from a truck keep the view.
@@ -51,6 +49,14 @@ const statusKey = (card: FleetPlaceCard) => card.truck?.key ?? card.status;
 const modelOf = (card: FleetPlaceCard) => (card.unit && card.unit !== "—" ? nameCase(card.unit) : null);
 
 const matches = (card: FleetPlaceCard, filter: string) => statusKey(card) === filter || Boolean(card.truck?.problems[filter]);
+
+const LOOKS: Record<string, Pick<Figure, "kind" | "tone"> & { pieces?: boolean }> = {
+  READY: { kind: "done", tone: "good" },
+  NEED_REVIEW: { kind: "problem", tone: "act" },
+  IN_SHOP: { kind: "repair" },
+  CALIBRATION_EXPIRED: { kind: "date", tone: "act", pieces: true },
+  UNCONFIRMED: { kind: "equipment", pieces: true },
+};
 
 export function TrucksPage() {
   const router = useRouter();
@@ -188,21 +194,31 @@ export function TrucksPage() {
         </div>
       </div>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5} className="xl:grid-cols-6">
-          {cells.map((cell) => {
-            const key = cell.filterKey;
-            const stat = <DashboardStatCell title={cell.title} value={cell.value} meta={cell.meta} />;
-            // Only cells with a filter are buttons.
-            if (!key) return <div key={cell.title}>{stat}</div>;
-            return (
-              <button key={cell.title} type="button" aria-pressed={filters.includes(key)} className="text-left hover:bg-white/[0.03]" onClick={() => setParams({ tab: "TRUCKS", filters: toggle(key) })}>
-                {stat}
-              </button>
-            );
-          })}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={cells.map(({ title, value, meta, filterKey: key }) =>
+          key
+            ? {
+                kind: LOOKS[key]?.kind,
+                tone: LOOKS[key]?.tone,
+                label: title,
+                value,
+                // Two of them count equipment, and list the trucks it is on.
+                [LOOKS[key]?.pieces ? "note" : "about"]: meta,
+                on: filters.includes(key),
+                onPick: () => setParams({ tab: "TRUCKS", filters: toggle(key) }),
+              }
+            : {
+                label: "All trucks",
+                value,
+                about: meta,
+                on: tab === "TRUCKS" && !filters.length && !noForm && !query,
+                onPick: () => {
+                  setQ("");
+                  setParams({ tab: "TRUCKS", filters: "", noForm: "" });
+                },
+              },
+        )}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <DashboardFilterTabs

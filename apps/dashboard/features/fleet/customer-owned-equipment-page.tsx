@@ -13,12 +13,8 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
-  cn,
   useConfirm,
   type DashboardDataTableColumn,
   type DashboardSortDirection,
@@ -44,6 +40,7 @@ import { useSession } from "@/features/app-shell/session-context";
 import { RecordLink } from "@/features/records/record-parts";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { FigureRow, type Figure } from "@/features/records/figures";
 
 const SORT_OPTIONS = [
   { id: "nextDueAt", label: "Next Due" },
@@ -70,6 +67,13 @@ const URL_DEFAULTS = {
   dir: "asc",
   page: "1",
   pageSize: "25",
+};
+
+const LOOKS: Record<string, Pick<Figure, "kind" | "tone">> = {
+  OVERDUE: { kind: "problem", tone: "act" },
+  EXPIRING: { kind: "date" },
+  NEEDS_REVIEW: { kind: "waiting", tone: "act" },
+  CUSTOMERS: { kind: "customer" },
 };
 
 export function CustomerOwnedEquipmentPage() {
@@ -155,19 +159,6 @@ export function CustomerOwnedEquipmentPage() {
   React.useEffect(() => {
     void reload();
   }, [reload]);
-
-  // "Total Registered" is every record, not the filtered list count.
-  const kpiCells = React.useMemo(() => {
-    const cells = [...kpi];
-    if (cells.length < 5 && registered != null) {
-      cells.push({
-        title: "Total Registered",
-        value: String(registered),
-        meta: "ON CUSTOMER SITES",
-      });
-    }
-    return cells.slice(0, 5);
-  }, [kpi, registered]);
 
   function applyStatusFilter(status: string) {
     setFilters({ ...appliedFilters, status: appliedFilters.status === status ? "" : status });
@@ -400,25 +391,28 @@ export function CustomerOwnedEquipmentPage() {
         </p>
       </div>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpiCells.map((cell) => {
-            const key = cell.filterKey ?? "";
-            return key ? (
-              <button
-                key={cell.title}
-                type="button"
-                onClick={() => applyStatusFilter(key)}
-                className={cn("text-left", appliedFilters.status === key && "border-b-2 border-[#E4E4E7]")}
-              >
-                <DashboardStatCell {...cell} />
-              </button>
-            ) : (
-              <DashboardStatCell key={cell.title} {...cell} />
-            );
-          })}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          registered != null && {
+            label: "All registered",
+            value: String(registered),
+            about: "On customer sites",
+            on: !filterCount && !q,
+            onPick: () => {
+              setFilters(DEFAULT_FLEET_FILTERS);
+              setQ("");
+            },
+          },
+          ...kpi.map(({ title, value, meta, filterKey: key }) => ({
+            ...LOOKS[key ?? "CUSTOMERS"],
+            label: title,
+            value,
+            [key ? "about" : "note"]: meta,
+            on: Boolean(key) && appliedFilters.status === key,
+            onPick: key ? () => applyStatusFilter(key) : undefined,
+          })),
+        ]}
+      />
 
       {bulkOpen && canManage ? (
         <DashboardBulkSelectBar

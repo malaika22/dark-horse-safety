@@ -13,9 +13,6 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
   type DashboardDataTableColumn,
@@ -29,6 +26,7 @@ import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -199,6 +197,11 @@ export function InventoryPage() {
   ).map((row) => ({ name: row.name, status: statusOf(row.qty, row.minimum) }));
   const low = typeStatus.filter((row) => row.status === "LOW" || row.status === "CRITICAL");
   const out = typeStatus.filter((row) => row.status === "OUT");
+  // They count items, so they open the list by item.
+  const only = onlyFilter({ view: LIST_DEFAULTS.view, status: "", place: "" }, params, q, (next) => {
+    setParams(next);
+    setQ("");
+  });
   const truckLines = lines.filter((line) => line.kind === "TRUCK");
   const yardLines = lines.filter((line) => line.kind !== "TRUCK");
   const noMinimum = lines.filter((line) => line.minimum == null).length;
@@ -421,15 +424,15 @@ export function InventoryPage() {
         ) : null}
       </div>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          <DashboardStatCell title="Total items" value={String(typeStatus.length)} meta={`${lines.length} STOCK LINES · ${noMinimum} NO MIN`} />
-          <DashboardStatCell title="Low stock" value={String(low.length)} meta={low.slice(0, 2).map((row) => row.name).join(" · ") || "NONE (NEEDS A MINIMUM)"} />
-          <DashboardStatCell title="In trucks" value={String(truckLines.length)} meta={`LINES ON ${new Set(truckLines.map((line) => line.placeId)).size} TRUCKS`} />
-          <DashboardStatCell title="In yard" value={String(yardLines.length)} meta={`LINES AT ${new Set(yardLines.map((line) => line.placeId)).size} LOCATIONS`} />
-          <DashboardStatCell title="Out" value={String(out.length)} meta={out.slice(0, 2).map((row) => row.name).join(" · ") || "NONE"} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { label: "All items", value: String(typeStatus.length), note: `${lines.length} stock lines · ${noMinimum} no min`, ...only({}) },
+          { kind: "problem", label: "Low stock", value: String(low.length), note: low.slice(0, 2).map((row) => row.name).join(" · ") || "None (needs a minimum)", tone: "act" },
+          { kind: "stopped", label: "Out", value: String(out.length), note: out.slice(0, 2).map((row) => row.name).join(" · ") || "None", tone: "act", ...only({ status: "OUT" }) },
+          { kind: "truck", label: "In trucks", value: String(truckLines.length), note: `Lines on ${new Set(truckLines.map((line) => line.placeId)).size} trucks` },
+          { kind: "site", label: "In yard", value: String(yardLines.length), note: `Lines at ${new Set(yardLines.map((line) => line.placeId)).size} locations` },
+        ]}
+      />
 
       <DashboardListToolbar
         search={

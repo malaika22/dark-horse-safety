@@ -13,9 +13,6 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
@@ -53,6 +50,7 @@ import {
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { FigureRow, type Figure } from "@/features/records/figures";
 
 const SORT_OPTIONS = [
   { id: "priority", label: "Priority Then Age" },
@@ -97,6 +95,14 @@ const FILTER_LABELS: Array<[keyof FleetFilterValues, string]> = [
   ["dateFrom", "From"],
   ["dateTo", "To"],
 ];
+
+const LOOKS: Record<string, Pick<Figure, "kind" | "tone">> = {
+  OPEN: { kind: "repair", tone: "act" },
+  IN_REPAIR: { kind: "equipment" },
+  AWAITING_PARTS: { kind: "waiting" },
+  OVERDUE: { kind: "problem", tone: "act" },
+  CLOSED: { kind: "done" },
+};
 
 export function RepairRequestsPage() {
   const router = useRouter();
@@ -489,29 +495,16 @@ export function RepairRequestsPage() {
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
       {confirmDialog}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpi.map((cell) => {
-            const key = cell.filterKey ?? "";
-            const active = Boolean(
-              key && (key === "OVERDUE" ? overdueOnly : statusFilter === key),
-            );
-            return (
-              <button
-                key={cell.title}
-                type="button"
-                onClick={() => key && applyStatusFilter(key)}
-                className={cn(
-                  "text-left transition-colors",
-                  active && "border-b-2 border-[#E4E4E7]",
-                )}
-              >
-                <DashboardStatCell {...cell} />
-              </button>
-            );
-          })}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={kpi.map(({ title, value, meta, filterKey: key = "" }) => ({
+          ...LOOKS[key],
+          label: title,
+          value,
+          about: meta,
+          on: key === "OVERDUE" ? overdueOnly : statusFilter === key,
+          onPick: () => applyStatusFilter(key),
+        }))}
+      />
 
       {workflow.length ? (
         <section className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-panel p-3 sm:p-4">

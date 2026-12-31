@@ -12,9 +12,6 @@ import {
   DashboardPanel,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   useConfirm,
@@ -32,8 +29,12 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter, type Figure } from "@/features/records/figures";
 
 const LIST_DEFAULTS = { status: "", view: "grouped", page: "1", size: "25" };
+
+const NO_KPI = ["Active Rules", "Job Types Covered", "Marked Blocks Dispatch", "Customer Overrides"].map((title) => ({ title, value: "—", meta: "LOADING" }));
+const LOOKS: Array<Pick<Figure, "kind">> = [{ kind: "rule" }, { kind: "job" }, { kind: "stopped" }, { kind: "customer" }];
 
 const STATUS_TABS = [
   { id: "", label: "All" },
@@ -411,26 +412,16 @@ export function RequiredEquipmentRulesPage() {
         </div>
       ) : null}
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {(kpi.length
-            ? kpi
-            : [
-                { title: "Active Rules", value: "—", meta: "LOADING" },
-                { title: "Job Types Covered", value: "—", meta: "LOADING" },
-                { title: "Marked Blocks Dispatch", value: "—", meta: "LOADING" },
-                { title: "Customer Overrides", value: "—", meta: "LOADING" },
-              ]
-          ).map((cell) => (
-            <DashboardStatCell
-              key={cell.title}
-              title={cell.title}
-              value={cell.value}
-              meta={cell.meta}
-            />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={(kpi.length ? kpi : NO_KPI).map(({ title, value, meta }, index) => ({
+          ...LOOKS[index],
+          label: title,
+          value,
+          note: meta,
+          // Only the active rules are a filter of this list.
+          ...(index ? null : onlyFilter({ status: "" }, params, q, ({ status }) => { setParams({ status, page: "1" }); setQ(""); })({ status: "ACTIVE" })),
+        }))}
+      />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-4">
