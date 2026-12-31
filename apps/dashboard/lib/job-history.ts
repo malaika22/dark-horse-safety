@@ -27,12 +27,15 @@ export function movedWords(old: Fields, next: Fields) {
 const FIELDS: Record<string, string> = {
   customer: "Customer", site: "Site", contact: "Contact", title: "Job title", jobType: "Job type", scope: "What is to be done",
   poRequired: "PO needed", poNumber: "PO number", poDate: "PO date", forms: "Required forms",
+  // Of a recurring series.
+  repeats: "Repeats", countedFrom: "Counted from", endsAfter: "Work orders in all", startTime: "Start time", endTime: "End time", jobDays: "Days for each work order", crew: "Who usually goes",
 };
 
 /** One line for each changed field: "Site: from PAD ONE to PAD TWO". */
 export const editedWords = (old: Fields, next: Fields) =>
   Object.entries(FIELDS).flatMap(([key, label]) => {
-    const show = (value: unknown) => (key === "poDate" ? day(value) : said(value)) ?? "none";
+    const words = ["poDate", "countedFrom"].includes(key) ? day : ["startTime", "endTime"].includes(key) ? clock : said;
+    const show = (value: unknown) => words(value) ?? "none";
     return next && key in next ? [`${label}: from ${show(old?.[key])} to ${show(next[key])}`] : [];
   });
 

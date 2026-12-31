@@ -44,6 +44,10 @@ describe("the history of a job", () => {
     expect(movedWords({ end: "2027-03-07" }, { end: "2027-03-06" })).toBe("Last day of the job changed from Mar 7, 2027 to Mar 6, 2027");
     expect(movedWords(null, { start: "2027-03-05", end: "2027-03-05" })).toBe("Job planned for Mar 5, 2027");
     expect(editedWords({ site: "PAD ONE", poNumber: "7" }, { site: "PAD TWO", poNumber: null })).toEqual(["Site: from PAD ONE to PAD TWO", "PO number: from 7 to none"]);
+    // Of a recurring series.
+    expect(editedWords({ countedFrom: "2027-03-05", startTime: null, endsAfter: "12" }, { countedFrom: "2027-03-08", startTime: "06:00", endsAfter: "6" })).toEqual([
+      "Counted from: from Mar 5, 2027 to Mar 8, 2027", "Work orders in all: from 12 to 6", "Start time: from none to 6:00 AM",
+    ]);
     expect(cancelledWords({ status: "ARCHIVED", hours: 2, hoursMarked: "not billable", posCancelled: "PO-1", quoteOpen: "Q-1" })).toEqual(["2 h marked not billable", "Cancelled with it: PO PO-1", "Quote Q-1 can be used again"]);
   });
 });

@@ -62,6 +62,10 @@ const ACTIONS: Record<string, string> = {
   RESET_PASSWORD: "Temporary password given",
   DISABLE: "Login turned off",
   ENABLE: "Login turned on",
+  SERIES_EDITED: "Series changed",
+  SERIES_PAUSED: "Paused",
+  SERIES_RESUMED: "Resumed",
+  SERIES_ENDED: "Series ended",
   ITEM_ADDED: "Added to the price list",
   ITEM_ARCHIVED: "Taken off the price list",
   EXPENSE_ADDED: "Expense added",
@@ -147,6 +151,9 @@ function eventLabel(event: CrmRecordEvent) {
     return `Status changed to ${event.new.status.replace(/_/g, " ").toLowerCase()}`;
   }
   if (event.action === "MADE_FROM_QUOTE" && typeof event.new?.quote === "string") return `Made from quote ${event.new.quote}`;
+  if (event.action === "SERIES_STARTED") return `Series started with work order ${String(event.new?.job)}`;
+  if (event.action === "SERIES_JOB_MADE") return `Work order ${String(event.new?.job)} made for ${formatYardDate(String(event.new?.day))}`;
+  if (event.action === "IN_SERIES") return `Part of recurring series ${String(event.new?.series)}, planned day ${formatYardDate(String(event.new?.day))}`;
   // The link as it is now, or as it was before it was taken off.
   if (["QUOTE_LINKED", "QUOTE_UNLINKED"].includes(event.action)) return `${what} ${String(event.new?.quote ?? event.old?.quote)}`;
   if (["BECAME_JOB", "JOB_LINKED", "JOB_UNLINKED"].includes(event.action)) return `${what} ${String(event.new?.job ?? event.old?.job)}`;
@@ -162,7 +169,7 @@ const eventDetail = (event: CrmRecordEvent) =>
   [
     event.reason ? `Reason: ${plainText(event.reason)}` : null,
     event.action === "JOB_NOTE" && typeof event.new?.note === "string" ? event.new.note : null,
-    ...(event.action === "EDITED" ? editedWords(event.old, event.new) : event.action === "CANCEL" ? cancelledWords(event.new) : []),
+    ...(["EDITED", "SERIES_EDITED"].includes(event.action) ? editedWords(event.old, event.new) : event.action === "CANCEL" ? cancelledWords(event.new) : []),
   ]
     .filter(Boolean)
     .join("\n") || null;

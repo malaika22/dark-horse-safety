@@ -1,6 +1,8 @@
+import { addDaysYmd } from '../dispatch/job-date';
+
 /**
- * A series' service days, worked out from its first day and frequency. Days are "YYYY-MM-DD" yard (Texas) days;
- * the first day is stored as a date-only value (UTC midnight).
+ * A series' planned days, worked out from its first day and how often it repeats. Days are "YYYY-MM-DD" yard (Texas)
+ * days, so a clock change never moves one.
  */
 export type Frequency =
   'WEEKLY' | 'FORTNIGHTLY' | 'MONTHLY' | 'QUARTERLY' | 'ANNUALLY';
@@ -11,45 +13,18 @@ const MONTHS: Partial<Record<Frequency, number>> = {
   QUARTERLY: 3,
   ANNUALLY: 12,
 };
-const WEEKDAYS = [
-  'SUNDAY',
-  'MONDAY',
-  'TUESDAY',
-  'WEDNESDAY',
-  'THURSDAY',
-  'FRIDAY',
-  'SATURDAY',
-];
-const MONTH_NAMES = [
-  'JAN',
-  'FEB',
-  'MAR',
-  'APR',
-  'MAY',
-  'JUN',
-  'JUL',
-  'AUG',
-  'SEP',
-  'OCT',
-  'NOV',
-  'DEC',
-];
 
-const parts = (ymd: string) =>
-  ymd.split('-').map(Number) as [number, number, number];
+const dateOf = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
 
-/** The service day of occurrence `index` (0 = the first day). Month steps keep the day, or the month's last day. */
-export function occurrenceYmd(
+/** Planned day number `index` (0 = the first day). Month steps keep the day, or the month's last day. */
+export function plannedDay(
   startYmd: string,
   frequency: Frequency,
   index: number,
 ) {
-  const [y, m, d] = parts(startYmd);
   const days = DAYS[frequency];
-  if (days)
-    return new Date(Date.UTC(y, m - 1, d + days * index))
-      .toISOString()
-      .slice(0, 10);
+  if (days) return addDaysYmd(startYmd, days * index);
+  const [y, m, d] = startYmd.split('-').map(Number);
   const month = m - 1 + (MONTHS[frequency] ?? 1) * index;
   const lastDay = new Date(Date.UTC(y, month + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, month, Math.min(d, lastDay)))
@@ -58,43 +33,71 @@ export function occurrenceYmd(
 }
 
 /**
- * The first planned day on or after today that has no work order yet, or null when the series has none left.
- * Occurrences 1..generated already have work orders; the series ends after `endsAfter` occurrences.
+ * The first planned day from today on that has no work order, or null when the series has made all of them.
+ * `made` holds the planned day of every work order it made: one that was cancelled or moved to another day keeps its
+ * planned day, so it is never made twice. A planned day that passed without a work order is skipped and not counted.
  */
-export function nextOccurrenceYmd(
+export function nextPlannedDay(
   startYmd: string,
   frequency: Frequency,
-  generated: number,
+  made: string[],
   endsAfter: number,
   todayYmd: string,
 ) {
-  for (let i = generated; i < endsAfter; i++) {
-    const day = occurrenceYmd(startYmd, frequency, i);
-    if (day >= todayYmd) return day;
+  if (made.length >= endsAfter) return null;
+  for (let index = 0; ; index += 1) {
+    const day = plannedDay(startYmd, frequency, index);
+    if (day >= todayYmd && !made.includes(day)) return day;
   }
-  return null;
 }
 
-/** "EVERY MONDAY", "SAME DATE · 28TH", "SAME DATE · DEC 28". */
-export function dayRuleLabel(startYmd: string, frequency: Frequency) {
-  const [y, m, d] = parts(startYmd);
-  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  if (frequency === 'WEEKLY') return `EVERY ${weekday}`;
-  if (frequency === 'FORTNIGHTLY') return `EVERY OTHER ${weekday}`;
-  if (frequency === 'ANNUALLY') return `SAME DATE · ${MONTH_NAMES[m - 1]} ${d}`;
-  const suffix =
-    d % 10 === 1 && d !== 11
-      ? 'ST'
-      : d % 10 === 2 && d !== 12
-        ? 'ND'
-        : d % 10 === 3 && d !== 13
-          ? 'RD'
-          : 'TH';
-  return `SAME DATE · ${d}${suffix}${d > 28 ? ' (OR MONTH END)' : ''}`;
+/** The dates and times of the job made for one planned day. The times are the yard's clock written down. */
+export function jobOn(
+  day: string,
+  template: {
+    jobDays: number;
+    startTime: string | null;
+    endTime: string | null;
+  },
+) {
+  const last = addDaysYmd(day, template.jobDays - 1);
+  return {
+    serviceDate: day,
+    serviceEndDate: last > day ? last : undefined,
+    scheduledStart: template.startTime
+      ? `${day}T${template.startTime}`
+      : undefined,
+    scheduledEnd: template.endTime ? `${last}T${template.endTime}` : undefined,
+  };
 }
 
-/** "DEC 28, 2026". */
-export function longDayLabel(ymd: string) {
-  const [y, m, d] = parts(ymd);
-  return `${MONTH_NAMES[m - 1]} ${d}, ${y}`;
+/** "Mar 5, 2027". */
+export const dayWords = (ymd: string) =>
+  dateOf(ymd).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+const ordinal = (n: number) => {
+  const ending = { one: 'st', two: 'nd', few: 'rd' } as Record<string, string>;
+  const rule = new Intl.PluralRules('en-US', { type: 'ordinal' }).select(n);
+  return `${n}${ending[rule] ?? 'th'}`;
+};
+
+/** "Every Monday", "Every month on the 28th", "Every year on Dec 28". */
+export function repeatWords(startYmd: string, frequency: Frequency) {
+  const say = (options: Intl.DateTimeFormatOptions) =>
+    dateOf(startYmd).toLocaleDateString('en-US', {
+      ...options,
+      timeZone: 'UTC',
+    });
+  if (frequency === 'WEEKLY') return `Every ${say({ weekday: 'long' })}`;
+  if (frequency === 'FORTNIGHTLY')
+    return `Every second ${say({ weekday: 'long' })}`;
+  if (frequency === 'ANNUALLY')
+    return `Every year on ${say({ month: 'short', day: 'numeric' })}`;
+  const day = Number(startYmd.slice(8));
+  return `Every ${frequency === 'QUARTERLY' ? '3 months' : 'month'} on the ${ordinal(day)}${day > 28 ? ', or the last day of a shorter month' : ''}`;
 }

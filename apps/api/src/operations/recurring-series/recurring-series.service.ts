@@ -1,207 +1,170 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  Prisma,
-  RecurringSeriesFrequency,
-  RecurringSeriesStatus,
-  type RecurringSeriesOccurrence,
-  type RecurringWorkOrderSeries,
-} from '@prisma/client';
+import { Prisma, RecurringSeriesStatus } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { nextCode } from '../../common/services/next-code';
+import { RecordEventsService } from '../../common/services/record-events.service';
+import { paginate, parsePage } from '../../common/utils/pagination.util';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { CUSTOMER_FACTS, customerNotes } from '../../crm/common/customer-check';
+import { billedByJob } from '../../crm/common/job-billing';
+import { withShownStatus } from '../../crm/work-orders/job-shown';
+import { WorkOrdersService } from '../../crm/work-orders/work-orders.service';
+import { truckKey } from '../../fleet/trucks/trucks.snapshot';
 import { PrismaService } from '../../prisma/prisma.service';
-import { parsePage } from '../../common/utils/pagination.util';
-import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
-import { type AuthUser } from '../../common/decorators/current-user.decorator';
-import { actorName } from '../../hr/payroll-review/cycle-checks';
-import {
-  CancelRecurringSeriesDto,
+import { daysBetween } from '../dispatch/job-date';
+import { clockTime } from '../dispatch/job-hours';
+import type {
   CreateRecurringSeriesDto,
+  MakeNextWorkOrderDto,
   RecurringSeriesListQueryDto,
   UpdateRecurringSeriesDto,
 } from './dto/recurring-series.dto';
-import { withShownStatus } from '../../crm/work-orders/job-shown';
 import {
-  dayRuleLabel,
-  longDayLabel,
-  nextOccurrenceYmd,
+  dayWords,
+  jobOn,
+  nextPlannedDay,
+  repeatWords,
 } from './recurring-schedule';
-import { nextCode } from '../../common/services/next-code';
 
-function hoursNum(n: Prisma.Decimal | number | null | undefined) {
-  if (n == null) return null;
-  const v = Number(n);
-  return Number.isFinite(v) ? v : null;
+const PERSON = { select: { id: true, firstName: true, lastName: true } };
+const SERIES = {
+  customer: { select: { ...CUSTOMER_FACTS, id: true, requiresPo: true } },
+  location: { select: { id: true, name: true } },
+  contact: { select: { id: true, fullName: true } },
+  technicians: {
+    select: { employeeId: true, truckName: true, employee: PERSON },
+    orderBy: { employee: { lastName: 'asc' } },
+  },
+  workOrders: { select: { seriesDay: true } },
+} satisfies Prisma.RecurringWorkOrderSeriesInclude;
+type Series = Prisma.RecurringWorkOrderSeriesGetPayload<{
+  include: typeof SERIES;
+}>;
+type Tx = Prisma.TransactionClient;
+
+/** What can be done with a series, from which state, and how its history says it. */
+const MOVES = {
+  PAUSE: { from: ['ACTIVE'], to: 'PAUSED', action: 'SERIES_PAUSED' },
+  RESUME: { from: ['PAUSED'], to: 'ACTIVE', action: 'SERIES_RESUMED' },
+  END: { from: ['ACTIVE', 'PAUSED'], to: 'ENDED', action: 'SERIES_ENDED' },
+} satisfies Record<
+  string,
+  {
+    from: RecurringSeriesStatus[];
+    to: RecurringSeriesStatus;
+    action: string;
+  }
+>;
+
+const dateOf = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
+const ymd = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
+const textOrNull = (text: string | null | undefined) => text?.trim() || null;
+const fullName = (one: { firstName: string; lastName: string }) =>
+  `${one.firstName} ${one.lastName}`.trim();
+
+/** The next planned day, whatever the series' status; null when all its work orders are made. */
+function nextDay(series: Series, today: string) {
+  const start = ymd(series.nextOccurrence);
+  const made = series.workOrders.flatMap((job) => ymd(job.seriesDay) ?? []);
+  return (
+    start &&
+    nextPlannedDay(
+      start,
+      series.frequency,
+      made,
+      series.endsAfterOccurrences,
+      today,
+    )
+  );
 }
 
-/** Blank text clears the field (null), so the screen shows "—" instead of an empty row. */
-const textOrNull = (v: string | null | undefined) => v?.trim() || null;
-
-type SeriesWithCustomer = RecurringWorkOrderSeries & {
-  customer: { id: string; name: string; code: string };
-};
-
-type LinkedWorkOrder = { id: string; code: string; status: string; shownStatus: string };
-
-const CUSTOMER_SELECT = {
-  select: { id: true, name: true, code: true },
-} as const;
+/** The fields as the history says them: names, not ids. */
+const words = (series: Series) => ({
+  site: series.location?.name ?? null,
+  contact: series.contact?.fullName ?? null,
+  jobType: series.jobType,
+  title: series.title,
+  scope: series.scope,
+  poNumber: series.poNumber,
+  startTime: series.startTime,
+  endTime: series.endTime,
+  jobDays: String(series.jobDays),
+  repeats:
+    series.nextOccurrence &&
+    repeatWords(ymd(series.nextOccurrence)!, series.frequency),
+  countedFrom: ymd(series.nextOccurrence),
+  endsAfter: String(series.endsAfterOccurrences),
+  crew:
+    series.technicians
+      .map(({ employee, truckName }) =>
+        [fullName(employee), truckName].filter(Boolean).join(' in '),
+      )
+      .join(', ') || null,
+});
 
 /**
- * Nothing in the app makes work orders from a series yet (whether it should is a client question), so a series
- * is a plan: `nextOccurrence` holds its first service day and the next day is worked out from it on every read.
+ * A job that repeats. The series is the plan: a manager makes the work order of the next planned day by hand, and
+ * nothing is made by itself until the client says how far ahead (WO-10). Rules:
+ *  - next is the first planned day from today on that has no work order; a day that passed without one is skipped;
+ *  - a cancelled work order, and one moved to another day, keep their planned day: it is not made a second time;
+ *  - a paused or ended series makes none; it is done after `endsAfterOccurrences` work orders, cancelled ones included.
  */
 @Injectable()
 export class RecurringSeriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workOrders: WorkOrdersService,
+    private readonly events: RecordEventsService,
+  ) {}
 
-  private mapOccurrence(
-    row: RecurringSeriesOccurrence,
-    totalPlanned: number,
-    linked?: LinkedWorkOrder,
-  ) {
-    const n = String(row.occurrenceNumber).padStart(2, '0');
-    const total = String(totalPlanned).padStart(2, '0');
-    return {
-      id: row.id,
-      occurrenceNumber: row.occurrenceNumber,
-      occurrenceLabel: `${n} / ${total}`,
-      workOrderId: linked ? row.workOrderId : null,
-      workOrderCode: linked?.code ?? row.workOrderCode,
-      serviceDate: row.serviceDate.toISOString(),
-      serviceDateLabel: longDayLabel(yardYmd(row.serviceDate)),
-      crewLabel: row.crewLabel,
-      status: linked?.status ?? row.status,
-      // The linked job's status as its own page words it; null for an occurrence with no job yet.
-      shownStatus: linked?.shownStatus ?? null,
-    };
-  }
-
-  private mapRow(row: SeriesWithCustomer, today = yardTodayYmd()) {
-    const totalPlanned = row.endsAfterOccurrences;
-    const isEnded = row.status === RecurringSeriesStatus.ENDED;
-    const start = row.nextOccurrence ? yardYmd(row.nextOccurrence) : null;
-    const next =
-      isEnded || !start
-        ? null
-        : nextOccurrenceYmd(
-            start,
-            row.frequency,
-            row.generatedCount,
-            totalPlanned,
-            today,
-          );
-    return {
-      id: row.id,
-      code: row.code,
-      customerId: row.customerId,
-      customerName: row.customer.name,
-      jobType: row.jobType,
-      frequency: row.frequency,
-      startDate: start,
-      startDateLabel: start ? longDayLabel(start) : null,
-      nextOccurrence: next ? `${next}T00:00:00.000Z` : null,
-      nextOccurrenceLabel: next ? longDayLabel(next) : null,
-      nextOccurrenceLongLabel: next ? longDayLabel(next) : null,
-      generatedCount: row.generatedCount,
-      remainingCount: isEnded
-        ? 0
-        : Math.max(0, totalPlanned - row.generatedCount),
-      status: row.status,
-      dayRule: start ? dayRuleLabel(start, row.frequency) : null,
-      endsAfterOccurrences: row.endsAfterOccurrences,
-      crewTemplate: row.crewTemplate,
-      estimatedDurationHours: hoursNum(row.estimatedDurationHours),
-      requiredForms: row.requiredForms,
-      requiredEquipment: row.requiredEquipment,
-      notes: row.notes,
-      totalPlanned,
-      generatedOfLabel: `${row.generatedCount} OF ${totalPlanned} MADE`,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
-  }
-
-  private async mapDetail(
-    row: SeriesWithCustomer & { occurrences: RecurringSeriesOccurrence[] },
-  ) {
-    const base = this.mapRow(row);
-    const ids = row.occurrences
-      .map((o) => o.workOrderId)
-      .filter((v): v is string => !!v);
-    const linked = new Map(
-      (ids.length
-        ? await withShownStatus(
-            this.prisma,
-            await this.prisma.workOrder.findMany({
-              where: { id: { in: ids }, archivedAt: null },
-              select: { id: true, code: true, status: true },
-            }),
-          )
-        : []
-      ).map((w) => [w.id, w]),
-    );
-    const isEnded = base.status === RecurringSeriesStatus.ENDED;
-    const remaining = base.remainingCount;
-    return {
-      ...base,
-      isEnded,
-      statusHeadline: isEnded ? 'ENDED' : null,
-      settings: {
-        frequency: row.frequency,
-        dayRule: base.dayRule ?? '—',
-        startLabel: base.startDateLabel ?? '—',
-        generateLabel: 'NOT ACTIVE YET · WORK ORDERS ARE MADE BY HAND',
-        endsLabel: `AFTER ${row.endsAfterOccurrences} OCCURRENCE${row.endsAfterOccurrences === 1 ? '' : 'S'}`,
-        footerNote: isEnded
-          ? 'Series ended. Work orders already made stay as they are.'
-          : 'Changes apply to this series only. Work orders already made are not changed.',
-        footerTone: isEnded ? ('muted' as const) : ('warning' as const),
-      },
-      template: {
-        crewTemplate: row.crewTemplate || '—',
-        estimatedDuration:
-          row.estimatedDurationHours != null
-            ? `${hoursNum(row.estimatedDurationHours)} HOURS PER OCCURRENCE`
-            : '—',
-        requiredForms: row.requiredForms || '—',
-        requiredEquipment: row.requiredEquipment || '—',
-      },
-      cancelPreview: {
-        question: 'End this series?',
-        remainingHeadline: `${remaining} planned occurrence${remaining === 1 ? '' : 's'} will be dropped.`,
-        intactNote:
-          row.generatedCount === 1
-            ? '1 work order already made stays as it is.'
-            : `${row.generatedCount} work orders already made stay as they are.`,
-        keepLabel: 'Keep Series',
-        confirmLabel: 'End Series',
-      },
-      occurrences: row.occurrences
-        .slice()
-        .sort((a, b) => a.occurrenceNumber - b.occurrenceNumber)
-        .map((o) =>
-          this.mapOccurrence(
-            o,
-            base.totalPlanned,
-            o.workOrderId ? linked.get(o.workOrderId) : undefined,
-          ),
-        ),
-    };
-  }
-
-  private async findLive(id: string) {
-    const row = await this.prisma.recurringWorkOrderSeries.findFirst({
+  private async find(db: Tx, id: string): Promise<Series> {
+    const series = await db.recurringWorkOrderSeries.findFirst({
       where: { id, archivedAt: null },
+      include: SERIES,
     });
-    if (!row) {
+    if (!series) {
       throw new NotFoundException({
         code: 'SERIES_NOT_FOUND',
         message: 'Recurring series not found',
       });
     }
-    return row;
+    return series;
+  }
+
+  /** The series as it is now, and nobody else changes it or makes its next work order until this is saved. */
+  private async lock(tx: Tx, id: string) {
+    await tx.$queryRaw`SELECT id FROM "RecurringWorkOrderSeries" WHERE id = ${id} FOR UPDATE`;
+    return this.find(tx, id);
+  }
+
+  private row(series: Series, today: string) {
+    const start = ymd(series.nextOccurrence);
+    const made = series.workOrders.length;
+    return {
+      id: series.id,
+      code: series.code,
+      status: series.status,
+      customer: { id: series.customer.id, name: series.customer.name },
+      site: series.location,
+      jobType: series.jobType,
+      frequency: series.frequency,
+      repeats: start && repeatWords(start, series.frequency),
+      startDate: start,
+      /** Null when nothing is planned: paused, ended, or all made. */
+      nextDay: series.status === 'ACTIVE' ? nextDay(series, today) : null,
+      endsAfter: series.endsAfterOccurrences,
+      made,
+      crew: series.technicians.map(({ employee, truckName }) => ({
+        id: employee.id,
+        name: fullName(employee),
+        truck: truckName,
+      })),
+    };
   }
 
   async list(query: RecurringSeriesListQueryDto) {
@@ -209,318 +172,390 @@ export class RecurringSeriesService {
       query.page,
       query.pageSize ?? 25,
     );
-
-    const filter: Prisma.RecurringWorkOrderSeriesWhereInput = {
-      archivedAt: null,
-    };
-    const status = query.status?.trim().toUpperCase();
-    if (status === 'ACTIVE' || status === 'ENDED') filter.status = status;
     const q = query.q?.trim();
-    const where: Prisma.RecurringWorkOrderSeriesWhereInput = q
-      ? {
-          AND: [
-            filter,
-            {
-              OR: [
-                { code: { contains: q, mode: 'insensitive' } },
-                { jobType: { contains: q, mode: 'insensitive' } },
-                { customer: { name: { contains: q, mode: 'insensitive' } } },
-              ],
-            },
-          ],
-        }
-      : filter;
-
-    const [rows, total, activeCount, allCount] = await Promise.all([
-      this.prisma.recurringWorkOrderSeries.findMany({
-        where,
-        include: { customer: CUSTOMER_SELECT },
-        orderBy: [{ code: 'desc' }],
-        skip,
-        take,
-      }),
-      this.prisma.recurringWorkOrderSeries.count({ where }),
-      this.prisma.recurringWorkOrderSeries.count({
-        where: { archivedAt: null, status: RecurringSeriesStatus.ACTIVE },
-      }),
-      this.prisma.recurringWorkOrderSeries.count({
-        where: { archivedAt: null },
-      }),
-    ]);
-
+    const like = { contains: q, mode: 'insensitive' as const };
+    const where: Prisma.RecurringWorkOrderSeriesWhereInput = {
+      archivedAt: null,
+      ...(q
+        ? {
+            OR: [
+              { code: like },
+              { jobType: like },
+              { title: like },
+              { customer: { name: like } },
+              { location: { name: like } },
+            ],
+          }
+        : {}),
+    };
+    // shortcut: the next day is worked out, so every series is read to sort by it; store it past a few thousand series.
+    const all = await this.prisma.recurringWorkOrderSeries.findMany({
+      where,
+      include: SERIES,
+      orderBy: { code: 'desc' },
+    });
     const today = yardTodayYmd();
+    const items = all
+      .filter((one) => !query.status || one.status === query.status)
+      .map((one) => this.row(one, today))
+      .sort((a, b) => (a.nextDay ?? '9').localeCompare(b.nextDay ?? '9'));
+    const count = (status: RecurringSeriesStatus) =>
+      all.filter((one) => one.status === status).length;
     return {
       data: {
-        items: rows.map((r) => this.mapRow(r, today)),
-        page,
-        pageSize,
-        total,
-      },
-      summary: {
-        total: allCount,
-        active: activeCount,
-        label: `${allCount} SERIES · ${activeCount} ACTIVE`,
+        ...paginate(
+          items.slice(skip, skip + take),
+          items.length,
+          page,
+          pageSize,
+        ),
+        /** For the same search, whatever the status. */
+        counts: {
+          ALL: all.length,
+          ACTIVE: count('ACTIVE'),
+          PAUSED: count('PAUSED'),
+          ENDED: count('ENDED'),
+        },
       },
     };
   }
 
   async getOne(id: string) {
-    const row = await this.prisma.recurringWorkOrderSeries.findFirst({
-      where: { id, archivedAt: null },
-      include: {
-        customer: CUSTOMER_SELECT,
-        occurrences: { orderBy: { occurrenceNumber: 'asc' } },
-      },
-    });
-    if (!row) {
-      throw new NotFoundException({
-        code: 'SERIES_NOT_FOUND',
-        message: 'Recurring series not found',
-      });
-    }
-    return { data: await this.mapDetail(row) };
-  }
-
-  async create(dto: CreateRecurringSeriesDto) {
-    const customer = await this.prisma.customer.findFirst({
-      where: { id: dto.customerId, archivedAt: null },
-      select: { id: true },
-    });
-    if (!customer) {
-      throw new NotFoundException({
-        code: 'CUSTOMER_NOT_FOUND',
-        message: 'Customer not found',
-      });
-    }
-
-    const endsAfter =
-      dto.endsAfterOccurrences ??
-      (dto.remainingCount ?? 0) + (dto.generatedCount ?? 0);
-    if (endsAfter < 1) {
-      throw new BadRequestException({
-        code: 'SERIES_ENDS_AFTER_REQUIRED',
-        message: 'Say how many occurrences the series has',
-      });
-    }
-
-    const firstWo = dto.firstWorkOrderId
-      ? await this.prisma.workOrder.findFirst({
-          where: { id: dto.firstWorkOrderId, archivedAt: null },
-          select: {
-            id: true,
-            code: true,
-            status: true,
-            customerId: true,
-            serviceDate: true,
+    const series = await this.find(this.prisma, id);
+    const jobs = await withShownStatus(
+      this.prisma,
+      await this.prisma.workOrder.findMany({
+        where: { seriesId: id },
+        orderBy: { seriesDay: 'desc' },
+        select: {
+          id: true,
+          code: true,
+          status: true,
+          serviceDate: true,
+          seriesDay: true,
+          dispatchAssignments: {
+            where: { status: { notIn: ['CANCELLED', 'REASSIGNED'] } },
+            orderBy: { createdAt: 'asc' },
+            select: { employee: PERSON },
           },
-        })
-      : null;
-    if (dto.firstWorkOrderId && firstWo?.customerId !== dto.customerId) {
-      throw new BadRequestException({
-        code: 'SERIES_FIRST_WO_INVALID',
-        message: "The first work order wasn't found for this customer",
-      });
-    }
-
-    const start = new Date(`${dto.nextOccurrence}T00:00:00.000Z`);
-    if (Number.isNaN(start.getTime())) {
-      throw new BadRequestException({
-        code: 'SERIES_START_INVALID',
-        message: 'Start date is not a real day',
-      });
-    }
-    const frequency = dto.frequency;
-    const generated = firstWo ? 1 : 0;
-    const code = await nextCode(this.prisma, 'recurringSeries');
-    const row = await this.prisma.recurringWorkOrderSeries.create({
-      data: {
-        code,
-        customerId: dto.customerId,
-        jobType: dto.jobType.trim().toUpperCase(),
-        frequency,
-        nextOccurrence: start,
-        generatedCount: generated,
-        remainingCount: endsAfter - generated,
-        status: RecurringSeriesStatus.ACTIVE,
-        dayRule: dayRuleLabel(dto.nextOccurrence, frequency),
-        endsAfterOccurrences: endsAfter,
-        endsNever: false,
-        crewTemplate: textOrNull(dto.crewTemplate),
-        estimatedDurationHours: dto.estimatedDurationHours ?? null,
-        requiredForms: textOrNull(dto.requiredForms),
-        requiredEquipment: textOrNull(dto.requiredEquipment),
-        notes: textOrNull(dto.notes),
-        ...(firstWo
-          ? {
-              occurrences: {
-                create: {
-                  occurrenceNumber: 1,
-                  workOrderId: firstWo.id,
-                  workOrderCode: firstWo.code,
-                  serviceDate: firstWo.serviceDate ?? start,
-                  crewLabel: '—',
-                  status: firstWo.status,
-                },
-              },
-            }
-          : {}),
-      },
-      include: { customer: CUSTOMER_SELECT, occurrences: true },
-    });
-    return { data: await this.mapDetail(row) };
-  }
-
-  async update(id: string, dto: UpdateRecurringSeriesDto) {
-    const existing = await this.findLive(id);
-    if (existing.status === RecurringSeriesStatus.ENDED) {
-      throw new BadRequestException({
-        code: 'SERIES_ENDED',
-        message: 'Ended series cannot be edited',
-      });
-    }
-    if (
-      dto.endsAfterOccurrences != null &&
-      dto.endsAfterOccurrences < existing.generatedCount
-    ) {
-      throw new BadRequestException({
-        code: 'SERIES_ENDS_BEFORE_MADE',
-        message: `${existing.generatedCount} work orders are already made; the series can't end before that`,
-      });
-    }
-    const frequency = dto.frequency as RecurringSeriesFrequency;
-
-    const row = await this.prisma.recurringWorkOrderSeries.update({
-      where: { id },
-      data: {
-        ...(dto.jobType != null
-          ? { jobType: dto.jobType.trim().toUpperCase() }
-          : {}),
-        ...(dto.frequency != null
-          ? {
-              frequency,
-              ...(existing.nextOccurrence
-                ? {
-                    dayRule: dayRuleLabel(
-                      yardYmd(existing.nextOccurrence),
-                      frequency,
-                    ),
-                  }
-                : {}),
-            }
-          : {}),
-        ...(dto.endsAfterOccurrences != null
-          ? {
-              endsAfterOccurrences: dto.endsAfterOccurrences,
-              remainingCount:
-                dto.endsAfterOccurrences - existing.generatedCount,
-            }
-          : {}),
-        ...(dto.crewTemplate !== undefined
-          ? { crewTemplate: textOrNull(dto.crewTemplate) }
-          : {}),
-        ...(dto.estimatedDurationHours !== undefined
-          ? { estimatedDurationHours: dto.estimatedDurationHours }
-          : {}),
-        ...(dto.requiredForms !== undefined
-          ? { requiredForms: textOrNull(dto.requiredForms) }
-          : {}),
-        ...(dto.requiredEquipment !== undefined
-          ? { requiredEquipment: textOrNull(dto.requiredEquipment) }
-          : {}),
-        ...(dto.notes !== undefined ? { notes: textOrNull(dto.notes) } : {}),
-      },
-      include: {
-        customer: CUSTOMER_SELECT,
-        occurrences: { orderBy: { occurrenceNumber: 'asc' } },
-      },
-    });
-
-    return {
-      data: {
-        ...(await this.mapDetail(row)),
-        lastUpdate: {
-          message: 'Series saved. Work orders already made are not changed.',
         },
-      },
-    };
-  }
-
-  async cancel(id: string, dto: CancelRecurringSeriesDto, actor: AuthUser) {
-    const existing = await this.findLive(id);
-    if (existing.status === RecurringSeriesStatus.ENDED) {
-      throw new BadRequestException({
-        code: 'SERIES_ALREADY_ENDED',
-        message: 'This series is already ended',
-      });
-    }
-
-    const remainingBefore = Math.max(
-      0,
-      existing.endsAfterOccurrences - existing.generatedCount,
+      }),
     );
-    const note = `[ENDED ${yardTodayYmd()} BY ${await actorName(this.prisma, actor)}] ${dto.reason.trim()}`;
-
-    const row = await this.prisma.recurringWorkOrderSeries.update({
-      where: { id },
-      data: {
-        status: RecurringSeriesStatus.ENDED,
-        remainingCount: 0,
-        notes: existing.notes ? `${existing.notes}\n${note}` : note,
-      },
-      include: {
-        customer: CUSTOMER_SELECT,
-        occurrences: { orderBy: { occurrenceNumber: 'asc' } },
-      },
-    });
+    const billed = await billedByJob(
+      this.prisma,
+      jobs.map((job) => job.id),
+    );
+    const { stop, warning } = customerNotes(series.customer);
     return {
       data: {
-        ...(await this.mapDetail(row)),
-        cancelResult: {
-          remainingStopped: remainingBefore,
-          generatedIntact: existing.generatedCount,
-          message: `Series ended. ${remainingBefore} planned occurrence(s) dropped; ${existing.generatedCount} work order(s) already made stay as they are.`,
+        ...this.row(series, yardTodayYmd()),
+        customer: {
+          id: series.customer.id,
+          name: series.customer.name,
+          requiresPo: series.customer.requiresPo,
+          /** What needs a manager's reason before a work order is made, and what is only worth knowing. */
+          stop,
+          warning,
         },
+        contact: series.contact && {
+          id: series.contact.id,
+          name: series.contact.fullName,
+        },
+        title: series.title,
+        scope: series.scope,
+        startTime: series.startTime,
+        endTime: series.endTime,
+        jobDays: series.jobDays,
+        poNumber: series.poNumber,
+        createdAt: series.createdAt.toISOString(),
+        workOrders: jobs.map((job) => ({
+          id: job.id,
+          code: job.code,
+          status: job.status,
+          shownStatus: job.shownStatus,
+          plannedDay: ymd(job.seriesDay),
+          /** Its own day now: another one when it was moved. */
+          day: ymd(job.serviceDate),
+          crew: job.dispatchAssignments.flatMap(({ employee }) =>
+            employee ? { id: employee.id, name: fullName(employee) } : [],
+          ),
+          billed: billed.get(job.id) ?? null,
+        })),
       },
     };
   }
 
-  /** Job types from the client's work orders (imported ones in jobType, app-made ones in category). */
-  async options() {
-    const [jobTypeRows, appJobTypeRows] = await Promise.all([
-      this.prisma.workOrder.groupBy({
-        by: ['jobType'],
-        where: { archivedAt: null, jobType: { not: null } },
-      }),
-      this.prisma.workOrder.groupBy({
-        by: ['category'],
-        where: {
-          archivedAt: null,
-          submissionNumber: null,
-          category: { not: null },
+  /** The first work order and its series, in one transaction. The series takes over what the job was given. */
+  async create(dto: CreateRecurringSeriesDto, user: AuthUser) {
+    const { job } = dto;
+    const start = job.serviceDate?.slice(0, 10);
+    const jobType = job.category?.trim();
+    if (!start || !jobType) {
+      throw new BadRequestException({
+        code: 'SERIES_JOB_INCOMPLETE',
+        message: 'A job that repeats needs a first day and a job type.',
+      });
+    }
+    const last = job.serviceEndDate?.slice(0, 10) ?? start;
+    let seriesId = '';
+    const { data } = await this.workOrders.create(job, user, async (tx, wo) => {
+      const series = await tx.recurringWorkOrderSeries.create({
+        data: {
+          code: await nextCode(tx, 'recurringSeries'),
+          customerId: job.customerId,
+          jobType,
+          frequency: dto.frequency,
+          nextOccurrence: dateOf(start),
+          endsAfterOccurrences: dto.endsAfterOccurrences,
+          endsNever: false,
+          locationId: job.locationId,
+          contactId: job.contactId,
+          title: textOrNull(job.title),
+          scope: textOrNull(job.scope),
+          startTime: clockTime(job.scheduledStart),
+          endTime: clockTime(job.scheduledEnd),
+          jobDays: daysBetween(start, last) + 1,
+          technicians: {
+            create: [...new Set(job.technicianIds)].map((employeeId) => ({
+              employeeId,
+              truckName: truckKey(
+                job.trucks?.find((one) => one.technicianId === employeeId)
+                  ?.truck,
+              ),
+            })),
+          },
         },
-      }),
-    ]);
-    const jobTypes = [
-      ...new Set(
-        [
-          ...jobTypeRows.map((r) => r.jobType),
-          ...appJobTypeRows.map((r) => r.category),
-        ]
-          .map((v) => v?.trim().toUpperCase())
-          .filter((v): v is string => !!v),
+      });
+      seriesId = series.id;
+      await this.tie(tx, series, wo, start, 'SERIES_STARTED', user);
+    });
+    return { data: { id: data.id, code: data.code, seriesId } };
+  }
+
+  /** The job knows its series and planned day; both histories say so. */
+  private async tie(
+    tx: Tx,
+    series: { id: string; code: string },
+    job: { id: string; code: string },
+    day: string,
+    action: 'SERIES_STARTED' | 'SERIES_JOB_MADE',
+    user: AuthUser,
+  ) {
+    await tx.workOrder.update({
+      where: { id: job.id },
+      data: { seriesId: series.id, seriesDay: dateOf(day) },
+    });
+    await this.events.record(tx, {
+      type: 'RECURRING_SERIES',
+      id: series.id,
+      action,
+      new: { job: job.code, jobId: job.id, day },
+      user,
+    });
+    await this.events.record(tx, {
+      type: 'WORK_ORDER',
+      id: job.id,
+      action: 'IN_SERIES',
+      new: { series: series.code, day },
+      user,
+    });
+  }
+
+  /** The series, when `day` is the next day it has no work order for; refused with 409 otherwise. */
+  private planned(series: Series, day: string) {
+    const { code, status, endsAfterOccurrences } = series;
+    if (status !== 'ACTIVE') {
+      throw new ConflictException({
+        code: 'SERIES_NOT_ACTIVE',
+        message:
+          status === 'PAUSED'
+            ? `${code} is paused, so it makes no work orders. Resume it first.`
+            : `${code} has ended, so it makes no work orders.`,
+      });
+    }
+    const next = nextDay(series, yardTodayYmd());
+    if (!next) {
+      throw new ConflictException({
+        code: 'SERIES_DONE',
+        message: `All ${endsAfterOccurrences} work orders of ${code} are made.`,
+      });
+    }
+    if (next !== day) {
+      throw new ConflictException({
+        code: 'SERIES_DAY_TAKEN',
+        message: `${code} was changed, or its work order was made, since you opened it. The next planned day is now ${dayWords(next)}.`,
+      });
+    }
+    return series;
+  }
+
+  /** Makes the work order of the next planned day, with the same code and checks as any other work order. */
+  async makeNext(id: string, dto: MakeNextWorkOrderDto, user: AuthUser) {
+    const { day } = dto;
+    const series = this.planned(await this.find(this.prisma, id), day);
+    const going = series.technicians.filter(
+      (one) => !dto.leaveOut?.includes(one.employeeId),
+    );
+    try {
+      const { data } = await this.workOrders.create(
+        {
+          ...jobOn(day, series),
+          customerId: series.customerId,
+          locationId: series.locationId ?? undefined,
+          contactId: series.contactId ?? undefined,
+          category: series.jobType,
+          title: series.title ?? undefined,
+          scope: series.scope ?? undefined,
+          poNumber: series.poNumber ?? undefined,
+          status: 'OPEN',
+          technicianIds: going.map((one) => one.employeeId),
+          trucks: going.flatMap(({ employeeId, truckName }) =>
+            truckName ? { technicianId: employeeId, truck: truckName } : [],
+          ),
+          overrideReason: dto.overrideReason,
+        },
+        user,
+        async (tx, wo) => {
+          // Of two people at once the second waits here, and then sees that the day has its work order.
+          this.planned(await this.lock(tx, id), day);
+          await this.tie(tx, series, wo, day, 'SERIES_JOB_MADE', user);
+        },
+      );
+      return { data: { id: data.id, code: data.code, day } };
+    } catch (err) {
+      // Taken meanwhile? That says more than a check which the other person's work order set off.
+      this.planned(await this.find(this.prisma, id), day);
+      throw err;
+    }
+  }
+
+  async update(id: string, dto: UpdateRecurringSeriesDto, user: AuthUser) {
+    const was = await this.find(this.prisma, id);
+    // Only asked where something changed: a contact may have left the customer since.
+    await this.workOrders.checkOwnership(
+      was.customerId,
+      dto.locationId !== was.locationId ? dto.locationId : null,
+      dto.contactId !== was.contactId ? dto.contactId : null,
+    );
+    const people = await this.workOrders.checkTechnicians(
+      dto.crew?.map((one) => one.technicianId),
+      was.nextOccurrence,
+    );
+    const trucks = await this.workOrders.checkTrucks(
+      people,
+      dto.crew?.flatMap(({ technicianId, truck }) =>
+        truck ? { technicianId, truck } : [],
       ),
-    ].sort();
-    return {
-      data: {
-        frequencies: [
-          { value: 'WEEKLY', label: 'Weekly' },
-          { value: 'FORTNIGHTLY', label: 'Every 2 weeks' },
-          { value: 'MONTHLY', label: 'Monthly' },
-          { value: 'QUARTERLY', label: 'Quarterly' },
-          { value: 'ANNUALLY', label: 'Annually' },
-        ],
-        jobTypes: jobTypes.map((v) => ({ value: v, label: v })),
-      },
-    };
+    );
+    const text = (
+      key: 'title' | 'scope' | 'poNumber' | 'startTime' | 'endTime',
+    ) => (dto[key] === undefined ? {} : { [key]: textOrNull(dto[key]) });
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      const made = before.workOrders.length;
+      if (before.status === 'ENDED') {
+        throw new ConflictException({
+          code: 'SERIES_ENDED',
+          message: `${before.code} has ended, so it can't be changed.`,
+        });
+      }
+      if (dto.endsAfterOccurrences && dto.endsAfterOccurrences < made) {
+        throw new BadRequestException({
+          code: 'SERIES_ENDS_BEFORE_MADE',
+          message: `${made} work orders are made already, so the series can't end after fewer.`,
+        });
+      }
+      if (dto.crew) {
+        await tx.recurringSeriesTechnician.deleteMany({
+          where: { seriesId: id },
+        });
+        await tx.recurringSeriesTechnician.createMany({
+          data: people.map((employeeId) => ({
+            seriesId: id,
+            employeeId,
+            truckName: trucks.get(employeeId) ?? null,
+          })),
+        });
+      }
+      const after = await tx.recurringWorkOrderSeries.update({
+        where: { id },
+        data: {
+          jobType: dto.jobType?.trim(),
+          frequency: dto.frequency,
+          nextOccurrence: dto.startDate ? dateOf(dto.startDate) : undefined,
+          endsAfterOccurrences: dto.endsAfterOccurrences,
+          locationId: dto.locationId,
+          contactId: dto.contactId,
+          jobDays: dto.jobDays,
+          ...text('title'),
+          ...text('scope'),
+          ...text('poNumber'),
+          ...text('startTime'),
+          ...text('endTime'),
+        },
+        include: SERIES,
+      });
+      if (
+        after.jobDays === 1 &&
+        after.startTime &&
+        after.endTime &&
+        after.endTime < after.startTime
+      ) {
+        throw new BadRequestException({
+          code: 'END_BEFORE_START',
+          message:
+            'The end is before the start. For work past midnight, say that it runs 2 days.',
+        });
+      }
+      const [old, now] = [words(before), words(after)];
+      if (JSON.stringify(old) !== JSON.stringify(now)) {
+        await this.events.record(tx, {
+          type: 'RECURRING_SERIES',
+          id,
+          action: 'SERIES_EDITED',
+          old,
+          new: now,
+          user,
+        });
+      }
+    });
+    return this.getOne(id);
+  }
+
+  /** Pauses, resumes or ends a series. The work orders it made stay as they are. */
+  async move(
+    id: string,
+    move: keyof typeof MOVES,
+    user: AuthUser,
+    reason?: string,
+  ) {
+    if (move !== 'RESUME' && !reason?.trim()) {
+      throw new BadRequestException({
+        code: 'REASON_REQUIRED',
+        message: `Write down why the series is ${move === 'PAUSE' ? 'paused' : 'ended'}.`,
+      });
+    }
+    const { from, to, action } = MOVES[move];
+    await this.prisma.$transaction(async (tx) => {
+      const { code, status } = await this.lock(tx, id);
+      if (!(from as RecurringSeriesStatus[]).includes(status)) {
+        throw new ConflictException({
+          code: 'INVALID_MOVE',
+          message: `${code} is ${status.toLowerCase()} already.`,
+        });
+      }
+      await tx.recurringWorkOrderSeries.update({
+        where: { id },
+        data: { status: to },
+      });
+      await this.events.record(tx, {
+        type: 'RECURRING_SERIES',
+        id,
+        action,
+        reason,
+        user,
+      });
+    });
+    return this.getOne(id);
   }
 }

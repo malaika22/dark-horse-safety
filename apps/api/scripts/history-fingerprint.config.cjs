@@ -266,7 +266,7 @@ const tables = {
     // The loaders never wrote these on a client row. The data steps job-contacts and job-po fill contactId, poRequired
     // and poNumber from the client's own form (which stays hashed in HandoffRecord); the rest is the app's. The client's
     // files hold no link between a quote and a job: the office makes it (crm/quotes/quote-link.service.ts).
-    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope highPriority quoteId quoteLinkSource',
+    ignored: 'poNumber poRequired poDate poFileName poFileUrl poRequestedAt poReceivedAt contactId scope highPriority quoteId quoteLinkSource seriesId seriesDay',
     columns: `id code title category status serviceDate scheduledStart scheduledEnd notes amount lineItemsSnapshot
       crewAssignedAt equipmentAssignedAt formsCompletedAt eligibilityVerifiedAt customerId locationId
       assignedRepId archivedAt createdAt revenueSource submissionNumber isTest jobType recordKind serviceEndDate`,
@@ -307,7 +307,7 @@ const appTables = `
   HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite Invoice InvoiceTicket LocationAccessRequest MobileDevice MobileNotification
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
   OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollExport PayrollExportPerson PayrollRules
-  QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringWorkOrderSeries
+  QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringSeriesTechnician RecurringWorkOrderSeries
   RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SalesTicketOfficeLine SalesTicketVersion SavedView SettingsFormRule SsePairing
   SupervisorMessage SupervisorMessageReply SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem
   SyncIncidentStep TimeCategory TimeEditRequest TimeEntryPause TrainingAssignment User WeeklyReport
