@@ -27,6 +27,8 @@ const READERS = {
   FORM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A required-form rule (CRM → Required Forms). */
   FORM_RULE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
+  /** A company expense (Operations → Expenses): added, changed, approved, sent back. */
+  EXPENSE: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** An item of the price list (CRM → Price List); the record id is its id there. */
   PRICE_ITEM: ['ADMIN', 'SUPERVISOR', 'OPERATOR'],
   /** A form template (Safety → Form templates): put on the phones and taken off. */

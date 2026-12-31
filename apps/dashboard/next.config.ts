@@ -113,6 +113,10 @@ const nextConfig: NextConfig = {
         ["/crm/sales-summary", "/crm"],
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
         ["/crm/calendar-settings", "/crm/sales?tab=calendar"],
+        // One customer's expenses, in the list of all of them. ?new= and ?activityId= keep their names.
+        ["/crm/accounts/:id/expenses", "/operations/expenses?customer=:id&period=all"],
+        ["/crm/accounts/:id/expenses/new", "/operations/expenses?customer=:id&period=all&new=1"],
+        ["/crm/accounts/:id/expenses/:expense", "/operations/expenses?customer=:id&period=all&open=:expense"],
         // ?view=, ?date= and ?rep= keep their names.
         ["/crm/sales-calendar", "/crm/sales?tab=calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],

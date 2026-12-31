@@ -330,7 +330,7 @@ export function LogActivityFormPage({
         } else if (logExpense && customerId) {
           const aid = created.data?.id;
           router.push(
-            `/crm/accounts/${customerId}/expenses?new=1${aid ? `&activityId=${encodeURIComponent(aid)}` : ""}`,
+            `/operations/expenses?customer=${customerId}&period=all&new=1${aid ? `&activityId=${encodeURIComponent(aid)}` : ""}`,
           );
         } else {
           router.push("/crm/sales");

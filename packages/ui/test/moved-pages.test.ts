@@ -94,6 +94,28 @@ describe("pages that became a tab of another page", () => {
   });
 });
 
+describe("a customer's expenses, now in the list of all expenses", () => {
+  const sources = ["/crm/accounts/:id/expenses", "/crm/accounts/:id/expenses/new", "/crm/accounts/:id/expenses/:expense"];
+
+  it("open the same customer, the form and the same expense there", async () => {
+    const all = await nextConfig.redirects!();
+    // In this order: Next takes the first that fits, and "new" would also fit as an expense.
+    expect(all.filter(({ source }) => sources.includes(source)).map(({ source, destination }) => [source, destination])).toEqual([
+      [sources[0], "/operations/expenses?customer=:id&period=all"],
+      [sources[1], "/operations/expenses?customer=:id&period=all&new=1"],
+      [sources[2], "/operations/expenses?customer=:id&period=all&open=:expense"],
+    ]);
+    expect(page("/operations/expenses")).toBe(true);
+    expect(existsSync(join(DASHBOARD, "app/(app)/crm/accounts/[id]/expenses"))).toBe(false);
+    // Its working function has no other place, so it stays.
+    expect(existsSync(join(DASHBOARD, "app/(app)/crm/accounts/[id]/card-reconciliation/page.tsx"))).toBe(true);
+  });
+
+  it("have no link left", () => {
+    expect([...texts, ...apiTexts].filter(({ text }) => /\/crm\/accounts\/[^"'`\s]*\/expenses/.test(text)).map(({ file }) => file)).toEqual([]);
+  });
+});
+
 describe("the JSA / PTW Review and Compliance Documents lists, now Safety Forms", () => {
   it("are gone; single records are not", () => {
     for (const from of merged) {

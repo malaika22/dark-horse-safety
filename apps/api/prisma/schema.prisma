@@ -932,6 +932,12 @@ model Expense {
   repName              String?
   salesActivityId      String?
   salesActivity        SalesActivity?       @relation(fields: [salesActivityId], references: [id], onDelete: SetNull)
+  /// Who spent it. On a client row the data step expense-people fills it from the client's own payroll name.
+  employeeId           String?
+  employee             Employee?            @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  /// The job it was bought for, if any.
+  workOrderId          String?
+  workOrder            WorkOrder?           @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   reconExceptions      CardReconException[]
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
@@ -940,6 +946,8 @@ model Expense {
   @@index([locationId])
   @@index([repId])
   @@index([salesActivityId])
+  @@index([employeeId])
+  @@index([workOrderId])
   @@index([expenseDate])
   @@index([status])
   @@index([archivedAt])
@@ -1219,6 +1227,7 @@ model WorkOrder {
   fleetInspections       FleetInspection[]
   assets                 WorkOrderAsset[]
   photos                 WorkOrderPhoto[]
+  expenses               Expense[]
   /// Where the job's revenue came from in the client handoff: sales_ticket, customer_field_ticket, cash_sale, ...
   revenueSource          String?
   /// GoCanvas submission number of the work order form.
@@ -1469,6 +1478,7 @@ model Employee {
   dispatchAssignments     DispatchAssignment[]
   salesTickets            SalesTicket[]
   closeoutReviews         CloseoutReview[]
+  expenses                Expense[]
   userId                  String?               @unique
   user                    User?                 @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
   createdAt               DateTime              @default(now())

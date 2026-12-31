@@ -67,7 +67,7 @@ export type HrPayCheck = {
   payment: string;
 };
 
-export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string; amount: number; status: string };
+export type HrEmployeeExpense = { id: string; code: string; expenseDate: string; merchant: string; category: string | null; amount: number };
 
 type HrPersonLink = { id: string; code: string; name: string };
 
@@ -1155,9 +1155,8 @@ export const hrApi = {
     const items = [...access!.data.items, ...dispatch!.data.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { data: { ...access!.data, items, total: access!.data.total + dispatch!.data.total } };
   },
-  /** `shared`: another employee has the same name, so the card expenses can't be told apart. */
   employeeExpenses: (id: string) =>
-    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number; shared: boolean }>(`/hr/employees/${id}/expenses`),
+    api.get<ApiData<HrEmployeeExpense[]> & { total: number; totalAmount: number }>(`/hr/employees/${id}/expenses`),
   /** Admins only. */
   employeeRestricted: (id: string) => api.get<ApiData<HrRestrictedFields>>(`/hr/employees/${id}/restricted`),
   /** Admins only. An empty value goes back to the delivered one. */

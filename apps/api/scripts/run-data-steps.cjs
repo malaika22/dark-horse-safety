@@ -46,6 +46,8 @@ const STEPS = [
   { id: 'ready-forms', script: 'add-ready-forms.cjs' },
   // The job of each time entry, as a link beside the typed code (P6-S8). After the loaders that rewrite the codes.
   { id: 'time-jobs', script: 'link-time-jobs.cjs', needs: ['links-after-v8'] },
+  // The employee named on each company card expense, as a link beside the client's row (P6-S11).
+  { id: 'expense-people', script: 'link-expense-people.cjs', needs: ['v8'] },
 ];
 
 const LAST_RUN = 'data-steps';

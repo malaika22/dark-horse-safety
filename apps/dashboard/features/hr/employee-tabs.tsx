@@ -161,23 +161,19 @@ export function OverviewTab({ person, openTab }: { person: HrEmployeeDetail; ope
         ) : null}
         {outside ? null : (
           <Loaded load={loadExpenses} what="Card expenses">
-            {({ data, total, totalAmount, shared }) =>
-              shared ? (
-                <RecordPanel title="Company card expenses" icon="chart">
-                  <EmptyLine>Another employee has the same name, so card expenses can&apos;t be told apart</EmptyLine>
-                </RecordPanel>
-              ) : total ? (
-                <RecordPanel title={`Company card expenses · ${total}`} icon="chart">
+            {({ data, total, totalAmount }) =>
+              total ? (
+                <RecordPanel title={`Company expenses · ${total.toLocaleString("en-US")}`} icon="chart">
                   <Facts items={[{ label: "Total spent", value: money(totalAmount) }]} />
                   <ul className="mt-4 divide-y-[0.5px] divide-[#27272A] font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]">
                     {data.map((expense) => (
                       <li key={expense.id} className="py-2.5 last:pb-0">
-                        <RelatedRow title={nameCase(expense.merchant)} meta={[formatYardDate(expense.expenseDate), expense.category && sentenceCase(expense.category)]} trailing={money(expense.amount)} />
+                        <RelatedRow title={<RecordLink href={`/operations/expenses?person=${person.id}&period=all&open=${expense.id}`}>{expense.merchant.trim() ? nameCase(expense.merchant) : "No vendor given"}</RecordLink>} meta={[formatYardDate(expense.expenseDate), expense.category && sentenceCase(expense.category)]} trailing={money(expense.amount)} />
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B] readable:text-[#A1A1AA]">
-                    {total > data.length ? `Latest ${data.length}. ` : ""}Card records carry a name only: these are the ones written in this person&apos;s name.
+                  <p className="mt-3 font-sans text-[13px]">
+                    <RecordLink href={`/operations/expenses?person=${person.id}&period=all`}>See all {total.toLocaleString("en-US")} expenses</RecordLink>
                   </p>
                 </RecordPanel>
               ) : null
