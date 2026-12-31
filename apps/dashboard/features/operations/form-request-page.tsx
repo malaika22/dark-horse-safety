@@ -156,7 +156,7 @@ function AddForm({ request, busy, onClose, onAdd }: { request: FormRequest; busy
           options={(data?.forms ?? []).map((form) => ({ value: form.id, label: form.title }))}
           value={formId}
           error={error ? "Could not load the forms. Close this and try again." : undefined}
-          hint={data && !data.forms.length ? "An admin makes and publishes one in Settings, Form Builder." : "Only published forms, because those are on the phones."}
+          hint={data && !data.forms.length ? "An admin makes and publishes one in Safety, Form templates." : "Only published forms, because those are on the phones."}
           onChange={(event) => setFormId(event.target.value)}
         />
       </div>

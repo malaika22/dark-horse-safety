@@ -2,22 +2,14 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
 import { actorLabel } from '../safety/records/safety-input';
-import { WOULD_EMPTY, wouldEmpty } from '../mobile/mobile-form-schema';
 import { PrismaService } from '../prisma/prisma.service';
 import { refusePaid } from '../hr/pay-cycle/cycle-calendar';
 import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
-import { linkedWorkOrderPhotos, notSignature, photosForForm } from '../common/r2-media';
 import {
   DATA_INTEGRATIONS,
-  FORM_DRAFT,
-  FORM_LIBRARY_STAT,
-  FORM_TEMPLATES,
   NOTIFICATION_PREFERENCES,
   ON_CALL_RULES,
 } from './forms.defaults';
-import { type FormDocument, documentFromSubmission, emptyFormDocument, scalarFields } from './form-documents.data';
-import { handoffFilingByNumber, handoffFilingsFor, handoffTemplateCounts, recentHandoffFilings } from './form-handoff.filings';
-import { FORM_TEMPLATE_PROFILES, TEMPLATE_PERMISSIONS, formTemplateById } from './form-templates.data';
 import {
   RESET_REASONS,
   SYNC_ERROR_CASES,
@@ -34,7 +26,6 @@ import {
   TIME_CATEGORIES,
 } from './settings.defaults';
 import {
-  FormDraftDto,
   NotificationChannelsDto,
   OnCallRulesDto,
   CompanyProfileDto,
@@ -63,7 +54,6 @@ export class SettingsService implements OnModuleInit {
 
   onModuleInit() {
     void this.ensure();
-    void handoffTemplateCounts(this.prisma).catch(() => undefined);
   }
 
   /** Seed defaults once per process. Repeating this on every read was the slow part. */
@@ -114,16 +104,7 @@ export class SettingsService implements OnModuleInit {
     if ((await this.prisma.onCallRules.count()) === 0) {
       await this.prisma.onCallRules.create({ data: ON_CALL_RULES });
     }
-    if ((await this.prisma.formLibraryStat.count()) === 0) {
-      await this.prisma.formLibraryStat.create({ data: FORM_LIBRARY_STAT });
-    }
-    if ((await this.prisma.formTemplate.count()) === 0) {
-      await this.prisma.formTemplate.createMany({ data: FORM_TEMPLATES });
-    }
     // No demo form rules are seeded any more: the 8 that were (CHEVRON GPS PACKET, …) were never client rules.
-    if ((await this.prisma.formDraft.count()) === 0) {
-      await this.prisma.formDraft.create({ data: FORM_DRAFT });
-    }
     if ((await this.prisma.notificationPreference.count()) === 0) {
       const updatedAt = new Date();
       await this.prisma.notificationPreference.createMany({ data: NOTIFICATION_PREFERENCES.map((row) => ({ ...row, updatedAt })) });
@@ -874,256 +855,6 @@ export class SettingsService implements OnModuleInit {
     return { data: row };
   }
 
-  async formLibrary(category?: string) {
-    await this.ensure();
-    const items = await this.prisma.formTemplate.findMany({
-      where: category && category !== 'ALL' ? { category } : undefined,
-      orderBy: { sortOrder: 'asc' },
-    });
-    for (const profile of FORM_TEMPLATE_PROFILES) {
-      if (items.some((row) => row.name.toUpperCase() === profile.name)) continue;
-      if (category && category !== 'ALL' && category !== profile.category) continue;
-      items.push({
-        id: profile.id,
-        name: profile.name,
-        category: profile.category,
-        submissions: 0,
-        sortOrder: 100 + items.length,
-      });
-    }
-    const activeTemplates = items.length;
-    const seededCounts = await handoffTemplateCounts(this.prisma);
-    return {
-      data: {
-        items: items.map((row) => {
-          const profile = formTemplateById(row.name);
-          return {
-            ...row,
-            // Only handoff counts are real; the stored column held sample numbers. Unknown is null ("—").
-            submissions: profile ? (seededCounts.get(profile.id) ?? null) : null,
-            templateId: profile?.id ?? null,
-          };
-        }),
-        // Nothing records missing-field, import-failure or review counts yet: null, shown as "not tracked".
-        summary: { activeTemplates, submissions: [...seededCounts.values()].reduce((sum, n) => sum + n, 0), missingRequired: null, failedImports: null, pendingReview: null },
-      },
-    };
-  }
-
-  async formTemplate(id: string) {
-    await this.ensure();
-    const profile = formTemplateById(id);
-    const stored = profile
-      ? await this.prisma.formTemplate.findFirst({ where: { name: { equals: profile.name, mode: 'insensitive' } } })
-      : await this.prisma.formTemplate.findFirst({ where: { name: { equals: decodeURIComponent(id).replace(/-/g, ' '), mode: 'insensitive' } } });
-    if (!profile && !stored) throw new NotFoundException('Form template not found');
-    const name = profile?.name ?? stored!.name;
-    const title = profile?.title ?? stored!.name;
-    const tokens = profile?.tokens ?? [name];
-    const names = [...new Set([name, title])];
-    const [submissions, mobile] = await Promise.all([
-      this.prisma.formSubmission.findMany({
-        where: { OR: names.map((formType) => ({ formType: { equals: formType, mode: 'insensitive' } })) },
-        orderBy: { sortOrder: 'asc' },
-      }),
-      this.prisma.safetyFormSubmission.findMany({
-        where: { OR: tokens.map((token) => ({ form: { OR: [{ title: { contains: token, mode: 'insensitive' } }, { code: { contains: token, mode: 'insensitive' } }] } })) },
-        include: { form: { select: { title: true, code: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 25,
-      }),
-    ]);
-    const seeded = profile ? await handoffFilingsFor(this.prisma, profile.id) : null;
-    const filed = seeded?.filings ?? [];
-    const filings = [
-      ...filed,
-      ...mobile
-        .filter((row) => !filed.some((item) => item.formNumber === row.code))
-        .map((row) => ({
-          id: row.id,
-          submittedLabel: (row.submittedAt ?? row.createdAt).toISOString().slice(0, 10),
-          formNumber: row.code,
-          workOrder: row.workOrderCode || '—',
-          customer: row.customerName || '—',
-          submittedBy: row.submittedByName || '—',
-          review: row.status,
-          source: 'MOBILE',
-          formId: row.id as string | null,
-        })),
-    ];
-    return {
-      data: {
-        id: profile?.id ?? stored!.id,
-        name,
-        title,
-        category: profile?.category ?? stored!.category,
-        // No template versioning, status, source, approval or billing flags are recorded yet.
-        version: null,
-        source: null,
-        status: null,
-        ownerModule: profile?.ownerModule ?? stored!.category,
-        jobTypes: profile?.jobTypes ?? stored!.category,
-        mobileEnabled: profile?.mobileEnabled ?? 'YES',
-        payrollBlocking: profile?.payrollBlocking ?? 'NO',
-        approvalRequired: null,
-        billingImpact: null,
-        submissionsThisCycle: seeded?.count ?? null,
-        filingsNote: seeded?.count
-          ? `${seeded.count.toLocaleString('en-US')} ON FILE FROM THE HANDOFF · SHOWING THE ${seeded.filings.length} MOST RECENT`
-          : null,
-        autoUpdates: profile?.autoUpdates ?? stored!.category,
-        flow: profile?.flow ?? stored!.category,
-        whereUsed: `ATTACHED AUTOMATICALLY THROUGH REQUIRED FORM RULES AND SHOWN ON THE TECHNICIAN'S WORK ORDER. SUBMISSIONS FLOW INTO ${profile?.flow ?? stored!.category}.`,
-        // No version history is recorded; earlier versions lived in GoCanvas.
-        versions: [],
-        permissions: TEMPLATE_PERMISSIONS,
-        filings,
-        submissions,
-        mobile: mobile.map((row) => ({
-          id: row.id,
-          code: row.code,
-          formType: row.form.title,
-          customer: row.customerName || '—',
-          submittedBy: row.submittedByName || '—',
-          submittedLabel: (row.submittedAt ?? row.createdAt).toISOString().slice(0, 10),
-          review: row.status,
-          source: 'MOBILE',
-        })),
-      },
-    };
-  }
-
-  /** Mobile submissions plus the recent handoff filings of every form, newest first. */
-  async formSubmissions(q?: string, review?: string) {
-    const [filings, mobile] = await Promise.all([
-      recentHandoffFilings(this.prisma),
-      this.prisma.safetyFormSubmission.findMany({ include: { form: { select: { title: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    ]);
-    const all = [
-      ...mobile.map((row) => ({
-        id: row.id,
-        day: (row.submittedAt ?? row.createdAt).getTime(),
-        submittedLabel: (row.submittedAt ?? row.createdAt).toISOString().slice(0, 10),
-        formType: row.form.title.toUpperCase(),
-        formNumber: row.code,
-        customer: row.customerName || '—',
-        submittedBy: row.submittedByName || '—',
-        review: row.status,
-        source: 'MOBILE',
-        linked: row.workOrderCode || '—',
-        formId: row.id as string | null,
-        // Mobile filings don't count their attachments, so none is claimed.
-        attachments: null as number | null,
-      })),
-      ...filings.map(({ templateId, filing }) => ({
-        id: filing.id,
-        day: Date.parse(filing.submittedLabel) || 0,
-        submittedLabel: filing.submittedLabel,
-        formType: formTemplateById(templateId)?.title ?? filing.source,
-        formNumber: filing.formNumber,
-        customer: filing.customer,
-        submittedBy: filing.submittedBy,
-        review: filing.review,
-        source: 'HANDOFF',
-        linked: filing.workOrder,
-        formId: filing.formId,
-        // Imported filings' photos sit on the work order / record, not counted per form here: unknown, not 0.
-        attachments: null as number | null,
-      })),
-    ]
-      .sort((a, b) => b.day - a.day)
-      .map(({ day: _day, ...row }, index) => ({ ...row, weather: '—', sortOrder: index }));
-    const needle = q?.trim().toLowerCase();
-    const items = all.filter(
-      (row) =>
-        (!review || review === 'ALL' || row.review === review) &&
-        (!needle || [row.formType, row.formNumber, row.customer, row.submittedBy].some((part) => part.toLowerCase().includes(needle))),
-    );
-    return { data: { items, rejected: all.filter((row) => row.review === 'REJECTED').length } };
-  }
-
-  /**
-   * A filed submission by its form number (or mobile id). With `formId` the form has its own page and this one only leads
-   * there. Never a sample: unknown numbers get an empty "not on file" page.
-   */
-  async formDocument(id: string) {
-    await this.ensure();
-    const submission = await this.prisma.formSubmission.findFirst({
-      where: { formNumber: { equals: id, mode: 'insensitive' } },
-    });
-    if (submission) return { data: documentFromSubmission(submission) };
-    const mobile = await this.prisma.safetyFormSubmission.findFirst({
-      where: { OR: [{ id }, { code: { equals: id, mode: 'insensitive' } }, { submissionNumber: { equals: id, mode: 'insensitive' } }] },
-      select: { id: true },
-    });
-    if (mobile) return { data: { ...emptyFormDocument(id), formId: mobile.id } };
-    const handoff = await handoffFilingByNumber(this.prisma, decodeURIComponent(id));
-    if (handoff?.filing.formId) return { data: { ...emptyFormDocument(id), formId: handoff.filing.formId } };
-    if (handoff) {
-      const { filing, payload } = handoff;
-      const formType = formTemplateById(handoff.templateId)?.title ?? filing.source;
-      return {
-        data: await this.withPhotos(documentFromSubmission(
-          {
-            formType,
-            formNumber: filing.formNumber,
-            customer: filing.customer,
-            submittedBy: filing.submittedBy,
-            submittedLabel: filing.submittedLabel,
-            review: filing.review,
-          },
-          [
-            ...(filing.workOrder !== '—' ? [{ label: 'WORK ORDER', value: filing.workOrder }] : []),
-            { label: 'SOURCE', value: filing.source },
-            ...scalarFields(payload),
-          ],
-        ), filing.workOrder, formType),
-      };
-    }
-    return { data: emptyFormDocument(id) };
-  }
-
-  /** Adds the photos the work order holds for this form (signatures left out). No photos, no section. */
-  // shortcut: matched by work order + form name (as mobile-forms does), so several filings of one form on a WO share photos; narrow by media ids (safety-forms.service) if that matters.
-  private async withPhotos(doc: FormDocument, workOrder: string | null, formTitle: string) {
-    if (!workOrder || workOrder === '—') return doc;
-    const urls = photosForForm(await linkedWorkOrderPhotos(this.prisma, workOrder), formTitle)
-      .filter(notSignature)
-      .map((photo) => photo.url);
-    if (urls.length) doc.sections.splice(-1, 0, { kind: 'pictures', title: 'PHOTOS', urls });
-    return doc;
-  }
-
-  async markSubmissionsReviewed() {
-    await this.ensure();
-    await this.prisma.formSubmission.updateMany({ where: { review: 'PENDING REVIEW' }, data: { review: 'APPROVED' } });
-    return this.formSubmissions();
-  }
-
-  async archivedCanvases(q?: string, windows?: string) {
-    await this.ensure();
-    const selected = (windows ?? 'ACTIVE,CURRENT,FUTURE').split(',').filter(Boolean);
-    const items = await this.prisma.archivedCanvas.findMany({ where: { restored: false }, orderBy: { sortOrder: 'asc' } });
-    const filtered = items.filter((row) => selected.includes(row.window) && (!q?.trim() || row.name.toLowerCase().includes(q.trim().toLowerCase())));
-    return { data: { items: filtered } };
-  }
-
-  async restoreArchivedCanvas(id: string) {
-    await this.ensure();
-    const row = await this.prisma.archivedCanvas.findUnique({ where: { id } });
-    if (!row) throw new NotFoundException('Archived form not found');
-    await this.prisma.archivedCanvas.update({ where: { id }, data: { restored: true } });
-    const count = await this.prisma.formTemplate.count();
-    await this.prisma.formTemplate.create({ data: { name: row.name, category: 'OPERATIONS', submissions: 0, sortOrder: count + 1 } });
-    return this.archivedCanvases();
-  }
-
-  async formDraft() {
-    await this.ensure();
-    const row = await this.prisma.formDraft.findUnique({ where: { id: 'current' } });
-    return { data: row ? { ...row, sections: JSON.parse(row.sectionsJson) } : null };
-  }
-
   async notificationPreferences() {
     await this.ensure();
     const items = await this.prisma.notificationPreference.findMany({ orderBy: { sortOrder: 'asc' } });
@@ -1164,76 +895,6 @@ export class SettingsService implements OnModuleInit {
     };
   }
 
-  async saveFormDraft(dto: FormDraftDto) {
-    await this.ensure();
-    const name = dto.title.trim().toUpperCase() || 'UNTITLED FORM';
-    const code = builderCode(name);
-    const same = await this.prisma.safetyForm.findMany({
-      where: { OR: [{ code }, { title: { equals: name, mode: 'insensitive' } }] },
-      select: { code: true, title: true, status: true, definition: true },
-    });
-    // Only this page's own draft is saved again. A form on the phones, one taken off them, or one made elsewhere is left as it is.
-    const other = same.find((form) => form.code !== code || form.title.toUpperCase() !== name || form.status !== 'DRAFT');
-    if (other) {
-      const where = { ACTIVE: 'It is on the phones', ARCHIVED: 'It was taken off the phones', DRAFT: 'It is a draft' }[other.status];
-      throw new ConflictException({
-        code: 'FORM_EXISTS',
-        message: `There is already a form called ${other.title}. ${where}. Change that one under Safety → Form templates, or give this form another title.`,
-      });
-    }
-    if (same[0] && wouldEmpty(same[0].definition, dto.sections)) throw new ConflictException(WOULD_EMPTY);
-    const row = await this.prisma.formDraft.upsert({
-      where: { id: 'current' },
-      update: { title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
-      create: { id: 'current', title: dto.title, sectionsJson: JSON.stringify(dto.sections) },
-    });
-    const existing = await this.prisma.formTemplate.findFirst({ where: { name } });
-    if (!existing) {
-      const count = await this.prisma.formTemplate.count();
-      await this.prisma.formTemplate.create({ data: { name, category: 'OPERATIONS', submissions: 0, sortOrder: count + 1 } });
-    }
-    const mobileCode = await this.saveBuilderForm(code, name, dto.sections);
-    return { data: { ...row, sections: dto.sections, mobileCode } };
-  }
-
-  /** The generated canvas becomes a draft of a phone form. An admin publishes it under Safety → Form templates (safety/forms). */
-  private async saveBuilderForm(code: string, title: string, sections: FormDraftDto['sections']) {
-    const definition = sections.map((section) => {
-      const screen = readBuilderConfig(section.config);
-      return {
-        id: section.id,
-        title: section.title,
-        required: section.required,
-        style: screen.style,
-        showFieldsOnPdf: screen.showFieldsOnPdf,
-        showFieldsOnWeb: screen.showFieldsOnWeb,
-        showScreenName: screen.showScreenName,
-        pageBreakAfter: screen.pageBreakAfter,
-        conditions: screen.conditions,
-        fields: section.fields.map((field) => {
-          const settings = readBuilderConfig(field.config);
-          return {
-            id: field.id,
-            type: MOBILE_FIELD_TYPE[field.kind] ?? 'TEXT',
-            label: field.label,
-            placeholder: field.placeholder,
-            required: Boolean(settings.required),
-            options: Array.isArray(settings.choices) ? settings.choices : [],
-            style: settings.style,
-            conditions: settings.conditions,
-          };
-        }),
-      };
-    });
-    const payload = definition as Prisma.InputJsonValue;
-    await this.prisma.safetyForm.upsert({
-      where: { code },
-      update: { definition: payload },
-      create: { code, title, status: 'DRAFT', version: 'V1.0', definition: payload },
-    });
-    return code;
-  }
-
   private async writeAudit(entry: { actor: string; action: string; target: string; detail: string; type: string; result: string; severity: string }) {
     await this.prisma.accessAuditEvent.create({
       data: {
@@ -1253,8 +914,6 @@ export class SettingsService implements OnModuleInit {
 const cycleDay = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
 
-const builderCode = (title: string) => `SF-${title.replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'FORM'}`;
-
 /** Settings read-outs for one pay cycle ("—" when there is none). */
 export function payCycleReadout(cycle: { code: string; startDate: Date; endDate: Date } | null) {
   if (!cycle) return { currentCycleStart: '—', payCycle: '—' };
@@ -1271,38 +930,4 @@ function newestVersion(versions: string[]) {
     for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
     return 0;
   })[0] ?? '—';
-}
-
-const MOBILE_FIELD_TYPE: Record<string, string> = {
-  TEXT: 'TEXT',
-  NUMBER: 'NUMBER',
-  'STATIC TEXT': 'STATIC_TEXT',
-  CALCULATOR: 'CALCULATOR',
-  RATING: 'RATING',
-  DROPDOWNS: 'DROPDOWN',
-  DROPDOWN: 'DROPDOWN',
-  'SINGLE CHOICE': 'SINGLE_CHOICE',
-  CHOICE: 'SINGLE_CHOICE',
-  'MULTIPLE CHOICES': 'MULTIPLE_CHOICES',
-  PHOTO: 'PHOTO',
-  SIGNATURE: 'SIGNATURE',
-  DRAWING: 'DRAWING',
-  'STATIC IMAGE': 'STATIC_IMAGE',
-  DATE: 'DATE',
-  TIME: 'TIME',
-  GPS: 'GPS',
-  CHECKBOX: 'CHECKBOX',
-  LINK: 'LINK',
-  MIRROR: 'MIRROR',
-  BARCODE: 'BARCODE',
-};
-
-function readBuilderConfig(raw?: string): Record<string, unknown> {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
-  } catch {
-    return {};
-  }
 }

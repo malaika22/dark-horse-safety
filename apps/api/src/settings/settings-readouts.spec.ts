@@ -1,5 +1,3 @@
-import { recordFormId } from '../forms/form-records';
-import { mapFilings } from './form-handoff.filings';
 import { payCycleReadout } from './settings.service';
 
 describe('pay cycle read-outs', () => {
@@ -13,19 +11,5 @@ describe('pay cycle read-outs', () => {
       currentCycleStart: 'DEC 27, 2026',
       payCycle: 'CYCLE 2027-01 · DEC 27, 2026 – JAN 9, 2027',
     });
-  });
-});
-
-describe('client filings and their form page', () => {
-  const filing = { form_number: '2025 1-X', customer: 'Example Oil' } as never;
-
-  it('opens a record by its kind, and a JSA or permit by its submission', () => {
-    expect(mapFilings('gas-sampling', [filing], new Map())[0].formId).toBe(recordFormId('air', '2025 1-X'));
-    expect(mapFilings('job-safety-analysis', [filing], new Map([['2025 1-X', 'sub-1']]))[0].formId).toBe('sub-1');
-  });
-
-  it('has no form page for a kind that has none, or a JSA that is not stored', () => {
-    expect(mapFilings('incident-report', [filing], new Map())[0].formId).toBeNull();
-    expect(mapFilings('permit-to-work', [filing], new Map())[0].formId).toBeNull();
   });
 });
