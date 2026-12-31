@@ -20,8 +20,8 @@ import { safetyRecordsApi, type BbsRecord, type BbsSummary } from "@/lib/safety-
 import { toastApiError } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
-import { FilterFigures } from "@/features/records/record-list";
 import { EmptyLine } from "@/features/records/record-parts";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { ResultBadge, bbsSite } from "@/features/safety/bbs-detail-page";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
@@ -126,14 +126,14 @@ export function BbsPage() {
 
   const all = summary.safe + summary.atRisk;
   // Each figure filters the list. One that is 0 is left out, unless its filter is on.
-  const figures = [
-    { chip: "", title: "All cards", n: all, meta: summary.thisWeek ? `${summary.thisWeek} this week` : personCase(summary.thisWeekMeta) },
-    { chip: "at-risk", title: "At risk", n: summary.atRisk, meta: all ? `${Math.round((summary.atRisk / all) * 100)}% of all cards` : "" },
-    { chip: "safe", title: "Safe", n: summary.safe, meta: "Nothing at risk" },
-    { chip: "follow-up", title: "Open follow-up", n: summary.followUp, meta: "At risk, not closed" },
-    { chip: "retrain", title: "Retraining", n: summary.retrains, meta: "Assigned in the app" },
-    { chip: "closed", title: "Closed", n: summary.closed, meta: "No follow-up needed" },
-  ].filter((item) => !item.chip || item.n || url.chip === item.chip);
+  const figures = ([
+    { chip: "", label: "All cards", n: all, note: summary.thisWeek ? `${summary.thisWeek} this week` : personCase(summary.thisWeekMeta) },
+    { chip: "at-risk", kind: "problem", label: "At risk", n: summary.atRisk, note: all ? `${Math.round((summary.atRisk / all) * 100)}%` : "", about: "Share of all cards" },
+    { chip: "safe", kind: "safety", label: "Safe", n: summary.safe, about: "Nothing at risk", tone: "good" },
+    { chip: "follow-up", kind: "waiting", label: "Open follow-up", n: summary.followUp, about: "At risk, not closed", tone: "act" },
+    { chip: "retrain", kind: "training", label: "Retraining", n: summary.retrains, about: "Assigned in the app" },
+    { chip: "closed", kind: "done", label: "Closed", n: summary.closed, about: "No follow-up needed" },
+  ] satisfies Array<{ chip: string; n: number } & Omit<Figure, "value">>).filter((item) => !item.chip || item.n || url.chip === item.chip);
   const activeView = VIEWS.find((item) => item.id && item.id === url.view);
   const filtered = Boolean(query || url.chip || url.view);
 
@@ -148,11 +148,10 @@ export function BbsPage() {
       }}
     >
       <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
-        <FilterFigures
-          figures={figures.map(({ chip, title, n, meta }) => ({
-            title,
+        <FigureRow
+          figures={figures.map(({ chip, n, ...figure }) => ({
+            ...figure,
             value: n.toLocaleString("en-US"),
-            meta,
             on: url.chip === chip,
             onPick: () => update({ chip: url.chip === chip ? "" : chip, page: "1" }),
           }))}

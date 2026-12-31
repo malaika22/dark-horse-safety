@@ -10,9 +10,6 @@ import {
   DashboardSearchInput,
   DashboardSelectField,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
@@ -20,6 +17,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type ActionSummary, type CorrectiveAction } from "@/lib/safety-records-api";
 import { settingsApi } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
@@ -159,19 +157,25 @@ export function CorrectiveActionsPage() {
   ];
 
   const current = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
+  const only = onlyFilter({ ...NO_FILTERS, view: "" }, state, q, (next) => {
+    setState(next);
+    setQ("");
+  });
   const filtered = Boolean(q || source || status || owner || due || verify);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open {summary?.open ?? 0} · due this week {summary?.week ?? 0} · overdue {summary?.overdue ?? 0} · pending closure {summary?.pending ?? 0}</p>
       {summary ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell icon="lightning" title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
-            <DashboardStatCell icon="time" title="Due this week" value={String(summary.week)} meta={summary.weekMeta === "—" ? "—" : summary.weekMeta.split(" · ").map((day) => formatYardDate(day)).join(" · ")} />
-            <DashboardStatCell icon="alert" title="Overdue" value={String(summary.overdue)} meta={summary.overdueMeta} valueClassName="text-[#D45B5B]" />
-            <DashboardStatCell icon="document" title="Closed" value={String(summary.closed)} meta={`Verified · ${summary.recorded} recorded on incident forms, not verified`} />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All actions", value: String(summary.all), ...only({ view: "all" }) },
+            { kind: "rule", label: "Open", value: String(summary.open), note: `${summary.pending} pending closure`, ...only({}) },
+            { kind: "problem", label: "Overdue", value: String(summary.overdue), note: summary.overdue ? `most overdue ${summary.overdueMeta}` : null, tone: "act", ...only({ status: "OVERDUE" }) },
+            { kind: "date", label: "Due this week", value: String(summary.week), note: summary.week ? summary.weekMeta.split(" · ").map((day) => formatYardDate(day)).join(" · ") : null, ...only({ due: "week" }) },
+            { kind: "done", label: "Closed", value: String(summary.closed), about: "Verified", ...only({ view: "closed" }) },
+            { kind: "form", label: "Recorded on form", value: String(summary.recorded), about: "Recorded on incident forms, not verified", ...only({ view: "recorded" }) },
+          ]}
+        />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput containerClassName="min-w-[220px]" value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search CA #, description, owner, source..." />
@@ -179,11 +183,6 @@ export function CorrectiveActionsPage() {
         <div className="ml-auto flex gap-2">
           <DashboardSortMenu options={SORTS} field={sort} direction={dir as DashboardSortDirection} directionFormat="long" onFieldChange={(next) => setState({ sort: next })} onDirectionChange={(next) => setState({ dir: next })} showDirectionInTrigger={false} />
         </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {VIEWS.map((item) => (
-          <button key={item.id || "open"} type="button" onClick={() => setState({ view: item.id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${view === item.id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{item.label} · {summary ? item.count(summary) : 0}</button>
-        ))}
       </div>
       {summary && summary.overdue > 0 && !view ? (
         <div className="flex items-center justify-between rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">

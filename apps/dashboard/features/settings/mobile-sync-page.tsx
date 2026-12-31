@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { DashboardSelect, cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem, StatIcon, type StatIconName } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   settingsApi,
@@ -13,6 +13,7 @@ import {
 import { AdminOnlyNote, fieldClass, SettingsPanel, SettingsStatusBadge, useIsAdmin } from "./settings-frame";
 import { useRouter } from "next/navigation";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 
 const STATUS_OPTIONS = [
   { value: "ALL", label: "All" },
@@ -94,6 +95,11 @@ export function MobileSync() {
   const from = data && data.total ? (data.page - 1) * data.pageSize + 1 : 0;
   const to = data ? Math.min(data.page * data.pageSize, data.total) : 0;
   const selectedRows = Object.values(selected);
+  const only = onlyFilter(emptyFilters, filters, query, (next) => {
+    setFilters(next);
+    setPage(1);
+    setQuery("");
+  });
   const filtersOn = filters.status !== "ALL" || filters.crew !== "ALL" || filters.version !== "ALL";
   const allClear = summary ? summary.attention === 0 && summary.failed === 0 && summary.queued === 0 : false;
   const openRow = data?.items.find((row) => row.id === openId) ?? null;
@@ -237,13 +243,15 @@ export function MobileSync() {
       ) : null}
 
       {summary ? (
-        <div className="grid gap-3 sm:grid-cols-5">
-          <Stat value={summary.devices} label="Registered field devices" tone="bg-[#18181B]" caption="Devices" icon="document" />
-          <Stat value={summary.upToDate} label="Nothing pending" tone="bg-[#032E15]" caption="Up to date" icon="time" />
-          <Stat value={summary.queued} label="Items waiting to upload" tone="bg-[#352E1B]" caption="Queued" icon="lightning" />
-          <Stat value={summary.failed} label="Items need action" tone="bg-[#4C1D24]" caption="Failed" icon="document" />
-          <Stat value={summary.offline} label={summary.offlineName || "Offline > 6h"} tone="bg-[#4C1D24]" caption="Offline > 6h" icon="document" />
-        </div>
+        <FigureRow
+          figures={[
+            { label: "All devices", value: String(summary.devices), about: "Registered field devices", ...only({}) },
+            { kind: "done", label: "Up to date", value: String(summary.upToDate), about: "Nothing pending", tone: "good", ...only({ status: "UP_TO_DATE" }) },
+            { kind: "waiting", label: "Queued", value: String(summary.queued), about: "Items waiting to upload" },
+            { kind: "problem", label: "Failed", value: String(summary.failed), about: "Items need action", tone: "bad" },
+            { kind: "phone", label: "Offline > 6h", value: String(summary.offline), note: summary.offlineName, tone: "act" },
+          ]}
+        />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -541,19 +549,6 @@ const queueColumns: DashboardDataTableColumn<FieldDevice["queueItems"][number]>[
     ),
   },
 ];
-
-function Stat({ value, label, tone, caption, icon }: { value: number; label: string; tone: string; caption?: string; icon?: StatIconName }) {
-  return (
-    <div className={cn("rounded-lg border-[0.5px] border-[#27272A] px-4 py-3", tone)}>
-      <div className="flex items-center justify-between gap-2">
-        {caption ? <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-white/70">{caption}</p> : <span />}
-        {icon ? <span className="flex size-6 items-center justify-center rounded-md bg-white/90 text-black"><StatIcon name={icon} className="size-3.5" /></span> : null}
-      </div>
-      <p className="font-sans text-[28px] font-[590] text-[#E4E4E7]">{value}</p>
-      <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-white/70">{label}</p>
-    </div>
-  );
-}
 
 function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
   return (

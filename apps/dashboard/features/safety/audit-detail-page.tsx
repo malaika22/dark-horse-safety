@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardBadge, DashboardDataTable, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type AuditItem, type AuditRecord } from "@/lib/safety-records-api";
@@ -15,6 +15,7 @@ import { PageLoader } from "@/features/loading/brand-loader";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { listBackHref } from "@/lib/use-url-search";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
+import { FigureRow } from "@/features/records/figures";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 type Photo = { url: string; columnName: string | null; kind: string | null };
@@ -112,14 +113,14 @@ export function AuditDetailPage() {
           {audit.client ? <span className="text-xs uppercase text-[#A1A1AA]">{CLIENT_REASON}</span> : null}
         </div>
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell icon="document" title="Questions" value={String(audit.questions)} meta="Answered on the form" />
-          <DashboardStatCell icon="alert" title="Failed" value={String(audit.findings)} meta={`${audit.open} open`} />
-          <DashboardStatCell icon="folder" title="Passed" value={String(passed)} />
-          <DashboardStatCell icon="time" title="Not applicable" value={String(na)} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "form", label: "Questions", value: String(audit.questions), about: "Answered on the form" },
+          { kind: "problem", label: "Failed", value: String(audit.findings), note: `${audit.open} open`, tone: audit.open ? "act" : undefined },
+          { kind: "done", label: "Passed", value: String(passed) },
+          { kind: "other", label: "Not applicable", value: String(na) },
+        ]}
+      />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <DashboardDataTable fixedLayout columns={columns} rows={audit.items} getRowId={(row) => row.id} emptyMessage="No questions or findings on this audit" onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />

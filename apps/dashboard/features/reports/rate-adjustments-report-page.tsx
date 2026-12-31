@@ -10,9 +10,6 @@ import {
   DashboardListToolbar,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
   cn,
@@ -38,6 +35,7 @@ import {
   OpsLoadingListState,
 } from "@/features/operations/operations-states";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { FigureRow } from "@/features/records/figures";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 
@@ -379,34 +377,14 @@ export function RateAdjustmentsReportPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Adjustments This Cycle"
-            value={String(kpis.adjustmentsThisCycle)}
-            meta={kpis.adjustmentsMeta}
-            icon="lightning"
-          />
-          <DashboardStatCell
-            title="Total Dollar Impact"
-            value={kpis.totalDollarImpactLabel}
-            meta={kpis.totalDollarImpactMeta}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Largest Adjustment"
-            value={kpis.largestAdjustmentLabel}
-            meta={kpis.largestAdjustmentMeta}
-            icon="alert"
-          />
-          <DashboardStatCell
-            title="Most Adjustments By"
-            value={kpis.mostAdjustmentsBy}
-            meta={kpis.mostAdjustmentsMeta}
-            icon="folder"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "price", label: "Adjustments this cycle", value: String(kpis.adjustmentsThisCycle), note: kpis.adjustmentsMeta },
+          { kind: "money", label: "Total dollar impact", value: kpis.totalDollarImpactLabel, note: kpis.totalDollarImpactMeta },
+          { kind: "star", label: "Largest adjustment", value: kpis.largestAdjustmentLabel, note: kpis.largestAdjustmentMeta },
+          { kind: "person", label: "Most adjustments by", value: kpis.mostAdjustmentsBy, note: kpis.mostAdjustmentsMeta },
+        ]}
+      />
 
       <DashboardListToolbar
         search={

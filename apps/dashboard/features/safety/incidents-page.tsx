@@ -10,9 +10,6 @@ import {
   DashboardSearchInput,
   DashboardSelectField,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToggle,
   DashboardToolbarButton,
   type DashboardBadgeVariant,
@@ -21,6 +18,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type IncidentListRow, type IncidentSummary } from "@/lib/safety-records-api";
 import { LogIncidentDialog } from "./log-incident-dialog";
 import { toastApiError } from "@/lib/toast";
@@ -120,12 +118,10 @@ export function IncidentsPage() {
     { id: "status", header: "STATUS", cell: (row) => <DashboardBadge variant={incidentTone(row.status)}>{row.status}</DashboardBadge> },
   ];
 
-  const chips = [
-    { id: "open", label: `OPEN · ${summary.open}` },
-    { id: "near-miss", label: `NEAR MISS · ${summary.nearMiss}` },
-    { id: "recordable", label: `RECORDABLE · ${summary.recordable}` },
-    { id: "drafts", label: `DRAFTS · ${drafts}` },
-  ];
+  const only = onlyFilter({ ...FILTERS, chip: "" }, url, query, (next) => {
+    setUrl(next);
+    setQuery("");
+  });
   const filterCount = Object.values(applied).filter(Boolean).length;
   const searching = Boolean(query || url.chip || filterCount);
 
@@ -134,27 +130,21 @@ export function IncidentsPage() {
       <div>
         <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Incident investigation · open {summary.open} · under investigation {summary.investigating} · recordable {summary.recordable}</p>
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          <DashboardStatCell icon="document" title="OPEN" value={rows ? String(summary.open) : "—"} meta={summary.openMeta} />
-          <DashboardStatCell icon="time" title="NEAR MISS" value={rows ? String(summary.nearMiss) : "—"} meta={summary.nearMissMeta} />
-          <DashboardStatCell icon="alert" title="RECORDABLE" value={rows ? String(summary.recordable) : "—"} meta={summary.recordableMeta} />
-          <DashboardStatCell icon="folder" title="DAYS SINCE" value={String(summary.daysSince ?? "—")} meta={summary.daysMeta} />
-          <DashboardStatCell icon="lightning" title="OVERDUE" value={rows ? String(summary.overdue) : "—"} meta={summary.overdueMeta} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "job", label: "Open", value: rows ? String(summary.open) : "—", about: summary.openMeta, ...only({ chip: "open" }) },
+          { kind: "problem", label: "Overdue", value: rows ? String(summary.overdue) : "—", about: summary.overdueMeta, tone: "act", ...only({ chip: "overdue" }) },
+          { kind: "safety", label: "Near miss", value: rows ? String(summary.nearMiss) : "—", about: summary.nearMissMeta, ...only({ chip: "near-miss" }) },
+          { kind: "form", label: "Recordable", value: rows ? String(summary.recordable) : "—", about: summary.recordableMeta, ...only({ chip: "recordable" }) },
+          { kind: "draft", label: "Drafts", value: String(drafts), ...only({ chip: "drafts" }) },
+          { kind: "date", label: "Days since", value: String(summary.daysSince ?? "—"), about: summary.daysMeta },
+        ]}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder={isAdmin ? "Search INC#, employee, location, customer, description..." : "Search INC#, employee, location, customer, investigator..."} className="min-w-[240px] flex-1" />
         <DashboardToolbarButton onClick={() => { setDraft(applied); setOpen(true); }}>{filterCount ? `Filter · ${filterCount}` : "Filter"}</DashboardToolbarButton>
         <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir === "asc" ? "asc" : "desc"} onFieldChange={(sort) => setUrl({ sort })} onDirectionChange={(dir: DashboardSortDirection) => setUrl({ dir })} showDirectionInTrigger={false} />
         <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows ?? []) }]} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {chips.map((item) => (
-          <button key={item.id} type="button" onClick={() => setUrl({ chip: url.chip === item.id ? "" : item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>
-            {item.label}
-          </button>
-        ))}
       </div>
       <DashboardDataTable
         columns={columns}
