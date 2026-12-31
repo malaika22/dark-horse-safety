@@ -301,6 +301,7 @@ model Customer {
   workOrders             WorkOrder[]
   customerOwnedEquipment CustomerOwnedEquipment[]
   salesTickets           SalesTicket[]
+  invoices               Invoice[]
   recurringSeries        RecurringWorkOrderSeries[]
   closeoutReviews        CloseoutReview[]
   activities             SalesActivity[]
@@ -934,6 +935,12 @@ model Expense {
   repName              String?
   salesActivityId      String?
   salesActivity        SalesActivity?       @relation(fields: [salesActivityId], references: [id], onDelete: SetNull)
+  /// Who spent it. On a client row the data step expense-people fills it from the client's own payroll name.
+  employeeId           String?
+  employee             Employee?            @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  /// The job it was bought for, if any.
+  workOrderId          String?
+  workOrder            WorkOrder?           @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   reconExceptions      CardReconException[]
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
@@ -942,6 +949,8 @@ model Expense {
   @@index([locationId])
   @@index([repId])
   @@index([salesActivityId])
+  @@index([employeeId])
+  @@index([workOrderId])
   @@index([expenseDate])
   @@index([status])
   @@index([archivedAt])
@@ -1162,6 +1171,7 @@ model QuoteAttachment {
 model WorkOrder {
   id                     String                  @id @default(uuid())
   purchaseOrders         PurchaseOrder[]
+  timeEntries            TimeEntry[]
   code                   String                  @unique
   title                  String?
   // From the handoff: job_type, and record_kind (work_order / sales_fragment / other_revenue_fragment); test records are hidden.
@@ -1222,6 +1232,7 @@ model WorkOrder {
   fleetInspections       FleetInspection[]
   assets                 WorkOrderAsset[]
   photos                 WorkOrderPhoto[]
+  expenses               Expense[]
   /// The recurring series that made this job, and the planned day it was made for (date-only, UTC midnight). The day
   /// stays when the job is moved or cancelled, so the series never makes a second job for it.
   seriesId               String?
@@ -1316,9 +1327,47 @@ model PayCycle {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
+  exports PayrollExport[]
+
   @@index([startDate])
   @@index([cycleNumber])
   @@index([status])
+}
+
+/// One file made for ADP. A cycle can have several: people who were not ready the first time go in a later one.
+model PayrollExport {
+  id             String   @id @default(uuid())
+  cycleId        String
+  cycle          PayCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  /// 1, 2, 3 within the cycle.
+  number         Int
+  exportedByName String
+  createdAt      DateTime @default(now())
+  /// The file as it was made, sealed as in RestrictedRecord because it holds pay. Empty on a server without a key.
+  keyId          String?
+  iv             Bytes?
+  tag            Bytes?
+  data           Bytes?
+
+  people PayrollExportPerson[]
+
+  @@unique([cycleId, number])
+}
+
+/// Who an export holds, with the hours it told ADP to pay. Nobody is in two exports of the same cycle.
+model PayrollExportPerson {
+  exportId      String
+  export        PayrollExport @relation(fields: [exportId], references: [id], onDelete: Cascade)
+  cycleId       String
+  employeeId    String
+  employee      Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  regularHours  Decimal       @db.Decimal(10, 1)
+  overtimeHours Decimal       @db.Decimal(10, 1)
+  leaveHours    Decimal       @db.Decimal(10, 1)
+
+  @@id([cycleId, employeeId])
+  @@index([exportId])
+  @@index([employeeId])
 }
 
 /// Singleton org-wide pay cycle / OT / PTO policy (id = "default").
@@ -1461,6 +1510,7 @@ model Employee {
   reports                 Employee[]            @relation("EmployeeSupervisor")
   timeEntryRecords        TimeEntry[]
   timeEditRequests        TimeEditRequest[]
+  payrollExports          PayrollExportPerson[]
   timeOffRequests         TimeOffRequest[]
   supervisorRoutes        SupervisorRoute[]     @relation("RouteSupervisor")
   trainingRecords         TrainingRecord[]      @relation("TrainingEmployee")
@@ -1479,6 +1529,7 @@ model Employee {
   recurringSeries         RecurringSeriesTechnician[]
   salesTickets            SalesTicket[]
   closeoutReviews         CloseoutReview[]
+  expenses                Expense[]
   userId                  String?               @unique
   user                    User?                 @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
   createdAt               DateTime              @default(now())
@@ -1540,6 +1591,9 @@ model TimeEntry {
   cycleLabel           String
   workOrderShort       String?
   workOrderCode        String?
+  /// The job whose code is workOrderCode, exactly. A link beside the typed code: empty when the code names no job.
+  workOrderId          String?
+  workOrder            WorkOrder?        @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
   category             TimeEntryCategory @default(REGULAR)
   clockIn              String?
   clockOut             String?
@@ -1606,6 +1660,7 @@ model TimeEntry {
   @@index([archivedAt])
   @@index([missingDocs])
   @@index([importKey])
+  @@index([workOrderId])
 }
 
 // ─── HR Time Edit Requests ───────────────────────────────────────────────────
@@ -1622,19 +1677,26 @@ model TimeEditRequest {
   customerName       String?
   type               TimeEditRequestType
   status             TimeEditRequestStatus @default(PENDING)
-  deltaHours         Decimal               @default(0) @db.Decimal(10, 1)
+  deltaHours         Decimal               @default(0) @db.Decimal(10, 2)
   deltaLabel         String
   differenceKind     String                @default("REGULAR TIME")
   relativeTime       String?
   originalClockIn    String?
   originalClockOut   String?
-  originalHours      Decimal?              @db.Decimal(10, 1)
+  originalHours      Decimal?              @db.Decimal(10, 2)
   requestedClockIn   String?
   requestedClockOut  String?
-  requestedHours     Decimal?              @db.Decimal(10, 1)
+  requestedHours     Decimal?              @db.Decimal(10, 2)
   technicianReason   String?
   gpsContext         String?
+  /// The office's own note. Never sent to the phone.
   adminNote          String?
+  /// Questions and answers, oldest first: [{ at, from, name, text, attachmentUrl?, attachmentName? }].
+  messages           Json?
+  /// What the technician is told with the decision.
+  decisionNote       String?
+  /// Who approved or rejected it.
+  decidedByName      String?
   needsClarification Boolean               @default(false)
   lockedCycle        Boolean               @default(false)
   payrollCycleLabel  String?
@@ -1953,6 +2015,8 @@ enum HrGpsFlagType {
   OUTSIDE_GEOFENCE
   LATE_CLOCK_IN
   GPS_UNAVAILABLE
+  /// Clocked in on a job this person is not assigned to. The clock-in itself is never refused.
+  NOT_ASSIGNED
 }
 
 enum HrGpsFlagDecision {
@@ -1999,6 +2063,8 @@ model HrGpsFlag {
   rejectReason  HrGpsRejectReason?
   decisionNotes String?
   notifyVia     HrGpsNotifyVia?
+  /// Who accepted or rejected it.
+  decidedByName String?
   resolvedAt    DateTime?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
@@ -2155,6 +2221,8 @@ model SalesTicket {
 
   officeLines SalesTicketOfficeLine[]
   versions    SalesTicketVersion[]
+  invoices    InvoiceTicket[]         @relation("invoices")
+  liveInvoice InvoiceTicket?          @relation("liveInvoice")
 
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
@@ -2167,6 +2235,50 @@ model SalesTicket {
   @@index([archivedAt])
   @@index([approvalStatus])
   @@index([reconciliation])
+}
+
+/// Approved app tickets of one customer on one invoice, which the office prints, sends itself and marks as sent here.
+/// Undone when undoneAt is set, else sent when sentOn is set, else prepared. Never deleted: an undone one stays as history.
+model Invoice {
+  id           String    @id @default(uuid())
+  /// Typed, for example the one from NetSuite; the app numbers nothing.
+  number       String?
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoiceDate  DateTime  @db.Date
+  dueDate      DateTime? @db.Date
+  terms        String?
+  poNumber     String?
+  /// What its tickets came to when it was made.
+  total        Decimal   @db.Decimal(14, 2)
+  /// Who it goes to, or went to.
+  recipient    String?
+  sentOn       DateTime? @db.Date
+  sentByName   String?
+  undoneAt     DateTime?
+  undoneByName String?
+  undoneReason String?
+
+  tickets InvoiceTicket[]
+
+  createdByName String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([customerId])
+}
+
+model InvoiceTicket {
+  invoiceId     String
+  invoice       Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  salesTicketId String
+  salesTicket   SalesTicket  @relation("invoices", fields: [salesTicketId], references: [id], onDelete: Restrict)
+  /// The same ticket while the invoice stands, null once it is undone. Unique, so a ticket is never on two live invoices.
+  liveTicketId  String?      @unique
+  liveTicket    SalesTicket? @relation("liveInvoice", fields: [liveTicketId], references: [id], onDelete: Restrict)
+
+  @@id([invoiceId, salesTicketId])
+  @@index([salesTicketId])
 }
 
 /// A correction or discount the office put on an app ticket. The technician's own lines stay in SalesTicket.detailPacket;
@@ -2933,6 +3045,11 @@ model MobileProfile {
   homeLng              Float?
   homeLocationSetAt    DateTime?
   notificationsEnabled Boolean   @default(true)
+  /// The phone sends what it holds by itself, this often.
+  autoSync             Boolean   @default(true)
+  syncEveryMinutes     Int       @default(15)
+  /// Used at clock-in when the default category is NON_BILLABLE and no reason is sent.
+  nonBillableReason    String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }
@@ -3270,6 +3387,8 @@ model FieldDevice {
   platform       String?
   connectivity   String?
   sessionLabel   String?
+  /// The office asked the phone to send what it holds; empty again once it has.
+  syncRequestedAt DateTime?
   updatedAt      DateTime               @updatedAt
   queueItems     FieldDeviceQueueItem[]
   history        DeviceHistoryEvent[]
@@ -3292,6 +3411,8 @@ model FieldDeviceQueueItem {
   status       String
   errorLabel   String?
   errorCode    String?
+  /// The phone's own id of the event, when the phone sent one.
+  clientRequestId String?
   sortOrder    Int         @default(0)
 
   @@index([deviceId])

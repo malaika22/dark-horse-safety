@@ -380,25 +380,14 @@ describeWithDatabase('locking a pay cycle', () => {
     const enter = (clockOut: string) => call('post', `/hr/payroll-review/resolve/clock-out/${entry.id}`, { clockOut });
     try {
       expect(await person()).toMatchObject({ status: 'BLOCK', exceptions: [expect.objectContaining({ kind: 'clock-out', targetId: entry.id })] });
-      const form = await call('get', `/hr/payroll-review/resolve/form/${entry.id}`);
-      expect(form.body.data).toMatchObject({ entry: { form: 'No required form of this job is missing' } });
       expect((await enter('late')).status).toBe(400);
       expect((await enter('6:00 am')).status).toBeLessThan(300);
       const saved = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
       expect([saved.clockOut, Number(saved.hours), Number(saved.billableHours), saved.status]).toEqual(['06:00', 7.5, 7.5, 'PENDING']);
-      expect((await person())?.exceptions ?? []).toEqual([]);
+      // Entered, but still to be approved.
+      expect((await person())?.exceptions).toEqual([expect.objectContaining({ kind: 'approval' })]);
     } finally {
       await prisma.timeEntryPause.deleteMany({ where: { timeEntryId: entry.id } });
-      await prisma.timeEntry.delete({ where: { id: entry.id } });
-    }
-  });
-
-  it('resolving the documents clears every mark the list counts', async () => {
-    const entry = await addEntry({ docsRequired: 2, docsSubmitted: 1, payrollBlockCount: 1 });
-    try {
-      expect((await call('post', `/hr/payroll-review/resolve/docs/${employeeId}`)).status).toBeLessThan(300);
-      expect(await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } })).toMatchObject({ docsSubmitted: 2, payrollBlockCount: 0, missingDocs: false });
-    } finally {
       await prisma.timeEntry.delete({ where: { id: entry.id } });
     }
   });

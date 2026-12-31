@@ -4,11 +4,10 @@ import * as React from "react";
 import {
   DashboardModal,
   DashboardToolbarButton,
-  cn,
+  personCase,
 } from "@dark-horse-safety/ui";
-import {
-  PayrollPrimaryButton,
-} from "@/features/hr/payroll-resolve-modals";
+import type { HrExportPerson } from "@/lib/hr-api";
+import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 
 function KvRow({ label, value }: { label: string; value?: string }) {
   return (
@@ -39,21 +38,6 @@ function FooterCancel({
     >
       Cancel
     </button>
-  );
-}
-
-function ErrorIcon() {
-  return (
-    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#FF4D4D] text-white">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path
-          d="M7 7l10 10M17 7L7 17"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
   );
 }
 
@@ -108,12 +92,35 @@ function WarnTriangle() {
   );
 }
 
+/** By name, so nobody is dropped without the office knowing it. */
+function NotInFile({ title, rows }: { title: string; rows: HrExportPerson[] }) {
+  if (!rows.length) return null;
+  return (
+    <div className="mt-4">
+      <h3 className="mb-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+        {title} ({rows.length})
+      </h3>
+      <ul className="max-h-48 divide-y-[0.5px] divide-[#27272A] overflow-y-auto rounded-lg border-[0.5px] border-[#27272A] px-4 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7]">
+        {rows.map((row) => (
+          <li key={row.employeeId} className="py-2">
+            {personCase(row.name)} ({row.code})
+            <span className="block text-[#A1A1AA]">{row.reason}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ConfirmPayrollExportModal({
   open,
   busy,
   payCycle,
+  cyclePeople,
   employeeCount,
   exportableCount,
+  already,
+  leftOut,
   totalHours,
   grossTotal,
   fileFormat,
@@ -126,9 +133,13 @@ export function ConfirmPayrollExportModal({
   open: boolean;
   busy?: boolean;
   payCycle: string;
+  cyclePeople: number;
   employeeCount: string;
   /** Rows the file would hold; Export Now is off at 0. */
   exportableCount: number;
+  /** In an earlier file: not paid again. */
+  already: HrExportPerson[];
+  leftOut: HrExportPerson[];
   totalHours: string;
   grossTotal: string;
   fileFormat: string;
@@ -175,12 +186,17 @@ export function ConfirmPayrollExportModal({
       ) : null}
       <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
         <KvRow label="Pay Cycle" value={payCycle} />
-        <KvRow label="Employee Count" value={employeeCount} />
+        <KvRow label="People in the cycle" value={String(cyclePeople)} />
+        <KvRow label="In this file" value={employeeCount} />
+        <KvRow label="In an earlier file" value={String(already.length)} />
+        <KvRow label="Left out" value={String(leftOut.length)} />
         <KvRow label="Total Hours" value={totalHours} />
         <KvRow label="Gross Total" value={grossTotal} />
         <KvRow label="File Format" value={fileFormat} />
         <KvRow label="Destination" value={destination} />
       </div>
+      <NotInFile title="Left out of this file" rows={leftOut} />
+      <NotInFile title="Already exported, not paid again" rows={already} />
     </DashboardModal>
   );
 }
@@ -191,12 +207,12 @@ export function ExportCreatedModal({
   file,
   payCycle,
   employees,
+  others,
   grossTotal,
   timestamp,
   warning,
   cycleLocked,
   onClose,
-  onViewHistory,
   onLockCycle,
   onDownload,
 }: {
@@ -204,13 +220,13 @@ export function ExportCreatedModal({
   busy?: boolean;
   file: string;
   payCycle: string;
-  employees: string | number;
+  employees: number;
+  others: number;
   grossTotal: string;
   timestamp: string;
   warning?: string | null;
   cycleLocked?: boolean;
   onClose: () => void;
-  onViewHistory: () => void;
   onLockCycle: () => void;
   onDownload: () => void;
 }) {
@@ -225,9 +241,6 @@ export function ExportCreatedModal({
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <FooterCancel onClick={onClose} disabled={busy} />
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <DashboardToolbarButton onClick={onViewHistory} disabled={busy}>
-              View Export History
-            </DashboardToolbarButton>
             <DashboardToolbarButton onClick={onLockCycle} disabled={busy || cycleLocked}>
               {cycleLocked ? "Cycle Locked" : "Lock Cycle"}
             </DashboardToolbarButton>
@@ -251,70 +264,11 @@ export function ExportCreatedModal({
       <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
         <KvRow label="File" value={file} />
         <KvRow label="Pay Cycle" value={payCycle} />
-        <KvRow label="Employees" value={String(employees || "—")} />
+        <KvRow label="People in this file" value={String(employees)} />
+        <KvRow label="Not in it" value={String(others)} />
         <KvRow label="Gross Total" value={grossTotal} />
         <KvRow label="Timestamp" value={timestamp} />
       </div>
-    </DashboardModal>
-  );
-}
-
-export function ExportFailedModal({
-  open,
-  busy,
-  errorReason,
-  log,
-  onClose,
-  onRetry,
-}: {
-  open: boolean;
-  busy?: boolean;
-  errorReason: string;
-  /** Which rows failed, one per line; shown under the reason. */
-  log?: string;
-  onClose: () => void;
-  onRetry: () => void;
-}) {
-  return (
-    <DashboardModal
-      open={open}
-      onClose={onClose}
-      title="Export Failed"
-      titleLeading={<ErrorIcon />}
-      widthClassName="max-w-lg"
-      footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
-          <FooterCancel onClick={onClose} disabled={busy} />
-          <PayrollPrimaryButton disabled={busy} onClick={onRetry}>
-            Retry
-          </PayrollPrimaryButton>
-        </div>
-      }
-    >
-      <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#71717B]">
-        Error Reason
-      </p>
-      <div
-        className={cn(
-          "rounded-lg border-[0.5px] border-[#7F1D1D] bg-[#2A1212] px-4 py-3",
-        )}
-      >
-        <p className="font-sans text-[12px] uppercase readable:normal-case leading-relaxed text-[#F87171]">
-          {errorReason?.trim()
-            ? errorReason
-            : "Export failed. Correct the issues and retry."}
-        </p>
-      </div>
-      {log?.trim() ? (
-        <>
-          <p className="mt-4 mb-2 font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#71717B]">
-            Rows
-          </p>
-          <pre className="max-h-48 overflow-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 font-sans text-[12px] uppercase readable:normal-case leading-relaxed whitespace-pre-wrap text-[#E4E4E7]">
-            {log}
-          </pre>
-        </>
-      ) : null}
     </DashboardModal>
   );
 }

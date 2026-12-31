@@ -13,6 +13,7 @@ import {
   type HrOffboardingTask,
   type HrTerminationPreview,
 } from "@/lib/hr-api";
+import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 
 function formatDue(iso: string) {
@@ -384,7 +385,7 @@ export function TerminationConfirmModal({
                   className="flex flex-wrap items-center gap-2 rounded-lg bg-[#18181B] px-3 py-2.5"
                 >
                   <span className="min-w-0 flex-1 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7]">
-                    {item.label}
+                    {item.id === "expenses" ? <RecordLink href={`/operations/expenses?person=${data.employeeId}&status=open&period=all`}>{item.label}</RecordLink> : item.label}
                   </span>
                   <span
                     className={cn(

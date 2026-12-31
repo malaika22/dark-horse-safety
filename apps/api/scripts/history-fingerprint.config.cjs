@@ -79,6 +79,8 @@ const tables = {
   },
   Expense: {
     history: "code LIKE 'EXP-H-%'",
+    // The data step expense-people fills employeeId from the payroll name in HandoffRecord, which stays hashed there.
+    ignored: 'employeeId workOrderId',
     columns: `id code expenseDate merchant category paymentMethod amount status receiptUrl notes archivedAt customerId
       locationId repId salesActivityId createdAt reimbursable receiptFileName receiptFileSizeBytes
       receiptCaptureMethod receiptLat receiptLng receiptCapturedAt flaggedAt approvedAt attendees noReceipt
@@ -221,7 +223,9 @@ const tables = {
   },
   TimeEntry: {
     history: `"importKey" IS NOT NULL`,
-    ignored: 'clockInAt clockOutAt code', // set by the mobile clock only
+    // clockInAt, clockOutAt, code: set by the mobile clock only. workOrderId: the link the data step time-jobs puts
+    // beside the client's typed code (workOrderCode, which stays hashed).
+    ignored: 'clockInAt clockOutAt code workOrderId',
     columns: `id employeeId workDate cycleLabel workOrderShort workOrderCode category clockIn clockOut source hours
       workHours travelHours billable gpsFlagged gpsLabel status locked correctionRequested notes gpsTrail
       archivedAt createdAt systemSuggestedHours correctionApplied correctionReason jobLocation jobType
@@ -300,9 +304,9 @@ const appTables = `
   CompliancePacket CrmDocument CrmSyncState CrmTask CustomerRequirement DataIntegration DeviceHistoryEvent
   DeviceReset EquipmentRule FieldDevice FieldDeviceQueueItem FleetCorrectiveAction FleetCustomerOwnedExtra
   FormCorrectionRequest FormDraft FormLibraryStat FormReview FormRule FormSubmission FormTemplate GlobalDefaults GpsFlag
-  HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite LocationAccessRequest MobileDevice MobileNotification
+  HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite Invoice InvoiceTicket LocationAccessRequest MobileDevice MobileNotification
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
-  OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollRules
+  OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollExport PayrollExportPerson PayrollRules
   QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringSeriesTechnician RecurringWorkOrderSeries
   RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SalesTicketOfficeLine SalesTicketVersion SavedView SettingsFormRule SsePairing
   SupervisorMessage SupervisorMessageReply SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem

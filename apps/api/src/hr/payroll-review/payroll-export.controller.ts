@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard } from '../../auth/guards/admin.guard';
@@ -27,6 +27,18 @@ export class PayrollExportController {
   @ApiOperation({ summary: 'Confirm payroll export preview' })
   confirm(@Query('cycleId') cycleId?: string) {
     return this.service.adpConfirmPreview(cycleId);
+  }
+
+  @Get('exports')
+  @ApiOperation({ summary: 'The files made for ADP in a cycle, with the people in each' })
+  exports(@Query('cycleId') cycleId?: string) {
+    return this.service.adpExports(cycleId);
+  }
+
+  @Get('exports/:id/file')
+  @ApiOperation({ summary: 'An earlier file as it was made (logged)' })
+  exportFile(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.adpExportFile(id, user);
   }
 
   @Get('table')

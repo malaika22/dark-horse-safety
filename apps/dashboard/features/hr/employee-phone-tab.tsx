@@ -44,6 +44,8 @@ function Phone({ data }: { data: HrPhoneApp }) {
                 { label: "Last sign-in", value: login.lastSignInAt ? formatYardDateTime(login.lastSignInAt) : "None recorded" },
                 { label: "Phone app", value: data.phoneApp ? "Allowed" : "Turned off" },
                 { label: "Notifications", value: data.notificationsEnabled == null ? null : data.notificationsEnabled ? "On" : "Turned off by the technician" },
+                { label: "Sync", value: data.sync && (data.sync.auto ? `Automatic, every ${data.sync.everyMinutes} min` : "Only by hand") },
+                { label: "Default reason for non-billable time", value: data.nonBillableReason && <span className="normal-case">{data.nonBillableReason}</span> },
               ]}
             />
           ) : (

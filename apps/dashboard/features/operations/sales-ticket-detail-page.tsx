@@ -3,9 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, personCase, plainText, useConfirm } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, cn, personCase, plainText, useConfirm } from "@dark-horse-safety/ui";
 import {
   operationsApi,
+  type BillingDetail,
   type SalesTicketCorrectionField,
   type SalesTicketDetail,
   type SalesTicketVersion,
@@ -23,7 +24,7 @@ import {
   OfficeLineDialog,
   ReturnTicketDialog,
 } from "@/features/operations/sales-ticket-modals";
-import { TicketBillingTab, reconTone, type BillingDrafts } from "@/features/operations/ticket-billing-tab";
+import { TicketBillingTab, type BillingDrafts } from "@/features/operations/ticket-billing-tab";
 import { billingListHref, billingListOf, billingListWords, ticketHref, type BillingList } from "@/features/operations/billing-list";
 import { useSession } from "@/features/app-shell/session-context";
 import { PinsMap } from "@/features/maps/site-maps";
@@ -50,29 +51,6 @@ const whenLabel = (value: string) => {
 };
 /** The API sends a dash where it knows no name. */
 const known = (value?: string | null) => (value && !/^[-–—\s]*$/.test(value) ? value : null);
-
-/** Where the ticket stands with billing. Nothing is sent to NetSuite yet. */
-function billingState(ticket: SalesTicketDetail) {
-  if (ticket.billingFlag) return words(ticket.billingFlag);
-  const label = ticket.netsuiteLabel ?? "NOT SENT";
-  return label === "PRE-PLATFORM" ? "Client history" : `NetSuite: ${label.toLowerCase().replace(/_/g, " ")}`;
-}
-
-/** The steps of a ticket that is still being worked on. */
-function Stepper({ steps, current }: { steps: string[]; current?: string | null }) {
-  // An unknown step highlights nothing rather than the first one.
-  const at = steps.indexOf((current ?? "").toUpperCase());
-  return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[13px] leading-5">
-      {steps.map((step, i) => (
-        <li key={step} aria-current={i === at ? "step" : undefined} className={cn(i === at ? "font-[590] text-[#E4E4E7]" : "text-[#A1A1AA]")}>
-          {words(step)}
-          {i < steps.length - 1 ? <span aria-hidden className="pl-2 font-normal">›</span> : null}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 type Returned = NonNullable<SalesTicketVersion["returned"]>;
 
@@ -252,23 +230,18 @@ function TimeTab({ ticket }: { ticket: SalesTicketDetail }) {
   const { techTime } = ticket.detail;
   const worked = ticket.hours;
   const billed = ticket.billedHours;
-  const delta = ticket.deltaHours;
   return (
     <>
       {worked != null ? (
-        <RecordPanel
-          title="Hours worked and billed"
-          icon="chart"
-          trailing={ticket.reconciliationLabel ? <DashboardBadge variant={reconTone(ticket.reconciliationLabel)}>{words(ticket.reconciliationLabel)}</DashboardBadge> : undefined}
-        >
+        <RecordPanel title="Hours worked and billed" icon="chart">
           <Facts
             className="sm:grid-cols-3"
             items={[
               { label: "Worked", value: hours(worked) },
               { label: "Billed", value: billed == null ? null : hours(billed) },
-              { label: "Difference", value: delta == null ? null : delta === 0 ? "None" : `${hours(Math.abs(delta))} ${delta > 0 ? "over" : "under"}` },
             ]}
           />
+          <p className="mt-4 font-sans text-[13px] leading-5 text-[#A1A1AA]">{ticket.billing.hoursWords}.</p>
         </RecordPanel>
       ) : null}
       {techTime.length ? (
@@ -338,19 +311,20 @@ function HistoryTab({ notes, versions, fields }: { notes: NonNullable<Packet["au
   );
 }
 
-/** Opened from Billing Reconciliation: the way back to that list with its filters, and the tickets before and after in it. */
-function BillingListBar({ list, neighbors, tab }: { list: BillingList; neighbors?: { position: number; total: number; previousId: string | null; nextId: string | null }; tab: string }) {
+/** Opened from the Billing page: the way back to that list with its filters, and the tickets before and after in it. */
+function BillingListBar({ list, billing, tab }: { list: BillingList; billing: BillingDetail | null; tab: string }) {
   const router = useRouter();
+  const neighbors = billing?.neighbors;
   const open = (id?: string | null) => (id ? () => router.push(ticketHref(id, list, tab)) : null);
   return (
     <div data-print-hide className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
       <RecordLink href={billingListHref(list, neighbors?.position)} className="text-[#D4D4D8]">
-        ‹ Back to Billing Reconciliation
+        ‹ Back to Billing
       </RecordLink>
-      {neighbors ? (
+      {billing && neighbors ? (
         <div className="flex items-center gap-2">
           <RecordNeighbors what="ticket" position={neighbors.position} total={neighbors.total} onPrevious={open(neighbors.previousId)} onNext={open(neighbors.nextId)} />
-          <span>{neighbors.position ? billingListWords(list) : `Not one of the ${neighbors.total.toLocaleString("en-US")} ${billingListWords(list)}`}</span>
+          <span>{`${neighbors.position ? "" : `Not one of the ${neighbors.total.toLocaleString("en-US")} `}${billingListWords(billing.list, list.q)}`}</span>
         </div>
       ) : null}
     </div>
@@ -419,6 +393,9 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
     showsBilling
       ? operationsApi.getBillingDetail(id!, {
           q: list?.q,
+          view: list?.view,
+          hours: list?.hours,
+          customerId: list?.customerId,
           status: list?.status,
           sort: list?.sort,
           direction: list?.dir,
@@ -517,15 +494,15 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
     >
       {detail && d ? (
         <div data-readable data-print-root className="space-y-4 overflow-x-hidden bg-shell p-3 sm:p-5">
-          {list ? <BillingListBar list={list} neighbors={billing.data?.neighbors} tab={tab} /> : null}
+          {list ? <BillingListBar list={list} billing={billing.data} tab={tab} /> : null}
           <RecordHeader
             title={`Sales ticket ${detail.code.replace(/^ST-/, "")}`}
             status={{ label: words(detail.approvalLabel ?? detail.status), variant: detail.status === "APPROVED" ? "success" : "warning" }}
-            clientRecord={detail.netsuiteLabel === "PRE-PLATFORM"}
+            clientRecord={detail.clientRecord}
             facts={[
               { label: "Customer", value: <RecordLink href={`/crm/accounts/${detail.customerId}`}>{detail.customerName}</RecordLink> },
               { label: "Job", value: detail.workOrderCode && d.hasJobPage ? <RecordLink href={`/operations/work-orders/${detail.workOrderId}`}>{detail.workOrderCode}</RecordLink> : null },
-              { label: "Date", value: d.jobDate ? formatYardDate(d.jobDate) : known(detail.jobDateLabel) },
+              { label: "Date", value: formatYardDate(d.jobDate ?? detail.jobDateLabel) },
               {
                 label: d.crew.length > 1 ? "Technicians" : "Technician",
                 value: d.crew.length
@@ -539,7 +516,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
               },
               // An older server sends no total (lib/whole-answer).
               { label: "Total", value: d.total == null ? null : <strong className="font-[590] tabular-nums">{money(d.total)}</strong> },
-              { label: "Billing", value: billingState(detail) },
+              { label: "Billing", value: detail.billing.label },
             ]}
           />
           {/* What the office and the technician still have to do is not for the customer's paper. */}
@@ -551,12 +528,6 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
                 {d.verifiedAt ? `, ${formatYardDateTime(d.verifiedAt)}` : null}
               </p>
             ) : null}
-            {locked ? null : (
-              <Stepper
-                steps={d.stepper ?? ["DRAFT", "SUBMITTED", "NEEDS_REVIEW", "APPROVED", "READY_FOR_NETSUITE", "SENT_TO_NETSUITE", "CORRECTION_NEEDED", "CLOSED"]}
-                current={detail.workflowStep}
-              />
-            )}
             <ReturnPanel ticket={detail} fields={fields} />
             <MissingParts of={detail} onRetry={() => void reload()} />
           </div>

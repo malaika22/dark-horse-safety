@@ -245,6 +245,9 @@ export function HrCockpitPage() {
                     <Row label={`● PTO · ${hoursLabel(d.gross.pto.hours)}`} value={payLabel(d.gross.pto.value)} />
                   ) : null}
                   {d.gross.other ? <Row label="● Other pay" value={payLabel(d.gross.other)} /> : null}
+                  {d.gross.withoutPay ? (
+                    <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">Not known for {plural(d.gross.withoutPay, "person", "people")}: no pay rate on file</p>
+                  ) : null}
                   {d.gross.split ? null : (
                     <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
                       These pay checks don&apos;t say which hours are overtime or PTO

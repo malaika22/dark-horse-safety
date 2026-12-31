@@ -44,7 +44,7 @@ export function DashboardField({
       className={cn("flex min-w-0 flex-col", showLabel ? "gap-2" : "gap-0", className)}
     >
       {showLabel ? (
-        <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
+        <span className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
           <FieldLabelText label={label} />
         </span>
       ) : null}
@@ -286,7 +286,7 @@ export function DashboardChoiceChips({
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       {label ? (
-        <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
+        <span className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
           {label}
         </span>
       ) : null}

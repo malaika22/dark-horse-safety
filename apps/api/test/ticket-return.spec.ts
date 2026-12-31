@@ -92,7 +92,7 @@ describeWithDatabase('a sales ticket at the office', () => {
   const everywhere = async (t: { jobId: string; jobCode: string; card: string; ticket: string; closeout: string; entry: string }) => {
     const mine = (list: Json) => rows(list.items).find((row) => [row.id, row.ticketId, row.documents?.[0]?.ticketId].some((id) => word(id) === t.ticket))!;
     const sum = (list: Json, key: string) => Math.round(rows(list).reduce((total, row) => total + Number(row[key]), 0) * 100) / 100;
-    const [page, list, biggest, packet, jobs, sheet, customer, person, closeout, billing, netsuite, failed, invoice, entry, onPhone, phoneCloseout, variance] = await Promise.all([
+    const [page, list, biggest, packet, jobs, sheet, customer, person, closeout, billing, entry, onPhone, phoneCloseout, variance] = await Promise.all([
       get(`${TICKETS}/${t.ticket}`),
       get(`${TICKETS}?q=${t.jobCode}`),
       get(`${TICKETS}?q=${t.jobCode}&sort=amount`),
@@ -102,10 +102,7 @@ describeWithDatabase('a sales ticket at the office', () => {
       get(`/crm/customers/${customerId}/tickets?pageSize=100`),
       get(`/hr/employees/${tech.id}/tickets?pageSize=100`),
       get(`/hr/closeouts/${t.closeout}`),
-      get(`/operations/billing?cycleId=all&q=${t.jobCode}`),
-      get(`/operations/netsuite?q=${t.jobCode}`),
-      get(`/operations/netsuite/${t.ticket}/error`),
-      get(`/operations/invoices/${t.ticket}/preview`),
+      get(`/operations/billing?cycleId=all&lines=1&q=${t.jobCode}`),
       get(`/hr/time-entries/${t.entry}`),
       get(`/mobile/v1/jobs/${t.card}/sales-ticket`, phone),
       get(`/mobile/v1/jobs/${t.card}/closeout`, phone),
@@ -119,8 +116,7 @@ describeWithDatabase('a sales ticket at the office', () => {
       'job packet export': Number(/\$([\d,.]+)$/.exec(word(rows(sheet.preview.sections).find((part) => word(part.key) === 'SALES_TICKET')!.body))![1]),
       'customer page': doc.total, 'customer page, lines': sum(doc.lines, 'total'), 'employee page': mine(person).total,
       'closeout page': closeout.salesTotal, 'closeout page, lines': sum(closeout.salesLines, 'total'),
-      'billing list': mine(billing).amount, 'netsuite list': mine(netsuite).amount, 'netsuite error': Number(word(failed.affected.amountLabel).replace(/[^\d.]/g, '')),
-      invoice: invoice.total, 'invoice, lines': sum(invoice.lineItems, 'amount'), 'time entry': entry.ticket.total,
+      'billing list': mine(billing).amount, 'billing, export with lines': mine(billing).bill.total, 'billing, lines': sum(mine(billing).bill.lines, 'total'), 'time entry': entry.ticket.total,
       'phone, ticket': onPhone.total, 'phone, closeout': phoneCloseout.salesTicket.total,
       'quote variance': rows(variance.rows).find((row) => word(row.quoteNumber) === tag)!.invoiced,
     };
@@ -158,7 +154,7 @@ describeWithDatabase('a sales ticket at the office', () => {
     expect(detail.documents[0].lines[0].office).toBeUndefined();
     expect(await prisma.salesTicket.findUniqueOrThrow({ where: { id: t.ticket } })).toMatchObject({ status: 'SUBMITTED', detailPacket: { lineItems: [{ amount: 200 }, { amount: 80 }] } });
     // The customer's invoice names the line, not the office's reason. Nor does the phone's own amount change.
-    expect(JSON.stringify((await get(`/operations/invoices/${t.ticket}/preview`)).lineItems)).not.toMatch(/QA AGREED/);
+    expect(JSON.stringify(rows((await get(`/operations/billing?cycleId=all&lines=1&q=${t.jobCode}`)).items)[0].bill.lines)).not.toMatch(/QA AGREED/);
     expect(await get(`/mobile/v1/jobs/${t.card}/sales-ticket`, phone)).toMatchObject({
       amount: 280, version: 1, returned: null, lineItems: [{ amount: 200 }, { amount: 80 }],
       officeLines: [{ kind: 'DISCOUNT', label: 'Discount', amount: -30.25, reason: 'QA AGREED' }, { kind: 'CORRECTION', amount: 10 }],
@@ -299,7 +295,7 @@ describeWithDatabase('a sales ticket at the office', () => {
     const page = await get(`${TICKETS}/${id}`);
     expect(page).toMatchObject({ readOnly: true, amount: 140, detail: { total: 140, versions: [] } });
     const of = (answer: Json) => rows(answer.items).find((row) => word(row.id) === id)!.amount;
-    expect([of(await get(`${TICKETS}?q=${client.code}`)), of(await get(`/operations/billing?cycleId=all&q=${client.code}`)), of(await get(`/operations/netsuite?q=${client.code}`))]).toEqual([140, 140, 140]);
+    expect([of(await get(`${TICKETS}?q=${client.code}`)), of(await get(`/operations/billing?cycleId=all&q=${client.code}`))]).toEqual([140, 140]);
     expect((await get(`/crm/contacts/${contact.id}/work-orders`)).lifetimeValue).toBe(140);
   });
 
@@ -307,14 +303,14 @@ describeWithDatabase('a sales ticket at the office', () => {
     const one = await makeTicket();
     const two = await makeTicket();
     await ok(call(boss, 'patch', `${TICKETS}/${one.ticket}`, { netsuiteReason: 'QA WRONG HOURS', netsuiteReference: 'QA-CORRECTION' }));
-    await ok(call(boss, 'patch', `/operations/invoices/${one.ticket}`, { invoiceNotes: 'QA PAPER COPY TOO', netsuiteRef: 'QA-INVOICE' }));
+    await ok(call(boss, 'patch', `/operations/billing/${one.ticket}/notes`, { invoiceNotes: 'QA PAPER COPY TOO', netsuiteRef: 'QA-INVOICE' }));
     await ok(call(boss, 'patch', `/operations/billing/${one.ticket}`, { note: 'QA CHECKED' }));
     const { detail } = await get(`${TICKETS}/${one.ticket}`);
     expect(detail).toMatchObject({
       netsuiteCorrection: { reason: 'QA WRONG HOURS', reference: 'QA-CORRECTION' },
       invoiceNotes: 'QA PAPER COPY TOO', netsuiteRef: 'QA-INVOICE', billingReviewedAt: TEXT, adminNotes: [{ text: 'QA CHECKED' }],
     });
-    expect((await call(operator, 'patch', `/operations/invoices/${one.ticket}`, { invoiceNotes: 'QA NO' })).status).toBe(403);
+    expect((await call(operator, 'patch', `/operations/billing/${one.ticket}/notes`, { invoiceNotes: 'QA NO' })).status).toBe(403);
     expect((await call(operator, 'patch', `/operations/billing/${one.ticket}`, {})).status).toBe(403);
 
     const list = `cycleId=all&status=ALL&q=${tag}`;

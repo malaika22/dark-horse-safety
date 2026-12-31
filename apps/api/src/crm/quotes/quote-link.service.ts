@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
-import { isClientRecord } from '../../common/client-record';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { containsCi } from '../../common/utils/pagination.util';
 import { yardDayRangeWhere, yardYmd } from '../../common/utils/yard-time.util';
@@ -11,6 +10,7 @@ import { REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { reopenQuote } from '../work-orders/job-cancel';
 import { JobFlowService } from '../work-orders/job-flow.service';
 import type { LinkChoicesQueryDto } from './dto/quote.dto';
+import { saveJobLink } from './quote-data-match';
 import { byLikelihood, matchJob, mayHaveComeFrom, type SameItem } from './quote-jobs.util';
 import { quoteSubject } from './quote-subject.util';
 import { QuotesService } from './quotes.service';
@@ -135,7 +135,7 @@ export class QuoteLinkService {
         const same = job.quoteId === id;
         throw new ConflictException({ code: 'JOB_HAS_QUOTE', message: `${job.code} is already on quote ${job.quote.quoteNumber}.${same ? '' : ' Unlink it there first: a work order has one quote.'}` });
       }
-      await this.save(tx, job, { quoteId: id, quoteLinkSource: 'OFFICE' });
+      await saveJobLink(tx, job, { quoteId: id, quoteLinkSource: 'OFFICE' });
       await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'QUOTE_LINKED', new: { quote: quote.quoteNumber, quoteId: id }, user });
       await this.events.record(tx, { type: 'QUOTE', id, action: 'JOB_LINKED', new: { job: job.code, workOrderId: job.id }, user });
       return { data: { quoteNumber: quote.quoteNumber, code: job.code } };
@@ -150,7 +150,7 @@ export class QuoteLinkService {
       if (job.quoteId !== id) throw new ConflictException({ code: 'NOT_LINKED', message: `${job.code} is not on quote ${quote.quoteNumber} any more.` });
       // A job made from the quote: with no other one the quote can be used again.
       const open = await reopenQuote(tx, job);
-      await this.save(tx, job, { quoteId: null, quoteLinkSource: null });
+      await saveJobLink(tx, job, { quoteId: null, quoteLinkSource: null });
       // Both ids are kept, so an automatic step can see which pair was refused.
       await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'QUOTE_UNLINKED', old: { quote: quote.quoteNumber, quoteId: id }, reason, user });
       await this.events.record(tx, { type: 'QUOTE', id, action: 'JOB_UNLINKED', old: { job: job.code, workOrderId: job.id }, reason, user });
@@ -172,14 +172,5 @@ export class QuoteLinkService {
     if (!job) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Work order not found' });
     if (!quote) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Quote not found' });
     return { job, quote };
-  }
-
-  private save(tx: Prisma.TransactionClient, job: { id: string; recordKind: string | null; updatedAt: Date }, link: Pick<Prisma.WorkOrderUncheckedUpdateInput, 'quoteId' | 'quoteLinkSource'>) {
-    return tx.workOrder.update({
-      where: { id: job.id },
-      // Prisma would stamp the row as changed: a client's job is not.
-      data: { ...link, ...(isClientRecord('JOB', job) ? { updatedAt: job.updatedAt } : {}) },
-      select: { id: true },
-    });
   }
 }

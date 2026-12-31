@@ -48,7 +48,7 @@ function Tiles({ data }: { data: MainDashboard }) {
           to={href("/hr/payroll", { cycle: data.period.id })}
           lines={[
             `${count(gross.people, "person", "people")}, ${gross.source === "PAY_CHECKS" ? "from pay checks" : "from hours and pay rates, no pay checks yet"}`,
-            compared(gross.value, gross.before, money),
+            gross.withoutPay ? `Not known for ${count(gross.withoutPay, "person", "people")}` : compared(gross.value, gross.before, money),
           ]}
         />
       ) : null}

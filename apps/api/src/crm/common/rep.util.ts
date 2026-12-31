@@ -13,9 +13,6 @@ export const activityRepWhere = (rep: string): Prisma.SalesActivityWhereInput =>
 export const eodRepWhere = (rep: string): Prisma.EodReportWhereInput => ({
   OR: [{ repId: rep }, { repId: null, repName: named(rep) }],
 });
-export const expenseRepWhere = (rep: string): Prisma.ExpenseWhereInput => ({
-  OR: [{ repId: rep }, { repId: null, repName: named(rep) }],
-});
 export const quoteOwnerWhere = (rep: string): Prisma.QuoteWhereInput => ({
   OR: [{ ownerId: rep }, { ownerId: null, ownerName: named(rep) }],
 });

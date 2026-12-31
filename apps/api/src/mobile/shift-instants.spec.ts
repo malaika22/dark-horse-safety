@@ -1,4 +1,4 @@
-import { clockMinutes, shiftInstants } from './shift-instants';
+import { changedTime, clockMinutes, shiftInstants, workedHours } from './shift-instants';
 
 const day = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
 const iso = (r: ReturnType<typeof shiftInstants>) => [r.clockInAt?.toISOString() ?? null, r.clockOutAt?.toISOString() ?? null];
@@ -26,5 +26,24 @@ describe('shift instants', () => {
   it('gives null for text that is not a clock time', () => {
     expect(['25:00', '', null, 'n/a'].map((v) => clockMinutes(v))).toEqual([null, null, null, null]);
     expect([clockMinutes('7:05 PM'), clockMinutes('12:00 AM')]).toEqual([1145, 0]);
+  });
+});
+
+describe('hours of a changed time', () => {
+  const at = (hm: string, d = '2026-11-07') => new Date(`${d}T${hm}:00.000Z`);
+  // 22:00 to 06:00 in Texas, the next day.
+  const night = { workDate: day('2026-11-07'), clockIn: '22:00', clockOut: '06:00', billable: true, payrollHours: null };
+
+  it('counts past midnight, without the pauses', () => {
+    const pause = { startedAt: at('06:00', '2026-11-08'), endedAt: at('06:30', '2026-11-08') };
+    expect(changedTime(night, { clockOut: '07:15' }, [pause])).toMatchObject({ clockOut: '07:15', hours: 8.75, workHours: 8.75, billableHours: 8.75, payrollHours: undefined });
+    expect(changedTime({ ...night, billable: false, payrollHours: 8 }, {}, [])).toMatchObject({ hours: 8, billableHours: 0, nonBillableHours: 8, payrollHours: 8 });
+    expect(changedTime({ ...night, clockOut: null }, {}, [])).toBeNull();
+  });
+
+  it('takes off only the part of a pause inside the shift, and one never ended until the end', () => {
+    expect(workedHours(at('08:00'), at('16:00'), [{ startedAt: at('07:00'), endedAt: at('09:00') }])).toBe(7);
+    expect(workedHours(at('08:00'), at('16:00'), [{ startedAt: at('15:00'), endedAt: null }])).toBe(7);
+    expect(workedHours(at('08:00'), at('16:00'), [{ startedAt: at('17:00'), endedAt: at('18:00') }])).toBe(8);
   });
 });

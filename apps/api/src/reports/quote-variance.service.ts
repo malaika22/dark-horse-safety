@@ -344,7 +344,7 @@ export class QuoteVarianceService {
         meta: {
           title: 'Quote Variance Report',
           subtitle:
-            'Comparing what was quoted against what was invoiced for converted quotes this quarter.',
+            'Comparing what was quoted against what was invoiced for quotes with a work order this quarter.',
           payCycleLabel,
           generatedAtLabel,
           generatedBy,
@@ -353,7 +353,7 @@ export class QuoteVarianceService {
         },
         kpis: {
           quotesConverted: filtered.length,
-          quotesConvertedMeta: 'Quotes converted this quarter',
+          quotesConvertedMeta: 'Quotes with a work order this quarter',
           totalQuoted: Math.round(totalQuoted),
           totalQuotedLabel: moneyLabel(Math.round(totalQuoted)),
           totalQuotedMeta: 'Total quoted',

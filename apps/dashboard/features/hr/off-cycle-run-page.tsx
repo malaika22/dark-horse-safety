@@ -1,17 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardPagination, DashboardToolbarButton, cn, personCase, sentenceCase } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardModal, DashboardPagination, DashboardToolbarButton, cn, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { downloadCsv, hrApi } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
 import { RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
-import { Facts, RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
+import { Facts, RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { people } from "./payroll-left";
 import { hours } from "./time-words";
 
 type Overview = Awaited<ReturnType<typeof hrApi.offCycleKpi>>["data"];
 type Entry = Awaited<ReturnType<typeof hrApi.listOffCycle>>["data"]["items"][number];
+type Preview = Awaited<ReturnType<typeof hrApi.offCyclePreview>>["data"];
 type PastRun = Overview["pastRuns"][number];
 
 const PAGE_SIZE = 25;
@@ -57,6 +59,7 @@ export function OffCycleRuns({ overview, error, onChanged }: { overview: Overvie
   const [busy, setBusy] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [page, setPage] = React.useState(1);
+  const [preview, setPreview] = React.useState<Preview | null>(null);
   const list = useRecordData(JSON.stringify([q, page]), () => hrApi.listOffCycle({ q: q || undefined, page, pageSize: PAGE_SIZE }));
 
   if (!overview) return <RecordLoad what="the off-cycle runs" error={error} onRetry={onChanged} />;
@@ -71,9 +74,10 @@ export function OffCycleRuns({ overview, error, onChanged }: { overview: Overvie
       setBusy(false);
     }
   };
-  const process = () =>
+  const process = (ready: Preview["ready"]) =>
     void run(async () => {
-      const { data } = await hrApi.processOffCycleRun();
+      const { data } = await hrApi.processOffCycleRun(ready.map((row) => row.id));
+      setPreview(null);
       toastSuccess(data.message);
       onChanged();
       list.reload();
@@ -97,8 +101,8 @@ export function OffCycleRuns({ overview, error, onChanged }: { overview: Overvie
                 Export entries
               </DashboardToolbarButton>
               {overview.pendingCount ? (
-                <DashboardToolbarButton variant="primary" disabled={busy} onClick={process}>
-                  Process run
+                <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void run(async () => setPreview((await hrApi.offCyclePreview()).data))}>
+                  Process run…
                 </DashboardToolbarButton>
               ) : null}
             </div>
@@ -145,6 +149,62 @@ export function OffCycleRuns({ overview, error, onChanged }: { overview: Overvie
           </div>
         </RecordPanel>
       ) : null}
+      <DashboardModal
+        open={Boolean(preview)}
+        onClose={() => setPreview(null)}
+        title="Process this off-cycle run?"
+        widthClassName="max-w-xl"
+        footer={
+          <>
+            <DashboardToolbarButton disabled={busy} onClick={() => setPreview(null)}>
+              Cancel
+            </DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" disabled={busy || !preview?.ready.length} onClick={() => preview && process(preview.ready)}>
+              Approve {preview?.ready.length ?? 0} {preview?.ready.length === 1 ? "change" : "changes"}
+            </DashboardToolbarButton>
+          </>
+        }
+      >
+        {preview ? (
+          <div className="space-y-4 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+            <p>
+              This records that you approve the changes below and tells the technicians. It does not change the time entries and pays nobody: enter the difference in ADP yourself. It can&apos;t be undone here.
+            </p>
+            <Facts
+              items={[
+                { label: "People", value: people(preview.people) },
+                { label: "Hours difference", value: hours(preview.hours) },
+                { label: "Gross difference", value: preview.pay === null ? "Not available" : `${money(preview.pay)}${preview.withoutPay ? `, not known for ${preview.withoutPay}` : ""}` },
+              ]}
+            />
+            <RunPeople title="In this run" rows={preview.ready} />
+            <RunPeople title="Not ready: waiting for the technician's answer, left out" rows={preview.notReady} />
+          </div>
+        ) : null}
+      </DashboardModal>
     </>
+  );
+}
+
+function RunPeople({ title, rows }: { title: string; rows: Preview["ready"] }) {
+  if (!rows.length) return null;
+  return (
+    <div>
+      <h3 className={cn("mb-1 text-[13px]", quiet)}>
+        {title} ({rows.length})
+      </h3>
+      <ul className="max-h-[220px] divide-y-[0.5px] divide-[#27272A] overflow-y-auto rounded-lg border-[0.5px] border-[#27272A] px-3">
+        {rows.map((row) => (
+          <li key={row.id} className="flex flex-wrap justify-between gap-x-3 py-2">
+            <span>
+              {personCase(row.name)} <span className={quiet}>{row.code}, cycle {row.cycle}</span>
+            </span>
+            <span>
+              {hours(row.hours)}, {row.pay === null ? "pay not available" : money(row.pay)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
