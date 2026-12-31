@@ -1,8 +1,11 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Employee, FormStage, Prisma } from '@prisma/client';
+import { createHash } from 'crypto';
 import { requiredFormsOf, type RequiredForm } from '../forms/required-forms';
 import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
+import { YARD_TZ } from '../common/utils/yard-time.util';
 import { PrismaService } from '../prisma/prisma.service';
+import type { QueueReportDto } from './dto/mobile.dto';
 
 const SYNC_FAILED = 'MOBILE SYNC FAILED';
 /** In the job's history: a manager let the work start without its before-work forms. */
@@ -14,6 +17,15 @@ export const CARD_JOB = {
 type CardRow = { workOrderId: string; workOrder: Prisma.WorkOrderGetPayload<{ include: typeof CARD_JOB }> };
 type MissingBeforeWork = Pick<RequiredForm, 'formId' | 'name' | 'state' | 'submissionId'>;
 
+/** Yard time, as the rest of the dashboard. */
+const stamp = (at: Date) => at.toLocaleString('en-US', { timeZone: YARD_TZ, hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' }).toUpperCase();
+const sizeWords = (bytes?: number) => (bytes === undefined ? '—' : bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
+/** How a phone stands on the Mobile Sync screen. */
+const queueState = (failed: number, queued: number, offline = false) => {
+  const [status, statusLabel] = failed > 0 ? ['ITEM_FAILED', 'ITEM FAILED'] : offline ? ['OFFLINE', 'NO SYNC 24H'] : queued > 0 ? ['SYNCING', 'ITEMS WAITING'] : ['UP_TO_DATE', 'UP TO DATE'];
+  return { status, statusLabel, attention: failed > 0 || offline };
+};
+
 /** Dashboard settings the field app reads, and the device row the Mobile Sync screen lists. */
 @Injectable()
 export class MobileSettingsLink {
@@ -23,12 +35,12 @@ export class MobileSettingsLink {
     return (employee.displayName ?? `${employee.firstName} ${employee.lastName}`).trim();
   }
 
-  private async devicesFor(employee: Employee) {
-    const name = this.techName(employee);
-    return this.prisma.fieldDevice.findMany({
-      where: { technician: { equals: name, mode: 'insensitive' } },
-      orderBy: { updatedAt: 'desc' },
-    });
+  /** The phones this login is signed in on, never by name: two people can share one. */
+  private async devicesFor(userId: string | null) {
+    if (!userId) return [];
+    const phones = await this.prisma.mobileDevice.findMany({ where: { userId }, orderBy: { lastSeenAt: 'desc' }, select: { deviceId: true, lastSeenAt: true } });
+    const rows = await this.prisma.fieldDevice.findMany({ where: { deviceId: { in: phones.map((phone) => phone.deviceId) } } });
+    return phones.flatMap((phone) => rows.filter((row) => row.deviceId === phone.deviceId).map((row) => ({ ...row, lastSeenAt: phone.lastSeenAt })));
   }
 
   /** Register or refresh the dashboard Mobile Sync row for this install. */
@@ -54,14 +66,15 @@ export class MobileSettingsLink {
         where: { id: existing.id },
         data: {
           ...shared,
-          status: existing.failed > 0 ? existing.status : 'UP_TO_DATE',
-          statusLabel: existing.failed > 0 ? existing.statusLabel : 'UP TO DATE',
-          attention: existing.failed > 0,
+          ...queueState(existing.failed, existing.queued),
         },
       });
       return;
     }
-    const code = `MOB-${device.deviceId.replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase() || 'DEVICE'}`;
+    const short = `MOB-${device.deviceId.replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase() || 'DEVICE'}`;
+    // Install ids can start alike, and the code is unique.
+    const taken = await this.prisma.fieldDevice.count({ where: { code: short } });
+    const code = taken ? `${short}-${createHash('sha256').update(device.deviceId).digest('hex').slice(0, 8).toUpperCase()}` : short;
     await this.prisma.fieldDevice.create({
       data: {
         ...shared,
@@ -75,21 +88,23 @@ export class MobileSettingsLink {
     });
   }
 
-  async signOutDevice(deviceId: string) {
+  /** Only a phone of this person: anyone else's stays signed in. */
+  async signOutDevice(userId: string, deviceId: string) {
+    const { count } = await this.prisma.mobileDevice.deleteMany({ where: { userId, deviceId } });
+    if (!count) return;
     const row = await this.prisma.fieldDevice.findFirst({ where: { deviceId } });
     if (!row) return;
     await this.prisma.fieldDevice.update({
       where: { id: row.id },
-      data: { status: 'OFFLINE', statusLabel: 'SIGNED OUT', connectivity: 'OFFLINE', sessionLabel: 'SIGNED OUT' },
+      data: { status: 'OFFLINE', statusLabel: 'SIGNED OUT', attention: false, connectivity: 'OFFLINE', sessionLabel: 'SIGNED OUT' },
     });
   }
 
   /** A successful clock or sync moves the dashboard "last sync" stamp. */
-  async recordHeartbeat(employee: Employee) {
-    if (employee.userId) {
-      await this.prisma.mobileDevice.updateMany({ where: { userId: employee.userId }, data: { lastSeenAt: new Date() } });
-    }
-    const rows = await this.devicesFor(employee);
+  async recordHeartbeat(employee: Employee, deviceId?: string) {
+    const all = await this.devicesFor(employee.userId);
+    const rows = all.some((row) => row.deviceId === deviceId) ? all.filter((row) => row.deviceId === deviceId) : all;
+    if (employee.userId) await this.prisma.mobileDevice.updateMany({ where: { userId: employee.userId, ...(rows.length ? { deviceId: { in: rows.map((row) => row.deviceId) } } : {}) }, data: { lastSeenAt: new Date() } });
     if (!rows.length) return;
     await this.prisma.fieldDevice.updateMany({
       where: { id: { in: rows.map((row) => row.id) } },
@@ -111,8 +126,7 @@ export class MobileSettingsLink {
       this.prisma.fieldDeviceQueueItem.count({ where: { deviceId: row.id, status: 'QUEUED' } }),
     ]);
     const offline = hours >= 24;
-    const status = failed > 0 ? 'ITEM_FAILED' : offline ? 'OFFLINE' : 'UP_TO_DATE';
-    const statusLabel = failed > 0 ? 'ITEM FAILED' : offline ? 'NO SYNC 24H' : 'UP TO DATE';
+    const { status, statusLabel, attention } = queueState(failed, queued, offline);
     const lastSyncLabel = hours <= 0 ? 'JUST NOW' : hours < 24 ? `${hours}H AGO` : `${Math.floor(hours / 24)}D AGO`;
     const name = this.techName(employee);
     const version = device.appVersion ?? row.appVersion;
@@ -137,7 +151,7 @@ export class MobileSettingsLink {
         queued,
         status,
         statusLabel,
-        attention: failed > 0 || offline,
+        attention,
         lastSyncLabel,
         lastSyncDetail: 'SYNCED FROM THE MOBILE APP',
         connectivity: offline ? 'OFFLINE' : 'ONLINE',
@@ -159,49 +173,68 @@ export class MobileSettingsLink {
     return { seen: devices.length, mirrored };
   }
 
-  /** Failed offline events land on the same device queue the dashboard error screen reads. */
-  async recordSyncFailures(employee: Employee, failures: { detail: string }[]) {
-    if (!failures.length) return;
-    const [device] = await this.devicesFor(employee);
-    if (!device) return;
-    const stamp = new Date().toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' }).toUpperCase();
-    await this.prisma.fieldDeviceQueueItem.createMany({
-      data: failures.map((failure) => ({
-        deviceId: device.id,
-        itemType: 'SYNC',
-        detail: failure.detail.slice(0, 180),
-        createdLabel: stamp,
-        sizeLabel: '1 EVENT',
-        status: 'FAILED',
-      })),
-    });
-    const failed = await this.prisma.fieldDeviceQueueItem.count({ where: { deviceId: device.id, status: 'FAILED' } });
-    await this.prisma.fieldDevice.update({
-      where: { id: device.id },
-      data: {
-        failed,
-        status: 'ITEM_FAILED',
-        statusLabel: 'ITEM FAILED',
-        attention: true,
-        lastSyncLabel: 'JUST NOW',
-        lastSyncDetail: 'SYNC FAILED FROM THE MOBILE APP',
-      },
+  /** What a replay of offline events did: a failed one is listed for the office, and leaves the list once it goes through. */
+  async recordSync(userId: string, events: { clientRequestId: string; type: string; error: string | null }[], deviceId?: string) {
+    const devices = await this.devicesFor(userId);
+    const device = devices.find((row) => row.deviceId === deviceId) ?? devices[0];
+    if (!device || !events.length) return;
+    const failures = events.filter((event) => event.error !== null);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "FieldDevice" WHERE id = ${device.id} FOR UPDATE`;
+      await tx.fieldDeviceQueueItem.deleteMany({ where: { deviceId: { in: devices.map((row) => row.id) }, clientRequestId: { in: events.map((event) => event.clientRequestId) } } });
+      await tx.fieldDeviceQueueItem.createMany({
+        data: failures.map((failure) => ({
+          deviceId: device.id, clientRequestId: failure.clientRequestId, itemType: failure.type.replace(/_/g, ' '), detail: failure.error!.slice(0, 180),
+          createdLabel: stamp(new Date()), sizeLabel: '1 EVENT', status: 'FAILED',
+        })),
+      });
+      for (const row of devices) await this.recount(tx, row.id, row.id === device.id && failures.length ? { lastSyncDetail: 'SYNC FAILED FROM THE MOBILE APP' } : {});
     });
   }
 
-  async syncSnapshot(employee: Employee, userId: string) {
-    const rows = await this.devicesFor(employee);
+  /** SYNC-2: the phone's whole queue replaces what the office saw before. Errors with their own page stay until the office closes them. */
+  async saveQueue(employee: Employee, userId: string, report: QueueReportDto) {
+    const phone = await this.prisma.mobileDevice.findFirst({ where: { userId, deviceId: report.deviceId } });
+    if (!phone) throw new NotFoundException({ code: 'DEVICE_NOT_REGISTERED', message: 'Register this phone first.' });
+    if (!(await this.prisma.fieldDevice.count({ where: { deviceId: report.deviceId } })))
+      await this.touchDevice(employee, { deviceId: phone.deviceId, platform: phone.platform, appVersion: phone.appVersion ?? undefined });
+    await this.recordHeartbeat(employee, report.deviceId);
+    const waiting = report.items.some((item) => item.status === 'QUEUED');
+    await this.prisma.$transaction(async (tx) => {
+      const device = await tx.fieldDevice.findFirstOrThrow({ where: { deviceId: report.deviceId }, select: { id: true } });
+      // Two reports at once: the second waits, so the list is never both.
+      await tx.$queryRaw`SELECT id FROM "FieldDevice" WHERE id = ${device.id} FOR UPDATE`;
+      await tx.fieldDeviceQueueItem.deleteMany({ where: { deviceId: device.id, errorCode: null } });
+      await tx.fieldDeviceQueueItem.createMany({
+        data: report.items.map((item, i) => ({
+          deviceId: device.id, clientRequestId: item.clientRequestId, itemType: item.type.replace(/_/g, ' '),
+          detail: [item.relatedTo, item.status === 'FAILED' ? item.errorMessage : null].filter(Boolean).join(' · ').slice(0, 330) || '—',
+          createdLabel: stamp(new Date(item.createdAt)), sizeLabel: sizeWords(item.sizeBytes), status: item.status, sortOrder: i,
+        })),
+      });
+      await this.recount(tx, device.id, waiting ? {} : { syncRequestedAt: null });
+    });
+  }
+
+  private async recount(tx: Prisma.TransactionClient, id: string, more: Prisma.FieldDeviceUpdateInput) {
+    const [failed, queued] = await Promise.all((['FAILED', 'QUEUED'] as const).map((status) => tx.fieldDeviceQueueItem.count({ where: { deviceId: id, status } })));
+    await tx.fieldDevice.update({ where: { id }, data: { failed, queued, ...queueState(failed, queued), ...more } });
+  }
+
+  async syncSnapshot(userId: string) {
+    const rows = await this.devicesFor(userId);
     if (!rows.length) {
       const failed = await this.prisma.mobileNotification.count({
         // These ask for nothing, so they are done once read.
         where: { userId, type: 'OFFLINE_SYNC_FAILED', resolved: false, readAt: null },
       });
-      return { pendingCount: 0, failedCount: failed, lastSyncedAt: null as Date | null, devices: [] as { deviceId: string; status: string; appVersion: string; queued: number; failed: number; lastSyncLabel: string }[] };
+      return { pendingCount: 0, failedCount: failed, lastSyncedAt: null as Date | null, syncRequested: false, devices: [] as { deviceId: string; status: string; appVersion: string; queued: number; failed: number; lastSyncLabel: string }[] };
     }
     return {
       pendingCount: rows.reduce((sum, row) => sum + row.queued, 0),
       failedCount: rows.reduce((sum, row) => sum + row.failed, 0),
-      lastSyncedAt: rows[0].updatedAt,
+      lastSyncedAt: rows[0].lastSeenAt as Date | null,
+      syncRequested: rows.some((row) => row.syncRequestedAt !== null),
       devices: rows.map((row) => ({
         deviceId: row.deviceId,
         status: row.status,

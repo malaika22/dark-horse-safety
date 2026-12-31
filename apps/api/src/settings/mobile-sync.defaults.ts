@@ -12,3 +12,6 @@ export const SYNC_ERROR_CASES = [
   { code: 'MS-401', title: 'AUTHENTICATION EXPIRED', guidance: 'TECHNICIAN SIGNS IN AGAIN · QUEUE RESUMES AUTOMATICALLY', sortOrder: 4 },
   { code: 'MS-504', title: 'SERVER TIMEOUT', guidance: 'TRANSIENT · RETRY SYNC, ESCALATE AFTER 3 FAILURES', sortOrder: 5 },
 ];
+
+/** The label of a phone somebody signed out of; its status stays OFFLINE. */
+export const SIGNED_OUT = 'SIGNED OUT';

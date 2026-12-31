@@ -1706,6 +1706,7 @@ export class PayrollReviewService {
           resolvedAt: new Date(),
           offCycleRunLabel: label,
           overrideByName: approver,
+          decidedByName: approver,
           overrideAt: new Date(),
         },
       });

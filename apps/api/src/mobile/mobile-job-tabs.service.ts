@@ -133,17 +133,17 @@ export class MobileJobTabsService {
     });
     const [totals, edits] = await Promise.all([
       this.jobs.labor(employee.id, a.workOrder.code),
-      this.prisma.timeEditRequest.findMany({ where: { timeEntryId: { in: rows.map((row) => row.id) }, status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } }, select: { timeEntryId: true, status: true } }),
+      this.prisma.timeEditRequest.findMany({ where: { timeEntryId: { in: rows.map((row) => row.id) }, status: { in: ['PENDING', 'NEEDS_CLARIFICATION'] } }, select: { id: true, timeEntryId: true, status: true } }),
     ]);
-    const pending = new Map(edits.map((edit) => [edit.timeEntryId, edit.status]));
+    const pending = new Map(edits.map((edit) => [edit.timeEntryId, edit]));
     return {
       data: {
         timeZone: YARD_TZ,
         totals,
         items: rows.map((row) => ({
           id: row.id, code: row.code, workDate: isoDate(row.workDate), clockIn: row.clockIn, clockOut: row.clockOut, ...shiftInstants(row),
-          inProgress: !!row.clockIn && !row.clockOut, hours: num(row.hours), category: row.category, status: row.status, locked: row.locked,
-          gpsFlagged: row.gpsFlagged, editRequestStatus: pending.get(row.id) ?? null,
+          inProgress: !!row.clockIn && !row.clockOut, hours: num(row.hours), category: row.category, billable: row.billable, nonBillableReason: row.nonBillableReason, status: row.status, locked: row.locked,
+          gpsFlagged: row.gpsFlagged, editRequestStatus: pending.get(row.id)?.status ?? null, editRequestId: pending.get(row.id)?.id ?? null,
         })),
       },
     };

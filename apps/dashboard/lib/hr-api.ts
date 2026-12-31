@@ -351,6 +351,9 @@ export type HrPhoneApp = {
     signUp: { approvedAt: string; approvedBy: string } | null;
   } | null;
   notificationsEnabled: boolean | null;
+  sync: { auto: boolean; everyMinutes: number } | null;
+  /** Used at clock-in when their default category is non-billable. */
+  nonBillableReason: string | null;
   /** lat and lng are null when the address was typed by hand. */
   home: { address: string | null; lat: number | null; lng: number | null; setAt: string | null } | null;
   homeRequests: Array<HrPhoneRequest & { address: string; lat: number | null; lng: number | null; reason: string | null }>;
@@ -480,6 +483,8 @@ export type HrTimeEntryDetail = HrTimeEntry & {
     location: { id: string; name: string } | null;
   } | null;
   ticket: { id: string; number: string; total: number | null } | null;
+  /** Tickets on the job, when the entry is on a job and tied to none of them. */
+  jobTickets?: number | null;
   /** The entry's GPS flags without a decision yet. */
   gpsFlags: Array<{ id: string; noGps: boolean; at: "CLOCK_IN" | "CLOCK_OUT" }>;
   /** Everybody else with time on the job, one line per person and day. */
@@ -617,7 +622,13 @@ export type HrTimeEditRequest = {
   requestedHours?: number | null;
   technicianReason?: string | null;
   gpsContext?: string | null;
+  /** Only the office sees this. */
   adminNote?: string | null;
+  /** Questions and answers, oldest first. */
+  messages?: { at: string; from: "OFFICE" | "EMPLOYEE"; name: string | null; text: string; attachmentUrl?: string; attachmentName?: string }[];
+  /** What the technician was told with the decision. */
+  decisionNote?: string | null;
+  decidedByName?: string | null;
   needsClarification: boolean;
   lockedCycle?: boolean;
   payrollCycleLabel?: string | null;
@@ -1311,10 +1322,11 @@ export const hrApi = {
     api.get<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}`,
     ),
-  approveTimeEditRequest: (id: string, adminNote?: string) =>
+  /** `note` is sent to the technician; `adminNote` stays in the office. */
+  approveTimeEditRequest: (id: string, body: { note?: string; adminNote?: string } = {}) =>
     api.post<ApiData<HrTimeEditRequest>>(
       `/hr/time-edit-requests/${id}/approve`,
-      { adminNote },
+      body,
     ),
   adminOverrideTimeEditRequest: (
     id: string,
