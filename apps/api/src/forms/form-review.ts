@@ -29,10 +29,10 @@ export function roundsOf(decisions: Decision[], filedAt: Date | null) {
   }).reverse();
 }
 
-/** What the phone gets with a filed form: `reason` is why it came back. */
+/** What the phone gets with a filed form: `reason` is why it came back, `decidedBy` who in the office decided. */
 export function phoneReview(decisions: Decision[]) {
   const { state, round, standing } = reviewOf(decisions);
-  return { state, round, reason: standing?.reason ?? null, decidedAt: standing?.decidedAt ?? null };
+  return { state, round, reason: standing?.reason ?? null, decidedAt: standing?.decidedAt ?? null, decidedBy: standing?.decidedByName ?? null };
 }
 
 /** Why the decision can't be made any more, or null. `seen` and `round` are what the person had on the screen. */

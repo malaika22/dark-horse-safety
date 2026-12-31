@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { assertNotClientRecord } from '../common/client-record';
 import { JobFlowService, jobOnHold, roundNote, technicianUser } from '../crm/work-orders/job-flow.service';
 import { tieJobTime } from '../hr/time-entries/job-time';
+import { isLive, livePackets } from '../hr/closeouts/closeout-packet';
 import { YARD_TZ } from '../common/utils/yard-time.util';
 import { linkedWorkOrderPhotos, linkedWorkOrderPhotosMap, notSignature, workOrderPhotoUrl } from '../common/r2-media';
 import { poTotal } from '../operations/common/po-total';
@@ -507,9 +508,15 @@ export class MobileJobsService {
     const r = await this.prisma.closeoutReview.findUnique({ where: { workOrderId: a.workOrderId }, include: { submittedBy: true } });
     if (!r) return { data: { status: 'NOT_SUBMITTED', workOrderCode: a.workOrder.code, flaggedItems: [] } };
     const status = r.status === 'ACCEPTED' ? 'APPROVED' : r.status === 'RETURNED' ? 'NEEDS_REVIEW' : 'SUBMITTED';
-    // A returned one lists what the job still misses now, next to the office's own words. An accepted one keeps the
-    // office's flags; the technician has nothing left to do about them.
-    const flaggedItems = r.status === 'ACCEPTED' ? [] : ((r.flags as unknown[] | null) ?? (r.status === 'RETURNED' ? (await this.closeout(userId, id)).data.flaggedItems : []));
+    // Returned or on hold: what the job still misses now and what the office's checks say about it (hours, purchase
+    // orders), next to the office's own words. An accepted one keeps the office's flags; the technician has nothing
+    // left to do about them.
+    const open = r.status === 'RETURNED' || r.status === 'HELD';
+    const review = { ...r, workOrder: a.workOrder };
+    const checks = open && isLive(review) ? ((await livePackets(this.prisma, [review], false)).get(r.id)?.flags ?? []) : null;
+    const flaggedItems = checks
+      ? [...(await this.closeout(userId, id)).data.flaggedItems, ...checks.filter((flag) => flag.code !== 'FORM_MISSING')]
+      : r.status === 'ACCEPTED' ? [] : ((r.flags as unknown[] | null) ?? []);
     // Closeouts sent again before the row kept the time of its last round still have the first one: the round knows.
     const sent = (await this.flow.closeoutRounds(this.prisma, a.workOrderId)).filter((step) => step.action === 'CLOSEOUT_SENT').at(-1);
     return {

@@ -262,6 +262,42 @@ describeWithDatabase('messages from technicians', () => {
     }
   });
 
+  it('a message needs words, and a job the technician has or had', async () => {
+    const send = (body: object, token = phone) => call(token, 'post', '/mobile/v1/supervisor/messages', body);
+    expect((await send({ body: ' \n ' })).status).toBe(400);
+    expect((await send({ body: 'QA', workOrderId: randomUUID() })).status).toBe(404);
+    expect((await send({ body: 'QA', workOrderId: jobId }, other)).status).toBe(404);
+    expect((await list(boss)).items).toEqual([]);
+    await ok(send({ subject: ' ', body: ' QA words ', workOrderId: jobId }));
+    // Declined, they may still say why.
+    const { status } = await prisma.dispatchAssignment.findUniqueOrThrow({ where: { id: assignmentId } });
+    await prisma.dispatchAssignment.update({ where: { id: assignmentId }, data: { status: 'DECLINED' } });
+    try {
+      await ok(send({ body: 'QA after', workOrderId: jobId }));
+    } finally {
+      await prisma.dispatchAssignment.update({ where: { id: assignmentId }, data: { status } });
+    }
+    expect((await list(boss)).items.map((row) => row.text).sort()).toEqual(['QA after', 'QA words']);
+  });
+
+  it('the same request sent again while the first one still runs makes one message', async () => {
+    const body = { body: 'QA once', workOrderId: jobId, clientRequestId: randomUUID() };
+    const sent = await Promise.all(Array.from({ length: 5 }, () => ok<{ id: string }>(call(phone, 'post', '/mobile/v1/supervisor/messages', body))));
+    expect(new Set(sent.map((row) => row.id)).size).toBe(1);
+    expect((await list(boss)).total).toBe(1);
+  });
+
+  it('the bell says how many messages wait, to managers only, until they are done', async () => {
+    const bell = async (token: string) => (await ok<{ items: Array<{ id: string; title: string }> }>(call(token, 'get', '/crm/dashboard/notifications'))).items.find((item) => item.id === 'tech-messages');
+    const count = async () => Number((await bell(boss))?.title.match(/^(\d+) open messages? from technicians$/)?.[1] ?? 0);
+    const before = await count();
+    const id = await message();
+    expect(await count()).toBe(before + 1);
+    expect(await bell(await signInAs(app, 'OPERATOR'))).toBeUndefined();
+    await ok(call(boss, 'post', `${URL}/${id}/done`));
+    expect(await count()).toBe(before);
+  });
+
   it('the bell says how many calls for help wait, to managers only', async () => {
     await help('SAFETY_ISSUE');
     const bell = async (token: string) => (await ok<{ items: Array<{ id: string; title: string }> }>(call(token, 'get', '/crm/dashboard/notifications'))).items.find((item) => item.id === 'help-calls');

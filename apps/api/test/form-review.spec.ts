@@ -110,7 +110,7 @@ describeWithDatabase('approve or return a filed form', () => {
   it('returned twice, corrected twice, approved: every round stays with its answers, and the job follows', async () => {
     const job = await makeJob();
     const id = await file(job.id);
-    expect((await seen(id)).review).toEqual({ state: 'WAITING', round: 1, reason: null, decidedAt: null });
+    expect((await seen(id)).review).toEqual({ state: 'WAITING', round: 1, reason: null, decidedAt: null, decidedBy: null });
     expect(await packet(job.id)).toMatchObject({ canApprove: true });
 
     refused(await giveBack(id), 400, 'REASON_REQUIRED');
@@ -127,7 +127,9 @@ describeWithDatabase('approve or return a filed form', () => {
 
     // The phone has what it needs to correct it.
     const open = await seen(id);
-    expect(open).toMatchObject({ form: { id: formId }, values: { note: 'QA FIRST' }, review: { state: 'RETURNED', round: 1, reason: 'QA NAME THE HAZARD' } });
+    expect(open).toMatchObject({ form: { id: formId }, values: { note: 'QA FIRST' }, review: { state: 'RETURNED', round: 1, reason: 'QA NAME THE HAZARD', decidedBy: expect.any(String) as unknown } });
+    const asked = ok(await call(phone.one, 'get', '/mobile/v1/forms/corrections')).items as Array<{ id: string }>;
+    expect(asked.find((item) => item.id === id)).toMatchObject({ workOrderCode: job.code, issueFlagged: 'QA NAME THE HAZARD', submittedAt: expect.any(String) as unknown, returnedBy: expect.any(String) as unknown });
     const listed = ok(await call(phone.one, 'get', '/mobile/v1/forms?tab=SUBMITTED')).items as Array<{ submissionId: string; formId: string; status: string; review: Review }>;
     expect(listed.find((item) => item.submissionId === id)).toMatchObject({ formId, status: 'SUBMITTED', review: open.review });
     expect(await told(id)).toEqual([{ type: 'FORM_RETURNED', body: `${tag} JSA for ${job.code} came back: QA NAME THE HAZARD`, resolved: false, reference: expect.objectContaining({ type: 'FORM', formId, workOrderId: job.id, assignmentId: expect.any(String) as unknown }) as unknown }]);
