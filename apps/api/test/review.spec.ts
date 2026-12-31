@@ -177,6 +177,78 @@ describeWithDatabase('the review list', () => {
     expect(ok(await call(phone, 'get', `/mobile/v1/additional-form-requests/${id}`))).toMatchObject({ newFormAvailable: true, form: { formId: permitId, title: `${tag} PERMIT` } });
   });
 
+  it('the phone gets every fact its screens show, from the request to the form that blocks the work', async () => {
+    const job = await makeJob();
+    await prisma.workOrderRequiredForm.create({ data: { workOrderId: job.id, formId, formName: `${tag} JSA` } });
+    const photo = { fileName: 'plan.pdf', mimeType: 'application/pdf', contentBase64: Buffer.from('%PDF-1.4 QA').toString('base64') };
+    const id = await ask(job.id, { formId: permitId, urgency: 'HIGH_WORK_STOPPED', photo });
+    const path = `/operations/additional-form-requests/${id}`;
+    const seen = async () => ok(await call(phone, 'get', `/mobile/v1/additional-form-requests/${id}`));
+    expect(await seen()).toMatchObject({
+      assignmentId: job.card, workOrderCode: job.code, customer: tag, requestReason: 'QA HOT WORK', scopeChangeDescription: 'QA A WELD WAS ADDED', urgency: 'HIGH', workStopped: true,
+      attachments: [{ kind: 'DOCUMENT' }], questions: [], decision: null, newFormAvailable: false, form: { formId: permitId, required: false, blocksWork: false }, jobForms: { required: 1, submitted: 0 },
+      steps: [{ key: 'SUBMITTED', state: 'DONE' }, { key: 'RECEIVED', state: 'DONE' }, { key: 'REVIEW', state: 'CURRENT', at: null }, { key: 'FORM_ADDED', state: 'NEXT', at: null }],
+    });
+    ok(await call(boss, 'post', `${path}/more-info`, { message: 'QA HOW DEEP: 1 OR 2?' }));
+    expect(await seen()).toMatchObject({ status: 'NEEDS_INFO', questions: [{ text: 'QA HOW DEEP: 1 OR 2?', answer: null }] });
+    ok(await call(phone, 'post', `/mobile/v1/additional-form-requests/${id}/respond`, { message: 'QA 2' }));
+    refused(await call(boss, 'post', `${path}/approve`, { formId: permitId, stage: 'LATER' }), 400, 'VALIDATION_ERROR');
+    // Work stands still: nobody has to choose that the form comes first.
+    ok(await call(boss, 'post', `${path}/approve`, { formId: permitId, note: 'QA BEFORE ENTRY' }));
+    expect(await seen()).toMatchObject({
+      questions: [{ answer: { text: 'QA 2' } }], decision: { result: 'APPROVED', note: 'QA BEFORE ENTRY' }, jobForms: { required: 2, submitted: 0 },
+      form: { formId: permitId, required: true, stage: 'BEFORE_WORK', blocksWork: true, state: 'NOT_FILED' }, steps: [{}, {}, { state: 'DONE' }, { key: 'FORM_ADDED', state: 'DONE' }],
+    });
+    const tab = ok<{ items: Array<{ formId: string; addedAt: string | null; stage: string }>; requests: object[] }>(await call(phone, 'get', `/mobile/v1/jobs/${job.card}/forms`));
+    expect(tab.items.find((item) => item.formId === permitId)).toMatchObject({ stage: 'BEFORE_WORK', addedAt: expect.any(String) as unknown });
+    expect(tab.items.find((item) => item.formId === formId)).toMatchObject({ addedAt: null });
+    expect(tab.requests).toMatchObject([{ id, status: 'FORM_ADDED', workStopped: true }]);
+    ok(await call(phone, 'post', `/mobile/v1/forms/${permitId}/submissions`, { workOrderId: job.id, values: { note: 'QA' } }));
+    expect(await seen()).toMatchObject({ form: { blocksWork: false, state: 'FILED' }, jobForms: { required: 2, submitted: 1 } });
+  });
+
+  it('a denied request says who, when and why; the office can also choose when a form is due', async () => {
+    const job = await makeJob();
+    const [no, yes] = [await ask(job.id), await ask(job.id, { formId: permitId })];
+    ok(await call(boss, 'post', `/operations/additional-form-requests/${no}/deny`, { reason: 'QA THE JSA COVERS IT' }));
+    const denied = ok<{ steps: unknown[] }>(await call(phone, 'get', `/mobile/v1/additional-form-requests/${no}`));
+    expect(denied).toMatchObject({ status: 'DENIED', decision: { result: 'DENIED', note: 'QA THE JSA COVERS IT', by: expect.stringMatching(/QA-SUPERVISOR/i) as unknown, at: expect.any(String) as unknown } });
+    expect(denied.steps).toHaveLength(3);
+    expect(ok(await call(boss, 'get', `/operations/additional-form-requests/${yes}`))).toMatchObject({ stage: 'BEFORE_CLOSEOUT' });
+    expect(ok(await call(boss, 'post', `/operations/additional-form-requests/${yes}/approve`, { formId: permitId, stage: 'BEFORE_WORK' }))).toMatchObject({ stage: 'BEFORE_WORK' });
+    expect((await requiredFormsOf(prisma, [job.id])).get(job.id)).toMatchObject([{ formId: permitId, stage: 'BEFORE_WORK' }]);
+  });
+
+  it('refuses a second open request, a form the job has, a job of others and a finished job', async () => {
+    const job = await makeJob();
+    const body = { workOrderId: job.id, formId: permitId, reason: 'QA', scopeChangeDescription: 'QA', urgency: 'LOW' };
+    const send = (more: object = {}) => call(phone, 'post', '/mobile/v1/additional-form-requests', { ...body, ...more });
+    // Two taps at the same moment make one request.
+    const both = await Promise.all([send(), send()]);
+    expect(both.map((answer) => answer.status).sort()).toEqual([201, 409]);
+    const first = ok<{ id: string }>(both.find((answer) => answer.status === 201)!);
+    const again = await send();
+    refused(again, 409, 'ALREADY_REQUESTED');
+    expect(again.body.error).toMatchObject({ details: { requestId: first.id } });
+    ok(await send({ formId: undefined, formType: 'QA OTHER' }));
+    refused(await send({ formId: undefined, formType: 'qa other' }), 409, 'ALREADY_REQUESTED');
+    ok(await call(boss, 'post', `/operations/additional-form-requests/${first.id}/approve`, { formId: permitId }));
+    refused(await send(), 409, 'FORM_ALREADY_REQUIRED');
+
+    const other = await makeJob();
+    await prisma.dispatchAssignment.update({ where: { id: other.card }, data: { status: 'DECLINED' } });
+    refused(await send({ workOrderId: other.id }), 404, 'NOT_FOUND');
+    // Clocked in on it all the same: then the technician is there.
+    const entry = await prisma.timeEntry.create({ data: { code: `${tag}-T`, employeeId: one.id, workOrderId: other.id, workOrderCode: other.code, workDate: new Date(`${today}T00:00:00.000Z`), cycleLabel: '', source: 'MOBILE' } });
+    const { id } = ok<{ id: string }>(await send({ workOrderId: other.id }));
+    await prisma.timeEntry.delete({ where: { id: entry.id } });
+
+    await prisma.workOrder.updateMany({ where: { id: { in: [job.id, other.id] } }, data: { status: 'COMPLETE' } });
+    refused(await send({ formId }), 409, 'JOB_OVER');
+    expect(ok(await call(boss, 'get', `/operations/additional-form-requests/${id}`))).toMatchObject({ can: { approve: false, deny: true } });
+    refused(await call(boss, 'post', `/operations/additional-form-requests/${id}/approve`, { formId: permitId }), 409, 'JOB_OVER');
+  });
+
   it('shows what there is to check on a closeout, on its row and for all of them', async () => {
     const job = await makeJob();
     await ticket(job.card);

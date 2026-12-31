@@ -1211,16 +1211,17 @@ Every form of the job in one list with where it stands: the required ones first,
     "items": [
       {
         "formId": "uuid", "title": "Job Safety Analysis", "required": true, "stage": "BEFORE_WORK", "state": "DRAFT",
-        "submissionId": "uuid", "mine": true, "submittedAt": null, "submittedBy": null, "lastEditedAt": "2026-11-07T14:22:00.000Z", "returnReason": null
+        "submissionId": "uuid", "mine": true, "submittedAt": null, "submittedBy": null, "lastEditedAt": "2026-11-07T14:22:00.000Z", "returnReason": null, "addedAt": null
       }
     ],
-    "requests": [{ "id": "uuid", "code": "AFR-M-100", "formRequested": "Hot Work Permit", "urgency": "MEDIUM", "status": "PENDING", "createdAt": "2026-11-07T14:22:00.000Z" }]
+    "requests": [{ "id": "uuid", "code": "AFR-M-100", "formRequested": "Hot Work Permit", "urgency": "MEDIUM", "workStopped": false, "status": "PENDING", "createdAt": "2026-11-07T14:22:00.000Z" }]
   }
 }
 ```
 
 - `state`: `NOT_STARTED` | `DRAFT` | `SUBMITTED` | `RETURNED` | `APPROVED`. `returnReason` is the office’s, for `RETURNED`.
-- `stage`: `BEFORE_WORK` | `CLOSEOUT`, or `null` for a form that is not required.
+- `addedAt`: when a request for an additional form put it on the job, else `null`. Show it as "Newly added".
+- `stage`: `BEFORE_WORK` | `BEFORE_CLOSEOUT`, or `null` for a form that is not required.
 - `canStart`: `false` when a before-work form is missing and the office refuses the start without it. Clock-in and `POST /jobs/:id/start` then answer `FORMS_MISSING_BEFORE_WORK`: disable the button.
 - `submissionId` opens the filing with `GET /forms/submissions/:id`, only when `mine` is `true`. A form another technician sent counts for the whole job.
 - `requests`: the additional forms this technician asked for on this job.
@@ -1742,7 +1743,14 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
 }
 ```
 
-`urgency`: `LOW` | `MEDIUM` | `HIGH` | `HIGH_WORK_STOPPED`. Send `formId` or `formType`. When both are sent, `formId` wins; an unknown one is `404`. `formRequested` is the name the office sees. `HIGH_WORK_STOPPED` is stored as `HIGH` and the timeline is marked work-stopped. Read it back as `HIGH`.
+`urgency`: `LOW` | `MEDIUM` | `HIGH` | `HIGH_WORK_STOPPED`. Send `formId` or `formType`. When both are sent, `formId` wins; an unknown one is `404`. `formRequested` is the name the office sees. `HIGH_WORK_STOPPED` reads back as `urgency: "HIGH"` with `workStopped: true`. `photo` also takes a document, such as a PDF.
+
+Refused:
+
+- `404 NOT_FOUND`: the job is not this technician's: not assigned (or declined, cancelled, reassigned), and no time of theirs on it.
+- `409 JOB_OVER`: the job is finished.
+- `409 ALREADY_REQUESTED`: this technician already asked for this form on this job, and it is not decided. `error.details.requestId` opens that request.
+- `409 FORM_ALREADY_REQUIRED`: the job already needs this form. `error.details` is `{ "formId", "state" }`: open the form instead.
 
 ```json
 { "data": { "id": "uuid", "code": "AFR-M-…", "formRequested": "Job Safety Analysis", "status": "PENDING" } }
@@ -1758,8 +1766,10 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
         "id": "uuid",
         "code": "AFR-M-…",
         "workOrderId": "uuid",
+        "workOrderCode": "WO-000123",
         "formRequested": "Confined space",
         "urgency": "HIGH",
+        "workStopped": false,
         "status": "PENDING",
         "createdAt": "2026-11-07T18:00:00.000Z"
       }
@@ -1770,24 +1780,40 @@ Scope change: ask admin to add a form that was not on the job. Idempotent.
 
 ### `GET /additional-form-requests/:id`
 
+Everything the status, approved, denied, more info and new form screens show.
+
 ```json
 {
   "data": {
-    "id": "uuid",
-    "code": "AFR-M-…",
-    "formRequested": "Confined space",
-    "reason": "Customer added a vessel",
-    "urgency": "HIGH",
-    "status": "NEEDS_INFO",
-    "reviewer": "Grace Hopper",
-    "timeline": [{ "when": "2026-11-07T18:00:00.000Z", "text": "Requested by Ada Lovelace" }],
-    "newFormAvailable": false,
-    "form": null
+    "id": "uuid", "code": "AFR-M-…", "formRequested": "Confined Space Permit", "urgency": "HIGH", "workStopped": true, "status": "FORM_ADDED", "createdAt": "2026-11-07T18:00:00.000Z",
+    "assignmentId": "uuid", "workOrderId": "uuid", "workOrderCode": "WO-000123", "customer": "Atlas Energy Services", "location": "Pad 14", "jobType": "ROUTINE MAINTENANCE",
+    "requestReason": "Confined space entry required", "scopeChangeDescription": "Customer added a vessel", "reason": "Customer added a vessel", "reviewer": "G. HOPPER",
+    "attachments": [{ "kind": "PHOTO", "url": "https://…/scope.jpg", "at": "2026-11-07T18:00:00.000Z" }],
+    "questions": [{ "text": "Which vessel?", "by": "G. HOPPER", "at": "2026-11-07T18:10:00.000Z", "answer": { "text": "The west one", "at": "2026-11-07T18:20:00.000Z", "attachmentUrl": null } }],
+    "decision": { "result": "APPROVED", "by": "G. HOPPER", "at": "2026-11-07T18:30:00.000Z", "note": null },
+    "steps": [
+      { "key": "SUBMITTED", "state": "DONE", "at": "2026-11-07T18:00:00.000Z" },
+      { "key": "RECEIVED", "state": "DONE", "at": "2026-11-07T18:00:00.000Z" },
+      { "key": "REVIEW", "state": "DONE", "at": "2026-11-07T18:30:00.000Z" },
+      { "key": "FORM_ADDED", "state": "DONE", "at": "2026-11-07T18:30:00.000Z" }
+    ],
+    "timeline": [{ "when": "2026-11-07T18:00:00.000Z", "text": "Requested by Ada Lovelace — WORK STOPPED: Confined space entry required" }],
+    "newFormAvailable": true,
+    "form": { "formId": "uuid", "title": "Confined Space Permit", "required": true, "stage": "BEFORE_WORK", "blocksWork": true, "state": "NOT_FILED" },
+    "jobForms": { "required": 5, "submitted": 4 }
   }
 }
 ```
 
-`newFormAvailable` is true when status is `FORM_ADDED` or `APPROVED`. Then the new form shows up on `GET /forms?tab=REQUIRED&workOrderId=`, and `form` is `{ "formId", "title" }`: the form the office added, which can be another one than was asked for. Before that, `form` is the published form the technician picked, or `null`.
+- `status`: `PENDING` | `NEEDS_INFO` | `FORM_ADDED` | `DENIED` (`APPROVED` only on old requests: treat it as `FORM_ADDED`).
+- `steps`: the progress on the status screen. `state`: `DONE` | `CURRENT` | `NEXT`. A denied request has no `FORM_ADDED` step. `RECEIVED` has the time of `SUBMITTED`: the office has the request as soon as the server has it.
+- `questions`: the last one without `answer` is what the office waits for.
+- `decision`: `null` until the office decides. `note` is the reason of a denial, or the optional note of an approval.
+- `newFormAvailable` is true when the form is on the job. `form` is then the form the office added, which can be another one than was asked for, with `stage` (`BEFORE_WORK` | `BEFORE_CLOSEOUT`) and `state` (`NOT_FILED` | `FILED` | `RETURNED` | `APPROVED`). Before that, `form` is the published form the technician picked, or `null`.
+- `blocksWork`: the form is due before the work and is not in yet. Show "Yes, blocks work".
+- `jobForms`: all required forms of the job, for "4 of 5 complete".
+- `assignmentId` opens the job with `GET /jobs/:id`.
+- `reason` is the same text as `scopeChangeDescription` and stays for older apps. `reviewer` is `"UNASSIGNED"` until someone acts on it.
 
 ### `POST /additional-form-requests/:id/respond`
 

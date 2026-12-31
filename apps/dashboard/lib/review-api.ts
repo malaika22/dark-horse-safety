@@ -57,6 +57,8 @@ export type FormRequest = {
   form: { id: string; title: string; live: boolean } | null;
   urgency: NonNullable<ReviewItem["urgency"]>;
   workStopped: boolean;
+  /** When the added form has to be in; before the decision, what fits the request. */
+  stage: "BEFORE_WORK" | "BEFORE_CLOSEOUT";
   reasonShort: string;
   reason: string;
   rule: string;
@@ -79,7 +81,7 @@ export const reviewApi = {
   export: (params: ReviewFilters) => api.get<ApiData<{ csv: string; filename: string }>>(`/operations/review/export${ApiClient.query(params)}`),
   request: (id: string) => api.get<ApiData<FormRequest>>(request(id)),
   /** From then on the job needs that form. */
-  approveRequest: (id: string, formId: string, note?: string) => api.post<ApiData<FormRequest>>(`${request(id)}/approve`, { formId, note }),
+  approveRequest: (id: string, body: { formId: string; stage: FormRequest["stage"]; note?: string }) => api.post<ApiData<FormRequest>>(`${request(id)}/approve`, body),
   denyRequest: (id: string, reason: string) => api.post<ApiData<FormRequest>>(`${request(id)}/deny`, { reason }),
   askRequest: (id: string, message: string) => api.post<ApiData<FormRequest>>(`${request(id)}/more-info`, { message }),
 };

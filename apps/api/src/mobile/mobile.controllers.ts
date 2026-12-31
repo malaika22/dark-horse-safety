@@ -612,22 +612,28 @@ export class MobileFormsController {
 
   @Get('additional-form-requests')
   @MobileOp('SC-2 My additional form requests', {
-    items: [{ id: 'uuid', code: 'AFR-M-100', workOrderId: 'uuid', formRequested: 'Confined space', urgency: 'HIGH', status: 'PENDING', createdAt: '2026-11-07T18:00:00.000Z' }],
+    items: [{ id: 'uuid', code: 'AFR-M-100', workOrderId: 'uuid', workOrderCode: 'WO-000123', formRequested: 'Confined space', urgency: 'HIGH', workStopped: false, status: 'PENDING', createdAt: '2026-11-07T18:00:00.000Z' }],
   })
   l(@CurrentUser() u: AuthUser) { return this.s.listAdditional(u.id); }
 
   @Get('additional-form-requests/:id')
-  @MobileOp('SC-5 Request detail and timeline', {
-    id: 'uuid',
-    code: 'AFR-M-100',
-    formRequested: 'Confined space',
-    reason: 'Customer added a vessel',
-    urgency: 'HIGH',
-    status: 'NEEDS_INFO',
-    reviewer: 'Grace Hopper',
-    timeline: [{ when: '2026-11-07T18:00:00.000Z', text: 'Requested by Ada Lovelace' }],
-    newFormAvailable: false,
-    form: { formId: 'uuid', title: 'Confined Space Permit' },
+  @MobileOp('SC-5 One request with its steps, questions, decision and form', {
+    id: 'uuid', code: 'AFR-M-100', formRequested: 'Confined Space Permit', urgency: 'HIGH', workStopped: true, status: 'FORM_ADDED', createdAt: '2026-11-07T18:00:00.000Z',
+    assignmentId: 'uuid', workOrderId: 'uuid', workOrderCode: 'WO-000123', customer: 'Atlas Energy Services', location: 'Pad 14', jobType: 'ROUTINE MAINTENANCE',
+    requestReason: 'Confined space entry required', scopeChangeDescription: 'Customer added a vessel', reason: 'Customer added a vessel', reviewer: 'G. HOPPER',
+    attachments: [{ kind: 'PHOTO', url: 'https://…/scope.jpg', at: '2026-11-07T18:00:00.000Z' }],
+    questions: [{ text: 'Which vessel?', by: 'G. HOPPER', at: '2026-11-07T18:10:00.000Z', answer: { text: 'The west one', at: '2026-11-07T18:20:00.000Z', attachmentUrl: null } }],
+    decision: { result: 'APPROVED', by: 'G. HOPPER', at: '2026-11-07T18:30:00.000Z', note: null },
+    steps: [
+      { key: 'SUBMITTED', state: 'DONE', at: '2026-11-07T18:00:00.000Z' },
+      { key: 'RECEIVED', state: 'DONE', at: '2026-11-07T18:00:00.000Z' },
+      { key: 'REVIEW', state: 'DONE', at: '2026-11-07T18:30:00.000Z' },
+      { key: 'FORM_ADDED', state: 'DONE', at: '2026-11-07T18:30:00.000Z' },
+    ],
+    timeline: [{ when: '2026-11-07T18:00:00.000Z', text: 'Requested by Ada Lovelace — WORK STOPPED: Confined space entry required' }],
+    newFormAvailable: true,
+    form: { formId: 'uuid', title: 'Confined Space Permit', required: true, stage: 'BEFORE_WORK', blocksWork: true, state: 'NOT_FILED' },
+    jobForms: { required: 5, submitted: 4 },
   })
   g(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.s.getAdditional(u.id, id); }
 
