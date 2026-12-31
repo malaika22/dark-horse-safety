@@ -13,8 +13,9 @@ export function BoneRows({ columns, rows = 8 }: { columns: number; rows?: number
   return Array.from({ length: rows }, (_, row) => (
     <tr key={row} aria-hidden>
       {Array.from({ length: columns }, (_, column) => (
-        <td key={column} className="h-9 px-3 py-2">
+        <td key={column} className="h-[54px] px-3 py-2">
           <Bone className={cn("h-3 max-w-full", column ? WIDTHS[(row + column) % WIDTHS.length] : "w-28")} />
+          {column ? null : <Bone className="mt-2 h-2.5 w-16" />}
         </td>
       ))}
     </tr>

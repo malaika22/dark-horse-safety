@@ -95,7 +95,7 @@ export function TrucksPage() {
         loading={!error}
         skeleton={
           <ListSkeleton what="trucks" look="records" heading tiles={6} filterTabs={3} filters={6}>
-            <CardBones />
+            <CardBones photo lines={4} />
           </ListSkeleton>
         }
         error={error ?? undefined} onRetry={load}>

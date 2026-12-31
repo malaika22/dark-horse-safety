@@ -193,8 +193,8 @@ export function FieldBones({ count, columns = 2 }: { count: number; columns?: 1 
 }
 
 /** Cards next to each other: trucks, places, packets. */
-export function CardBones({ count = 6, lines = 3, className }: { count?: number; lines?: number; className?: string }) {
-  return <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>{times(count, (i) => <PanelBones key={i} icon={false} lines={lines} />)}</div>;
+export function CardBones({ count = 6, lines = 3, photo, className }: { count?: number; lines?: number; /** A picture on top of each card. */ photo?: boolean; className?: string }) {
+  return <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>{times(count, (i) => (photo ? <DashboardPanel key={i} className="p-4"><Bone className="mb-3 h-36 w-full rounded-lg" /><LineBones lines={lines} /></DashboardPanel> : <PanelBones key={i} icon={false} lines={lines} />))}</div>;
 }
 
 /** A list to pick from on the left, the picked one on the right. */
