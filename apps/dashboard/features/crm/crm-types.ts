@@ -1,4 +1,4 @@
-import type { DashboardBadgeVariant, StatIconName } from "@dark-horse-safety/ui";
+import type { DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import type { CrmCustomerFigures } from "@/lib/crm-api";
 
 export type StatusBadge = {
@@ -158,13 +158,6 @@ export type SalesActivityRow = {
   followUp: StatusBadge | null;
   linkedQuoteId: string | null;
   linkedQuoteNumber: string | null;
-};
-
-export type KpiCell = {
-  title: string;
-  value: string;
-  meta?: string;
-  icon: StatIconName;
 };
 
 export type SortOption = { id: string; label: string };
