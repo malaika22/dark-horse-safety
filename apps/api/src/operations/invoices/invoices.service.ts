@@ -1,296 +1,208 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../prisma/prisma.service';
 import { assertNotClientRecord } from '../../common/client-record';
-import { ticketTotals } from '../../crm/common/job-billing';
-import { invoiceRefusal, isInvoiced, ticketBilling } from '../common/ticket-billing';
-import { OFFICE_LINES, officeLinesOf, ticketLines, ticketValue } from '../common/ticket-packet';
-import { SaveInvoiceDto, SendInvoiceDto } from './dto/invoice.dto';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
+import { RecordEventsService } from '../../common/services/record-events.service';
+import { paginate, parsePage } from '../../common/utils/pagination.util';
+import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { actorName } from '../../hr/payroll-review/cycle-checks';
+import { PrismaService } from '../../prisma/prisma.service';
+import { standing } from '../common/ticket-billing';
+import type { CreateInvoiceDto, InvoiceFieldsDto, InvoiceListQueryDto, SendInvoiceDto } from './dto/invoice.dto';
+import { INVOICE_STATES, invoiceState, STATE_IS } from './invoice-state';
+import { invoiceTickets, ticketsTotal, ticketView } from './invoice-tickets';
 
-function money(n: Prisma.Decimal | number | null | undefined) {
-  const v = n == null ? 0 : Number(n);
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+const day = (at: Date | null) => at && at.toISOString().slice(0, 10);
+const dayValue = (ymd: string) => new Date(`${ymd.slice(0, 10)}T00:00:00.000Z`);
+
+const TICKETS = { select: { salesTicket: { select: { id: true, code: true } } }, orderBy: { salesTicket: { code: 'asc' } } } satisfies Prisma.Invoice$ticketsArgs;
+
+/** The dates and the total as a screen reads them. */
+const written = (invoice: Prisma.InvoiceGetPayload<object>) => ({
+  ...invoice,
+  state: invoiceState(invoice),
+  total: Number(invoice.total),
+  invoiceDate: day(invoice.invoiceDate)!,
+  dueDate: day(invoice.dueDate),
+  sentOn: day(invoice.sentOn),
+});
+
+/** What the office wrote, for the row and for its history. */
+function fields(dto: InvoiceFieldsDto) {
+  const { number, invoiceDate, dueDate, terms, poNumber, recipient } = dto;
+  if (dueDate && dueDate.slice(0, 10) < invoiceDate.slice(0, 10)) throw new BadRequestException({ code: 'DUE_BEFORE_INVOICE', message: 'The due date is before the invoice date.' });
+  return { number, invoiceDate: dayValue(invoiceDate), dueDate: dueDate ? dayValue(dueDate) : dueDate, terms, poNumber, recipient };
 }
+const readable = ({ number, invoiceDate, dueDate, terms, poNumber, recipient }: Prisma.InvoiceGetPayload<object>) => ({ number, invoiceDate: day(invoiceDate), dueDate: day(dueDate), terms, poNumber, recipient });
 
-function hours(n: Prisma.Decimal | number | null | undefined) {
-  const v = n == null ? 0 : Number(n);
-  return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
-}
-
-function invoiceCodeFromTicket(code: string) {
-  const digits = code.replace(/\D/g, '');
-  return `INV-${digits || code}`;
-}
-
-function formatSentAt(d: Date) {
-  return (
-    d
-      .toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-        timeZone: 'America/Chicago',
-      })
-      .replace(',', '')
-      .toUpperCase()
-      .replace(/(\d{1,2}:\d{2})\s*(AM|PM)/, '$1 $2') + ' CT'
-  );
-}
-
-/** Strip chars that break embedded Postgres WIN1252 client encoding. */
-function asciiSafe(s: string) {
-  return s
-    .replace(/\uFFFD/g, '')
-    .replace(/[·•]/g, ' - ')
-    .replace(/[—–−]/g, '-')
-    .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
-}
-
+/** One customer's approved app tickets on an invoice the office sends itself. Not accounting: nothing here is paid or overdue. */
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: RecordEventsService,
+  ) {}
 
-  private async findTicket(idOrCode: string) {
-    const row = await this.prisma.salesTicket.findFirst({
-      where: {
-        archivedAt: null,
-        OR: [
-          { id: idOrCode },
-          { code: idOrCode },
-          { code: idOrCode.replace(/\s+/g, '-') },
-        ],
-      },
-      include: {
-        customer: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            paymentTerms: true,
-            assignedRep: {
-              select: { firstName: true, lastName: true, email: true },
-            },
-          },
-        },
-        workOrder: { select: { id: true, code: true, quote: { select: { quoteNumber: true, amount: true } } } },
-        employee: {
-          select: { firstName: true, lastName: true },
-        },
-        officeLines: OFFICE_LINES,
-      },
-    });
-    if (!row) throw new NotFoundException('Invoice source ticket not found');
-    return { ...row, total: (await ticketTotals(this.prisma, [row.id])).get(row.id) ?? ticketValue(row) };
+  async list({ q, state, customerId, workOrderId, ticketId, ...query }: InvoiceListQueryDto) {
+    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
+    const has = q?.trim() && { contains: q.trim(), mode: 'insensitive' as const };
+    const base: Prisma.InvoiceWhereInput = {
+      customerId,
+      ...(workOrderId || ticketId ? { tickets: { some: { salesTicketId: ticketId, salesTicket: { workOrderId } } } } : {}),
+      ...(has
+        ? {
+            OR: [
+              { number: has },
+              { poNumber: has },
+              { recipient: has },
+              { customer: { name: has } },
+              { tickets: { some: { salesTicket: { OR: [{ code: has }, { workOrder: { code: has } }] } } } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, ...states] = await Promise.all([
+      this.prisma.invoice.findMany({
+        where: { AND: [base, state ? STATE_IS[state] : {}] },
+        orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        skip,
+        take,
+        include: { customer: { select: { id: true, name: true } }, tickets: TICKETS },
+      }),
+      ...INVOICE_STATES.map(async (one) => {
+        const { _count, _sum } = await this.prisma.invoice.aggregate({ where: { AND: [base, STATE_IS[one]] }, _count: true, _sum: { total: true } });
+        return { state: one, n: _count, amount: Number(_sum.total ?? 0) };
+      }),
+    ]);
+    const items = rows.map(({ customer, tickets, ...invoice }) => ({ ...written(invoice), customer, tickets: tickets.map((one) => one.salesTicket) }));
+    const total = states.filter((one) => !state || one.state === state).reduce((sum, one) => sum + one.n, 0);
+    return { data: { ...paginate(items, total, page, pageSize), states } };
   }
 
-  private packet(row: { detailPacket: Prisma.JsonValue | null }) {
-    return row.detailPacket && typeof row.detailPacket === 'object'
-      ? ({ ...(row.detailPacket as Record<string, unknown>) } as Record<
-          string,
-          any
-        >)
-      : ({} as Record<string, any>);
+  /** The tickets, once they may go on one invoice together. A missing PO does not refuse here: it takes a reason. */
+  private async checked(db: Prisma.TransactionClient, ids: string[]) {
+    const tickets = await invoiceTickets(db, ids);
+    if (tickets.length !== ids.length) throw new NotFoundException('One of the tickets was not found.');
+    for (const ticket of tickets) assertNotClientRecord('TICKET', ticket);
+    if (new Set(tickets.map((ticket) => ticket.customer.id)).size > 1)
+      throw new ConflictException({ code: 'OTHER_CUSTOMER', message: 'One invoice is for one customer: these tickets belong to different customers.' });
+    const refused = tickets.find(({ fact }) => fact.state !== 'ready' && fact.state !== 'po');
+    if (refused) throw new ConflictException({ code: 'NOT_READY', message: `Ticket ${refused.code}: ${standing(refused.fact).next}` });
+    const held = new Map(tickets.flatMap(({ fact, job }) => (fact.state === 'po' && job ? [[job.id, job]] : [])));
+    return { tickets, customerId: tickets[0].customer.id, jobsWithoutPo: [...held.values()] };
   }
 
-  async preview(idOrCode: string) {
-    const row = await this.findTicket(idOrCode);
-    const packet = this.packet(row);
-    const invoiceCode = invoiceCodeFromTicket(row.code);
-    const amount = money(row.total);
-    const rate = money(row.submittedRate);
-    const billed = hours(row.billedHours ?? row.submittedHours);
-    const worked = hours(row.workedHours ?? row.submittedHours);
-    const delta = hours(row.deltaHours);
-    const invoiceSend = packet.invoiceSend ?? null;
-
-    // Stored lines, else the ticket's own billed hours x rate; nothing invented.
-    const ownLines: Array<Record<string, any>> =
-      ticketLines(packet) ??
-      (billed && rate
-        ? [
-            {
-              item: 'BILLED HOURS',
-              qty: billed,
-              qtyDelta: delta,
-              rate,
-              amount: Math.round(billed * rate * 100) / 100,
-              woLink: packet.listWoCode ?? row.workOrder?.code,
-            },
-          ]
-        : []);
-    // Then the office's lines, without their reason: that is for the office, and this goes to the customer.
-    const lineItems = [...ownLines, ...officeLinesOf(row).map((line) => ({ item: line.label, qty: null, rate: null, amount: line.amount }))];
-
-    const lineTotal = lineItems.reduce(
-      (s: number, l: any) => s + money(l.amount),
-      0,
-    );
-    const total = amount || lineTotal;
-
-    const quoted = money(row.workOrder?.quote?.amount);
-    const rep = row.customer.assignedRep;
-    const repName =
-      [rep?.firstName?.[0] ? `${rep.firstName[0]}.` : '', (rep?.lastName ?? '').toUpperCase()]
-        .filter(Boolean)
-        .join(' ') || '—';
-    const repEmail = rep?.email?.toUpperCase() ?? '';
-
-    const contactName =
-      packet.company?.primaryContact ?? packet.summary?.customer ?? row.customer.name;
-    const contactEmail =
-      (packet.company?.email as string | undefined)?.toUpperCase() ??
-      row.customer.email?.toUpperCase() ??
-      '';
-
-    const status = isInvoiced(row) ? 'SENT' : 'READY_TO_INVOICE';
-
-    const stepperCurrent = status === 'SENT' ? 'SENT' : 'DRAFT';
-
+  async draft(ticketIds: string[]) {
+    const ids = [...new Set(ticketIds.map((id) => id.trim()).filter(Boolean))];
+    const { tickets, customerId, jobsWithoutPo } = await this.checked(this.prisma, ids);
+    const [customer, total] = await Promise.all([
+      this.prisma.customer.findUniqueOrThrow({ where: { id: customerId }, select: { id: true, name: true, email: true, paymentTerms: true } }),
+      ticketsTotal(this.prisma, ids),
+    ]);
     return {
       data: {
-        ticketId: row.id,
-        ticketCode: row.code,
-        invoiceCode,
-        status,
-        statusLabel: status === 'SENT' ? 'SENT' : 'READY TO INVOICE',
-        badgeTone: status === 'SENT' ? 'success' : 'warning',
-        stepper: ['DRAFT', 'SENT', 'VIEWED', 'PAID', 'OVERDUE'],
-        stepperCurrent,
-        stepperMeta:
-          status === 'SENT'
-            ? invoiceSend?.sentAtLabel
-              ? `MARKED SENT ${invoiceSend.sentAtLabel}`
-              : 'SENT'
-            : 'AWAITING SEND',
-        jobRef: {
-          ticketCode: row.code,
-          customer: row.customer.name.toUpperCase(),
-          customerId: row.customer.id,
-          location: (row.locationLabel ?? packet.summary?.location ?? '—')
-            .toString()
-            .toUpperCase(),
-          dateRange: row.jobDateLabel ?? packet.summary?.date ?? '—',
-        },
-        terms: packet.summary?.paymentTerms ?? row.customer.paymentTerms ?? null,
-        subtotal: total,
-        taxPct: 0,
-        tax: 0,
-        total,
-        totalLabel: `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        lineItems,
-        techTime: Array.isArray(packet.techTime) ? packet.techTime : [],
-        // Only a quote linked to the work order is compared; none means nothing to show.
-        quoteCompare: quoted
-          ? {
-              quoted,
-              invoiced: total,
-              variance: Math.round((total - quoted) * 100) / 100,
-              variancePct: Math.round(((total - quoted) / quoted) * 100),
-              reason: `QUOTE ${row.workOrder!.quote!.quoteNumber}`,
-            }
-          : null,
-        netsuite: {
-          statusLabel:
-            packet.netsuiteCorrection?.valueLabel != null
-              ? `NEEDED ${packet.netsuiteCorrection.valueLabel}`
-              : row.billingFlag
-                ? `${row.billingFlag} ${delta}H`
-                : 'NEEDED',
-          invoiceNotes:
-            packet.invoiceNotes ??
-            packet.netsuiteCorrection?.reason ??
-            `Worked ${worked}H vs billed ${billed}H (delta ${delta}H).`,
-          netsuiteRef:
-            packet.netsuiteRef ??
-            packet.netsuiteCorrection?.reference ??
-            '',
-        },
-        compose: {
-          recipient: contactEmail ? `${contactName} - ${contactEmail}` : contactName,
-          recipientEmail: contactEmail,
-          cc: repEmail ? `${repName} (ASSIGNED REP) - ${repEmail}` : '',
-          ccEmail: repEmail,
-          subject: `INVOICE ${invoiceCode} FROM DARK HORSE SAFETY - ${`$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}`,
-          message: `HI, PLEASE FIND ATTACHED INVOICE ${invoiceCode} FOR $${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${row.customer.paymentTerms ? ` (${row.customer.paymentTerms.toUpperCase()})` : ''}. THIS COVERS SERVICES AT ${(row.locationLabel ?? packet.summary?.location ?? '—').toString().toUpperCase()}${row.jobDateLabel ? `, ${row.jobDateLabel}` : ''}.`,
-          signature: `- ${repName} - DARK HORSE SAFETY`,
-          attachmentName: `INVOICE ${invoiceCode}.PDF`,
-          attachmentSize: null,
-        },
-        lastSend: invoiceSend,
-        workOrderId: row.workOrderId,
-        workOrderCode: row.workOrder?.code ?? null,
+        customer: { id: customer.id, name: customer.name },
+        tickets: tickets.map(ticketView),
+        total: Number(total),
+        jobsWithoutPo,
+        invoiceDate: yardTodayYmd(),
+        terms: customer.paymentTerms,
+        poNumber: [...new Set(tickets.flatMap(({ poNumber }) => poNumber ?? []))].join(', ') || null,
+        recipient: customer.email,
       },
     };
   }
 
-  async save(idOrCode: string, dto: SaveInvoiceDto) {
-    const row = await this.findTicket(idOrCode);
-    assertNotClientRecord('TICKET', row);
-    const packet = this.packet(row);
-    if (dto.invoiceNotes != null) packet.invoiceNotes = dto.invoiceNotes;
-    if (dto.netsuiteRef != null) packet.netsuiteRef = dto.netsuiteRef;
-
-    await this.prisma.salesTicket.update({
-      where: { id: row.id },
-      data: { detailPacket: packet as Prisma.InputJsonValue },
+  async detail(id: string) {
+    const row = await this.prisma.invoice.findUnique({
+      where: { id },
+      include: { customer: { select: { id: true, name: true, legalEntityName: true, billingAddress: true, netsuiteId: true } }, tickets: TICKETS },
     });
-
-    return this.preview(row.id);
+    if (!row) throw new NotFoundException('Invoice not found');
+    const { customer, tickets, ...invoice } = row;
+    const [lines, company] = await Promise.all([
+      invoiceTickets(this.prisma, tickets.map((one) => one.salesTicket.id)),
+      this.prisma.companyProfile.findFirst({ select: { streetAddress: true, cityStateZip: true, phone: true } }),
+    ]);
+    return { data: { ...written(invoice), customer, tickets: lines.map(ticketView), company } };
   }
 
-  async send(idOrCode: string, dto: SendInvoiceDto) {
-    const row = await this.findTicket(idOrCode);
-    const packet = this.packet(row);
-    const invoiceCode = invoiceCodeFromTicket(row.code);
-    const now = new Date();
-    const recipientEmail =
-      dto.recipient.split(/[·•|]/).pop()?.trim().toUpperCase() ??
-      dto.recipient.split(/\s-\s/).pop()?.trim().toUpperCase() ??
-      dto.recipient.toUpperCase();
-
-    if (!dto.recipient?.trim() || !dto.subject?.trim()) {
-      throw new BadRequestException('Recipient and subject are required');
-    }
-    assertNotClientRecord('TICKET', row);
-    const refusal = invoiceRefusal((await ticketBilling(this.prisma, [row.id])).get(row.id)!);
-    if (refusal) throw new ConflictException(refusal);
-
-    const sent = {
-      status: 'SENT',
-      recipient: asciiSafe(dto.recipient.trim().toUpperCase()),
-      recipientEmail: asciiSafe(recipientEmail),
-      cc: asciiSafe((dto.cc ?? '').trim().toUpperCase()) || null,
-      subject: asciiSafe(dto.subject.trim().toUpperCase()),
-      message: asciiSafe((dto.message ?? '').trim().toUpperCase()) || null,
-      attachmentName: `INVOICE ${invoiceCode}.PDF`,
-      attachmentSize: null,
-      sentAt: now.toISOString(),
-      sentAtLabel: formatSentAt(now),
-      invoiceCode,
-      amountLabel: `$${money(row.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-    };
-    packet.invoiceSend = sent;
-
-    await this.prisma.salesTicket.update({
-      where: { id: row.id },
-      // Nothing is emailed or sent to NetSuite: the user marks an invoice they sent themselves.
-      data: { detailPacket: packet as Prisma.InputJsonValue },
+  async create(dto: CreateInvoiceDto, user: AuthUser) {
+    const ids = [...new Set(dto.ticketIds)];
+    const reason = dto.poReason?.trim();
+    const data = fields(dto);
+    const by = await actorName(this.prisma, user);
+    const invoice = await this.prisma.$transaction(async (tx) => {
+      // Two people at once: the second waits here, and then reads that the ticket is on an invoice.
+      await tx.$queryRaw`SELECT id FROM "SalesTicket" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+      const { tickets, customerId, jobsWithoutPo } = await this.checked(tx, ids);
+      if (jobsWithoutPo.length && !reason)
+        throw new ConflictException({
+          code: 'PO_MISSING',
+          message: `Customer PO missing on ${jobsWithoutPo.map((job) => job.code).join(', ')}. Add the PO on the job, or write down why the invoice goes out without it.`,
+        });
+      await this.numberIsFree(tx, data.number);
+      const made = await tx.invoice.create({
+        data: { ...data, customerId, total: await ticketsTotal(tx, ids), createdByName: by, tickets: { create: ids.map((id) => ({ salesTicketId: id, liveTicketId: id })) } },
+      });
+      await this.events.record(tx, { type: 'INVOICE', id: made.id, action: 'INVOICE_MADE', new: { tickets: tickets.map((ticket) => ticket.code).join(', '), total: Number(made.total) }, user });
+      for (const job of jobsWithoutPo)
+        await this.events.record(tx, { type: 'WORK_ORDER', id: job.id, action: 'OVERRIDE', old: { conflict: 'Invoiced without the customer PO the job needs.' }, new: { customerId, blocks: ['CUSTOMER_PO:MISSING'] }, reason, user });
+      return made;
     });
+    return this.detail(invoice.id);
+  }
 
-    return {
-      data: {
-        ok: true,
-        ...sent,
-      },
-    };
+  async update(id: string, dto: InvoiceFieldsDto, user: AuthUser) {
+    const data = fields(dto);
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.locked(tx, id);
+      if (invoiceState(before) !== 'prepared') throw new ConflictException({ code: 'NOT_PREPARED', message: `This invoice ${before.undoneAt ? 'was undone' : 'is marked as sent'}, so it can't be changed.` });
+      await this.numberIsFree(tx, data.number, id);
+      const after = await tx.invoice.update({ where: { id }, data });
+      const [old, next] = [readable(before), readable(after)];
+      if (JSON.stringify(old) !== JSON.stringify(next)) await this.events.record(tx, { type: 'INVOICE', id, action: 'INVOICE_CHANGED', old, new: next, user });
+    });
+    return this.detail(id);
+  }
+
+  async send(id: string, dto: SendInvoiceDto, user: AuthUser) {
+    const [recipient, sentOn] = [dto.recipient.trim(), dto.sentOn.slice(0, 10)];
+    if (sentOn > yardTodayYmd()) throw new BadRequestException({ code: 'SENT_IN_FUTURE', message: 'The day it was sent is still to come.' });
+    const by = await actorName(this.prisma, user);
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.locked(tx, id);
+      if (invoiceState(before) !== 'prepared') throw new ConflictException({ code: 'NOT_PREPARED', message: `This invoice ${before.undoneAt ? 'was undone' : 'is already marked as sent'}.` });
+      await tx.invoice.update({ where: { id }, data: { recipient, sentOn: dayValue(sentOn), sentByName: by } });
+      await this.events.record(tx, { type: 'INVOICE', id, action: 'INVOICE_SENT', new: { sentOn, recipient }, user });
+    });
+    return this.detail(id);
+  }
+
+  async undo(id: string, reason: string, user: AuthUser) {
+    const by = await actorName(this.prisma, user);
+    await this.prisma.$transaction(async (tx) => {
+      const before = await this.locked(tx, id);
+      if (before.undoneAt) throw new ConflictException({ code: 'ALREADY_UNDONE', message: 'This invoice was already undone.' });
+      await tx.invoice.update({ where: { id }, data: { undoneAt: new Date(), undoneByName: by, undoneReason: reason.trim(), tickets: { updateMany: { where: {}, data: { liveTicketId: null } } } } });
+      await this.events.record(tx, { type: 'INVOICE', id, action: 'INVOICE_UNDONE', reason, user });
+    });
+    return this.detail(id);
+  }
+
+  /** A number stands on one invoice only; an undone invoice gives its number free. The lock makes a second person wait. */
+  private async numberIsFree(tx: Prisma.TransactionClient, number: string | null | undefined, id?: string) {
+    if (!number) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${number.toLowerCase()}`}))`;
+    const taken = await tx.invoice.findFirst({ where: { number: { equals: number, mode: 'insensitive' }, undoneAt: null, id: { not: id } }, select: { customer: { select: { name: true } } } });
+    if (taken) throw new ConflictException({ code: 'NUMBER_TAKEN', message: `Invoice number ${number} is already on an invoice for ${taken.customer.name}.` });
+  }
+
+  /** The invoice, held until the transaction ends: two people never change it at once. */
+  private async locked(tx: Prisma.TransactionClient, id: string) {
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
+    const invoice = await tx.invoice.findUnique({ where: { id } });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    return invoice;
   }
 }

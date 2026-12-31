@@ -1,4 +1,4 @@
-import { billingListHref, billingListOf, billingListWords, ticketHref } from "../../../apps/dashboard/features/operations/billing-list";
+import { billingListHref, billingListOf, billingListWords, dueDate, ticketHref } from "../../../apps/dashboard/features/operations/billing-list";
 
 describe("a ticket opened from the Billing page", () => {
   const list = { q: "acme", view: "hours", hours: "", sort: "variance", dir: "desc", cycle: "current", pageSize: "25" };
@@ -37,4 +37,11 @@ describe("a ticket opened from the Billing page", () => {
     expect(billingListWords({ view: "hours", hours: "over" })).toBe("tickets whose hours don't match (more billed than worked)");
     expect(billingListWords({ view: "ready", hours: null }, "acme")).toBe("tickets ready to invoice found for “acme”");
   });
+});
+
+it("the due date of an invoice follows terms that name a number of days, and is empty for any other", () => {
+  expect(dueDate("Net 30", "2026-12-15")).toBe("2027-01-14");
+  expect(dueDate("NET45 DAYS", "2026-01-01")).toBe("2026-02-15");
+  expect(["Due on receipt", "", "2% 10, net 30"].map((terms) => dueDate(terms, "2026-12-15"))).toEqual(["", "", ""]);
+  expect(dueDate("Net 30", "")).toBe("");
 });

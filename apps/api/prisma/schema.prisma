@@ -301,6 +301,7 @@ model Customer {
   workOrders             WorkOrder[]
   customerOwnedEquipment CustomerOwnedEquipment[]
   salesTickets           SalesTicket[]
+  invoices               Invoice[]
   recurringSeries        RecurringWorkOrderSeries[]
   closeoutReviews        CloseoutReview[]
   activities             SalesActivity[]
@@ -2165,6 +2166,8 @@ model SalesTicket {
 
   officeLines SalesTicketOfficeLine[]
   versions    SalesTicketVersion[]
+  invoices    InvoiceTicket[]         @relation("invoices")
+  liveInvoice InvoiceTicket?          @relation("liveInvoice")
 
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
@@ -2177,6 +2180,50 @@ model SalesTicket {
   @@index([archivedAt])
   @@index([approvalStatus])
   @@index([reconciliation])
+}
+
+/// Approved app tickets of one customer on one invoice, which the office prints, sends itself and marks as sent here.
+/// Undone when undoneAt is set, else sent when sentOn is set, else prepared. Never deleted: an undone one stays as history.
+model Invoice {
+  id           String    @id @default(uuid())
+  /// Typed, for example the one from NetSuite; the app numbers nothing.
+  number       String?
+  customerId   String
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoiceDate  DateTime  @db.Date
+  dueDate      DateTime? @db.Date
+  terms        String?
+  poNumber     String?
+  /// What its tickets came to when it was made.
+  total        Decimal   @db.Decimal(14, 2)
+  /// Who it goes to, or went to.
+  recipient    String?
+  sentOn       DateTime? @db.Date
+  sentByName   String?
+  undoneAt     DateTime?
+  undoneByName String?
+  undoneReason String?
+
+  tickets InvoiceTicket[]
+
+  createdByName String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([customerId])
+}
+
+model InvoiceTicket {
+  invoiceId     String
+  invoice       Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  salesTicketId String
+  salesTicket   SalesTicket  @relation("invoices", fields: [salesTicketId], references: [id], onDelete: Restrict)
+  /// The same ticket while the invoice stands, null once it is undone. Unique, so a ticket is never on two live invoices.
+  liveTicketId  String?      @unique
+  liveTicket    SalesTicket? @relation("liveInvoice", fields: [liveTicketId], references: [id], onDelete: Restrict)
+
+  @@id([invoiceId, salesTicketId])
+  @@index([salesTicketId])
 }
 
 /// A correction or discount the office put on an app ticket. The technician's own lines stay in SalesTicket.detailPacket;

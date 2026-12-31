@@ -5,8 +5,9 @@ import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, 
 import { fetchAllPages } from "@/lib/crm-api";
 import { operationsApi, type BillingItem, type BillingPage as BillingData, type BillingViewId, type OpsCycleOption } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { useCanManage } from "@/features/app-shell/managers-only";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
@@ -14,6 +15,7 @@ import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/feat
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { HOURS_WORDS, OF_PERIOD, TO_DO, VIEWS, billingListWords, ticketHref, type BillingList } from "./billing-list";
+import { CreateInvoice, exportLines, InvoiceList } from "./invoices";
 import { OpsDetailStateGate } from "./operations-states";
 
 // `status` only comes from links made before the page had views; the API says which view it means.
@@ -37,19 +39,38 @@ const quiet = "text-[#A1A1AA]";
 const act = "text-[#FFB900]";
 const plainLink = "no-underline hover:underline focus-visible:underline";
 
-function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingItem) => string): RecordColumn<BillingItem>[] {
+/** The tickets ticked for one invoice: they are all of one customer. */
+type Picked = { rows: BillingItem[]; onPick: (row: BillingItem) => void };
+
+function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingItem) => string, picked: Picked | null): RecordColumn<BillingItem>[] {
   const jobs = view === "noticket";
   const columns: Array<RecordColumn<BillingItem> | false> = [
     !jobs && {
       id: "ticket",
       header: "Ticket",
-      className: "w-[150px]",
-      cell: (row) => (
-        <>
-          <RecordLink href={open(row)} className="font-[510]">{row.code}</RecordLink>
-          {row.technician ? <span className={cn("block", quiet)}>{personCase(row.technician)}</span> : null}
-        </>
-      ),
+      className: picked ? "w-[180px]" : "w-[150px]",
+      cell: (row) => {
+        const other = picked?.rows[0] && picked.rows[0].customer.id !== row.customer.id;
+        return (
+          <div className="flex items-start gap-3">
+            {picked ? (
+              <input
+                type="checkbox"
+                className="mt-1"
+                aria-label={`Put ticket ${row.code} on an invoice`}
+                title={other ? "One invoice is for one customer" : undefined}
+                disabled={other}
+                checked={picked.rows.some(({ id }) => id === row.id)}
+                onChange={() => picked.onPick(row)}
+              />
+            ) : null}
+            <div className="min-w-0">
+              <RecordLink href={open(row)} className="font-[510]">{row.code}</RecordLink>
+              {row.technician ? <span className={cn("block", quiet)}>{personCase(row.technician)}</span> : null}
+            </div>
+          </div>
+        );
+      },
     },
     {
       id: "job",
@@ -88,7 +109,7 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
       className: byHours ? "w-[210px]" : "w-[270px]",
       cell: (row) => (
         <>
-          <span className={cn(["approval", "po", "ready"].includes(row.state ?? "") || jobs ? act : quiet)}>{row.label}</span>
+          <span className={cn(["approval", "po", "ready", "prepared"].includes(row.state ?? "") || jobs ? act : quiet)}>{row.label}</span>
           {row.checks.map((check) => (
             <span key={check} className="block">{check}</span>
           ))}
@@ -102,7 +123,10 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
 export function BillingPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <Billing /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  const ready = useUrlReady();
+  const view = useUrlValue("view");
+  if (!ready) return <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return view === "invoices" ? <InvoiceList /> : <Billing />;
 }
 
 function Billing() {
@@ -111,6 +135,9 @@ function Billing() {
   const q = useDebouncedValue(typed.trim());
   const [cycles, setCycles] = React.useState<OpsCycleOption[]>([]);
   const [exporting, setExporting] = React.useState(false);
+  const canManage = useCanManage();
+  const [picked, setPicked] = React.useState<BillingItem[]>([]);
+  const [invoicing, setInvoicing] = React.useState(false);
   React.useEffect(() => {
     operationsApi.dashboardCycles().then((res) => setCycles(res.data)).catch(toastApiError);
   }, []);
@@ -122,8 +149,11 @@ function Billing() {
   const load = (at: number, size: number) => operationsApi.billingOverview({ ...asked, page: at, pageSize: size });
   const list = useRecordData<BillingData>(JSON.stringify([asked, page, pageSize]), () => load(page, pageSize));
 
-  /** Another filter starts at the first page. */
-  const filter = (patch: Partial<typeof URL_DEFAULTS>) => setUrl({ ...patch, page: "1" });
+  /** Another filter starts at the first page, with nothing ticked. */
+  const filter = (patch: Partial<typeof URL_DEFAULTS>) => {
+    setPicked([]);
+    setUrl({ ...patch, page: "1" });
+  };
   const clear = () => {
     setTyped("");
     filter({ ...FILTERS, cycle: "" });
@@ -137,7 +167,7 @@ function Billing() {
       </OpsDetailStateGate>
     );
   }
-  const { view, items, total, period } = data;
+  const { view, items, total, period, invoicesToSend: toSend } = data;
   const words = VIEWS[view];
   const todo = TO_DO.includes(view);
   // What the API opened: an old link's status is a view here.
@@ -176,6 +206,22 @@ function Billing() {
     }
   };
 
+  /** Approved and not on an invoice: these can be ticked, and typed into NetSuite. */
+  const toInvoice = view === "ready" || view === "po";
+  const exportWithLines = async () => {
+    setExporting(true);
+    try {
+      const rows = await fetchAllPages((at, size) => operationsApi.billingOverview({ ...asked, lines: "1", page: at, pageSize: size }));
+      exportLines(`billing-${view}-lines.csv`, rows.flatMap((row) => row.bill ?? []));
+      toastSuccess(`Exported the lines of ${count(rows.length)} ${words.many}`);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const showInvoices = (state: string) => pushUrl({ ...Object.fromEntries(Object.keys(URL_DEFAULTS).map((key) => [key, ""])), q: "", view: "invoices", state });
+
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -183,9 +229,17 @@ function Billing() {
           <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Billing</h1>
           <p className={cn("font-sans text-[13px] leading-5", quiet)}>NetSuite is not connected: invoices are sent outside this app and marked as sent here.</p>
         </div>
-        <DashboardToolbarButton disabled={exporting || !total} onClick={() => void exportCsv()}>
-          {exporting ? "Exporting…" : `Export ${count(total)} (CSV)`}
-        </DashboardToolbarButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardToolbarButton onClick={() => showInvoices("")}>All invoices</DashboardToolbarButton>
+          {toInvoice ? (
+            <DashboardToolbarButton disabled={exporting || !total} onClick={() => void exportWithLines()}>
+              Lines for NetSuite (CSV)
+            </DashboardToolbarButton>
+          ) : null}
+          <DashboardToolbarButton disabled={exporting || !total} onClick={() => void exportCsv()}>
+            {exporting ? "Exporting…" : `Export ${count(total)} (CSV)`}
+          </DashboardToolbarButton>
+        </div>
       </div>
 
       <section className="space-y-2">
@@ -197,6 +251,7 @@ function Billing() {
             figure("po"),
             figure("approval", ({ amount }) => `${money(amount)}${data.returned ? `, ${count(data.returned)} with the technician` : ""}`),
             figure("noticket", () => "No amount yet"),
+            { title: "Invoices to send", value: count(toSend.n ?? 0), meta: toSend.n ? money(toSend.amount) : "None", on: false, onPick: () => showInvoices("prepared") },
           ]}
         />
       </section>
@@ -267,13 +322,26 @@ function Billing() {
         ) : null}
       </div>
 
+      {toInvoice && canManage && picked.length ? (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#3F3F46] bg-[#27272A] px-4 py-3 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+          <p role="status">
+            {count(picked.length)} {picked.length === 1 ? "ticket" : "tickets"} of {nameCase(picked[0]!.customer.name)}, <span className="tabular-nums">{money(picked.reduce((sum, row) => sum + (row.amount ?? 0), 0))}</span>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <DashboardToolbarButton onClick={() => setPicked([])}>Untick all</DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" onClick={() => setInvoicing(true)}>Create invoice</DashboardToolbarButton>
+          </div>
+        </div>
+      ) : null}
+      {invoicing ? <CreateInvoice ticketIds={picked.map((row) => row.id)} onClose={() => setInvoicing(false)} /> : null}
+
       {total && !items.length ? (
         <RecordEmpty title="Nothing on this page" action={{ label: "First page", onClick: () => setUrl({ page: "1" }) }} />
       ) : items.length ? (
         <>
           {/* Old rows stay readable but dimmed while the next page loads. */}
           <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity", list.busy && "pointer-events-none opacity-50")}>
-            <RecordTable label={words.title} className="sm:min-w-[980px]" columns={columnsFor(view, view === "hours" || Boolean(data.hours), href)} rows={items} getKey={(row) => row.id} rowHref={href} />
+            <RecordTable label={words.title} className="sm:min-w-[980px]" columns={columnsFor(view, view === "hours" || Boolean(data.hours), href, toInvoice && canManage ? { rows: picked, onPick: (row) => setPicked((rows) => (rows.some(({ id }) => id === row.id) ? rows.filter(({ id }) => id !== row.id) : [...rows, row])) } : null)} rows={items} getKey={(row) => row.id} rowHref={href} />
           </div>
           {view === "noticket" ? null : <p className={cn("font-sans text-[13px] leading-5", quiet)}>“Charged as” is read from the names of the items on the ticket. Worked hours come from the time entries on that ticket.</p>}
           <DashboardPagination

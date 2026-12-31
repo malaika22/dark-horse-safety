@@ -112,6 +112,7 @@ export function fieldLockReason(row: {
   status: SalesTicketStatus;
   netsuiteStatus: string | null;
   detailPacket: Prisma.JsonValue | null;
+  liveInvoice: object | null;
 }) {
   if (isInvoiced(row)) return 'This ticket is already invoiced, so it is read-only.';
   if (row.status === SalesTicketStatus.RETURNED && row.netsuiteStatus !== 'PRE_PLATFORM') return null;

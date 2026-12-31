@@ -334,25 +334,6 @@ export function OpsNoPurchaseOrdersState({
   );
 }
 
-export function OpsNothingReadyForNetsuiteState({
-  className,
-}: {
-  className?: string;
-}) {
-  return (
-    <OpsStatePanel
-      className={className}
-      icon={
-        <IconSquare>
-          <PlaceholderSquareIcon />
-        </IconSquare>
-      }
-      title="Nothing Ready for NetSuite"
-      description="No records queued for export."
-    />
-  );
-}
-
 export function OpsNoWorkOrdersMatchState({
   onClearFilters,
   className,

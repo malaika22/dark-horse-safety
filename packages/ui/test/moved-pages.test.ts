@@ -67,6 +67,13 @@ describe("pages that became a tab of another page", () => {
     for (const form of ["new", "[id]/edit"]) expect(existsSync(join(DASHBOARD, "app/(app)/crm/route-rules", form, "page.tsx"))).toBe(true);
   });
 
+  it("include NetSuite and the invoice preview; an invoice has its own page", async () => {
+    for (const from of ["/operations/netsuite", "/operations/netsuite/:id/error", "/operations/invoices/:id"]) expect([from, page(from)]).toEqual([from, false]);
+    expect(await opens("/operations/netsuite")).toBe("/operations/billing");
+    expect(page("/operations/billing/invoices/:id")).toBe(true);
+    expect(texts.filter(({ text }) => text.includes("/operations/netsuite")).map(({ file }) => file)).toEqual([]);
+  });
+
   it("include Mobile Sync; one sync error keeps its page", () => {
     expect(moved).toContainEqual({ from: "/settings/mobile-sync", to: "/settings/integrations", tab: "mobile-sync" });
     expect(existsSync(join(DASHBOARD, "app/(app)/settings/mobile-sync/errors/[code]/page.tsx"))).toBe(true);

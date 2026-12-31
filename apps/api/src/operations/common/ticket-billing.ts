@@ -1,7 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { ticketAmounts, yardDaySql } from '../../crm/common/job-billing';
 import { jobsMissingPo } from '../../crm/work-orders/job-po';
-import type { PrismaService } from '../../prisma/prisma.service';
 import { itemIs } from './ticket-packet';
 
 /*
@@ -10,7 +9,7 @@ import { itemIs } from './ticket-packet';
  */
 
 /** Every ticket is in exactly one of these. */
-export type BillingState = 'approval' | 'po' | 'ready' | 'sent' | 'history' | 'cancelled';
+export type BillingState = 'approval' | 'po' | 'ready' | 'prepared' | 'sent' | 'history' | 'cancelled';
 /**
  * Billed against worked hours. Compared (match, over, under) only when the ticket has an hourly line and time on it.
  * notime: an hourly line without time. noline: time without an hourly line. none: no hourly line and no time, or a client
@@ -45,18 +44,21 @@ export type TicketFacts = {
 };
 
 /**
- * On an invoice. The one place for this rule, once for a row that is read and once for a query: the invoice record (P6-S10)
- * goes in both. Today it is what the office marked as sent. A ticket that went back to the technician is open again.
+ * On an invoice. The one place for this rule, once for a row that is read and once for a query: on an invoice that was not
+ * undone, or marked as sent before the app kept invoices. A ticket that went back to the technician is open again.
  */
-export const isInvoiced = (ticket: { status: string; netsuiteStatus: string | null; detailPacket: Prisma.JsonValue | null }) =>
+export const isInvoiced = (ticket: { status: string; netsuiteStatus: string | null; detailPacket: Prisma.JsonValue | null; liveInvoice: object | null }) =>
   ticket.status !== 'RETURNED' &&
-  ((ticket.detailPacket as { invoiceSend?: { status?: string } } | null)?.invoiceSend?.status === 'SENT' ||
+  (!!ticket.liveInvoice ||
+    (ticket.detailPacket as { invoiceSend?: { status?: string } } | null)?.invoiceSend?.status === 'SENT' ||
     ['SENT_INVOICE', 'CORRECTED_NETSUITE'].includes(ticket.netsuiteStatus ?? ''));
-const invoicedSql = Prisma.sql`(t.status <> 'RETURNED' AND (t."detailPacket"->'invoiceSend'->>'status' = 'SENT'
+const invoicedSql = Prisma.sql`(t.status <> 'RETURNED' AND (EXISTS (SELECT 1 FROM "InvoiceTicket" i WHERE i."liveTicketId" = t.id) OR t."detailPacket"->'invoiceSend'->>'status' = 'SENT'
   OR t."netsuiteStatus" IN ('SENT_INVOICE', 'CORRECTED_NETSUITE')) IS TRUE)`;
+/** On an invoice that is not marked as sent yet. */
+const preparedSql = Prisma.sql`EXISTS (SELECT 1 FROM "InvoiceTicket" i JOIN "Invoice" v ON v.id = i."invoiceId" WHERE i."liveTicketId" = t.id AND v."sentOn" IS NULL)`;
 
 /** Approved app tickets whose job still needs its customer PO (poState, the job page's own rule): their jobs. */
-export const jobsHeldForPo = async (prisma: PrismaService) => [
+export const jobsHeldForPo = async (prisma: Prisma.TransactionClient) => [
   ...(await jobsMissingPo(prisma, { recordKind: null, salesTickets: { some: { status: 'APPROVED', archivedAt: null } } })),
 ];
 
@@ -75,7 +77,7 @@ export const ticketFacts = (heldForPo: string[], where: Prisma.Sql) => Prisma.sq
     FROM (
       SELECT t.id, t.code, t."customerId", t."workOrderId", t.status::text AS status, a.total, a.client, ${yardDaySql(Prisma.sql`a.at`)} AS day,
         s.first AS sheets_from, s.last AS sheets_to,
-        CASE WHEN a.client THEN 'history' WHEN t.status = 'CANCELLED' THEN 'cancelled' WHEN ${invoicedSql} THEN 'sent'
+        CASE WHEN a.client THEN 'history' WHEN t.status = 'CANCELLED' THEN 'cancelled' WHEN ${invoicedSql} THEN CASE WHEN ${preparedSql} THEN 'prepared' ELSE 'sent' END
              WHEN t.status <> 'APPROVED' THEN 'approval' WHEN t."workOrderId" = ANY(${heldForPo}::text[]) THEN 'po' ELSE 'ready' END AS state,
         CASE WHEN a.client THEN t."billedHours" WHEN own.hourly > 0 THEN round(own.hours, 1) END AS billed,
         CASE WHEN t."workedHours" IS NOT NULL OR e.hours IS NOT NULL THEN round(COALESCE(t."workedHours", 0) + COALESCE(e.hours, 0), 1) END AS worked,
@@ -93,7 +95,7 @@ export const ticketFacts = (heldForPo: string[], where: Prisma.Sql) => Prisma.sq
       LEFT JOIN "HandoffRecord" h ON a.client AND h.dataset = 'work_order' AND h."recordKey" = w."submissionNumber"
       CROSS JOIN (SELECT min("workDate")::text AS first, max("workDate")::text AS last FROM "TimeEntry" WHERE "archivedAt" IS NULL AND source = 'IMPORTED') s
       LEFT JOIN (
-        -- App time only: the client's own hours are on the ticket already. As linkedTicketHours (ticket-hours).
+        -- App time only: the client's own hours are on the ticket already.
         SELECT "salesTicketId" AS id, sum(te.hours) AS hours FROM "TimeEntry" te
         WHERE "archivedAt" IS NULL AND "duplicateOfId" IS NULL AND source <> 'IMPORTED' AND billable AND category IN ('REGULAR', 'OVERTIME') AND "salesTicketId" IS NOT NULL
         GROUP BY 1
@@ -134,7 +136,7 @@ export const FACT_COLUMNS = Prisma.sql`id, day, client, status, state, hours, to
   difference::float8 AS difference, gap::float8 AS gap, discount::float8 AS discount, "noInvoice", charged`;
 
 /** The billing facts of these tickets, by id. */
-export async function ticketBilling(prisma: PrismaService, ids: string[]) {
+export async function ticketBilling(prisma: Prisma.TransactionClient, ids: string[]) {
   if (!ids.length) return new Map<string, TicketFacts>();
   const rows = await prisma.$queryRaw<TicketFacts[]>(Prisma.sql`
     SELECT ${FACT_COLUMNS} FROM (${ticketFacts(await jobsHeldForPo(prisma), Prisma.sql`t.id = ANY(${ids})`)}) f`);
@@ -154,7 +156,9 @@ export function standing(f: Pick<TicketFacts, 'state' | 'status' | 'noInvoice'>)
     case 'po':
       return { label: 'Held for a PO', next: 'Approved, but the job needs a customer PO and none is on file: add the PO on the job, then it can be invoiced.' };
     case 'ready':
-      return { label: 'Ready to invoice', next: 'Approved and ready to invoice: send the customer the invoice, then mark it as sent here.' };
+      return { label: 'Ready to invoice', next: 'Approved and ready to invoice: put it on an invoice, alone or with other tickets of this customer.' };
+    case 'prepared':
+      return { label: 'On an invoice', next: 'It is on an invoice that is not marked as sent yet: print the invoice, send it to the customer, then mark it as sent.' };
     case 'sent':
       return { label: 'Marked as sent', next: 'Already invoiced: the invoice was marked as sent, so nothing is left to do.' };
     case 'cancelled':
@@ -165,9 +169,6 @@ export function standing(f: Pick<TicketFacts, 'state' | 'status' | 'noInvoice'>)
         : { label: 'Invoiced before this app', next: "Already invoiced before this app, as the client's records say: nothing to do here." };
   }
 }
-
-/** Why it can't be marked as invoiced, or null: only a ticket that is ready can, and one that was sent can be sent again. */
-export const invoiceRefusal = (fact: TicketFacts) => (fact.state === 'ready' || fact.state === 'sent' ? null : standing(fact).next);
 
 /** What there is to look at on the ticket, in plain words; empty when nothing is off. A cancelled ticket is not checked. */
 export function thingsToCheck(f: Pick<TicketFacts, 'state' | 'gap' | 'hours' | 'difference' | 'discount'>) {

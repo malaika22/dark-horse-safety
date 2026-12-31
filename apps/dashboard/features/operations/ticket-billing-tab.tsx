@@ -5,7 +5,7 @@ import { DashboardBadge, DashboardToolbarButton, cn, personCase, plainText, type
 import { operationsApi, type BillingDetail, type SalesTicketDetail, type TicketBilling } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
-import { SendInvoiceModal } from "@/features/operations/invoice-send-modals";
+import { CreateInvoice, InvoicesOf } from "@/features/operations/invoices";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
@@ -25,7 +25,7 @@ const when = (value: string | null) => {
 
 const hours = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
 
-const STATE_TONES: Partial<Record<TicketBilling["state"], DashboardBadgeVariant>> = { approval: "warning", po: "warning", ready: "success" };
+const STATE_TONES: Partial<Record<TicketBilling["state"], DashboardBadgeVariant>> = { approval: "warning", po: "warning", ready: "success", prepared: "warning" };
 
 type Part = {
   ticket: SalesTicketDetail;
@@ -77,7 +77,7 @@ export function TicketBillingTab({
       <div className="min-w-0 space-y-4">
         <Standing ticket={ticket} />
         <div data-print-hide>{detail ? <HoursPanel detail={detail} ticket={ticket} openTab={openTab} /> : <RecordLoad what="the billing check" error={billing.error} onRetry={billing.reload} />}</div>
-        <InvoicePart ticket={ticket} canManage={canManage} onSaved={onSaved} />
+        <InvoicePart ticket={ticket} detail={detail} canManage={canManage} />
       </div>
       <div data-print-hide className="min-w-0 space-y-4">
         {canManage ? null : <p className={quiet}>Only admins and supervisors can change the billing of a ticket.</p>}
@@ -141,25 +141,27 @@ function HoursPanel({ detail, ticket, openTab }: { detail: BillingDetail; ticket
   );
 }
 
-/** The ticket as the customer gets it: its number, terms and lines, and whether it was sent. */
-function InvoicePart({ ticket, canManage, onSaved }: { ticket: SalesTicketDetail; canManage: boolean; onSaved: () => Promise<void> }) {
-  const [dialog, setDialog] = React.useState<"open" | "sent" | null>(null);
-  const preview = useRecordData(`${ticket.id}|${ticket.updatedAt}`, () => operationsApi.getInvoicePreview(ticket.id));
-  const { documents, invoiceSend: sent } = ticket.detail;
-  const { data } = preview;
-  if (!data) return <RecordLoad what="the invoice" error={preview.error} onRetry={preview.reload} />;
-  const { quoteCompare: quote } = data;
+/** The invoices this ticket is or was on, and the ticket as the customer reads it. */
+function InvoicePart({ ticket, detail, canManage }: { ticket: SalesTicketDetail; detail: BillingDetail | null; canManage: boolean }) {
+  const [making, setMaking] = React.useState(false);
+  // How a ticket was marked as sent before the app kept invoices.
+  const { documents, invoiceSend: sent, total } = ticket.detail;
+  const { state } = ticket.billing;
+  const quote = detail?.quote;
   return (
     <>
+      <div data-print-hide className="empty:hidden">
+        {ticket.clientRecord ? null : <InvoicesOf key={ticket.updatedAt} of={{ ticketId: ticket.id }} empty={sent ? "Marked as sent before the app kept invoices" : "Not on an invoice yet"} />}
+      </div>
       <RecordPanel
-        title="Invoice"
+        title="What is charged"
         icon="document"
         trailing={
           <div data-print-hide className="flex flex-wrap items-center gap-2">
             <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>
-            {canManage && (ticket.billing.state === "ready" || ticket.billing.state === "sent") ? (
-              <DashboardToolbarButton variant="primary" onClick={() => setDialog("open")}>
-                {ticket.billing.state === "sent" ? "Mark as Sent Again" : "Mark as Sent"}
+            {canManage && (state === "ready" || state === "po") ? (
+              <DashboardToolbarButton variant="primary" onClick={() => setMaking(true)}>
+                Create invoice
               </DashboardToolbarButton>
             ) : null}
           </div>
@@ -168,10 +170,9 @@ function InvoicePart({ ticket, canManage, onSaved }: { ticket: SalesTicketDetail
         <Facts
           className="sm:grid-cols-3"
           items={[
-            { label: "Number, made from the ticket's", value: data.invoiceCode },
-            { label: "Payment terms", value: data.terms },
-            { label: "Total", value: <strong className="font-[590] tabular-nums">{money(data.total)}</strong> },
-            { label: "State", value: sent ? `Marked as sent, ${formatYardDateTime(sent.sentAt)}` : ticket.billing.label },
+            { label: "Total", value: <strong className="font-[590] tabular-nums">{money(total)}</strong> },
+            { label: "Payment terms", value: detail?.terms },
+            { label: "Marked as sent", value: sent && formatYardDateTime(sent.sentAt) },
             { label: "Sent to", value: sent && plainText(sent.recipient) },
             { label: "Cc", value: sent?.cc && plainText(sent.cc) },
             { label: "Subject", value: sent && plainText(sent.subject) },
@@ -182,33 +183,26 @@ function InvoicePart({ ticket, canManage, onSaved }: { ticket: SalesTicketDetail
       {documents.map((doc, index) => (
         <TicketLines key={`${doc.number}-${index}`} doc={{ ...doc, ticketId: null }} forCustomer />
       ))}
-      <div data-print-hide>
-        <RecordPanel title="Quote and invoice" icon="chart">
-          {quote ? (
-            <Facts
-              className="sm:grid-cols-4"
-              items={[
-                { label: "Quote", value: quote.reason.replace(/^QUOTE /, "") },
-                { label: "Quoted", value: money(quote.quoted) },
-                { label: "Invoiced", value: money(quote.invoiced) },
-                { label: "Difference", value: `${money(quote.variance)} (${quote.variancePct}%)` },
-              ]}
-            />
-          ) : (
-            <EmptyLine>No quote is linked to this job.</EmptyLine>
-          )}
-        </RecordPanel>
-      </div>
-      <SendInvoiceModal
-        open={dialog !== null}
-        preview={data}
-        onSent={() => setDialog("sent")}
-        // Read again only now: a new preview would put the dialog back to its first step.
-        onClose={() => {
-          if (dialog === "sent") void onSaved();
-          setDialog(null);
-        }}
-      />
+      {detail ? (
+        <div data-print-hide>
+          <RecordPanel title="Quote and ticket" icon="chart">
+            {quote ? (
+              <Facts
+                className="sm:grid-cols-4"
+                items={[
+                  { label: "Quote", value: quote.number },
+                  { label: "Quoted", value: money(quote.quoted) },
+                  { label: "On this ticket", value: money(quote.total) },
+                  { label: "Difference", value: `${money(quote.difference)} (${quote.percent}%)` },
+                ]}
+              />
+            ) : (
+              <EmptyLine>No quote is linked to this job.</EmptyLine>
+            )}
+          </RecordPanel>
+        </div>
+      ) : null}
+      {making ? <CreateInvoice ticketIds={[ticket.id]} onClose={() => setMaking(false)} /> : null}
     </>
   );
 }
@@ -251,7 +245,7 @@ function Correction({ ticket, canManage, drafts, onType, save, busy }: Part) {
   const reference = drafts.reference ?? stored?.reference ?? "";
   // The reason is part of the ticket, which is read-only once approved; the reference of a change made in NetSuite is not.
   const open = canManage && !ticket.readOnly;
-  const invoiced = ticket.billing.state === "ready" || ticket.billing.state === "sent";
+  const invoiced = ["ready", "prepared", "sent"].includes(ticket.billing.state);
   if (!stored && !(canManage && (open || invoiced))) return null;
   return (
     <RecordPanel title="NetSuite correction" icon="sync" trailing={stored?.status === "UPDATED" ? <DashboardBadge variant="success">Updated by hand</DashboardBadge> : undefined}>
@@ -318,7 +312,7 @@ function InvoiceNotes({ ticket, canManage, drafts, onType, save, busy }: Part) {
               <span className={quiet}>Invoice number in NetSuite</span>
               <input className={cn(input, "h-10")} value={reference} onChange={(event) => onType({ invoiceRef: event.target.value })} />
             </label>
-            <DashboardToolbarButton disabled={busy} onClick={() => save(["invoiceNotes", "invoiceRef"], () => operationsApi.saveInvoice(ticket.id, { invoiceNotes: notes, netsuiteRef: reference }), "Invoice notes saved")}>
+            <DashboardToolbarButton disabled={busy} onClick={() => save(["invoiceNotes", "invoiceRef"], () => operationsApi.saveInvoiceNotes(ticket.id, { invoiceNotes: notes, netsuiteRef: reference }), "Invoice notes saved")}>
               Save Notes
             </DashboardToolbarButton>
           </>

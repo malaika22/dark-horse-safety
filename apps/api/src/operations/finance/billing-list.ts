@@ -4,6 +4,8 @@ import { jobsNotBilled } from '../../crm/work-orders/job-list';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { dashboardCycle } from '../../hr/pay-cycle/cycle-calendar';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { STATE_IS } from '../invoices/invoice-state';
+import { invoiceTickets, ticketView } from '../invoices/invoice-tickets';
 import {
   chargedWords,
   FACT_COLUMNS,
@@ -27,7 +29,7 @@ const VIEWS = {
   hours: { todo: false, is: Prisma.sql`hours IN ('over', 'under') AND state <> 'cancelled'` },
   discount: { todo: false, is: Prisma.sql`discount > 0 AND state <> 'cancelled'` },
   noinvoice: { todo: false, is: Prisma.sql`"noInvoice"` },
-  invoiced: { todo: false, is: Prisma.sql`state IN ('sent', 'history')` },
+  invoiced: { todo: false, is: Prisma.sql`state IN ('prepared', 'sent', 'history')` },
   all: { todo: false, is: Prisma.sql`true` },
 } satisfies Record<string, { todo: boolean; is: Prisma.Sql }>;
 type TicketView = keyof typeof VIEWS;
@@ -57,6 +59,8 @@ export type BillingListParams = {
   direction?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
+  /** "1": with the lines of each app ticket. */
+  lines?: string;
 };
 
 /** Which view, hours result and days a list shows. Without a cycle: the usual one, or every date when something is looked up. */
@@ -142,7 +146,7 @@ export async function billingOverview(prisma: PrismaService, params: BillingList
   const { page = 1, pageSize = 25 } = params;
   const { tables, inView, theirs, ofHours } = await billingTables(prisma, params, scope);
   const figures = (Object.keys(VIEWS) as TicketView[]).map((id) => Prisma.sql`SELECT ${id} AS id, ${FIGURE} FROM f WHERE ${inView(id)} AND ${theirs}`);
-  const [[counted], jobs, clientJobs] = await Promise.all([
+  const [[counted], jobs, clientJobs, toSend] = await Promise.all([
     prisma.$queryRaw<Counted[]>(Prisma.sql`
       WITH ${tables}, l AS (SELECT * FROM v WHERE ${theirs} AND ${ofHours})
       SELECT ${rowsOf(Prisma.join(figures, ' UNION ALL '))} AS views,
@@ -153,6 +157,7 @@ export async function billingOverview(prisma: PrismaService, params: BillingList
         ${rowsOf(Prisma.sql`SELECT ${FACT_COLUMNS} FROM l ORDER BY ${orderSql(params)} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`)} AS items`),
     jobsWithoutTicket(prisma, false, params),
     scope.view === 'noticket' ? jobsWithoutTicket(prisma, true, params) : null,
+    prisma.invoice.aggregate({ where: { ...STATE_IS.prepared, customerId: params.customerId }, _count: true, _sum: { total: true } }),
   ]);
   const noTicket: BillingFigure = { id: 'noticket', n: jobs.length, amount: 0, own: jobs.length };
   const { items, ...rest } = counted;
@@ -161,11 +166,13 @@ export async function billingOverview(prisma: PrismaService, params: BillingList
       ...scope,
       ...rest,
       views: [...counted.views, noTicket],
+      /** Made here and not marked as sent yet. */
+      invoicesToSend: { n: toSend._count, amount: Number(toSend._sum.total ?? 0) },
       /** The client's finished jobs without a bill, told in the view of jobs: the work order list has them ("Not billed"). */
       clientJobsNotBilled: clientJobs?.length ?? null,
       ...(scope.view === 'noticket'
         ? { total: jobs.length, amount: 0, items: await jobRows(prisma, jobs.slice((page - 1) * pageSize, page * pageSize).map((job) => job.id)) }
-        : { items: await ticketRows(prisma, items) }),
+        : { items: await ticketRows(prisma, items, params.lines === '1') }),
       page,
       pageSize,
     },
@@ -196,12 +203,16 @@ export type BillingRow = Pick<TicketFacts, 'id' | 'day' | 'client' | 'state' | '
   charged: string;
   label: string;
   checks: string[];
+  /** Only when asked for, and only on a ticket of this app. */
+  bill?: ReturnType<typeof ticketView>;
 };
 
 const JOB = { select: { id: true, code: true, recordKind: true, location: { select: { name: true } } } } as const;
 const CUSTOMER = { select: { id: true, name: true } } as const;
 
-async function ticketRows(prisma: PrismaService, facts: TicketFacts[]): Promise<BillingRow[]> {
+async function ticketRows(prisma: PrismaService, facts: TicketFacts[], withLines = false): Promise<BillingRow[]> {
+  const own = withLines ? facts.filter((fact) => !fact.client).map((fact) => fact.id) : [];
+  const bills = new Map((own.length ? await invoiceTickets(prisma, own) : []).map((bill) => [bill.id, ticketView(bill)]));
   const tickets = await prisma.salesTicket.findMany({
     where: { id: { in: facts.map((fact) => fact.id) } },
     select: { id: true, code: true, submissionNumber: true, locationLabel: true, customer: CUSTOMER, workOrder: JOB, employee: { select: { firstName: true, lastName: true } } },
@@ -224,6 +235,7 @@ async function ticketRows(prisma: PrismaService, facts: TicketFacts[]): Promise<
       charged: chargedWords(fact.charged),
       label: standing(fact).label,
       checks: thingsToCheck(fact),
+      bill: bills.get(id),
     };
   });
 }

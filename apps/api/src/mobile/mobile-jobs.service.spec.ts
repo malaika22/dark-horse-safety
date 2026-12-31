@@ -1,6 +1,5 @@
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { InvoicesService } from '../operations/invoices/invoices.service';
 import { SalesTicketsService } from '../operations/sales-tickets/sales-tickets.service';
 import { MobileJobsService } from './mobile-jobs.service';
 
@@ -215,7 +214,7 @@ describe('mobile sales ticket', () => {
   });
 
   it.each(['new', 'saved before the fix'])(
-    'shows the field lines and one total in the office detail and the invoice (%s)',
+    'shows the field lines and one total in the office detail (%s)',
     async (kind) => {
       const { service, db, prisma } = setup(null);
       await service.createTicket('u1', 'a1', { lineItems: lines });
@@ -241,8 +240,6 @@ describe('mobile sales ticket', () => {
         total: 810,
       });
       expect(detail.data.amount).toBe(810);
-      const invoice = await new InvoicesService(prisma as never).preview('new');
-      expect(invoice.data).toMatchObject({ lineItems: stored, subtotal: 810, total: 810 });
     },
   );
 });
