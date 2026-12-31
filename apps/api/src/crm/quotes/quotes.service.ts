@@ -26,7 +26,8 @@ import { loadBook, type Book } from '../common/customer-book';
 import { quotesToFollowUp } from './quote-follow-up';
 import { countQuotes, quoteFacts } from './quote-list';
 import { billedByJob } from '../common/job-billing';
-import { CHARGED_TICKET, jobCharges, lineUnit, type ClientBilling } from '../work-orders/work-order-detail';
+import { lineUnit } from '../work-orders/work-order-detail';
+import { chargedOn } from './quote-data-match';
 import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type QuoteForm, type QuoteFormRow } from './quote-form.util';
 import { byLikelihood, matchContacts, matchJob, mayHaveComeFrom } from './quote-jobs.util';
 import { quoteSubject } from './quote-subject.util';
@@ -547,33 +548,8 @@ export class QuotesService {
   }
 
   /** Every document charged on each job, with its lines: the client's tickets and the app's. */
-  async chargedOn(jobIds: string[]) {
-    if (!jobIds.length) return new Map<string, ReturnType<typeof jobCharges>['documents']>();
-    const jobs = await this.prisma.workOrder.findMany({
-      where: { id: { in: jobIds } },
-      select: {
-        id: true, submissionNumber: true,
-        salesTickets: {
-          where: { archivedAt: null },
-          select: CHARGED_TICKET,
-        },
-      },
-    });
-    const submissions = jobs.flatMap((job) => job.submissionNumber ?? []);
-    const rows = submissions.length
-      ? await this.prisma.$queryRaw<Array<ClientBilling & { sn: string }>>`
-          SELECT "recordKey" AS sn, payload->'sales_ticket_numbers' AS "ticketNumbers", payload->'sales_ticket_totals' AS "ticketTotals",
-                 payload->'sales_line_items' AS lines, payload->'other_revenue_documents' AS "otherDocuments",
-                 payload->'other_revenue_line_items' AS "otherLines"
-          FROM "HandoffRecord" WHERE dataset = 'work_order' AND "recordKey" = ANY(${submissions})`
-      : [];
-    const client = new Map(rows.map((row) => [row.sn, row]));
-    return new Map(
-      jobs.map((job) => [
-        job.id,
-        jobCharges({ client: client.get(job.submissionNumber ?? '') ?? null, invoiced: new Map(), tickets: job.salesTickets, quoteAmount: null, loadedAmount: null }).documents,
-      ]),
-    );
+  chargedOn(jobIds: string[]) {
+    return chargedOn(this.prisma, jobIds);
   }
 
   /** The client's own quote form per quote number (supp_customer_quotes, one row per line); app quotes have none. */

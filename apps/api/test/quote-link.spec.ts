@@ -19,6 +19,12 @@ describeWithDatabase('a quote and its work orders', () => {
   let tokens: Record<Role, string>;
   let customerId: string;
   let otherId: string;
+  const customers: string[] = [];
+  const customer = async () => {
+    const { id } = await prisma.customer.create({ data: { code: `${tag}-C${customers.length}`, name: `${tag} NAME ${customers.length}` } });
+    customers.push(id);
+    return id;
+  };
   let made = 0;
   const tag = `QA-LINK-${randomUUID()}`.toUpperCase();
   const date = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
@@ -56,20 +62,20 @@ describeWithDatabase('a quote and its work orders', () => {
     app = await createDatabaseTestApp();
     prisma = app.get(PrismaService);
     tokens = { ADMIN: await signInAs(app, 'ADMIN'), SUPERVISOR: await signInAs(app, 'SUPERVISOR'), OPERATOR: await signInAs(app, 'OPERATOR'), TECHNICIAN: await signInAs(app, 'TECHNICIAN') };
-    customerId = (await prisma.customer.create({ data: { code: `${tag}-A`, name: `${tag} A` } })).id;
-    otherId = (await prisma.customer.create({ data: { code: `${tag}-B`, name: `${tag} B` } })).id;
+    customerId = await customer();
+    otherId = await customer();
   });
 
   afterAll(async () => {
     if (prisma) {
-      const own = { customerId: { in: [customerId, otherId] } };
+      const own = { customerId: { in: customers } };
       const ids = [...(await prisma.workOrder.findMany({ where: own, select: { id: true } })), ...(await prisma.quote.findMany({ where: own, select: { id: true } }))].map((row) => row.id);
       await prisma.recordEvent.deleteMany({ where: { recordId: { in: ids } } });
       await prisma.handoffRecord.deleteMany({ where: { recordKey: { startsWith: tag } } });
       await prisma.salesActivity.deleteMany({ where: own });
       await prisma.workOrder.deleteMany({ where: own });
       await prisma.quote.deleteMany({ where: own });
-      await prisma.customer.deleteMany({ where: { id: { in: [customerId, otherId] } } });
+      await prisma.customer.deleteMany({ where: { id: { in: customers } } });
     }
     await app?.close();
   });
@@ -212,5 +218,91 @@ describeWithDatabase('a quote and its work orders', () => {
     expect((await check({ customerId: otherId })).data.refused).toContain('is linked to a quote');
     // Making a job refuses the same end.
     expect(await office('post', '/crm/work-orders', { customerId, serviceDate: today, scheduledStart: `${today}T09:00`, scheduledEnd: `${today}T08:00` })).toMatchObject({ status: 400, code: 'END_BEFORE_START' });
+  });
+
+  it('links by itself only the pairs that leave no doubt, and only when the owner confirms the list', async () => {
+    type Pair = { quoteId: string; quoteNumber: string; jobId: string; days: number; shared: Array<{ item: string; price: number; jobsAtPrice: number }> };
+    type Ran = { pairs: Pair[]; linked: number };
+    const { run } = jest.requireActual<{ run: (db: unknown, options: object) => Promise<Ran> }>('../scripts/match-quotes.cjs');
+    // The script reads the same file from the built API.
+    const matching = jest.requireActual<object>('../src/crm/quotes/quote-data-match');
+    const charged = [{ item: 'DHS-1099 QA DATA MONITORS (PER DAY)', unitPrice: 123.45 }, { item: 'MILEAGE', unitPrice: 2 }];
+    const sent = (of: string, more: Partial<Prisma.QuoteUncheckedCreateInput> = {}) =>
+      quote({ customerId: of, lineItems: { create: [{ item: 'QA Data Monitor', quantity: 1, rate: 123.45, amount: 123.45 }, { item: 'MILEAGE', quantity: 1, rate: 2, amount: 2, sortOrder: 1 }] }, ...more });
+    const done = (of: string, day: string, more: Partial<Prisma.WorkOrderUncheckedCreateInput> = {}, lines = charged) => clientJob(day, lines, { customerId: of, ...more });
+
+    // The one that leaves no doubt. A cancelled job, a draft and a job with mileage only don't make it doubtful.
+    const safe = await customer();
+    const [safeQuote, safeJob] = [await sent(safe), await done(safe, '2026-03-06')];
+    await done(safe, '2026-03-07', { archivedAt: new Date() });
+    await done(safe, '2026-03-08', {}, [{ item: 'MILEAGE', unitPrice: 2 }]);
+    await sent(safe, { status: 'DRAFT' });
+    // One quote, two jobs.
+    const twoJobs = await customer();
+    await sent(twoJobs);
+    await done(twoJobs, '2026-03-06');
+    await done(twoJobs, '2026-03-20');
+    // Two quotes, one job.
+    const twoQuotes = await customer();
+    await sent(twoQuotes);
+    await sent(twoQuotes);
+    await done(twoQuotes, '2026-03-06');
+    // The only job, but four months later.
+    const late = await customer();
+    await sent(late);
+    await done(late, '2026-07-01');
+    // The customer had the same item at the same price before the quote.
+    const usual = await customer();
+    await sent(usual);
+    await done(usual, '2026-03-06');
+    await done(usual, '2025-01-10');
+    // The office linked this pair and took it apart again.
+    const refused = await customer();
+    const [refusedQuote, refusedJob] = [await sent(refused), await done(refused, '2026-03-06')];
+    await link(refusedQuote.id, refusedJob.id);
+    await unlink(refusedQuote.id, refusedJob.id, { reason: 'QA not this job' });
+
+    const own = { customerId: { in: [safe, twoJobs, twoQuotes, late, usual, refused] } };
+    const state = async () => ({
+      jobs: await prisma.workOrder.findMany({ where: own, orderBy: { id: 'asc' } }),
+      quotes: await prisma.quote.findMany({ where: own, orderBy: { id: 'asc' } }),
+      events: await prisma.recordEvent.count(),
+      hash: await hashTable(prisma, 'WorkOrder'),
+    });
+    const before = await state();
+    const said: string[] = [];
+
+    // Listing changes nothing, and neither does confirming another number than the list has.
+    const listed = await run(prisma, { matching, log: (line: string) => said.push(line) });
+    expect(listed.pairs.filter((pair) => before.quotes.some((one) => one.id === pair.quoteId))).toEqual([expect.objectContaining({ quoteId: safeQuote.id, jobId: safeJob.id, days: 5, shared: [{ item: 'QA Data Monitor', price: 123.45, jobsAtPrice: 9 }] })]);
+    expect(listed.linked).toBe(0);
+    const text = said.join('\n');
+    expect(text).toContain(`Quote ${safeQuote.quoteNumber} -> work order ${safeJob.code}: 5 days after the quote. Both have QA Data Monitor at $123.45 (9 work orders of all customers have it at that price)`);
+    expect(text).toContain(`node scripts/match-quotes.cjs --confirm=${listed.pairs.length}`);
+    expect(text).not.toContain('NAME');
+    expect((await run(prisma, { matching, confirm: listed.pairs.length + 1, log: () => undefined })).linked).toBe(0);
+    expect(await state()).toEqual(before);
+
+    // Confirmed: the link and where it came from, and nothing else on the client's row or on the quote.
+    expect((await run(prisma, { matching, confirm: listed.pairs.length, log: () => undefined })).linked).toBe(listed.pairs.length);
+    const after = await state();
+    expect(after.jobs.filter((one) => one.quoteId)).toEqual([expect.objectContaining({ id: safeJob.id, quoteId: safeQuote.id, quoteLinkSource: 'DATA' })]);
+    expect(after.jobs.map(plain)).toEqual(before.jobs.map(plain));
+    expect(after.quotes).toEqual(before.quotes);
+    expect(after.hash).toEqual(before.hash);
+    for (const [type, recordId, action] of [['WORK_ORDER', safeJob.id, 'QUOTE_LINKED'], ['QUOTE', safeQuote.id, 'JOB_LINKED']] as const) {
+      expect(await events(type, recordId)).toEqual([expect.objectContaining({ action, userId: null, userName: 'Matched from data', reason: 'The only match both ways: QA Data Monitor at $123.45, 5 days after the quote' })]);
+    }
+    expect((await office<{ workOrders: object[] }>('get', `/crm/quotes/${safeQuote.id}/overview`)).data.workOrders).toMatchObject([{ id: safeJob.id, quoteLinkSource: 'DATA' }]);
+
+    // A second run has nothing left.
+    const again = await run(prisma, { matching, confirm: 0, log: () => undefined });
+    expect(again).toMatchObject({ pairs: [], linked: 0 });
+    expect(await state()).toEqual(after);
+
+    // The office takes it apart: it stays apart.
+    expect((await unlink(safeQuote.id, safeJob.id, { reason: 'QA not from this quote' })).status).toBe(201);
+    expect(await run(prisma, { matching, confirm: 1, log: () => undefined })).toMatchObject({ pairs: [], linked: 0 });
+    expect(await job(safeJob.id)).toEqual(before.jobs.find((one) => one.id === safeJob.id));
   });
 });
