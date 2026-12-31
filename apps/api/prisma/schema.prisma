@@ -2602,6 +2602,8 @@ model AdditionalFormRequest {
   /// The form the technician picked; once approved, the one the office added to the job.
   formId         String?
   form           SafetyForm?           @relation(fields: [formId], references: [id], onDelete: SetNull)
+  /// When the added form has to be in; the office chose it. Null: before the closeout.
+  stage          FormStage?
   reasonShort    String
   reason         String
   urgency        AdditionalFormUrgency @default(MEDIUM)

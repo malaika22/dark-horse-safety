@@ -340,7 +340,7 @@ export class AdditionalFormDto extends Idem {
   @IsString() @IsNotEmpty() @MaxLength(500) scopeChangeDescription!: string;
   @ApiProperty({ enum: ['LOW', 'MEDIUM', 'HIGH', 'HIGH_WORK_STOPPED'], example: 'HIGH' })
   @IsIn(['LOW', 'MEDIUM', 'HIGH', 'HIGH_WORK_STOPPED']) urgency!: string;
-  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the photo inline.' })
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Send the photo or document inline.' })
   @IsOptional() @ValidateNested() @Type(() => FileInput) photo?: FileInput;
 }
 export class AdditionalFormRespondDto extends Idem {

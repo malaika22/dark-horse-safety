@@ -11,11 +11,13 @@ import { phoneReview, reviewOf } from '../forms/form-review';
 import { readyFormKind } from '../forms/ready-forms';
 import { isRequiredForm } from '../forms/required-forms';
 import { FormReviewService, notReturned } from '../forms/form-review.service';
+import { historyOf } from '../operations/form-requests/request-history';
 import { formDescription } from './form-descriptions';
+import { REQUEST_PARTS, WAITING, askedBy, isJobOver, requestCard, requestDetail } from './form-request-view';
 import { MobileContext, MobileActor, dateOnly } from './mobile-context.service';
 import { MobileSettingsLink } from './mobile-settings-link.service';
+import { assignmentOf } from './notices';
 
-type Hist = { when: string; text: string }[];
 const full = (e: { firstName: string; lastName: string; displayName: string | null }) => e.displayName ?? `${e.firstName} ${e.lastName}`;
 
 type Snapshot = { definition?: MobileDefinition; formVersion?: string; signatureUrl?: string | null; gps?: unknown };
@@ -32,11 +34,6 @@ function answersForPhone(stored: Prisma.JsonValue, fileKeys: Iterable<string>) {
   for (const key of keptFiles) values[key] = null;
   return { values, keptFiles };
 }
-
-/** A request from before the person was kept has only the name. */
-const askedBy = (employee: { id: string; firstName: string; lastName: string; displayName: string | null }): Prisma.AdditionalFormRequestWhereInput => ({
-  OR: [{ technicianId: employee.id }, { technicianId: null, technicianName: { equals: full(employee), mode: 'insensitive' } }],
-});
 
 /** The office's reasons on the phone's correction screen, which asks for an instruction next to the reason. */
 const CORRECT_IT = 'Correct the form and send it again.';
@@ -434,7 +431,21 @@ export class MobileFormsService {
   async createAdditional(userId: string, dto: AdditionalFormDto) {
     const { employee } = await this.ctx.actor(userId);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      const wo = await this.ctx.mustFind(this.prisma.workOrder.findUnique({ where: { id: dto.workOrderId }, include: { customer: true, location: true } }), 'Work order');
+      // On the job: it is assigned, or time was booked on it (a clock-in on a job of others is allowed, and flagged).
+      const wo = await this.ctx.mustFind(
+        this.prisma.workOrder.findFirst({
+          where: {
+            id: dto.workOrderId,
+            OR: [
+              { dispatchAssignments: { some: { employeeId: employee.id, status: { notIn: ['CANCELLED', 'DECLINED', 'REASSIGNED'] } } } },
+              { timeEntries: { some: { employeeId: employee.id, archivedAt: null } } },
+            ],
+          },
+          include: { customer: true, location: true },
+        }),
+        'Work order',
+      );
+      if (isJobOver(wo)) throw new ConflictException({ code: 'JOB_OVER', message: `${wo.code} is finished, so no form can be added to it.` });
       const form = dto.formId
         ? await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: dto.formId }, { code: dto.formId }], status: 'ACTIVE' } }), 'Form')
         : null;
@@ -442,51 +453,79 @@ export class MobileFormsService {
       if (!formRequested) {
         throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Choose the form you need.', details: { formId: 'Send formId, or formType for a form that is not in the list.' } });
       }
+      const check = () => this.checkNotAskedYet(wo.id, form, formRequested, employee);
+      // Here first, so nothing is uploaded for a request that is refused; and again under the lock.
+      await check();
       const stopped = dto.urgency === 'HIGH_WORK_STOPPED';
       const photoUrl = await this.ctx.fileUrl('scope', undefined, dto.photo);
       const now = new Date().toISOString();
-      const row = await this.prisma.additionalFormRequest.create({
-        data: {
+      const isDocument = !!dto.photo && !/^image\//i.test(dto.photo.mimeType ?? '') && !/\.(jpe?g|png|webp|heic|heif|gif)$/i.test(dto.photo.fileName);
+      const row = await this.flow.run(async (tx) => {
+        await this.flow.lock(tx, wo.id);
+        await check();
+        return tx.additionalFormRequest.create({ data: {
           code: `AFR-M-${Date.now().toString(36).toUpperCase()}`,
           workOrderId: wo.id, customerName: wo.customer.name, locationLabel: wo.location?.name ?? '—',
           technicianName: full(employee), technicianId: employee.id, formRequested, formId: form?.id,
           reasonShort: dto.reason.slice(0, 120), reason: dto.scopeChangeDescription,
           urgency: stopped ? 'HIGH' : (dto.urgency as 'LOW' | 'MEDIUM' | 'HIGH'),
           rule: 'Mobile scope change',
-          history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: 'Photo attached', url: photoUrl }] : [])] as Prisma.InputJsonValue,
-        },
+          history: [{ when: now, text: `Requested by ${full(employee)}${stopped ? ' — WORK STOPPED' : ''}: ${dto.reason}` }, ...(photoUrl ? [{ when: now, text: isDocument ? 'Document attached' : 'Photo attached', url: photoUrl }] : [])] as Prisma.InputJsonValue,
+        } });
       });
       return { data: { id: row.id, code: row.code, formRequested: row.formRequested, status: row.status } };
     });
   }
 
+  /** One open request per form and technician, and none for a form the job already needs. */
+  private async checkNotAskedYet(workOrderId: string, form: { id: string; title: string } | null, formRequested: string, employee: MobileActor['employee']) {
+    const open = await this.prisma.additionalFormRequest.findFirst({
+      where: { workOrderId, status: { in: WAITING }, AND: [askedBy(employee), form ? { formId: form.id } : { formId: null, formRequested: { equals: formRequested, mode: 'insensitive' } }] },
+      select: { id: true, code: true },
+    });
+    if (open) throw new ConflictException({ code: 'ALREADY_REQUESTED', message: `You already asked for ${formRequested} on this job. The office has not decided yet.`, details: { requestId: open.id, code: open.code } });
+    const need = form && (await this.link.requiredForms(workOrderId)).find((item) => item.formId === form.id);
+    if (need) throw new ConflictException({ code: 'FORM_ALREADY_REQUIRED', message: `${need.name} is already on this job${need.filed ? ', and it was sent' : ''}. Open it under the forms of the job.`, details: { formId: need.formId, state: need.state } });
+  }
+
   private async ownRequest(userId: string, id: string) {
     const { employee } = await this.ctx.actor(userId);
-    return this.ctx.mustFind(this.prisma.additionalFormRequest.findFirst({ where: { id, ...askedBy(employee) }, include: { form: { select: { id: true, title: true } } } }), 'Request');
+    const row = await this.ctx.mustFind(this.prisma.additionalFormRequest.findFirst({ where: { id, ...askedBy(employee) }, include: REQUEST_PARTS }), 'Request');
+    return { employee, row };
   }
 
   /** SC-2 */
   async listAdditional(userId: string) {
     const { employee } = await this.ctx.actor(userId);
-    const rows = await this.prisma.additionalFormRequest.findMany({ where: askedBy(employee), orderBy: { createdAt: 'desc' }, take: 100 });
-    return { data: { items: rows.map((r) => ({ id: r.id, code: r.code, workOrderId: r.workOrderId, formRequested: r.formRequested, urgency: r.urgency, status: r.status, createdAt: r.createdAt })) } };
+    const rows = await this.prisma.additionalFormRequest.findMany({ where: askedBy(employee), orderBy: { createdAt: 'desc' }, take: 100, include: { workOrder: { select: { code: true } } } });
+    return { data: { items: rows.map((r) => ({ ...requestCard(r), workOrderId: r.workOrderId, workOrderCode: r.workOrder?.code ?? null })) } };
   }
 
   /** SC-5 */
   async getAdditional(userId: string, id: string) {
-    const r = await this.ownRequest(userId, id);
-    return { data: { id: r.id, code: r.code, formRequested: r.formRequested, reason: r.reason, urgency: r.urgency, status: r.status, reviewer: r.reviewer, timeline: r.history as Hist, newFormAvailable: r.status === 'FORM_ADDED' || r.status === 'APPROVED', form: r.form ? { formId: r.form.id, title: r.form.title } : null } };
+    const { employee, row } = await this.ownRequest(userId, id);
+    const [needed, assignmentId] = await Promise.all([row.workOrderId ? this.link.requiredForms(row.workOrderId) : [], assignmentOf(this.prisma, employee.id, row.workOrderId)]);
+    return { data: requestDetail(row, needed, assignmentId) };
   }
 
   /** SC-4 */
   async respondAdditional(userId: string, id: string, dto: AdditionalFormRespondDto) {
-    const r = await this.ownRequest(userId, id);
+    const { row } = await this.ownRequest(userId, id);
     return this.ctx.idempotent(userId, dto.clientRequestId, async () => {
-      if (r.status !== 'NEEDS_INFO') throw new BadRequestException({ code: 'INVALID_STATE', message: 'This request is not waiting for more information.' });
+      const waits = (status: string) => {
+        if (status !== 'NEEDS_INFO') throw new BadRequestException({ code: 'INVALID_STATE', message: 'This request is not waiting for more information.' });
+      };
+      waits(row.status);
       const attachmentUrl = await this.ctx.fileUrl('scope', undefined, dto.attachment);
-      const history = [...((r.history as Hist) ?? []), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`, ...(attachmentUrl ? { url: attachmentUrl } : {}) }];
-      await this.prisma.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history } });
-      await this.prisma.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `afr:${id}:NEEDS_INFO` } }, data: { resolved: true } });
+      await this.prisma.$transaction(async (tx) => {
+        // The office may decide in the same moment: judged by what is saved now, and its line in the history stays.
+        await tx.$queryRaw`SELECT id FROM "AdditionalFormRequest" WHERE id = ${id} FOR UPDATE`;
+        const now = await tx.additionalFormRequest.findUniqueOrThrow({ where: { id }, select: { status: true, history: true } });
+        waits(now.status);
+        const history = [...historyOf(now.history), { when: new Date().toISOString(), text: `Technician replied: ${dto.message}${attachmentUrl ? ' (attachment saved)' : ''}`, ...(attachmentUrl ? { url: attachmentUrl } : {}) }];
+        await tx.additionalFormRequest.update({ where: { id }, data: { status: 'PENDING', history } });
+        await tx.mobileNotification.updateMany({ where: { userId, dedupeKey: { startsWith: `afr:${id}:NEEDS_INFO` } }, data: { resolved: true } });
+      });
       return { data: { id, status: 'PENDING' } };
     });
   }

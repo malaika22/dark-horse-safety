@@ -28,10 +28,11 @@ const STATUS: Record<FormRequest["status"], { label: string; variant: DashboardB
   DENIED: { label: "Denied", variant: "neutral" },
 };
 const ASK: Record<Step, { title: string; label: string; hint: string; confirm: string; done: string }> = {
-  approve: { title: "Add a form to the job", label: "Note (optional)", hint: "The technician is told, and fills in the form on the phone. The job then needs this form before it is complete.", confirm: "Add the form", done: "The form is on the job" },
+  approve: { title: "Add a form to the job", label: "Note (optional)", hint: "The technician is told, and fills in the form on the phone. From then on the job needs this form.", confirm: "Add the form", done: "The form is on the job" },
   deny: { title: "Deny this request", label: "Why is no form needed?", hint: "The technician reads this on the phone.", confirm: "Deny", done: "Request denied" },
   ask: { title: "Ask the technician", label: "What do you need to know?", hint: "The technician reads this on the phone and answers. The request then waits for the office again.", confirm: "Send the question", done: "Question sent" },
 };
+const STAGE: Record<FormRequest["stage"], string> = { BEFORE_WORK: "Before the work goes on", BEFORE_CLOSEOUT: "Before the closeout" };
 const URGENCY: Record<FormRequest["urgency"], string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High" };
 
 /** Operations → Review → a technician asks for a form that was not on the job. */
@@ -76,12 +77,13 @@ export function FormRequestPage({ id }: { id: string }) {
               { label: "Asked by", value: <RecordLink href={request.technician.id && `/hr/employees/${request.technician.id}`}>{personCase(request.technician.name)}</RecordLink> },
               { label: "Asked", value: formatYardDateTime(request.sentAt) },
               { label: "Urgency", value: URGENCY[request.urgency] },
+              { label: "Form is due", value: request.status === "FORM_ADDED" || request.status === "APPROVED" ? STAGE[request.stage] : null },
               { label: "Reviewed by", value: request.reviewer && personCase(request.reviewer) },
             ]}
           />
           <ReviewPanel
             title={STATUS[request.status].label}
-            lines={[request.status === "PENDING" || !last ? null : last.text, canManage && request.status === "PENDING" && !request.can.approve ? "The request names no job, so no form can be added. Ask the technician, or deny it." : null]}
+            lines={[request.status === "PENDING" || !last ? null : last.text, canManage && request.status === "PENDING" && !request.can.approve ? request.job ? "The job is finished, so no form can be added. Deny the request, or open the job again first." : "The request names no job, so no form can be added. Ask the technician, or deny it." : null]}
             actions={
               <>
                 <RecordLink href={listBackHref(REVIEW_PATH)} className="text-[14px] text-[#E4E4E7]">
@@ -131,7 +133,7 @@ export function FormRequestPage({ id }: { id: string }) {
             )}
           </RecordPanel>
           {asking === "approve" ? (
-            <AddForm request={request} busy={busy} onClose={() => setAsking(null)} onAdd={(formId, note) => void act("approve", () => reviewApi.approveRequest(id, formId, note || undefined))} />
+            <AddForm request={request} busy={busy} onClose={() => setAsking(null)} onAdd={(body) => void act("approve", () => reviewApi.approveRequest(id, body))} />
           ) : asking ? (
             <ReasonDialog key={asking} {...ASK[asking]} busy={busy} onClose={() => setAsking(null)} onSend={(words) => void act(asking, () => (asking === "deny" ? reviewApi.denyRequest(id, words) : reviewApi.askRequest(id, words)))} />
           ) : null}
@@ -142,12 +144,13 @@ export function FormRequestPage({ id }: { id: string }) {
 }
 
 /** The forms technicians can open. The one that was asked for is picked, when it is one of them. */
-function AddForm({ request, busy, onClose, onAdd }: { request: FormRequest; busy: boolean; onClose: () => void; onAdd: (formId: string, note: string) => void }) {
+function AddForm({ request, busy, onClose, onAdd }: { request: FormRequest; busy: boolean; onClose: () => void; onAdd: (body: Parameters<typeof reviewApi.approveRequest>[1]) => void }) {
   const { data, error } = useRecordData("forms", () => crmApi.formRuleOptions());
   const [formId, setFormId] = React.useState(request.form?.live ? request.form.id : "");
+  const [stage, setStage] = React.useState(request.stage);
   return (
-    <ReasonDialog {...ASK.approve} optional ready={!!formId} busy={busy} onClose={onClose} onSend={(note) => onAdd(formId, note)}>
-      <div className="mb-4">
+    <ReasonDialog {...ASK.approve} optional ready={!!formId} busy={busy} onClose={onClose} onSend={(note) => onAdd({ formId, stage, note: note || undefined })}>
+      <div className="mb-4 space-y-4">
         <DashboardSelectField
           label={`Form for "${plainText(request.formRequested)}"`}
           placeholder="Choose a form"
@@ -158,6 +161,13 @@ function AddForm({ request, busy, onClose, onAdd }: { request: FormRequest; busy
           error={error ? "Could not load the forms. Close this and try again." : undefined}
           hint={data && !data.forms.length ? "An admin makes and publishes one in Safety, Form templates." : "Only published forms, because those are on the phones."}
           onChange={(event) => setFormId(event.target.value)}
+        />
+        <DashboardSelectField
+          label="When is it due?"
+          options={(Object.keys(STAGE) as FormRequest["stage"][]).map((value) => ({ value, label: STAGE[value] }))}
+          value={stage}
+          hint="Before the work goes on: the phone tells the technician to fill it in first."
+          onChange={(event) => setStage(event.target.value as FormRequest["stage"])}
         />
       </div>
     </ReasonDialog>
