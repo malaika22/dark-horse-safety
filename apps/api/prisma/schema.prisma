@@ -2515,7 +2515,12 @@ model FormReview {
   /// 1 is the form as first filed; each time it is sent again is the next round.
   round         Int
   decision      FormDecision
+  /// Why it was returned, or what the office wrote when it approved.
   reason        String?
+  /// Returned: the keys of the sections that need the correction. Empty: only the reason says it.
+  sections      String[]             @default([])
+  /// The correction the technician saved and has not sent yet: values, note, savedAt.
+  draft         Json?
   /// The answers of that round, and the submission's meta (the form as it was, the signature).
   values        Json
   meta          Json?

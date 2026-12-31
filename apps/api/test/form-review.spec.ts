@@ -36,7 +36,7 @@ describeWithDatabase('approve or return a filed form', () => {
   const jobIds: string[] = [];
   let made = 0;
 
-  const call = async (token: string, method: 'get' | 'post' | 'patch', path: string, body?: object): Promise<Answer> => {
+  const call = async (token: string, method: 'get' | 'post' | 'patch' | 'put', path: string, body?: object): Promise<Answer> => {
     const sent = request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
     const answer = await (body ? sent.send(body) : sent);
     return { status: answer.status, body: answer.body as Answer['body'] };
@@ -161,6 +161,70 @@ describeWithDatabase('approve or return a filed form', () => {
       ['COMPLETED_BY_ITSELF', null, undefined],
       ['FORM_APPROVED', null, 2],
     ]);
+  });
+
+  it('a return names sections, the correction can wait as a draft, and an approval can carry a note', async () => {
+    const job = await makeJob();
+    await prisma.workOrderRequiredForm.create({ data: { workOrderId: job.id, formId, formName: tag } });
+    const required = async (query = '') => (ok(await call(phone.one, 'get', `/mobile/v1/forms?tab=REQUIRED${query}`)).items as Array<Record<string, unknown>>).filter((item) => item.workOrderId === job.id);
+    expect(await required()).toEqual([expect.objectContaining({ formId, workOrderCode: job.code, state: 'NOT_STARTED', submissionId: null })]);
+    const id = await file(job.id);
+    expect(await required(`&workOrderId=${job.id}`)).toEqual([]);
+
+    const { parts } = (await read(id)).review as unknown as { parts: Array<{ key: string; title: string }> };
+    expect(parts.map((part) => part.title)).toEqual(['QA section']);
+    const giveBackFor = (sections: string[]) => call(boss, 'post', `/forms/${id}/return`, { reason: 'QA WHY', sections });
+    refused(await giveBackFor(['gone']), 400, 'VALIDATION_ERROR', /no such section/);
+    ok(await giveBackFor([parts[0].key]));
+    expect((await read(id)).review!.rounds[0].decisions[0]).toMatchObject({ sections: ['QA section'] });
+    expect(await required()).toEqual([expect.objectContaining({ state: 'RETURNED', submissionId: id })]);
+    expect(await seen(id)).toMatchObject({ workOrderId: job.id, workOrderCode: job.code, resubmissionCode: null, sections: [{ title: 'QA section', state: 'NEEDS_CORRECTION' }] });
+
+    const correction = async () => (ok(await call(phone.one, 'get', '/mobile/v1/forms/corrections')).items as Array<{ id: string }>).find((item) => item.id === id);
+    expect(await correction()).toMatchObject({ sectionsToCorrect: parts, draft: null });
+    const keep = (values: object, token = phone.one) => call(token, 'put', `/mobile/v1/forms/corrections/${id}/draft`, { values, note: ' QA NOTE ' });
+    expect((await keep({ note: 'QA' }, phone.two)).status).toBe(404);
+    refused(await keep({ note: 5 }), 400, 'VALIDATION_ERROR');
+    ok(await keep({ note: 'QA HALF' }));
+    expect(await correction()).toMatchObject({ values: { note: 'QA FIRST' }, draft: { values: { note: 'QA HALF' }, note: 'QA NOTE', savedAt: expect.any(String) as unknown } });
+    // The office still sees what was filed, and there is no second form.
+    expect((await read(id)).review).toMatchObject({ state: 'RETURNED', round: 1 });
+    expect(await prisma.safetyFormSubmission.count({ where: { workOrderId: job.id } })).toBe(1);
+
+    const sent = ok(await call(phone.one, 'post', `/mobile/v1/forms/corrections/${id}/resubmit`, { values: { note: 'QA SECOND' }, lat: 31.5, lng: -101.5, deviceId: 'QA-PHONE', signature: { fileName: 's.png', contentBase64: Buffer.from('QA').toString('base64') } }));
+    expect(sent).toMatchObject({ status: 'RESUBMITTED', workOrderCode: job.code, submittedAt: expect.any(String) as unknown, review: { round: 2 } });
+    expect(sent.resubmissionCode).toBe(`${String(sent.code)}-R1`);
+    expect(await seen(id)).toMatchObject({ resubmissionCode: sent.resubmissionCode, meta: { gps: { lat: 31.5, lng: -101.5 }, deviceId: 'QA-PHONE', hasSignature: true }, sections: [{ state: 'COMPLETE' }] });
+    expect((await prisma.formReview.findFirstOrThrow({ where: { submissionId: id } })).draft).toBeNull();
+    refused(await keep({ note: 'QA LATE' }), 409, 'INVALID_STATE');
+
+    ok(await approve(id, { note: ' QA GOOD WORK ' }));
+    expect(await seen(id)).toMatchObject({ review: { state: 'APPROVED', reason: 'QA GOOD WORK' }, rounds: [{ round: 2 }, { round: 1, decisions: [{ decision: 'RETURNED', reason: 'QA WHY' }] }] });
+    expect((await told(id)).at(-1)!.body).toMatch(/was approved\. QA GOOD WORK$/);
+  });
+
+  it('a draft keeps its signature, holds several photos, and is only for a job of this technician', async () => {
+    const job = await makeJob();
+    const other = await prisma.workOrder.create({ data: { code: `${tag}-${(made += 1)}`, customerId, status: 'IN_PROGRESS' } });
+    jobIds.push(other.id);
+    const image = { fileName: 'p.png', contentBase64: Buffer.from('QA').toString('base64') };
+    const save = (body: object, workOrderId = job.id) => call(phone.one, 'put', `/mobile/v1/forms/${formId}/draft`, { workOrderId, values: {}, ...body });
+    for (const id of [other.id, randomUUID()]) refused(await save({}, id), 404, 'NOT_FOUND');
+    const id = ok(await save({ signature: image, values: { photo: [image, image] } })).submissionId as string;
+    const photos = (await seen(id)).values.photo;
+    const stored = async () => (await prisma.safetyFormSubmission.findUniqueOrThrow({ where: { id } })) as unknown as { values: { photo?: string[] }; meta: { signatureUrl: string | null } };
+    const first = await stored();
+    expect(first.values.photo).toEqual([expect.stringMatching(/\/uploads\//), expect.stringMatching(/\/uploads\//)]);
+    ok(await save({ values: { note: 'QA', photo: photos } }));
+    expect(await stored()).toMatchObject({ values: { note: 'QA', photo: first.values.photo }, meta: { signatureUrl: first.meta.signatureUrl } });
+    ok(await save({ signature: null }));
+    expect((await stored()).meta.signatureUrl).toBeNull();
+    refused(await save({ values: { photo: 'not a picture' } }), 400, 'VALIDATION_ERROR');
+    refused(await save({ values: { photo: Array(11).fill(image) } }), 400, 'VALIDATION_ERROR');
+
+    // A draft that arrives together with the form itself does not take it back.
+    await Promise.all([save({ values: { note: 'QA' } }), call(phone.one, 'post', `/mobile/v1/forms/${formId}/submissions`, { workOrderId: job.id, values: { note: 'QA' } })]);
+    expect(await prisma.safetyFormSubmission.count({ where: { workOrderId: job.id, status: 'SUBMITTED' } })).toBe(1);
   });
 
   it('a second return is a new round and a new notice; earlier files stay unless they are changed', async () => {

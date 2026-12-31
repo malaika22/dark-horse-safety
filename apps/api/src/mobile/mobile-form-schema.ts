@@ -19,7 +19,7 @@ export type MobileFieldType = (typeof MOBILE_FIELD_TYPES)[number];
 
 /** Types that display something but collect no answer. */
 const DISPLAY_ONLY = new Set<string>(['STATIC_TEXT', 'STATIC_IMAGE', 'LINK', 'MIRROR', 'CALCULATOR']);
-/** Types whose answer is a file (URL string, or an inline { fileName, contentBase64 }). */
+/** Types whose answer is a file (URL string, or an inline { fileName, contentBase64 }); a PHOTO can also be a list of them. */
 export const FILE_TYPES = new Set<string>(['PHOTO', 'SIGNATURE', 'DRAWING']);
 const CHOICE_TYPES = new Set<string>(['DROPDOWN', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES']);
 
@@ -85,11 +85,21 @@ export function normalizeDefinition(raw: unknown): MobileDefinition {
   };
 }
 
+/** The form as it was when it was filled in (kept in the submission's meta), else as it is now. */
+export function definitionOf(meta: unknown, form: { definition: unknown }): MobileDefinition {
+  const kept = (meta as { definition?: MobileDefinition } | null)?.definition;
+  return Array.isArray(kept?.sections) ? kept : normalizeDefinition(form.definition);
+}
+
 const empty = (v: unknown) =>
   v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
+/** How many pictures one PHOTO answer can hold. */
+export const MAX_PHOTOS = 10;
+
+/** A new file, or the address of one that is stored already. */
 const isFileValue = (v: unknown) =>
-  typeof v === 'string' ||
+  (typeof v === 'string' && /^(https?:\/\/|\/uploads\/)\S+$/i.test(v)) ||
   (typeof v === 'object' && v !== null && typeof (v as { contentBase64?: unknown }).contentBase64 === 'string');
 
 /** Returns { fieldKey: [messages] }. Empty object means valid. Drafts skip required checks. */
@@ -145,7 +155,9 @@ export function validateValues(def: MobileDefinition, values: Record<string, unk
         break;
       default:
         if (FILE_TYPES.has(f.type)) {
-          if (!isFileValue(v)) add(f.key, 'Attach a file.');
+          const files = Array.isArray(v) && f.type === 'PHOTO' ? (v as unknown[]) : [v];
+          if (!files.every(isFileValue)) add(f.key, 'Attach a file.');
+          else if (files.length > MAX_PHOTOS) add(f.key, `Attach at most ${MAX_PHOTOS} photos.`);
         } else if (typeof v !== 'string') {
           add(f.key, 'Enter text.');
         } else {

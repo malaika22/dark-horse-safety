@@ -319,13 +319,31 @@ export class FormSubmitDto extends Idem {
   @IsOptional() @IsNumber() lat?: number;
   @ApiPropertyOptional({ example: -96.8 })
   @IsOptional() @IsNumber() lng?: number;
+  @ApiPropertyOptional({ example: 'SM-TAB-07', description: 'The device it was filled in on. Comes back in meta.' })
+  @IsOptional() @IsString() @MaxLength(100) deviceId?: string;
 }
 export class FormResubmitDto extends OmitType(FormSubmitDto, ['workOrderId'] as const) {}
+export class CorrectionDraftDto extends Idem {
+  @ApiProperty({ example: { hazard: 'H2S' }, description: 'The answers changed so far.' })
+  @IsObject() values!: Record<string, unknown>;
+  @ApiPropertyOptional({ example: 'Added the missing hazard' })
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
 export class CorrectionResubmitDto extends Idem {
   @ApiProperty({ example: { hazard: 'H2S' } })
   @IsObject() values!: Record<string, unknown>;
   @ApiPropertyOptional({ example: 'Signed and resent' })
   @IsOptional() @IsString() @MaxLength(500) note?: string;
+  @ApiPropertyOptional({ type: () => FileInput, description: 'A new signature. Without one the earlier signature stays.' })
+  @IsOptional() @ValidateNested() @Type(() => FileInput) signature?: FileInput;
+  @ApiPropertyOptional({ example: '2026-11-07T21:00:00.000Z' })
+  @IsOptional() @IsDateString() capturedAt?: string;
+  @ApiPropertyOptional({ example: 32.78 })
+  @IsOptional() @IsNumber() lat?: number;
+  @ApiPropertyOptional({ example: -96.8 })
+  @IsOptional() @IsNumber() lng?: number;
+  @ApiPropertyOptional({ example: 'SM-TAB-07', description: 'The device it was corrected on. Comes back in meta.' })
+  @IsOptional() @IsString() @MaxLength(100) deviceId?: string;
 }
 export class AdditionalFormDto extends Idem {
   @ApiProperty({ example: 'work-order-uuid' })
