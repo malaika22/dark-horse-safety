@@ -119,7 +119,7 @@ export function JobRow({ job, at }: { job: CrmWorkOrder; at?: "site" }) {
           : null,
         job.formsFiled ? `${count(job.formsFiled, "safety form")} filed` : "No safety forms filed",
       ]}
-      trailing={job.billed == null ? <span className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">Not billed</span> : money(job.billed)}
+      trailing={job.billed == null ? <span className="text-[12px] text-[#A1A1AA]">Not billed</span> : money(job.billed)}
     />
   );
 }
@@ -405,7 +405,7 @@ function BalancePanel({ customer }: { customer: Customer }) {
               { label: "First sale", value: figures.firstSale ? formatYardDate(figures.firstSale) : null },
             ]}
           />
-          <p className="mt-3 font-sans text-[12px] leading-5 text-[#71717B] readable:text-[#A1A1AA]">From the client&apos;s NetSuite customer list, as supplied by the client. The list gives no date for its balances.</p>
+          <p className="mt-3 font-sans text-[12px] leading-5 text-[#A1A1AA]">From the client&apos;s NetSuite customer list, as supplied by the client. The list gives no date for its balances.</p>
         </>
       ) : (
         <EmptyLine>No balance on file</EmptyLine>
@@ -498,7 +498,7 @@ export function BillingTab({ customer }: { customer: Customer }) {
               </div>
             )}
           </RecordPanel>
-          {hasUnits ? <p className="font-sans text-[12px] text-[#71717B] readable:text-[#A1A1AA]">Hours, days and miles are read from the item&apos;s name.</p> : null}
+          {hasUnits ? <p className="font-sans text-[12px] text-[#A1A1AA]">Hours, days and miles are read from the item&apos;s name.</p> : null}
         </>
       ) : (
         <RecordEmpty
@@ -1016,7 +1016,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
                 <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>
                   {money(figures.overdue)} overdue
                 </button>
-                <span className="text-[#71717B] readable:text-[#A1A1AA]">
+                <span className="text-[#A1A1AA]">
                   {figures.daysOverdue > 0 ? ` · ${count(figures.daysOverdue, "day")} overdue` : ""} · as supplied by the client
                 </span>
               </>

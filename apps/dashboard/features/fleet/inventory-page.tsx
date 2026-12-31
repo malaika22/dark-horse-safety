@@ -231,7 +231,7 @@ export function InventoryPage() {
       cell: (row) => (
         <div>
           <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.item}</p>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.vendor || ""}</p>
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.vendor || ""}</p>
         </div>
       ),
     },
@@ -251,7 +251,7 @@ export function InventoryPage() {
       cell: (row) => (
         <div>
           <p>{`${row.qty}${row.unit ? ` ${row.unit}` : ""}`}</p>
-          {row.countNote ? <p className="font-sans text-[12px] normal-case text-[#71717B]">Form: “{row.countNote}”</p> : null}
+          {row.countNote ? <p className="font-sans text-[12px] normal-case text-[#A1A1AA]">Form: “{row.countNote}”</p> : null}
         </div>
       ),
     },
@@ -259,7 +259,7 @@ export function InventoryPage() {
     {
       id: "status",
       header: "Status",
-      cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{row.status}</DashboardBadge>,
+      cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.status}</DashboardBadge>,
     },
     {
       id: "counted",
@@ -382,7 +382,7 @@ export function InventoryPage() {
           <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#E4E4E7]">
             Inventory / consumables
           </h1>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {typeStatus.length} item types · {lines.length} stock lines
           </p>
         </div>
@@ -496,12 +496,12 @@ export function InventoryPage() {
           }}
         />
       ) : locationGroups.length === 0 ? (
-        <p className="py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">{emptyMessage}</p>
+        <p className="py-10 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">{emptyMessage}</p>
       ) : (
         <div className="space-y-4">
           {locationGroups.map(([name, rows]) => (
             <section key={name} className="space-y-2">
-              <h2 className="font-sans text-[12px] uppercase text-[#71717B]">
+              <h2 className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {name} · {rows.length} {rows.length === 1 ? "LINE" : "LINES"}
               </h2>
               <DashboardDataTable
@@ -531,7 +531,7 @@ export function InventoryPage() {
       >
         <div className="space-y-3">
           <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Status</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Status</span>
             <DashboardSelect className={field} value={status} onChange={(e) => setParams({ status: e.target.value })}>
               <option value="">ANY</option>
               {STATUSES.map((value) => (
@@ -540,7 +540,7 @@ export function InventoryPage() {
             </DashboardSelect>
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Location</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Location</span>
             <DashboardSelect className={field} value={place} onChange={(e) => setParams({ place: e.target.value })}>
               <option value="">ANY</option>
               {[...new Set(lines.map((line) => line.place))]
@@ -640,7 +640,7 @@ export function InventoryPage() {
 function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       {children}
     </label>
   );

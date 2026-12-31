@@ -83,7 +83,7 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
-      <span className="shrink-0 font-sans text-[12px] uppercase text-[#71717B]">
+      <span className="shrink-0 font-sans text-[12px] uppercase text-[#A1A1AA]">
         {label}
       </span>
       <div className="min-w-0 max-w-[65%] text-right font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -166,11 +166,11 @@ export function TaskDetailsDrawer({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 scrollbar-hidden">
           {loading && !task ? (
-            <p className="py-8 font-sans text-[13px] uppercase text-[#71717B]">
+            <p className="py-8 font-sans text-[13px] uppercase text-[#A1A1AA]">
               Loading…
             </p>
           ) : !task ? (
-            <p className="py-8 font-sans text-[13px] uppercase text-[#71717B]">
+            <p className="py-8 font-sans text-[13px] uppercase text-[#A1A1AA]">
               Task not found
             </p>
           ) : (
@@ -181,7 +181,6 @@ export function TaskDetailsDrawer({
               <DetailRow label="Status">
                 <DashboardBadge
                   variant={status === "OVERDUE" ? "error" : status === "COMPLETE" ? "success" : "neutral"}
-                  pill
                 >
                   {status}
                 </DashboardBadge>
@@ -195,7 +194,6 @@ export function TaskDetailsDrawer({
                         ? "neutral"
                         : "warning"
                   }
-                  pill
                 >
                   {task.priority}
                 </DashboardBadge>
@@ -230,7 +228,7 @@ export function TaskDetailsDrawer({
                     quoteLabel
                   )}
                   {task.quote ? (
-                    <p className="font-sans text-[12px] uppercase leading-snug text-[#71717B]">
+                    <p className="font-sans text-[12px] uppercase leading-snug text-[#A1A1AA]">
                       Pinned to V{task.quote.revision ?? 1}. If the quote is
                       revised, this task keeps referencing that version unless
                       re-pinned.
@@ -265,7 +263,7 @@ export function TaskDetailsDrawer({
               </DetailRow>
               {task.notes ? (
                 <div className="border-b-[0.5px] border-[#27272A] py-3 last:border-b-0">
-                  <p className="mb-2 font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="mb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
                     Notes
                   </p>
                   <p className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]">

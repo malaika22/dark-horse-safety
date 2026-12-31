@@ -87,7 +87,7 @@ function AffectedPanel({ title, note, children }: { title: string; note: string;
           icon="lightning"
           title={title}
           trailing={
-            <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] md:text-[13px]">
+            <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#A1A1AA] md:text-[13px]">
               {note}
             </span>
           }
@@ -103,10 +103,10 @@ function AffectedLine({ title, note, badge }: { title: React.ReactNode; note?: R
     <div className="flex items-center justify-between gap-3 px-4 py-3.5 font-sans text-[13px] uppercase readable:normal-case sm:px-5">
       <div className="min-w-0">
         <p className="truncate text-[#E4E4E7]">{title}</p>
-        {note ? <p className="mt-1 text-[12px] leading-relaxed text-[#71717B] readable:text-[#A1A1AA]">{note}</p> : null}
+        {note ? <p className="mt-1 text-[12px] leading-relaxed text-[#A1A1AA]">{note}</p> : null}
       </div>
       {badge?.label ? (
-        <DashboardBadge variant={badge.variant} pill className="shrink-0">
+        <DashboardBadge variant={badge.variant} className="shrink-0">
           {badge.label}
         </DashboardBadge>
       ) : null}
@@ -116,7 +116,7 @@ function AffectedLine({ title, note, badge }: { title: React.ReactNode; note?: R
 
 const notMet = (name?: string | null) => (name ? <span className="text-[#FF6B7A]">Not met: {name}</span> : null);
 const quietLine = (text: string) => (
-  <p className="px-4 py-3 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA] sm:px-5">{text}</p>
+  <p className="px-4 py-3 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] sm:px-5">{text}</p>
 );
 
 type RequirementFilters = {
@@ -781,7 +781,6 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
         cell: (row) => (
           <DashboardBadge
             variant={row.status.variant}
-            pill
             className="max-w-full"
           >
             {row.status.label}
@@ -813,7 +812,6 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
         cell: (row) => (
           <DashboardBadge
             variant={row.evidence.variant}
-            pill
             className="max-w-full"
           >
             {row.evidence.label}
@@ -827,7 +825,6 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
         cell: (row) => (
           <DashboardBadge
             variant={row.enforcement.variant}
-            pill
             className="max-w-full"
           >
             {row.enforcement.label}
@@ -925,7 +922,7 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
                 filtersApplied ? (
-                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                  <FilterCheckMarkIcon className="shrink-0 text-[#A1A1AA]" />
                 ) : undefined
               }
               onClick={() => {

@@ -20,13 +20,13 @@ function KvRow({
   const muted = !value?.trim();
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
-      <span className="shrink-0 font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#71717B]">
+      <span className="shrink-0 font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#A1A1AA]">
         {label}
       </span>
       <span
         className={cn(
           "min-w-0 text-right font-sans text-[12px] font-normal uppercase readable:normal-case",
-          muted ? "text-[#3F3F46]" : "text-[#E4E4E7]",
+          muted ? "text-[#A1A1AA]" : "text-[#E4E4E7]",
         )}
       >
         {show}
@@ -45,7 +45,7 @@ function InfoBox({ children }: { children: React.ReactNode }) {
 
 function MetaLine({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-4 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+    <p className="mb-4 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
       {children || "—"}
     </p>
   );
@@ -159,14 +159,14 @@ export function ResolveClockOutModal({
       </InfoBox>
       {entering ? (
         <label className="mt-4 block">
-          <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+          <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
             Clock-out time (CT)
           </span>
           <input
             type="time"
             value={clockOut}
             onChange={(e) => setClockOut(e.target.value)}
-            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
+            className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </label>
       ) : null}

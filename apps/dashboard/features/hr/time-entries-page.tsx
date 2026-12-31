@@ -138,7 +138,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     className: "w-[140px]",
     cell: (entry) =>
       isClientEntry(entry) ? (
-        <span className={quiet}>Client timesheet</span>
+        <DashboardBadge>Client timesheet</DashboardBadge>
       ) : (
         <DashboardBadge variant={entry.status === "APPROVED" ? "success" : canApprove(entry) ? "warning" : "offline"}>{statusWords(entry.status)}</DashboardBadge>
       ),

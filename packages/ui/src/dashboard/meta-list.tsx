@@ -27,7 +27,7 @@ export function DashboardMetaRow({
           {title}
         </p>
         {subtitle ? (
-          <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B]">
+          <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-snug text-[#A1A1AA]">
             {subtitle}
           </p>
         ) : null}
@@ -78,7 +78,7 @@ export function DashboardMetricGrid({
           key={item.label}
           className="rounded-lg border-[0.5px] border-divider bg-[#18181B] px-3 py-3"
         >
-          <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
+          <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA]">
             {item.label}
           </p>
           <p className="mt-2 font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
@@ -119,7 +119,7 @@ export function DashboardPageHeader({
           {title}
         </h2>
         {subtitle ? (
-          <p className="mt-2 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+          <p className="mt-2 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
             {subtitle}
           </p>
         ) : null}

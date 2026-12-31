@@ -54,7 +54,7 @@ export function DashboardEntityHeader({
                 {title}
               </h3>
               {status ? (
-                <DashboardBadge variant={status.variant ?? "success"} pill>
+                <DashboardBadge variant={status.variant ?? "success"}>
                   {status.label}
                 </DashboardBadge>
               ) : null}
@@ -68,11 +68,11 @@ export function DashboardEntityHeader({
                     title={`${item.label}: ${item.value}`}
                   >
                     {item.icon ? (
-                      <span className="inline-flex shrink-0 text-[#71717B]">
+                      <span className="inline-flex shrink-0 text-[#A1A1AA]">
                         {item.icon}
                       </span>
                     ) : null}
-                    <span className="truncate font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+                    <span className="truncate font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
                       {item.value}
                     </span>
                   </div>

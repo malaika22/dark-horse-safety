@@ -338,7 +338,7 @@ export function TimeOffPage() {
         id: "type",
         header: "Type",
         cell: (row: HrTimeOffRequest) => (
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {row.type}
           </span>
         ),
@@ -360,7 +360,7 @@ export function TimeOffPage() {
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">
               {shortDay(row.endDate)}
             </p>
-            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#6B6B6B]">
+            <p className="mt-0.5 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
               {row.dayCount} day{row.dayCount === 1 ? "" : "s"}
               {Number(row.hoursRequested) > 0 ? ` · ${Number(row.hoursRequested).toFixed(1)}h` : ""}
               {row.durationMode === "PARTIAL" ? " · part day" : ""}
@@ -388,7 +388,7 @@ export function TimeOffPage() {
                 ? "text-[#7A9E8C]"
                 : row.coverage === "NEEDED"
                   ? "text-[#E8A0A0]"
-                  : "text-[#71717B]",
+                  : "text-[#A1A1AA]",
             )}
           >
             {row.coverage ?? "—"}
@@ -399,7 +399,7 @@ export function TimeOffPage() {
         id: "requested",
         header: "Requested Date",
         cell: (row) => (
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {shortDay(row.requestedAt)}
           </span>
         ),
@@ -408,7 +408,7 @@ export function TimeOffPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge variant={statusVariant(row.status)} pill>
+          <DashboardBadge variant={statusVariant(row.status)}>
             {timeOffStatusLabel(row.status)}
           </DashboardBadge>
         ),
@@ -510,7 +510,7 @@ export function TimeOffPage() {
                   "h-8 rounded-md px-3.5 font-sans text-[12px] font-normal uppercase transition-colors",
                   view === mode
                     ? "bg-[#3A3A3A] text-[#E4E4E7]"
-                    : "text-[#71717B] hover:text-[#C8C8C8]",
+                    : "text-[#A1A1AA] hover:text-[#C8C8C8]",
                 )}
               >
                 {mode}
@@ -521,7 +521,7 @@ export function TimeOffPage() {
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <div className="relative min-w-0 w-full max-w-[360px] flex-1">
-                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#A1A1AA]">
                   <SearchIcon />
                 </span>
                 <input
@@ -532,7 +532,7 @@ export function TimeOffPage() {
                   }}
                   placeholder={canDecide ? "Search name, code, date, reason" : "Search name, code, date"}
                   aria-label="Search time off"
-                  className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
+                  className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
                 />
               </div>
 
@@ -705,7 +705,7 @@ export function TimeOffPage() {
             ] as const
           ).filter(([key]) => canDecide || key !== "type").map(([key, label, options]) => (
             <label key={key} className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {label}
               </span>
               <DashboardSelect

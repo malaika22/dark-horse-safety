@@ -28,11 +28,11 @@ export function DashboardActivityRow({
         <p className="font-sans text-[12px] font-normal uppercase leading-snug text-[#E4E4E7] md:text-[13px] md:leading-none">
           {title}
         </p>
-        <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px] md:leading-none">
+        <p className="mt-1.5 font-sans text-[12px] font-normal uppercase leading-snug text-[#A1A1AA] md:text-[13px] md:leading-none">
           {subtitle}
         </p>
       </div>
-      <DashboardBadge variant={statusVariant} pill className="shrink-0 self-start md:self-auto">
+      <DashboardBadge variant={statusVariant} className="shrink-0 self-start md:self-auto">
         {status}
       </DashboardBadge>
     </li>

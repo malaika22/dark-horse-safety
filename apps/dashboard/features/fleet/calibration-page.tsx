@@ -289,7 +289,7 @@ export function CalibrationPage() {
         id: "result",
         header: "Result",
         cell: (row) => (
-          <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
+          <DashboardBadge variant={fleetBadgeTone(row.resultTone)}>
             {sentenceCase(row.resultLabel)}
           </DashboardBadge>
         ),
@@ -298,7 +298,7 @@ export function CalibrationPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
+          <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
             {sentenceCase(row.statusLabel)}
           </DashboardBadge>
         ),

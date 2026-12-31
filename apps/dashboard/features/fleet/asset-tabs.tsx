@@ -154,7 +154,7 @@ function CheckRow({ check, openTab }: { check: FleetAssetCheck; openTab: (id: st
             <PersonLink person={check.person} />
           </div>
         ) : null}
-        <div className="text-[12px] text-[#71717B] readable:text-[#A1A1AA]">Source: {source(check.source)}</div>
+        <div className="text-[12px] text-[#A1A1AA]">Source: {source(check.source)}</div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <DashboardBadge variant={state.variant}>{state.label}</DashboardBadge>
@@ -458,7 +458,7 @@ export function CalibrationTab({ asset, version }: TabProps) {
               { label: "Result", value: calibrationResult(current.result).label },
             ]}
           />
-          <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">{current.basis}</p>
+          <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#A1A1AA]">{current.basis}</p>
         </RecordPanel>
       ) : null}
       <RecordPanel title={`Every calibration on file · ${data.total.toLocaleString("en-US")}`} icon="document">
@@ -705,7 +705,7 @@ function OtherPhotos({ asset, version, page, onPage }: TabProps & { page: number
         <RecordLoad what="photos" error={error} onRetry={reload} />
       ) : (
         <div aria-busy={busy} className={cn(busy && "opacity-60")}>
-          <p className="mb-3 font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#71717B] readable:text-[#A1A1AA]">
+          <p className="mb-3 font-sans text-[12px] uppercase readable:normal-case leading-5 text-[#A1A1AA]">
             From the forms that list this asset, newest first. Most show the other assets on the same form.
           </p>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
@@ -714,7 +714,7 @@ function OtherPhotos({ asset, version, page, onPage }: TabProps & { page: number
                 <a href={photo.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#141414]">
                   {/* eslint-disable-next-line @next/next/no-img-element -- R2 photos, not optimised by next/image */}
                   <img src={photo.url} alt={[photo.formName, photo.columnName].filter(Boolean).join(", ") || "Form photo"} loading="lazy" className="h-24 w-full object-cover" />
-                  <span aria-hidden className="block truncate px-2 py-1 font-sans text-[11px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                  <span aria-hidden className="block truncate px-2 py-1 font-sans text-[11px] uppercase readable:normal-case text-[#A1A1AA]">
                     {sentenceCase(photo.columnName ?? photo.formName ?? "Photo")}
                   </span>
                 </a>

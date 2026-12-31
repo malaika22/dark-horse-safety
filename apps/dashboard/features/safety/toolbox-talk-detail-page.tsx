@@ -89,7 +89,7 @@ export function ToolboxTalkDetailPage() {
   if (!talk) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading toolbox talk...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading toolbox talk...</p>
       </div>
     );
   }
@@ -98,7 +98,7 @@ export function ToolboxTalkDetailPage() {
     { id: "company", header: "Company", cell: (row) => row.company || "—" },
     { id: "signed", header: "Signed", cell: (row) => (row.signed ? "Yes" : "No") },
     { id: "method", header: "Method", cell: (row) => row.method },
-    { id: "role", header: "Role", cell: (row) => <DashboardBadge pill variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
+    { id: "role", header: "Role", cell: (row) => <DashboardBadge variant={roleTone(row.role)}>{row.role}</DashboardBadge> },
   ];
   const before = [formatYardDate(talk.dateOn), talk.location !== "—" && talk.location].filter(Boolean).join(" · ");
   const after = [talk.rosterNumber && `roster ${talk.rosterNumber}`, talk.source].filter(Boolean).map((fact) => ` · ${fact}`).join("");
@@ -113,11 +113,11 @@ export function ToolboxTalkDetailPage() {
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
         <h1 className="font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{talk.id} · {talk.topic}</h1>
-        <p className="text-xs uppercase text-[#71717B]">{before} · facilitator <RecordLink href={talk.links?.people[talk.instructor ?? talk.facilitator]}>{talk.facilitator}</RecordLink>{after}</p>
+        <p className="text-xs uppercase text-[#A1A1AA]">{before} · facilitator <RecordLink href={talk.links?.people[talk.instructor ?? talk.facilitator]}>{talk.facilitator}</RecordLink>{after}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <DashboardBadge pill variant={talk.missing ? "warning" : talk.status === "COMPLETE" ? "success" : "operations"}>{talk.status}</DashboardBadge>
-          <span className="text-[12px] uppercase text-[#71717B]">{talk.attendance.length} attendees · expected {talk.expected || "not recorded"}</span>
-          {talk.missing ? <DashboardBadge pill variant="error">{talk.absences} missing</DashboardBadge> : null}
+          <DashboardBadge variant={talk.missing ? "warning" : talk.status === "COMPLETE" ? "success" : "operations"}>{talk.status}</DashboardBadge>
+          <span className="text-[12px] uppercase text-[#A1A1AA]">{talk.attendance.length} attendees · expected {talk.expected || "not recorded"}</span>
+          {talk.missing ? <DashboardBadge variant="error">{talk.absences} missing</DashboardBadge> : null}
         </div>
         {talk.readOnlyReason ? <p className="mt-2 text-[12px] uppercase text-[#E6D7A2]">{talk.readOnlyReason}</p> : null}
       </div>
@@ -137,14 +137,14 @@ export function ToolboxTalkDetailPage() {
                 <DashboardToolbarButton type="submit" disabled={!name.trim()}>Add attendee</DashboardToolbarButton>
               </form>
             ) : null}
-            {talk.attendance.length ? <DashboardDataTable fixedLayout columns={columns} rows={talk.attendance} getRowId={(row) => row.id ?? row.name} /> : <p className="text-sm text-[#71717B]">No attendees recorded yet.</p>}
+            {talk.attendance.length ? <DashboardDataTable fixedLayout columns={columns} rows={talk.attendance} getRowId={(row) => row.id ?? row.name} /> : <p className="text-sm text-[#A1A1AA]">No attendees recorded yet.</p>}
           </DashboardPanel>
         </div>
         <DashboardPanel className="space-y-2 p-4">
           <PanelTitle>History</PanelTitle>
           {talk.history?.length ? talk.history.map((item, index) => (
-            <div key={index}><p className="text-[12px] uppercase text-[#E4E4E7]">{item.text}</p><p className="text-[12px] uppercase text-[#71717B]">{item.meta}</p></div>
-          )) : <p className="text-sm text-[#71717B]">{talk.readOnlyReason ? "Loaded from the client's training rosters; no changes in the app." : "No changes yet."}</p>}
+            <div key={index}><p className="text-[12px] uppercase text-[#E4E4E7]">{item.text}</p><p className="text-[12px] uppercase text-[#A1A1AA]">{item.meta}</p></div>
+          )) : <p className="text-sm text-[#A1A1AA]">{talk.readOnlyReason ? "Loaded from the client's training rosters; no changes in the app." : "No changes yet."}</p>}
         </DashboardPanel>
       </div>
     </div>

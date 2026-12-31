@@ -60,7 +60,7 @@ const COLUMNS: RecordColumn<RecurringSeriesJob>[] = [
         <span className={quiet}>Nobody assigned</span>
       ),
   },
-  { id: "billed", header: "Billed", align: "right", className: "w-[130px]", cell: (row) => (row.billed == null ? <span className={quiet}>Not billed</span> : money(row.billed)) },
+  { id: "billed", header: "Billed", align: "right", strong: true, className: "w-[130px]", cell: (row) => (row.billed == null ? <span className={quiet}>Not billed</span> : money(row.billed)) },
 ];
 
 export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {

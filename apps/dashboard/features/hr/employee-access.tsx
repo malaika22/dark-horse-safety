@@ -31,7 +31,7 @@ export const roleLabel = (role: HrLoginRole) =>
   ROLES.find((r) => r.value === role)?.label ?? role;
 
 export const LABEL =
-  "mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]";
+  "mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]";
 export const NOTE = "font-sans text-[13px] leading-relaxed text-[#A1A1AA]";
 export const INPUT =
   "h-10 w-full rounded-lg border-[0.5px] border-[#3F3F46] bg-[#18181B] px-3 font-sans text-[13px] text-[#E4E4E7] outline-none focus:border-[#71717B]";

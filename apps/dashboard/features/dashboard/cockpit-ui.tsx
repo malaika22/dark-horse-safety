@@ -35,7 +35,7 @@ export function Icon({
 export function SectionHead({ title, href, action }: { title: string; href?: string; action?: string }) {
   return (
     <div className="mb-2 flex items-center justify-between">
-      <h2 className="font-sans text-[13px] uppercase leading-5 text-[#71717B] readable:text-[#A1A1AA]">{title}</h2>
+      <h2 className="font-sans text-[13px] uppercase leading-5 text-[#A1A1AA]">{title}</h2>
       {href && action ? (
         <Link href={href} className="flex items-center gap-0.5 font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7] hover:text-white">
           {action}
@@ -54,7 +54,7 @@ export function Legend({ items }: { items: Array<{ color: string; label: string 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {items.map((i) => (
-        <span key={i.label} className="flex items-center gap-1.5 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+        <span key={i.label} className="flex items-center gap-1.5 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">
           <Dot color={i.color} />
           {i.label}
         </span>
@@ -91,7 +91,7 @@ export function Row({
 }) {
   return (
     <div className="flex items-center justify-between gap-3 py-1">
-      <span className="flex min-w-0 items-center gap-2 font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+      <span className="flex min-w-0 items-center gap-2 font-sans text-[13px] uppercase leading-5 text-[#A1A1AA]">
         {icon ? <Icon icon={icon} /> : null}
         <span className="truncate">{label}</span>
       </span>
@@ -128,7 +128,7 @@ export function StatCard({
         <p className="font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em]" style={{ color: tone ?? "#E4E4E7" }}>
           {value}
         </p>
-        {meta ? <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{meta}</p> : null}
+        {meta ? <p className="font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">{meta}</p> : null}
       </div>
     </DashboardPanel>
   );
@@ -141,16 +141,16 @@ export function StatCard({
   );
 }
 
-/** Figma "Chip": rounded-full, 12px uppercase. */
+/** The status label of DashboardBadge, by tone. */
 export function Pill({ children, tone }: { children: React.ReactNode; tone: "green" | "amber" | "red" | "grey" }) {
   const map = {
-    green: "bg-[#032E15] text-[#05DF72]",
-    amber: "bg-[#461901] text-[#FFB900]",
+    green: "bg-[#173404] text-[#C0DD97]",
+    amber: "bg-[#412402] text-[#FAC775]",
     red: "bg-[#460809] text-[#FF6467]",
-    grey: "bg-[#27272A] text-[#71717B]",
+    grey: "bg-[#2A2A2F] text-[#C4C4CC]",
   } as const;
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 font-sans text-[12px] uppercase leading-4 ${map[tone]}`}>
+    <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 font-sans text-[12px] uppercase leading-4 ${map[tone]}`}>
       {children}
     </span>
   );

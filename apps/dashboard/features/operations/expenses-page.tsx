@@ -69,7 +69,7 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
       </>
     ),
   },
-  { id: "amount", header: "Amount", align: "right", className: "w-[110px]", cell: (row) => money(row.amount) },
+  { id: "amount", header: "Amount", align: "right", strong: true, className: "w-[110px]", cell: (row) => money(row.amount) },
 ];
 
 /** Operations → Expenses: every company expense, the client's card history and what is added here, as one list. */

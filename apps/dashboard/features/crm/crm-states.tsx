@@ -284,7 +284,7 @@ export function CrmStatePanel({
       <h3 className="mt-4 font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">
         {title}
       </h3>
-      <p className="mt-2 max-w-[28rem] font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+      <p className="mt-2 max-w-[28rem] font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
         {description}
       </p>
       {actions ? (

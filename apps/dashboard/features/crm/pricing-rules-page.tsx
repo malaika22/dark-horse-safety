@@ -95,7 +95,7 @@ function FilterCheckMarkIcon({ className }: { className?: string }) {
 
 function countTrailing(label: string) {
   return (
-    <span className="font-sans text-[12px] font-normal uppercase text-[#71717B] md:text-[13px]">
+    <span className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA] md:text-[13px]">
       {label}
     </span>
   );
@@ -630,7 +630,6 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
         cell: (row) => (
           <DashboardBadge
             variant={row.status.variant}
-            pill
             className="max-w-full"
           >
             {row.status.label}
@@ -647,7 +646,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
       {
         id: "listPrice",
         header: "List price",
-        align: "right",
+        align: "right", strong: true,
         className: "hidden min-w-[90px] max-w-[130px] sm:table-cell",
         cell: (row) => row.listPrice ?? "No list price",
       },
@@ -846,7 +845,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
             <DashboardToolbarButton
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
-                filtersApplied ? <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" /> : undefined
+                filtersApplied ? <FilterCheckMarkIcon className="shrink-0 text-[#A1A1AA]" /> : undefined
               }
               onClick={() => {
                 setDraftFilters(appliedFilters);
@@ -939,7 +938,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
           </div>
           <div className="divide-y divide-[#27272A] pb-1">
             {sidePanels.rateChanges.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#A1A1AA] sm:px-5">
                 No price has been changed yet
               </p>
             ) : (
@@ -952,14 +951,14 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
                     <p className="shrink-0 font-sans text-[13px] uppercase">
                       {item.from && item.from !== "—" ? (
                         <>
-                          <span className="text-[#71717B] line-through">{item.from}</span>
-                          <span className="mx-1.5 text-[#71717B]">→</span>
+                          <span className="text-[#A1A1AA] line-through">{item.from}</span>
+                          <span className="mx-1.5 text-[#A1A1AA]">→</span>
                         </>
                       ) : null}
                       <span className="font-normal text-[#F5A623]">{item.to}</span>
                     </p>
                   </div>
-                  <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                  <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                     {[
                       item.cycle,
                       item.changedBy && item.changedBy !== "—" ? `Changed by ${item.changedBy}` : null,
@@ -987,7 +986,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
           </div>
           <div className="divide-y divide-[#27272A] pb-1">
             {sidePanels.scheduleChanges.length === 0 ? (
-              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#71717B] sm:px-5">
+              <p className="px-4 py-3 font-sans text-[12px] uppercase text-[#A1A1AA] sm:px-5">
                 No price starts or ends on a set date
               </p>
             ) : (
@@ -1003,10 +1002,10 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
                       </p>
                       {item.from && item.to ? (
                         <p className="shrink-0 font-sans text-[13px] uppercase">
-                          <span className="text-[#71717B] line-through">
+                          <span className="text-[#A1A1AA] line-through">
                             {item.from}
                           </span>
-                          <span className="mx-1.5 text-[#71717B]">→</span>
+                          <span className="mx-1.5 text-[#A1A1AA]">→</span>
                           <span className="font-normal text-[#4ADE80]">
                             {item.to}
                           </span>
@@ -1017,7 +1016,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
                         </p>
                       )}
                     </div>
-                    <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">
+                    <p className="mt-2 font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">
                       {[
                         item.cycle,
                         item.scheduledBy

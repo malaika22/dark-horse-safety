@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  DashboardBadge,
   DashboardBulkSelectBar,
   DashboardExportMenu,
   DashboardFilterChips,
@@ -228,28 +229,43 @@ function QuotesFiltersDrawer({
 /* ─── page ──────────────────────────────────────────────────── */
 
 /** What came after a quote, for its row. Dates only: the client's files hold no answer to any quote. */
-function AfterCell({ quote }: { quote: CrmQuote }) {
+function AfterCell({ quote }: { quote: QuoteRow }) {
   const possible = quote.possibleJobs ?? 0;
   const [job, ...more] = quote.workOrders ?? [];
   if (job) {
     return (
       <>
-        Became <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code ?? "a job"}</RecordLink>
-        {more.length ? <span className={cn("block", quiet)}>and {count(more.length, "more job")}</span> : null}
+        <DashboardBadge variant="success">Became a job</DashboardBadge>
+        <span className={cn("block", quiet)}>
+          <RecordLink href={`/operations/work-orders/${job.id}`}>{job.code ?? "Open it"}</RecordLink>
+          {more.length ? ` and ${count(more.length, "more job")}` : null}
+        </span>
       </>
     );
   }
   if (possible) {
     return (
       <>
-        <RecordLink href={`/crm/quotes/${quote.id}?tab=jobs`} className={plainLink}>{count(possible, "possible job")}</RecordLink>
-        <span className={cn("block", quiet)}>Same item and price</span>
+        <DashboardBadge variant="success">Likely job found</DashboardBadge>
+        <span className={cn("block", quiet)}>
+          <RecordLink href={`/crm/quotes/${quote.id}?tab=jobs`} className={plainLink}>{count(possible, "possible job")}</RecordLink>, same item and price
+        </span>
       </>
     );
   }
-  if (quote.after === "LATER" && quote.nextJobDay) return <span className={quiet}>Next job {formatYardDate(quote.nextJobDay)}</span>;
-  return <span className={quiet}>{quote.after ? "No job since" : "Not sent yet"}</span>;
+  if (quote.after === "LATER" && quote.nextJobDay) {
+    return (
+      <>
+        <DashboardBadge>Other job since</DashboardBadge>
+        <span className={cn("block", quiet)}>Next job {formatYardDate(quote.nextJobDay)}</span>
+      </>
+    );
+  }
+  if (quote.toFollowUp) return <DashboardBadge variant="warning">To follow up</DashboardBadge>;
+  return <DashboardBadge>{quote.after ? "No job since" : "Not sent yet"}</DashboardBadge>;
 }
+
+type QuoteRow = CrmQuote & { toFollowUp?: boolean };
 
 const quiet = "text-[#A1A1AA]";
 const plainLink = "no-underline hover:underline focus-visible:underline";
@@ -258,7 +274,7 @@ const repName = (quote: CrmQuote) => (quote.owner ? [quote.owner.firstName, quot
 const statusWords = ({ status, after }: CrmQuote) => (status === "SENT" && after !== "JOB" ? "Sent, no answer on file" : quoteStatus(status).label);
 const APPROVALS: Record<string, string> = { APPROVED: "Approved by the customer", REJECTED: "Turned down by the customer" };
 
-const COLUMNS: RecordColumn<CrmQuote>[] = [
+const COLUMNS: RecordColumn<QuoteRow>[] = [
   {
     id: "customer",
     header: "Customer and contact",
@@ -293,8 +309,8 @@ const COLUMNS: RecordColumn<CrmQuote>[] = [
     ),
   },
   { id: "rep", header: "Rep", className: "w-[140px]", cell: (quote) => (repName(quote) ? personCase(repName(quote)!) : <span className={quiet}>No rep</span>) },
-  { id: "after", header: "After the quote", className: "w-[150px]", cell: (quote) => <AfterCell quote={quote} /> },
-  { id: "amount", header: "Amount", align: "right", className: "w-[125px]", cell: ({ amount }) => money(Number(amount) || 0) },
+  { id: "after", header: "After the quote", className: "w-[170px]", cell: (quote) => <AfterCell quote={quote} /> },
+  { id: "amount", header: "Amount", align: "right", strong: true, className: "w-[125px]", cell: ({ amount }) => money(Number(amount) || 0) },
 ];
 
 export function QuotesPage() {
@@ -366,7 +382,8 @@ function QuoteList() {
     list.reload();
     figures.reload();
   };
-  const rows = list.data?.items ?? [];
+  const followUps = new Set(figures.data?.followUpIds);
+  const rows: QuoteRow[] = (list.data?.items ?? []).map((quote) => ({ ...quote, toFollowUp: followUps.has(quote.id) }));
   const total = list.data?.total ?? 0;
 
   const bulkOpen = selectedIds.length > 0;

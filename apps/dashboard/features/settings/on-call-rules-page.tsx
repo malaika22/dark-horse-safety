@@ -88,8 +88,8 @@ export function OnCallRulesPage() {
       </div>
       <SettingsPanel className="p-4">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>On-call rules</h3>
-        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Configure rotation constraints and mobile publishing behavior.</p>
-        <div className="mt-4 flex items-center justify-between border-b-[0.5px] border-[#27272A] pb-2 font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">Configure rotation constraints and mobile publishing behavior.</p>
+        <div className="mt-4 flex items-center justify-between border-b-[0.5px] border-[#27272A] pb-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
           <span>Rule</span><span>Enabled</span>
         </div>
         {RULES.map((rule) => {
@@ -106,7 +106,7 @@ export function OnCallRulesPage() {
       </SettingsPanel>
       <SettingsPanel className="p-4">
         <h3 className="font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]">Shift window and check-in area</h3>
-        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Shown on the technician&apos;s on-call shift. Times are Texas time; an end before the start is the next day.</p>
+        <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">Shown on the technician&apos;s on-call shift. Times are Texas time; an end before the start is the next day.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <TextField label="Shift start" type="time" value={form.shiftStart ?? ""} onChange={(v) => setForm({ ...form, shiftStart: v || null })} />
           <TextField label="Shift end" type="time" value={form.shiftEnd ?? ""} onChange={(v) => setForm({ ...form, shiftEnd: v || null })} />
@@ -152,7 +152,7 @@ function pickRules(row: OnCallRules): OnCallRules {
 function TextField({ label, type = "text", value, onChange }: { label: string; type?: "text" | "time" | "number"; value: string; onChange: (value: string) => void }) {
   return (
     <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       <input type={type} min={type === "number" ? 1 : undefined} className="mt-1 w-full bg-transparent font-sans text-[14px] text-[#E4E4E7] outline-none [color-scheme:dark]" value={value} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
@@ -161,9 +161,9 @@ function TextField({ label, type = "text", value, onChange }: { label: string; t
 function NumberCard({ label, unit, value, onChange }: { label: string; unit: string; value: number; onChange: (value: number) => void }) {
   return (
     <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       <input type="number" min={0} className="mt-1 w-full bg-transparent font-sans text-[28px] font-[590] text-[#E4E4E7] outline-none" value={value} onChange={(event) => onChange(Number(event.target.value))} />
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">{unit}</span>
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{unit}</span>
     </label>
   );
 }

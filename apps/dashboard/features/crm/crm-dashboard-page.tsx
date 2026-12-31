@@ -215,7 +215,7 @@ function TopCustomers({ data }: { data: Summary }) {
       header: "Customer",
       cell: (c) => <RecordLink href={`/crm/accounts/${c.id}`}>{nameCase(c.name)}</RecordLink>,
     },
-    { id: "billed", header: "Billed", align: "right", cell: (c) => (c.billed === null ? <Quiet>Not billed yet</Quiet> : money(c.billed)) },
+    { id: "billed", header: "Billed", align: "right", strong: true, cell: (c) => (c.billed === null ? <Quiet>Not billed yet</Quiet> : money(c.billed)) },
     { id: "share", header: "Of total", align: "right", cell: (c) => (c.billed === null || !total ? <Quiet>None</Quiet> : `${((c.billed / total) * 100).toFixed(1)}%`) },
     ...(compared
       ? [
@@ -296,7 +296,7 @@ function ByRep({ data }: { data: Summary }) {
         </span>
       ),
     },
-    { id: "billed", header: "Billed", align: "right", cell: (r) => (r.billed ? <RecordLink href={to.customers("billed", r.id)}>{money(r.billed)}</RecordLink> : <Quiet>None</Quiet>) },
+    { id: "billed", header: "Billed", align: "right", strong: true, cell: (r) => (r.billed ? <RecordLink href={to.customers("billed", r.id)}>{money(r.billed)}</RecordLink> : <Quiet>None</Quiet>) },
     {
       id: "quotes",
       header: "Quotes",

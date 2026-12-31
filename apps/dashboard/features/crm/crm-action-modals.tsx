@@ -48,7 +48,7 @@ export function CrmPickModal({
           {title}
         </DialogTitle>
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B] readable:text-[#A1A1AA]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             {label}
           </span>
           <DashboardSelect
@@ -114,7 +114,7 @@ export function CrmHistoryModal({
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {events.length === 0 ? (
-            <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+            <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
               No history events
             </p>
           ) : (
@@ -127,11 +127,11 @@ export function CrmHistoryModal({
                   {ev.label}
                 </p>
                 {ev.detail ? (
-                  <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                  <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                     {ev.detail}
                   </p>
                 ) : null}
-                <p className="mt-1.5 font-sans text-[12px] uppercase readable:normal-case tabular-nums text-[#71717B] readable:text-[#A1A1AA]">
+                <p className="mt-1.5 font-sans text-[12px] uppercase readable:normal-case tabular-nums text-[#A1A1AA]">
                   {ev.at}
                 </p>
               </div>
@@ -182,7 +182,7 @@ export function CrmConfirmModal({
           {title}
         </DialogTitle>
         {description ? (
-          <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
+          <p className="mt-3 font-sans text-[13px] leading-relaxed tracking-[-0.01em] text-[#A1A1AA]">
             {description}
           </p>
         ) : null}
@@ -274,7 +274,7 @@ export function CrmPromptFieldsModal({
         <div className="mt-4 space-y-3">
           {fields.map((f) => (
             <label key={f.key} className="block space-y-1.5">
-              <span className="font-sans text-[12px] uppercase text-[#71717B] readable:text-[#A1A1AA]">
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {f.label}
               </span>
               <DashboardInput

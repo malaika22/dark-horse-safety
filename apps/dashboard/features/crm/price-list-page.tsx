@@ -57,7 +57,7 @@ const COLUMNS: RecordColumn<CrmPriceItem>[] = [
   {
     id: "listPrice",
     header: "List price",
-    align: "right",
+    align: "right", strong: true,
     className: "w-[120px]",
     cell: (row) =>
       row.listPrice == null ? (

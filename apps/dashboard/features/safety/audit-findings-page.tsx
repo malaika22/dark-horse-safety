@@ -86,18 +86,18 @@ export function AuditFindingsPage() {
 
   const filtered = Boolean(q || chip || type || status || auditor || from || to);
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
-    { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#71717B]">{row.name} · {row.findings} finding{row.findings === 1 ? "" : "s"}{row.open ? ` · ${row.open} open` : ""}</p></div> },
-    { id: "type", header: "Type", cell: (row) => <span className={"inline-flex rounded-full px-2 py-0.5 text-[12px] uppercase " + typeChip(row.type)}>{row.type}</span> },
+    { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#A1A1AA]">{row.name} · {row.findings} finding{row.findings === 1 ? "" : "s"}{row.open ? ` · ${row.open} open` : ""}</p></div> },
+    { id: "type", header: "Type", cell: (row) => <span className={"inline-flex rounded-md px-2 py-0.5 text-[12px] uppercase " + typeChip(row.type)}>{row.type}</span> },
     { id: "auditor", header: "Auditor", cell: (row) => row.auditor },
     { id: "date", header: "Date", cell: (row) => <span className="whitespace-nowrap">{formatYardDate(row.dateOn)}</span> },
     { id: "scope", header: "Scope", cell: (row) => row.scope },
     { id: "open", header: "Open", cell: (row) => row.open },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
   ];
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#71717B]">Open findings {summary?.openFindings ?? 0} · closed audits {summary?.closed ?? 0}</p>
+      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open findings {summary?.openFindings ?? 0} · closed audits {summary?.closed ?? 0}</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>
@@ -128,7 +128,7 @@ export function AuditFindingsPage() {
         onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))}
         rowHref={(row) => "/safety/audits/" + encodeURIComponent(row.id)}
       />
-      <p className="text-[12px] uppercase text-[#71717B]">Failed answers · {items.reduce((sum, row) => sum + row.findings, 0)} in this list · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed audits</p>
+      <p className="text-[12px] uppercase text-[#A1A1AA]">Failed answers · {items.reduce((sum, row) => sum + row.findings, 0)} in this list · {summary?.openFindings ?? 0} open · {summary?.closed ?? 0} closed audits</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { setState(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Type" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })} placeholder="ALL" hint="Internal · customer · regulatory · third party." options={["INTERNAL", "CUSTOMER", "REGULATORY", "THIRD PARTY"].map((value) => ({ value, label: value }))} />
@@ -148,5 +148,5 @@ function typeChip(t: string) {
   if (v.includes("REGULAT")) return "bg-[#460809] text-[#FF6467]";
   if (v.includes("CUSTOMER")) return "bg-[#441306] text-[#FF8904]";
   if (v.includes("INTERNAL")) return "bg-[#2E1065] text-[#A684FF]";
-  return "bg-[#27272A] text-[#A1A1AA]";
+  return "bg-[#2A2A2F] text-[#C4C4CC]";
 }

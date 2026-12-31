@@ -210,7 +210,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
     id: "billed",
     header: "Billed",
-    align: "right",
+    align: "right", strong: true,
     className: "w-[130px]",
     cell: (row) => {
       const { text, act: waits } = billedWord(row);

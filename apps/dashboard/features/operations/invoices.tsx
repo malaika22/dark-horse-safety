@@ -91,15 +91,15 @@ const COLUMNS: RecordColumn<InvoiceListItem>[] = [
   },
   { id: "date", header: "Invoice date", className: "w-[120px]", cell: (row) => formatYardDate(row.invoiceDate) },
   { id: "due", header: "Due", className: "w-[120px]", cell: (row) => row.dueDate && formatYardDate(row.dueDate) },
-  { id: "total", header: "Total", align: "right", className: "w-[120px]", cell: (row) => money(row.total) },
+  { id: "total", header: "Total", align: "right", strong: true, className: "w-[120px]", cell: (row) => money(row.total) },
   {
     id: "state",
     header: "Where it stands",
     className: "w-[240px]",
     cell: (row) => (
       <>
-        <span className={row.state === "prepared" ? "text-[#FFB900]" : "text-[#A1A1AA]"}>{INVOICE_STATE[row.state].label}{row.state === "sent" ? `, ${formatYardDate(row.sentOn)}` : ""}</span>
-        {row.state === "undone" ? <span className="block">{row.undoneReason}</span> : row.recipient ? <span className="block">{row.sentOn ? "Sent to" : "Goes to"} {row.recipient}</span> : null}
+        <DashboardBadge variant={INVOICE_STATE[row.state].variant}>{`${INVOICE_STATE[row.state].label}${row.state === "sent" ? `, ${formatYardDate(row.sentOn)}` : ""}`}</DashboardBadge>
+        {row.state === "undone" ? <span className="mt-1 block">{row.undoneReason}</span> : row.recipient ? <span className="mt-1 block">{row.sentOn ? "Sent to" : "Goes to"} {row.recipient}</span> : null}
       </>
     ),
   },

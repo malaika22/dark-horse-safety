@@ -33,7 +33,7 @@ export function NotificationsPage() {
       <AdminOnlyNote />
       <SettingsPanel className="p-4">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Notify me about</h3>
-        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">Choose which events generate an alert and where it&apos;s delivered.</p>
+        <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">Choose which events generate an alert and where it&apos;s delivered.</p>
         <LockedFields locked={!isAdmin} className="mt-4">
           <DashboardDataTable embedded columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} emptyMessage="No notification events." />
         </LockedFields>

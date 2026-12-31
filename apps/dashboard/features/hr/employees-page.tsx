@@ -263,26 +263,26 @@ function KebabIcon() {
 
 function statusTone(status: string) {
   const s = status.toUpperCase();
-  if (s === "ACTIVE") return "border-[#22C55E]/50 text-[#22C55E]";
-  if (s === "NEED_REVIEW") return "border-[#E8C47C]/50 text-[#E8C47C]";
-  if (s === "NO_RECENT_PAYCHECK") return "border-[#3F3F46] text-[#71717B]";
-  return "border-[#A78BFA]/50 text-[#A78BFA]";
+  if (s === "ACTIVE") return "bg-[#173404] text-[#C0DD97]";
+  if (s === "NEED_REVIEW") return "bg-[#412402] text-[#FAC775]";
+  if (s === "NO_RECENT_PAYCHECK") return "bg-[#2A2A2F] text-[#C4C4CC]";
+  return "bg-[#2F0D68] text-[#C4B1FF]";
 }
 
 function certTone(tone: string) {
   const t = tone.toLowerCase();
-  if (t === "none") return "border-[#22C55E]/50 text-[#22C55E]";
-  if (t === "warning") return "border-[#E8C47C]/50 text-[#E8C47C]";
-  if (t === "error") return "border-[#FF6B6B]/50 text-[#FF6B6B]";
-  return "border-[#3F3F46] text-[#71717B]";
+  if (t === "none") return "bg-[#173404] text-[#C0DD97]";
+  if (t === "warning") return "bg-[#412402] text-[#FAC775]";
+  if (t === "error") return "bg-[#460809] text-[#FF8589]";
+  return "bg-[#2A2A2F] text-[#C4C4CC]";
 }
 
 function bbsTone(bbs: string) {
   const b = bbs.toUpperCase();
-  if (b === "SUBMITTED") return "border-[#22C55E]/50 text-[#22C55E]";
-  if (b === "PENDING") return "border-[#E8C47C]/50 text-[#E8C47C]";
-  if (b === "MISSING") return "border-[#FF6B6B]/50 text-[#FF6B6B]";
-  return "border-[#3F3F46] text-[#71717B]";
+  if (b === "SUBMITTED") return "bg-[#173404] text-[#C0DD97]";
+  if (b === "PENDING") return "bg-[#412402] text-[#FAC775]";
+  if (b === "MISSING") return "bg-[#460809] text-[#FF8589]";
+  return "bg-[#2A2A2F] text-[#C4C4CC]";
 }
 
 function Toggle({
@@ -671,10 +671,10 @@ export function EmployeesPage() {
             className="min-w-0 text-left"
             onClick={() => router.push(`/hr/employees/${row.id}`)}
           >
-            <p className="whitespace-nowrap font-sans text-[13px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2">
+            <p className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2">
               {row.name}
             </p>
-            <span className="mt-0.5 inline-block font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="mt-1 block font-sans text-[12px] uppercase text-[#A1A1AA]">
               {row.code}
             </span>
           </button>
@@ -698,7 +698,7 @@ export function EmployeesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
+              "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
               statusTone(row.status),
             )}
           >
@@ -743,7 +743,7 @@ export function EmployeesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
+              "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
               certTone(row.certExpiringTone),
             )}
           >
@@ -758,7 +758,7 @@ export function EmployeesPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] font-normal uppercase",
+              "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
               bbsTone(row.bbsThisWeek),
             )}
           >
@@ -774,7 +774,7 @@ export function EmployeesPage() {
           <button
             type="button"
             aria-label="Row actions"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] hover:bg-[#27272A] hover:text-[#E4E4E7]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-[#27272A] hover:text-[#E4E4E7]"
             onClick={(e) => {
               e.stopPropagation();
               rowMenuRef.current = e.currentTarget;
@@ -862,14 +862,14 @@ export function EmployeesPage() {
       ) : (
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#71717B]">
+          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#A1A1AA]">
             <SearchIcon />
           </span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search Name, Employee ID, E…"
-            className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]"
+            className="h-8 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] pr-3 pl-9 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </div>
         <DashboardToolbarButton

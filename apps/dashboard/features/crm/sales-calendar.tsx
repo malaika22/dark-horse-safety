@@ -841,7 +841,7 @@ export function SalesCalendar({
                   "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase transition-colors",
                   view === v
                     ? "bg-[#E4E4E7] text-[#0D0D0D]"
-                    : "text-[#71717B] hover:text-[#E4E4E7]",
+                    : "text-[#A1A1AA] hover:text-[#E4E4E7]",
                 )}
               >
                 {v}
@@ -887,7 +887,7 @@ export function SalesCalendar({
               {days.map((d) => (
                 <div
                   key={d}
-                  className="border-b-[0.5px] border-l-[0.5px] border-divider bg-[#18181B] px-3 py-3 text-center font-sans text-[12px] font-normal uppercase text-[#71717B]"
+                  className="border-b-[0.5px] border-l-[0.5px] border-divider bg-[#18181B] px-3 py-3 text-center font-sans text-[12px] font-normal uppercase text-[#A1A1AA]"
                 >
                   {formatDayHeader(d)}
                 </div>
@@ -895,7 +895,7 @@ export function SalesCalendar({
 
               {visibleReps.length === 0 ? (
                 <div
-                  className="col-span-full px-5 py-12 text-center font-sans text-[13px] uppercase text-[#71717B]"
+                  className="col-span-full px-5 py-12 text-center font-sans text-[13px] uppercase text-[#A1A1AA]"
                   style={{ gridColumn: "1 / -1" }}
                 >
                   No sales activity in this range
@@ -909,7 +909,7 @@ export function SalesCalendar({
                         <p className="font-sans text-[12px] font-[590] uppercase text-[#E4E4E7]">
                           {rep.name}
                         </p>
-                        <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                        <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                           {count} {view === "day" ? "This Day" : view === "month" ? "This Month" : "This Week"}
                         </p>
                       </div>
@@ -980,7 +980,7 @@ export function SalesCalendar({
                     borderColor: item.border,
                   }}
                 />
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {item.label}
                 </span>
               </div>

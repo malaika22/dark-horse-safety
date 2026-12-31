@@ -326,7 +326,7 @@ export function PurchaseOrderFormPage() {
 
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Line Items
               </p>
               <button
@@ -338,9 +338,9 @@ export function PurchaseOrderFormPage() {
               </button>
             </div>
             <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#18181B]">
-              <table className="w-full min-w-[560px] text-left">
+              <table className="clear-table w-full min-w-[560px] text-left">
                 <thead>
-                  <tr className="border-b-[0.5px] border-[#18181B] text-[12px] uppercase text-[#71717B]">
+                  <tr className="text-[12px] uppercase">
                     <th className="px-3 py-2">Item *</th>
                     <th className="px-3 py-2">Qty *</th>
                     <th className="px-3 py-2">Unit Price *</th>
@@ -352,7 +352,7 @@ export function PurchaseOrderFormPage() {
                 </thead>
                 <tbody>
                   {lines.map((line, idx) => (
-                    <tr key={idx} className="border-b-[0.5px] border-[#18181B]">
+                    <tr key={idx}>
                       <td className="px-2 py-2">
                         <input
                           aria-label={`Line ${idx + 1} item`}
@@ -383,7 +383,7 @@ export function PurchaseOrderFormPage() {
                           onChange={(e) => setLine(idx, { unitPrice: e.target.value })}
                         />
                       </td>
-                      <td className="px-3 py-2 font-sans text-[13px] uppercase text-[#E4E4E7]">
+                      <td className="px-3 py-2 font-sans text-[13px] uppercase">
                         {money(amounts[idx] ?? 0)}
                       </td>
                       <td className="px-2 py-2">
@@ -429,7 +429,7 @@ export function PurchaseOrderFormPage() {
               ))}
             </datalist>
             <div className="space-y-1">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Received
               </p>
               <Toggle
@@ -470,7 +470,7 @@ export function PurchaseOrderFormPage() {
         <Section title="Billing">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Bill Back To Customer
               </p>
               <Toggle
@@ -507,7 +507,7 @@ export function PurchaseOrderFormPage() {
               disabled
             />
             <div className="space-y-1 sm:col-span-2">
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Blocks Payroll If Unresolved
               </p>
               <div className="flex flex-wrap items-center gap-3">
@@ -516,7 +516,7 @@ export function PurchaseOrderFormPage() {
                   onChange={setBlocksPayroll}
                   label={blocksPayroll ? "Yes" : "No"}
                 />
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Until Required Receipt And Billing Link Are Complete
                 </span>
               </div>

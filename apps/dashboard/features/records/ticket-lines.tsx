@@ -20,7 +20,7 @@ export function splitItem(item: string) {
   return name ? { code, name } : { code: null, name: item };
 }
 
-const LABEL = "text-[13px] font-normal text-[#A1A1AA]";
+const LABEL = "py-2 text-[13px]";
 
 /**
  * One sales ticket (or cash sale, field ticket ...) as it was charged: item, quantity, rate, amount, then the document's
@@ -71,13 +71,13 @@ export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer 
         <div className="border-t-[0.5px] border-[#27272A] px-4 pb-4">
           {doc.lines.length ? (
             // On a phone each line is a small card: the item, then "116 miles × $2.00" and its amount.
-            <table className="relative w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
+            <table className="clear-table relative w-full font-sans mt-3 text-[14px] leading-5">
               <thead className="sr-only sm:not-sr-only">
-                <tr className="border-b-[0.5px] border-[#3F3F46]">
-                  <th scope="col" className={cn(LABEL, "py-2.5 pr-4 text-left")}>Item</th>
-                  <th scope="col" className={cn(LABEL, "w-[16%] px-4 py-2.5 text-right")}>Quantity</th>
-                  <th scope="col" className={cn(LABEL, "w-[14%] px-4 py-2.5 text-right")}>Rate</th>
-                  <th scope="col" className={cn(LABEL, "w-[16%] py-2.5 pl-4 text-right")}>Amount</th>
+                <tr>
+                  <th scope="col" className={cn(LABEL, "rounded-l-md px-3 text-left")}>Item</th>
+                  <th scope="col" className={cn(LABEL, "w-[16%] px-4 text-right")}>Quantity</th>
+                  <th scope="col" className={cn(LABEL, "w-[14%] px-4 text-right")}>Rate</th>
+                  <th scope="col" className={cn(LABEL, "w-[16%] rounded-r-md pl-4 pr-3 text-right")}>Amount</th>
                 </tr>
               </thead>
               <tbody>
@@ -85,8 +85,8 @@ export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer 
                   const { code, name } = splitItem(line.item);
                   const { office } = line;
                   return (
-                    <tr key={index} className="flex flex-wrap items-baseline gap-x-1.5 border-t-[0.5px] border-[#27272A] py-3 first:border-t-0 sm:table-row">
-                      <td className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pr-4">
+                    <tr key={index} className="flex flex-wrap items-baseline gap-x-1.5 py-3 sm:table-row">
+                      <td data-strong className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pl-3 sm:pr-4">
                         {forCustomer ? (
                           plainText(name)
                         ) : office ? (
@@ -109,8 +109,8 @@ export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer 
                         )}
                         {code ? <span className="block text-[12px] leading-4 text-[#A1A1AA]">{code}</span> : null}
                       </td>
-                      <td className="mt-1 text-[13px] tabular-nums text-[#D4D4D8] sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">{quantityLabel(line)}</td>
-                      <td className="text-[13px] tabular-nums text-[#D4D4D8] sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">
+                      <td className="mt-1 text-[13px] tabular-nums sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">{quantityLabel(line)}</td>
+                      <td className="text-[13px] tabular-nums sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:align-top sm:text-[14px]">
                         {line.unitPrice == null ? null : (
                           <>
                             {line.quantity == null ? null : <span aria-hidden className="sm:hidden">× </span>}
@@ -118,7 +118,7 @@ export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer 
                           </>
                         )}
                       </td>
-                      <td className="ml-auto whitespace-nowrap text-right tabular-nums sm:py-3 sm:pl-4 sm:align-top">{line.total == null ? null : money(line.total)}</td>
+                      <td data-strong className="ml-auto whitespace-nowrap text-right tabular-nums sm:py-3 sm:pl-4 sm:pr-3 sm:align-top">{line.total == null ? null : money(line.total)}</td>
                     </tr>
                   );
                 })}

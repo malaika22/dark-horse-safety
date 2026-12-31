@@ -21,7 +21,7 @@ const DIALOGS: Record<AssetAction, { title: string; button: string }> = {
 };
 
 export const fieldClass = "mt-1 h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]";
-export const labelClass = "block font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]";
+export const labelClass = "block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]";
 
 /** Shown before somebody confirms a check-out. It does not stop them. */
 export function CalibrationWarning({ due }: { due: string | null | undefined }) {

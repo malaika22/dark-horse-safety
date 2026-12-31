@@ -20,13 +20,13 @@ function quantity(line: QuoteLine) {
 function ItemsTable({ lines }: { lines: QuoteLine[] }) {
   return (
     // On a phone each line stacks: the item, then quantity, rate and amount under it.
-    <table className="relative w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
+    <table className="clear-table relative w-full font-sans text-[14px] leading-5">
       <thead className="sr-only sm:not-sr-only">
-        <tr className="text-[12px] uppercase text-[#A1A1AA]">
-          <th scope="col" className="pb-2.5 pr-4 text-left font-normal">Item</th>
-          <th scope="col" className="px-4 pb-2.5 text-right font-normal">Quantity</th>
-          <th scope="col" className="px-4 pb-2.5 text-right font-normal">Rate</th>
-          <th scope="col" className="pb-2.5 pl-4 text-right font-normal">Amount</th>
+        <tr className="text-[12px] uppercase">
+          <th scope="col" className="rounded-l-md px-3 py-2 text-left">Item</th>
+          <th scope="col" className="px-4 py-2 text-right">Quantity</th>
+          <th scope="col" className="px-4 py-2 text-right">Rate</th>
+          <th scope="col" className="rounded-r-md py-2 pl-4 pr-3 text-right">Amount</th>
         </tr>
       </thead>
       <tbody>
@@ -36,8 +36,8 @@ function ItemsTable({ lines }: { lines: QuoteLine[] }) {
           const differs = line.quantityTyped !== false && line.priceTyped !== false && Math.abs(byRate - Number(line.amount)) > 0.009;
           const cell = "text-[13px] text-[#A1A1AA] sm:whitespace-nowrap sm:px-4 sm:py-3 sm:text-right sm:text-[14px] sm:text-[#E4E4E7] tabular-nums";
           return (
-            <tr key={line.id} className="flex flex-wrap items-baseline gap-x-2 border-t-[0.5px] border-[#27272A] py-3 align-top first:border-t-0 sm:table-row sm:first:border-t-[0.5px]">
-              <td className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pr-4">
+            <tr key={line.id} className="flex flex-wrap items-baseline gap-x-2 py-3 align-top sm:table-row">
+              <td data-strong className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pl-3 sm:pr-4">
                 {name}
                 {code ? <span className="ml-2 whitespace-nowrap text-[12px] text-[#A1A1AA]">{code}</span> : null}
                 {line.note ? <p className={cn("mt-1 whitespace-pre-line", MUTED)}>{line.note}</p> : null}
@@ -54,7 +54,7 @@ function ItemsTable({ lines }: { lines: QuoteLine[] }) {
                   </>
                 )}
               </td>
-              <td className="ml-auto whitespace-nowrap text-right tabular-nums sm:py-3 sm:pl-4">{money(Number(line.amount))}</td>
+              <td data-strong className="ml-auto whitespace-nowrap text-right tabular-nums sm:py-3 sm:pl-4 sm:pr-3">{money(Number(line.amount))}</td>
             </tr>
           );
         })}

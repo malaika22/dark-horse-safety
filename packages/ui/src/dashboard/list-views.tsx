@@ -367,7 +367,7 @@ export function DashboardSaveViewsModal({
             <button
               type="button"
               onClick={onClose}
-              className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7]"
+              className="font-sans text-[13px] font-normal uppercase leading-none text-[#A1A1AA] transition-colors hover:text-[#E4E4E7]"
             >
               Cancel
             </button>
@@ -383,11 +383,11 @@ export function DashboardSaveViewsModal({
           </>
         }
       >
-        <p className="mb-4 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B]">
+        <p className="mb-4 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA]">
           Current saved views
         </p>
         {views.length === 0 ? (
-          <p className="py-6 text-center font-sans text-[13px] uppercase text-[#71717B]">
+          <p className="py-6 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
             No saved views yet
           </p>
         ) : (
@@ -419,7 +419,7 @@ export function DashboardSaveViewsModal({
                       menuAnchorRef.current = node;
                       setMenuFor((prev) => (prev === view.id ? null : view.id));
                     }}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-white/5 hover:text-[#E4E4E7]"
                   >
                     <KebabIcon />
                   </button>
@@ -474,7 +474,7 @@ export function DashboardSaveNewViewModal({
           <button
             type="button"
             onClick={onClose}
-            className="font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7]"
+            className="font-sans text-[13px] font-normal uppercase leading-none text-[#A1A1AA] transition-colors hover:text-[#E4E4E7]"
           >
             Cancel
           </button>

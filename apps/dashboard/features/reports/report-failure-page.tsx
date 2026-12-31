@@ -17,7 +17,7 @@ export function ReportFailurePage() {
   if (!row) {
     return (
       <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading failure...</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading failure...</p>
       </div>
     );
   }
@@ -35,7 +35,7 @@ export function ReportFailurePage() {
       <section className="rounded-lg border-[0.5px] border-[#6B3030] bg-[#241616] p-4">
         <p className="text-[12px] uppercase text-[#E07A7A]">{row.code}</p>
         <p className="mt-2 text-sm text-white">{row.message}</p>
-        <p className="mt-2 text-[12px] uppercase text-[#71717B]">{row.report} · {row.period} · {row.triggeredBy}</p>
+        <p className="mt-2 text-[12px] uppercase text-[#A1A1AA]">{row.report} · {row.period} · {row.triggeredBy}</p>
         <p className="mt-2 text-[12px] uppercase text-[#E6D7A2]">{row.affected.join(" · ")}</p>
       </section>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -55,7 +55,7 @@ export function ReportFailurePage() {
         {row.cases.map((item) => (
           <div key={item.code} className="mt-3 flex justify-between gap-3 border-t-[0.5px] border-[#18181B] pt-2 text-sm">
             <span className="text-white">{item.code} · {item.title}</span>
-            <span className="text-[#71717B]">{item.note}</span>
+            <span className="text-[#A1A1AA]">{item.note}</span>
           </div>
         ))}
       </section>

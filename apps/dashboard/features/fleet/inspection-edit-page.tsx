@@ -102,7 +102,7 @@ export function InspectionEditPage() {
   if (!data) {
     return (
       <div className="bg-shell p-5">
-        <p className="mb-3 font-sans text-[13px] uppercase readable:normal-case text-[#71717B]">
+        <p className="mb-3 font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
           Inspection not found.
         </p>
         <DashboardToolbarButton onClick={() => router.push("/fleet/inspections")}>
@@ -151,10 +151,10 @@ export function InspectionEditPage() {
                 ["Inspection Type", data.type ?? "—"],
               ].map(([label, value]) => (
                 <div key={label}>
-                  <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                     {label}
                   </p>
-                  <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#6B6B6D]">
+                  <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                     {value}
                   </p>
                 </div>
@@ -165,7 +165,7 @@ export function InspectionEditPage() {
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle titleClassName="readable:normal-case" icon="clipboard" title="Checklist Results" />
             {!hasChecklist ? (
-              <p className="mt-4 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <p className="mt-4 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 No checklist on file. The result stays as recorded unless you pick a new one below.
               </p>
             ) : null}
@@ -184,10 +184,10 @@ export function InspectionEditPage() {
                       {item.label}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                         Original
                       </span>
-                      <DashboardBadge pill
+                      <DashboardBadge
                         variant={fleetBadgeTone(
                           item.result === "FAIL" ? "error" : "success",
                         )}
@@ -195,12 +195,12 @@ export function InspectionEditPage() {
                         {item.result}
                       </DashboardBadge>
                     </div>
-                    <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#6B6B6D]">
+                    <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                       {item.detail}
                     </p>
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <label className="block">
-                        <span className="mb-1 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+                        <span className="mb-1 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                           Edit Result
                         </span>
                         <DashboardSelect
@@ -221,7 +221,7 @@ export function InspectionEditPage() {
                         </DashboardSelect>
                       </label>
                       <label className="block">
-                        <span className="mb-1 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+                        <span className="mb-1 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                           Edit Note
                         </span>
                         <input
@@ -247,14 +247,14 @@ export function InspectionEditPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle titleClassName="readable:normal-case" icon="activity" title="Findings" />
-            <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+            <p className="mt-3 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               Original Findings
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#6B6B6D]">
+            <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               {data.findingsSummary ?? "—"}
             </p>
             <label className="mt-4 block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Edit Findings
               </span>
               <textarea
@@ -269,14 +269,14 @@ export function InspectionEditPage() {
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle titleClassName="readable:normal-case" icon="cycle" title="Overall Result" />
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Original
               </span>
-              <DashboardBadge pill variant={fleetBadgeTone(data.resultTone)}>
+              <DashboardBadge variant={fleetBadgeTone(data.resultTone)}>
                 {data.resultLabel}
               </DashboardBadge>
               {data.clientResult ? (
-                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">Client: {data.clientResult}</span>
+                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">Client: {data.clientResult}</span>
               ) : null}
               <DashboardSelect
                 aria-label="New result"
@@ -291,7 +291,7 @@ export function InspectionEditPage() {
                 <option value="NOT_DONE">NOT DONE</option>
               </DashboardSelect>
             </div>
-            <p className="mt-2 font-sans text-[12px] uppercase readable:normal-case text-[#6B6B6D]">
+            <p className="mt-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               Overrides require the reason below for the audit log.
             </p>
           </DashboardPanel>
@@ -299,7 +299,7 @@ export function InspectionEditPage() {
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle titleClassName="readable:normal-case" icon="lightning" title="Reason for Edit" />
             <label className="mt-3 block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Reason *
               </span>
               <DashboardSelect
@@ -316,7 +316,7 @@ export function InspectionEditPage() {
               </DashboardSelect>
             </label>
             <label className="mt-3 block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+              <span className="mb-1.5 block font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                 Details *
               </span>
               <textarea
@@ -336,7 +336,7 @@ export function InspectionEditPage() {
             <p className="mt-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
               {data.code} · V{data.version ?? 1}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+            <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               {data.dateLabel} · {data.inspectorName}
             </p>
             <ul className="mt-3 list-none space-y-1">
@@ -358,7 +358,7 @@ export function InspectionEditPage() {
             <p className="mt-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
               {data.code} · V{(data.version ?? 1) + 1}
             </p>
-            <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+            <p className="mt-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               Edited by {sessionDisplayName(user)}
               {reason ? ` · ${reason}` : ""}
             </p>
@@ -366,7 +366,7 @@ export function InspectionEditPage() {
 
           <DashboardPanel className="p-4 sm:p-5">
             <DashboardPanelTitle titleClassName="readable:normal-case" icon="chart" title="Always Locked" />
-            <ul className="mt-3 list-none space-y-1 font-sans text-[12px] uppercase readable:normal-case text-[#71717B]">
+            <ul className="mt-3 list-none space-y-1 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
               {(data.lockedFields ?? []).map((f) => (
                 <li key={f}>{f}</li>
               ))}

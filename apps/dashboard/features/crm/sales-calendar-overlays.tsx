@@ -6,7 +6,7 @@ import { crmApi } from "@/lib/crm-api";
 import { toastApiError } from "@/lib/toast";
 
 const fieldClass =
-  "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]";
+  "h-10 w-full appearance-none rounded-lg border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]";
 
 function CloseX({ onClick }: { onClick: () => void }) {
   return (
@@ -14,7 +14,7 @@ function CloseX({ onClick }: { onClick: () => void }) {
       type="button"
       aria-label="Close"
       onClick={onClick}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#71717B] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-[#27272A] hover:text-[#E4E4E7]"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path
@@ -42,7 +42,7 @@ function GhostBtn({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="px-2 py-2 font-sans text-[13px] font-normal uppercase text-[#71717B] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
+      className="px-2 py-2 font-sans text-[13px] font-normal uppercase text-[#A1A1AA] transition-colors hover:text-[#E4E4E7] disabled:opacity-50"
     >
       {children}
     </button>
@@ -255,7 +255,7 @@ export function NewActivityModal({
             <DialogTitle className="font-sans text-[16px] font-[590] uppercase text-[#E4E4E7]">
               New Activity
             </DialogTitle>
-            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
               {prefill.slotLabel}
             </p>
           </div>
@@ -264,7 +264,7 @@ export function NewActivityModal({
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Activity Type
             </span>
             <DashboardSelect
@@ -281,7 +281,7 @@ export function NewActivityModal({
             </DashboardSelect>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Customer
             </span>
             <DashboardSelect
@@ -302,7 +302,7 @@ export function NewActivityModal({
             </DashboardSelect>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Contact
             </span>
             <DashboardSelect
@@ -320,7 +320,7 @@ export function NewActivityModal({
             </DashboardSelect>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Location
             </span>
             <DashboardSelect
@@ -340,7 +340,7 @@ export function NewActivityModal({
         </div>
 
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Subject
           </span>
           <input
@@ -353,7 +353,7 @@ export function NewActivityModal({
 
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Date
             </span>
             <DashboardDateInput
@@ -363,7 +363,7 @@ export function NewActivityModal({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Time
             </span>
             <DashboardTimeInput
@@ -373,7 +373,7 @@ export function NewActivityModal({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Rep
             </span>
             <DashboardSelect
@@ -390,7 +390,7 @@ export function NewActivityModal({
             </DashboardSelect>
           </label>
           <label className="space-y-1.5">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Duration
             </span>
             <DashboardSelect
@@ -409,7 +409,7 @@ export function NewActivityModal({
         </div>
 
         <label className="mt-4 block space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Notes
           </span>
           <textarea
@@ -421,7 +421,7 @@ export function NewActivityModal({
         </label>
 
         <div className="mt-4 space-y-1.5">
-          <span className="font-sans text-[12px] uppercase text-[#71717B]">
+          <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Upload Image or File
           </span>
           <input
@@ -448,7 +448,7 @@ export function NewActivityModal({
             <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
               {file ? file.name : "Drop a file or click to upload"}
             </span>
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               Png · Jpg · Pdf · Max 10mb
             </span>
           </button>
@@ -520,7 +520,7 @@ export function EventDetailPopover({
             <DialogTitle className="truncate font-sans text-[15px] font-[590] uppercase text-[#E4E4E7]">
               {data.customer}
             </DialogTitle>
-            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="mt-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
               {data.subtitle}
             </p>
           </div>
@@ -536,7 +536,7 @@ export function EventDetailPopover({
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="grid grid-cols-[72px_1fr] gap-3">
-              <dt className="font-sans text-[12px] uppercase text-[#71717B]">
+              <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {label}
               </dt>
               <dd className="font-sans text-[13px] uppercase text-[#E4E4E7]">
@@ -579,7 +579,7 @@ export function RescheduleConfirmModal({
           </DialogTitle>
           <CloseX onClick={onClose} />
         </div>
-        <p className="mt-4 font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
+        <p className="mt-4 font-sans text-[13px] uppercase leading-relaxed text-[#A1A1AA]">
           {description}
         </p>
         <div className="mt-6 flex items-center justify-end gap-2">
@@ -625,7 +625,7 @@ export function SchedulingConflictModal({
           <span className="mt-0.5 shrink-0">
             <WarnTriangleIcon />
           </span>
-          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
+          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#A1A1AA]">
             {message}
           </p>
         </div>
@@ -671,7 +671,7 @@ export function RescheduleFailedModal({
           <span className="mt-0.5 shrink-0">
             <ErrorXIcon />
           </span>
-          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#71717B]">
+          <p className="font-sans text-[13px] uppercase leading-relaxed text-[#A1A1AA]">
             {message}
           </p>
         </div>

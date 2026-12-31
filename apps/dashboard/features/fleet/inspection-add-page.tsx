@@ -265,7 +265,7 @@ export function InspectionAddPage() {
         <DashboardPanelTitle icon="document" title="Asset & Inspection" />
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Asset *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Asset *</span>
             <DashboardSelect
               className={fieldClass}
               value={type === "RE-INSPECTION" && parent ? parent.assetCode : assetCode}
@@ -286,11 +286,11 @@ export function InspectionAddPage() {
             </DashboardSelect>
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Parent Truck (auto)</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Parent Truck (auto)</span>
             <input className={fieldClass} readOnly value={asset?.parentTruck ?? "—"} />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Inspector *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Inspector *</span>
             {/* Thousands of names: type to search instead of scrolling a select. */}
             <input
               className={fieldClass}
@@ -307,7 +307,7 @@ export function InspectionAddPage() {
           </label>
           {type === "RE-INSPECTION" ? (
             <label className="block md:col-span-2">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Based on</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Based on</span>
               <DashboardSelect
                 className={fieldClass}
                 value={parentId}
@@ -323,7 +323,7 @@ export function InspectionAddPage() {
           ) : null}
           {type === "POST-INCIDENT" ? (
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Incident reference</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Incident reference</span>
               <input
                 className={fieldClass}
                 value={incidentRef}
@@ -333,7 +333,7 @@ export function InspectionAddPage() {
             </label>
           ) : null}
           <label className="block md:col-span-2">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Date & Time (CT) *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Date & Time (CT) *</span>
             <DashboardDateInput
               required
               type="datetime-local"
@@ -345,7 +345,7 @@ export function InspectionAddPage() {
         </div>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Inspection Type *</p>
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">Inspection Type *</p>
             <div className="flex flex-wrap gap-2">
               {types.map((item) => (
                 <button
@@ -356,7 +356,7 @@ export function InspectionAddPage() {
                     "rounded-lg border-[0.5px] px-3 py-1.5 font-sans text-[12px] uppercase",
                     type === item
                       ? "border-[#E4E4E7] bg-[#E4E4E7] text-[#111]"
-                      : "border-[#27272A] text-[#71717B]",
+                      : "border-[#27272A] text-[#A1A1AA]",
                   )}
                 >
                   {item}
@@ -365,7 +365,7 @@ export function InspectionAddPage() {
             </div>
           </div>
           <div>
-            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Source</p>
+            <p className="mb-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">Source</p>
             <div className="inline-flex rounded-lg border-[0.5px] border-[#27272A] p-0.5">
               {["WEB", "MOBILE_APP"].map((item) => (
                 <button
@@ -374,7 +374,7 @@ export function InspectionAddPage() {
                   onClick={() => setSource(item)}
                   className={cn(
                     "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase",
-                    source === item ? "bg-[#E4E4E7] text-[#111]" : "text-[#71717B]",
+                    source === item ? "bg-[#E4E4E7] text-[#111]" : "text-[#A1A1AA]",
                   )}
                 >
                   {item.replace("_", " ")}
@@ -387,12 +387,12 @@ export function InspectionAddPage() {
 
       <DashboardPanel className="p-4 sm:p-5">
         <DashboardPanelTitle icon="clipboard" title="Checklist" />
-        <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
           {checks.length
             ? `${checks.length} failed item${checks.length === 1 ? "" : "s"} from ${parent?.code ?? "the earlier inspection"}`
             : "No checklist on file for this form and asset. Pick the overall result and describe the findings below."}
         </p>
-        <div className="mt-4 hidden grid-cols-[1fr_220px_1fr] gap-3 font-sans text-[12px] uppercase text-[#6B6B6D] md:grid">
+        <div className="mt-4 hidden grid-cols-[1fr_220px_1fr] gap-3 font-sans text-[12px] uppercase text-[#A1A1AA] md:grid">
           <span>Check</span>
           <span>Result</span>
           <span>Note</span>
@@ -437,7 +437,7 @@ export function InspectionAddPage() {
         <DashboardPanelTitle icon="activity" title="Findings" />
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Overall Result *</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Overall Result *</span>
             {checks.length ? (
               <input className={fieldClass} readOnly value={overall ? overall.replace(/_/g, " ") : "—"} />
             ) : (
@@ -452,17 +452,17 @@ export function InspectionAddPage() {
           {checks.length ? (
             <>
               <label className="block">
-                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Passed (auto)</span>
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Items Passed (auto)</span>
                 <input className={fieldClass} readOnly value={`${passed.length} of ${checks.length}`} />
               </label>
               <label className="block">
-                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Items Failed (auto)</span>
+                <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Items Failed (auto)</span>
                 <input className={fieldClass} readOnly value={`${failed.length} of ${checks.length}`} />
               </label>
             </>
           ) : null}
           <label className="block md:col-span-2">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">
               Findings Narrative{!checks.length && overallPick && overallPick !== "PASS" ? " *" : ""}
             </span>
             <textarea
@@ -473,7 +473,7 @@ export function InspectionAddPage() {
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Photos</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Photos</span>
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -484,7 +484,7 @@ export function InspectionAddPage() {
             />
             <label
               htmlFor="inspection-photos"
-              className="flex h-[74px] cursor-pointer items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]"
+              className="flex h-[74px] cursor-pointer items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#A1A1AA]"
             >
               + Add Photos · PNG / JPG
             </label>
@@ -517,7 +517,7 @@ export function InspectionAddPage() {
                     On because the inspection failed
                   </span>
                 ) : (
-                  <span className="block font-sans text-[12px] uppercase text-[#6B6B6D]">
+                  <span className="block font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {needsRepair ? "Optional for findings" : "Only for a failed inspection or one with findings"}
                   </span>
                 )}
@@ -533,7 +533,7 @@ export function InspectionAddPage() {
             </label>
           </div>
           <label className="block">
-            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Due Date</span>
+            <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Due Date</span>
             <DashboardDateInput
               disabled={!reinspect}
               value={dueAt}

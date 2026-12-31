@@ -109,7 +109,7 @@ const INITIAL: WizardState = {
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+    <span className="mb-1.5 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
       {children}
     </span>
   );
@@ -142,7 +142,7 @@ function TextInput({
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#3F3F46]",
+          "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]",
           disabled && "opacity-50",
         )}
       />
@@ -251,7 +251,7 @@ function TagMultiSelect({
             className="inline-flex items-center gap-1.5 rounded-md bg-[#18181B] px-2 py-1 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#E4E4E7]"
           >
             {v}
-            <span aria-hidden className="text-[#71717B]">
+            <span aria-hidden className="text-[#A1A1AA]">
               ×
             </span>
           </button>
@@ -264,7 +264,7 @@ function TagMultiSelect({
             if (!next || values.includes(next)) return;
             onChange([...values, next]);
           }}
-          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent font-sans text-[12px] uppercase text-[#71717B] outline-none"
+          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent font-sans text-[12px] uppercase text-[#A1A1AA] outline-none"
         >
           <option value="">Add…</option>
           {options
@@ -313,7 +313,7 @@ function Stepper({
                   active && "bg-[#E4E4E7] text-[#09090B]",
                   !done &&
                     !active &&
-                    "border-[0.5px] border-[#27272A] bg-transparent text-[#666666]",
+                    "border-[0.5px] border-[#27272A] bg-transparent text-[#A1A1AA]",
                 )}
               >
                 {done ? (
@@ -333,7 +333,7 @@ function Stepper({
               <span
                 className={cn(
                   "w-full text-center font-sans text-[12px] font-normal uppercase leading-tight",
-                  active ? "text-[#E4E4E7]" : "text-[#666666]",
+                  active ? "text-[#E4E4E7]" : "text-[#A1A1AA]",
                 )}
               >
                 {label}
@@ -388,7 +388,7 @@ function SectionCard({
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B]">
+      <p className="font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
         {label}
       </p>
       <p className="mt-1 font-sans text-[13px] font-normal uppercase leading-snug text-[#E4E4E7]">
@@ -554,7 +554,7 @@ export function AddEmployeePage() {
           <h1 className="font-sans text-[22px] font-[590] uppercase tracking-[-0.03em] text-[#E4E4E7] sm:text-[28px]">
             Review & Create
           </h1>
-          <p className="mt-2 max-w-2xl font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="mt-2 max-w-2xl font-sans text-[12px] uppercase text-[#A1A1AA]">
             Confirm the details below before creating this employee record.
           </p>
         </div>
@@ -773,7 +773,7 @@ export function AddEmployeePage() {
             <div>
               <FieldLabel>Certificate Upload</FieldLabel>
               <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
-                <span className="truncate font-sans text-[12px] uppercase text-[#71717B]">
+                <span className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
                   {form.certFileName || "No file selected"}
                 </span>
                 <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">

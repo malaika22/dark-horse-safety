@@ -38,7 +38,7 @@ function statusPill(status: string) {
     return "bg-[#16351F] text-[#4ADE80]";
   if (s === "BLOCKED")
     return "bg-[#3B1515] text-[#FF6B6B]";
-  return "bg-[#18181B] text-[#71717B] readable:text-[#A1A1AA]";
+  return "bg-[#18181B] text-[#A1A1AA]";
 }
 
 function cycleTaskStatus(status: string): HrOffboardingTask["status"] {
@@ -174,17 +174,17 @@ export function OffboardingChecklistModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
           Loading checklist…
         </p>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
             {data.name} · {data.roleTitle}
           </p>
 
           <label className="block max-w-[200px]">
-            <span className="mb-1 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
+            <span className="mb-1 block font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
               Last Day
             </span>
             <DashboardDateInput
@@ -199,7 +199,7 @@ export function OffboardingChecklistModal({
               <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                 Offboarding Progress
               </span>
-              <span className="font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
+              <span className="font-sans text-[12px] uppercase readable:normal-case tracking-[-0.01em] text-[#A1A1AA]">
                 {data.progress.complete} of {data.progress.total} Complete
               </span>
             </div>
@@ -218,7 +218,7 @@ export function OffboardingChecklistModal({
                   <span className="font-sans text-[12px] font-normal uppercase readable:normal-case text-[#E4E4E7]">
                     {cat.category}
                   </span>
-                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                     {cat.complete} of {cat.total}
                   </span>
                 </div>
@@ -236,7 +236,7 @@ export function OffboardingChecklistModal({
                           Blocking
                         </span>
                       ) : null}
-                      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+                      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                         Due {formatDue(task.dueDate)}
                       </span>
                       <button
@@ -346,12 +346,12 @@ export function TerminationConfirmModal({
       }
     >
       {loading || !data ? (
-        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
           Loading…
         </p>
       ) : (
         <div className="space-y-5">
-          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">
+          <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
             {data.name} · {data.roleTitle} · Term Date: {termLabel}
           </p>
 
@@ -372,12 +372,12 @@ export function TerminationConfirmModal({
           </div>
 
           <div>
-            <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#71717B] readable:text-[#A1A1AA]">
+            <p className="mb-2 font-sans text-[12px] uppercase tracking-[-0.01em] text-[#A1A1AA]">
               Outstanding Items
             </p>
             <div className="space-y-2">
               {data.outstandingItems.length === 0 ? (
-                <p className="font-sans text-[12px] uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]">Nothing outstanding.</p>
+                <p className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">Nothing outstanding.</p>
               ) : null}
               {data.outstandingItems.map((item) => (
                 <div

@@ -135,7 +135,7 @@ function LeafLink({
         "flex min-w-0 items-center rounded-[8px] py-1.5 pl-[38px] pr-[10px] font-sans text-[13px] font-normal uppercase leading-5 transition-colors",
         active
           ? "bg-[#27272A] text-[#E4E4E7]"
-          : "text-[#71717B] hover:text-[#E4E4E7]",
+          : "text-[#A1A1AA] hover:text-[#E4E4E7]",
         className,
       )}
     >
@@ -168,7 +168,7 @@ function NestedGroup({
           "flex w-full items-center gap-2 rounded-[8px] py-1.5 pl-[38px] pr-[10px] text-left font-sans text-[13px] font-normal uppercase leading-5 transition-colors",
           open || routeActive
             ? "text-[#E4E4E7]"
-            : "text-[#71717B] hover:text-[#E4E4E7]",
+            : "text-[#A1A1AA] hover:text-[#E4E4E7]",
         )}
       >
         <span className="min-w-0 flex-1 break-words">
@@ -283,7 +283,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
                     "flex w-full items-center gap-2 rounded-[8px] px-[10px] py-1.5 text-left font-sans text-[13px] font-normal uppercase leading-5 transition-colors",
                     open || sectionOpen(pathname, item)
                       ? "text-[#E4E4E7]"
-                      : "text-[#71717B] hover:text-[#E4E4E7]",
+                      : "text-[#A1A1AA] hover:text-[#E4E4E7]",
                   )}
                 >
                   <NavIcon name={item.icon} className="shrink-0 opacity-90" />
@@ -300,7 +300,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
                     "flex items-center gap-2 rounded-[8px] px-[10px] py-1.5 font-sans text-[13px] font-normal uppercase leading-5 transition-colors",
                     activeTop
                       ? "bg-[#27272A] text-[#E4E4E7]"
-                      : "text-[#71717B] hover:text-[#E4E4E7]",
+                      : "text-[#A1A1AA] hover:text-[#E4E4E7]",
                   )}
                 >
                   <NavIcon name={item.icon} className="shrink-0 opacity-90" />

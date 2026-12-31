@@ -25,7 +25,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 function Bar({ label, pct, color }: { label: string; pct: number | null; color: string }) {
   return (
     <div className="flex items-center gap-3 py-1.5">
-      <span className="w-[46%] font-sans text-[12px] uppercase leading-4 text-[#71717B]">{label}</span>
+      <span className="w-[46%] font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">{label}</span>
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#3F3F46]">
         <div className="h-full rounded-full" style={{ width: `${pct ?? 0}%`, background: color }} />
       </div>
@@ -37,10 +37,10 @@ function Bar({ label, pct, color }: { label: string; pct: number | null; color: 
 function IconRow({ title, sub, badge, tone }: { title: string; sub: string; badge?: string; tone: "red" | "amber" | "grey" }) {
   return (
     <div className="flex items-center gap-3 p-4">
-      <span className="flex size-8 items-center justify-center rounded-full bg-[#27272A] text-[#71717B]">●</span>
+      <span className="flex size-8 items-center justify-center rounded-full bg-[#27272A] text-[#A1A1AA]">●</span>
       <div className="min-w-0 flex-1">
         <p className="truncate font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{title}</p>
-        <p className="font-sans text-[12px] uppercase leading-4 text-[#71717B]">{sub}</p>
+        <p className="font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">{sub}</p>
       </div>
       {badge ? <Pill tone={tone}>{badge}</Pill> : null}
     </div>
@@ -55,14 +55,14 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
   const docs = `${c.jobsFiled} of ${plural(c.jobs, "job", "jobs")}`;
   return (
     <>
-      <tr className="border-b-[0.5px] border-[#27272A] last:border-0">
-        <td className="px-4 py-2.5">
+      <tr>
+        <td data-strong className="px-4 py-2.5">
           <Link href={`/hr/employees/${c.id}`} className="text-[#E4E4E7] hover:underline">{c.name}</Link>
         </td>
-        <td className="px-4 py-2.5 text-[#71717B]">{c.hours == null ? "No time entry" : hoursLabel(c.hours)}</td>
+        <td className="px-4 py-2.5">{c.hours == null ? "No time entry" : hoursLabel(c.hours)}</td>
         <td className="px-4 py-2.5">
           {c.jobs === 0 ? (
-            <span className="text-[#71717B]">No jobs</span>
+            <span className="text-[#A1A1AA]">No jobs</span>
           ) : c.jobsMissing.length ? (
             <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="uppercase underline underline-offset-2" style={{ color: RED }}>
               {docs}
@@ -71,19 +71,19 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
             <span style={{ color: GREEN }}>{docs}</span>
           )}
         </td>
-        <td className="px-4 py-2.5 text-[#71717B]">{c.bbs}</td>
-        {certs ? <td className="px-4 py-2.5" style={{ color: CERT_TONE[c.certs ?? ""] ?? "#71717B" }}>{c.certs}</td> : null}
+        <td className="px-4 py-2.5">{c.bbs}</td>
+        {certs ? <td className="px-4 py-2.5" style={{ color: CERT_TONE[c.certs ?? ""] ?? "#A1A1AA" }}>{c.certs}</td> : null}
         <td className="px-4 py-2.5">
-          {c.bonus ? <Pill tone={c.bonus === "ON TRACK" ? "green" : c.bonus === "AT RISK" ? "red" : "amber"}>{c.bonus}</Pill> : <span className="text-[#71717B]">—</span>}
+          {c.bonus ? <Pill tone={c.bonus === "ON TRACK" ? "green" : c.bonus === "AT RISK" ? "red" : "amber"}>{c.bonus}</Pill> : <span className="text-[#A1A1AA]">—</span>}
         </td>
       </tr>
       {open ? (
-        <tr className="border-b-[0.5px] border-[#27272A]">
+        <tr>
           <td colSpan={certs ? 6 : 5} className="bg-[#09090B] px-4 py-3">
-            <p className="mb-1 text-[#71717B]">No forms filed</p>
+            <p className="mb-1 text-[#A1A1AA]">No forms filed</p>
             <ul className="space-y-1">
               {c.jobsMissing.map((job) => (
-                <li key={job.id} className="text-[#71717B]">
+                <li key={job.id} className="text-[#A1A1AA]">
                   <Link href={`/operations/work-orders/${job.id}`} className="text-[#E4E4E7] hover:underline">{job.code}</Link>
                   {` · ${day(job.date)}${job.customer ? ` · ${job.customer}` : ""}`}
                 </li>
@@ -170,7 +170,7 @@ export function HrCockpitPage() {
   if (!d) {
     return (
       <div className="bg-[#09090B] p-5">
-        <p className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">Failed to load HR dashboard.</p>
+        <p className="mb-3 font-sans text-[13px] uppercase text-[#A1A1AA]">Failed to load HR dashboard.</p>
         <div className="flex gap-2">
           <DashboardToolbarButton onClick={() => setReload((k) => k + 1)}>Retry</DashboardToolbarButton>
           {cycleId ? <DashboardToolbarButton onClick={() => setUrl({ cycleId: "" })}>Latest cycle with data</DashboardToolbarButton> : null}
@@ -230,7 +230,7 @@ export function HrCockpitPage() {
               <DashboardPanel className="space-y-3 p-4">
                 <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
                   {payLabel(d.gross.total)}
-                  <span className="text-[12px] uppercase text-[#71717B]">
+                  <span className="text-[12px] uppercase text-[#A1A1AA]">
                     {hoursLabel(d.gross.hours)} · {d.gross.techs} techs
                     {d.gross.cycleCode ? ` · cycle ${d.gross.cycleDates ?? d.gross.cycleCode}${d.gross.source === "PAY_CHECKS" ? " pay checks" : ""}` : ""}
                   </span>
@@ -246,10 +246,10 @@ export function HrCockpitPage() {
                   ) : null}
                   {d.gross.other ? <Row label="● Other pay" value={payLabel(d.gross.other)} /> : null}
                   {d.gross.withoutPay ? (
-                    <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">Not known for {plural(d.gross.withoutPay, "person", "people")}: no pay rate on file</p>
+                    <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">Not known for {plural(d.gross.withoutPay, "person", "people")}: no pay rate on file</p>
                   ) : null}
                   {d.gross.split ? null : (
-                    <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B]">
+                    <p className="pt-2 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">
                       These pay checks don&apos;t say which hours are overtime or PTO
                     </p>
                   )}
@@ -270,7 +270,7 @@ export function HrCockpitPage() {
 
           <section>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <h2 className="font-sans text-[13px] uppercase leading-5 text-[#71717B]">
+              <h2 className="font-sans text-[13px] uppercase leading-5 text-[#A1A1AA]">
                 {`Crew compliance · cycle ${String(d.cycle.number).padStart(2, "0")}${d.crew.length ? ` · ${plural(d.crew.length, "person", "people")}` : ""}`}
               </h2>
               {d.crew.length > CREW_ROWS ? (
@@ -280,17 +280,17 @@ export function HrCockpitPage() {
               ) : null}
             </div>
             <DashboardPanel className="overflow-x-auto">
-              <table className="w-full min-w-[560px] border-collapse text-left font-sans text-[12px] uppercase">
+              <table className="clear-table w-full min-w-[560px] border-collapse text-left font-sans text-[12px] uppercase">
                 <thead>
-                  <tr className="border-b-[0.5px] border-[#27272A] text-[#E4E4E7]">
+                  <tr>
                     {crewColumns.map((h) => (
-                      <th key={h} className="px-4 py-3 font-normal">{h}</th>
+                      <th key={h} className="px-4 py-3">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {d.crew.length === 0 ? (
-                    <tr><td colSpan={crewColumns.length} className="px-4 py-4 text-[#71717B]">{noEntries}</td></tr>
+                    <tr><td colSpan={crewColumns.length} className="px-4 py-4 text-[#A1A1AA]">{noEntries}</td></tr>
                   ) : (
                     (allCrew ? d.crew : d.crew.slice(0, CREW_ROWS)).map((c) => <CrewRow key={c.id} c={c} certs={crewCerts} />)
                   )}
@@ -304,7 +304,7 @@ export function HrCockpitPage() {
             <DashboardPanel className="space-y-3 p-4">
               <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
                 {d.onCall.weekends.length === 0 ? (
-                  <p className="col-span-full font-sans text-[12px] uppercase text-[#71717B]">No upcoming rotation.</p>
+                  <p className="col-span-full font-sans text-[12px] uppercase text-[#A1A1AA]">No upcoming rotation.</p>
                 ) : (
                   d.onCall.weekends.map((w) => (
                     <div
@@ -313,7 +313,7 @@ export function HrCockpitPage() {
                         w.person ? "border-[#27272A] bg-[#27272A]/60 text-[#E4E4E7]" : "border-[#7F1D1D] bg-[#3B0A0D] text-[#FB2C36]"
                       }`}
                     >
-                      <p className="text-[#71717B]">{w.label}</p>
+                      <p className="text-[#A1A1AA]">{w.label}</p>
                       <p className="mt-1">{w.person ?? "Unassigned"}</p>
                     </div>
                   ))
@@ -332,11 +332,11 @@ export function HrCockpitPage() {
             <SectionHead title="Time entry approval" href={entriesHref()} action="Review entries" />
             <DashboardPanel className="space-y-3 p-4">
               {d.timeEntry.total === 0 ? (
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">{noEntries}</p>
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{noEntries}</p>
               ) : (
                 <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[20px] leading-7 text-[#E4E4E7]">
                   {d.timeEntry.pct}%
-                  <span className="text-[12px] uppercase text-[#71717B]">{d.timeEntry.approved} of {d.timeEntry.total} approved</span>
+                  <span className="text-[12px] uppercase text-[#A1A1AA]">{d.timeEntry.approved} of {d.timeEntry.total} approved</span>
                 </p>
               )}
               <SegBar parts={[{ value: d.timeEntry.approved, color: GREEN }, { value: d.timeEntry.pending, color: AMBER }, { value: d.timeEntry.blocked, color: RED }]} />
@@ -353,7 +353,7 @@ export function HrCockpitPage() {
               <Row label="BBS cards this quarter" value={d.bonus.bbsCards ?? 0} />
               {d.bonus.bbsLatest ? <Row label="Latest BBS card" value={d.bonus.bbsLatest} /> : null}
               <div className="flex items-center justify-between py-1.5">
-                <span className="font-sans text-[12px] uppercase text-[#71717B]">Driving · cleanliness</span>
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Driving · cleanliness</span>
                 <Pill tone="grey">Manual entry</Pill>
               </div>
               <div className="mt-2 border-t-[0.5px] border-[#27272A] pt-2">

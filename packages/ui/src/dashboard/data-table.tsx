@@ -14,6 +14,8 @@ export interface DashboardDataTableColumn<T> {
   align?: "left" | "center" | "right";
   /** Let long values wrap onto more lines instead of being cut off (default: one line). */
   wrap?: boolean;
+  /** White and a little bolder, to find a row by: its name and its amount. The first column always is. */
+  strong?: boolean;
   cell: (row: T) => React.ReactNode;
 }
 
@@ -141,6 +143,8 @@ export function DashboardDataTable<T>({
   fixedLayout = false,
   packed = false,
 }: DashboardDataTableProps<T>) {
+  // Some lists bring their own checkbox as the first column.
+  const nameColumn = columns.find((col) => col.id !== "select")?.id;
   const ids = rows.map(getRowId);
   const selected = selectedIds ?? [];
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
@@ -217,7 +221,7 @@ export function DashboardDataTable<T>({
       <div ref={scrollRef} className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
         <table
           className={cn(
-            "dashboard-data-table border-collapse text-left",
+            "dashboard-data-table clear-table border-collapse text-left",
             // Auto layout everywhere: a column is never narrower than its header.
             packed
               ? "w-max"
@@ -255,7 +259,7 @@ export function DashboardDataTable<T>({
                   scope="col"
                   style={packed ? { width: columnPixels(col.width) } : undefined}
                   className={cn(
-                    "h-9 overflow-hidden whitespace-nowrap px-3 align-middle font-sans text-[13px] font-normal uppercase leading-none text-foreground-muted",
+                    "h-9 overflow-hidden whitespace-nowrap px-3 align-middle font-sans text-[13px] uppercase leading-none",
                     alignClass(col.align),
                     col.className,
                     // Headers show in full: the column's cap (max-w-*) applies to its cells, not its header.
@@ -273,7 +277,7 @@ export function DashboardDataTable<T>({
                 <td
                   colSpan={colSpan}
                   className={cn(
-                    "px-4 text-center font-sans text-[13px] font-normal uppercase readable:normal-case text-[#71717B] readable:text-[#A1A1AA]",
+                    "px-4 text-center font-sans text-[13px] font-normal uppercase readable:normal-case text-[#A1A1AA]",
                     typeof emptyMessage === "string" ? "py-10" : "py-4",
                   )}
                 >
@@ -290,7 +294,7 @@ export function DashboardDataTable<T>({
                     key={id}
                     {...(onRowClick ? rowLinkProps(() => onRowClick(row), href) : {})}
                     className={cn(
-                      onRowClick && "cursor-pointer hover:bg-[#27272A]/40 focus-visible:bg-[#27272A]/40",
+                      onRowClick && "cursor-pointer focus-visible:bg-[#202024]",
                       isSelected && "bg-white/[0.02]",
                     )}
                   >
@@ -306,14 +310,16 @@ export function DashboardDataTable<T>({
                     {columns.map((col) => (
                       <td
                         key={col.id}
+                        data-strong={col.strong || col.id === nameColumn || undefined}
                         style={packed ? { width: columnPixels(col.width), maxWidth: columnPixels(col.width) } : undefined}
                         className={cn(
-                          "box-border h-9 min-w-0 overflow-hidden px-3 py-2 align-middle font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7]",
+                          "box-border h-9 min-w-0 overflow-hidden px-3 py-2 align-middle font-sans text-[13px] uppercase readable:normal-case leading-5",
                           packed && "h-auto min-h-9 px-3",
                           // One line per value; the table scrolls sideways instead of squeezing columns.
                           !packed && !fixedLayout && !col.wrap && "whitespace-nowrap [&_*]:!whitespace-nowrap",
                           col.wrap && "h-auto whitespace-normal leading-snug [overflow-wrap:anywhere]",
                           alignClass(col.align),
+                          col.align === "right" && "tabular-nums",
                           col.className,
                         )}
                       >
@@ -473,22 +479,22 @@ export function DashboardTablePrimaryCell({
   return (
     <div
       className={cn(
-        "flex w-full min-w-0 max-w-[220px] flex-col gap-0.5",
+        "flex w-full min-w-0 max-w-[220px] flex-col gap-1",
         className,
       )}
     >
       <DashboardTableTruncatedText
         className={cn(
-          "font-sans text-[13px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7] md:text-[13px]",
+          "font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]",
           // one line cut at the character, so names use the column's width; the underline follows the text, not the box
           "block whitespace-nowrap text-ellipsis",
-          underline && "pb-[3px] underline decoration-[#E4E4E7]/75 decoration-[0.5px] underline-offset-[3px]",
+          underline && "underline decoration-[#E4E4E7]/75 decoration-[0.5px] underline-offset-[3px]",
         )}
       >
         {title}
       </DashboardTableTruncatedText>
       {subtitle ? (
-        <DashboardTableTruncatedText className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#71717B] readable:text-[#A1A1AA]">
+        <DashboardTableTruncatedText className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-4 text-[#A1A1AA]">
           {subtitle}
         </DashboardTableTruncatedText>
       ) : null}

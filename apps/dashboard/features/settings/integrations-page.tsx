@@ -49,7 +49,7 @@ function Connections({ items }: { items: DataIntegration[] }) {
         <div key={row.id} className="mt-4 flex items-center justify-between gap-4 border-b-[0.5px] border-[#27272A] pb-4">
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
-            <p className="mt-1 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#71717B]">{row.summary}</p>
+            <p className="mt-1 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">{row.summary}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <SettingsStatusBadge value={row.badge} variant={row.badge === "LIVE" ? "success" : "neutral"} />

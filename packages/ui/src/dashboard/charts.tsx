@@ -10,6 +10,8 @@ const RED = "#FF4D4D";
 const GREEN = "#00C853";
 const GRID = "#2E2E2E";
 const MUTED = "#71717B";
+/** The small words on an axis. */
+const AXIS = "#A1A1AA";
 
 const CHART_LEFT = 36;
 const CHART_RIGHT = 390;
@@ -183,7 +185,7 @@ export function DashboardBillingChart({ className }: DashboardBillingChartProps)
             key={val}
             x="4"
             y={CHART_TOP + i * rowH + 3}
-            fill={MUTED}
+            fill={AXIS}
             fontSize="9"
             fontFamily="var(--font-sans)"
           >
@@ -196,7 +198,7 @@ export function DashboardBillingChart({ className }: DashboardBillingChartProps)
             key={label}
             x={pointX(i, xLabels.length)}
             y="142"
-            fill={MUTED}
+            fill={AXIS}
             fontSize="9"
             fontFamily="var(--font-sans)"
             textAnchor="middle"
@@ -357,7 +359,7 @@ export function DashboardGaugeChart({
           <p className="font-sans text-[28px] font-[590] leading-none text-[#E4E4E7] md:text-[40px]">
             {value}
           </p>
-          <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+          <p className="mt-1 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
             {label}
           </p>
         </div>
@@ -486,7 +488,7 @@ export function DashboardRecordSparkline({
             {rowIcons[tone]}
           </span>
         )}
-        <p className="min-w-0 flex-1 font-sans text-[12px] font-normal uppercase leading-none text-[#71717B] md:text-[13px]">
+        <p className="min-w-0 flex-1 font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA] md:text-[13px]">
           {label}
         </p>
         <span className="shrink-0 font-sans text-[14px] font-normal uppercase tabular-nums leading-none text-[#E4E4E7] lg:hidden">
@@ -521,7 +523,7 @@ export function DashboardChartLegend({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-end gap-4 text-right font-sans text-[9.5px] font-normal uppercase leading-[150%] tracking-[0.02em] text-[#666D80] md:text-[10.6px]",
+        "flex flex-wrap items-center justify-end gap-4 text-right font-sans text-[9.5px] font-normal uppercase leading-[150%] tracking-[0.02em] text-[#A1A1AA] md:text-[10.6px]",
         className,
       )}
     >
@@ -732,7 +734,7 @@ export function DashboardHorizontalBarChart({
               "flex w-[5.25rem] shrink-0 items-center gap-1.5 font-sans text-[12px] font-normal uppercase leading-none sm:w-[6.75rem] md:w-[7.25rem] md:text-[12px]",
               tone === "critical" && "text-[#FF4D4D]",
               tone === "success" && "text-[#22C55E]",
-              tone === "default" && "text-[#71717B]",
+              tone === "default" && "text-[#A1A1AA]",
             )}
           >
             {row.icon ? (
@@ -741,7 +743,7 @@ export function DashboardHorizontalBarChart({
                 className={cn(
                   tone === "critical" && "text-[#FF4D4D]",
                   tone === "success" && "text-[#22C55E]",
-                  tone === "default" && "text-[#71717B]",
+                  tone === "default" && "text-[#A1A1AA]",
                 )}
               />
             ) : null}
@@ -898,7 +900,7 @@ export function DashboardUnbilledHoursChart({
             key={val}
             x="2"
             y={CHART_TOP + i * rowH + 3}
-            fill={MUTED}
+            fill={AXIS}
             fontSize="8"
             fontFamily="var(--font-sans)"
           >
@@ -911,7 +913,7 @@ export function DashboardUnbilledHoursChart({
             key={point.label}
             x={pointX(i, UNBILLED_POINTS.length)}
             y="142"
-            fill={MUTED}
+            fill={AXIS}
             fontSize="9"
             fontFamily="var(--font-sans)"
             textAnchor="middle"
@@ -1058,7 +1060,7 @@ export function DashboardColumnChart({ columns, formatTick, ariaLabel, onPick, c
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[160px]" aria-hidden>
         {[top, top / 2, 0].map((tick, i) => (
           <div key={i} className="absolute inset-x-0 flex -translate-y-1/2 items-center gap-2" style={{ top: `${i * 50}%` }}>
-            <span className="w-9 shrink-0 text-right text-[12px] leading-none text-[#71717B]">{formatTick(tick)}</span>
+            <span className="w-9 shrink-0 text-right text-[12px] leading-none text-[#A1A1AA]">{formatTick(tick)}</span>
             <span className="h-px flex-1 bg-[#27272A]" />
           </div>
         ))}
@@ -1082,14 +1084,14 @@ export function DashboardColumnChart({ columns, formatTick, ariaLabel, onPick, c
                 style={{ height: `${((c.value ?? 0) / top) * 100}%`, minHeight: c.value ? 2 : 0, background: c.active ? COLUMN : COLUMN_REST }}
               />
             </span>
-            <span className={cn("mt-2 block whitespace-nowrap text-[11px] leading-4 sm:text-[12px]", c.active ? "text-[#E4E4E7]" : "text-[#71717B]")}>
+            <span className={cn("mt-2 block whitespace-nowrap text-[11px] leading-4 sm:text-[12px]", c.active ? "text-[#E4E4E7]" : "text-[#A1A1AA]")}>
               <span className={cn(c.shortLabel && "max-sm:hidden")}>{c.label}</span>
               {c.shortLabel ? <span className="sm:hidden">{c.shortLabel}</span> : null}
             </span>
             {c.note !== undefined ? (
-              <span className={cn("block whitespace-nowrap text-[11px] leading-4 text-[#71717B] sm:text-[12px]", crowded && "max-sm:hidden")}>{c.note}</span>
+              <span className={cn("block whitespace-nowrap text-[11px] leading-4 text-[#A1A1AA] sm:text-[12px]", crowded && "max-sm:hidden")}>{c.note}</span>
             ) : null}
-            {c.sublabel ? <span className="block whitespace-nowrap text-[11px] leading-4 text-[#71717B] sm:text-[12px]">{c.sublabel}</span> : null}
+            {c.sublabel ? <span className="block whitespace-nowrap text-[11px] leading-4 text-[#A1A1AA] sm:text-[12px]">{c.sublabel}</span> : null}
           </button>
         ))}
         {tip ? (

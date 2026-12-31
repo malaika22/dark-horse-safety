@@ -323,7 +323,7 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
     {
       id: "status",
       header: "Status",
-      cell: (row) => <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>,
+      cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>,
     },
     { id: "actions", header: "", cell: (row) => <DashboardRowActionMenu items={rowActions(row)} /> },
   ];
@@ -412,20 +412,20 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
       >
         {historyRow ? (
           <div className="space-y-3">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               {historyRow.assetCode} · {historyRow.assetLabel}
             </p>
             {historyRow.history.length ? (
               <ul className="space-y-2">
                 {historyRow.history.map((item, index) => (
                   <li key={`${item.at}-${index}`} className="rounded-lg border-[0.5px] border-[#27272A] px-3 py-2">
-                    <p className="font-sans text-[12px] uppercase text-[#71717B]">{formatYardDateTime(item.at)}</p>
+                    <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{formatYardDateTime(item.at)}</p>
                     <p className="font-sans text-[12px] uppercase text-[#E4E4E7]">{item.entry}</p>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">No movement history yet</p>
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">No movement history yet</p>
             )}
           </div>
         ) : null}
@@ -438,7 +438,7 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
         widthClassName="max-w-lg"
         footer={
           <div className="flex items-center justify-between">
-            <button type="button" className="font-sans text-[12px] uppercase text-[#71717B]" onClick={() => setChargeRow(null)}>
+            <button type="button" className="font-sans text-[12px] uppercase text-[#A1A1AA]" onClick={() => setChargeRow(null)}>
               Cancel
             </button>
             <DashboardToolbarButton variant="primary" disabled={busy || !employeeId} onClick={() => void submitCharge()}>
@@ -449,12 +449,12 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
       >
         {chargeRow ? (
           <div className="space-y-4">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
               {chargeRow.assetCode} · {chargeRow.assetLabel} · {chargeRow.valueLabel}
               {chargeRow.lastHolder ? ` · Last holder ${chargeRow.lastHolder}` : ""}
             </p>
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Technician *</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Technician *</span>
               <input
                 className={fieldClass}
                 placeholder="Search name or employee code"
@@ -471,7 +471,7 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
               </DashboardSelect>
             </label>
             <fieldset>
-              <legend className="mb-1.5 font-sans text-[12px] uppercase text-[#71717B]">Deduction method</legend>
+              <legend className="mb-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">Deduction method</legend>
               {([
                 ["BONUS", `Deduct from ${quarter || "this quarter's"} bonus`],
                 ["PAY", "Deduct from pay (recorded here only, not sent to payroll)"],
@@ -483,7 +483,7 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
               ))}
             </fieldset>
             <label className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">Reason *</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">Reason *</span>
               <input
                 className={fieldClass}
                 placeholder="Enter reason for charge"
@@ -528,7 +528,7 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
             ] as const
           ).map(([key, label, type, placeholder]) => (
             <label key={key} className="block">
-              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+              <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
               <input
                 type={type}
                 min={type === "number" ? 0 : undefined}

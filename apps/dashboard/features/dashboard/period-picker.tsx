@@ -34,7 +34,7 @@ export const dayText = (ymd: string) => DAYS.format(at(ymd));
 
 const choice = "rounded-md px-2 py-1.5 text-left font-sans uppercase readable:normal-case transition-colors disabled:cursor-not-allowed";
 const tone = (on: boolean) => (on ? "bg-white text-[#09090B]" : "text-[#E4E4E7] hover:bg-white/5 focus-visible:bg-white/5 disabled:text-[#52525B] disabled:hover:bg-transparent");
-const heading = "px-2 pb-1 pt-3 font-sans text-[12px] uppercase leading-4 text-[#71717B] readable:text-[#A1A1AA]";
+const heading = "px-2 pb-1 pt-3 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]";
 
 /**
  * Pick the dates a page covers. Every choice shows its dates, quick choices never point at an empty stretch, and a
@@ -121,7 +121,7 @@ function Choices({ period, what, onPick }: { period: PeriodInfo; what: string; o
         <button key={q.id} type="button" aria-pressed={q.id === period.id} onClick={() => pick(q.id)} className={cn(choice, "flex w-full items-center justify-between gap-3 text-[#E4E4E7] hover:bg-white/5 focus-visible:bg-white/5")}>
           <span>
             <span className="block text-[13px] leading-5">{q.label}</span>
-            <span className="block text-[12px] leading-4 text-[#71717B] readable:text-[#A1A1AA]">{rangeText(q)}</span>
+            <span className="block text-[12px] leading-4 text-[#A1A1AA]">{rangeText(q)}</span>
           </span>
           {q.id === period.id ? <Icon icon={Tick02Icon} /> : null}
         </button>
@@ -139,13 +139,13 @@ function Choices({ period, what, onPick }: { period: PeriodInfo; what: string; o
           </div>
           <button type="button" aria-pressed={period.id === year} onClick={() => pick(year)} className={cn(choice, "flex w-full justify-between text-[13px] leading-5", tone(period.id === year))}>
             <span>Jan – Dec {year}</span>
-            <span className={period.id === year ? undefined : "text-[#71717B] readable:text-[#A1A1AA]"}>{how(yearCount)}</span>
+            <span className={period.id === year ? undefined : "text-[#A1A1AA]"}>{how(yearCount)}</span>
           </button>
           <div className="grid grid-cols-4 gap-1">
             {[...quarters, ...months].map((c) => (
               <button key={c.id} type="button" disabled={!c.n} aria-pressed={c.id === period.id} aria-label={`${c.name} ${year}, ${c.n ? `${how(c.n)} ${what}` : `no ${what}`}`} onClick={() => pick(c.id)} className={cn(choice, "whitespace-nowrap px-1.5 text-center", tone(c.id === period.id))}>
                 <span className="block text-[12px] leading-4">{c.name}</span>
-                <span className={cn("block text-[11px] leading-4", c.id !== period.id && "text-[#71717B] readable:text-[#A1A1AA]")}>{how(c.n)}</span>
+                <span className={cn("block text-[11px] leading-4", c.id !== period.id && "text-[#A1A1AA]")}>{how(c.n)}</span>
               </button>
             ))}
           </div>

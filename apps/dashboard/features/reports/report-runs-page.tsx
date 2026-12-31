@@ -35,8 +35,8 @@ export function ReportRuns() {
   }, [query, report, status, triggered, sort]);
 
   const columns: DashboardDataTableColumn<HubRun>[] = [
-    { id: "date", header: "Date", cell: (row) => <div><p>{row.date}</p><p className="text-[12px] text-[#71717B]">{row.time}</p></div> },
-    { id: "report", header: "Report", cell: (row) => <div><p className="text-white">{row.report}</p><p className="text-[12px] text-[#71717B]">{row.reportId}</p></div> },
+    { id: "date", header: "Date", cell: (row) => <div><p>{row.date}</p><p className="text-[12px] text-[#A1A1AA]">{row.time}</p></div> },
+    { id: "report", header: "Report", cell: (row) => <div><p className="text-white">{row.report}</p><p className="text-[12px] text-[#A1A1AA]">{row.reportId}</p></div> },
     { id: "period", header: "Period", cell: (row) => row.period },
     { id: "by", header: "Triggered by", cell: (row) => row.triggeredBy },
     { id: "format", header: "Format", cell: (row) => row.format },
@@ -69,7 +69,7 @@ export function ReportRuns() {
         </div>
       </div>
       {report ? (
-        <div className="flex items-center gap-2 text-[12px] uppercase text-[#71717B]">
+        <div className="flex items-center gap-2 text-[12px] uppercase text-[#A1A1AA]">
           <span>Showing runs of {report}</span>
           <DashboardToolbarButton onClick={() => pushUrl({ report: "", q: "" })}>Show all runs</DashboardToolbarButton>
         </div>

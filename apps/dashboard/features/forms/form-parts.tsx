@@ -69,7 +69,7 @@ export function Answer({ answer, kind, label }: { answer: FormAnswer; kind: Ques
   return (
     <>
       {lines.length > 1 ? (
-        <ul className="list-disc space-y-0.5 pl-4 marker:text-[#71717B]">
+        <ul className="list-disc space-y-0.5 pl-4 marker:text-[#A1A1AA]">
           {lines.map((line, index) => (
             <li key={index}>{line}</li>
           ))}
@@ -123,17 +123,17 @@ export function QuestionList({ items, section }: { items: FormItem[]; section: n
 export function AnswerTable({ table, title, section }: { table: NonNullable<FormSection["table"]>; title: string; section: number }) {
   return (
     <div className="overflow-x-auto print:overflow-visible">
-      <table className="w-full border-collapse text-left font-sans text-[14px] leading-5 @max-xl/form:block" aria-label={title}>
+      <table className="clear-table w-full border-collapse text-left font-sans text-[14px] leading-5 @max-xl/form:block" aria-label={title}>
         <thead className="@max-xl/form:hidden">
           <tr>
             {table.columns.map((column, index) => (
-              <th key={index} scope="col" className="border-b-[0.5px] border-[#27272A] pb-2 pr-4 align-bottom text-[13px] font-normal leading-4 text-[#A1A1AA] last:pr-0">
+              <th key={index} scope="col" className="px-3 py-2 align-bottom text-[13px] leading-4 first:rounded-l-md last:rounded-r-md">
                 {column.question}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y-[0.5px] divide-[#27272A] @max-xl/form:block">
+        <tbody className="@max-xl/form:block">
           {table.rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="@max-xl/form:block @max-xl/form:py-3 @max-xl/form:first:pt-0 @max-xl/form:last:pb-0">
               {row.map((cell, index) => {
@@ -142,11 +142,12 @@ export function AnswerTable({ table, title, section }: { table: NonNullable<Form
                 return (
                   <td
                     key={index}
+                    data-strong={!index || undefined}
                     id={cell.problem ? placeId({ section, row: rowIndex, column: index }) : undefined}
                     tabIndex={cell.problem ? -1 : undefined}
                     className={cn(
                       JUMP_TARGET,
-                      "min-w-0 break-words py-2.5 pr-4 align-top text-[#E4E4E7] last:pr-0 @max-xl/form:grid @max-xl/form:grid-cols-[2fr_3fr] @max-xl/form:gap-3 @max-xl/form:p-0 @max-xl/form:py-1",
+                      "min-w-0 break-words px-3 py-2.5 align-top @max-xl/form:grid @max-xl/form:grid-cols-[2fr_3fr] @max-xl/form:gap-3 @max-xl/form:p-0 @max-xl/form:py-1",
                       blank && !column.expected && !cell.problem && "@max-xl/form:hidden",
                     )}
                   >

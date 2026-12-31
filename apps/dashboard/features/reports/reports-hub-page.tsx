@@ -91,7 +91,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
   );
 
   const columns: DashboardDataTableColumn<HubReport>[] = [
-    { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#71717B]">{row.id}</p></div> },
+    { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#A1A1AA]">{row.id}</p></div> },
     { id: "category", header: "Category", cell: (row) => row.category },
     { id: "cadence", header: "Cadence", cell: (row) => <div><p>{row.cadence}</p>{row.recipients.length === 0 ? <p className="text-[12px] text-[#E6D7A2]">No recipients</p> : null}</div> },
     { id: "last", header: "Last run", cell: (row) => row.lastRun },
@@ -136,7 +136,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
         </div>
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} rowHref={(row) => "/reports/r/" + row.id} emptyMessage="No reports match these filters." />
-      <p className="text-[12px] uppercase text-[#71717B]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
+      <p className="text-[12px] uppercase text-[#A1A1AA]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
 
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
@@ -150,19 +150,19 @@ function ReportList({ onRun }: { onRun: () => void }) {
       <DashboardDrawer open={Boolean(schedule)} onClose={() => setSchedule(null)} title={schedule ? `Schedule · ${schedule.name}` : "Schedule"} footer={<div className="flex justify-between"><DashboardToolbarButton onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { paused: true }).then(() => { setSchedule(null); load(); toastSuccess("Schedule paused"); }).catch((error) => toastApiError(error))}>Pause schedule</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => schedule && safetyRecordsApi.scheduleHubReport(schedule.id, { cadence: schedCadence, format: schedFormat, recipients: people.split(",").map((item) => item.trim()).filter(Boolean) }).then(() => { setSchedule(null); load(); toastSuccess("Schedule saved"); }).catch((error) => toastApiError(error))}>Save schedule</DashboardToolbarButton></div>}>
         {schedule ? (
           <div className="space-y-5">
-            <p className="font-sans text-[12px] uppercase text-[#71717B]">{schedule.id} · {schedule.category}</p>
+            <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{schedule.id} · {schedule.category}</p>
             <div>
               <DashboardSelectField label="Cadence" value={schedCadence} onChange={(event) => setSchedCadence(event.target.value)} options={["Daily", "Weekly", "Bi-weekly", "Monthly", "Quarterly", "On cycle close"].map((c) => ({ value: c.toUpperCase(), label: c }))} />
-              <p className="mt-1.5 font-sans text-[11px] uppercase text-[#71717B]">Daily · weekly · bi-weekly · monthly · quarterly · on cycle close</p>
+              <p className="mt-1.5 font-sans text-[11px] uppercase text-[#A1A1AA]">Daily · weekly · bi-weekly · monthly · quarterly · on cycle close</p>
             </div>
             <div>
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#E4E4E7]">Recipients</span>
               <div className="flex flex-wrap gap-1.5">
                 {people.split(",").map((p) => p.trim()).filter(Boolean).map((p) => (
-                  <span key={p} className="inline-flex h-7 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[11px] uppercase text-[#E4E4E7]">{p}<button type="button" aria-label={`Remove ${p}`} className="text-[#71717B] hover:text-white" onClick={() => setPeople(people.split(",").map((x) => x.trim()).filter((x) => x && x !== p).join(", "))}>×</button></span>
+                  <span key={p} className="inline-flex h-7 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[11px] uppercase text-[#E4E4E7]">{p}<button type="button" aria-label={`Remove ${p}`} className="text-[#A1A1AA] hover:text-white" onClick={() => setPeople(people.split(",").map((x) => x.trim()).filter((x) => x && x !== p).join(", "))}>×</button></span>
                 ))}
               </div>
-              <input placeholder="+ Add external email, press enter" className="mt-2 h-9 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-white placeholder:text-[#71717B]" onKeyDown={(event) => { const v = event.currentTarget.value.trim(); if (event.key === "Enter" && v) { setPeople([people, v].filter(Boolean).join(", ")); event.currentTarget.value = ""; } }} />
+              <input placeholder="+ Add external email, press enter" className="mt-2 h-9 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-white placeholder:text-[#A1A1AA]" onKeyDown={(event) => { const v = event.currentTarget.value.trim(); if (event.key === "Enter" && v) { setPeople([people, v].filter(Boolean).join(", ")); event.currentTarget.value = ""; } }} />
               {people.trim() === "" ? <p className="mt-2 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 font-sans text-[12px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
             </div>
             <div>
@@ -181,7 +181,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
         {generate ? (
           <div className="space-y-3 text-sm text-white">
             <DashboardSelectField label="Report" value={generate.id} onChange={(event) => setGenerate(items.find((item) => item.id === event.target.value) ?? generate)} options={items.map((item) => ({ value: item.id, label: `${item.name} · ${item.id}` }))} />
-            <p className="text-[12px] uppercase text-[#71717B]">Format · {generate.format} · delivery · download now</p>
+            <p className="text-[12px] uppercase text-[#A1A1AA]">Format · {generate.format} · delivery · download now</p>
             {generating ? <p className="rounded-md border-[0.5px] border-[#2F4A6B] bg-[#17304A] px-3 py-2 text-[12px] uppercase text-[#D5E6F7]">Generating · opens the report preview when ready</p> : null}
           </div>
         ) : null}

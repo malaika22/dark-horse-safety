@@ -50,7 +50,7 @@ export function CompanyProfilePage() {
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Company profile</h3>
-            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Establishment · used on OSHA 300, compliance packets and report headers</p>
+            <p className="mt-1 font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">Establishment · used on OSHA 300, compliance packets and report headers</p>
           </div>
           {isAdmin ? <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save profile</button> : null}
         </div>
@@ -78,7 +78,7 @@ export function CompanyProfilePage() {
           <label className={labelClass}>Company executive (certifies 300A)<input className={fieldClass} value={form.companyExecutive} placeholder="NAME - TITLE" onChange={(event) => set("companyExecutive", event.target.value)} /></label>
           <label className={labelClass}>Recordkeeping contact<input className={fieldClass} value={form.recordkeepingContact} placeholder="NAME - TITLE" onChange={(event) => set("recordkeepingContact", event.target.value)} /></label>
         </LockedFields>
-        <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new reports. Posted and certified forms keep the values they were generated with.</p>
+        <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">Changes apply to new reports. Posted and certified forms keep the values they were generated with.</p>
       </SettingsPanel>
     </div>
   );

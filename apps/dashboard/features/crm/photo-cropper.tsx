@@ -80,7 +80,7 @@ export function PhotoCropper({
 
   return (
     <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
-      <p className="mb-3 font-sans text-[12px] uppercase text-[#71717B]">
+      <p className="mb-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
         Drag to position · use the slider to zoom
       </p>
       <div className="mb-3 flex justify-center">
@@ -134,7 +134,7 @@ export function PhotoCropper({
           <div className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_9999px_rgba(9,9,11,0.6)] ring-1 ring-white/40" />
         </div>
       </div>
-      <label className="mb-3 flex items-center gap-3 font-sans text-[12px] uppercase text-[#71717B]">
+      <label className="mb-3 flex items-center gap-3 font-sans text-[12px] uppercase text-[#A1A1AA]">
         Zoom
         <input
           type="range"

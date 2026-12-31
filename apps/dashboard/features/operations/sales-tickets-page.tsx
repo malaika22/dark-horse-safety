@@ -34,12 +34,12 @@ import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
 function approvalTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
-  if (s.includes("APPROVED")) return "border-[#3D8B6E] text-[#5ECF8E]";
-  if (s.includes("CORRECTION")) return "border-[#C47A3A] text-[#E8A05C]";
-  if (s.includes("PENDING")) return "border-[#C4A83A] text-[#E8C547]";
-  if (s.includes("REJECTED")) return "border-[#B84A4A] text-[#E86A6A]";
-  if (s.includes("DRAFT")) return "border-[#7A5CA8] text-[#B794F4]";
-  return "border-[#27272A] text-[#71717B]";
+  if (s.includes("APPROVED")) return "bg-[#173404] text-[#C0DD97]";
+  if (s.includes("CORRECTION")) return "bg-[#412402] text-[#FAC775]";
+  if (s.includes("PENDING")) return "bg-[#412402] text-[#FAC775]";
+  if (s.includes("REJECTED")) return "bg-[#460809] text-[#FF8589]";
+  if (s.includes("DRAFT")) return "bg-[#2F0D68] text-[#C4B1FF]";
+  return "bg-[#2A2A2F] text-[#C4C4CC]";
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -188,7 +188,7 @@ export function SalesTicketsPage() {
                     ? `/operations/work-orders/${row.workOrderId}`
                     : `/operations/sales-tickets/${row.id}`
                 }
-                className="font-sans text-[12px] uppercase text-[#71717B] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.workOrderCode}
@@ -205,7 +205,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <div className="flex flex-col">
             <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.customerName ?? "—"}</span>
-            {row.locationLabel ? <span className="font-sans text-[12px] uppercase text-[#71717B]">{row.locationLabel}</span> : null}
+            {row.locationLabel ? <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.locationLabel}</span> : null}
           </div>
         ),
       },
@@ -218,11 +218,11 @@ export function SalesTicketsPage() {
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.techName ?? row.employeeName ?? "—"}
               {(row.techExtraCount ?? 0) > 0 ? (
-                <span className="text-[#71717B]"> +{row.techExtraCount}</span>
+                <span className="text-[#A1A1AA]"> +{row.techExtraCount}</span>
               ) : null}
             </p>
             {row.techStatus ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.techStatus}</p>
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.techStatus}</p>
             ) : null}
           </div>
         ),
@@ -244,7 +244,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <div className="font-sans text-[13px] uppercase text-[#C8C8C8]">
             {row.billedHours == null ? null : <p>{hours1(row.billedHours)} billed</p>}
-            {row.hours == null ? null : <p className="text-[#71717B]">{hours1(row.hours)} worked</p>}
+            {row.hours == null ? null : <p className="text-[#A1A1AA]">{hours1(row.hours)} worked</p>}
           </div>
         ),
       },
@@ -265,7 +265,7 @@ export function SalesTicketsPage() {
         cell: (row) => (
           <span
             className={cn(
-              "inline-flex rounded-full border-[0.5px] px-2.5 py-1 font-sans text-[12px] uppercase",
+              "inline-flex rounded-md px-2 py-0.5 font-sans text-[12px] uppercase",
               approvalTone(row.approvalStatus ?? row.status),
             )}
           >
@@ -378,7 +378,7 @@ export function SalesTicketsPage() {
         <OpsLoadFailedState description={loadError} onRetry={refresh} />
       ) : rows.length === 0 ? (
         // Its own block, not a table row: a wide table would push the text off a narrow screen.
-        <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
+        <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
           {loading ? "Loading…" : emptyMessage}
         </p>
       ) : (

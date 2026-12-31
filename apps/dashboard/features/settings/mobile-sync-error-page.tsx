@@ -111,11 +111,11 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <Detail label="Message" value={incident.message} />
             <Detail label="Technician" value={`${device.technician} · ${device.truck}`} />
             <Detail label="Device" value={incident.deviceLine} />
-            <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">Affected items</p>
+            <p className="mt-4 font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">Affected items</p>
             {incident.items.map((item) => (
               <div key={item.id} className="mt-2 flex items-center justify-between rounded-lg border-[0.5px] border-[#3B0A0D]/60 bg-[#2A1618] px-3 py-2">
                 <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{item.itemType} <span className="text-[#E4E4E7]">{item.detail}</span></p>
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">{item.createdLabel} · {item.sizeLabel}</p>
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{item.createdLabel} · {item.sizeLabel}</p>
               </div>
             ))}
           </SettingsPanel>
@@ -126,7 +126,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
               {incident.steps.map((step) => (
                 <label key={step.id} className={cn("flex gap-3 rounded-lg border-[0.5px] border-[#27272A] px-3 py-3", step.done && "border-[#032E15]")}>
                   <input type="checkbox" checked={step.done} disabled={!isAdmin} onChange={(event) => void toggleStep(step.id, event.target.checked)} className="mt-1" />
-                  <span className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]"><span className="mr-2 text-[#71717B]">{step.number}</span>{step.text}</span>
+                  <span className="font-sans text-[13px] uppercase leading-relaxed text-[#E4E4E7]"><span className="mr-2 text-[#A1A1AA]">{step.number}</span>{step.text}</span>
                 </label>
               ))}
             </div>
@@ -153,7 +153,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
             <div className="mt-3 flex flex-col gap-3">
               {incident.attempts.map((attempt) => (
                 <div key={attempt.id}>
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">{attempt.timeLabel}</p>
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{attempt.timeLabel}</p>
                   <p className={cn("font-sans text-[13px] uppercase", attempt.tone === "danger" ? "text-[#FB2C36]" : "text-[#E4E4E7]")}>{attempt.message}</p>
                 </div>
               ))}
@@ -171,7 +171,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           {isAdmin ? (
             <SettingsPanel className="p-5">
               <button type="button" onClick={() => setAdvanced((open) => !open)} className="font-sans text-[13px] uppercase text-[#E4E4E7]">▸ Advanced · admin only</button>
-              <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Discard item · reason required · collapsed by default</p>
+              <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">Discard item · reason required · collapsed by default</p>
               {advanced ? (
                 <div className="mt-3">
                   <textarea className={`${fieldClass} h-20 py-2 normal-case`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason" />
@@ -188,11 +188,11 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
         <Dialog open onOpenChange={(open) => !open && setContactOpen(false)}>
           <DialogContent label={`${device.technician} · ${device.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{device.technician} · {device.truck}</p>
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Call</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Call</p>
             <a href={device.phone ? `tel:${device.phone}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.phone ?? "—"}</a>
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Email</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Email</p>
             <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.email ?? "—"}</a>
-            <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Last location</p>
+            <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.lastLocation ?? "—"}</p>
             {device.phone ? (
               <a href={`sms:${device.phone}`} className="mt-4 inline-block rounded-lg bg-white px-3 py-2 text-[12px] font-[590] uppercase text-black">
@@ -223,7 +223,7 @@ function Detail({ label, value, danger, href, onClick }: { label: string; value:
   );
   return (
     <div className="mt-3 grid grid-cols-[120px_1fr] gap-3">
-      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</p>
+      <p className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">{label}</p>
       <p className="font-sans text-[13px] uppercase">{text}</p>
     </div>
   );

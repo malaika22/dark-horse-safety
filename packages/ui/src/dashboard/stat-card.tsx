@@ -51,7 +51,7 @@ function MetricBlock({
           className={cn(
             "font-sans text-[12px] font-normal uppercase readable:normal-case leading-4",
             showValue ? "mt-0 truncate" : "mt-1",
-            metaTone === "success" ? "text-[#05DF72]" : "text-[#71717B] readable:text-[#A1A1AA]",
+            metaTone === "success" ? "text-[#05DF72]" : "text-[#A1A1AA]",
           )}
         >
           {meta}
@@ -102,7 +102,7 @@ export function DashboardStatCell({
             {title}
           </p>
           {icon ? (
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#27272A] text-[#71717B]">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#27272A] text-[#A1A1AA]">
               <StatIcon name={icon} className="h-4 w-4" />
             </span>
           ) : null}

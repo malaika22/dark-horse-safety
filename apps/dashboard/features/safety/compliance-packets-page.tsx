@@ -34,7 +34,7 @@ const STATUS_TABS = [
 /** Month, status tab and page as they sit in the URL ("" month = the last month with work orders). */
 const URL_DEFAULTS = { period: "", status: "all", page: "1", pageSize: "24" };
 
-const meta = "font-sans text-[12px] uppercase leading-4 text-[#71717B]";
+const meta = "font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]";
 
 function contentsLine(p: CompliancePacket) {
   const c = p.contents;
@@ -166,11 +166,11 @@ export function CompliancePacketsPage() {
 
       {!data ? (
         <DashboardPanel className="p-5">
-          <p className="font-sans text-[13px] uppercase text-[#71717B]">Loading…</p>
+          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>
         </DashboardPanel>
       ) : data.items.length === 0 ? (
         <DashboardPanel className="flex flex-wrap items-center gap-3 p-5">
-          <p className="font-sans text-[13px] uppercase text-[#71717B]">
+          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">
             {filtered ? "No customers match these filters." : `No customer has work orders in ${label}.`}
           </p>
           {!filtered && data.latestPeriod && data.latestPeriod !== data.period ? (
@@ -199,7 +199,7 @@ export function CompliancePacketsPage() {
                       {p.packetType} · {p.periodLabel}
                     </p>
                   </div>
-                  <DashboardBadge pill variant={s.variant} className="shrink-0">
+                  <DashboardBadge variant={s.variant} className="shrink-0">
                     {s.label}
                   </DashboardBadge>
                 </div>

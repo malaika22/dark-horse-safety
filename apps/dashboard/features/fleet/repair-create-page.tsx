@@ -244,7 +244,7 @@ export function RepairCreatePage() {
           <input type="checkbox" checked={moveAsset} onChange={(e) => setMoveAsset(e.target.checked)} />
           <span>
             Move asset to the selected location
-            <span className="mt-1 block text-[12px] text-[#71717B]">
+            <span className="mt-1 block text-[12px] text-[#A1A1AA]">
               {location.trim()
                 ? `${selected?.assetLabel ?? "The asset"} will be moved to ${location.trim()} when the request is saved. Truck readiness is recalculated from the live record.`
                 : "Select a current location to move the asset when this request is saved."}
@@ -256,7 +256,7 @@ export function RepairCreatePage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Section title="Photos">
-          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#71717B]">
+          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] font-sans text-[12px] uppercase text-[#A1A1AA]">
             Upload photo of the issue
             <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void onPhoto(file).catch(toastApiError); }} />
           </label>
@@ -313,7 +313,7 @@ export function RepairCreatePage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-      <h2 className="mb-3 font-sans text-[13px] uppercase text-[#71717B]">{title}</h2>
+      <h2 className="mb-3 font-sans text-[13px] uppercase text-[#A1A1AA]">{title}</h2>
       <div className="space-y-3">{children}</div>
     </section>
   );
@@ -321,7 +321,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="block font-sans text-[12px] uppercase text-[#71717B]">
+    <label className="block font-sans text-[12px] uppercase text-[#A1A1AA]">
       {label}
       <div className="mt-1">{children}</div>
     </label>

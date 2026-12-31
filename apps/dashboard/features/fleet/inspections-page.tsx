@@ -331,7 +331,7 @@ export function InspectionsPage() {
       header: "Result",
       cell: (row) => (
         <div className="space-y-1">
-          <DashboardBadge pill variant={fleetBadgeTone(row.resultTone)}>
+          <DashboardBadge variant={fleetBadgeTone(row.resultTone)}>
             {sentenceCase(row.resultLabel)}
           </DashboardBadge>
           {row.clientResult && row.clientResult.toUpperCase() !== row.resultLabel ? (
@@ -346,7 +346,7 @@ export function InspectionsPage() {
       id: "status",
       header: "Status",
       cell: (row) => (
-        <DashboardBadge pill variant={fleetBadgeTone(row.statusTone)}>
+        <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>
           {sentenceCase(row.statusLabel)}
         </DashboardBadge>
       ),

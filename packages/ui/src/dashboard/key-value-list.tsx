@@ -27,7 +27,7 @@ export function DashboardKeyValueList({
             bordered && "divider-row pb-3.5 last:pb-0",
           )}
         >
-          <span className="text-[#71717B]">{item.label}</span>
+          <span className="text-[#A1A1AA]">{item.label}</span>
           <span className="text-right font-normal text-[#E4E4E7]">{item.value}</span>
         </li>
       ))}
@@ -58,7 +58,7 @@ export function DashboardSyncTable({ rows, className }: DashboardSyncTableProps)
           key={row.label}
           className="flex items-center justify-between gap-3 font-sans text-[12px] font-normal uppercase leading-none md:text-[13px]"
         >
-          <span className="text-[#71717B]">{row.label}</span>
+          <span className="text-[#A1A1AA]">{row.label}</span>
           <span className="font-normal text-[#E4E4E7]">{row.synced} synced</span>
         </li>
       ))}

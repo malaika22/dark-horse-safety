@@ -16,7 +16,7 @@ export function DashboardGoldLink({
     <button
       type="button"
       className={cn(
-        "inline-flex items-center gap-1 font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7] md:text-[13px]",
+        "inline-flex items-center gap-1 font-sans text-[13px] font-normal uppercase leading-none text-[#A1A1AA] transition-colors hover:text-[#E4E4E7] md:text-[13px]",
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ export function DashboardMutedLink({
     <button
       type="button"
       className={cn(
-        "inline-flex items-center gap-1 font-sans text-[13px] font-normal uppercase leading-none text-[#71717B] transition-colors hover:text-[#E4E4E7] md:text-[13px]",
+        "inline-flex items-center gap-1 font-sans text-[13px] font-normal uppercase leading-none text-[#A1A1AA] transition-colors hover:text-[#E4E4E7] md:text-[13px]",
         className,
       )}
       {...props}

@@ -292,14 +292,14 @@ export function CheckoutPage() {
         onChange={(e) => setQ(e.target.value)}
       />
 
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
         {canManage
           ? "Drag an available asset onto Checked out, or a checked-out one onto Check-ins. The buttons do the same."
           : "Read only · an admin or supervisor checks equipment out and in"}
       </p>
 
       {nothingFound ? (
-        <p className="font-sans text-[13px] uppercase text-[#71717B]">No assets or rental form lines match “{q.trim()}”.</p>
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">No assets or rental form lines match “{q.trim()}”.</p>
       ) : null}
 
       <DashboardFilterTabs
@@ -431,7 +431,7 @@ export function CheckoutPage() {
           ]}
           footer={
             returnsTotal > reportReturns.length ? (
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 Latest {reportReturns.length} of {returnsTotal} rental form check-ins shown. Search to find older ones.
               </p>
             ) : null
@@ -455,7 +455,7 @@ export function CheckoutPage() {
         <div className="space-y-3">
           {picking ? (
             <label className="block space-y-1">
-              <span className="font-sans text-[12px] uppercase text-[#71717B]">Asset</span>
+              <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Asset</span>
               <DashboardSelect
                 className={field}
                 value={target?.assetCode ?? ""}
@@ -476,7 +476,7 @@ export function CheckoutPage() {
           )}
           {target && target.status !== "CHECKED_OUT" && isCalibrationOverdue(target) ? <CalibrationWarning due={target.calibrationDueOn} /> : null}
           <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Technician</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Technician</span>
             <input className={field} list="checkout-people" value={technician} onChange={(e) => setTechnician(e.target.value)} />
             <datalist id="checkout-people">
               {people.map((name) => (
@@ -485,11 +485,11 @@ export function CheckoutPage() {
             </datalist>
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Return due</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Return due</span>
             <DashboardDateInput className={field} value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
           <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#71717B]">Work order or reference</span>
+            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Work order or reference</span>
             <input className={field} value={reference} onChange={(e) => setReference(e.target.value)} />
           </label>
         </div>
@@ -548,11 +548,11 @@ function Column({
         onDrop();
       }}
     >
-      <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#71717B]">
+      <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">
         {title} · {count}
       </h2>
       <div className="space-y-2">
-        {items.length ? items.slice(0, limit) : <p className="px-2 py-3 font-sans text-[12px] uppercase text-[#71717B]">{empty}</p>}
+        {items.length ? items.slice(0, limit) : <p className="px-2 py-3 font-sans text-[12px] uppercase text-[#A1A1AA]">{empty}</p>}
         {items.length > limit ? (
           <DashboardToolbarButton onClick={() => setLimit((n) => n + COLUMN_PAGE)}>
             Show {Math.min(COLUMN_PAGE, items.length - limit)} more of {items.length - limit}
@@ -595,13 +595,13 @@ function Card({
           <p className="line-clamp-2 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={row.assetLabel}>
             {row.assetLabel}
           </p>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">{row.assetCode}</p>
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.assetCode}</p>
         </div>
-        <DashboardBadge pill className="shrink-0" variant={fleetBadgeTone(late ? "danger" : out ? "warning" : row.statusTone)}>
+        <DashboardBadge className="shrink-0" variant={fleetBadgeTone(late ? "danger" : out ? "warning" : row.statusTone)}>
           {late ? "OVERDUE" : row.statusLabel}
         </DashboardBadge>
       </div>
-      <p className="font-sans text-[12px] uppercase text-[#71717B]">
+      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
         {[row.parentTruck, row.holder, row.equipmentType].filter(Boolean).join(" · ")}
       </p>
       {isCalibrationOverdue(row) ? (
@@ -618,7 +618,7 @@ function Card({
         </p>
       ) : null}
       {out && (row.checkedOutAt || row.checkoutDue) && !late ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
           {[
             row.checkedOutAt ? `Out since ${formatYardDate(row.checkedOutAt)}` : "",
             row.checkoutDue ? `Due ${formatYardDate(row.checkoutDue)}` : "",
@@ -628,7 +628,7 @@ function Card({
         </p>
       ) : null}
       {!out && row.lastCheckInAt ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">Returned {formatYardDateTime(row.lastCheckInAt)}</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Returned {formatYardDateTime(row.lastCheckInAt)}</p>
       ) : null}
       {late ? (
         <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">
@@ -649,9 +649,9 @@ function ReportCard({ report, label, onView }: { report: FleetRentalReport; labe
           <p className="line-clamp-2 font-sans text-[13px] font-normal uppercase text-[#E4E4E7]" title={label ?? report.assetCode}>
             {label ?? report.assetCode}
           </p>
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">{report.assetCode}</p>
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{report.assetCode}</p>
         </div>
-        <DashboardBadge pill className="shrink-0" variant="neutral">
+        <DashboardBadge className="shrink-0" variant="neutral">
           {report.direction === "CHECKING IN" ? "CHECKED IN" : "CHECKED OUT"}
         </DashboardBadge>
       </div>
@@ -661,7 +661,7 @@ function ReportCard({ report, label, onView }: { report: FleetRentalReport; labe
           .join(" · ")}
       </p>
       {report.direction === "CHECKING IN" && report.condition ? (
-        <p className="font-sans text-[12px] uppercase text-[#71717B]">Condition · {report.condition}</p>
+        <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Condition · {report.condition}</p>
       ) : null}
       {onView ? (
         <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={onView}>

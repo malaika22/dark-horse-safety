@@ -156,7 +156,7 @@ export function DashboardSelect({
             className,
           )}
         >
-          <span className={cn("min-w-0 flex-1 truncate leading-4", !chosen?.value && "text-[#71717B] readable:text-[#A1A1AA]")}>
+          <span className={cn("min-w-0 flex-1 truncate leading-4", !chosen?.value && "text-[#A1A1AA]")}>
             {(waiting ? "Loading…" : chosen?.label) || "\u00a0"}
           </span>
           <ChevronDownIcon className={cn("shrink-0 opacity-70 transition-transform", open && "rotate-180")} />
@@ -348,7 +348,7 @@ export function OptionList({
             onSearch?.(event.target.value);
             go(firstUsable(matches(event.target.value)));
           }}
-          className="h-10 w-full shrink-0 border-b-[0.5px] border-[#27272A] bg-transparent px-4 font-sans text-[13px] text-[#E4E4E7] outline-none placeholder:uppercase placeholder:text-[#71717B] focus:border-[#3F3F46]"
+          className="h-10 w-full shrink-0 border-b-[0.5px] border-[#27272A] bg-transparent px-4 font-sans text-[13px] text-[#E4E4E7] outline-none placeholder:uppercase placeholder:text-[#A1A1AA] focus:border-[#3F3F46]"
         />
       ) : null}
       <div
@@ -377,7 +377,7 @@ export function OptionList({
           if (!group.name) return items;
           return (
             <div key={`${group.name}-${group.start}`} role="group" aria-label={group.name}>
-              <div aria-hidden className="px-2 pb-1 pt-2 font-sans text-[12px] uppercase leading-4 text-[#71717B] readable:text-[#A1A1AA]">
+              <div aria-hidden className="px-2 pb-1 pt-2 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">
                 {group.name}
               </div>
               {items}
@@ -386,7 +386,7 @@ export function OptionList({
         })}
       </div>
       {message || !shown.length ? (
-        <p role="status" className="px-4 pb-3 pt-1 font-sans text-[13px] uppercase readable:normal-case leading-4 text-[#71717B] readable:text-[#A1A1AA]">
+        <p role="status" className="px-4 pb-3 pt-1 font-sans text-[13px] uppercase readable:normal-case leading-4 text-[#A1A1AA]">
           {message ?? "Nothing matches"}
         </p>
       ) : null}
@@ -431,7 +431,7 @@ const OptionRow = React.memo(function OptionRow({
         "flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 font-sans text-[13px] uppercase readable:normal-case leading-4 text-[#E4E4E7] [content-visibility:auto] [contain-intrinsic-size:auto_16px]",
         !value && "text-[#A1A1AA]",
         active && !disabled && "bg-white/5",
-        disabled && "cursor-not-allowed text-[#71717B] readable:text-[#A1A1AA]",
+        disabled && "cursor-not-allowed text-[#A1A1AA]",
       )}
     >
       <span className="min-w-0 break-words">{label || "—"}</span>

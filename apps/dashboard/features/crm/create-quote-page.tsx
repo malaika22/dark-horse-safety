@@ -62,10 +62,10 @@ type PricingRuleOpt = {
 };
 
 const textareaClass =
-  "min-h-[88px] w-full resize-y rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#71717B] focus:border-[#3F3F46] md:text-[13px]";
+  "min-h-[88px] w-full resize-y rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[13px] font-normal uppercase leading-relaxed text-[#E4E4E7] outline-none transition-colors placeholder:text-[#A1A1AA] focus:border-[#3F3F46] md:text-[13px]";
 
 const inputClass =
-  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#71717B] focus:border-[#3F3F46]";
+  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA] focus:border-[#3F3F46]";
 
 function newLine(partial?: Partial<LineItem>): LineItem {
   return {
@@ -888,7 +888,7 @@ export function CreateQuotePage({
           <h1 className="font-sans text-[18px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[22px]">
             {isEdit ? "Edit Quote" : "Create Quote"}
           </h1>
-          <DashboardBadge variant="error" pill>
+          <DashboardBadge variant="error">
             {badgeLabel === "DRAFT" ? "Draft" : badgeLabel}
           </DashboardBadge>
         </div>
@@ -972,7 +972,7 @@ export function CreateQuotePage({
                   </option>
                 ))}
               </DashboardSelect>
-              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="mt-1.5 font-sans text-[12px] uppercase text-[#A1A1AA]">
                 This customer&apos;s locations only.
               </p>
             </DashboardField>
@@ -1050,7 +1050,7 @@ export function CreateQuotePage({
                     <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {a.fileName}
                       {a.sizeBytes != null ? (
-                        <span className="text-[#71717B]">
+                        <span className="text-[#A1A1AA]">
                           {" "}
                           ({formatBytes(a.sizeBytes)})
                         </span>
@@ -1059,7 +1059,7 @@ export function CreateQuotePage({
                     <button
                       type="button"
                       aria-label="Remove attachment"
-                      className="shrink-0 text-[#71717B] hover:text-[#E4E4E7]"
+                      className="shrink-0 text-[#A1A1AA] hover:text-[#E4E4E7]"
                       onClick={() => void removeSavedAttachment(a.id)}
                     >
                       ×
@@ -1073,14 +1073,14 @@ export function CreateQuotePage({
                   >
                     <span className="min-w-0 truncate font-sans text-[12px] uppercase text-[#E4E4E7]">
                       {f.name}{" "}
-                      <span className="text-[#71717B]">
+                      <span className="text-[#A1A1AA]">
                         ({formatBytes(f.size)})
                       </span>
                     </span>
                     <button
                       type="button"
                       aria-label="Remove file"
-                      className="shrink-0 text-[#71717B] hover:text-[#E4E4E7]"
+                      className="shrink-0 text-[#A1A1AA] hover:text-[#E4E4E7]"
                       onClick={() =>
                         setPendingFiles((prev) =>
                           prev.filter(
@@ -1205,7 +1205,7 @@ export function CreateQuotePage({
         </div>
         <div className="divider-line-full w-full" aria-hidden />
         <div className="space-y-4 p-4 sm:p-5">
-          <p className="font-sans text-[12px] uppercase text-[#71717B]">
+          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
             Rate pre-fills from the customer&apos;s own prices.
           </p>
           {reorderMode ? (
@@ -1228,23 +1228,23 @@ export function CreateQuotePage({
           ) : null}
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left">
+            <table className="clear-table w-full min-w-[640px] border-collapse text-left">
               <thead>
-                <tr className="border-b-[0.5px] border-divider">
-                  <th className="w-8 pb-3" aria-hidden />
-                  <th className="pb-3 pr-3 font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <tr>
+                  <th className="w-8 rounded-l-md" aria-hidden />
+                  <th className="py-2 pr-3 font-sans text-[12px] uppercase">
                     Item
                   </th>
-                  <th className="w-[88px] pb-3 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                  <th className="w-[88px] py-2 pr-2 text-right font-sans text-[12px] uppercase">
                     Qty
                   </th>
-                  <th className="w-[120px] pb-3 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                  <th className="w-[120px] py-2 pr-2 text-right font-sans text-[12px] uppercase">
                     Rate
                   </th>
-                  <th className="w-[120px] pb-3 text-right font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                  <th className="w-[120px] py-2 pr-2 text-right font-sans text-[12px] uppercase">
                     Amount
                   </th>
-                  <th className="w-10 pb-3" aria-hidden />
+                  <th className="w-10 rounded-r-md" aria-hidden />
                 </tr>
               </thead>
               <tbody>
@@ -1253,7 +1253,7 @@ export function CreateQuotePage({
                   return (
                     <tr
                       key={line.key}
-                      className="group border-b-[0.5px] border-divider"
+                      className="group border-divider"
                       onDragOver={(e) => {
                         if (reorderMode) e.preventDefault();
                       }}
@@ -1261,7 +1261,7 @@ export function CreateQuotePage({
                         if (reorderMode) onDropLine(line.key);
                       }}
                     >
-                      <td className="py-3 pr-1 align-middle text-[#71717B]">
+                      <td className="py-3 pl-2 pr-1 align-middle text-[#A1A1AA]">
                         <button
                           type="button"
                           draggable={reorderMode}
@@ -1291,7 +1291,7 @@ export function CreateQuotePage({
                           className={inputClass}
                         />
                         {line.description ? (
-                          <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#71717B]">
+                          <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
                             {line.description}
                           </p>
                         ) : null}
@@ -1325,14 +1325,14 @@ export function CreateQuotePage({
                           className={cn(inputClass, "text-right tabular-nums")}
                         />
                       </td>
-                      <td className="py-3 pl-2 text-right align-middle font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
+                      <td className="py-3 pl-2 text-right align-middle font-sans text-[13px] uppercase tabular-nums">
                         {money(lineTotal(line))}
                       </td>
                       <td className="py-3 pl-2 text-right align-middle">
                         <button
                           type="button"
                           aria-label="Remove line"
-                          className="font-sans text-[12px] uppercase text-[#71717B] hover:text-[#FF4D4D]"
+                          className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#FF4D4D]"
                           onClick={() =>
                             setLines((prev) =>
                               prev.length <= 1
@@ -1402,7 +1402,7 @@ export function CreateQuotePage({
           <div className="flex justify-end">
             <dl className="w-full max-w-[280px] space-y-2">
               <div className="flex items-center justify-between gap-6">
-                <dt className="font-sans text-[12px] uppercase text-[#71717B]">
+                <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Subtotal
                 </dt>
                 <dd className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -1410,7 +1410,7 @@ export function CreateQuotePage({
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-6">
-                <dt className="font-sans text-[12px] uppercase text-[#71717B]">
+                <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Discount ({Number(discountPct) || 0}%)
                 </dt>
                 <dd className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -1418,7 +1418,7 @@ export function CreateQuotePage({
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-6">
-                <dt className="font-sans text-[12px] uppercase text-[#71717B]">
+                <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Net
                 </dt>
                 <dd className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -1426,7 +1426,7 @@ export function CreateQuotePage({
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-6">
-                <dt className="font-sans text-[12px] uppercase text-[#71717B]">
+                <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Tax ({Number(taxPct) || 0}%)
                 </dt>
                 <dd className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
@@ -1436,7 +1436,7 @@ export function CreateQuotePage({
               {otherCharges !== 0 ? (
                 <div className="flex items-center justify-between gap-6">
                   <dt
-                    className="font-sans text-[12px] uppercase text-[#71717B]"
+                    className="font-sans text-[12px] uppercase text-[#A1A1AA]"
                     title="The client's saved total differs from the sum of its lines. Saving keeps the difference."
                   >
                     Other charges / adjustment

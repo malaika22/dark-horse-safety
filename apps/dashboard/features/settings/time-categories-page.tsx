@@ -129,7 +129,7 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
           ) : null}
         </div>
         <div className="overflow-x-auto">
-        <table className="dashboard-data-table table-fixed border-collapse text-left" style={{ width: 800 }}>
+        <table className="dashboard-data-table clear-table table-fixed border-collapse text-left" style={{ width: 800 }}>
           <colgroup>
             <col style={{ width: 280 }} />
             <col style={{ width: 80 }} />
@@ -139,12 +139,12 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
             <col style={{ width: 80 }} />
           </colgroup>
           <thead>
-            <tr className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
-              <th className="px-5 py-2 text-left font-normal">Category</th>
-              <th className="px-2 py-2 text-left font-normal">Paid</th>
-              <th className="px-2 py-2 text-left font-normal">Billable</th>
-              <th className="px-2 py-2 text-left font-normal">Counts to OT</th>
-              <th className="px-2 py-2 text-left font-normal">Payroll code</th>
+            <tr className="font-sans text-[12px] uppercase tracking-[0.08em]">
+              <th className="px-5 py-2 text-left">Category</th>
+              <th className="px-2 py-2 text-left">Paid</th>
+              <th className="px-2 py-2 text-left">Billable</th>
+              <th className="px-2 py-2 text-left">Counts to OT</th>
+              <th className="px-2 py-2 text-left">Payroll code</th>
               <th className="px-5 py-2" />
             </tr>
           </thead>
@@ -168,12 +168,12 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
                   onClick={isAdmin ? () => beginEdit(row) : undefined}
                   className={isAdmin ? "cursor-pointer hover:bg-white/[0.03]" : undefined}
                 >
-                  <td className="px-5 py-3">
+                  <td data-strong className="px-5 py-3">
                     <div className="flex items-center gap-3">
-                      {isAdmin ? <span className="text-[#6E6E73]">⋮⋮</span> : null}
+                      {isAdmin ? <span className="text-[#A1A1AA]">⋮⋮</span> : null}
                       <div className="min-w-0">
                         <p className="truncate font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
-                        <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">{row.entryCount} entries</p>
+                        <p className="font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">{row.entryCount} entries</p>
                       </div>
                     </div>
                   </td>
@@ -213,7 +213,7 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
           </tbody>
         </table>
         </div>
-        {isAdmin ? <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">
+        {isAdmin ? <p className="px-5 py-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">
           Click a row to edit inline. Drag ⋮⋮ to reorder. A category with logged entries can’t be deleted.
         </p> : null}
       </SettingsPanel>
@@ -239,14 +239,14 @@ function Editor({
   return (
     <div className="border-b-[0.5px] border-[#27272A] bg-[#18181B] px-5 py-4">
       <div className="grid items-end gap-4 md:grid-cols-[1.4fr_90px_90px_120px_140px]">
-        <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+        <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">
           Category name
           <input className={`${fieldClass} mt-1 normal-case`} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
         </label>
         <Switch label="Paid" on={draft.paid} onClick={() => setDraft({ ...draft, paid: !draft.paid })} />
         <Switch label="Billable" on={draft.billable} onClick={() => setDraft({ ...draft, billable: !draft.billable })} />
         <Switch label="Counts to OT" on={draft.countsToOt} onClick={() => setDraft({ ...draft, countsToOt: !draft.countsToOt })} />
-        <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">
+        <label className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">
           ADP code
           <DashboardSelect className={`${fieldClass} mt-1`} value={draft.payrollCode} onChange={(event) => setDraft({ ...draft, payrollCode: event.target.value })}>
             {(CODES.includes(draft.payrollCode) ? CODES : [draft.payrollCode, ...CODES]).map((code) => (
@@ -255,7 +255,7 @@ function Editor({
           </DashboardSelect>
         </label>
       </div>
-      <p className="mt-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#71717B]">Changes apply to new time entries. Existing entries keep their category.</p>
+      <p className="mt-3 font-sans text-[12px] uppercase tracking-[0.06em] text-[#A1A1AA]">Changes apply to new time entries. Existing entries keep their category.</p>
       <div className="mt-3 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-lg border-[0.5px] border-[#27272A] px-4 py-2 text-[12px] font-[590] uppercase text-[#E4E4E7]">Cancel</button>
         <button type="button" onClick={onSave} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save category</button>
@@ -267,7 +267,7 @@ function Editor({
 function Switch({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="flex flex-col items-start gap-2">
-      <span className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#71717B]">{label}</span>
+      <span className="font-sans text-[12px] uppercase tracking-[0.08em] text-[#A1A1AA]">{label}</span>
       <span className={cn("relative h-6 w-11 rounded-full", on ? "bg-[#3DDC84]" : "bg-[#3A3A3C]")}>
         <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white", on ? "left-5" : "left-0.5")} />
       </span>

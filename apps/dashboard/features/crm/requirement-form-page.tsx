@@ -374,14 +374,14 @@ export function RequirementFormPage({
 
   if (!ready) {
     return (
-      <div className="bg-shell p-6 font-sans text-[13px] uppercase text-[#71717B]">
+      <div className="bg-shell p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">
         Loading requirement…
       </div>
     );
   }
   if (notFound) {
     return (
-      <div className="space-y-3 bg-shell p-6 font-sans text-[13px] uppercase text-[#71717B]">
+      <div className="space-y-3 bg-shell p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">
         <p>Requirement not found. It may have been removed.</p>
         <DashboardToolbarButton onClick={() => router.push(backHref)}>
           Back to requirements
@@ -429,14 +429,14 @@ export function RequirementFormPage({
                   options={sourceOptions}
                   placeholder="Select source"
                 />
-                <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Who requires this — customer contract, regulation, or internal
                   policy.
                 </p>
               </div>
 
               <div className="space-y-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
-                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
                   Checked on Save
                 </p>
                 {checksOnSave.length ? (
@@ -453,7 +453,7 @@ export function RequirementFormPage({
                     ))}
                   </ul>
                 ) : (
-                  <p className="font-sans text-[12px] uppercase text-[#71717B]">
+                  <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                     {customerId
                       ? "Running live checks…"
                       : "Select a customer to run live save checks."}
@@ -462,10 +462,10 @@ export function RequirementFormPage({
               </div>
 
               <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-3">
-                <p className="font-sans text-[12px] font-normal uppercase text-[#71717B]">
+                <p className="font-sans text-[12px] font-normal uppercase text-[#A1A1AA]">
                   Fields below depend on type
                 </p>
-                <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
+                <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">
                   Certification shows issuing body &amp; grade · Training shows
                   course library · Document / Equipment adjust evidence
                   defaults.
@@ -513,7 +513,7 @@ export function RequirementFormPage({
                   <button
                     type="button"
                     onClick={startCustom}
-                    className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#71717B] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
+                    className="inline-flex items-center rounded-md border-[0.5px] border-dashed border-[#27272A] px-2.5 py-1.5 font-sans text-[12px] uppercase text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#E4E4E7]"
                   >
                     + Add custom
                   </button>
@@ -586,7 +586,7 @@ export function RequirementFormPage({
                   />
 
                   <div className="space-y-2">
-                    <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                    <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                       Upload Sample / Evidence
                     </span>
                     <input
@@ -613,7 +613,7 @@ export function RequirementFormPage({
                             ? evidenceFileName
                             : "Drop file or click to upload"}
                       </span>
-                      <span className="font-sans text-[12px] uppercase text-[#71717B]">
+                      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                         PDF, PNG, or JPG
                       </span>
                     </button>
@@ -694,7 +694,7 @@ export function RequirementFormPage({
               </DashboardFormGrid>
 
               <div className="space-y-2">
-                <span className="font-sans text-[12px] uppercase text-[#71717B] md:text-[13px]">
+                <span className="font-sans text-[12px] uppercase text-[#A1A1AA] md:text-[13px]">
                   Rollout
                 </span>
                 <div className="space-y-2">
@@ -725,7 +725,7 @@ export function RequirementFormPage({
                 placeholder="Internal notes"
                 rows={3}
               />
-              <p className="font-sans text-[12px] uppercase text-[#71717B]">
+              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
                 {notes.length} / 1000
               </p>
 

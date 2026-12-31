@@ -14,7 +14,7 @@
 /*
  * Figma "Dark Horse Safety Masterfile" — Tailwind zinc scale + Inter.
  * zinc/950 #09090B page, zinc/900 #18181B cards, zinc/800 #27272A borders,
- * zinc/200 #E4E4E7 text, zinc/500 #71717B secondary text.
+ * zinc/200 #E4E4E7 text, zinc/400 #A1A1AA secondary text (zinc/500 is too dark to read on a card).
  */
 :root {
   --dhs-font-sans: var(--font-inter), "Inter", system-ui, -apple-system,
@@ -32,8 +32,8 @@
 
   --dhs-foreground: #e4e4e7;
   --dhs-foreground-bright: #e4e4e7;
-  --dhs-foreground-muted: #71717b;
-  --dhs-foreground-subtle: #71717b;
+  --dhs-foreground-muted: #a1a1aa;
+  --dhs-foreground-subtle: #a1a1aa;
 
   --dhs-border: #27272a;
   --dhs-border-strong: #3f3f46;
@@ -207,15 +207,53 @@ label:has(> :is(input, textarea):focus) {
   }
 }
 
+/*
+ * Every table. The name of a row and its amount (data-strong) are white, the other columns a step softer, the column
+ * titles sit on a lighter band, and lines between the rows keep them apart.
+ */
+@layer components {
+  .clear-table > thead > tr > th {
+    background: #232327;
+    color: #d4d4d8;
+    font-weight: 500;
+  }
+  .clear-table > tbody > tr > td {
+    color: #c4c4cc;
+  }
+  .clear-table > tbody > tr > td[data-strong] {
+    color: #fff;
+    font-weight: 500;
+  }
+  .clear-table > tbody > tr:hover {
+    background: #202024;
+  }
+  .clear-table > tbody > tr:not(:last-child) {
+    border-bottom: 1px solid #303036;
+  }
+}
+/* Outside the layer, to win over the classes on the text itself: plain text takes the colour of its column. */
+.clear-table td .text-\[\#E4E4E7\] {
+  color: inherit;
+}
+.clear-table td .text-\[\#A1A1AA\] {
+  font-weight: 400;
+}
+/* A second line keeps its distance from the (underlined) name above it. */
+.clear-table td .block.text-\[\#A1A1AA\] {
+  margin-top: 2px;
+}
+
 /* Figma tables: horizontal row lines only, no vertical grid lines */
 .dashboard-data-table th:not(:last-child)::after,
 .dashboard-data-table td:not(:last-child)::after {
   display: none;
 }
 
-.dashboard-data-table thead th::before,
+.dashboard-data-table thead th::before {
+  display: none;
+}
 .dashboard-data-table tbody tr:not(:last-child) td::before {
-  border-top-width: 0.5px;
+  border-top-color: #303036;
   box-shadow: none;
 }
 

@@ -133,7 +133,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
       }
     >
       <div className="mb-3 flex gap-1">{[1, 2, 3, 4, 5, 6].map((item) => <span key={item} className={`h-1 flex-1 rounded-full ${item <= step ? "bg-white" : "bg-[#27272A]"}`} />)}</div>
-      <div className="mb-4 flex justify-between text-[12px] uppercase text-[#71717B]">
+      <div className="mb-4 flex justify-between text-[12px] uppercase text-[#A1A1AA]">
         <span>Step {step} of 6 · {["What happened", "Who and where", "Injury details", "Evidence", "Classification", "Assign"][step - 1]}</span>
         <span>{step < 6 ? "Next · " + nextLabel : "Last step"}</span>
       </div>
@@ -147,27 +147,27 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
 
       {step === 1 ? (
         <div className="space-y-3">
-          <p className="text-[12px] uppercase text-[#71717B]">Incident type *</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Incident type *</p>
           <div className="flex flex-wrap gap-2">
             {TYPES.map((type) => <button key={type} type="button" onClick={() => setForm({ ...form, type })} className={`rounded-md px-3 py-1.5 text-[12px] uppercase ${form.type === type ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{type}</button>)}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="text-[12px] uppercase text-[#71717B]">Date and time (CT)<DashboardDateInput type="datetime-local" value={form.when} max={yardDateTimeLocal(new Date().toISOString())} onChange={(event) => setForm({ ...form, when: event.target.value })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Date and time (CT)<DashboardDateInput type="datetime-local" value={form.when} max={yardDateTimeLocal(new Date().toISOString())} onChange={(event) => setForm({ ...form, when: event.target.value })} className={`${field} mt-1`} /></label>
             <DashboardSelectField label="Discovered by *" value={form.discoveredBy} onChange={(event) => setForm({ ...form, discoveredBy: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
           </div>
-          <label className="block text-[12px] uppercase text-[#71717B]">Description *<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${field} mt-1`} /></label>
-          <label className="block text-[12px] uppercase text-[#71717B]">Immediate action taken<textarea value={form.immediate} onChange={(event) => setForm({ ...form, immediate: event.target.value })} className={`${field} mt-1`} /></label>
+          <label className="block text-[12px] uppercase text-[#A1A1AA]">Description *<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${field} mt-1`} /></label>
+          <label className="block text-[12px] uppercase text-[#A1A1AA]">Immediate action taken<textarea value={form.immediate} onChange={(event) => setForm({ ...form, immediate: event.target.value })} className={`${field} mt-1`} /></label>
         </div>
       ) : null}
 
       {step === 2 ? (
         <div className="space-y-3">
-          <p className="text-[12px] uppercase text-[#71717B]">Employee(s) involved *</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Employee(s) involved *</p>
           <div className="flex flex-wrap items-center gap-2">
             {form.employees?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, employees: (form.employees ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
             <DashboardSelect aria-label="Add employee(s) involved" value="" onChange={(event) => event.target.value && setForm({ ...form, employees: [...new Set([...(form.employees ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
           </div>
-          <p className="text-[12px] uppercase text-[#71717B]">Witnesses</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Witnesses</p>
           <div className="flex flex-wrap items-center gap-2">
             {form.witnesses?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, witnesses: (form.witnesses ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
             <DashboardSelect aria-label="Add witnesses" value="" onChange={(event) => event.target.value && setForm({ ...form, witnesses: [...new Set([...(form.witnesses ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
@@ -175,40 +175,40 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           <div className="grid gap-3 md:grid-cols-2">
             <DashboardSelectField label="Customer" value={customerId} onChange={(event) => { const id = event.target.value; setCustomerId(id); setLocations([]); setForm({ ...form, customer: customers.find((row) => row.id === id)?.name ?? "", location: "" }); }} options={customers.map((row) => ({ value: row.id, label: row.name }))} />
             <DashboardSelectField label="Location / well" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} options={locations.map((row) => ({ value: row.name, label: row.name }))} />
-            <label className="text-[12px] uppercase text-[#71717B]">Work order<input value={form.workOrder} onChange={(event) => setForm({ ...form, workOrder: event.target.value })} className={`${field} mt-1`} /></label>
-            <label className="text-[12px] uppercase text-[#71717B]">Coordinates<input value={form.coordinates} onChange={(event) => setForm({ ...form, coordinates: event.target.value })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Work order<input value={form.workOrder} onChange={(event) => setForm({ ...form, workOrder: event.target.value })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Coordinates<input value={form.coordinates} onChange={(event) => setForm({ ...form, coordinates: event.target.value })} className={`${field} mt-1`} /></label>
           </div>
         </div>
       ) : null}
 
       {step === 3 ? (
         <div className="space-y-3">
-          <p className="text-[12px] uppercase text-[#71717B]">Shown because the incident type is injury. Skipped for other types.</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Shown because the incident type is injury. Skipped for other types.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <DashboardSelectField label="Body part" value={form.bodyPart} onChange={(event) => setForm({ ...form, bodyPart: event.target.value })} options={["LEFT FOREARM", "LEFT HAND", "HEAD", "BACK"].map((value) => ({ value, label: value }))} />
             <DashboardSelectField label="Nature of injury" value={form.nature} onChange={(event) => setForm({ ...form, nature: event.target.value })} options={["LACERATION", "FRACTURE", "AMPUTATION", "LOSS OF AN EYE"].map((value) => ({ value, label: value }))} />
           </div>
-          <p className="text-[12px] uppercase text-[#71717B]">Treatment</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Treatment</p>
           <div className="flex flex-wrap gap-2">
             {["NONE", "FIRST AID", "MEDICAL", "ER", "IN-PATIENT HOSPITALIZATION"].map((item) => <button key={item} type="button" onClick={() => setForm({ ...form, treatment: item })} className={`rounded-md px-3 py-1.5 text-[12px] uppercase ${form.treatment === item ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>{item}</button>)}
           </div>
-          <p className="text-[12px] uppercase text-[#71717B]">In-patient hospitalization flags OSHA reporting. An ER visit alone does not.</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">In-patient hospitalization flags OSHA reporting. An ER visit alone does not.</p>
           <label className="flex items-center gap-2 text-[12px] uppercase text-white"><input type="checkbox" checked={Boolean(form.fatality)} onChange={(event) => setForm({ ...form, fatality: event.target.checked })} />Fatality · flags OSHA reporting within 8 hours</label>
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="text-[12px] uppercase text-[#71717B]">Days away from work<input type="number" value={form.daysAway} onChange={(event) => setForm({ ...form, daysAway: Number(event.target.value) })} className={`${field} mt-1`} /></label>
-            <label className="text-[12px] uppercase text-[#71717B]">Days restricted<input type="number" value={form.daysRestricted} onChange={(event) => setForm({ ...form, daysRestricted: Number(event.target.value) })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Days away from work<input type="number" value={form.daysAway} onChange={(event) => setForm({ ...form, daysAway: Number(event.target.value) })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Days restricted<input type="number" value={form.daysRestricted} onChange={(event) => setForm({ ...form, daysRestricted: Number(event.target.value) })} className={`${field} mt-1`} /></label>
           </div>
-          <label className="text-[12px] uppercase text-[#71717B]">Treating facility<input value={form.facility} onChange={(event) => setForm({ ...form, facility: event.target.value })} className={`${field} mt-1`} /></label>
+          <label className="text-[12px] uppercase text-[#A1A1AA]">Treating facility<input value={form.facility} onChange={(event) => setForm({ ...form, facility: event.target.value })} className={`${field} mt-1`} /></label>
         </div>
       ) : null}
 
       {step === 4 ? (
         <div className="space-y-3">
           {/* shortcut: no photo upload here yet (injury photos need a private media path); add photos once one exists. */}
-          <p className="text-[12px] uppercase text-[#71717B]">Photos can&apos;t be attached from this form yet.</p>
-          <p className="text-[12px] uppercase text-[#71717B]">Witness statements</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Photos can&apos;t be attached from this form yet.</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Witness statements</p>
           <textarea value={form.statement} onChange={(event) => setForm({ ...form, statement: event.target.value })} className={field} />
-          <p className="text-[12px] uppercase text-[#71717B]">Equipment involved</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Equipment involved</p>
           <input value={form.equipment} onChange={(event) => setForm({ ...form, equipment: event.target.value })} className={field} />
         </div>
       ) : null}
@@ -216,18 +216,18 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
       {step === 5 ? (
         <div className="space-y-3">
           {severe ? <div className="rounded-md border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-3 py-2 text-[12px] uppercase text-[#F3C7C7]">This incident is reportable to OSHA within {form.fatality ? "8" : "24"} hours. {form.fatality ? "Fatality" : "In-patient hospitalization"} recorded in step 3{reportBy ? ` · report by ${reportBy}` : ""} at osha.gov/report or 1-800-321-6742</div> : null}
-          <p className="text-[12px] uppercase text-[#71717B]">OSHA recordable?</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">OSHA recordable?</p>
           <div className="flex gap-2">
             <span className={`rounded-md px-3 py-1.5 text-[12px] uppercase ${recordable ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>Yes</span>
             <span className={`rounded-md px-3 py-1.5 text-[12px] uppercase ${!recordable ? "bg-white text-black" : "bg-[#18181B] text-white"}`}>No</span>
           </div>
-          <p className="text-[12px] uppercase text-[#71717B]">Pre-filled from step 3 · {prefilled}</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Pre-filled from step 3 · {prefilled}</p>
           <div className="rounded-md bg-[#18181B] px-3 py-2 text-[12px] uppercase text-[#E4E4E7]">
             Recordable if the injury or illness results in days away from work, restricted work or job transfer, medical treatment beyond first aid, loss of consciousness, or a significant diagnosed injury or illness. First aid only is not recordable.
           </div>
-          <p className="text-[12px] uppercase text-[#71717B]">Reportable to OSHA · set automatically</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Reportable to OSHA · set automatically</p>
           <div className="rounded-md bg-[#18181B] px-3 py-2 text-[12px] uppercase text-white">{reportable} · {severe ? "In-patient hospitalization" : "No fatality, in-patient hospitalization, amputation or loss of an eye recorded"}</div>
-          <p className="text-[12px] uppercase text-[#71717B]">Fatality: report within 8 hours. In-patient hospitalization, amputation or loss of an eye: within 24 hours.</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Fatality: report within 8 hours. In-patient hospitalization, amputation or loss of an eye: within 24 hours.</p>
         </div>
       ) : null}
 
@@ -235,9 +235,9 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
         <div className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
             <DashboardSelectField label="Investigator *" value={form.investigator} onChange={(event) => setForm({ ...form, investigator: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
-            <label className="text-[12px] uppercase text-[#71717B]">Investigation due date<DashboardDateInput min={yardTodayYmd()} value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Investigation due date<DashboardDateInput min={yardTodayYmd()} value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={`${field} mt-1`} /></label>
           </div>
-          <p className="text-[12px] uppercase text-[#71717B]">Initial corrective actions</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Initial corrective actions</p>
           {form.actions.map((action, index) => (
             <div key={index} className="grid gap-2 md:grid-cols-[1fr_140px_110px]">
               <input value={action.text} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, text: event.target.value } : row) })} className={field} />
@@ -246,7 +246,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
             </div>
           ))}
           <button type="button" className="text-[12px] uppercase text-[#E6D7A2]" onClick={() => setForm({ ...form, actions: [...form.actions, emptyAction()] })}>+ Add corrective action</button>
-          <p className="text-[12px] uppercase text-[#71717B]">Each row becomes a corrective action in the register with source incident</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Each row becomes a corrective action in the register with source incident</p>
         </div>
       ) : null}
     </DashboardModal>

@@ -83,12 +83,12 @@ export function ToolboxTalksPage() {
   );
 
   const columns: DashboardDataTableColumn<ToolboxTalk>[] = [
-    { id: "id", header: "Meeting #", cell: (row) => <div><p>{row.id}</p>{row.rosterNumber ? <p className="text-[11px] text-[#71717B]">Roster {row.rosterNumber}</p> : null}</div> },
+    { id: "id", header: "Meeting #", cell: (row) => <div><p>{row.id}</p>{row.rosterNumber ? <p className="text-[11px] text-[#A1A1AA]">Roster {row.rosterNumber}</p> : null}</div> },
     { id: "date", header: "Date", cell: (row) => formatYardDate(row.dateOn) },
-    { id: "topic", header: "Topic", cell: (row) => <div><p>{row.topic}</p>{row.location && row.location !== "—" ? <p className="text-[11px] text-[#71717B]">{row.location}</p> : null}</div> },
+    { id: "topic", header: "Topic", cell: (row) => <div><p>{row.topic}</p>{row.location && row.location !== "—" ? <p className="text-[11px] text-[#A1A1AA]">{row.location}</p> : null}</div> },
     { id: "facilitator", header: "Facilitator", cell: (row) => row.facilitator },
     { id: "attendees", header: "Attendees", cell: (row) => (row.expected ? `${row.attendance.length} / ${row.expected}` : String(row.attendance.length)) },
-    { id: "status", header: "Status", cell: (row) => <DashboardBadge pill variant={tone(row.status)}>{row.status}</DashboardBadge> },
+    { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "menu", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[{ id: "open", label: "Open", onSelect: () => router.push(`/safety/toolbox-talks/${encodeURIComponent(row.id)}`) }]} />
     ) },
@@ -99,7 +99,7 @@ export function ToolboxTalksPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#71717B]">{summary?.month ?? 0} this month · attendance {summary?.rate == null ? "—" : `${summary.rate}%`} · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
+      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{summary?.month ?? 0} this month · attendance {summary?.rate == null ? "—" : `${summary.rate}%`} · {summary?.topics ?? 0} topics · {summary?.missing ?? 0} missing attendance</p>
       {summary ? (
         <DashboardStatGrid>
           <DashboardStatRow columns={4}>

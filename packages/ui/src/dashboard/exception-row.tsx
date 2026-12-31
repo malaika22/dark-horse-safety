@@ -21,7 +21,7 @@ function ExceptionTitle({ title, className }: { title: string; className?: strin
   return (
     <span
       className={cn(
-        "font-sans text-[12px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px]",
+        "font-sans text-[12px] font-normal uppercase leading-snug text-[#A1A1AA] md:text-[13px]",
         className,
       )}
     >
@@ -48,7 +48,7 @@ export function DashboardExceptionRow({
   className,
 }: DashboardExceptionRowProps) {
   const tagBadge = (
-    <DashboardBadge variant={tagVariant} pill className="shrink-0">
+    <DashboardBadge variant={tagVariant} className="shrink-0">
       {tag}
     </DashboardBadge>
   );
@@ -63,7 +63,7 @@ export function DashboardExceptionRow({
       >
         {tagBadge}
         <ExceptionTitle title={title} className="min-w-0 flex-1" />
-        <ChevronRightIcon className="shrink-0 text-[#71717B]" />
+        <ChevronRightIcon className="shrink-0 text-[#A1A1AA]" />
       </li>
     );
   }
@@ -80,7 +80,7 @@ export function DashboardExceptionRow({
           <ExceptionTitle title={title} />
           {tagBadge}
         </div>
-        <ChevronRightIcon className="shrink-0 text-[#71717B]" />
+        <ChevronRightIcon className="shrink-0 text-[#A1A1AA]" />
       </li>
     );
   }
@@ -136,7 +136,7 @@ export function DashboardStatList({ items, className }: DashboardStatListProps) 
                 {item.icon}
               </span>
             ) : null}
-            <span className="truncate font-sans text-[13px] font-normal uppercase leading-snug text-[#71717B] md:text-[13px]">
+            <span className="truncate font-sans text-[13px] font-normal uppercase leading-snug text-[#A1A1AA] md:text-[13px]">
               {item.label}
             </span>
           </span>

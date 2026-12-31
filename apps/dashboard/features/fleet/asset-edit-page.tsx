@@ -325,15 +325,15 @@ export function AssetEditPage({ code }: { code: string }) {
 
       {layout === "GAS" ? (
         <Panel title="Sensors · detection equipment only">
-          <table className="w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
+          <table className="clear-table w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
             <thead>
-              <tr className="text-left text-[#71717B]"><th className="py-2">Gas</th><th>Range</th><th>Alarm low</th><th>Alarm high</th></tr>
+              <tr className="text-left"><th className="px-2 py-2">Gas</th><th className="px-2">Range</th><th className="px-2">Alarm low</th><th className="px-2">Alarm high</th></tr>
             </thead>
             <tbody>
               {draft.sensors.map((sensor, index) => (
-                <tr key={`${sensor.gas}-${index}`} className="border-t-[0.5px] border-[#27272A]">
+                <tr key={`${sensor.gas}-${index}`}>
                   {(["gas", "range", "alarmLow", "alarmHigh"] as const).map((key) => (
-                    <td key={key} className="py-2 pr-2">
+                    <td key={key} className="px-2 py-2">
                       <input className={control} value={sensor[key]} onChange={(event) => set("sensors", draft.sensors.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item))} />
                     </td>
                   ))}
@@ -380,24 +380,24 @@ export function AssetEditPage({ code }: { code: string }) {
             <Field label="Agent"><input className={control} value={draft.agent} onChange={(event) => set("agent", event.target.value)} /></Field>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
+            <table className="clear-table w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
               <thead>
-                <tr className="text-left text-[#71717B]">
-                  <th className="py-2">Test</th>
-                  <th>Last done</th>
-                  <th>Interval</th>
-                  <th>Next due</th>
-                  <th>Result</th>
+                <tr className="text-left">
+                  <th className="px-2 py-2">Test</th>
+                  <th className="px-2">Last done</th>
+                  <th className="px-2">Interval</th>
+                  <th className="px-2">Next due</th>
+                  <th className="px-2">Result</th>
                 </tr>
               </thead>
               <tbody>
                 {draft.clocks.map((clock, index) => (
-                  <tr key={clock.test || index} className="border-t-[0.5px] border-[#27272A]">
-                    <td className="py-2 text-[#E4E4E7]">{clock.test}</td>
-                    <td><DashboardDateInput className={control} value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
-                    <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
-                    <td><DashboardDateInput className={control} value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
-                    <td>
+                  <tr key={clock.test || index}>
+                    <td className="px-2 py-2">{clock.test}</td>
+                    <td className="px-2 py-1.5"><DashboardDateInput className={control} value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
+                    <td className="px-2 py-1.5"><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
+                    <td className="px-2 py-1.5"><DashboardDateInput className={control} value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
+                    <td className="px-2 py-1.5">
                       <DashboardSelect aria-label="Result" className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
                         <option value="">—</option>
                         {["PASS", "FAIL", "NOT DONE"].map((item) => <option key={item}>{item}</option>)}
@@ -433,34 +433,34 @@ export function AssetEditPage({ code }: { code: string }) {
             <Field label="Warranty expires"><DashboardDateInput className={control} value={draft.warrantyExpires} onChange={(event) => set("warrantyExpires", event.target.value)} /></Field>
           ) : null}
         </div>
-        {stockValue != null ? <p className="mt-3 font-sans text-[12px] uppercase text-[#71717B]">Stock value on hand · {money(stockValue)}</p> : null}
+        {stockValue != null ? <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Stock value on hand · {money(stockValue)}</p> : null}
       </Panel>
 
       <Panel title="Photo">
         <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] bg-[#18181B] px-4 py-8 text-center">
           <span className="font-sans text-[13px] uppercase text-[#E4E4E7]">{draft.photoUrl ? "Replace primary photo" : "Primary photo · used as the asset thumbnail"}</span>
-          <span className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">PNG · JPG · one image</span>
+          <span className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">PNG · JPG · one image</span>
           <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(event) => void onPhoto(event.target.files?.[0])} />
         </label>
         {draft.photoUrl ? <a className="mt-2 inline-block font-sans text-[12px] uppercase text-[#8EB4FF]" href={draft.photoUrl} target="_blank" rel="noreferrer">View current photo</a> : null}
       </Panel>
 
       <Panel title="Documents">
-        <table className="w-full font-sans text-[12px] uppercase">
+        <table className="clear-table w-full font-sans text-[12px] uppercase">
           <thead>
-            <tr className="text-left text-[#71717B]">
-              <th className="py-2">Type</th>
-              <th>File</th>
-              <th>Expiry</th>
-              <th>Status</th>
+            <tr className="text-left">
+              <th className="px-2 py-2">Type</th>
+              <th className="px-2">File</th>
+              <th className="px-2">Expiry</th>
+              <th className="px-2">Status</th>
             </tr>
           </thead>
           <tbody>
             {draft.documents.map((doc) => (
-              <tr key={doc.id} className="border-t-[0.5px] border-[#27272A] text-[#C8C8C8]">
-                <td className="py-2">{doc.type}</td>
-                <td><a className="text-[#8EB4FF]" href={doc.url} target="_blank" rel="noreferrer">{doc.name}</a></td>
-                <td>
+              <tr key={doc.id} className="text-[#C8C8C8]">
+                <td className="px-2 py-2">{doc.type}</td>
+                <td className="px-2 py-1.5"><a className="text-[#8EB4FF]" href={doc.url} target="_blank" rel="noreferrer">{doc.name}</a></td>
+                <td className="px-2 py-1.5">
                   <DashboardDateInput className={control} value={doc.expiry} onChange={(event) => set("documents", draft.documents.map((item) => item.id === doc.id ? { ...item, expiry: event.target.value } : item))} />
                 </td>
                 <td className={doc.status === "EXPIRED" ? "text-[#FF8A9A]" : "text-[#7DCEA0]"}>{doc.status || "—"}</td>
@@ -481,7 +481,7 @@ export function AssetEditPage({ code }: { code: string }) {
 
       <Panel title="Notes">
         <textarea className={`${control} h-20 py-2`} value={draft.notes} onChange={(event) => set("notes", event.target.value)} />
-        <p className="mt-2 font-sans text-[12px] uppercase text-[#71717B]">Repairs and part swaps are logged in history, not here.</p>
+        <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">Repairs and part swaps are logged in history, not here.</p>
       </Panel>
 
       <div className="flex justify-end gap-2">
@@ -501,18 +501,18 @@ function ClockTable({
 }) {
   return (
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
+      <table className="clear-table w-full font-sans text-[12px] uppercase text-[#C8C8C8]">
         <thead>
-          <tr className="text-left text-[#71717B]"><th className="py-2">Test</th><th>Last done</th><th>Interval</th><th>Next due</th><th>Result</th></tr>
+          <tr className="text-left"><th className="px-2 py-2">Test</th><th className="px-2">Last done</th><th className="px-2">Interval</th><th className="px-2">Next due</th><th className="px-2">Result</th></tr>
         </thead>
         <tbody>
           {draft.clocks.map((clock, index) => (
-            <tr key={clock.test || index} className="border-t-[0.5px] border-[#27272A]">
-              <td className="py-2 text-[#E4E4E7]">{clock.test}</td>
-              <td><DashboardDateInput className={control} value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
-              <td><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
-              <td><DashboardDateInput className={control} value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
-              <td>
+            <tr key={clock.test || index}>
+              <td className="px-2 py-2">{clock.test}</td>
+              <td className="px-2 py-1.5"><DashboardDateInput className={control} value={clock.lastDone} onChange={(event) => setClock(draft, index, "lastDone", event.target.value, set)} /></td>
+              <td className="px-2 py-1.5"><input className={control} value={clock.interval} onChange={(event) => setClock(draft, index, "interval", event.target.value, set)} /></td>
+              <td className="px-2 py-1.5"><DashboardDateInput className={control} value={clock.nextDue} onChange={(event) => setClock(draft, index, "nextDue", event.target.value, set)} /></td>
+              <td className="px-2 py-1.5">
                 <DashboardSelect aria-label="Result" className={control} value={clock.result} onChange={(event) => setClock(draft, index, "result", event.target.value, set)}>
                   <option value="">—</option>
                   {["PASS", "FAIL", "NOT DONE"].map((item) => <option key={item}>{item}</option>)}
@@ -548,7 +548,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-2">
-      <span className="font-sans text-[12px] uppercase text-[#71717B]">{label}</span>
+      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
       {children}
     </label>
   );

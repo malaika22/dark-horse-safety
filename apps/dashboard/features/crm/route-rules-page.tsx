@@ -1300,7 +1300,7 @@ export function RouteRulesPage({ site, onChanged }: { site?: { locationId: strin
               leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
               rightIcon={
                 filtersApplied ? (
-                  <FilterCheckMarkIcon className="shrink-0 text-[#71717B]" />
+                  <FilterCheckMarkIcon className="shrink-0 text-[#A1A1AA]" />
                 ) : undefined
               }
               onClick={() => {
