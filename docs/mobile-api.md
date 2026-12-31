@@ -1391,7 +1391,9 @@ This technician’s ticket for the job. `404 NOT_FOUND` before there is one.
 {
   "data": {
     "id": "uuid", "code": "ST-M-…", "status": "RETURNED", "workOrderCode": "WO-100", "customer": "Acme",
-    "lineItems": [{ "item": "Technician labor", "hours": 8, "rate": 95, "amount": 760 }],
+    "lineItems": [{ "item": "Technician labor", "hours": 8, "rate": 95, "amount": 760, "unit": "HOUR" }],
+    "details": { "purchaseType": "RESALE", "purchaseOrder": "PO-4410", "serviceStart": "2026-11-07" },
+    "locationSignUrl": "https://…", "signatureUrl": "https://…",
     "notes": null, "amount": 760, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z", "canCorrect": true,
     "officeLines": [{ "kind": "DISCOUNT", "label": "Discount", "amount": -50, "reason": "Agreed with the customer", "by": "Grace Hopper", "at": "2026-11-08T13:50:00.000Z" }],
     "total": 710, "version": 1,
@@ -1424,13 +1426,26 @@ Idempotent. `409 ALREADY_EXISTS` if a ticket already exists. Correct it with PUT
 
 ```json
 {
-  "lineItems": [{ "item": "Technician labor", "hours": 8, "rate": 95 }],
+  "lineItems": [
+    { "item": "Technician labor", "hours": 8, "rate": 95, "unit": "HOUR" },
+    { "item": "Inspection tag", "hours": 5, "rate": 10, "unit": "EACH" }
+  ],
   "notes": "optional, max 1000",
+  "details": {
+    "employeeType": "SALES PERSON", "purchaseType": "RESALE", "shippingMethod": "IN-PERSON PICK UP", "purchaseOrder": "PO-4410",
+    "serviceType": "OILFIELD SERVICES", "serviceStart": "2026-11-07", "serviceEnd": "2026-11-08", "customerComments": "optional, max 1000"
+  },
+  "locationSign": { "fileName": "sign.jpg", "contentBase64": "…" },
+  "signature": { "fileName": "signature.png", "contentBase64": "…" },
   "clientRequestId": "uuid"
 }
 ```
 
 1–50 lines. `hours` and `rate` are numbers ≥ 0. `item` is required. For miles or days, `hours` holds the quantity and `item` says so (`Mileage`, `per mile`, `miles`, `per day`, `day rate`, `daily`): the office then does not count it as hours worked.
+
+`unit` is optional: `HOUR`, `DAY`, `MILE` or `EACH`. Send it: `hours` holds the quantity of every line, and only `EACH` tells the office that five tags are not five hours. Without it the unit is read from `item`; a name that says none counts as hours, as before.
+
+`details`, `locationSign` and `signature` are optional, and so is every field of `details`. `shippingMethod` is `IN-PERSON PICK UP` or `REGULAR SHIPPING`; the types are free text (100 characters). `serviceEnd` cannot be before `serviceStart`. Both files must be pictures. In a PUT, one that is left out keeps what was sent before; `details` is replaced as a whole.
 
 ```json
 { "data": { "id": "uuid", "code": "ST-M-…", "status": "SUBMITTED", "amount": 760, "verifiedBy": "Ada Lovelace", "verifiedAt": "2026-11-07T22:47:00.000Z" } }
@@ -1570,7 +1585,8 @@ The ready-made safety forms use more of this than the forms before them:
 - **Lines.** There are no repeating groups. People, gas readings and equipment are a fixed number of numbered lines: key `crew__2__name`, label `2. NAME`. Only line 1 can be required. Lines left empty are not shown in the office, so the app may show one line and an "Add another" button for the next.
 - **Checkbox.** Leave a checkbox nobody touched out of `values`. `false` is an answer: the office sees it as "No".
 - **Length.** A form can have about 190 fields (about 90 before the numbered lines). Draw the list lazily and save drafts often.
-- **Photos.** A `PHOTO` answer is one file or a list of up to 10: `[ "<url already stored>", { "fileName": "2.jpg", "contentBase64": "…" } ]`. Send the list as it should be: a picture left out of it is gone. A text that is not an address answers `400`.
+- **Lines that were started.** `validation.requiredInLine: true` marks a question that must be answered once anything else on its line (`reading__2__…`) is. An untouched line asks for nothing. Mark these with a * when the line is open; the server checks them on submit (`400`), never on a draft.
+- **Photos.** `validation.maxPhotos`, when it is there, is the most pictures that question takes. A `PHOTO` answer is one file or a list of up to 10: `[ "<url already stored>", { "fileName": "2.jpg", "contentBase64": "…" } ]`. Send the list as it should be: a picture left out of it is gone. A text that is not an address answers `400`.
 - **Files.** One request, all files together, must stay under 12 MB: make pictures and signatures small before sending.
 
 ### `PUT /forms/:formId/draft`

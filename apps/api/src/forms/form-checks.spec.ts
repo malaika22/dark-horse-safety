@@ -137,7 +137,8 @@ describe('a No that is a problem', () => {
     expect(new Set(lists).size).toBe(lists.length);
     // The ready-made forms ask some of them with the client's typing mistakes put right.
     const { READY_FORMS } = jest.requireActual<{ READY_FORMS: Array<{ sections: Array<{ fields: Array<{ label: string }> }> }> }>('../../scripts/ready-forms.cjs');
-    const labels = [...questions, ...READY_FORMS.flatMap(({ sections }) => sections.flatMap(({ fields }) => fields))].map(({ label }) => label);
+    const { FIELD_FORMS } = jest.requireActual<{ FIELD_FORMS: typeof READY_FORMS }>('../../scripts/field-forms.cjs');
+    const labels = [...questions, ...[...READY_FORMS, ...FIELD_FORMS].flatMap(({ sections }) => sections.flatMap(({ fields }) => fields))].map(({ label }) => label.replace(/^\d+\. /, ''));
     expect(lists.filter((one) => !(one.endsWith('…') ? labels.some((label) => label.startsWith(one.slice(0, -1).trim())) : labels.includes(one)))).toEqual([]);
     expect(isSorted('IS THE NEW QUESTION SORTED?')).toBe(false);
   });

@@ -264,6 +264,25 @@ describeWithDatabase('a sales ticket at the office', () => {
     await ok(call(boss, 'post', `${TICKETS}/${t.ticket}/accept`));
   });
 
+  it('keeps what else the ticket form asks, counts parts as parts, and shows it all in the office', async () => {
+    const t = await makeTicket();
+    const path = `/mobile/v1/jobs/${t.card}/sales-ticket`;
+    const picture = { fileName: 'sign.png', contentBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' };
+    const details = { employeeType: 'SALES PERSON', purchaseType: 'RESALE', shippingMethod: 'IN-PERSON PICK UP', purchaseOrder: 'QA-PO-1', serviceType: 'QA SERVICE', serviceStart: '2026-12-30', serviceEnd: '2026-12-31', customerComments: 'QA GATE' };
+    const lineItems = [{ item: 'QA LABOR', hours: 2, rate: 50, unit: 'HOUR' }, { item: 'QA TAGS', hours: 5, rate: 10, unit: 'EACH' }];
+    for (const wrong of [{ details: { ...details, serviceEnd: '2026-12-29' } }, { details: { ...details, shippingMethod: 'QA' } }, { signature: { ...picture, fileName: 'sign.exe' } }, { lineItems: [{ ...lineItems[0], unit: 'QA' }] }])
+      expect((await call(phone, 'put', path, { lineItems, ...wrong })).status).toBe(400);
+    await ok(call(phone, 'put', path, { lineItems, details, locationSign: picture, signature: picture }));
+    expect(await get(path, phone)).toMatchObject({ amount: 150, details, lineItems: [{ unit: 'HOUR' }, { unit: 'EACH' }], locationSignUrl: TEXT, signatureUrl: TEXT });
+    const shown = await get(`${TICKETS}/${t.ticket}`);
+    // Five tags are not five hours.
+    expect(shown).toMatchObject({ billedHours: 2, detail: { poNumber: 'QA-PO-1', fieldForm: { details }, photos: [{ columnName: 'SIGNATURE' }, { columnName: 'LOCATION SIGN' }] } });
+
+    // A correction that leaves them out keeps them.
+    await ok(call(phone, 'put', path, { lineItems }));
+    expect(await get(path, phone)).toMatchObject({ details, locationSignUrl: TEXT, signatureUrl: TEXT });
+  });
+
   it("the client's ticket takes no line and no return, and comes to the same in the lists as on its page", async () => {
     const key = `${tag}-SN`;
     const client = await prisma.workOrder.create({ data: { code: `${tag}-CLIENT`, customerId, status: 'COMPLETE', recordKind: 'work_order', submissionNumber: key, serviceDate: day, amount: 150 } });

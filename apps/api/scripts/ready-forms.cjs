@@ -32,6 +32,8 @@ const field = (type) => (id, label, more = {}) => ({ id, type, label, ...more })
 const text = field('TEXT');
 const number = field('NUMBER');
 const time = field('TIME');
+const date = field('DATE');
+const gps = field('GPS');
 const photo = field('PHOTO');
 const signature = field('SIGNATURE');
 /** A statement to agree with: yes or no. */
@@ -530,4 +532,4 @@ const RESCUE_PLAN = {
 
 const READY_FORMS = [JSA, PTW, HOT_WORK, CONFINED_SPACE, RESCUE_PLAN];
 
-module.exports = { READY_FORMS, spelled };
+module.exports = { READY_FORMS, spelled, fields: { text, number, time, date, gps, photo, signature, choice, several, yesNo, must, when, section } };

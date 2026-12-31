@@ -126,15 +126,16 @@ describe('data steps runner', () => {
       'ready-forms',
       'time-jobs',
       'expense-people',
+      'field-forms',
     ]);
     expect(first).toMatchObject({ failed: [], waiting: [] });
 
     const second = await db.start();
     expect(db.started).toEqual([]);
     expect(db.writes()).toBe(0);
-    expect(second.done).toHaveLength(12);
+    expect(second.done).toHaveLength(13);
     expect(db.lines).toEqual([
-      'Data steps: nothing to do, all 12 steps are done',
+      'Data steps: nothing to do, all 13 steps are done',
     ]);
   });
 
@@ -143,9 +144,9 @@ describe('data steps runner', () => {
     db.exits.handoff = 1;
     const first = await db.start();
     // The ready-made forms need none of the client's records.
-    expect(db.started).toEqual(['media-ties', 'handoff', 'ready-forms']);
+    expect(db.started).toEqual(['media-ties', 'handoff', 'ready-forms', 'field-forms']);
     expect(first).toMatchObject({
-      ran: ['media-ties', 'ready-forms'],
+      ran: ['media-ties', 'ready-forms', 'field-forms'],
       failed: ['handoff'],
       waiting: [
         'links',
@@ -233,6 +234,7 @@ describe('data steps runner', () => {
       'ready-forms',
       'time-jobs',
       'expense-people',
+      'field-forms',
     ]);
     expect(first.done).toEqual([
       'handoff',
@@ -249,6 +251,7 @@ describe('data steps runner', () => {
       'ready-forms',
       'time-jobs',
       'expense-people',
+      'field-forms',
     ]);
     expect(db.table.has('step:links-after-v8')).toBe(true);
 
@@ -270,6 +273,7 @@ describe('data steps runner', () => {
         'step:ready-forms': '1',
         'step:time-jobs': '1',
         'step:expense-people': '1',
+        'step:field-forms': '1',
       },
       [...STEPS, { id: 'new-step', script: 'new.cjs', needs: ['v8'] }],
     );
@@ -290,6 +294,7 @@ describe('data steps runner', () => {
       'step:ready-forms': '1',
       'step:time-jobs': '1',
       'step:expense-people': '1',
+      'step:field-forms': '1',
       'supplement-links': 'customers,quotes',
     });
     await db.start();
@@ -317,6 +322,7 @@ describe('data steps runner', () => {
       'step:ready-forms': '1',
       'step:time-jobs': '1',
       'step:expense-people': '1',
+      'step:field-forms': '1',
     };
     const db = bench(live);
     // No key on the server: the script exits with 1.

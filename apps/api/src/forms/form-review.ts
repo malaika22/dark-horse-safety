@@ -1,5 +1,5 @@
 import type { FormDecision, FormReview } from '@prisma/client';
-import type { MobileDefinition, MobileField } from '../mobile/mobile-form-schema';
+import { requiredWith, type MobileDefinition, type MobileField } from '../mobile/mobile-form-schema';
 
 export type ReviewState = 'WAITING' | FormDecision;
 type Decision = Pick<FormReview, 'round' | 'decision' | 'reason' | 'decidedAt' | 'decidedByName' | 'endedAt'> & Partial<Pick<FormReview, 'sections'>>;
@@ -36,10 +36,11 @@ export type SectionState = 'COMPLETE' | 'NEEDS_CORRECTION' | 'NOT_SIGNED' | 'INC
 export function sectionStates(definition: MobileDefinition, values: Record<string, unknown>, toCorrect: string[]) {
   const shown = ({ displayOnly, visibleWhen }: MobileField) => !displayOnly && (!visibleWhen || values[visibleWhen.field] === visibleWhen.equals);
   const blank = (value: unknown) => value == null || value === '' || (Array.isArray(value) && !value.length);
+  const required = requiredWith(definition.sections.flatMap((section) => section.fields), values);
   return definition.sections.flatMap(({ key, title, fields }) => {
     const asked = fields.filter(shown);
     if (!asked.length) return [];
-    const missing = asked.filter((field) => field.required && blank(values[field.key]));
+    const missing = asked.filter((field) => required(field) && blank(values[field.key]));
     const state: SectionState = toCorrect.includes(key)
       ? 'NEEDS_CORRECTION'
       : missing.some((field) => field.type === 'SIGNATURE') ? 'NOT_SIGNED' : missing.length ? 'INCOMPLETE' : 'COMPLETE';

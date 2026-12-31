@@ -290,12 +290,38 @@ export class SalesLineDto {
   @IsNumber() @Min(0) hours!: number;
   @ApiProperty({ example: 95, minimum: 0 })
   @IsNumber() @Min(0) rate!: number;
+  @ApiPropertyOptional({ enum: ['HOUR', 'DAY', 'MILE', 'EACH'], example: 'HOUR', description: 'What `hours` counts. EACH is a part or an item: it is never counted as hours worked. Left out, it is read from the name of the item.' })
+  @IsOptional() @IsIn(['HOUR', 'DAY', 'MILE', 'EACH']) unit?: 'HOUR' | 'DAY' | 'MILE' | 'EACH';
+}
+export class SalesTicketDetailsDto {
+  @ApiPropertyOptional({ example: 'SALES PERSON' })
+  @IsOptional() @IsString() @MaxLength(100) employeeType?: string;
+  @ApiPropertyOptional({ example: 'RESALE' })
+  @IsOptional() @IsString() @MaxLength(100) purchaseType?: string;
+  @ApiPropertyOptional({ enum: ['IN-PERSON PICK UP', 'REGULAR SHIPPING'], example: 'IN-PERSON PICK UP' })
+  @IsOptional() @IsIn(['IN-PERSON PICK UP', 'REGULAR SHIPPING']) shippingMethod?: string;
+  @ApiPropertyOptional({ example: 'PO-4410', description: 'The purchase order, AFE or cost code of the customer.' })
+  @IsOptional() @IsString() @MaxLength(100) purchaseOrder?: string;
+  @ApiPropertyOptional({ example: 'OILFIELD SERVICES' })
+  @IsOptional() @IsString() @MaxLength(100) serviceType?: string;
+  @ApiPropertyOptional({ example: '2026-12-30' })
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'serviceStart must be a date (YYYY-MM-DD)' }) @IsDateString() serviceStart?: string;
+  @ApiPropertyOptional({ example: '2026-12-31' })
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'serviceEnd must be a date (YYYY-MM-DD)' }) @IsDateString() serviceEnd?: string;
+  @ApiPropertyOptional({ example: 'Gate code from the site contact' })
+  @IsOptional() @IsString() @MaxLength(1000) customerComments?: string;
 }
 export class SalesTicketDto extends Idem {
   @ApiProperty({ type: [SalesLineDto] })
   @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SalesLineDto) lineItems!: SalesLineDto[];
   @ApiPropertyOptional({ example: 'Standby included' })
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
+  @ApiPropertyOptional({ type: () => SalesTicketDetailsDto, description: 'What else the ticket form asks. Left out in a correction, what was sent before stays.' })
+  @IsOptional() @ValidateNested() @Type(() => SalesTicketDetailsDto) details?: SalesTicketDetailsDto;
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Picture of the location sign. Left out in a correction, the earlier one stays.' })
+  @IsOptional() @ValidateNested() @Type(() => FileInput) locationSign?: FileInput;
+  @ApiPropertyOptional({ type: () => FileInput, description: 'Signature under the ticket. Left out in a correction, the earlier one stays.' })
+  @IsOptional() @ValidateNested() @Type(() => FileInput) signature?: FileInput;
 }
 
 export class FormsQuery {
