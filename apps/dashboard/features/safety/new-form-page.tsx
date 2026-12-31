@@ -163,7 +163,9 @@ function Made({ template }: { template: FormTemplate }) {
 function Look({ template, busy, onPick }: { template: FormTemplate; busy: boolean; onPick: () => void }) {
   const top = React.useRef<HTMLDivElement>(null);
   // The list may have been scrolled far down.
-  React.useEffect(() => top.current?.scrollIntoView(), []);
+  React.useEffect(() => {
+    top.current?.scrollIntoView();
+  }, []);
   const questions = askedQuestions(template.sections);
   return (
     <div ref={top} className="space-y-4">
