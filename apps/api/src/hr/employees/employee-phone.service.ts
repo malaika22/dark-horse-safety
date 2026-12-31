@@ -95,6 +95,8 @@ export class EmployeePhoneService {
           signUp: approved && { approvedAt: approved.createdAt, approvedBy: approved.userName },
         },
         notificationsEnabled: profile?.notificationsEnabled ?? null,
+        sync: profile && { auto: profile.autoSync, everyMinutes: profile.syncEveryMinutes },
+        nonBillableReason: profile?.nonBillableReason ?? null,
         home:
           profile && (profile.homeAddress != null || profile.homeLat != null)
             ? { address: profile.homeAddress, lat: profile.homeLat, lng: profile.homeLng, setAt: profile.homeLocationSetAt }

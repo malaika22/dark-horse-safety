@@ -13,6 +13,7 @@ import {
 import {
   RESET_REASONS,
   SYNC_ERROR_CASES,
+  SIGNED_OUT,
 } from './mobile-sync.defaults';
 import {
   BUSINESS_RULES,
@@ -479,6 +480,7 @@ export class SettingsService implements OnModuleInit {
     if (status === 'QUEUED') where.queued = { gt: 0 };
     else if (status && status !== 'ALL') {
       where.status = status === 'NEEDS_ATTENTION' ? { in: ['OFFLINE', 'ITEM_FAILED', 'SYNCING'] } : status;
+      if (status === 'NEEDS_ATTENTION') where.NOT = { statusLabel: SIGNED_OUT };
     }
     if (crew && crew !== 'ALL') where.crew = crew;
     if (version === 'LATEST') where.appVersion = latestVersion;
@@ -495,7 +497,8 @@ export class SettingsService implements OnModuleInit {
       if (sort === 'TECHNICIAN') return a.technician.localeCompare(b.technician);
       if (sort === 'DEVICE_ID') return a.deviceId.localeCompare(b.deviceId);
       if (sort === 'LAST_SYNC') return a.syncAge - b.syncAge;
-      return (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.sortOrder - b.sortOrder;
+      const place = (row: (typeof rows)[number]) => (row.statusLabel === SIGNED_OUT ? 9 : (rank[row.status] ?? 9));
+      return place(a) - place(b) || a.sortOrder - b.sortOrder;
     });
     const current = Math.max(1, page);
     const start = (current - 1) * size;
@@ -517,12 +520,12 @@ export class SettingsService implements OnModuleInit {
   async forceSyncAll(ids?: string[]) {
     await this.ensure();
     const devices = await this.prisma.fieldDevice.findMany({
-      where: ids?.length ? { id: { in: ids } } : { status: { not: 'UP_TO_DATE' } },
+      where: ids?.length ? { id: { in: ids } } : { status: { not: 'UP_TO_DATE' }, NOT: { statusLabel: SIGNED_OUT } },
     });
     const started: string[] = [];
     const deferred: string[] = [];
     for (const device of devices) {
-      if (device.status === 'OFFLINE') {
+      if (await this.mustWait(device)) {
         await this.noteForceSync(device.id);
         deferred.push(device.deviceId);
       } else {
@@ -538,7 +541,7 @@ export class SettingsService implements OnModuleInit {
     await this.ensure();
     const device = await this.prisma.fieldDevice.findUnique({ where: { id } });
     if (!device) throw new NotFoundException('Device not found');
-    const deferred = device.status === 'OFFLINE';
+    const deferred = await this.mustWait(device);
     if (deferred) await this.noteForceSync(device.id);
     else await this.applyForceSync(device.id);
     return { data: { deferred, technician: device.technician, deviceId: device.deviceId } };
@@ -678,13 +681,19 @@ export class SettingsService implements OnModuleInit {
     return this.syncIncident(code);
   }
 
+  /** Away, or a phone signed in to the app: only the phone can send what it holds, so the office can ask, not do it. */
+  private async mustWait({ status, deviceId }: { status: string; deviceId: string }) {
+    return status === 'OFFLINE' || (await this.prisma.mobileDevice.count({ where: { deviceId } })) > 0;
+  }
+
   private async noteForceSync(id: string) {
+    await this.prisma.fieldDevice.update({ where: { id }, data: { syncRequestedAt: new Date() } });
     await this.prisma.deviceHistoryEvent.create({
       data: {
         deviceId: id,
         whenLabel: 'NOW',
         title: 'FORCE SYNC REQUESTED',
-        detail: 'ITEMS WILL UPLOAD WHEN THE DEVICE RECONNECTS',
+        detail: 'THE PHONE SENDS ITS ITEMS THE NEXT TIME THE APP CONNECTS',
         status: 'QUEUED',
         sortOrder: 0,
       },
@@ -719,14 +728,16 @@ export class SettingsService implements OnModuleInit {
 
   private async deviceSummary() {
     const rows = await this.prisma.fieldDevice.findMany();
-    const offline = rows.find((row) => row.status === 'OFFLINE');
+    // Signing out is no trouble: such a phone is listed, but nobody has to look at it.
+    const away = rows.filter((row) => row.status === 'OFFLINE' && row.statusLabel !== SIGNED_OUT);
+    const [offline] = away;
     return {
       devices: rows.length,
       upToDate: rows.filter((row) => row.status === 'UP_TO_DATE').length,
       queued: rows.reduce((total, row) => total + row.queued, 0),
       failed: rows.reduce((total, row) => total + row.failed, 0),
-      offline: rows.filter((row) => row.status === 'OFFLINE').length,
-      attention: rows.filter((row) => row.status === 'OFFLINE' || row.status === 'ITEM_FAILED').length,
+      offline: away.length,
+      attention: away.length + rows.filter((row) => row.status === 'ITEM_FAILED').length,
       offlineName: offline ? `${offline.technician} · ${offline.truck}` : '',
       latestVersion: newestVersion(rows.map((row) => row.appVersion)),
     };

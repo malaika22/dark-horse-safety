@@ -1611,19 +1611,25 @@ model TimeEditRequest {
   customerName       String?
   type               TimeEditRequestType
   status             TimeEditRequestStatus @default(PENDING)
-  deltaHours         Decimal               @default(0) @db.Decimal(10, 1)
+  deltaHours         Decimal               @default(0) @db.Decimal(10, 2)
   deltaLabel         String
   differenceKind     String                @default("REGULAR TIME")
   relativeTime       String?
   originalClockIn    String?
   originalClockOut   String?
-  originalHours      Decimal?              @db.Decimal(10, 1)
+  originalHours      Decimal?              @db.Decimal(10, 2)
   requestedClockIn   String?
   requestedClockOut  String?
-  requestedHours     Decimal?              @db.Decimal(10, 1)
+  requestedHours     Decimal?              @db.Decimal(10, 2)
   technicianReason   String?
   gpsContext         String?
+  /// The office's own note. Never sent to the phone.
   adminNote          String?
+  /// Questions and answers, oldest first: [{ at, from, name, text, attachmentUrl?, attachmentName? }].
+  messages           Json?
+  /// What the technician is told with the decision.
+  decisionNote       String?
+  decidedByName      String?
   needsClarification Boolean               @default(false)
   lockedCycle        Boolean               @default(false)
   payrollCycleLabel  String?
@@ -2883,6 +2889,11 @@ model MobileProfile {
   homeLng              Float?
   homeLocationSetAt    DateTime?
   notificationsEnabled Boolean   @default(true)
+  /// The phone sends what it holds by itself, this often.
+  autoSync             Boolean   @default(true)
+  syncEveryMinutes     Int       @default(15)
+  /// Used at clock-in when the default category is NON_BILLABLE and no reason is sent.
+  nonBillableReason    String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 }
@@ -3220,6 +3231,8 @@ model FieldDevice {
   platform       String?
   connectivity   String?
   sessionLabel   String?
+  /// The office asked the phone to send what it holds; empty again once it has.
+  syncRequestedAt DateTime?
   updatedAt      DateTime               @updatedAt
   queueItems     FieldDeviceQueueItem[]
   history        DeviceHistoryEvent[]
@@ -3242,6 +3255,8 @@ model FieldDeviceQueueItem {
   status       String
   errorLabel   String?
   errorCode    String?
+  /// The phone's own id of the event, when the phone sent one.
+  clientRequestId String?
   sortOrder    Int         @default(0)
 
   @@index([deviceId])

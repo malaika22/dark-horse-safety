@@ -57,7 +57,12 @@ export class AddTimeEditNoteDto {
 }
 
 export class AdminOverrideTimeEditDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Sent to the technician with the decision.' })
+  @IsOptional()
+  @IsString()
+  note?: string;
+
+  @ApiPropertyOptional({ description: 'Only the office sees this.' })
   @IsOptional()
   @IsString()
   adminNote?: string;
