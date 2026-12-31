@@ -313,11 +313,12 @@ describe('ended means ended', () => {
     );
 
     it.each([
-      ['with phone access off', { mobileAppAccess: false }],
-      ['who is archived', { archivedAt: new Date() }],
+      // Asking for the access is the one thing left to them; an archived person cannot do that either.
+      ['with phone access off', { mobileAppAccess: false }, ['/mobile/v1/me/access-requests']],
+      ['who is archived', { archivedAt: new Date() }, []],
     ])(
       'every phone route refuses an employee %s, and leaves the switch as it is',
-      async (_who, off) => {
+      async (_who, off, asking) => {
         change({ role: 'TECHNICIAN' });
         Object.assign(employee!, off);
         const before = { ...employee };
@@ -351,9 +352,9 @@ describe('ended means ended', () => {
             .set('Authorization', `Bearer ${token}`)
             .query({ workOrderId: 'w1', lat: 1, lng: 1 })
             .send({ events: [] });
-          if (res.status !== 403) open.push(`${method} ${path} ${res.status}`);
+          if (res.status !== 403) open.push(path);
         }
-        expect(open).toEqual([]);
+        expect([...new Set(open)]).toEqual(asking);
         expect(employee).toEqual(before);
       },
     );

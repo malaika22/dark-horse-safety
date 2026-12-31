@@ -15,6 +15,7 @@ import { setPasswordFirstMessage } from '../auth/temporary-password';
 import { TokenService } from '../auth/token.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { canResetPassword, findUserByLoginIdentifier, liftExpiredLock, parseLoginIdentifier, updateIfUnchanged } from '../common/utils/user-lookup.util';
+import { MobileSettingsLink } from './mobile-settings-link.service';
 import { LockedHelpDto, OtpRequestDto, OtpVerifyDto, ResetPasswordDto } from './dto/mobile.dto';
 
 const CODE_LENGTH = 5;
@@ -35,6 +36,7 @@ export class MobileAuthService {
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
     private readonly mail: MailService,
+    private readonly link: MobileSettingsLink,
   ) {}
 
   private key(identifier: string) {
@@ -236,7 +238,7 @@ export class MobileAuthService {
   /** AU-6: drop the device's push registration. */
   async logout(userId: string, deviceId?: string) {
     if (deviceId) {
-      await this.prisma.mobileDevice.deleteMany({ where: { userId, deviceId } });
+      await this.link.signOutDevice(userId, deviceId);
     }
     return { data: { loggedOut: true } };
   }

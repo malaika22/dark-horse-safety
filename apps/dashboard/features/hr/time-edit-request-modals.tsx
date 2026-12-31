@@ -295,12 +295,12 @@ export function ApproveRequestModal({
         <RequestContextAlerts request={request} />
 
         <div>
-          <FieldLabel>Office note (optional)</FieldLabel>
+          <FieldLabel>Note for the technician (optional)</FieldLabel>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            placeholder="Only the office sees this"
+            placeholder="Sent to the phone with the approval"
             className="w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2.5 font-sans text-[12px] text-[#E4E4E7] outline-none placeholder:text-[#A1A1AA]"
           />
         </div>

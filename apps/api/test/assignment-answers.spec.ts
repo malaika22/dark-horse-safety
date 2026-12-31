@@ -123,7 +123,7 @@ describeWithDatabase('answers to an assignment', () => {
     expect((await call('get', `/crm/work-orders/${job.workOrderId}/packet`)).data.nextStep.text).toContain('did not answer in time');
     expect((await bell()).items.map((item: Json) => item.id)).toContain('jobs-not-answered');
     expect((await call('get', `/crm/work-orders?exceptions=NOT%20ANSWERED%20IN%20TIME&q=${job.code}`)).data.total).toBe(1);
-    expect((await call('get', `/operations/dispatch/kpi?from=${day}&to=${day}&q=${job.code}`)).data).toMatchObject({ postedToMobile: 0, noResponse: 1, needsReassign: 1 });
+    expect((await call('get', `/operations/dispatch/schedule?from=${day}&to=${day}&q=${job.code}`)).data).toMatchObject({ all: 1, choices: { state: [{ value: 'NO_RESPONSE', n: 1 }] } });
 
     expect((await call('post', `/operations/dispatch/${job.id}/post-again`)).data).toMatchObject({ shownStatus: 'POSTED' });
     expect((await phone('get', `/jobs/${job.id}`)).data.outcome).toBeNull();

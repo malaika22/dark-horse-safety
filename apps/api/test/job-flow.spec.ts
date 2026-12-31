@@ -395,7 +395,11 @@ describeWithDatabase('the steps of a job', () => {
 
     ok(await call(phone.one, 'post', `/mobile/v1/jobs/${one}/accept`));
     const range = `from=${today}&to=${today}&customerId=${customerId}`;
-    const figures = async () => ok(await office('get', `/operations/dispatch/kpi?${range}`)).body.data as { accepted: number; toDispatch: number };
+    const figures = async () => {
+      const { choices } = ok(await office('get', `/operations/dispatch/schedule?${range}`)).body.data as { choices: { state: Array<{ value: string; n: number }> } };
+      const count = (state: string) => choices.state.find((choice) => choice.value === state)?.n ?? 0;
+      return { accepted: count('ACCEPTED'), toDispatch: count('TO_DISPATCH') };
+    };
     const card = async () => {
       const { rows } = ok(await office('get', `/operations/dispatch/schedule?${range}`)).body.data as { rows: Array<{ cells: Array<{ cards: Array<{ id: string; status: string; shownStatus: string }> }> }> };
       return rows.flatMap((row) => row.cells.flatMap((cell) => cell.cards)).find((row) => row.id === one);

@@ -36,24 +36,39 @@ export type DispatchStatus =
 
 export type DispatchCard = {
   id: string;
-  workOrderId: string | null;
-  workOrderCode: string | null;
-  workOrderStatus?: string | null;
+  /** Null on a job of the board that nobody was ever put on: it can only be assigned. */
+  assignmentId: string | null;
+  /** From the client's records: read-only. */
+  clientRecord?: boolean;
+  workOrderId: string;
+  workOrderCode: string;
+  workOrderStatus: string;
+  /** The step the job is at, as on its own page (lib/job-label). */
+  jobStep?: string;
   /** Why nobody can be assigned, moved or posted on this job (on hold, cancelled, finished, a client record); null when they can. */
   dispatchBlocked?: string | null;
   /** The client's job type (job_type), else wo_type. */
   workOrderType?: string | null;
-  customerName: string | null;
-  locationName: string | null;
+  /** The same, one by one. */
+  jobTypes: string[];
+  /** VISIT, CALL or TASK. */
+  visitType?: string | null;
+  customerId: string;
+  customerName: string;
+  /** Null when the site is only a typed name. */
+  locationId: string | null;
+  locationName: string;
   locationMeta?: string | null;
-  jobType?: string | null;
-  category?: string | null;
   scheduledDate: string;
   startTime?: string | null;
   endTime?: string | null;
   status: DispatchStatus;
   /** What to show: COMPLETED or CANCELLED once the job itself is, else the status. */
   shownStatus: DispatchStatus;
+  /** shownStatus, or NO_TECHNICIAN while the job waits for somebody: what the page counts and filters by. */
+  state: string;
+  /** What would stop it today, on a job still to be worked. Only on the board. */
+  problems?: Array<{ text: string; href: string | null }>;
   conflictKind?: string | null;
   conflictLabel?: string | null;
   declineReason?: string | null;
@@ -72,49 +87,29 @@ export type DispatchCard = {
   /** What to show: that truck, or the ones a client or older job names. */
   trucks?: JobTruck[];
   overrideReason?: string | null;
+  overrideByName?: string | null;
   overriddenAt?: string | null;
-  isPto?: boolean;
-  techLabel?: string;
-  postedLabel?: string;
-  responseLabel?: string;
-  reasonLabel?: string | null;
 };
 
-export type DispatchKpi = {
-  toDispatch: number;
-  toDispatchMeta: string;
-  postedToMobile: number;
-  postedMeta: string;
-  accepted: number;
-  acceptedMeta: string;
-  needsReassign: number;
-  needsReassignMeta: string;
-  noResponse: number;
-  noResponseMeta: string;
-  conflicts: number;
-  conflictsMeta: string;
-  rangeLabel: string;
-  from: string;
-  to: string;
-};
+/** What the Dispatch page is filtered by. `tech`: an employee, or NONE. */
+export type DispatchFilters = { q?: string; crew?: string; customerId?: string; jobType?: string; tech?: string; state?: string; only?: string };
 
+/** One week. The cards are the rows' and `unassigned` together; `all` and `choices` count them, each with the other filters on. */
 export type DispatchBoard = {
   from: string;
   to: string;
-  rangeLabel: string;
-  days: Array<{
-    date: string;
-    label: string;
-    weekday: string;
-    dayNum: number;
-  }>;
+  /** Why this week, when none was asked for. */
+  opened: "THIS" | "NEXT" | "LAST" | "NONE" | null;
   rows: Array<{
     employeeId: string;
     employeeName: string;
     crew?: string | null;
-    cells: Array<{ date: string; cards: DispatchCard[] }>;
+    /** `off`: approved time off that day. */
+    cells: Array<{ date: string; off: boolean; cards: DispatchCard[] }>;
   }>;
   unassigned: DispatchCard[];
+  all: number;
+  choices: Record<"state" | "tech" | "customerId" | "jobType" | "only", Array<{ value: string; label: string; n: number }>>;
 };
 
 /** A choice to check before it is saved: a saved job, or the customer and the PO answers of one still being written. */
@@ -159,24 +154,8 @@ export type DispatchEligibility = {
 };
 
 export type DispatchReassignData = {
-  assignmentId: string;
-  workOrderId: string;
-  workOrderCode: string;
-  customerName: string;
-  locationName: string;
-  scheduledDate: string;
-  dateLabel?: string;
-  jobTypeLabel?: string;
-  summaryLine?: string;
-  scheduleLine?: string;
-  /** The truck the assignment has now. */
-  truck?: string | null;
-  originally: string;
-  currentBanner?: string;
   /** Null when the technician did not decline it. */
   declineReason: string | null;
-  eligibleCount?: number;
-  blockedCount?: number;
   /** More than there are candidates: the list is cut, and a search finds the others. */
   total: number;
   /** Checked for that day. The truck is picked in the dialog, so nothing here is about a truck. */
@@ -191,13 +170,12 @@ export type DispatchReassignData = {
 };
 
 export type DispatchReassignResult = {
-  workOrderId: string;
-  workOrderCode: string;
-  message: string;
-  banner: string;
-  newTechnicianName?: string;
-  oldTechnicianName?: string;
-  notifiedNew?: boolean;
+  /** Null: nobody was on it. */
+  from: string | null;
+  to: string;
+  /** Sent to the new technician's phone. */
+  posted: boolean;
+  overridden: boolean;
 };
 
 /** People for a technician field; `total` is more when the list is cut. */
@@ -211,9 +189,11 @@ export type DispatchOptions = {
     serviceDate?: string | null;
     /** The last day of a job that runs over several. */
     serviceEndDate?: string | null;
+    /** The hours the technician gets unless others are given. */
+    startTime?: string | null;
+    endTime?: string | null;
   }>;
   crews: Array<{ value: string; label: string }>;
-  customers: Array<{ value: string; label: string }>;
 };
 
 /** A job of the day that is not posted, and why. */
@@ -223,44 +203,39 @@ export type DispatchLeftOut = {
   workOrderCode: string;
   technician: string;
   reasons: Array<{ text: string; href: string | null }>;
+  /** Empty on a held job: that is not something to override. */
+  checks: DispatchCheck[];
+};
+
+/** A job of the day that can be posted. The warnings stop nothing. */
+export type DispatchReady = {
+  assignmentId: string;
+  workOrderId: string;
+  workOrderCode: string;
+  employeeId: string;
+  technician: string;
+  /** The site, else the job's title or customer. */
+  place: string;
+  startTime: string | null;
+  endTime: string | null;
+  truck: string | null;
+  highPriority: boolean;
+  warnings: Array<{ text: string; href: string | null }>;
 };
 
 export type DispatchDeliveryPreview = {
-  kind: "post";
-  jobs: number;
-  technicianCount: number;
-  dateLabel: string;
   scheduleDate: string;
-  summaryLine: string;
-  technicians: Array<{
-    employeeId: string;
-    name: string;
-    assignmentIds: string[];
-  }>;
+  ready: DispatchReady[];
   assignmentIds: string[];
   leftOut: DispatchLeftOut[];
 };
 
 /** Posting writes POSTED (the mobile app lists those jobs); no push or text is sent. */
 export type DispatchDeliveryResult = {
-  ok: boolean;
-  outcome: "success";
   jobs: number;
-  technicianCount: number;
-  deliveredCount: number;
-  dateLabel: string;
-  message: string;
-  banner: string;
-  title?: string;
-  summaryLine?: string;
+  scheduleDate: string;
+  posted: DispatchReady[];
   leftOut: DispatchLeftOut[];
-  technicians: Array<{
-    employeeId: string;
-    name: string;
-    status: "POSTED";
-    assignmentIds?: string[];
-  }>;
-  updated?: number;
 };
 
 /** The pay cycle a dashboard shows. latestId: the one it picks by itself (the current one, or the latest with data while that is empty). */
@@ -331,36 +306,11 @@ export const operationsApi = {
   dashboardNow: () => api.get<ApiData<DashboardNow>>(`/operations/dashboard/now`),
   dashboardCycles: () => api.get<ApiData<OpsCycleOption[]>>(`/operations/dashboard/cycles`),
 
-  dispatchKpi: (params?: { from?: string; to?: string; crew?: string; customerId?: string; q?: string }) =>
-    api.get<ApiData<DispatchKpi>>(`/operations/dispatch/kpi${q(params)}`),
-
-  dispatchSchedule: (params?: {
-    from?: string;
-    to?: string;
-    crew?: string;
-    customerId?: string;
-    q?: string;
-  }) =>
-    api.get<ApiData<DispatchBoard>>(
-      `/operations/dispatch/schedule${q(params)}`,
-    ),
-
-  dispatchAcceptance: (params?: {
-    q?: string;
-    crew?: string;
-    customerId?: string;
-    status?: string;
-    from?: string;
-    to?: string;
-    page?: number;
-    pageSize?: number;
-  }) =>
-    api.get<ApiList<DispatchCard>>(
-      `/operations/dispatch/acceptance${q(params)}`,
-    ),
+  /** Without `from`: the week the page opens on. */
+  dispatchSchedule: (params?: DispatchFilters & { from?: string }) => api.get<ApiData<DispatchBoard>>(`/operations/dispatch/schedule${q(params)}`),
 
   /** Managers only. */
-  dispatchPositions: (params: { day: string; crew?: string; customerId?: string; q?: string }) =>
+  dispatchPositions: (params: { day: string } & Omit<DispatchFilters, "state" | "only">) =>
     api.get<ApiData<LastPositions>>(`/operations/dispatch/positions${q(params)}`),
 
   /** `jobId`: a job that has to be in the list, whatever is searched. */
@@ -419,6 +369,9 @@ export const operationsApi = {
     body: {
       employeeId?: string;
       scheduledDate?: string;
+      /** This technician's own hours. Left out: as they are. Empty: none. */
+      startTime?: string;
+      endTime?: string;
       force?: boolean;
       reason?: string;
       overrideReason?: string;
@@ -433,9 +386,6 @@ export const operationsApi = {
         job?: DispatchJobDates | null;
         /** After a confirmed move of the whole job. */
         movedJob?: { start: string; end: string; cards: number } | null;
-        jobLabel?: string;
-        fromLabel?: string;
-        toLabel?: string;
         checks?: DispatchCheck[];
         assignment?: DispatchCard;
       }>

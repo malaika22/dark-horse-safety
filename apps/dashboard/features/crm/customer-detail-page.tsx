@@ -147,7 +147,8 @@ function CustomerPage({ customerId }: { customerId: string }) {
         ]
       : []),
     go("document", "Add document", `/crm/accounts/${customerId}/edit`),
-    go("expenses", "Expenses", `/crm/accounts/${customerId}/expenses`),
+    go("add-expense", "Add expense", `/operations/expenses?customer=${customerId}&period=all&new=1`),
+    ...(counts.expenses ? [go("expenses", `Expenses (${counts.expenses.toLocaleString("en-US")})`, `/operations/expenses?customer=${customerId}&period=all`)] : []),
     go("cards", "Card reconciliation", `/crm/accounts/${customerId}/card-reconciliation`),
     { id: "duplicate", label: "Duplicate customer", onSelect: () => void duplicate() },
     ...(archived ? [] : netsuite.items(customer)),
