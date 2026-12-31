@@ -112,7 +112,9 @@ const nextConfig: NextConfig = {
         ["/crm/rep-dashboard", "/crm"],
         ["/crm/sales-summary", "/crm"],
         ["/crm/eod-reports", "/crm/accountability?tab=daily"],
-        ["/crm/calendar-settings", "/crm/sales-calendar"],
+        ["/crm/calendar-settings", "/crm/sales?tab=calendar"],
+        // ?view=, ?date= and ?rep= keep their names.
+        ["/crm/sales-calendar", "/crm/sales?tab=calendar"],
         ["/hr/supervisor-routing", "/hr/employees"],
         // The status, person, year and record id of these keep their names on the new page.
         ["/hr/time-edit-requests", "/hr/time-entries?tab=edit-requests"],
@@ -150,6 +152,9 @@ const nextConfig: NextConfig = {
         ["/settings/notification-recipients", "/settings/notifications"],
         ["/fleet/asset-readiness", "/fleet/assets?issue=ANY"],
         ["/fleet/unaccounted", "/fleet/assets?tab=missing"],
+        // A ticket's id, or its job's: the job's opens its ticket when it has one. ?q=, ?status=, ?sort=, ?dir= and ?cycle= of the billing list carry over, so Next stays in it.
+        ["/operations/billing/:id", "/operations/sales-tickets/:id?tab=billing"],
+        ["/operations/invoices/:id", "/operations/sales-tickets/:id?tab=billing"],
         // The pages below still exist: they return when dispatch checks equipment rules and when NetSuite is connected.
         ["/fleet/required-equipment-rules", "/fleet/assets"],
         ["/operations/netsuite", "/operations/billing"],

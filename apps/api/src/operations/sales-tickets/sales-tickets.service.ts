@@ -618,6 +618,8 @@ export class SalesTicketsService {
             clockOut: true,
             hours: true,
             status: true,
+            category: true,
+            billable: true,
             employee: { select: { id: true, firstName: true, lastName: true } },
           },
         }),
@@ -745,6 +747,8 @@ export class SalesTicketsService {
           clockOut: text(e.clockOut),
           hours: Number(e.hours),
           status: e.status,
+          category: e.category,
+          billable: e.billable,
         })),
         vendorPos: { items: ticketVendorPos(pos) },
         photos,
@@ -982,8 +986,20 @@ export class SalesTicketsService {
       },
       include: this.detailInclude,
     });
-    if (!row) throw new NotFoundException('Sales ticket not found');
-    return { data: await this.detailOf(row) };
+    return { data: await this.detailOf(row ?? (await this.onlyTicketOf(id))) };
+  }
+
+  /** An old billing address can name the job. Its ticket opens when it has one; with several nobody can say which. */
+  private async onlyTicketOf(job: string) {
+    const [first, second] = await this.prisma.salesTicket.findMany({
+      where: { archivedAt: null, OR: [{ workOrderId: job }, { workOrder: { code: job } }] },
+      include: this.detailInclude,
+      take: 2,
+    });
+    if (!first) throw new NotFoundException('Sales ticket not found');
+    if (second)
+      throw new NotFoundException({ code: 'SEVERAL_TICKETS', message: `Job ${first.workOrder!.code} has more than one sales ticket. Search the list for ${first.workOrder!.code} and pick one.` });
+    return first;
   }
 
   /** The ticket, if a reviewer can still change it; 409 with the reason otherwise. */

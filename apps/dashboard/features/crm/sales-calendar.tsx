@@ -1,14 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  DashboardMenuPopover,
-  DashboardToolbarButton,
-  cn,
-  DashboardDateInput,
-} from "@dark-horse-safety/ui";
+import { DashboardDateInput, DashboardToolbarButton, cn, nameCase, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi, type CrmSalesActivity, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
@@ -21,6 +15,9 @@ import {
   yardTodayYmd,
   yardYmd,
 } from "@/lib/yard-time";
+import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
+import type { SelectOption } from "@/lib/use-crm-lookups";
+import { EmptyLine, RecordLink, RecordPanel, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { PageLoader } from "@/features/loading/brand-loader";
 import {
   EventDetailPopover,
@@ -33,9 +30,7 @@ import {
   type NewActivityPayload,
   type NewActivityPrefill,
 } from "./sales-calendar-overlays";
-
-type CalView = "day" | "week" | "month";
-type TabId = "training" | "calendar" | "activities";
+import { calendarDays, repsIn, shiftDate, tasksFit, type CalView } from "./sales-views";
 
 type EventKind = "CALL" | "VISIT" | "MEETING" | "EMAIL" | "TASK" | "OTHER";
 
@@ -44,6 +39,8 @@ type CalEvent = {
   source: "activity" | "task";
   repId: string;
   repName: string;
+  /** The rep has a login; otherwise repId is a name. */
+  login: boolean;
   dayKey: string;
   hour: number;
   /** Imported date-only activity: a day, no time. */
@@ -76,44 +73,9 @@ const KIND_STYLE: Record<
   OTHER: { bg: "#18181B", border: "#27272A", label: "Other", solid: true },
 };
 
-// Calendar days are yard (Texas) days, "YYYY-MM-DD"; noon UTC stands for a day in Date math.
-const noonUtc = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
-
-function startOfMonth(ymd: string) {
-  return `${ymd.slice(0, 8)}01`;
-}
-
-function startOfWeek(ymd: string) {
-  const day = noonUtc(ymd).getUTCDay();
-  return addDaysYmd(ymd, day === 0 ? -6 : 1 - day);
-}
-
-function daysInMonth(ymd: string) {
-  const d = noonUtc(ymd);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-}
-
-function addMonths(ymd: string, n: number) {
-  const d = noonUtc(startOfMonth(ymd));
-  d.setUTCMonth(d.getUTCMonth() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-/** The first day the view shows for a date. */
-function anchorFor(view: CalView, ymd: string) {
-  return view === "month" ? startOfMonth(ymd) : view === "week" ? startOfWeek(ymd) : ymd;
-}
-
 /** A yard day in the shared formatter (a UTC midnight is that day, date-only). */
 function fmtDay(ymd: string, opts: Intl.DateTimeFormatOptions) {
-  return formatYardDate(`${ymd}T00:00:00.000Z`, opts).toUpperCase();
-}
-
-function formatRange(from: string, to: string) {
-  const full = { month: "short", day: "numeric", year: "numeric" } as const;
-  if (from === to) return fmtDay(from, { weekday: "short", ...full });
-  const sameYear = from.slice(0, 4) === to.slice(0, 4);
-  return `${fmtDay(from, sameYear ? { month: "short", day: "numeric" } : full)} – ${fmtDay(to, full)}`;
+  return formatYardDate(`${ymd}T00:00:00.000Z`, opts);
 }
 
 function formatDayHeader(ymd: string) {
@@ -124,28 +86,6 @@ function formatDayHeader(ymd: string) {
 function yardClock(iso: string) {
   const local = yardDateTimeLocal(iso);
   return { hour: Number(local.slice(11, 13)) || 0, minute: Number(local.slice(14, 16)) || 0 };
-}
-
-/** View, date, reps and tab kept in the URL (?view=&date=&rep=&rep=&tab=). */
-function calendarUrl() {
-  const u = new URLSearchParams(window.location.search);
-  const v = u.get("view");
-  const view: CalView = v === "day" || v === "month" ? v : "week";
-  const d = u.get("date") ?? "";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : yardTodayYmd();
-  return {
-    view,
-    anchor: anchorFor(view, date),
-    reps: u.getAll("rep").filter(Boolean),
-    tab: (u.get("tab") === "training" ? "training" : "calendar") as TabId,
-  };
-}
-
-function shortRepName(first?: string | null, last?: string | null) {
-  const f = (first ?? "").trim();
-  const l = (last ?? "").trim();
-  if (f && l) return `${f.charAt(0)}. ${l}`.toUpperCase();
-  return (l || f || "Unknown").toUpperCase();
 }
 
 function formatHourAm(h: number, m = 0) {
@@ -164,14 +104,21 @@ function durationMinutes(duration?: string | null) {
   return 60;
 }
 
-function activityKind(a: CrmSalesActivity): EventKind {
-  const t = (a.type ?? "").toUpperCase();
-  if (t === "CALL" || t === "VISIT" || t === "MEETING" || t === "EMAIL") return t;
-  return "OTHER";
+function kindOf({ type }: CrmSalesActivity): EventKind {
+  return type === "CALL" || type === "VISIT" || type === "MEETING" || type === "EMAIL" ? type : "OTHER";
 }
 
+/** In capitals, as the rep filter compares it. */
+const NO_REP = "UNASSIGNED";
+const repOf = (person: { id: string; firstName?: string | null; lastName?: string | null } | null | undefined, typed?: string | null) => ({
+  // A rep with no login (handoff data) is known by name: the name is the lane.
+  repId: person?.id ?? (typed?.trim().toUpperCase() || NO_REP),
+  repName: person ? [person.firstName, person.lastName].filter(Boolean).join(" ") || "Unknown" : typed?.trim() ? personCase(typed.trim()) : "No rep named",
+  login: Boolean(person),
+});
+
 function formatWhenRange(iso: string, duration?: string | null) {
-  const day = formatYardDate(iso, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+  const day = formatYardDate(iso, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const start = formatYardTime(iso);
   if (!start) return day;
   const end = formatYardTime(new Date(Date.parse(iso) + durationMinutes(duration) * 60_000).toISOString());
@@ -179,7 +126,7 @@ function formatWhenRange(iso: string, duration?: string | null) {
 }
 
 function formatMoveLabel(iso: string) {
-  const day = formatYardDate(iso, { weekday: "short", month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+  const day = formatYardDate(iso, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const time = formatYardTime(iso);
   return time ? `${day}, ${time}` : day;
 }
@@ -191,12 +138,8 @@ function formatSlotLabel(day: string, hour: number) {
 function mapActivity(a: CrmSalesActivity): CalEvent | null {
   const when = new Date(a.activityAt);
   if (Number.isNaN(when.getTime())) return null;
-  // A rep with no login (handoff data) is known by name: the name is the lane.
-  const name = a.repName?.trim().toUpperCase();
-  const repId = a.rep?.id ?? name ?? "unassigned";
-  const repName = a.rep ? shortRepName(a.rep.firstName, a.rep.lastName) : name || "UNASSIGNED";
-  const kind = activityKind(a);
-  const customer = (a.customer?.name ?? a.sourceCustomer ?? a.subject ?? "Activity").toUpperCase();
+  const kind = kindOf(a);
+  const customer = nameCase(a.customer?.name ?? a.sourceCustomer ?? "") || activityPurpose(a.subject) || "No company named";
   const time = formatYardTime(a.activityAt);
   const mins = durationMinutes(a.duration);
   const startMs = when.getTime();
@@ -204,8 +147,7 @@ function mapActivity(a: CrmSalesActivity): CalEvent | null {
   return {
     id: a.id,
     source: "activity",
-    repId,
-    repName,
+    ...repOf(a.rep, a.repName),
     dayKey: yardYmd(a.activityAt),
     hour: allDay ? 9 : yardClock(a.activityAt).hour,
     allDay,
@@ -213,12 +155,12 @@ function mapActivity(a: CrmSalesActivity): CalEvent | null {
     endMs: startMs + mins * 60_000,
     title: customer,
     kind,
-    kindLabel: KIND_STYLE[kind].label.toUpperCase(),
+    kindLabel: activityKind(a),
     timeLabel: time,
     conflict: false,
     href: `/crm/sales/${a.id}`,
     customer,
-    subject: (a.subject ?? a.notes ?? "—").toUpperCase(),
+    subject: activityPurpose(a.subject) ?? plainText(a.notes ?? ""),
     status: (a.status ?? "SCHEDULED").toUpperCase(),
     activityAt: a.activityAt,
     type: a.type ?? "CALL",
@@ -230,20 +172,14 @@ function mapTask(t: CrmTask): CalEvent | null {
   if (!t.dueAt) return null;
   const when = new Date(t.dueAt);
   if (Number.isNaN(when.getTime())) return null;
-  const repId = t.assignee?.id ?? "unassigned";
-  const repName =
-    repId === "unassigned"
-      ? "UNASSIGNED"
-      : shortRepName(t.assignee?.firstName, t.assignee?.lastName);
-  const title = (t.title || t.relatedLabel || "Task").toUpperCase();
+  const title = plainText(t.title || t.relatedLabel || "Task");
   const time = formatYardTime(t.dueAt);
   const startMs = when.getTime();
   const allDay = isStoredDateOnly(t.dueAt);
   return {
     id: `task-${t.id}`,
     source: "task",
-    repId,
-    repName,
+    ...repOf(t.assignee),
     dayKey: yardYmd(t.dueAt),
     hour: allDay ? 9 : yardClock(t.dueAt).hour,
     allDay,
@@ -251,12 +187,12 @@ function mapTask(t: CrmTask): CalEvent | null {
     endMs: startMs + 30 * 60_000,
     title,
     kind: "TASK",
-    kindLabel: "TASK",
-    timeLabel: time ? `DUE ${time}` : "DUE",
+    kindLabel: "Task",
+    timeLabel: time ? `Due ${time}` : "Due",
     conflict: false,
     href: `/crm/tasks/${t.id}`,
-    customer: (t.customer?.name ?? title).toUpperCase(),
-    subject: (t.notes ?? t.taskType ?? "—").toUpperCase(),
+    customer: t.customer ? nameCase(t.customer.name) : title,
+    subject: plainText(t.notes ?? t.taskType ?? ""),
     status: (t.displayStatus ?? t.status ?? "OPEN").toUpperCase(),
     activityAt: t.dueAt,
     type: "TASK",
@@ -272,7 +208,7 @@ function markConflicts(events: CalEvent[]): CalEvent[] {
   const byKey = new Map<string, CalEvent[]>();
   // Only timed, still-scheduled events of a known rep can clash; date-only imports have no time.
   for (const ev of events) {
-    if (ev.allDay || ev.repId === "unassigned" || !SCHEDULED_STATUSES.has(ev.status)) continue;
+    if (ev.allDay || ev.repId === NO_REP || !SCHEDULED_STATUSES.has(ev.status)) continue;
     const key = `${ev.repId}|${ev.dayKey}`;
     const list = byKey.get(key) ?? [];
     list.push(ev);
@@ -293,19 +229,6 @@ function markConflicts(events: CalEvent[]): CalEvent[] {
   }
   return events.map((ev) =>
     conflictIds.has(ev.id) ? { ...ev, conflict: true } : ev,
-  );
-}
-
-function FilterIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M4 6h16M7 12h10M10 18h4"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }
 
@@ -412,7 +335,7 @@ function EventCard({
           <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#E4E4E7]/80">
             {ev.kindLabel}
             {ev.timeLabel ? ` · ${ev.timeLabel}` : ""}
-            {isConflict ? " · CONFLICT" : ""}
+            {isConflict ? " · Conflict" : ""}
           </p>
         </div>
         <span
@@ -440,23 +363,38 @@ function EventCard({
   );
 }
 
-export function SalesCalendarPage() {
+/**
+ * The Calendar view of Sales: calls, visits, meetings, emails and tasks, never jobs. It shows what the list's filters
+ * leave of the days on the screen.
+ */
+export function SalesCalendar({
+  view,
+  date,
+  onMove,
+  filters,
+  customers,
+  logins,
+  repNames,
+  onChanged,
+}: {
+  view: CalView;
+  date: string;
+  onMove: (to: { view?: CalView; date?: string }) => void;
+  /** As the list sends them, without its dates. */
+  filters: Record<string, string>;
+  customers: SelectOption[];
+  logins: SelectOption[];
+  /** Reps with no login. */
+  repNames: SelectOption[];
+  /** An activity was added or moved. */
+  onChanged: () => void;
+}) {
   const router = useRouter();
-  const [anchor, setAnchor] = React.useState(() => calendarUrl().anchor);
-  const [view, setView] = React.useState<CalView>(() => calendarUrl().view);
-  const [tab, setTab] = React.useState<TabId>(() => calendarUrl().tab);
   const [loading, setLoading] = React.useState(true);
+  /** Everything on these days: a clash counts whatever the filters hide. */
   const [events, setEvents] = React.useState<CalEvent[]>([]);
-  const [allReps, setAllReps] = React.useState<{ id: string; name: string }[]>(
-    [],
-  );
-  const [repNames, setRepNames] = React.useState<string[]>([]);
-  const [customers, setCustomers] = React.useState<
-    { value: string; label: string }[]
-  >([]);
-  const [selectedReps, setSelectedReps] = React.useState<string[]>(() => calendarUrl().reps);
-  const [filterOpen, setFilterOpen] = React.useState(false);
-  const filterRef = React.useRef<HTMLButtonElement>(null);
+  /** What the filters leave of it; null without filters. */
+  const [kept, setKept] = React.useState<Set<string> | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [newOpen, setNewOpen] = React.useState(false);
   const [newPrefill, setNewPrefill] =
@@ -485,68 +423,11 @@ export function SalesCalendarPage() {
   const [failedOpen, setFailedOpen] = React.useState(false);
   const [failedMessage, setFailedMessage] = React.useState("");
 
-  const days = React.useMemo(() => {
-    if (view === "day") return [anchor];
-    if (view === "month") {
-      const start = startOfMonth(anchor);
-      return Array.from({ length: daysInMonth(anchor) }, (_, i) => addDaysYmd(start, i));
-    }
-    // Reps also work weekends.
-    return Array.from({ length: 7 }, (_, i) => addDaysYmd(startOfWeek(anchor), i));
-  }, [anchor, view]);
-
-  // Not on mount: an in-app link renders before the URL is this page's.
-  const urlWritten = React.useRef(false);
-  React.useEffect(() => {
-    if (!urlWritten.current) {
-      urlWritten.current = true;
-      return;
-    }
-    const url = new URL(window.location.href);
-    url.searchParams.set("view", view);
-    url.searchParams.set("date", anchor);
-    url.searchParams.delete("rep");
-    for (const r of selectedReps) url.searchParams.append("rep", r);
-    if (tab === "training") url.searchParams.set("tab", "training");
-    else url.searchParams.delete("tab");
-    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
-  }, [view, anchor, selectedReps, tab]);
-
+  const days = React.useMemo(() => calendarDays(view, date), [view, date]);
   const rangeFrom = days[0]!;
   const rangeTo = days[days.length - 1]!;
 
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [repsRes, custRes, namesRes] = await Promise.all([
-          crmApi.lookupReps(),
-          crmApi.lookupCustomers(),
-          crmApi.lookupRepNames().catch(() => ({ data: [] as string[] })),
-        ]);
-        if (cancelled) return;
-        setRepNames(namesRes.data ?? []);
-        setAllReps(
-          (repsRes.data ?? []).map((r) => ({
-            id: r.id,
-            name: shortRepName(r.firstName, r.lastName),
-          })),
-        );
-        setCustomers(
-          (custRes.data ?? []).map((c) => ({
-            value: c.id,
-            label: (c.name ?? c.code ?? "").toUpperCase(),
-          })),
-        );
-      } catch (err) {
-        toastApiError(err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+  const filterKey = JSON.stringify(filters);
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -566,14 +447,19 @@ export function SalesCalendarPage() {
             if (!items.length || all.length >= res.data.total) return all;
           }
         };
-        const [actItems, taskItems] = await Promise.all([
-          listAll((page) =>
-            crmApi.listSalesActivities({ from, to, page, pageSize: 200, sort: "activityAt", direction: "asc" }),
-          ),
-          // Only the open tasks due in the visible range.
-          listAll((page) =>
-            crmApi.listTasks({ from, to, page, pageSize: 200, sort: "dueAt", direction: "asc", status: "OPEN" }),
-          ),
+        const activitiesOf = (asked: Record<string, string>) =>
+          listAll((page) => crmApi.listSalesActivities({ ...asked, from, to, page, pageSize: 200, sort: "activityAt", direction: "asc" }));
+        // Only the open tasks due in the visible range.
+        const tasksOf = (asked: Record<string, string>) =>
+          listAll((page) => crmApi.listTasks({ ...asked, from, to, page, pageSize: 200, sort: "dueAt", direction: "asc", status: "OPEN" }));
+        const wanted = JSON.parse(filterKey) as Record<string, string>;
+        const { repId, ...taskFilters } = wanted;
+        const filtered = Object.keys(wanted).length > 0;
+        const [actItems, taskItems, keptActs, keptTasks] = await Promise.all([
+          activitiesOf({}),
+          tasksOf({}),
+          filtered ? activitiesOf(wanted) : [],
+          filtered && tasksFit(wanted) ? tasksOf(taskFilters) : [],
         ]);
         if (cancelled) return;
         const activities = actItems
@@ -584,6 +470,9 @@ export function SalesCalendarPage() {
           .filter((e): e is CalEvent => Boolean(e))
           .filter((e) => e.dayKey >= from && e.dayKey <= to);
         setEvents(markConflicts([...activities, ...tasks]));
+        const reps = repsIn(repId);
+        const ofReps = keptTasks.filter((task) => !reps.length || reps.includes(repOf(task.assignee).repId.toUpperCase()));
+        setKept(filtered ? new Set([...keptActs.map(({ id }) => id), ...ofReps.map(({ id }) => `task-${id}`)]) : null);
       } catch (err) {
         toastApiError(err);
         if (!cancelled) setEvents([]);
@@ -594,48 +483,44 @@ export function SalesCalendarPage() {
     return () => {
       cancelled = true;
     };
-  }, [rangeFrom, rangeTo, reloadKey]);
+  }, [rangeFrom, rangeTo, reloadKey, filterKey]);
 
-  // Every rep: logins, and reps known only by name (keyed by the upper-case name, as mapActivity does).
+  const visibleEvents = React.useMemo(() => (kept ? events.filter((e) => kept.has(e.id)) : events), [events, kept]);
+  const tasks = visibleEvents.filter((e) => e.kind === "TASK");
+
+  // Every rep: logins, and reps known only by name (keyed by the upper-case name, as repOf does).
   const reps = React.useMemo(() => {
     const map = new Map<string, string>();
-    for (const r of allReps) map.set(r.id, r.name);
-    for (const n of repNames) map.set(n.trim().toUpperCase(), n.trim().toUpperCase());
+    for (const r of logins) map.set(r.value, r.label);
+    for (const r of repNames) map.set(r.value.trim().toUpperCase(), personCase(r.label.trim()));
     for (const e of events) map.set(e.repId, e.repName);
     return [...map.entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [allReps, repNames, events]);
-  const loginIds = React.useMemo(() => new Set(allReps.map((r) => r.id)), [allReps]);
+  }, [logins, repNames, events]);
+  const loginIds = React.useMemo(() => new Set([...logins.map((r) => r.value), ...events.filter((e) => e.login).map((e) => e.repId)]), [logins, events]);
 
-  // Lanes: the chosen reps, else logins and reps with something in this range.
+  // Lanes: the chosen reps, else logins; and always the reps with something in this range.
+  const chosen = filters.repId;
   const visibleReps = React.useMemo(() => {
-    if (selectedReps.length) return reps.filter((r) => selectedReps.includes(r.id));
-    const busy = new Set(events.map((e) => e.repId));
-    return reps.filter((r) => loginIds.has(r.id) || busy.has(r.id));
-  }, [reps, selectedReps, events, loginIds]);
+    const picked = repsIn(chosen);
+    const busy = new Set(visibleEvents.map((e) => e.repId));
+    return reps.filter((r) => busy.has(r.id) || (picked.length ? picked.includes(r.id.toUpperCase()) : loginIds.has(r.id)));
+  }, [reps, chosen, visibleEvents, loginIds]);
 
-  const visibleEvents = React.useMemo(() => {
-    if (selectedReps.length === 0) return events;
-    return events.filter((e) => selectedReps.includes(e.repId));
-  }, [events, selectedReps]);
-
-  // Nothing in these dates: find the last day before them with something, for the chosen reps.
+  // Nothing in these dates: find the last day before them with something, for the same filters.
   const empty = !loading && visibleEvents.length === 0;
   const [last, setLast] = React.useState<{ key: string; day: string } | null>(null);
-  const lastKey = [rangeFrom, ...selectedReps].join("|");
+  const lastKey = JSON.stringify([rangeFrom, filterKey]);
   React.useEffect(() => {
     if (!empty) return;
     let live = true;
-    const [before = "", ...chosen] = lastKey.split("|");
-    Promise.all(
-      (chosen.length ? chosen : [undefined]).map((repId) =>
-        crmApi.listSalesActivities({ repId, to: addDaysYmd(before, -1), pageSize: 1, sort: "activityAt", direction: "desc" }),
-      ),
-    )
-      .then((found) => {
-        const day = found.flatMap(({ data }) => data.items.map((a) => yardYmd(a.activityAt))).sort().pop();
-        if (live && day) setLast({ key: lastKey, day });
+    const [before, wanted] = JSON.parse(lastKey) as [string, string];
+    crmApi
+      .listSalesActivities({ ...(JSON.parse(wanted) as Record<string, string>), to: addDaysYmd(before, -1), pageSize: 1, sort: "activityAt", direction: "desc" })
+      .then(({ data }) => {
+        const found = data.items[0];
+        if (live && found) setLast({ key: lastKey, day: yardYmd(found.activityAt) });
       })
       // Without it the page still says what belongs here.
       .catch(() => {});
@@ -654,19 +539,9 @@ export function SalesCalendarPage() {
   }, [visibleEvents]);
 
   const modalReps = React.useMemo(
-    () => reps.filter((r) => r.id !== "unassigned").map((r) => ({ value: r.id, label: r.name })),
+    () => reps.filter((r) => r.id !== NO_REP).map((r) => ({ value: r.id, label: r.name })),
     [reps],
   );
-
-  function shift(dir: -1 | 1) {
-    if (view === "day") setAnchor((prev) => addDaysYmd(prev, dir));
-    else if (view === "month") setAnchor((prev) => addMonths(prev, dir));
-    else setAnchor((prev) => addDaysYmd(prev, dir * 7));
-  }
-
-  function goToday() {
-    setAnchor(anchorFor(view, yardTodayYmd()));
-  }
 
   function eventsForCell(repId: string, day: string) {
     return visibleEvents
@@ -675,17 +550,16 @@ export function SalesCalendarPage() {
   }
 
   function openEventDetail(ev: CalEvent) {
-    const style = KIND_STYLE[ev.kind];
     setActiveEvent(ev);
     setEventData({
       id: ev.id,
       customer: ev.customer,
-      subtitle: `${style.label.toUpperCase()} · ${ev.subject}`,
+      subtitle: [ev.kindLabel, ev.subject].filter(Boolean).join(" · "),
       when: formatWhenRange(ev.activityAt, ev.duration),
       rep: ev.repName,
       status: ev.conflict ? `${ev.status} · CONFLICT` : ev.status,
       href: ev.href,
-      kindLabel: style.label,
+      kindLabel: ev.kindLabel,
       fromLabel: formatMoveLabel(ev.activityAt),
       openLabel: ev.source === "task" ? "Open Task" : "Open Activity",
     });
@@ -747,8 +621,8 @@ export function SalesCalendarPage() {
 
   function conflictCopy(conflict: CalEvent) {
     const time = formatYardTime(conflict.activityAt);
-    const day = formatYardDate(conflict.activityAt, { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
-    return `${conflict.repName} already has a ${KIND_STYLE[conflict.kind].label} at ${time} CT on ${day}.`;
+    const day = formatYardDate(conflict.activityAt, { weekday: "short", month: "short", day: "numeric" });
+    return `${conflict.repName} already has a ${conflict.kindLabel.toLowerCase()} at ${time} CT on ${day}.`;
   }
 
   /** The picked slot in yard time, keeping the activity's minutes. */
@@ -802,6 +676,7 @@ export function SalesCalendarPage() {
       setPendingCreate(null);
       setConflictOpen(false);
       setReloadKey((k) => k + 1);
+      onChanged();
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -848,6 +723,7 @@ export function SalesCalendarPage() {
       setEventData(null);
       setFailedOpen(false);
       setReloadKey((k) => k + 1);
+      onChanged();
     } catch {
       setFailedMessage(
         `Something went wrong saving this change. The activity is still on ${formatMoveLabel(reschedulePick.activityAt)} — nothing was lost.`,
@@ -887,17 +763,10 @@ export function SalesCalendarPage() {
     if (!reschedulePick || !rescheduleConfirm) return "";
     const toIso = proposedRescheduleIso();
     if (!toIso) return "";
-    const kind = KIND_STYLE[reschedulePick.kind].label.toUpperCase();
+    const kind = reschedulePick.kindLabel;
     const customer = reschedulePick.customer.replace(/\s+ENERGY$/i, "").trim();
     return `Move ${kind} · ${customer} from ${formatMoveLabel(reschedulePick.activityAt)} to ${formatMoveLabel(toIso)}?`;
   }, [reschedulePick, rescheduleConfirm]);
-
-  const tabs: { id: TabId; label: string; disabled?: boolean }[] = [
-    // The id stays "training" so old ?tab= links keep working; the tab lists CRM tasks.
-    { id: "training", label: "Tasks" },
-    { id: "calendar", label: "Calendar" },
-    { id: "activities", label: "Activities" },
-  ];
 
   const legendItems: {
     key: string;
@@ -921,21 +790,21 @@ export function SalesCalendarPage() {
   ];
 
   return (
-    <div className="space-y-5 overflow-x-hidden bg-shell p-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex overflow-hidden rounded-lg border-[0.5px] border-[#27272A]">
             <button
               type="button"
               aria-label="Previous"
-              onClick={() => shift(-1)}
+              onClick={() => onMove({ date: shiftDate(view, date, -1) })}
               className="inline-flex h-9 w-9 items-center justify-center bg-[#18181B] text-[#E4E4E7] hover:bg-[#27272A]"
             >
               ‹
             </button>
             <button
               type="button"
-              onClick={goToday}
+              onClick={() => onMove({ date: yardTodayYmd() })}
               className="h-9 border-x-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
             >
               Today
@@ -943,21 +812,18 @@ export function SalesCalendarPage() {
             <button
               type="button"
               aria-label="Next"
-              onClick={() => shift(1)}
+              onClick={() => onMove({ date: shiftDate(view, date, 1) })}
               className="inline-flex h-9 w-9 items-center justify-center bg-[#18181B] text-[#E4E4E7] hover:bg-[#27272A]"
             >
               ›
             </button>
           </div>
-          <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-            {formatRange(rangeFrom, rangeTo)}
-          </p>
           <DashboardDateInput
             aria-label="Jump to date"
             required
-            value={anchor}
+            value={date}
             onChange={(e) => {
-              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setAnchor(anchorFor(view, e.target.value));
+              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onMove({ date: e.target.value });
             }}
             className="h-9 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[12px] uppercase text-[#E4E4E7]"
           />
@@ -969,10 +835,8 @@ export function SalesCalendarPage() {
               <button
                 key={v}
                 type="button"
-                onClick={() => {
-                  setView(v);
-                  setAnchor(anchorFor(v, anchor));
-                }}
+                aria-pressed={view === v}
+                onClick={() => onMove({ view: v })}
                 className={cn(
                   "rounded-md px-3 py-1.5 font-sans text-[12px] uppercase transition-colors",
                   view === v
@@ -983,59 +847,6 @@ export function SalesCalendarPage() {
                 {v}
               </button>
             ))}
-          </div>
-
-          <div className="relative">
-            <DashboardToolbarButton
-              ref={filterRef}
-              leftIcon={<FilterIcon />}
-              showChevron
-              onClick={() => setFilterOpen((o) => !o)}
-            >
-              Filter Reps
-              {selectedReps.length ? ` (${selectedReps.length})` : ""}
-            </DashboardToolbarButton>
-            <DashboardMenuPopover
-              open={filterOpen}
-              onClose={() => setFilterOpen(false)}
-              anchorRef={filterRef}
-              items={[]}
-              align="right"
-              className="min-w-[220px] px-0 py-2"
-            >
-              <div className="max-h-64 space-y-1 overflow-y-auto px-2 py-1">
-                <button
-                  type="button"
-                  className="w-full rounded-md px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
-                  onClick={() => setSelectedReps([])}
-                >
-                  All reps
-                </button>
-                {reps.map((r) => {
-                  const on = selectedReps.includes(r.id);
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      className={cn(
-                        "flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-sans text-[12px] uppercase hover:bg-[#27272A]",
-                        on ? "text-[#E4E4E7]" : "text-[#71717B]",
-                      )}
-                      onClick={() =>
-                        setSelectedReps((prev) =>
-                          on
-                            ? prev.filter((id) => id !== r.id)
-                            : [...prev, r.id],
-                        )
-                      }
-                    >
-                      <span>{r.name}</span>
-                      {on ? <span>✓</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </DashboardMenuPopover>
           </div>
         </div>
       </div>
@@ -1048,43 +859,11 @@ export function SalesCalendarPage() {
         }}
       />
 
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            disabled={t.disabled}
-            onClick={() => {
-              if (t.disabled) return;
-              if (t.id === "activities") {
-                router.push("/crm/sales");
-                return;
-              }
-              setTab(t.id);
-            }}
-            className={cn(
-              "rounded-lg px-3 py-2 font-sans text-[12px] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-              tab === t.id
-                ? "bg-[#E4E4E7] text-[#0D0D0D]"
-                : "bg-[#18181B] text-[#71717B] hover:text-[#E4E4E7]",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {empty && tab === "calendar" ? (
-        <div data-readable className="flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
-          <span>
-            Nothing on these dates. Calls, visits, meetings, emails and tasks of the sales reps show here; jobs are on the{" "}
-            <Link href="/operations/dispatch" className="text-[#E4E4E7] underline">
-              Dispatch Calendar
-            </Link>
-            .
-          </span>
+      {empty ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
+          <span>{Object.keys(filters).length ? "Nothing on these dates with these filters." : "Nothing on these dates."}</span>
           {lastDay ? (
-            <DashboardToolbarButton onClick={() => setAnchor(anchorFor(view, lastDay))}>
+            <DashboardToolbarButton onClick={() => onMove({ date: lastDay })}>
               Show the last {view} with activity ({formatYardDate(lastDay)})
             </DashboardToolbarButton>
           ) : null}
@@ -1093,47 +872,6 @@ export function SalesCalendarPage() {
 
       {loading ? (
         <PageLoader className="min-h-[50vh]" label="Loading calendar" />
-      ) : tab === "training" ? (
-        <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
-          <div className="border-b-[0.5px] border-divider px-4 py-3">
-            <p className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-              Tasks
-            </p>
-            <p className="mt-1 font-sans text-[12px] uppercase text-[#71717B]">
-              Open tasks due in this range
-            </p>
-          </div>
-          <div className="divide-y divide-divider">
-            {visibleEvents.filter((e) => e.kind === "TASK").length === 0 ? (
-              <p className="px-4 py-10 text-center font-sans text-[13px] uppercase text-[#71717B]">
-                No open tasks due in this range
-              </p>
-            ) : (
-              visibleEvents
-                .filter((e) => e.kind === "TASK")
-                .map((ev) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() => openEventDetail(ev)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.03]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-sans text-[12px] font-normal uppercase text-[#E4E4E7]">
-                        {ev.title}
-                      </p>
-                      <p className="mt-0.5 truncate font-sans text-[12px] uppercase text-[#71717B]">
-                        {ev.subject} · {ev.repName}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-sans text-[12px] uppercase tabular-nums text-[#71717B]">
-                      {formatMoveLabel(ev.activityAt)}
-                    </span>
-                  </button>
-                ))
-            )}
-          </div>
-        </div>
       ) : (
         <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
           <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">
@@ -1249,6 +987,20 @@ export function SalesCalendarPage() {
             ))}
           </div>
         </div>
+      )}
+
+      {loading ? null : (
+        <RecordPanel title="Open tasks due on these dates" icon="clipboard" trailing={tasks.length || undefined}>
+          {tasks.length ? (
+            <RecordRows
+              items={tasks}
+              getKey={(ev) => ev.id}
+              render={(ev) => <RelatedRow title={<RecordLink href={ev.href}>{ev.title}</RecordLink>} meta={[ev.subject, ev.repName, sentenceCase(ev.status)]} trailing={formatMoveLabel(ev.activityAt)} />}
+            />
+          ) : (
+            <EmptyLine>{tasksFit(filters) ? "No open tasks due on these dates" : "Tasks are left out: they only have a customer, a rep and words to search for, and another filter is on."}</EmptyLine>
+          )}
+        </RecordPanel>
       )}
 
       <NewActivityModal

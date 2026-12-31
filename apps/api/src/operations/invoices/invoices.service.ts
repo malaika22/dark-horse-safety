@@ -237,13 +237,6 @@ export class InvoicesService {
     const packet = this.packet(row);
     if (dto.invoiceNotes != null) packet.invoiceNotes = dto.invoiceNotes;
     if (dto.netsuiteRef != null) packet.netsuiteRef = dto.netsuiteRef;
-    if (packet.netsuiteCorrection) {
-      packet.netsuiteCorrection = {
-        ...packet.netsuiteCorrection,
-        ...(dto.invoiceNotes != null ? { reason: dto.invoiceNotes } : {}),
-        ...(dto.netsuiteRef != null ? { reference: dto.netsuiteRef } : {}),
-      };
-    }
 
     await this.prisma.salesTicket.update({
       where: { id: row.id },

@@ -86,11 +86,6 @@ export const APP_NAV: NavItem[] = [
       { id: "crm-form-rules", label: "Required Forms", href: "/crm/form-rules" },
       // Pages not in the Figma sidebar — kept reachable.
       { id: "sales-quotes", label: "Quotes", href: "/crm/quotes" },
-      {
-        id: "sales-calendar",
-        label: "Sales Calendar",
-        href: "/crm/sales-calendar",
-      },
     ],
   },
   {

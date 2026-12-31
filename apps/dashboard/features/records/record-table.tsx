@@ -38,7 +38,7 @@ export function RecordTable<T>({
 }) {
   const router = useRouter();
   return (
-    <table aria-label={label} className={cn("w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block", className)}>
+    <table aria-label={label} className={cn("relative w-full border-collapse text-left font-sans text-[14px] leading-5 text-[#E4E4E7] max-sm:block", className)}>
       <thead className="max-sm:sr-only">
         <tr>
           {columns.map((column) => (

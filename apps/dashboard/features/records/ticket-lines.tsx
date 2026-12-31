@@ -26,13 +26,15 @@ const LABEL = "text-[13px] font-normal text-[#A1A1AA]";
  * One sales ticket (or cash sale, field ticket ...) as it was charged: item, quantity, rate, amount, then the document's
  * total. Hours are only the unit of an hourly line. No tax row: no ticket carries tax.
  */
-export function TicketLines({ doc, open = true, context, onTakeOff }: {
+export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer }: {
   doc: BillDocument;
   open?: boolean;
   /** Off the job's own page: which job and site it was for. */
   context?: React.ReactNode;
   /** Only where a line of the office can be taken off again. */
   onTakeOff?: (line: BillLine & { office: NonNullable<BillLine["office"]> }) => void;
+  /** As on the invoice: a line of the office without its reason, which is for the office only. */
+  forCustomer?: boolean;
 }) {
   const discounted = doc.total != null && doc.ticketTotal != null && doc.total !== doc.ticketTotal;
   const change = discounted ? doc.total! - doc.ticketTotal! : 0;
@@ -69,7 +71,7 @@ export function TicketLines({ doc, open = true, context, onTakeOff }: {
         <div className="border-t-[0.5px] border-[#27272A] px-4 pb-4">
           {doc.lines.length ? (
             // On a phone each line is a small card: the item, then "116 miles × $2.00" and its amount.
-            <table className="w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
+            <table className="relative w-full font-sans text-[14px] leading-5 text-[#E4E4E7]">
               <thead className="sr-only sm:not-sr-only">
                 <tr className="border-b-[0.5px] border-[#3F3F46]">
                   <th scope="col" className={cn(LABEL, "py-2.5 pr-4 text-left")}>Item</th>
@@ -85,7 +87,9 @@ export function TicketLines({ doc, open = true, context, onTakeOff }: {
                   return (
                     <tr key={index} className="flex flex-wrap items-baseline gap-x-1.5 border-t-[0.5px] border-[#27272A] py-3 first:border-t-0 sm:table-row">
                       <td className="w-full [overflow-wrap:anywhere] sm:w-auto sm:py-3 sm:pr-4">
-                        {office ? (
+                        {forCustomer ? (
+                          plainText(name)
+                        ) : office ? (
                           <>
                             {name} <DashboardBadge variant="operations">Office</DashboardBadge>
                             <span className="mt-1 block text-[13px] leading-5 text-[#A1A1AA]">

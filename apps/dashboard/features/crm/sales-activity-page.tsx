@@ -52,9 +52,12 @@ import {
   TaskCreatedSuccessModal,
   type CreateTaskFormPayload,
 } from "./create-task-modals";
+import { SalesCalendar } from "./sales-calendar";
+import { RepFilter } from "./sales-rep-filter";
 import { SalesSummary, nextStepWords } from "./sales-summary";
+import { calendarDays, calendarStart, repsIn, viewOf } from "./sales-views";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { addDaysYmd, yardDateTimeToIso } from "@/lib/yard-time";
+import { addDaysYmd, yardDateTimeToIso, yardTodayYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 
 /** The figures on top set one of these; pressing one replaces the other. */
@@ -64,9 +67,11 @@ const NO_MORE = { customerId: "", locationId: "", outcome: "", followUpStatus: "
 const NO_FILTERS = { ...NO_FIGURE, ...NO_MORE, rep: "", nextAction: "", contactId: "", automatic: "" };
 /** Without dates the page opens on the latest 90 days that have activity; "all" is every date. */
 const OPENS_ON = "90d";
-const NO_DATES = { period: "", from: "", to: "" };
+/** `date` is the day the calendar was on: with new dates for the list, the calendar follows them the next time it opens. */
+const NO_DATES = { period: "", from: "", to: "", date: "" };
 /** Plain names, so other screens can link here (?rep=&from=&to=, ?period=all&customerId=). */
-const URL_DEFAULTS = { ...NO_FILTERS, ...NO_DATES, tab: "", sort: "activityAt", dir: "desc", page: "1", pageSize: "25" };
+/** `view` and `date` are the calendar's; the list keeps its own dates next to them. */
+const URL_DEFAULTS = { ...NO_FILTERS, ...NO_DATES, tab: "", view: "week", sort: "activityAt", dir: "desc", page: "1", pageSize: "25" };
 export type SalesFilters = typeof NO_FILTERS;
 type MoreFilters = typeof NO_MORE;
 const FILTER_KEYS = Object.keys(NO_FILTERS) as (keyof SalesFilters)[];
@@ -84,7 +89,7 @@ const SORTS = [
 /** A saved view from before the filters moved: the rep and the type had other names, switches were a yes or no, and it covered every date. */
 function filtersFromView(saved: Record<string, unknown>) {
   const known: Record<string, unknown> = { period: saved.from || saved.to ? "" : "all", ...saved, rep: saved.rep ?? saved.repId, way: saved.way ?? (saved.type === "OTHER" ? "" : saved.type) };
-  return Object.fromEntries([...FILTER_KEYS, ...DATE_KEYS].map((key) => [key, known[key] === true ? "true" : typeof known[key] === "string" ? known[key] : ""])) as SalesFilters & typeof NO_DATES;
+  return Object.fromEntries([...FILTER_KEYS, ...DATE_KEYS].map((key) => [key, known[key] === true ? "true" : typeof known[key] === "string" ? known[key] : ""])) as SalesFilters & Omit<typeof NO_DATES, "date">;
 }
 
 function FilterSelectRow({
@@ -297,6 +302,14 @@ function Heading({ period, today, onCurrent, onLatest }: { period: PeriodInfo; t
 
 export function SalesActivityPage() {
   useRememberListUrl();
+  // The old calendar wrote ?rep=A&rep=B.
+  React.useEffect(() => {
+    const address = new URL(window.location.href);
+    const reps = address.searchParams.getAll("rep");
+    if (reps.length < 2) return;
+    address.searchParams.set("rep", reps.join(","));
+    window.history.replaceState(window.history.state, "", address);
+  }, []);
   // The first render may still read the previous page's URL: wait for this page's filters.
   return useUrlReady() ? <SalesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
 }
@@ -329,7 +342,7 @@ function SalesList() {
   const [tasksMade, setTasksMade] = React.useState(0);
   const { savedViews, activeViewId, setActiveViewId, createView, deleteView } = useCrmSavedViews("SALES_ACTIVITIES");
 
-  const { lookups, reps, customers } = useCrmLookups({ includeLocations: false });
+  const { lookups, reps, repFilters, customers } = useCrmLookups({ includeLocations: false });
   const [locations, setLocations] = React.useState<SelectOption[]>([]);
   const sitesOf = (filtersOpen ? draft.customerId : "") || url.customerId;
   React.useEffect(() => {
@@ -347,11 +360,16 @@ function SalesList() {
   const followUps = lookupOptions(lookups, "followUpStatuses");
 
   const { rep, ...rest } = Object.fromEntries(FILTER_KEYS.flatMap((key) => (url[key] ? [[key, url[key]]] : []))) as Partial<SalesFilters>;
-  const dates: Record<string, string> = url.period ? { period: url.period } : url.from || url.to ? { ...(url.from ? { from: url.from } : {}), ...(url.to ? { to: url.to } : {}) } : { period: OPENS_ON };
-  const extraParams = { ...rest, ...(rep ? { repId: rep } : {}), ...dates };
-  const asked = { ...extraParams, ...(q ? { q } : {}) };
+  const calendar = url.tab === "calendar" && !url.automatic;
+  const view = viewOf(url.view);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(url.date) ? url.date : yardTodayYmd();
+  const days = calendarDays(view, day);
+  const listDates: Record<string, string> = url.period ? { period: url.period } : url.from || url.to ? { ...(url.from ? { from: url.from } : {}), ...(url.to ? { to: url.to } : {}) } : { period: OPENS_ON };
+  const filters: Record<string, string> = { ...rest, ...(rep ? { repId: rep } : {}), ...(q ? { q } : {}) };
+  // The figures, the choices and the export go by the days on the screen.
+  const asked = { ...filters, ...(calendar ? { from: days[0]!, to: days[days.length - 1]! } : listDates) };
   const paging = { page, pageSize, sort: url.sort, direction: sortDirection };
-  const list = useRecordData(JSON.stringify([asked, paging]), () => crmApi.listSalesActivities({ ...asked, ...paging }));
+  const list = useRecordData(calendar ? "calendar" : JSON.stringify([asked, paging]), () => (calendar ? new Promise<never>(() => {}) : crmApi.listSalesActivities({ ...asked, ...paging })));
   const figures = useRecordData(JSON.stringify(asked), () => crmApi.salesActivityFilters(asked));
   const reload = () => {
     list.reload();
@@ -384,6 +402,7 @@ function SalesList() {
       ...(view.filters ? filtersFromView(view.filtersApplied === false ? {} : view.filters) : {}),
       ...(typeof view.sortField === "string" ? { sort: view.sortField } : {}),
       ...(view.sortDirection === "asc" || view.sortDirection === "desc" ? { dir: view.sortDirection } : {}),
+      ...(calendar ? {} : { date: "" }),
       page: "1",
     });
     if (typeof view.query === "string") setQuery(view.query);
@@ -555,7 +574,7 @@ function SalesList() {
       : []),
   ];
 
-  if (!list.data || !figures.data) {
+  if ((!list.data && !calendar) || !figures.data) {
     const error = list.error ?? figures.error;
     return (
       <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
@@ -565,9 +584,11 @@ function SalesList() {
   }
   const { choices, period, all } = figures.data;
   const last90 = { from: addDaysYmd(period.today, -89), to: period.today };
-  // A name in another case is the same rep.
-  const repPicked = choices.repId.find((choice) => choice.value.toLowerCase() === url.rep.toLowerCase())?.value ?? url.rep;
   const summary = url.tab === "summary" && !url.automatic;
+  const isList = !summary && !calendar;
+  /** A figure opens the rows it counts, in the view that is open. */
+  const rowsTab = calendar ? "calendar" : "";
+  const openTab = (tab: string) => setUrl({ tab: tab === "list" ? "" : tab, ...(tab === "calendar" ? { date: calendarStart(url.date, period.to, period.today) } : {}) });
 
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
@@ -588,21 +609,31 @@ function SalesList() {
         </div>
       ) : (
         <>
-          <Heading period={period} today={last90} onCurrent={() => filter({ ...NO_DATES, ...last90 })} onLatest={() => filter(NO_DATES)} />
-          {all ? <Figures data={figures.data} url={url} onPick={(patch) => filter({ ...NO_FIGURE, ...patch, tab: "" })} /> : null}
+          {calendar ? (
+            <div className="font-sans">
+              <h1 className="text-[18px] font-[590] leading-6 text-[#E4E4E7]">{rangeText({ from: days[0]!, to: days[days.length - 1]! })}</h1>
+              <p className={cn("mt-1 text-[13px] leading-5", QUIET)}>
+                Calls, visits, meetings, emails and tasks of the sales reps. Jobs are on the <RecordLink href="/operations/dispatch">Dispatch Calendar</RecordLink>.
+              </p>
+            </div>
+          ) : (
+            <Heading period={period} today={last90} onCurrent={() => filter({ ...NO_DATES, ...last90 })} onLatest={() => filter(NO_DATES)} />
+          )}
+          {all ? <Figures data={figures.data} url={url} onPick={(patch) => filter({ ...NO_FIGURE, ...patch, tab: rowsTab })} /> : null}
           <DashboardFilterTabs
             ariaLabel="Sales"
-            value={summary ? "summary" : "list"}
-            onChange={(id) => setUrl({ tab: id === "summary" ? "summary" : "" })}
+            value={summary ? "summary" : calendar ? "calendar" : "list"}
+            onChange={openTab}
             tabs={[
-              { id: "list", label: "Activity" },
+              { id: "list", label: "List" },
+              { id: "calendar", label: "Calendar" },
               { id: "summary", label: "Summary" },
             ]}
           />
         </>
       )}
 
-      {selectedIds.length && !summary ? (
+      {selectedIds.length && isList ? (
         <DashboardBulkSelectBar
           selectedCount={selectedIds.length}
           actions={
@@ -635,8 +666,8 @@ function SalesList() {
               if (page !== 1) setUrl({ page: "1" });
             }}
           />
-          <PeriodPicker what="activities" period={period} onPick={(pick) => filter({ ...pick })} onAll={() => filter({ ...NO_DATES, period: "all" })} />
-          <FilterChoice label="Rep" all="All reps" value={repPicked} choices={choices.repId} words={(name) => (name === "unassigned" ? "No rep named" : personCase(name))} onChange={(next) => filter({ rep: next })} />
+          {calendar ? null : <PeriodPicker what="activities" period={period} onPick={(pick) => filter({ ...pick, date: "" })} onAll={() => filter({ ...NO_DATES, period: "all" })} />}
+          <RepFilter value={url.rep} choices={choices.repId} others={repFilters.filter(({ value }) => calendar || repsIn(url.rep).includes(value.toUpperCase()))} onChange={(next) => filter({ rep: next })} />
           <FilterChoice label="Next step" all="Any next step" value={url.nextAction} choices={choices.nextAction} words={nextStepWords} onChange={(nextAction) => filter({ nextAction })} />
           <DashboardToolbarButton
             leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
@@ -647,7 +678,7 @@ function SalesList() {
           >
             More filters
           </DashboardToolbarButton>
-          {summary ? null : (
+          {isList ? (
             <RecordSelect
               label="Sort"
               value={SORTS.some(({ value }) => value === `${url.sort}.${url.dir}`) ? `${url.sort}.${url.dir}` : "activityAt.desc"}
@@ -657,7 +688,7 @@ function SalesList() {
               }}
               options={SORTS}
             />
-          )}
+          ) : null}
           <DashboardExportMenu
             items={[
               { id: "csv", label: "Export this list (CSV)", onSelect: () => void runExport() },
@@ -674,6 +705,24 @@ function SalesList() {
 
       {summary ? (
         <SalesSummary params={asked} version={tasksMade} onPick={(patch) => filter({ ...NO_FIGURE, ...patch, tab: "" })} />
+      ) : calendar ? (
+        <>
+          {filtered ? (
+            <div>
+              <DashboardToolbarButton onClick={clear}>Clear all filters</DashboardToolbarButton>
+            </div>
+          ) : null}
+          <SalesCalendar
+            view={view}
+            date={day}
+            onMove={setUrl}
+            filters={filters}
+            customers={customers}
+            logins={reps}
+            repNames={repFilters.slice(reps.length)}
+            onChanged={figures.reload}
+          />
+        </>
       ) : (
         <>
           {filtered && !url.automatic ? (

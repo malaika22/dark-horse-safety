@@ -39,7 +39,7 @@ export class SalesActivityListQueryDto extends ListQueryDto {
   @IsUUID()
   locationId?: string;
 
-  @ApiPropertyOptional({ description: 'Rep user id, or the name of a rep with no login' })
+  @ApiPropertyOptional({ description: 'Rep user id, or the name of a rep with no login; several split by commas' })
   @IsOptional()
   @IsString()
   repId?: string;

@@ -33,7 +33,7 @@ describeWithDatabase('a sales ticket at the office', () => {
   const started = new Date();
   let made = 0;
 
-  const call = async (token: string, method: 'get' | 'post' | 'put' | 'delete', path: string, body?: object): Promise<Answer> => {
+  const call = async (token: string, method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, body?: object): Promise<Answer> => {
     const sent = request(app.getHttpServer())[method](path).set('Authorization', `Bearer ${token}`);
     const answer = await (body ? sent.send(body) : sent);
     const json = answer.body as { data?: Json; error?: { code?: string } };
@@ -301,6 +301,32 @@ describeWithDatabase('a sales ticket at the office', () => {
     const of = (answer: Json) => rows(answer.items).find((row) => word(row.id) === id)!.amount;
     expect([of(await get(`${TICKETS}?q=${client.code}`)), of(await get(`/operations/billing?cycleId=all&q=${client.code}`)), of(await get(`/operations/netsuite?q=${client.code}`))]).toEqual([140, 140, 140]);
     expect((await get(`/crm/contacts/${contact.id}/work-orders`)).lifetimeValue).toBe(140);
+  });
+
+  it('billing: one note never writes over another, the list goes on from ticket to ticket, and an old address with the job opens its ticket', async () => {
+    const one = await makeTicket();
+    const two = await makeTicket();
+    await ok(call(boss, 'patch', `${TICKETS}/${one.ticket}`, { netsuiteReason: 'QA WRONG HOURS', netsuiteReference: 'QA-CORRECTION' }));
+    await ok(call(boss, 'patch', `/operations/invoices/${one.ticket}`, { invoiceNotes: 'QA PAPER COPY TOO', netsuiteRef: 'QA-INVOICE' }));
+    await ok(call(boss, 'patch', `/operations/billing/${one.ticket}`, { note: 'QA CHECKED' }));
+    const { detail } = await get(`${TICKETS}/${one.ticket}`);
+    expect(detail).toMatchObject({
+      netsuiteCorrection: { reason: 'QA WRONG HOURS', reference: 'QA-CORRECTION' },
+      invoiceNotes: 'QA PAPER COPY TOO', netsuiteRef: 'QA-INVOICE', billingReviewedAt: TEXT, adminNotes: [{ text: 'QA CHECKED' }],
+    });
+    expect((await call(operator, 'patch', `/operations/invoices/${one.ticket}`, { invoiceNotes: 'QA NO' })).status).toBe(403);
+    expect((await call(operator, 'patch', `/operations/billing/${one.ticket}`, {})).status).toBe(403);
+
+    const list = `cycleId=all&status=ALL&q=${tag}`;
+    const ids = rows((await get(`/operations/billing?${list}&pageSize=200`)).items).map((row) => word(row.id));
+    const at = ids.indexOf(two.ticket);
+    expect((await get(`/operations/billing/${two.ticket}?${list}`)).neighbors).toEqual({ position: at + 1, total: ids.length, previousId: ids[at - 1] ?? null, nextId: ids[at + 1] ?? null });
+
+    for (const job of [one.jobId, one.jobCode]) expect((await get(`${TICKETS}/${job}`)).id).toBe(one.ticket);
+    await prisma.salesTicket.create({ data: { code: `${tag}-ST-SECOND`, workOrderId: one.jobId, customerId, serviceItem: 'QA RENTAL', submittedRate: 0, submittedHours: 0, submittedValue: 0 } });
+    expect(await call(boss, 'get', `${TICKETS}/${one.jobId}`)).toMatchObject({ status: 404, code: 'SEVERAL_TICKETS' });
+    expect((await get(`${TICKETS}/${one.ticket}`)).id).toBe(one.ticket);
+    expect((await call(boss, 'get', `${TICKETS}/${randomUUID()}`)).status).toBe(404);
   });
 
   it('a ticket whose hourly rate was changed before this shows it as one line and comes to the same', async () => {

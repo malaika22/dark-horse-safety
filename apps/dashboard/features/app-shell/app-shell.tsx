@@ -75,11 +75,6 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
     pageTitle: null,
   },
   { path: "/crm/sales", breadcrumb: "Sales / Sales Activity", pageTitle: "Sales Activity" },
-  {
-    path: "/crm/sales-calendar",
-    breadcrumb: "Sales / Sales Calendar",
-    pageTitle: "Sales Calendar",
-  },
   { path: "/crm", breadcrumb: "CRM / Dashboard", pageTitle: null },
   {
     path: "/hr/payroll",

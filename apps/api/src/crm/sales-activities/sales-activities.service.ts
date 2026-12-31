@@ -29,7 +29,7 @@ import {
   SalesActivityListQueryDto,
   UpdateSalesActivityDto,
 } from './dto/sales-activity.dto';
-import { countActivities, loadActivityFacts, NO_REP, pickActivities, summarizeActivities } from './sales-activity-list';
+import { countActivities, loadActivityFacts, NO_REP, pickActivities, repsOf, summarizeActivities } from './sales-activity-list';
 import { activityOverview } from './sales-activity-overview';
 
 /** Follow-ups and tasks on the Summary tab. shortcut: 100 of each, soonest first; page them if there are ever more. */
@@ -122,8 +122,8 @@ export class SalesActivitiesService {
     if (query.customerId) and.push({ customerId: query.customerId });
     if (query.contactId) and.push({ contactId: query.contactId });
     if (query.locationId) and.push({ locationId: query.locationId });
-    if (query.repId === NO_REP) and.push({ repId: null, OR: [{ repName: null }, { repName: '' }] });
-    else if (query.repId) and.push(activityRepWhere(query.repId));
+    const reps = repsOf(query.repId);
+    if (reps.length) and.push({ OR: reps.map((rep) => (rep === NO_REP ? { repId: null, OR: [{ repName: null }, { repName: '' }] } : activityRepWhere(rep))) });
     if (query.nextAction) and.push({ nextAction: { equals: query.nextAction, mode: 'insensitive' } });
     if (query.type) and.push({ type: query.type });
     const status = parseCrmRecordStatus(query.status);

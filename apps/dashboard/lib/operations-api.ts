@@ -1335,6 +1335,8 @@ export type SalesTicketDetail = SalesTicket & {
       clockOut: string | null;
       hours: number;
       status: string;
+      category?: string;
+      billable?: boolean;
     }>;
     vendorPos: { items: Array<{ code: string; status: string }>; alert?: string };
     photos: Array<{ url: string; kind: string | null; formName: string | null; columnName: string | null }>;
@@ -1346,6 +1348,13 @@ export type SalesTicketDetail = SalesTicket & {
     verifiedAt?: string | null;
     netsuiteCorrection?: { status?: string; valueLabel?: string; reason?: string; reference?: string };
     auditNotes?: Array<{ title: string; when: string; detail?: string }>;
+    /** Billing: who looked at it last, the office's notes, the invoice's notes and its number in NetSuite, and the last time it was marked as sent. */
+    billingReviewedAt?: string;
+    billingReviewedBy?: string;
+    adminNotes?: Array<{ when: string; text: string }>;
+    invoiceNotes?: string;
+    netsuiteRef?: string;
+    invoiceSend?: { sentAt: string; recipient: string; cc: string | null; subject: string; message: string | null };
     /** Newest first. */
     versions: SalesTicketVersion[];
     stepper?: string[];

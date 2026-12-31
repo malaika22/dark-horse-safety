@@ -218,7 +218,6 @@ export const CRM_LIST_HEADER_ACTIONS: Record<string, () => ReactElement | null> 
   "/crm/locations": AddLocationHeaderButton,
   "/crm/price-list": PriceListHeaderButton,
   "/crm/form-rules": AddFormRuleHeaderButton,
-  "/crm/sales-calendar": LogActivityHeaderButton,
   "/crm/quotes": CreateQuoteHeaderButton,
   "/crm/sales": LogActivityHeaderButton,
 };
