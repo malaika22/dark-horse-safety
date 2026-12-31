@@ -3,6 +3,9 @@ import type { RecordPages } from "@/lib/record-pages";
 
 type ApiData<T> = { data: T };
 
+/** When the client's form was sent and from where ("31.5, -102.2"), as far as their list of filings says. */
+export type FormSent = { day: string | null; time: string | null; gps: string | null };
+
 export type ComplianceDoc = {
   id: string;
   woNumber: string;
@@ -19,6 +22,7 @@ export type ComplianceDoc = {
   expiring: boolean;
   mismatch: boolean;
   submittedAt: string;
+  submittedTime?: string | null;
   /** The earliest readable expiry / due date as written on the form, and that day (YYYY-MM-DD). */
   expiresAt: string | null;
   expiresOn?: string | null;
@@ -66,6 +70,7 @@ export type IncidentRecord = {
   investigator: string;
   /** The people whose names are shown short, as the form has them. */
   names?: { investigator?: string; supervisor?: string };
+  sent?: FormSent | null;
   links?: RecordPages;
   rootCause: string;
   action: string;
@@ -295,7 +300,7 @@ export const safetyRecordsApi = {
     return api.get<ApiData<{ csv: string; filename: string }>>(`/safety/bbs/export${q(params)}`);
   },
   observation(id: string) {
-    return api.get<ApiData<BbsRecord & { links: BbsLinks }>>(`/safety/bbs/${encodeURIComponent(id)}`);
+    return api.get<ApiData<BbsRecord & { links: BbsLinks; sent?: FormSent | null }>>(`/safety/bbs/${encodeURIComponent(id)}`);
   },
   followUp(id: string, body: { type: BbsRecord["follow"]["type"]; assignedTo?: string; dueDate?: string }) {
     return api.post<ApiData<BbsRecord>>(`/safety/bbs/${encodeURIComponent(id)}/follow-up`, body);
@@ -488,6 +493,8 @@ export const safetyRecordsApi = {
 
 export type PermitRecord = {
   id: string;
+  /** The full name of who filled it in, when the form has it. */
+  person?: string;
   type: "JSA" | "PTW";
   wo: string;
   customer: string;
@@ -517,6 +524,8 @@ export type PermitRecord = {
 export type PermitDetail = PermitRecord & {
   links?: RecordPages;
   submittedWhen: string;
+  /** Where the form was filled in: "31.5, -102.2". */
+  gps?: string;
   overridden: boolean;
   nonCompliant: boolean;
   overrideReason: string;
@@ -721,6 +730,7 @@ export type AuditRecord = {
   /** Status written on the client's form, '' when none. */
   formStatus: string;
   client?: boolean;
+  sent?: FormSent | null;
   items: AuditItem[];
   links?: RecordPages;
   detail?: {

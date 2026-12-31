@@ -170,6 +170,15 @@ describe('forms kept as client records', () => {
     expect(parseRecordId('other~1')).toBeNull();
   });
 
+  it('shows the inspection date, a work number that is no job, the typed company and the gases in the order of the paper', () => {
+    const site = siteBody({ wo_number: '', wo_reference_raw: 'Shop', customer: 'Example Oil', inspection_date: '2026-02-01' }, new Map());
+    expect(site.sections[0].items.map((item) => [item.question, item.text])).toEqual([['WORK NUMBER', 'Shop'], ['CUSTOMER', 'Example Oil'], ['INSPECTION DATE', '02/01/2026']]);
+    expect(siteBody({ wo_number: '900', wo_reference_raw: '900' }, new Map()).sections).toEqual([]);
+    const air = airBody({ readings: [{ co_ppm: 0, o2_pct: 20.9, h2s_ppm: 0, lel_pct: 0, testing_time: '07:00 AM' }] }, new Map());
+    expect(air.sections[0].table?.columns.map((column) => column.question)).toEqual(['TESTING TIME', 'O2 (%)', 'LEL (%)', 'H2S (PPM)', 'CO (PPM)']);
+    expect(calibrationBody([{ pass_fail: 'PASS' }], 'Example Oil').sections[0].items[0]).toMatchObject({ question: 'COMPANY NAME', text: 'Example Oil' });
+  });
+
   it('show their readings and items as tables, and find what did not pass', () => {
     const air = airBody({ technician: 'Alex Example', readings: [{ reading_kind: 'meter', time: '7:00', oxygen: 20.9 }] }, new Map());
     expect(air.sections.find((s) => s.title === 'Gas readings')?.table?.rows).toHaveLength(1);

@@ -18,6 +18,8 @@ export type ComplianceDoc = {
   expiring: boolean;
   mismatch: boolean;
   submittedAt: string;
+  /** The hour it was sent, as the client's form has it. */
+  submittedTime?: string | null;
   expiresAt: string | null;
   expiresOn: string | null;
   detail: {

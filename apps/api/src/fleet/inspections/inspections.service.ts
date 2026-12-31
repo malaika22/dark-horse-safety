@@ -10,6 +10,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
+import { isFilingName } from '../../forms/filing-facts';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   asciiSafe,
@@ -154,9 +155,10 @@ function answersOf(fields: Record<string, unknown>) {
       (row) =>
         row.value &&
         // Restricted (phones, places, people) and form housekeeping never show as answers.
-        !/SIGNATURE|PICTURE|PHOTO|PHONE|EMAIL|ADDRESS|LOCATION|GPS|EMPLOYEE NAME|SUBMISSION (DATE|TIME)|ASSET NUMBER/.test(
+        !/SIGNATURE|PICTURE|PHOTO|PHONE|EMAIL|ADDRESS|LOCATION|GPS|ASSET NUMBER/.test(
           row.label,
         ) &&
+        !isFilingName(row.label) &&
         !/^https?:\/\//i.test(row.value),
     );
 }
