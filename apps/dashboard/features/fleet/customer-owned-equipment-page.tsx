@@ -81,11 +81,12 @@ const COLUMNS: RecordColumn<FleetCustomerOwned>[] = [
   {
     id: "checked",
     header: "Last check",
-    className: "w-[120px]",
+    className: "w-[190px]",
     cell: (row) => (
       <>
         {row.lastInspectionAt ? formatYardDate(day(row.lastInspectionAt)) : <span className={quiet}>Never</span>}
         {row.lastInspectionResult ? <span className={cn("block", resultOf(row.lastInspectionResult) === "Failed" ? "text-[#FF6467]" : quiet)}>{resultOf(row.lastInspectionResult)}</span> : null}
+        <span className="block">{row.formHref ? <RecordLink href={row.formHref}>{sentenceCase(row.formName || "Open the form")}</RecordLink> : <span className={quiet}>Entered in the office</span>}</span>
       </>
     ),
   },
@@ -103,7 +104,6 @@ const COLUMNS: RecordColumn<FleetCustomerOwned>[] = [
         <span className={quiet}>No date</span>
       ),
   },
-  { id: "form", header: "Form", className: "w-[150px]", cell: (row) => (row.formHref ? <RecordLink href={row.formHref}>{sentenceCase(row.formName || "Open the form")}</RecordLink> : <span className={quiet}>Entered in the office</span>) },
 ];
 
 const LOADING = <ListSkeleton what="customers' equipment" look="records" heading tiles={5} filters={6} cols={COLUMNS.length + 1} />;
