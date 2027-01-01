@@ -87,7 +87,6 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Recordable safety record" href="/safety/incidents" action="View incidents" />
         <FigureTiles
-          main
           tiles={[
             { kind: "date", label: "Days since last recordable", value: String(record.daysSince ?? "—"), notes: [record.daysSince == null ? "No incident marked recordable" : `Since ${record.since}`] },
             { kind: "rate", label: "TRIR", value: rate(record.trir), notes: [rateMeta(record.recordables, "recordables")] },

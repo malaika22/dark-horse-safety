@@ -8,7 +8,7 @@ import { isAdmin } from '../../auth/guards/admin.guard';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { customerFigures, loadBook, type Range } from '../../crm/common/customer-book';
-import { billedByKind } from '../../crm/common/job-billing';
+import { billedByDay, billedByKind } from '../../crm/common/job-billing';
 import { allReceivables, owedFigures } from '../../crm/customers/receivables';
 import { SHORT, totalOf } from '../../crm/dashboard/crm-summary';
 import { quotesToFollowUp } from '../../crm/quotes/quote-follow-up';
@@ -24,7 +24,7 @@ import { safetyIncidents } from '../../safety/records/safety-records.service';
 import { billingToDo } from '../finance/billing-list';
 import type { ReviewKind, ReviewState } from '../review/review.dto';
 import { ReviewService } from '../review/review.service';
-import { cycleGaps, cycleJobs, cycleTime, jobsNamed, tally, timeTotals } from './cycle-work';
+import { cycleGaps, cycleJobs, cycleTime, hoursByDay, jobsNamed, dailyFigures, tally, timeTotals } from './cycle-work';
 
 /** Pay cycles in the chart of the main dashboard: half a year. */
 const CHART_CYCLES = 13;
@@ -83,16 +83,20 @@ export class OpsDashboardService {
       allReceivables(this.prisma),
       this.prisma.customer.findMany({ select: { id: true, name: true } }),
     ]);
-    const [followUps, gross, grossBefore] = await Promise.all([
+    const [followUps, worked] = await Promise.all([
       quotesToFollowUp(this.prisma, book),
-      admin ? grossPayroll(this.prisma, cycle) : null,
-      admin && previous ? grossPayroll(this.prisma, previous) : null,
+      hoursByDay(this.prisma, { from: daysOf(cycles.at(-1) ?? cycle).from, to: days.to }),
     ]);
+    // One after the other: each reads its cycle's sealed pay.
+    const pay: Array<Awaited<ReturnType<typeof grossPayroll>>> = [];
+    if (admin) for (const c of cycles) pay.push(await grossPayroll(this.prisma, c));
+    const [gross, grossBefore] = pay;
 
     const names = new Map(customers.map((c) => [c.id, c.name]));
     const name = (id: string) => names.get(id) ?? 'Customer';
     const bars = cycles.map((c) => ({ id: c.id, ...daysOf(c), ...totalOf(customerFigures(book, daysOf(c)).values()) }));
     const [now, before] = bars;
+    const hoursIn = ({ from, to }: Range) => Math.round(worked.reduce((sum, row) => (row.day >= from && row.day <= to ? sum + row.hours : sum), 0) * 100) / 100;
     const hours = timeTotals(time);
     const { owed, overdue, late } = owedFigures([...balances].filter(([id]) => names.has(id)));
     const working = [...customerFigures(book, days)].filter(([, f]) => f.jobs).sort(([, a], [, b]) => (b.billed ?? -1) - (a.billed ?? -1) || b.jobs - a.jobs);
@@ -108,8 +112,8 @@ export class OpsDashboardService {
           owed,
           overdue,
         },
-        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs, withoutPay: gross.withoutPay } } : {}),
-        chart: [...bars].reverse(),
+        ...(gross ? { gross: { value: gross.total, before: grossBefore?.total ?? null, source: gross.source, people: gross.techs, withoutPay: gross.withoutPay, chart: pay.map((p) => p.total).reverse() } } : {}),
+        chart: bars.map((bar) => ({ ...bar, hours: hoursIn(bar) })).reverse(),
         attention: {
           ...cycleGaps(jobs),
           overdue: {
@@ -160,12 +164,14 @@ export class OpsDashboardService {
   /** Operations dashboard: what waits for the office, and the work of a pay cycle. */
   async operations(cycleId?: string) {
     const { period, days } = await this.cycleOf(cycleId);
-    const [waiting, dispatch, jobs, time, billed] = await Promise.all([
+    const [waiting, dispatch, jobs, time, billed, billedDays, hourDays] = await Promise.all([
       this.waiting(),
       this.dispatch(),
       cycleJobs(this.prisma, days),
       cycleTime(this.prisma, days),
       billedByKind(this.prisma, days),
+      billedByDay(this.prisma, days),
+      hoursByDay(this.prisma, days),
     ]);
     const { hours, people } = timeTotals(time);
     const most = people.slice(0, TOP);
@@ -185,6 +191,7 @@ export class OpsDashboardService {
         hours: { total: hours, people: people.length },
         attention: { ...cycleGaps(jobs), noPo: jobsNamed(jobs.filter((job) => noPo.has(job.id))) },
         perDay: tally(jobs.map((job) => job.day)),
+        daily: dailyFigures(days, jobs, billedDays, hourDays),
         people: most.map((p) => ({ ...p, name: nameOf.get(p.id) ?? 'Employee' })),
         types: tally(jobs.flatMap((job) => [...new Set(job.types)])).slice(0, TOP),
       },

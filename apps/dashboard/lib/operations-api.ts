@@ -261,6 +261,8 @@ export type OperationsDashboard = {
   hours: { total: number; people: number };
   attention: { notBilled: DashboardJobs; noForms: DashboardJobs; noPo: DashboardJobs };
   perDay: Array<{ id: string; n: number }>;
+  /** Every day of the cycle, also the ones without work. */
+  daily?: Array<{ day: string; jobs: number; billed: number; hours: number }>;
   people: Array<{ id: string; name: string; hours: number; jobs: number }>;
   types: Array<{ id: string; n: number }>;
 };
@@ -278,9 +280,9 @@ export type MainDashboard = {
     overdue: { amount: number; customers: number; oldestDays: number | null };
   };
   /** Only in the answer for admins. */
-  gross?: { value: number | null; before: number | null; source: "PAY_CHECKS" | "TIME_ENTRIES"; people: number; withoutPay: number };
+  gross?: { value: number | null; before: number | null; source: "PAY_CHECKS" | "TIME_ENTRIES"; people: number; withoutPay: number; /** Gross of each cycle in `chart`. */ chart?: Array<number | null> };
   /** Pay cycles up to the one shown, oldest first. */
-  chart: Array<{ id: string; from: string; to: string; jobs: number; billed: number | null }>;
+  chart: Array<{ id: string; from: string; to: string; jobs: number; billed: number | null; hours?: number }>;
   attention: {
     notBilled: DashboardJobs;
     noForms: DashboardJobs;

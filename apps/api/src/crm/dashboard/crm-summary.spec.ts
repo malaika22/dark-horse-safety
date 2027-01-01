@@ -45,6 +45,7 @@ const summary = (query: object, extra: Partial<SummaryInput> = {}) =>
     balances,
     followUps: [],
     quotes: [{ rep: 'QA REP ONE', quotes: 2, quoted: 700, before: 0, quotedBefore: 0 }],
+    quotedMonths: [{ rep: 'QA REP ONE', month: '2026-03', quoted: 500 }, { rep: 'QA REP ONE', month: '2026-08', quoted: 200 }, { rep: 'QA REP TWO', month: '2024-01', quoted: 9 }],
     activities: [{ rep: 'QA REP TWO', activities: 0, calls: 0, visits: 0 }],
     names: new Map(),
     ...extra,
@@ -74,6 +75,11 @@ describe('CRM dashboard', () => {
     const list = (await figuresFilter(db as never, { work: 'billed', from: period.from, to: period.to }))!;
     expect(figureTotals([...list.keys()], list)).toMatchObject({ billed: tiles.billed.billed, jobs: tiles.billed.jobs - 2, owed: 900, overdue: 250 });
     expect(sortByFigure([...list.keys()], list, 'billed', true)).toEqual(top.filter((t) => t.billed !== null).map((t) => t.id));
+  });
+
+  it('shows what was quoted per month, and only the chosen rep\'s', () => {
+    expect(chart.bars.filter((b) => b.quoted).map((b) => [b.id, b.quoted])).toEqual([['2026-03', 500], ['2026-08', 200]]);
+    expect(summary({}, { rep: 'QA REP TWO' }).chart.bars.every((b) => b.quoted === 0)).toBe(true);
   });
 
   it('counts new and returning customers, and leaves out customers with no work', () => {

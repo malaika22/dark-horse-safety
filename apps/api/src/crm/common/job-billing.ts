@@ -85,12 +85,12 @@ export async function billedByJob(db: Db, workOrderIds: string[]) {
 
 export type BilledDay = { customerId: string; day: string; billed: number };
 
-/** Every customer's billed total per day of work. A day whose jobs were not billed is not in the list. */
-export function billedByDay(db: Db) {
+/** Every customer's billed total per day of work, in `days` only when given. A day whose jobs were not billed is not in the list. */
+export function billedByDay(db: Db, days?: { from: string; to: string }) {
   return db.$queryRaw<BilledDay[]>(Prisma.sql`
     SELECT "customerId", ${yardDaySql(Prisma.sql`at`)} AS day, sum(COALESCE(invoiced, 0) + other)::float8 AS billed
     FROM (${ticketAmounts(Prisma.sql`true`)}) a
-    WHERE invoiced IS NOT NULL OR other <> 0 GROUP BY 1, 2`);
+    WHERE (invoiced IS NOT NULL OR other <> 0) AND ${days ? onDays(days) : Prisma.sql`true`} GROUP BY 1, 2`);
 }
 
 /** A sales ticket row can carry a sales ticket, another document (cash sale, field ticket, PO request), or both. */
@@ -116,10 +116,10 @@ export async function billedByKind(db: Db, days: { from: string; to: string }): 
   };
 }
 
-/** The sales ticket rows behind a figure of billedByKind. */
-export async function billedRowIds(db: Db, days: { from: string; to: string }, kind: BilledKind) {
+/** The sales ticket rows behind a figure of billedByKind; `any`: behind both together. */
+export async function billedRowIds(db: Db, days: { from: string; to: string }, kind: BilledKind | 'any') {
   const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-    SELECT id FROM (${ticketAmounts(Prisma.sql`true`)}) a WHERE ${onDays(days)} AND ${isKind[kind]}`);
+    SELECT id FROM (${ticketAmounts(Prisma.sql`true`)}) a WHERE ${onDays(days)} AND ${kind === 'any' ? Prisma.sql`(${isKind.ticket} OR ${isKind.other})` : isKind[kind]}`);
   return rows.map((row) => row.id);
 }
 
