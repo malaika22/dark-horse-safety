@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { DashboardSelect, cn, DashboardDataTable, DashboardMenuPopover, DashboardRowActionMenu, DashboardTablePrimaryCell, Dialog, DialogContent, SheetContent, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardMenuItem, StatIcon, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { downloadCsv, everyPage } from "@/features/fleet/fleet-ui";
 import {
   settingsApi,
   type DeviceHistory,
@@ -109,32 +110,26 @@ export function MobileSync() {
     });
   }
 
-  async function exportRows(rows: FieldDevice[]) {
-    const header = "Technician,Truck,Status,Failed,Queued,Last sync,App version,Device ID";
-    const lines = rows.map((row) =>
-      [row.technician, row.truck, row.statusLabel, row.failed, row.queued, row.lastSyncLabel, row.appVersion, row.deviceId].join(","),
+  function exportRows(rows: FieldDevice[]) {
+    downloadCsv(
+      "mobile-device-sync.csv",
+      ["Technician", "Truck", "Status", "Failed", "Queued", "Last sync", "App version", "Device ID"],
+      rows.map((row) => [row.technician, row.truck, row.statusLabel, row.failed, row.queued, row.lastSyncLabel, row.appVersion, row.deviceId]),
     );
-    const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "mobile-device-sync.csv";
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   async function exportAll() {
     try {
-      const res = await settingsApi.mobileSync({
+      const rows = await everyPage((exportPage) => settingsApi.mobileSync({
         q: query || undefined,
         status: filters.status === "ALL" ? undefined : filters.status,
         crew: filters.crew === "ALL" ? undefined : filters.crew,
         version: filters.version === "ALL" ? undefined : filters.version,
-        page: "1",
+        page: exportPage,
         sort,
         pageSize: "100",
-      });
-      await exportRows(res.data.items);
+      }));
+      exportRows(rows);
     } catch (error) {
       toastApiError(error);
     }
@@ -269,7 +264,7 @@ export function MobileSync() {
                 <button role="menuitem"
                   key={item.value}
                   type="button"
-                  onClick={() => { setSort(item.value); setSortOpen(false); }}
+                  onClick={() => { setSort(item.value); setPage(1); setSortOpen(false); }}
                   className="flex w-full items-center justify-between px-3 py-2 text-left font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A]"
                 >
                   {item.label}

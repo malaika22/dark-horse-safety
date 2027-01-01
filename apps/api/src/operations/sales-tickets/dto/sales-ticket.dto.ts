@@ -41,11 +41,11 @@ export class SalesTicketListQueryDto {
 
   /** Days of work, with `billed`: the rows behind a billed total of the Operations dashboard. */
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   from?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   to?: string;
 
   /** What was billed on the row: a sales ticket, or another document (cash sale, field ticket, PO request). */
@@ -126,6 +126,6 @@ export class ReturnSalesTicketDto {
   note!: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   dueBackBy?: string;
 }

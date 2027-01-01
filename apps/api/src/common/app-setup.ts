@@ -1,6 +1,7 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ApiExceptionFilter } from './filters/api-exception.filter';
+import { NoNulPipe } from './pipes/no-nul.pipe';
 import { UploadsService } from './services/uploads.service';
 import { formatValidationErrors } from './validators/validation.util';
 
@@ -25,6 +26,7 @@ export function applyAppSetup(app: NestExpressApplication) {
   });
 
   app.useGlobalPipes(
+    new NoNulPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,

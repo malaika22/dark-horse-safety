@@ -5,15 +5,17 @@ import {
   IsEnum,
   IsIn,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { FleetCalibrationResult } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { IsOptionalDay } from '../../../common/validators/day.decorator';
 import { CAL_STATUSES, type CalStatus } from '../calibration-status';
 
 export class CalibrationListQueryDto extends ListQueryDto {
@@ -33,13 +35,11 @@ export class CalibrationListQueryDto extends ListQueryDto {
   parentTruck?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   from?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   to?: string;
 }
 
@@ -87,6 +87,7 @@ export class SaveCalibrationDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(3650)
   frequencyDays?: number;
 
   @IsOptional()
@@ -124,9 +125,7 @@ export class SaveCalibrationDto {
   @MaxLength(80)
   model?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @IsOptionalDay()
   lotExpiry?: string;
 
   @IsOptional()
@@ -180,12 +179,13 @@ export class AdjustFrequencyDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(3650)
   frequencyDays!: number;
 }
 
 export class CalibrationNoteDto {
   @IsString()
-  @IsNotEmpty()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(500)
   text!: string;
 }

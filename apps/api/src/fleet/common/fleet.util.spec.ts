@@ -1,4 +1,13 @@
-import { buildDueLabel, daysUntil } from './fleet.util';
+import { buildDueLabel, daysUntil, parseDate } from './fleet.util';
+
+describe('parseDate', () => {
+  it('refuses a day that does not exist instead of moving it', () => {
+    expect(() => parseDate('2027-02-30')).toThrow('Invalid date');
+    expect(() => parseDate('soon')).toThrow('Invalid date');
+    expect(parseDate('2028-02-29')?.toISOString()).toBe('2028-02-29T00:00:00.000Z');
+    expect(parseDate('  ')).toBeNull();
+  });
+});
 
 describe('daysUntil (yard days)', () => {
   // 2026-12-27 21:00 CST = 2026-12-28 03:00 UTC: still Dec 27 in Texas.

@@ -370,18 +370,11 @@ function FieldLibraryPanel({
                   <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
                     Options (one per line)
                   </span>
-                  <textarea
+                  <OptionsBox
+                    key={selectedField.id}
+                    options={selectedField.options ?? []}
+                    onChange={(options) => onUpdateField({ ...selectedField, options })}
                     className="min-h-[100px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
-                    value={(selectedField.options ?? []).join("\n")}
-                    onChange={(e) =>
-                      onUpdateField({
-                        ...selectedField,
-                        options: e.target.value
-                          .split("\n")
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                      })
-                    }
                   />
                 </label>
               )}
@@ -394,6 +387,21 @@ function FieldLibraryPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+/** Keeps the text as typed (a new empty line, a space at the end); the form gets the cleaned list. */
+function OptionsBox({ options, onChange, className }: { options: string[]; onChange: (options: string[]) => void; className: string }) {
+  const [text, setText] = React.useState(() => options.join("\n"));
+  return (
+    <textarea
+      className={className}
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+        onChange(event.target.value.split("\n").map((line) => line.trim()).filter(Boolean));
+      }}
+    />
   );
 }
 

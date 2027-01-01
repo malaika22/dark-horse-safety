@@ -61,6 +61,8 @@ export type IncidentRecord = {
   source?: 'handoff';
   /** Investigation due day, YYYY-MM-DD; none on the client forms. */
   due?: string;
+  /** A draft as it was typed, so it can be opened again, and the user whose draft it is. Gone once it is reported. */
+  draft?: { byId: string; form: object };
   detail: {
     headline: string;
     /** Incident date (YYYY-MM-DD) or, for app reports, the ISO timestamp entered. */

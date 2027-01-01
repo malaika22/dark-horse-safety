@@ -9,14 +9,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type, type TransformFnParams } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
+  IsLatitude,
+  IsLongitude,
   IsNumber,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -32,6 +35,10 @@ class TrucksQuery {
   @IsOptional() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) noFormIn?: string;
 }
 
+/** A cleared number box is "no number", not 0. */
+const blankToNull = ({ value }: TransformFnParams): unknown =>
+  typeof value === 'string' ? (value.trim() ? Number(value) : null) : value;
+
 class AssignTruckDto {
   @IsString()
   @MaxLength(80)
@@ -44,16 +51,19 @@ class AssignTruckDto {
 
 class UnassignTruckDto {
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(80)
   truckName!: string;
 }
 
 class SaveLocationDto {
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(80)
   name!: string;
 
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(40)
   type!: string;
 
@@ -73,13 +83,13 @@ class SaveLocationDto {
   state?: string;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
+  @Transform(blankToNull)
+  @IsLatitude()
   latitude?: number;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
+  @Transform(blankToNull)
+  @IsLongitude()
   longitude?: number;
 
   @IsOptional()
@@ -93,13 +103,17 @@ class SaveLocationDto {
   accessHours?: string;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
+  @Transform(blankToNull)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
   maxCapacity?: number;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
+  @Transform(blankToNull)
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
   bayCount?: number;
 
   @IsOptional()
@@ -120,23 +134,23 @@ class SaveLocationDto {
 
 class AddDocumentDto {
   @IsString() @MinLength(1) @MaxLength(160) name!: string;
-  @IsString() @MaxLength(2000) url!: string;
+  @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(2000) url!: string;
 }
 
 class AddInventoryDto {
   @IsString() @MinLength(1) @MaxLength(120) item!: string;
-  @Type(() => Number) @IsInt() @Min(0) qty!: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) qty!: number;
   // Left out = no minimum (par level) set.
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) minimum?: number | null;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) minimum?: number | null;
   @IsOptional() @IsString() @MaxLength(80) sku?: string;
   @IsOptional() @IsString() @MaxLength(40) unit?: string;
   @IsOptional() @IsString() @MaxLength(120) preferredVendor?: string;
 }
 
 class UpdateInventoryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) qty?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) qty?: number;
   // null clears the minimum.
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) minimum?: number | null;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) minimum?: number | null;
   @IsOptional() @IsString() @MaxLength(80) sku?: string;
   @IsOptional() @IsString() @MaxLength(40) unit?: string;
   @IsOptional() @IsString() @MaxLength(120) preferredVendor?: string;

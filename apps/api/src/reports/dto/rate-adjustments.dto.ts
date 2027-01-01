@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { IsOptionalDay } from '../../common/validators/day.decorator';
 import { IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class RateAdjustmentsQueryDto {
@@ -14,12 +15,10 @@ export class RateAdjustmentsQueryDto {
   @IsString()
   adjustedById?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   from?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   to?: string;
 
   /** Absolute dollar delta threshold */

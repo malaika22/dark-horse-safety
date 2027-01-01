@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, UseGuards, UseInterceptors, UsePipes } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { AdminGuard, isAdmin, ManagerGuard } from '../../auth/guards/admin.guard';
@@ -6,6 +6,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, safetyObservations, type IncidentReportBody } from './safety-records.service';
 import { ReportsHubService } from './reports-hub.service';
+import { SafetyInputPipe } from './safety-input.pipe';
 import { SafetySaveInterceptor } from './safety-save.interceptor';
 import { filingOnRecord, sentOnRecord } from '../../forms/filing-facts';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -23,6 +24,7 @@ import { recordPages } from '../../fleet/common/record-pages';
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(SafetySaveInterceptor)
+@UsePipes(SafetyInputPipe)
 @Controller('safety')
 export class SafetyRecordsController {
   constructor(
@@ -75,6 +77,7 @@ export class SafetyRecordsController {
     return { data: this.hub.run(id) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('reports-hub/custom')
   async saveCustomReport(
     @CurrentUser() user: AuthUser,
@@ -93,6 +96,7 @@ export class SafetyRecordsController {
     return { data: this.hub.generate(id, await this.actor(user)) };
   }
 
+  @UseGuards(ManagerGuard)
   @Post('reports-hub/:id/schedule')
   scheduleHubReport(@Param('id') id: string, @Body() body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
     return { data: this.hub.schedule(id, body) };
@@ -113,7 +117,8 @@ export class SafetyRecordsController {
   @UseGuards(ManagerGuard)
   @Post('permits')
   async createPermit(@Body() body: { type?: 'JSA' | 'PTW' }, @CurrentUser() user: AuthUser) {
-    return { data: this.ops.createPermit(body.type === 'PTW' ? 'PTW' : 'JSA', await this.actor(user)) };
+    if (body.type && !['JSA', 'PTW'].includes(body.type)) throw new BadRequestException('Type must be JSA or PTW.');
+    return { data: this.ops.createPermit(body.type || 'JSA', await this.actor(user)) };
   }
 
   /** The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. */
@@ -441,13 +446,14 @@ export class SafetyRecordsController {
 
   @Post('incidents/drafts')
   async draft(@Body() body: IncidentReportBody, @CurrentUser() user: AuthUser) {
-    return { data: this.service.saveDraft(body, await this.actor(user)) };
+    const by = { id: user.id, admin: await isAdmin(this.prisma, user.id) };
+    return { data: this.service.saveDraft(body, await this.actor(user), by) };
   }
 
   @Post('incidents')
   async report(@Body() body: IncidentReportBody, @CurrentUser() user: AuthUser) {
     const who = await this.who(user);
-    const incident = this.service.reportIncident(body, who.name);
+    const incident = this.service.reportIncident(body, who.name, { id: who.id, admin: await isAdmin(this.prisma, user.id) });
     const actions = (body.actions ?? [])
       .filter((action) => action.text?.trim())
       .map((action) => this.ops.createAction({ description: action.text, owner: action.owner, due: action.due || undefined, source: 'INCIDENT', sourceRef: incident.id }, who));
@@ -465,6 +471,7 @@ export class SafetyRecordsController {
   async incident(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     const admin = await isAdmin(this.prisma, user.id);
     const row = this.service.incident(id, admin);
+    const draft = this.service.draftOf(id, { id: user.id, admin });
     const [links, sent] = await Promise.all([
       recordPages(this.prisma, {
         customer: row.customer,
@@ -473,7 +480,7 @@ export class SafetyRecordsController {
       }),
       row.source === 'handoff' ? sentOnRecord(this.prisma, row.id) : null,
     ]);
-    return { data: { ...row, links, sent, notes: this.ops.notesFor(id) } };
+    return { data: { ...row, links, sent, draft, notes: this.ops.notesFor(id) } };
   }
 
   @UseGuards(ManagerGuard)

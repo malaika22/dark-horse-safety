@@ -9,6 +9,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { assetUrl } from "@/lib/api";
 import { formatYardDate } from "@/lib/yard-time";
 import { listBackHref } from "@/lib/use-url-search";
@@ -41,6 +42,7 @@ export function ComplianceDocumentDetailPage() {
   const [waiveOpen, setWaiveOpen] = React.useState(false);
   const [more, setMore] = React.useState(false);
   const [reason, setReason] = React.useState("");
+  const failure = useLoadFailure();
   const [waiveReason, setWaiveReason] = React.useState("");
   const moreRef = React.useRef<HTMLButtonElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -73,9 +75,9 @@ export function ComplianceDocumentDetailPage() {
       .then((res) => setDoc(res.data))
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
-        else toastApiError(error);
+        else failure.fail(error);
       });
-  }, [id]);
+  }, [id, failure.tries, failure.fail]);
 
   function release() {
     if (!doc) return;
@@ -122,11 +124,7 @@ export function ComplianceDocumentDetailPage() {
   }
 
   if (!doc) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading document...</p>
-      </div>
-    );
+    return <LoadPage what="document" failure={failure} />;
   }
   const detail = doc.detail;
   const links = doc.links;

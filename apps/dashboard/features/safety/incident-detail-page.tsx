@@ -11,9 +11,11 @@ import { safetyRecordsApi, type IncidentRecord } from "@/lib/safety-records-api"
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, PointLink, RecordLink } from "@/features/records/record-parts";
 import { incidentTone as tone } from "./incidents-page";
+import { LogIncidentDialog } from "./log-incident-dialog";
 
 const TABS = ["OVERVIEW", "PEOPLE", "INVESTIGATION", "CORRECTIVE ACTIONS", "EVIDENCE", "OSHA", "AUDIT LOG"] as const;
 
@@ -26,6 +28,8 @@ export function IncidentDetailPage() {
   const canManage = role === "ADMIN" || role === "SUPERVISOR";
   const [row, setRow] = React.useState<IncidentRecord | null>(null);
   const [notFound, setNotFound] = React.useState(false);
+  const failure = useLoadFailure();
+  const [editing, setEditing] = React.useState(false);
   const [tab, setTab] = React.useState<(typeof TABS)[number]>("OVERVIEW");
   const [witness, setWitness] = React.useState({ name: "", statement: "" });
   const [action, setAction] = React.useState({ text: "", owner: "" });
@@ -38,11 +42,11 @@ export function IncidentDetailPage() {
     if (!id) return;
     safetyRecordsApi.incident(id).then((res) => { setRow(res.data); setNotFound(false); }).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setNotFound(true);
-      else toastApiError(error);
+      else failure.fail(error);
     });
-  }, [id]);
+  }, [id, failure.fail]);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { load(); }, [load, failure.tries]);
 
   // Writes answer without the notes and, for non-admins, the injury details: reload to show the page as it was.
   const write = (call: Promise<unknown>, done?: () => void) => call.then(() => { done?.(); load(); }).catch((error) => toastApiError(error));
@@ -54,6 +58,7 @@ export function IncidentDetailPage() {
   useSetHeaderActions(
     row ? (
       <div className="flex flex-wrap items-center gap-2">
+        {row.draft ? <DashboardToolbarButton variant="primary" onClick={() => setEditing(true)}>Continue the draft</DashboardToolbarButton> : null}
         {canManage ? (
           <>
             <DashboardToolbarButton ref={moreRef} onClick={() => setMore((value) => !value)}>More</DashboardToolbarButton>
@@ -81,11 +86,7 @@ export function IncidentDetailPage() {
     );
   }
   if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading incident...</p>
-      </div>
-    );
+    return <LoadPage what="incident" failure={failure} />;
   }
   const detail = row.detail;
   const links = row.links;
@@ -115,6 +116,7 @@ export function IncidentDetailPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      {row.draft ? <LogIncidentDialog open={editing} draft={{ id: row.id, form: row.draft }} onClose={() => { setEditing(false); load(); }} /> : null}
       <div>
         <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{row.id}</h1>
         <p className="mt-1 font-sans text-[14px] uppercase text-[#A1A1AA]">{[detail.where, when].filter((x) => x && x !== "—").join(" · ")}</p>

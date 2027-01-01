@@ -16,6 +16,7 @@ import {
 import { safetyRecordsApi, type CompliancePacket, type CompliancePacketsResponse } from "@/lib/safety-records-api";
 import { downloadCsv } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { RecordLoad } from "@/features/records/record-list";
 import { formatYardDate, formatYardTime, yardTodayYmd } from "@/lib/yard-time";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
@@ -65,6 +66,7 @@ export function CompliancePacketsPage() {
   const period = url.period || data?.period || "";
   const [busy, setBusy] = React.useState<string | null>(null);
   const [reload, setReload] = React.useState(0);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   // Loading until the response for the current month, filters and page is in (no setState in the effect body).
   const key = JSON.stringify([url.period, q, url.status, page, pageSize, reload]);
   const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
@@ -82,10 +84,14 @@ export function CompliancePacketsPage() {
         pageSize: String(pageSize),
       })
       .then((res) => {
-        if (!cancelled) setData(res.data);
+        if (cancelled) return;
+        setData(res.data);
+        setLoadError(null);
       })
       .catch((err) => {
-        if (!cancelled) toastApiError(err);
+        if (cancelled) return;
+        setLoadError(err instanceof Error ? err.message : "Something went wrong");
+        toastApiError(err);
       })
       .finally(() => {
         if (!cancelled) setLoadedKey(key);
@@ -166,7 +172,7 @@ export function CompliancePacketsPage() {
 
       {!data ? (
         <DashboardPanel className="p-5">
-          <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>
+          <RecordLoad what="packets" error={loading ? null : loadError} onRetry={() => setReload((n) => n + 1)} />
         </DashboardPanel>
       ) : data.items.length === 0 ? (
         <DashboardPanel className="flex flex-wrap items-center gap-3 p-5">

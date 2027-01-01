@@ -301,7 +301,7 @@ describe('check-out', () => {
     expect(fine.profile.noteLog).toEqual([]);
     const again = service({ exceptions: ['CALIBRATION_EXPIRED'] });
     again.profile.checkedOutTo = 'TEST PERSON';
-    await again.assets.checkout('TST-1', 'TEST PERSON', '2026-07-01');
+    await again.assets.checkout('TST-1', 'TEST PERSON', '2099-07-01');
     expect(again.profile.noteLog).toEqual([]);
   });
 

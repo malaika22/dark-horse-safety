@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -8,10 +8,15 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { FleetRepairPriority, FleetRepairStatus } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
+import { IsLeftOutOrSet, IsOptionalDay } from '../../../common/validators/day.decorator';
 
 export class RepairListQueryDto extends ListQueryDto {
   /** NOT_CLOSED: open, in repair or awaiting parts. */
@@ -36,18 +41,16 @@ export class RepairListQueryDto extends ListQueryDto {
   parentTruck?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   from?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   to?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ obj, key }) => toOptionalBool((obj as Record<string, unknown>)[key]))
   @IsBoolean()
   overdueVsEta?: boolean;
 }
@@ -79,16 +82,17 @@ export class UpdateRepairDto {
   @MaxLength(80)
   purchaseOrder?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsEnum(FleetRepairStatus)
   status?: FleetRepairStatus;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsEnum(FleetRepairPriority)
   priority?: FleetRepairPriority;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(4000)
   issue?: string;
 
@@ -139,6 +143,7 @@ export class CreateRepairDto {
   location?: string;
 
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(4000)
   issue!: string;
 
@@ -195,6 +200,8 @@ export class CreateRepairDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @Min(0)
+  @Max(10_000_000)
   estimatedCost?: number;
 
   @IsOptional()
@@ -221,6 +228,7 @@ export class CreateRepairDto {
 
 export class RepairPartDto {
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(160)
   name!: string;
 
@@ -236,6 +244,8 @@ export class RepairPartDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(10_000_000)
   cost?: number;
 
   @IsOptional()
@@ -265,6 +275,7 @@ export class RepairPartDto {
 
 export class RepairNoteDto {
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(2000)
   text!: string;
 }
@@ -282,6 +293,8 @@ export class ResolveRepairDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(10_000_000)
   actualCost?: number;
 
   @IsOptional()

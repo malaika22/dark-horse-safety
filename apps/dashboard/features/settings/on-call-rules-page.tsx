@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type OnCallRules, type OnCallZoneAreas, type OnCallZoneName } from "@/lib/settings-api";
 import { useSession } from "@/features/app-shell/session-context";
 import { LockedFields, SettingsPanel } from "./settings-frame";
@@ -50,6 +51,7 @@ export function OnCallRulesPage() {
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [form, setForm] = React.useState<OnCallRules | null>(null);
   const [areas, setAreas] = React.useState<AreaForm>(() => areaForm(null));
+  const failure = useLoadFailure();
 
   function show(row: OnCallRules) {
     setForm(pickRules(row));
@@ -57,11 +59,15 @@ export function OnCallRulesPage() {
   }
 
   React.useEffect(() => {
-    void settingsApi.onCallRules().then((res) => show(res.data)).catch(toastApiError);
-  }, []);
+    void settingsApi.onCallRules().then((res) => show(res.data)).catch(failure.fail);
+  }, [failure.tries, failure.fail]);
 
   async function save() {
     if (!form) return;
+    if ([form.maxConsecutiveDays, form.minRestDays, form.leadHours].some((value) => !Number.isInteger(value))) {
+      toastError("Fill in the consecutive days, rest days and notification lead time with whole numbers");
+      return;
+    }
     const zoneAreas = parseAreas(areas);
     if (typeof zoneAreas === "string") {
       toastError(`${zoneAreas} area needs a valid latitude, longitude and radius in feet, or leave all three empty`);
@@ -76,7 +82,7 @@ export function OnCallRulesPage() {
     }
   }
 
-  if (!form) return null;
+  if (!form) return <LoadPage what="on-call rules" failure={failure} />;
 
   return (
     <LockedFields locked={!canManage} className="space-y-5">
@@ -162,7 +168,7 @@ function NumberCard({ label, unit, value, onChange }: { label: string; unit: str
   return (
     <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3">
       <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
-      <input type="number" min={0} className="mt-1 w-full bg-transparent font-sans text-[28px] font-[590] text-[#E4E4E7] outline-none" value={value} onChange={(event) => onChange(Number(event.target.value))} />
+      <input type="number" min={0} className="mt-1 w-full bg-transparent font-sans text-[28px] font-[590] text-[#E4E4E7] outline-none" value={Number.isNaN(value) ? "" : value} onChange={(event) => onChange(event.target.value === "" ? NaN : Number(event.target.value))} />
       <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{unit}</span>
     </label>
   );

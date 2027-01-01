@@ -7,6 +7,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { IsOptionalDay } from '../../../common/validators/day.decorator';
 import { CO_STATUSES } from '../customer-owned-status';
 
 const STATUS_FILTERS = [...CO_STATUSES, 'OUT_OF_SERVICE'] as const;
@@ -23,13 +24,11 @@ export class CustomerOwnedListQueryDto extends ListQueryDto {
   asset?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   from?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   to?: string;
 
   @ApiPropertyOptional({

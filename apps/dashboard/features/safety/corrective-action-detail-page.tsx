@@ -9,6 +9,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type CorrectiveAction } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { SectionHead } from "@/features/dashboard/cockpit-ui";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { sourceHref, useStaffUsers } from "@/features/safety/corrective-actions-page";
@@ -29,15 +30,16 @@ export function CorrectiveActionDetailPage() {
   const id = decodeURIComponent(params.id ?? "");
   const [row, setRow] = React.useState<CorrectiveAction | null>(null);
   const [missing, setMissing] = React.useState(false);
+  const failure = useLoadFailure();
   const [modal, setModal] = React.useState<Modal>("");
 
   React.useEffect(() => {
     if (!id) return;
     safetyRecordsApi.action(id).then((res) => setRow(res.data)).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setMissing(true);
-      else toastApiError(error);
+      else failure.fail(error);
     });
-  }, [id]);
+  }, [id, failure.tries, failure.fail]);
 
   const editable = Boolean(row && canManage && !row.client && row.open);
   const reason = row?.client ? CLIENT_REASON : row && !row.open ? `${row.status.toLowerCase()}` : "";
@@ -68,11 +70,7 @@ export function CorrectiveActionDetailPage() {
     );
   }
   if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading corrective action...</p>
-      </div>
-    );
+    return <LoadPage what="corrective action" failure={failure} />;
   }
 
   const source = sourceHref(row);

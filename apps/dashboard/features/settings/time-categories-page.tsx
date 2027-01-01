@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardSelect, cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
@@ -22,6 +23,8 @@ const emptyDraft = (): TimeCategoryInput => ({
 export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
   const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<TimeCategory[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
+  const failure = useLoadFailure();
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState<TimeCategoryInput>(emptyDraft());
@@ -31,13 +34,16 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
   const load = React.useCallback(() => {
     void settingsApi
       .timeCategories()
-      .then((res) => setItems(res.data.items))
-      .catch(toastApiError);
-  }, []);
+      .then((res) => {
+        setItems(res.data.items);
+        setLoaded(true);
+      })
+      .catch(failure.fail);
+  }, [failure.fail]);
 
   React.useEffect(() => {
     load();
-  }, [load]);
+  }, [load, failure.tries]);
 
   function beginEdit(row: TimeCategory) {
     setAdding(false);
@@ -107,6 +113,8 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
       load();
     }
   }
+
+  if (!loaded) return <LoadPage what="time categories" failure={failure} />;
 
   return (
     <div className="space-y-5">

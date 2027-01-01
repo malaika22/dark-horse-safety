@@ -182,10 +182,10 @@ type Sortable = {
 /** List order: pinned rows first, then the chosen sort; code breaks ties so paging and Prev/Next are stable. */
 export function sortRepairs<T extends Sortable>(
   rows: T[],
-  sort = 'priority',
+  sort?: string | null,
   dir: 'asc' | 'desc' = 'desc',
 ) {
-  const key = sort.toLowerCase();
+  const key = (sort ?? 'priority').toLowerCase();
   const sign = dir === 'asc' ? 1 : -1;
   // Unset priority (handoff rows) sorts after LOW.
   const rank = (r: T) =>
@@ -624,17 +624,17 @@ export class RepairRequestsService {
     const currentLocation = extra.location || truckNow || '';
     const nextLocation =
       dto.location !== undefined
-        ? asciiSafe(dto.location.trim())
+        ? asciiSafe((dto.location ?? '').trim())
         : currentLocation;
     if (nextLocation !== currentLocation) {
       extra.location = nextLocation;
       if (nextLocation)
         this.pushEvent(extra, `MOVED TO ${nextLocation}`, actor);
     }
-    if (dto.notes !== undefined) extra.notes = asciiSafe(dto.notes.trim());
-    if (dto.serial !== undefined) extra.serial = asciiSafe(dto.serial.trim());
+    if (dto.notes !== undefined) extra.notes = asciiSafe((dto.notes ?? '').trim());
+    if (dto.serial !== undefined) extra.serial = asciiSafe((dto.serial ?? '').trim());
     if (dto.category !== undefined)
-      extra.category = asciiSafe(dto.category.trim());
+      extra.category = asciiSafe((dto.category ?? '').trim());
     if (dto.status && dto.status !== existing.status)
       this.pushEvent(extra, labelOf(dto.status), actor);
     if (dto.notes?.trim()) this.pushEvent(extra, dto.notes, actor);
@@ -719,7 +719,8 @@ export class RepairRequestsService {
     // The outcome pick has its own field: the client's "Repairs made" text (resolution) is kept as it is.
     if (dto.resolution?.trim())
       extra.outcome = asciiSafe(dto.resolution.trim());
-    extra.resolvedBy = actor;
+    // Who did the repair, as picked; the history line below says who saved it.
+    extra.resolvedBy = dto.resolvedBy?.trim() ? asciiSafe(dto.resolvedBy.trim()) : actor;
     extra.actualCost = dto.actualCost ?? extra.actualCost ?? null;
     extra.partsUsed = dto.partsUsed
       ? asciiSafe(dto.partsUsed.trim())
