@@ -240,7 +240,7 @@ function DeviceList() {
           <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity sm:px-2 sm:pt-2", list.busy && "pointer-events-none opacity-50")}>
             <RecordTable
               label="Customers' equipment"
-              className="sm:min-w-[1180px]"
+              className="sm:min-w-[940px]"
               columns={COLUMNS}
               rows={items}
               getKey={(row) => row.id}
