@@ -155,7 +155,7 @@ const CARD = "flex min-w-0 flex-col rounded-xl border px-3.5 py-3";
 /** The figures of a dashboard: cards with the number, a small picture of it and a line about it. One card is one click. */
 export function FigureTiles({ tiles }: { tiles: Array<FigureTile | null | false | undefined | 0> }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2.5 font-sans">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2.5 max-sm:grid-cols-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 font-sans">
       {tiles.map((tile) => {
         if (!tile) return null;
         const { kind, label, value, to, before, bars, notes = [] } = tile;
