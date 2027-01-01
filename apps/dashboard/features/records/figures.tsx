@@ -91,8 +91,8 @@ export type FigureTile = {
   before?: { now: number | null; before: number | null };
   /** A small picture: a bar per month, cycle or day, oldest first. `on`: in the time the card is about. */
   bars?: Array<{ name: string; value: number | null | undefined; on?: boolean }>;
-  /** A small picture: what the number is made of. One without a colour is the rest. */
-  parts?: Array<{ words: string; value: number; color?: string } | null | false | undefined | 0>;
+  /** A small picture: what the number is made of. One without a colour is the rest, which needs no words. */
+  parts?: Array<{ words?: string; value: number; color?: string } | null | false | undefined | 0>;
   notes?: Array<string | null | false | undefined>;
   /** Someone has to do something. */
   act?: boolean;
@@ -131,16 +131,17 @@ function MiniBars({ bars, color }: { bars: NonNullable<FigureTile["bars"]>; colo
   );
 }
 
-function MiniParts({ parts }: { parts: Array<{ words: string; value: number; color?: string }> }) {
+function MiniParts({ parts }: { parts: Array<{ words?: string; value: number; color?: string }> }) {
   return (
     <>
-      <div aria-hidden className="flex h-1.5 gap-0.5">
-        {parts.map((part) => <span key={part.words} className="min-w-[3px] rounded-[3px]" style={{ flexGrow: part.value, flexBasis: 0, background: part.color ?? REST }} />)}
+      {/* One part is the whole number: nothing to compare. */}
+      <div aria-hidden className={cn("flex h-1.5 gap-0.5", parts.length < 2 && "hidden")}>
+        {parts.map((part, at) => <span key={at} className="min-w-[3px] rounded-[3px]" style={{ flexGrow: part.value, flexBasis: 0, background: part.color ?? REST }} />)}
       </div>
       <p className={cn("mt-2 flex flex-wrap gap-x-3 text-[12px] leading-[18px] text-[#A1A1AA]", words)}>
-        {parts.map((part) => (
+        {parts.map((part) => part.words && (
           <span key={part.words} className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: part.color ?? REST }} />
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-[2px]", parts.length < 2 && "hidden")} style={{ background: part.color ?? REST }} />
             {part.words}
           </span>
         ))}
@@ -154,12 +155,12 @@ const CARD = "flex min-w-0 flex-col rounded-xl border px-3.5 py-3";
 /** The figures of a dashboard: cards with the number, a small picture of it and a line about it. One card is one click. */
 export function FigureTiles({ tiles }: { tiles: Array<FigureTile | null | false | undefined | 0> }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,158px),1fr))] gap-2.5 font-sans">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2.5 font-sans">
       {tiles.map((tile) => {
         if (!tile) return null;
         const { kind, label, value, to, before, bars, notes = [] } = tile;
         const act = tile.act && some(value);
-        const parts = (tile.parts ?? []).filter((part): part is { words: string; value: number; color?: string } => Boolean(part && part.value > 0));
+        const parts = (tile.parts ?? []).filter((part): part is { words?: string; value: number; color?: string } => Boolean(part && part.value > 0));
         const box = act ? "border-[#633806] bg-[#241a08]" : "border-[#27272A] bg-[#18181B]";
         const inside = (
           <>

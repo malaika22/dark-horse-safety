@@ -68,7 +68,7 @@ const WIDTHS = ["w-24", "w-36", "w-44", "w-32", "w-40"];
 export function TileBones({ count, kind }: { /** Several numbers are several rows. */ count: number | number[]; kind: "list" | "dashboard" }) {
   if (kind === "dashboard")
     return (
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,158px),1fr))] gap-2.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,130px),1fr))] gap-2.5">
         {[count].flat().map((n) => times(n, (i) => (
           <div key={i} className="min-w-0 rounded-xl border border-[#27272A] bg-[#18181B] px-3.5 py-3">
             <Bone className="my-[3px] h-3 w-20 max-w-full" />

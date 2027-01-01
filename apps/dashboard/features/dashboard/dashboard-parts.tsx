@@ -44,7 +44,7 @@ export function owedCard(owed: { amount: number; customers: number } | null, ove
     label: "Owed to us now",
     value: money(owed.amount),
     to: href("/crm/accounts", { balance: "owed", rep, sort: "overdue", dir: "desc" }),
-    parts: late ? [{ words: `${money(late.amount)} overdue (${Math.round((late.amount / owed.amount) * 100)}%)`, value: late.amount, color: AMBER }, { words: "Not due yet", value: owed.amount - late.amount }] : undefined,
+    parts: late ? [{ words: `${money(late.amount)} overdue (${Math.round((late.amount / owed.amount) * 100)}%)`, value: late.amount, color: AMBER }, { value: owed.amount - late.amount }] : undefined,
     notes: [late ? `${late.customers} of ${count(owed.customers, "customer")}${late.oldestDays ? `, oldest ${count(late.oldestDays, "day")}` : ""}` : `${count(owed.customers, "customer")}, nothing overdue`],
   };
 }
