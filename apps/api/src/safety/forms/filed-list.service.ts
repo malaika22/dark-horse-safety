@@ -55,7 +55,8 @@ const items = (list: Prisma.Sql) =>
 /**
  * Every filed form as one list. `ref`: the code a submission or a sales ticket has in the app.
  * JSAs and permits are submissions, with whatever is filed on the phones; the rest is read
- * from the client's own records. A form made from a ready template stands with the client's of its kind. A calibration or rental report has one line per asset on it, as the client counted them.
+ * from the client's own records, each opened once (jsonb_to_record): a `payload->>` per column opens a big one again each
+ * time. A form made from a ready template stands with the client's of its kind. A calibration or rental report has one line per asset on it, as the client counted them.
  */
 const FILED = Prisma.sql`
   SELECT s.id, CASE f.code WHEN 'SF-HANDOFF-JSA' THEN 'job-safety-analysis' WHEN 'SF-HANDOFF-PTW' THEN 'permit-to-work'
@@ -70,15 +71,17 @@ const FILED = Prisma.sql`
     f.code LIKE 'SF-HANDOFF-%' AS client, s.code AS ref
   FROM (SELECT *, COALESCE("submittedAt", "createdAt") AS at FROM "SafetyFormSubmission") s JOIN "SafetyForm" f ON f.id = s."formId"
   UNION ALL
-  SELECT id, CASE payload->>'monitoring_type' WHEN 'noise_exposure' THEN 'noise-exposure' ELSE 'gas-sampling' END, payload->>'source_form',
-    payload->>'report_id', payload->>'date', payload->>'wo_number', NULL, payload->>'company', payload->>'location', payload->>'technician', NULL, true, NULL
-  FROM "HandoffRecord" WHERE dataset = 'air_report' AND payload->>'monitoring_type' IN ('air_quality_testing', 'noise_exposure')
+  SELECT h.id, CASE r.monitoring_type WHEN 'noise_exposure' THEN 'noise-exposure' ELSE 'gas-sampling' END, r.source_form,
+    r.report_id, r.date, r.wo_number, NULL, r.company, r.location, r.technician, NULL, true, NULL
+  FROM "HandoffRecord" h, jsonb_to_record(h.payload) AS r(monitoring_type text, source_form text, report_id text, date text, wo_number text, company text, location text, technician text)
+  WHERE h.dataset = 'air_report' AND r.monitoring_type IN ('air_quality_testing', 'noise_exposure')
   UNION ALL
-  SELECT id, CASE payload->>'inspection_category' WHEN 'fire_extinguisher_inspection' THEN 'fire-extinguisher' WHEN 'rig_inspection' THEN 'rig-inspection' ELSE 'customer-equipment' END,
-    payload->>'source_form', payload->>'inspection_id', payload->>'date', payload->>'wo_number', NULL, payload->>'customer', payload->>'location', payload->>'technician',
-    CASE WHEN payload->>'approved_by' <> '' THEN 'APPROVED' END, true, NULL
-  FROM "HandoffRecord" WHERE dataset = 'equipment_inspection'
-    AND payload->>'inspection_category' IN ('fire_extinguisher_inspection', 'rig_inspection', 'customer_owned_equipment_inspection')
+  SELECT h.id, CASE r.inspection_category WHEN 'fire_extinguisher_inspection' THEN 'fire-extinguisher' WHEN 'rig_inspection' THEN 'rig-inspection' ELSE 'customer-equipment' END,
+    r.source_form, r.inspection_id, r.date, r.wo_number, NULL, r.customer, r.location, r.technician,
+    CASE WHEN r.approved_by <> '' THEN 'APPROVED' END, true, NULL
+  FROM "HandoffRecord" h, jsonb_to_record(h.payload) AS r(inspection_category text, source_form text, inspection_id text, date text, wo_number text, customer text, location text, technician text, approved_by text)
+  WHERE h.dataset = 'equipment_inspection'
+    AND r.inspection_category IN ('fire_extinguisher_inspection', 'rig_inspection', 'customer_owned_equipment_inspection')
   UNION ALL
   SELECT id, 'bbs-stop-card', payload->>'source_form', payload->>'observation_id', payload->>'date', payload->>'wo_number', NULL,
     payload->>'customer_name', payload->>'location', payload->>'observer', payload->>'classification', true, NULL
@@ -100,9 +103,11 @@ const FILED = Prisma.sql`
   UNION ALL
   SELECT h.id || '~' || t.number, 'sales-ticket', 'SALES TICKET', t.number, h.day, h.wo, NULL, h.customer, h.place, h.person, NULL, true,
     'ST-' || COALESCE(NULLIF(h.wo, ''), 'SUB-' || replace(h.submission, ' ', '-'))
-  FROM (SELECT id, payload->>'job_date' AS day, payload->>'wo_number' AS wo, payload->>'submission_number' AS submission, payload->>'customer_name' AS customer,
-      payload->>'location_name' AS place, payload->>'tech_name' AS person, payload->'sales_ticket_numbers' AS tickets
-    FROM "HandoffRecord" WHERE dataset = 'work_order') h,
+  FROM (SELECT o.id, r.job_date AS day, r.wo_number AS wo, r.submission_number AS submission, r.customer_name AS customer,
+      r.location_name AS place, r.tech_name AS person, r.sales_ticket_numbers AS tickets
+    FROM "HandoffRecord" o,
+      jsonb_to_record(o.payload) AS r(job_date text, wo_number text, submission_number text, customer_name text, location_name text, tech_name text, sales_ticket_numbers jsonb)
+    WHERE o.dataset = 'work_order') h,
     jsonb_array_elements_text(CASE WHEN jsonb_typeof(h.tickets) = 'array' THEN h.tickets ELSE '[]'::jsonb END) AS t(number)`;
 
 /** Where one opens: a form's own page, or the page of the client's stop card, incident or sales ticket it became. */

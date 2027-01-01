@@ -151,8 +151,7 @@ export function saveChanges(prisma: PrismaService) {
 }
 
 /**
- * Bulky detail fields kept out of the record and compressed (to about 40%), so the 16k permits and
- * 6k compliance documents fit in the instance's memory. The keys stay on the record as undefined: key order is
+ * Bulky detail fields kept out of the record and compressed (to about 40%): the answers of the audits. The keys stay on the record as undefined: key order is
  * unchanged and the save baseline (JSON) leaves them out. A record edited later is made whole first (`whole`).
  */
 const packed = new WeakMap<object, string>();

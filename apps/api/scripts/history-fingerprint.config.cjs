@@ -303,7 +303,7 @@ const appTables = `
   BusinessRule CalendarSettings CardReconException CardReconciliation CloseoutReview CompanyProfile
   CompliancePacket CrmDocument CrmSyncState CrmTask CustomerRequirement DataIntegration DeviceHistoryEvent
   DeviceReset EquipmentRule FieldDevice FieldDeviceQueueItem FleetCorrectiveAction FleetCustomerOwnedExtra
-  FormCorrectionRequest FormDraft FormLibraryStat FormReview FormRule FormSubmission FormTemplate GlobalDefaults GpsFlag
+  FormCorrectionRequest FormDraft FormFiling FormLibraryStat FormReview FormRule FormSubmission FormTemplate GlobalDefaults GpsFlag
   HandoffLoad HomeLocationChangeRequest HrGpsFlag Invite Invoice InvoiceTicket LocationAccessRequest MobileDevice MobileNotification
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
   OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollExport PayrollExportPerson PayrollRules

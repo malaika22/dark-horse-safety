@@ -10,12 +10,12 @@ import {
 import { permitDay, permitExpiresAt, permitWindow, yardStamp, type PermitRecord } from './permits.data';
 import type { IncidentRecord } from './safety-records.data';
 import { CLIENT_INCIDENT } from './safety-records.service';
-import { handoffPermits } from './handoff-safety.loader';
-import { full, registerArray, registerMap, whole } from './safety-store';
+import { full, registerArray, registerMap } from './safety-store';
 import { ADMIN_ONLY, addDays, dayLabel, isoDate, nextId, required, stamp, stampWithYear, today } from './safety-input';
 
 let actions: CorrectiveAction[] = [];
-let permits = handoffPermits();
+// Only what was started or changed here (SafetyRecord). The client's and the phone's forms are read per request (`forms` below).
+let permits: PermitRecord[] = [];
 let audits: AuditRecord[] = [];
 let talks: ToolboxTalk[] = [];
 
@@ -79,8 +79,10 @@ const PERMIT_PENDING = ['IN QUEUE', 'PENDING'];
 export const CLIENT_PERMIT = "This is the client's GoCanvas record, so it is read-only here. Whether client history may be edited is a client question.";
 
 /**
- * The permits with the app's own forms as they are now (safety-live.sync appPermits): who approved or returned one is
- * saved with the form (forms/form-review), not here. Only what this page adds to a form, an extension or an override, is kept.
+ * The permits saved here with the forms read for this request: the app's (safety-live.sync appPermits) and, when one is
+ * opened, the client's (form-filings clientPermit). Who approved or returned an app form is saved with the form
+ * (forms/form-review), not here; only what this page adds to one, an extension or an override, is kept. One of the
+ * client's that was changed here before those became read-only stays as it was saved.
  */
 export function withForms(forms: PermitRecord[], rows = permits) {
   const live = new Map(forms.map((form) => [form.id, form]));
@@ -89,8 +91,8 @@ export function withForms(forms: PermitRecord[], rows = permits) {
     ...forms.filter((form) => !known.has(form.id)),
     ...rows.map((row) => {
       const form = live.get(row.id);
-      if (!form) return row;
-      const { expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history } = full(row);
+      if (!form || row.source === 'handoff') return row;
+      const { expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history } = row;
       // An approval made here before the form kept its own is now with the form.
       const own = history.filter((line) => !form.history.some((other) => other.title === line.title && (other.meta === line.meta || line.badge === 'APPROVED')));
       return { ...form, expiry, expiresAt, expiring, hardGate, overridden, nonCompliant, overrideReason, history: [...own, ...form.history] };
@@ -98,11 +100,8 @@ export function withForms(forms: PermitRecord[], rows = permits) {
   ];
 }
 
-/**
- * The stored permit, made whole for an edit (its detail is packed while it is only listed). Client records and a
- * permit in the wrong state are refused (409) before anything changes.
- */
-function editablePermit(id: string, from: string[], action: string, forms: PermitRecord[] = []) {
+/** The stored permit, for an edit. Client records and a permit in the wrong state are refused (409) before anything changes. */
+function editablePermit(id: string, from: string[], action: string, forms: PermitRecord[]) {
   const at = permits.findIndex((item) => item.id === id);
   const form = forms.some((item) => item.id === id) ? withForms(forms).find((item) => item.id === id) : undefined;
   const row = form ?? permits[at];
@@ -111,12 +110,12 @@ function editablePermit(id: string, from: string[], action: string, forms: Permi
   if (!from.includes(row.status)) throw new ConflictException(`A ${row.status.toLowerCase()} permit can't be ${action}.`);
   // A form changed here is stored with the change; its review is still read from the form.
   if (form) permits = at < 0 ? [form, ...permits] : permits.map((item, i) => (i === at ? form : item));
-  return whole(row);
+  return row;
 }
 
 /** Forms from the app are approved and returned with the form itself, so the technician and the job hear of it. */
 function notForm(id: string, forms: PermitRecord[]) {
-  if (forms.some((form) => form.id === id)) throw new ConflictException('Approve or return this one on the form itself.');
+  if (forms.some((form) => form.id === id && form.source !== 'handoff')) throw new ConflictException('Approve or return this one on the form itself.');
 }
 
 function blankRootCause(incidentId: string): RootCause {
@@ -655,7 +654,7 @@ export class SafetyOpsService {
     const next = index >= 0 ? queue[index + 1] : undefined;
     const readOnly = row.source === 'handoff' ? CLIENT_PERMIT : '';
     return {
-      ...full(row),
+      ...row,
       ...permitWindow(row),
       queueIndex: index >= 0 ? index + 1 : 0,
       queueTotal: queue.length,
@@ -671,35 +670,35 @@ export class SafetyOpsService {
 
   approvePermit(id: string, actor: string, forms: PermitRecord[] = []) {
     notForm(id, forms);
-    const row = editablePermit(id, PERMIT_PENDING, 'approved');
+    const row = editablePermit(id, PERMIT_PENDING, 'approved', forms);
     row.status = 'APPROVED';
     row.hardGate = false;
     row.reviewer = actor;
     row.reviewerMeta = stamp();
     row.history.unshift({ title: `APPROVED · ${row.version || 'V1'}`, meta: `${actor} · ${row.reviewerMeta}`, badge: 'APPROVED' });
-    return this.permit(id);
+    return this.permit(id, forms);
   }
 
   rejectPermit(id: string, reason: string, actor: string, forms: PermitRecord[] = []) {
     notForm(id, forms);
     const why = required(reason, 'A reason', 1000);
-    const row = editablePermit(id, PERMIT_PENDING, 'rejected');
+    const row = editablePermit(id, PERMIT_PENDING, 'rejected', forms);
     row.status = 'REJECTED';
     row.reviewer = actor;
     row.reviewerMeta = stamp();
     row.history.unshift({ title: 'REJECTED', meta: `${actor} · ${row.reviewerMeta} · REASON: ${why}`, badge: 'REJECTED' });
-    return this.permit(id);
+    return this.permit(id, forms);
   }
 
   returnPermit(id: string, reason: string, actor: string, forms: PermitRecord[] = []) {
     notForm(id, forms);
     const why = required(reason, 'What needs correcting', 1000);
-    const row = editablePermit(id, PERMIT_PENDING, 'returned');
+    const row = editablePermit(id, PERMIT_PENDING, 'returned', forms);
     // Each return is a new version; no version on file counts as V1.
     row.version = `V${(Number(/^V(\d+)$/i.exec(row.version ?? '')?.[1]) || 1) + 1}`;
     row.reviewerMeta = 'RETURNED';
     row.history.unshift({ title: `RETURNED FOR CORRECTION · ${row.version}`, meta: `${actor} · ${stamp()} · ${why}`, badge: 'RETURNED' });
-    return this.permit(id);
+    return this.permit(id, forms);
   }
 
   /** `expiry` is a yard date-time, "YYYY-MM-DDTHH:mm"; it must be later than now and than the current expiry. */
@@ -739,7 +738,7 @@ export class SafetyOpsService {
   }
 
   /** A new review record holds only who created it and when (yard day); its number is the next JSA-APP- / PTW-APP- one. */
-  createPermit(type: 'JSA' | 'PTW' = 'JSA', actor = '—') {
+  createPermit(type: 'JSA' | 'PTW' = 'JSA', actor = '—', forms: PermitRecord[] = []) {
     const id = nextId(`${type}-APP-`, permits.map((row) => row.id), 0, 4);
     const day = today();
     const when = stamp();
@@ -778,6 +777,6 @@ export class SafetyOpsService {
       photos: [],
       source: 'app',
     });
-    return this.permit(id);
+    return this.permit(id, forms);
   }
 }

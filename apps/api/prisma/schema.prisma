@@ -3762,6 +3762,41 @@ model HandoffRecord {
   @@unique([dataset, recordKey])
 }
 
+/// One line for each of the client's filed JSAs, permits, air reports, site inspections and submittals, as the Safety
+/// Forms list shows it: worked out from HandoffRecord (safety/records/form-filings.ts), filled again when that changed.
+/// A blank is ''. HandoffRecord also has indexes on submission_number and wo_number in its payload (migration 20270205010000).
+model FormFiling {
+  id           Int     @id @default(autoincrement())
+  /// The HandoffRecord it is in: the report itself, or the work order of a JSA or permit.
+  recordId     String
+  /// jsa, permit, air, site, submittal
+  kind         String
+  number       String
+  type         String
+  status       String
+  wo           String
+  customer     String
+  person       String
+  date         String
+  time         String
+  location     String
+  job          String
+  expiry       String
+  /// A day (a document), or an instant (a permit), to sort on and compare with.
+  expiryAt     String
+  hazards      Int
+  reviewer     String
+  reviewerMeta String
+  source       String
+  gps          String
+  /// No work order of ours.
+  mismatch     Boolean
+  /// Other words people search it by.
+  words        String
+
+  @@index([number])
+}
+
 /// A safety record someone changed in the dashboard (incident, audit, observation, policy, ...).
 /// The safety screens hold seed + handoff data in memory; rows here are laid back over it on boot.
 model SafetyRecord {

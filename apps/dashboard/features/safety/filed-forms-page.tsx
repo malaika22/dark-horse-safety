@@ -18,7 +18,9 @@ const FILTERS = { q: "", kind: "", type: "", status: "", problem: "", due: "", c
 // `dir` is the direction's name in links from the old JSA and permit list.
 const URL_DEFAULTS = { ...FILTERS, sort: "date", direction: "", dir: "", page: "1", pageSize: "25" };
 
-const KINDS: Record<FormKind, string> = { jsa: "JSAs", permit: "Permits", air: "Air reports", site: "Equipment inspections", submittal: "Document submittals", other: "Other forms from the phone" };
+const KINDS: Record<FormKind, string> = { jsa: "JSAs", permit: "Permits", air: "Air reports", site: "Equipment inspections", submittal: "Document submittals", calibration: "Calibration reports", rental: "Rental reports", "stop-card": "Stop cards", incident: "Incident reports", other: "Other forms from the phone" };
+/** Only from the phone: a chip once there is one. */
+const PHONE_KINDS: FormKind[] = ["calibration", "rental", "stop-card", "incident"];
 const PROBLEMS: FormProblem[] = ["waiting", "action", "expiring", "mismatch", "not-completed"];
 const DUE: Record<FormDue, string> = {
   expired: "Expired",
@@ -213,7 +215,7 @@ function FiledForms() {
         <FilterChip on={!kinds.length} onClick={() => filter({ kind: "" })}>
           Every kind · {count(everyKind)}
         </FilterChip>
-        {(Object.keys(KINDS) as FormKind[]).map((kind) => (
+        {(Object.keys(KINDS) as FormKind[]).filter((kind) => !PHONE_KINDS.includes(kind) || ofKind(kind) || kinds.includes(kind)).map((kind) => (
           <FilterChip key={kind} on={kinds.includes(kind)} onClick={() => filter({ kind: (kinds.includes(kind) ? kinds.filter((one) => one !== kind) : [...kinds, kind]).join(",") })}>
             {KINDS[kind]} · {count(ofKind(kind))}
           </FilterChip>
