@@ -12,6 +12,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Transform, Type, type TransformFnParams } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsLatitude,
   IsLongitude,
@@ -155,7 +156,14 @@ class UpdateInventoryDto {
   @IsOptional() @IsString() @MaxLength(40) unit?: string;
   @IsOptional() @IsString() @MaxLength(120) preferredVendor?: string;
   @IsOptional() @IsBoolean() tracked?: boolean;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) purchaseQty?: number;
+}
+
+class StockQueryDto extends ListQueryDto {
+  @IsOptional() @IsString() @MaxLength(80) truck?: string;
+  @IsOptional() @IsString() @MaxLength(160) item?: string;
+  @IsOptional() @IsIn(['ON', 'OFF', 'LOW', 'UNTRACKED']) show?: string;
+  @IsOptional() @IsString() @MaxLength(4) year?: string;
+  @IsOptional() @IsIn(['item', 'truck', 'checked']) declare sort?: string;
 }
 
 class MoveInventoryDto {
@@ -320,6 +328,12 @@ export class TrucksController {
   @ApiOperation({ summary: 'Consumable lines stored on truck and location profiles' })
   inventory() {
     return this.service.listInventory();
+  }
+
+  @Get('stock')
+  @ApiOperation({ summary: 'One page of Truck stock: who counted each line and on which form, filters with their counts' })
+  stock(@Query() query: StockQueryDto) {
+    return this.service.stock(query);
   }
 
   @Get(':id/equipment-jobs')

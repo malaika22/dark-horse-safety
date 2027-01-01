@@ -18,6 +18,8 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, DAY_MS, fmtShortDate } from '../common/fleet.util';
 import { ensureUnaccountedTable } from './ensure-unaccounted-table';
+import { listView } from '../common/list-view';
+import { recordPages } from '../common/record-pages';
 
 function money(value: Prisma.Decimal | number | null | undefined) {
   if (value == null) return '—';
@@ -89,15 +91,6 @@ export function isUnconfirmed(row: {
   );
 }
 
-/** The ids `isUnconfirmed` is true for, so the lists can filter and count in the database. */
-async function unconfirmedIds(prisma: PrismaService) {
-  const rows = await prisma.unaccountedAsset.findMany({
-    where: { archivedAt: null, status: { in: OPEN } },
-    select: { id: true, status: true, history: true },
-  });
-  return rows.filter(isUnconfirmed).map((row) => row.id);
-}
-
 /**
  * Somebody reports an asset missing that the register only calls unconfirmed: the same case becomes a real one, its
  * locate window starts today and the register's lines stay in its history. Any other open case is refused.
@@ -134,27 +127,23 @@ export async function reportOpenCase(
   });
 }
 
-/** List tabs. The default (and the KPI "Items") is every row not recovered. */
-export function statusWhere(
-  status?: string,
-  unconfirmed: string[] = [],
-): Prisma.UnaccountedAssetWhereInput {
-  const key = (status ?? '').toUpperCase();
-  switch (key) {
-    case 'ALL':
-      return {};
-    case 'UNCONFIRMED':
-      return { id: { in: unconfirmed } };
-    // Reported missing by somebody, and still being looked for.
-    case 'OPEN':
-      return { status: { in: OPEN }, id: { notIn: unconfirmed } };
-    case 'CHARGE_PENDING':
-    case 'WRITTEN_OFF':
-    case 'RECOVERED':
-      return { status: key };
-    default:
-      return { status: { not: 'RECOVERED' } };
-  }
+export type MissingView = { status?: string; truck?: string; person?: string };
+
+/** The list's own default: every case that is not closed by finding the item. */
+const NOT_RECOVERED = 'NOT_RECOVERED';
+
+/** The cases that fit, and the number behind every filter. */
+export function missingList(rows: UnaccountedAsset[], view: MissingView) {
+  return listView(rows, { ...view, status: view.status || NOT_RECOVERED }, {
+    status: (row) => [
+      // Reported missing by somebody and still looked for, or only not confirmed by the register.
+      isUnconfirmed(row) ? 'UNCONFIRMED' : OPEN.includes(row.status) ? 'OPEN' : row.status,
+      ...(row.status === 'RECOVERED' ? [] : [NOT_RECOVERED]),
+      'ALL',
+    ],
+    truck: (row) => (row.lastTruck ? [row.lastTruck] : []),
+    person: (row) => (row.lastSeenBy ? [row.lastSeenBy] : []),
+  });
 }
 
 @Injectable()
@@ -187,6 +176,8 @@ export class UnaccountedService {
       lastHolder: row.lastHolder,
       lastSeenBy: row.lastSeenBy,
       markedOn: fmtShortDate(row.markedMissingAt),
+      /** YYYY-MM-DD, in Texas. */
+      markedDay: yardYmd(row.markedMissingAt),
       locateDays: row.locateDays,
       daysLeft: left,
       unconfirmed,
@@ -209,110 +200,40 @@ export class UnaccountedService {
     };
   }
 
-  async list(query: {
-    q?: string;
-    status?: string;
-    page?: number;
-    pageSize?: number;
-  }) {
+  /** shortcut: reads every case (65 today) on each request, page in SQL once there are thousands. */
+  async list(query: MissingView & { q?: string; from?: string; to?: string; sort?: string; page?: number; pageSize?: number }) {
     await ensureUnaccountedTable(this.prisma);
-    const { page, pageSize, skip, take } = parsePage(
-      query.page,
-      query.pageSize,
-    );
+    const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const text = containsCi(query.q);
-    const where: Prisma.UnaccountedAssetWhereInput = {
-      archivedAt: null,
-      AND: [
-        statusWhere(query.status, await unconfirmedIds(this.prisma)),
-        text
-          ? {
-              OR: [
-                { assetLabel: text },
-                { assetCode: text },
-                { lastHolder: text },
-                { lastSeenBy: text },
-                { lastTruck: text },
-              ],
-            }
-          : {},
+    const found = await this.prisma.unaccountedAsset.findMany({
+      where: {
+        archivedAt: null,
+        AND: query.from || query.to ? [yardDayRangeWhere('markedMissingAt', query.from || '1900-01-01', query.to || '2999-12-31')] : [],
+        ...(text ? { OR: [{ assetLabel: text }, { assetCode: text }, { lastHolder: text }, { lastSeenBy: text }, { lastTruck: text }] } : {}),
+      },
+      // Longest gone first.
+      orderBy: [
+        ...(query.sort === 'truck' ? [{ lastTruck: { sort: 'asc' as const, nulls: 'last' as const } }] : []),
+        { markedMissingAt: query.sort === 'newest' ? 'desc' : 'asc' },
+        { id: 'asc' },
       ],
-    };
-    const [total, rows] = await Promise.all([
-      this.prisma.unaccountedAsset.count({ where }),
-      this.prisma.unaccountedAsset.findMany({
-        where,
-        orderBy: [{ markedMissingAt: 'desc' }, { id: 'asc' }],
-        skip,
-        take,
-      }),
-    ]);
-    return {
-      data: paginate(
-        rows.map((row) => this.mapRow(row)),
-        total,
-        page,
-        pageSize,
-      ),
-    };
-  }
-
-  async kpi() {
-    await ensureUnaccountedTable(this.prisma);
-    const quarter = yardQuarter();
-    const live = { archivedAt: null };
-    const unconfirmed = await unconfirmedIds(this.prisma);
-    const [marked, recovered, charged] = await Promise.all([
-      this.prisma.unaccountedAsset.aggregate({
-        where: { ...live, status: { in: OPEN }, id: { notIn: unconfirmed } },
-        _count: { _all: true, replacementValue: true },
-        _sum: { replacementValue: true },
-      }),
-      // A recovered row takes no more actions, so its updatedAt is when it was recovered.
-      this.prisma.unaccountedAsset.aggregate({
-        where: {
-          ...live,
-          status: 'RECOVERED',
-          AND: [yardDayRangeWhere('updatedAt', quarter.from, quarter.to)],
-        },
-        _count: { _all: true },
-        _sum: { replacementValue: true },
-      }),
-      this.prisma.unaccountedAsset.aggregate({
-        where: { ...live, status: 'CHARGE_PENDING' },
-        _count: { _all: true },
-        _sum: { chargedAmount: true },
-      }),
-    ]);
-    const noValue = marked._count._all - marked._count.replacementValue;
+    });
+    const { rows, choices } = missingList(found, query);
+    const shown = rows.slice(skip, skip + take);
+    const pages = await recordPages(this.prisma, { assets: shown.map((row) => row.lastTruck), people: shown.map((row) => row.lastSeenBy) });
     return {
       data: {
-        quarter: quarter.label,
-        cells: [
-          {
-            title: 'Not confirmed',
-            value: String(unconfirmed.length),
-            meta: "NOT ON THEIR TRUCK'S LAST INVENTORY",
-          },
-          {
-            title: 'Reported missing',
-            value: String(marked._count._all),
-            // No value on any of them: said in words, not a made-up $0.
-            meta: !marked._count._all
-              ? 'NONE BEING LOOKED FOR'
-              : `${marked._count.replacementValue ? money(marked._sum.replacementValue) : ''}${noValue ? `${marked._count.replacementValue ? ' · ' : ''}${noValue} WITH NO VALUE` : ''}`,
-          },
-          {
-            title: 'Recovered',
-            value: String(recovered._count._all),
-            meta: `IN ${quarter.label} · ${money(recovered._sum.replacementValue ?? 0)}`,
-          },
-          {
-            title: 'Charged',
-            value: String(charged._count._all),
-            meta: `TECHNICIANS · ${money(charged._sum.chargedAmount ?? 0)}`,
-          },
-        ],
+        ...paginate(
+          shown.map((row) => ({
+            ...this.mapRow(row),
+            truckHref: pages.assets[row.lastTruck ?? ''] ?? null,
+            personHref: pages.people[row.lastSeenBy ?? ''] ?? null,
+          })),
+          rows.length,
+          page,
+          pageSize,
+        ),
+        choices,
       },
     };
   }
@@ -442,13 +363,15 @@ export class UnaccountedService {
     return { data: this.mapRow(updated) };
   }
 
-  async writeOff(id: string) {
+  async writeOff(id: string, why: string) {
+    const reason = asciiSafe(why.trim());
+    if (!reason) throw new BadRequestException('Write why it is written off');
     const row = await this.find(id, [...OPEN, 'CHARGE_PENDING'], 'written off');
     const updated = await this.prisma.unaccountedAsset.update({
       where: { id },
       data: {
         status: 'WRITTEN_OFF',
-        history: this.history(row, 'WRITTEN OFF'),
+        history: this.history(row, `WRITTEN OFF: ${reason}`),
       },
     });
     return { data: this.mapRow(updated) };

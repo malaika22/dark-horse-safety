@@ -60,6 +60,8 @@ const card = (id: string, dateOn: string, labels: string[]) =>
     ],
   }) as unknown as BbsRecord;
 
+const forms = { rejected: 0, expiring: 0, mismatch: 0 };
+
 describe('OSHA helpers', () => {
   it('rates cases per 200,000 hours, and gives no rate without hours', () => {
     expect(oshaRate(2, 26966)).toBe(14.8);
@@ -97,7 +99,7 @@ describe('dashboardFigures record', () => {
         { recordable: 'YES', daysAway: 2 },
       ),
     ];
-    const record = dashboardFigures(rows, [], [], [], counts, now).record;
+    const record = dashboardFigures(rows, [], forms, counts, now).record;
     expect([record.recordables, record.ytd, record.dartCases]).toEqual([
       2, 1, 1,
     ]);
@@ -111,8 +113,7 @@ describe('dashboardFigures record', () => {
     const unclassified = dashboardFigures(
       [incident('A', '2026-09-03')],
       [],
-      [],
-      [],
+      forms,
       counts,
       now,
     ).record;
@@ -124,8 +125,7 @@ describe('dashboardFigures record', () => {
     const classified = dashboardFigures(
       [incident('A', '2026-09-03', {}, { recordable: 'NO' })],
       [],
-      [],
-      [],
+      forms,
       counts,
       now,
     ).record;
@@ -133,8 +133,7 @@ describe('dashboardFigures record', () => {
     const noHours = dashboardFigures(
       [],
       [],
-      [],
-      [],
+      forms,
       { ...counts, hoursRolling: 0 },
       now,
     ).record;
@@ -147,7 +146,7 @@ describe('dashboardFigures record', () => {
       incident('B', '2026-04-01', { open: true, status: 'OPEN' }),
       incident('C', '2026-05-01', { status: 'CLOSED' }),
     ];
-    expect(dashboardFigures(rows, [], [], [], counts, now).incidents).toEqual({
+    expect(dashboardFigures(rows, [], forms, counts, now).incidents).toEqual({
       logged: 3,
       open: 1,
       recordable: 0,
@@ -162,7 +161,7 @@ describe('dashboardFigures record', () => {
       card('2', '2026-11-29', ['PROPER PPE']),
       card('3', '2026-11-28', ['WORK PERMIT / JSA']),
     ];
-    const bbs = dashboardFigures([], cards, [], [], counts, now).behaviours;
+    const bbs = dashboardFigures([], cards, forms, counts, now).behaviours;
     expect(bbs).toEqual({
       from: '2026-11-29',
       to: '2026-12-28',
@@ -297,17 +296,9 @@ describe('OSHA log', () => {
 });
 
 describe('dashboardFigures documents', () => {
-  it('counts documents expiring within 30 yard days (or expired) as of today', () => {
-    const docs = [
-      { expiresOn: '2027-01-27', expiring: false },
-      { expiresOn: '2027-01-28', expiring: true },
-      { expiresOn: '2026-12-01', expiring: false },
-      { expiresOn: null, expiring: true },
-    ];
-    expect(
-      dashboardFigures([], [], docs as never, [], counts, now).documents
-        .expiring,
-    ).toBe(2);
+  it('says what the Safety Forms list counts', () => {
+    const figures = dashboardFigures([], [], { rejected: 1, expiring: 2, mismatch: 3 }, counts, now);
+    expect([figures.leading.jsaRejected, figures.documents.expiring, figures.documents.mismatch]).toEqual([1, 2, 3]);
   });
 });
 

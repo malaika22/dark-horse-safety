@@ -1,10 +1,13 @@
 import type { Paginated } from "@dark-horse-safety/types";
 import { api } from "@/lib/api";
+import type { CrmChoice } from "@/lib/crm-api";
 import type { RecordPages } from "@/lib/record-pages";
 import { whole } from "@/lib/whole-answer";
 
 type ApiData<T> = { data: T };
 type ApiList<T> = ApiData<Paginated<T>>;
+/** A page of a list, with the number behind every filter value. */
+type ListWithChoices<T, Key extends string> = Paginated<T> & { choices: Record<Key, CrmChoice[]> };
 
 function q(params?: Record<string, string | number | boolean | undefined | null>) {
   if (!params) return "";
@@ -544,12 +547,13 @@ export const fleetApi = {
 
   // ── Customer-owned equipment ─────────────────────────────────────────────
   listCustomerOwned: (params?: FleetListParams) =>
-    api.get<ApiList<FleetCustomerOwned>>(
+    api.get<ApiData<ListWithChoices<FleetCustomerOwned, "status" | "customer" | "result" | "year" | "form">>>(
       `/fleet/customer-owned${q(params)}`,
     ),
 
-  customerOwnedKpi: () =>
-    api.get<ApiData<{ cells: FleetKpiCell[]; total?: number }>>(`/fleet/customer-owned/kpi`),
+  /** A new check is a record of its own; the older ones stay as they are. */
+  addCustomerDeviceCheck: (id: string, body: { date: string; result: "PASS" | "FAIL"; nextDue?: string; location?: string; notes?: string }) =>
+    api.post<ApiData<FleetCustomerOwned>>(`/fleet/customer-owned/${id}/checks`, body),
 
   markCustomerOwnedOutOfService: (id: string) =>
     api.post<ApiData<FleetCustomerOwned>>(`/fleet/customer-owned/${id}/out-of-service`, {}),
@@ -560,14 +564,12 @@ export const fleetApi = {
   saveCustomerOwned: (
     body: {
       name: string;
-      type: string;
+      type?: string;
       customerName: string;
       customerId?: string;
       serial?: string;
       location?: string;
       operationalStatus?: string;
-      frequency?: string;
-      formName?: string;
       nextDue?: string;
       lastInspected?: string;
       lastResult?: string;
@@ -580,19 +582,14 @@ export const fleetApi = {
       ? api.patch<ApiData<FleetCustomerOwned>>(`/fleet/customer-owned/${id}`, body)
       : api.post<ApiData<FleetCustomerOwned>>(`/fleet/customer-owned/records`, body),
 
-  listInventory: () =>
+  listStock: (params: Record<string, string | number | undefined>) =>
     api.get<
-      ApiData<{
-        items: FleetInventoryLine[];
-        places: Array<{ id: string; name: string; kind: string }>;
-      }>
-    >(`/fleet/trucks/inventory`),
-
-  markCustomerOwnedReviewed: (ids: string[], reviewedBy?: string) =>
-    api.post<ApiData<{ updated: number; items: FleetCustomerOwned[] }>>(
-      `/fleet/customer-owned/bulk-review`,
-      { ids, reviewedBy },
-    ),
+      ApiData<
+        ListWithChoices<FleetInventoryLine, "truck" | "item" | "show" | "year"> & {
+          places: Array<{ id: string; name: string; kind: string }>;
+        }
+      >
+    >(`/fleet/trucks/stock${q(params)}`),
 
   trucksOverview: (noFormIn?: string) =>
     api.get<
@@ -641,7 +638,6 @@ export const fleetApi = {
       sku?: string;
       preferredVendor?: string;
       tracked?: boolean;
-      purchaseQty?: number;
     },
   ) => api.patch<ApiData<FleetInventoryItem>>(`/fleet/trucks/${id}/inventory/${itemId}`, body),
 
@@ -679,8 +675,14 @@ export const fleetApi = {
       ? api.patch<ApiData<FleetLocationRecord>>(`/fleet/trucks/locations/${id}`, body)
       : api.post<ApiData<FleetLocationRecord>>(`/fleet/trucks/locations`, body),
 
+  /** Every asset at once, for the forms that pick one. */
   listAssets: () =>
     api.get<ApiData<{ items: FleetAsset[] }>>(`/fleet/assets`),
+  /** One page of the Assets list. */
+  assetPage: (params: Record<string, string | number | undefined>) =>
+    api.get<ApiData<ListWithChoices<FleetAsset, "status" | "issue" | "type" | "truck" | "condition"> & { all: number }>>(`/fleet/assets/list${q(params)}`),
+  /** The types in use, for the forms. */
+  assetTypes: () => api.get<ApiData<string[]>>(`/fleet/assets/types`),
 
   getAsset: (code: string) =>
     api.get<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}`),
@@ -704,13 +706,14 @@ export const fleetApi = {
   listAssetJobs: (code: string, params: { q?: string; page: number; pageSize: number }) => api.get<ApiList<FleetAssetJob>>(`${assetPath(code)}/jobs${q(params)}`),
   listAssetPhotos: (code: string, params: { page: number; pageSize: number }) => api.get<ApiList<FleetAssetPhoto>>(`${assetPath(code)}/photos${q(params)}`),
 
-  createAsset: (body: FleetAssetDraft & { assetCode?: string }) =>
+  createAsset: (body: Partial<FleetAssetDraft> & { assetCode?: string }) =>
     api.post<ApiData<FleetAssetDetail>>(`/fleet/assets`, body),
 
-  saveAsset: (code: string, body: FleetAssetDraft) =>
+  /** Only what is sent changes. */
+  saveAsset: (code: string, body: Partial<FleetAssetDraft>) =>
     api.patch<ApiData<FleetAssetDetail>>(`/fleet/assets/${encodeURIComponent(code)}`, body),
 
-  bulkAssets: (body: { codes: string[]; action: "MOVE" | "ASSIGN" | "OUT_OF_SERVICE"; to?: string }) =>
+  bulkAssets: (body: { codes: string[]; action: "MOVE" | "ASSIGN" | "OUT_OF_SERVICE"; to?: string; reason?: string }) =>
     api.post<ApiData<{ updated: number; message: string }>>(`/fleet/assets/bulk`, body),
 
   checkoutAsset: (
@@ -741,14 +744,8 @@ export const fleetApi = {
   undoAssetMove: (code: string, body: { from: string; to: string }) =>
     api.post<ApiData<{ message: string }>>(`/fleet/assets/${encodeURIComponent(code)}/move/undo`, body),
 
-  listUnaccounted: (params?: { q?: string; status?: string; page?: number; pageSize?: number }) =>
-    api.get<ApiList<UnaccountedAsset>>(
-      `/fleet/unaccounted${q(params)}`,
-    ),
-
-  /** `quarter` is the yard (Texas) quarter, e.g. "Q4 2026". */
-  unaccountedKpi: () =>
-    api.get<ApiData<{ cells: FleetKpiCell[]; quarter: string }>>(`/fleet/unaccounted/kpi`),
+  listUnaccounted: (params: Record<string, string | number | undefined>) =>
+    api.get<ApiData<ListWithChoices<UnaccountedAsset, "status" | "truck" | "person">>>(`/fleet/unaccounted${q(params)}`),
 
   reportMissing: (body: {
     /** Taken from the client asset register when left out. */
@@ -759,23 +756,11 @@ export const fleetApi = {
     lastHolder?: string;
   }) => api.post<ApiData<UnaccountedAsset>>(`/fleet/unaccounted/report`, body),
 
-  extendLocateWindow: (id: string, days: number) =>
-    api.post<ApiData<UnaccountedAsset>>(`/fleet/unaccounted/${id}/extend`, { days }),
-
   markRecovered: (id: string) =>
     api.post<ApiData<UnaccountedAsset>>(`/fleet/unaccounted/${id}/recover`, {}),
 
-  writeOffUnaccounted: (id: string) =>
-    api.post<ApiData<UnaccountedAsset>>(`/fleet/unaccounted/${id}/write-off`, {}),
-
-  chargeTechnician: (
-    id: string,
-    body: { method: "BONUS" | "PAY"; reason: string; notify: boolean; employeeId: string },
-  ) =>
-    api.post<ApiData<UnaccountedAsset & { message?: string }>>(
-      `/fleet/unaccounted/${id}/charge`,
-      body,
-    ),
+  writeOffUnaccounted: (id: string, reason: string) =>
+    api.post<ApiData<UnaccountedAsset>>(`/fleet/unaccounted/${id}/write-off`, { reason }),
 };
 
 export type FleetListParams = {
@@ -796,6 +781,8 @@ export type FleetListParams = {
   payrollBlocking?: boolean;
   overdueVsEta?: boolean;
   priority?: string;
+  year?: string;
+  form?: string;
   /** Customer-owned equipment: one customer's items. */
   customerId?: string;
   customerName?: string;
@@ -1188,17 +1175,20 @@ export type FleetInventoryItem = {
   countedAt?: string;
   /** The client's free-text count ("1/2 a roll"). */
   countNote?: string;
+  /** What the technician's form said, once the office has written another number. */
+  formCount?: { qty: number; note?: string; countedAt?: string };
   sku?: string;
   unit?: string;
   preferredVendor?: string;
   tracked?: boolean;
   documents?: Array<{ id: string; type: string; name: string; url?: string }>;
-  purchaseRequest?: { qty: number; vendor: string; sku: string; at: string } | null;
 };
 
 export type FleetAsset = {
   id: string;
   assetLabel: string;
+  /** What the asset page calls it. */
+  name?: string;
   assetCode: string;
   equipmentType: string;
   serial?: string;
@@ -1223,6 +1213,8 @@ export type FleetAsset = {
   checkoutLabel?: string;
   /** The day its latest calibration runs out (YYYY-MM-DD). */
   calibrationDueOn?: string | null;
+  lastInspectedOn?: string | null;
+  condition?: string;
   inspectionId: string | null;
   calibrationId?: string | null;
   repairId?: string | null;
@@ -1270,6 +1262,12 @@ export type FleetInventoryLine = {
   docs: number;
   countedAt: string | null;
   countNote: string | null;
+  tracked: boolean;
+  countedBy: string | null;
+  person: { name: string; id: string | null } | null;
+  formNumber: string | null;
+  formHref: string | null;
+  formCount: { qty: number; note?: string; countedAt?: string } | null;
 };
 
 export type FleetAssetKind = "ASSET" | "RENTAL" | "CONSUMABLE" | "EXTINGUISHER";
@@ -1762,6 +1760,10 @@ export type UnaccountedAsset = {
   /** Who last recorded it (client register "Last Inspected By"). */
   lastSeenBy: string | null;
   markedOn: string | null;
+  /** YYYY-MM-DD */
+  markedDay: string;
+  truckHref: string | null;
+  personHref: string | null;
   /** Only the client's register raised it: not on its truck's last inventory. Nobody reported it missing. */
   unconfirmed: boolean;
   locateDays: number;
@@ -1776,6 +1778,18 @@ export type UnaccountedAsset = {
   chargedAmount: number | null;
   history: Array<{ at: string; entry: string }>;
   message?: string;
+};
+
+export type CustomerDeviceCheck = {
+  id: string;
+  code: string;
+  lastInspectionAt: string | null;
+  lastInspectionResult: string | null;
+  nextDueAt: string | null;
+  checkedBy: string | null;
+  notes: string;
+  formHref: string | null;
+  submissionNumber: string | null;
 };
 
 export type FleetCustomerOwned = {
@@ -1799,8 +1813,14 @@ export type FleetCustomerOwned = {
   serial: string | null;
   reviewedAt?: string | null;
   reviewedBy?: string | null;
-  frequency?: string;
   formName?: string;
+  /** The filed form's page. */
+  formHref?: string | null;
+  checkedBy?: string | null;
+  /** From the client's own forms: what they say stays as it is. */
+  clientRecord?: boolean;
+  /** The record page only: every check of this device, newest first. */
+  checks?: CustomerDeviceCheck[];
   /** The owner as typed on the client's form (customerName is the linked CRM customer). */
   formCustomerName?: string;
   submissionNumber?: string | null;

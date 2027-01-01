@@ -2,8 +2,8 @@ import { ApiClient } from "@dark-horse-safety/api-client";
 import { api } from "@/lib/api";
 import type { ApiData, CrmChoice } from "@/lib/crm-api";
 
-/** `air`, `site` and `submittal` are the client's compliance documents; `other`: filed in the app, neither a JSA nor a permit. */
-export type FormKind = "jsa" | "permit" | "air" | "site" | "submittal" | "other";
+/** From `calibration` on: only what is filed in the app; `other` is a form of the office's own, from no ready template. */
+export type FormKind = "jsa" | "permit" | "air" | "site" | "submittal" | "calibration" | "rental" | "stop-card" | "incident" | "other";
 /** `action`: an item on it is out of service, needs repair or service, or failed. `expiring`: expired or due in 30 days. `mismatch`: no job of ours. */
 export type FormProblem = "waiting" | "action" | "expiring" | "mismatch" | "not-completed";
 /** A date on the form: `30`, `60` and `90` are due within so many days. A permit: `active` runs now, `ending` runs out within 24 hours. */
