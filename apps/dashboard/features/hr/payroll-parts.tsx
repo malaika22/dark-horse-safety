@@ -307,7 +307,7 @@ function Left({ payroll, kpi }: { payroll: Payroll; kpi: HrPayrollKpi }) {
         {problemsError ? (
           <p role="alert" className="text-[#FFB900]">
             Could not check what stops the lock.{" "}
-            <button type="button" className="underline underline-offset-2" onClick={reload}>
+            <button type="button" className="action-link" onClick={reload}>
               Try again
             </button>
           </p>
@@ -319,7 +319,7 @@ function Left({ payroll, kpi }: { payroll: Payroll; kpi: HrPayrollKpi }) {
                 <span className={cn("w-[52px] shrink-0 text-[13px]", quiet)}>{item.step}</span>
                 <span className="min-w-0 flex-1">{item.text}</span>
                 {item.blocked ? (
-                  <button type="button" className="shrink-0 underline decoration-[#52525B] underline-offset-2 hover:decoration-current" onClick={() => filter({ tab: "", q: "", ...FILTERS, status: "BLOCK" })}>
+                  <button type="button" className="action-link shrink-0" onClick={() => filter({ tab: "", q: "", ...FILTERS, status: "BLOCK" })}>
                     Show them
                   </button>
                 ) : item.href ? (
@@ -403,7 +403,7 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
                   {exception.label}
                 </RecordLink>
               ) : onException && exception.targetId ? (
-                <button key={exception.id} type="button" onClick={() => onException(exception)} className="text-[#FFB900] underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                <button key={exception.id} type="button" onClick={() => onException(exception)} className="page-link text-[#FFB900]">
                   {exception.label}
                 </button>
               ) : (

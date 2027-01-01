@@ -76,7 +76,7 @@ export function Location({ entry }: { entry: HrTimeEntry }) {
   const spot = (lat?: number | null, lng?: number | null, miles?: number | null) =>
     lat == null || lng == null ? null : (
       <>
-        <a href={mapUrl(lat, lng)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+        <a href={mapUrl(lat, lng)} target="_blank" rel="noreferrer" className="page-link">
           Open the map
         </a>
         {miles == null ? null : <span className="block text-[13px] text-[#A1A1AA]">{miles} mi from the job</span>}
@@ -90,7 +90,7 @@ export function Location({ entry }: { entry: HrTimeEntry }) {
       label: "Positions on the way",
       value: entry.gpsTrail?.length
         ? entry.gpsTrail.map((point) => (
-            <a key={point.at} href={mapUrl(point.lat, point.lng)} target="_blank" rel="noreferrer" className="block underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+            <a key={point.at} href={mapUrl(point.lat, point.lng)} target="_blank" rel="noreferrer" className="page-link block">
               {formatYardDateTime(point.at)}
             </a>
           ))

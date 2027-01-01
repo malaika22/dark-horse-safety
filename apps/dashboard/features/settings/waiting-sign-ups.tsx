@@ -22,7 +22,7 @@ export function WaitingSignUps() {
   return (
     <p role="status" className="rounded-lg border-[0.5px] border-[#3F3F46] bg-[#18181B] px-4 py-3 font-sans text-[13px] text-[#E4E4E7]">
       {waiting === 1 ? "1 phone app sign-up waits" : `${waiting} phone app sign-ups wait`} for your approval.{" "}
-      <Link href="/settings/access-control/users?state=WAITING" className="text-[#7DD3FC] hover:underline">
+      <Link href="/settings/access-control/users?state=WAITING" className="page-link">
         Review
       </Link>
     </p>

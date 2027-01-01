@@ -34,7 +34,7 @@ const COLUMNS: RecordColumn<HrCorrectionForm>[] = [
     className: "w-[190px]",
     cell: (form) => (
       <>
-        <RecordLink href={form.person.id ? `/hr/employees/${form.person.id}` : null} className={form.person.id ? "no-underline hover:underline focus-visible:underline" : undefined}>
+        <RecordLink href={form.person.id ? `/hr/employees/${form.person.id}` : null}>
           {personCase(form.person.name)}
         </RecordLink>
         {form.person.id ? null : <span className={cn("block", quiet)}>Not in the staff list</span>}

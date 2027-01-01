@@ -245,7 +245,7 @@ const columns: DashboardDataTableColumn<LoginRow>[] = [
     width: "180px",
     cell: (row) =>
       row.employee ? (
-        <Link href={`/hr/employees/${row.employee.id}`} className="text-[#7DD3FC] hover:underline">
+        <Link href={`/hr/employees/${row.employee.id}`} className="page-link">
           {row.employee.name}
         </Link>
       ) : (

@@ -309,7 +309,7 @@ const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrain
       <>
         {row.outside ? (
           // Not an employee, so no employee page: all their training is in this list.
-          <button type="button" className="text-left font-[510] hover:underline" title="Show all training of this person" onClick={() => showPerson(row.employeeCode)}>
+          <button type="button" className="page-link text-left font-[510]" title="Show all training of this person" onClick={() => showPerson(row.employeeCode)}>
             {personCase(row.employee)}
           </button>
         ) : (
@@ -336,7 +336,7 @@ const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrain
       <>
         {sentenceCase(row.topic)}
         {row.certificateUrl ? (
-          <a href={assetUrl(row.certificateUrl)} target="_blank" rel="noreferrer" className="block underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <a href={assetUrl(row.certificateUrl)} target="_blank" rel="noreferrer" className="page-link block">
             {row.certificateName || "Certificate"}
           </a>
         ) : null}
@@ -434,7 +434,7 @@ function CertificateList({ total, added, onAdd }: HrTrainingDashboard["widgets"]
       header: "File",
       cell: (row) =>
         row.fileUrl ? (
-          <a href={assetUrl(row.fileUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <a href={assetUrl(row.fileUrl)} target="_blank" rel="noreferrer" className="page-link">
             {row.fileName || "Open"}
           </a>
         ) : (

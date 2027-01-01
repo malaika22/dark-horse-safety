@@ -9,7 +9,7 @@ import { operationsApi, type OperationsDashboard } from "@/lib/operations-api";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { SectionHead, money } from "@/features/dashboard/cockpit-ui";
 import { CycleHeading } from "@/features/dashboard/cycle-heading";
-import { JobsToLookAt, Quiet, ShortLists, count, href, link } from "@/features/dashboard/dashboard-parts";
+import { JobsToLookAt, Quiet, ShortLists, count, href } from "@/features/dashboard/dashboard-parts";
 import { dayText } from "@/features/dashboard/period-picker";
 import { hours } from "@/features/hr/time-words";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
@@ -91,7 +91,7 @@ function Tiles({ data }: { data: OperationsDashboard }) {
           value: jobs.total.toLocaleString("en-US"),
           to: href(JOBS, days),
           notes: jobs.byStatus.map(({ id, n }) => (
-            <Link key={id} href={href(JOBS, { ...days, status: id })} className={link}>
+            <Link key={id} href={href(JOBS, { ...days, status: id })} className="page-link">
               {n.toLocaleString("en-US")} {id === "NO_PAPERWORK" ? "with " : ""}
               {statusWords(id).toLowerCase()}
             </Link>
@@ -103,7 +103,7 @@ function Tiles({ data }: { data: OperationsDashboard }) {
           value: money(billed.ticket.amount + billed.other.amount),
           to: kinds.length === 1 ? tickets(kinds[0].id) : null,
           notes: kinds.map(({ id, words }) => (
-            <Link key={id} href={tickets(id)} className={link}>
+            <Link key={id} href={tickets(id)} className="page-link">
               {kinds.length > 1 ? `${money(billed[id].amount)} on ` : "On "}
               {words(billed[id].rows)}
             </Link>

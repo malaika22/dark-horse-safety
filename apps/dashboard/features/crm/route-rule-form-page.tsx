@@ -426,7 +426,7 @@ function RouteRuleForm({
     return (
       <div className="space-y-3 bg-shell p-6 font-sans text-sm uppercase text-[#A1A1AA]">
         <p>Route rule not found. It may have been deleted.</p>
-        <button type="button" onClick={() => router.push(backHref)} className="text-[#60A5FA] hover:underline">
+        <button type="button" onClick={() => router.push(backHref)} className="page-link">
           Back to route rules
         </button>
       </div>

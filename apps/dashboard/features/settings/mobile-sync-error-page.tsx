@@ -192,9 +192,9 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
           <DialogContent label={`${device.technician} · ${device.truck}`} className="max-w-sm rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
             <p className="font-sans text-[14px] font-[590] uppercase text-[#E4E4E7]">{device.technician} · {device.truck}</p>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Call</p>
-            <a href={device.phone ? `tel:${device.phone}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.phone ?? "—"}</a>
+            <a href={device.phone ? `tel:${device.phone}` : undefined} className={cn("font-sans text-[13px] uppercase", device.phone ? "action-link" : "text-[#E4E4E7]")}>{device.phone ?? "—"}</a>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Email</p>
-            <a href={device.email ? `mailto:${device.email}` : undefined} className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.email ?? "—"}</a>
+            <a href={device.email ? `mailto:${device.email}` : undefined} className={cn("font-sans text-[13px] uppercase", device.email ? "action-link" : "text-[#E4E4E7]")}>{device.email ?? "—"}</a>
             <p className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA]">Last location</p>
             <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{device.lastLocation ?? "—"}</p>
             {device.phone ? (
@@ -218,9 +218,9 @@ const caseColumns = (currentCode: string): DashboardDataTableColumn<{ code: stri
 
 function Detail({ label, value, danger, href, onClick }: { label: string; value: string; danger?: boolean; href?: string; onClick?: () => void }) {
   const text = href ? (
-    <Link href={href} className="text-[#7DD3FC]">{value} →</Link>
+    <Link href={href} className="action-link">{value} →</Link>
   ) : onClick ? (
-    <button type="button" onClick={onClick} className="text-[#7DD3FC]">{value} →</button>
+    <button type="button" onClick={onClick} className="action-link">{value} →</button>
   ) : (
     <span className={danger ? "text-[#FB2C36]" : "text-[#E4E4E7]"}>{value}</span>
   );

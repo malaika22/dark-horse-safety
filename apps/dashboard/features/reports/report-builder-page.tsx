@@ -65,7 +65,7 @@ export function ReportBuilderPage() {
             {FIELDS.map((field) => (
               <div key={field} className="mt-2 flex items-center justify-between text-sm text-white">
                 <span>{field}</span>
-                <button type="button" className="text-[12px] uppercase text-[#E6D7A2]" onClick={() => setColumns((current) => current.includes(field) ? current : [...current, field])}>{columns.includes(field) ? "Added" : "Add"}</button>
+                <button type="button" className="action-link text-[12px] uppercase" onClick={() => setColumns((current) => current.includes(field) ? current : [...current, field])}>{columns.includes(field) ? "Added" : "Add"}</button>
               </div>
             ))}
           </div>

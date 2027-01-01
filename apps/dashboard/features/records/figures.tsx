@@ -115,7 +115,7 @@ export function FigureTiles({ tiles, main }: { tiles: Array<FigureTile | null | 
               )}
               {to ? (
                 // The whole tile opens the list; links in the notes lie on top of it.
-                <Link href={to} aria-label={`${label}: ${value}`} className={cn(number, "after:absolute after:inset-0 underline-offset-4 hover:underline focus-visible:underline")}>
+                <Link href={to} aria-label={`${label}: ${value}`} className={cn(number, "after:absolute after:inset-0 hover:text-[#B5D4F4] focus-visible:text-[#B5D4F4]")}>
                   {value}
                 </Link>
               ) : (

@@ -603,7 +603,6 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
           <DashboardTablePrimaryCell
             title={nameCase(row.customer)}
             subtitle={row.code}
-            underline
           />
         ),
       },

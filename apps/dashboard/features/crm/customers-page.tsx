@@ -524,7 +524,6 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
           <DashboardTablePrimaryCell
             title={row.name}
             subtitle={row.code}
-            underline
           />
         ),
       },

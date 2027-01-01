@@ -760,9 +760,10 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
         header: "Customer",
         className: "min-w-[180px] max-w-[240px]",
         cell: (row) => (
-          <RecordLink href={row.customerId ? `/crm/accounts/${row.customerId}?tab=rules` : null} className="block no-underline">
-            <DashboardTablePrimaryCell title={row.customer} subtitle={row.code} underline />
-          </RecordLink>
+          <span title={row.customer}>
+            <RecordLink href={row.customerId ? `/crm/accounts/${row.customerId}?tab=rules` : null}>{row.customer}</RecordLink>
+            {row.code ? <span className="block text-[12px] leading-4 text-[#A1A1AA]">{row.code}</span> : null}
+          </span>
         ),
       },
       {

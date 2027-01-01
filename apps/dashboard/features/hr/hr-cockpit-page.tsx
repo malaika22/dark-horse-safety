@@ -57,14 +57,14 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
     <>
       <tr>
         <td data-strong className="px-4 py-2.5">
-          <Link href={`/hr/employees/${c.id}`} className="text-[#E4E4E7] hover:underline">{c.name}</Link>
+          <Link href={`/hr/employees/${c.id}`} className="page-link">{c.name}</Link>
         </td>
         <td className="px-4 py-2.5">{c.hours == null ? "No time entry" : hoursLabel(c.hours)}</td>
         <td className="px-4 py-2.5">
           {c.jobs === 0 ? (
             <span className="text-[#A1A1AA]">No jobs</span>
           ) : c.jobsMissing.length ? (
-            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="uppercase underline underline-offset-2" style={{ color: RED }}>
+            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="page-link uppercase" style={{ color: RED }}>
               {docs}
             </button>
           ) : (
@@ -84,7 +84,7 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
             <ul className="space-y-1">
               {c.jobsMissing.map((job) => (
                 <li key={job.id} className="text-[#A1A1AA]">
-                  <Link href={`/operations/work-orders/${job.id}`} className="text-[#E4E4E7] hover:underline">{job.code}</Link>
+                  <Link href={`/operations/work-orders/${job.id}`} className="page-link text-[#E4E4E7]">{job.code}</Link>
                   {` · ${day(job.date)}${job.customer ? ` · ${job.customer}` : ""}`}
                 </li>
               ))}
@@ -316,7 +316,7 @@ export function HrCockpitPage() {
                 {`Crew compliance · cycle ${String(d.cycle.number).padStart(2, "0")}${d.crew.length ? ` · ${plural(d.crew.length, "person", "people")}` : ""}`}
               </h2>
               {d.crew.length > CREW_ROWS ? (
-                <button type="button" onClick={() => setAllCrew((v) => !v)} className="shrink-0 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] hover:text-white">
+                <button type="button" onClick={() => setAllCrew((v) => !v)} className="action-link shrink-0 font-sans text-[13px] uppercase leading-5">
                   {allCrew ? `Show first ${CREW_ROWS}` : `Show all ${d.crew.length}`}
                 </button>
               ) : null}

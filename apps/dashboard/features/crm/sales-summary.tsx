@@ -5,7 +5,7 @@ import { DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase }
 import { crmApi, type CrmListParams, type CrmSalesActivitySummary } from "@/lib/crm-api";
 import { WAY_KIND, WAY_WORDS } from "@/lib/sales-activity-words";
 import { RED } from "@/features/dashboard/cockpit-ui";
-import { Quiet, ShortLists, link } from "@/features/dashboard/dashboard-parts";
+import { Quiet, ShortLists } from "@/features/dashboard/dashboard-parts";
 import { dayText } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
@@ -24,7 +24,7 @@ export const nextStepWords = (next: string) => (/^other$/i.test(next.trim()) ? "
 function Num({ n, label, onOpen }: { n: number; label: string; onOpen: () => void }) {
   if (!n) return null;
   return (
-    <button type="button" aria-label={`${n} ${label}. Show them`} onClick={onOpen} className={`tabular-nums ${link}`}>
+    <button type="button" aria-label={`${n} ${label}. Show them`} onClick={onOpen} className="page-link tabular-nums">
       {n.toLocaleString("en-US")}
     </button>
   );

@@ -230,7 +230,7 @@ export function PurchaseOrderFormPage() {
     return (
       <div className="space-y-3 bg-[#09090B] p-5 font-sans text-[13px] uppercase text-[#C8C8C8]">
         <p>Only admins and supervisors can add purchase orders.</p>
-        <Link href="/operations/purchase-orders" className="underline">
+        <Link href="/operations/purchase-orders" className="page-link">
           Back to purchase orders
         </Link>
       </div>
@@ -334,7 +334,7 @@ export function PurchaseOrderFormPage() {
               <button
                 type="button"
                 onClick={() => setLines((prev) => [...prev, EMPTY_LINE])}
-                className="font-sans text-[12px] uppercase text-[#3B82F6]"
+                className="action-link font-sans text-[12px] uppercase"
               >
                 + Add Line Item
               </button>

@@ -854,7 +854,7 @@ function CustomerForm({
                   {existingDuplicateId ? (
                     <Link
                       href={`/crm/accounts/${existingDuplicateId}`}
-                      className="font-sans text-[12px] uppercase text-[#E5484D] underline"
+                      className="action-link font-sans text-[12px] uppercase"
                     >
                       Open existing record →
                     </Link>
@@ -1660,14 +1660,14 @@ function ComplianceFileRow({
       <button
         type="button"
         onClick={onUpload}
-        className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
+        className="action-link font-sans text-[12px] font-normal uppercase"
       >
         Upload
       </button>
       <button
         type="button"
         onClick={onReplace}
-        className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
+        className="action-link font-sans text-[12px] font-normal uppercase"
       >
         Replace
       </button>

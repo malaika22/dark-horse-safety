@@ -136,7 +136,7 @@ export function OpsStateButton({
     "inline-flex h-8 items-center justify-center rounded-lg px-3 font-sans text-[12px] font-normal uppercase disabled:opacity-50",
     variant === "muted" &&
       "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:bg-[#333]",
-    variant === "ghost-blue" && "text-[#6EA8FE] hover:underline",
+    variant === "ghost-blue" && "action-link",
   );
   if (href) {
     return (

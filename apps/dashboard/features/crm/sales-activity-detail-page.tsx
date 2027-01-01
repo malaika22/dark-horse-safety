@@ -548,7 +548,7 @@ function LogPanel({ activity }: { activity: Activity }) {
     {
       label: "Filled in at",
       value: log?.gps ? (
-        <a href={`https://www.google.com/maps?q=${log.gps.lat},${log.gps.lng}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+        <a href={`https://www.google.com/maps?q=${log.gps.lat},${log.gps.lng}`} target="_blank" rel="noreferrer" className="page-link">
           Show on a map
         </a>
       ) : null,
@@ -747,7 +747,7 @@ function TasksTab({ activity, onOpen }: { activity: Activity; onOpen: (id: strin
           return (
             <RelatedRow
               title={
-                <button type="button" onClick={() => onOpen(task.id)} className="text-left underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                <button type="button" onClick={() => onOpen(task.id)} className="page-link text-left">
                   {task.title}
                 </button>
               }

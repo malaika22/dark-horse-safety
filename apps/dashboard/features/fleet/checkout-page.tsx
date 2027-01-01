@@ -404,7 +404,7 @@ export function CheckoutPage() {
                   ) : null}
                   <button
                     type="button"
-                    className="font-sans text-[12px] uppercase text-[#8EB4FF]"
+                    className="page-link font-sans text-[12px] uppercase text-[#E4E4E7]"
                     onClick={() => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)}
                   >
                     View
@@ -656,7 +656,7 @@ function ReportCard({ report, label, onView }: { report: FleetRentalReport; labe
         <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Condition · {report.condition}</p>
       ) : null}
       {onView ? (
-        <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={onView}>
+        <button type="button" className="page-link font-sans text-[12px] uppercase text-[#E4E4E7]" onClick={onView}>
           View
         </button>
       ) : null}

@@ -250,7 +250,7 @@ function AfterCell({ quote }: { quote: QuoteRow }) {
       <>
         <DashboardBadge variant="success">Likely job found</DashboardBadge>
         <span className={cn("block", quiet)}>
-          <RecordLink href={`/crm/quotes/${quote.id}?tab=jobs`} className={plainLink}>{count(possible, "possible job")}</RecordLink>, same item and price
+          <RecordLink href={`/crm/quotes/${quote.id}?tab=jobs`}>{count(possible, "possible job")}</RecordLink>, same item and price
         </span>
       </>
     );
@@ -270,7 +270,6 @@ function AfterCell({ quote }: { quote: QuoteRow }) {
 type QuoteRow = CrmQuote & { toFollowUp?: boolean };
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 const repName = (quote: CrmQuote) => (quote.owner ? [quote.owner.firstName, quote.owner.lastName].filter(Boolean).join(" ") || quote.owner.email : quote.ownerName) || null;
 /** A client quote has no answer on file: "Sent" alone could read as if one is still expected. */
 const statusWords = ({ status, after }: CrmQuote) => (status === "SENT" && after !== "JOB" ? "Sent, no answer on file" : quoteStatus(status).label);
@@ -284,7 +283,7 @@ const COLUMNS: RecordColumn<QuoteRow>[] = [
       const person = contact?.fullName ?? sourceContact?.name;
       return (
         <>
-          {customer ? <RecordLink href={`/crm/accounts/${customer.id}`} className={plainLink}>{nameCase(customer.name)}</RecordLink> : <span className={quiet}>No customer</span>}
+          {customer ? <RecordLink href={`/crm/accounts/${customer.id}`}>{nameCase(customer.name)}</RecordLink> : <span className={quiet}>No customer</span>}
           {person ? <span className={cn("block", quiet)}>{personCase(person)}</span> : null}
         </>
       );

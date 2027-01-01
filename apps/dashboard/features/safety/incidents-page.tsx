@@ -107,7 +107,7 @@ export function IncidentsPage() {
   }, [debouncedQuery, url.sort, url.dir, url.chip, applied, refresh]);
 
   const columns: DashboardDataTableColumn<IncidentListRow>[] = [
-    { id: "id", className: "min-w-[150px] whitespace-nowrap", header: "INCIDENT ID", cell: (row) => <span className="underline">{row.id}</span> },
+    { id: "id", className: "min-w-[150px] whitespace-nowrap", header: "INCIDENT ID", cell: (row) => row.id },
     { id: "location", className: "min-w-[100px] max-w-[130px]", header: "LOCATION / WELL", cell: (row) => <>{row.location}<br />{row.well}</> },
     { id: "customer", className: "min-w-[90px] max-w-[110px]", header: "CUSTOMER", cell: (row) => row.customer },
     { id: "type", className: "min-w-[80px] max-w-[100px]", header: "TYPE", cell: (row) => row.type },

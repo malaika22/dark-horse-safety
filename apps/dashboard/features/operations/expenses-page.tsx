@@ -43,7 +43,7 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
       return (
         <>
           {/* The whole row opens too; the button is for the keyboard and for screen readers. */}
-          <button type="button" onClick={() => pushUrl({ open: row.id })} className="text-left font-[510] underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <button type="button" onClick={() => pushUrl({ open: row.id })} className="page-link text-left font-[510]">
             {row.merchant ? nameCase(row.merchant) : (reason ?? "No vendor given")}
           </button>
           {reason && row.merchant && row.merchant.toLowerCase() !== reason.toLowerCase() ? <div className="text-[13px] text-[#A1A1AA]">{reason}</div> : null}

@@ -16,7 +16,6 @@ export const href = (path: string, params: Record<string, string | undefined | n
   const search = new URLSearchParams(Object.entries(params).filter((p): p is [string, string] => Boolean(p[1])));
   return search.size ? `${path}?${search}` : path;
 };
-export const link = "underline decoration-[#52525B] underline-offset-2 hover:decoration-current focus-visible:decoration-current";
 
 export const Quiet = ({ children }: { children: React.ReactNode }) => <span className="text-[#A1A1AA]">{children}</span>;
 

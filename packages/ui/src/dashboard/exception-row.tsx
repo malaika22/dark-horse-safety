@@ -102,7 +102,7 @@ export function DashboardExceptionRow({
         <button
           type="button"
           onClick={onAction}
-          className="shrink-0 self-start font-sans text-[13px] font-normal uppercase leading-none text-[#E4E4E7] underline decoration-[#E4E4E7]/70 underline-offset-4 transition-opacity hover:opacity-80 md:self-auto md:text-[14px]"
+          className="action-link shrink-0 self-start font-sans text-[13px] font-normal uppercase leading-none md:self-auto md:text-[14px]"
         >
           {action}
         </button>

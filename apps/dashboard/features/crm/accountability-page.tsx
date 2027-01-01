@@ -360,7 +360,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
 }
 
 const WEEKLY_COLUMNS: DashboardDataTableColumn<WeeklyReportRow>[] = [
-  { id: "week", header: "Week ending", width: "13%", cell: (row) => <div><p>{row.weekLabel}</p><p className={`text-[12px] underline ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted {row.submittedLabel}</p></div> },
+  { id: "week", header: "Week ending", width: "13%", cell: (row) => <div><p>{row.weekLabel}</p><p className={`text-[12px] ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted {row.submittedLabel}</p></div> },
   { id: "rep", header: "Rep", width: "9%", cell: (row) => row.rep },
   { id: "wins", header: "Wins", width: "15%", cell: (row) => <p className="line-clamp-2">{row.wins}</p> },
   { id: "issues", header: "Issues", width: "8%", cell: (row) => String(row.issuesCount) },

@@ -239,7 +239,6 @@ function SalesFiltersDrawer({
 }
 
 const QUIET = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 function combineDueAt(date: string, time: string) {
   return yardDateTimeToIso(`${date}T${time || "10:00"}`);
@@ -532,7 +531,7 @@ function SalesList() {
             className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#E4E4E7]"
           />
           <div className="min-w-0">
-            <RecordLink href={`/crm/sales/${row.id}`} className={plainLink}>
+            <RecordLink href={`/crm/sales/${row.id}`}>
               {row.byApp ?? (row.customer ? nameCase(row.customer) : row.contact ? personCase(row.contact) : <span className={QUIET}>No company named</span>)}
             </RecordLink>
             {row.byApp && row.customer ? <span className={cn("block", QUIET)}>{nameCase(row.customer)}</span> : null}

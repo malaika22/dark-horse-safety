@@ -888,7 +888,6 @@ export function EodReportsPage() {
           <DashboardTablePrimaryCell
             title={row.reportId}
             subtitle={row.submittedTime}
-            underline
           />
         ),
       },
