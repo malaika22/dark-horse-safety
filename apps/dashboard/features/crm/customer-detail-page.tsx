@@ -309,7 +309,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
               empty: !counts.equipment && {
                 title: "No equipment of their own on file",
                 later: "Equipment this customer owns and you inspect for them shows here.",
-                link: { label: "All customer-owned equipment", href: "/fleet/customer-owned-equipment" },
+                link: { label: "All customers' equipment", href: "/fleet/customer-owned-equipment" },
               },
               render: () => <EquipmentTab customer={customer} />,
             },

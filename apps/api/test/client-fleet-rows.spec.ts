@@ -141,7 +141,7 @@ describeWithDatabase('client fleet rows stay as the client wrote them', () => {
   it('a new interval and out of service are kept beside the calibration', async () => {
     await unchanged(async () => {
       await ok('post', `/fleet/calibration/${ids.calibration}/adjust-frequency`, { frequencyDays: 60 });
-      await ok('post', '/fleet/assets/bulk', { codes: [client], action: 'OUT_OF_SERVICE' });
+      await ok('post', '/fleet/assets/bulk', { codes: [client], action: 'OUT_OF_SERVICE', reason: 'QA BROKEN' });
       await ok('post', `/fleet/calibration/${ids.calibration}/out-of-service`, {});
     });
     expect(await ok('get', `/fleet/calibration/${ids.calibration}`)).toMatchObject({ frequencyDays: 60, status: 'OUT_OF_SERVICE' });

@@ -1,4 +1,5 @@
 import { CustomerOwnedStatus, Prisma } from '@prisma/client';
+import type { PrismaService } from '../../prisma/prisma.service';
 import {
   yardDayRangeWhere,
   yardTodayYmd,
@@ -94,3 +95,27 @@ export function coStatusWhere(
         : [addDays(today, 31), '2999-12-31'];
   return { AND: [ok, yardDayRangeWhere('nextDueAt', from, to)] };
 }
+
+/**
+ * Every check of a device is a row of its own; a check added in the app names its device's first row in its extra
+ * (`deviceId`). These are the rows with a newer check beside them: lists and counts leave them out, so a device counts once.
+ */
+export async function olderCheckIds(prisma: PrismaService) {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM (
+      SELECT e.id, row_number() OVER (
+        PARTITION BY COALESCE(x.extra->>'deviceId', e.id)
+        ORDER BY e."lastInspectionAt" DESC NULLS LAST, e."createdAt" DESC, e.id) AS n
+      FROM "CustomerOwnedEquipment" e LEFT JOIN "FleetCustomerOwnedExtra" x ON x."equipmentId" = e.id
+      WHERE e."archivedAt" IS NULL) checks
+    WHERE n > 1`;
+  return rows.map((row) => row.id);
+}
+
+/** The devices as they were last checked. */
+export const latestChecks = async (
+  prisma: PrismaService,
+): Promise<Prisma.CustomerOwnedEquipmentWhereInput> => ({
+  archivedAt: null,
+  id: { notIn: await olderCheckIds(prisma) },
+});

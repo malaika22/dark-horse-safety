@@ -612,6 +612,9 @@ export function StockTab({ truck, menu, onAdd }: { truck: FleetTruckDetail; menu
                   {item.qty}
                   {item.unit ? ` ${item.unit.toLowerCase()}` : ""}
                 </span>
+                {item.formCount ? (
+                  <span className="block text-[13px] text-[#A1A1AA]">The form said {item.formCount.note ? <>&ldquo;{item.formCount.note}&rdquo;</> : item.formCount.qty ? "yes" : "no"}</span>
+                ) : null}
                 {item.countNote ? <span className="block text-[13px] text-[#A1A1AA]">Form says &ldquo;{item.countNote}&rdquo;</span> : null}
               </>
             ),

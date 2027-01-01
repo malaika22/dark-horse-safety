@@ -2,228 +2,123 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
+import { DashboardSelectField, DashboardTextAreaField, DashboardToolbarButton, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail, type FleetAssetMoveResult } from "@/lib/fleet-api";
-import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
-import { formatYardDateTime } from "@/lib/yard-time";
+import { toastSuccess } from "@/lib/toast";
 import { FormSkeleton } from "@/features/loading/skeletons";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useRecordData } from "@/features/records/record-list";
+import { Facts, RecordLink, RecordPanel } from "@/features/records/record-parts";
+import { FleetForm } from "./fleet-form";
+import { assetHref } from "./truck-tabs";
 
-const control =
-  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
-
-const REASONS = ["REPAIR NEEDED", "JOB ASSIGNMENT", "CALIBRATION", "RESTOCK", "RETURN FROM REPAIR", "OTHER"];
-
-/** Now, in yard (Texas) time with "CT". */
-function stamp() {
-  return formatYardDateTime(new Date().toISOString()).toUpperCase();
-}
+const REASONS = ["JOB ASSIGNMENT", "REPAIR NEEDED", "RETURN FROM REPAIR", "CALIBRATION", "RESTOCK", "OTHER"];
+const NOWHERE = "no truck or yard";
 
 export function AssetMovePage({ code }: { code: string }) {
+  const { data, error, reload } = useRecordData(code, () => fleetApi.getAsset(code));
+  return (
+    <OpsDetailStateGate
+      loading={!data && !error}
+      skeleton={<FormSkeleton what="the asset" back={false} className="space-y-4 bg-shell p-3 sm:p-5" sections={[4]} columns={2} />}
+      error={error}
+      backHref="/fleet/assets"
+      onRetry={reload}
+    >
+      {data ? <MoveForm detail={data} onUndone={reload} /> : null}
+    </OpsDetailStateGate>
+  );
+}
+
+function MoveForm({ detail, onUndone }: { detail: FleetAssetDetail; onUndone: () => void }) {
   const router = useRouter();
-  const { user } = useSession();
-  const [loading, setLoading] = React.useState(true);
+  const { asset, from, places } = detail;
+  const [form, setForm] = React.useState({ to: "", reason: "", notes: "" });
   const [busy, setBusy] = React.useState(false);
-  const [detail, setDetail] = React.useState<FleetAssetDetail | null>(null);
-  const [to, setTo] = React.useState("");
-  const [reason, setReason] = React.useState("");
-  const [parent, setParent] = React.useState("N/A");
-  const [checkedOutTo, setCheckedOutTo] = React.useState("");
-  const [notes, setNotes] = React.useState("");
-  const [when] = React.useState(stamp);
-  const [failure, setFailure] = React.useState("");
-  const [result, setResult] = React.useState<FleetAssetMoveResult | null>(null);
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const [moved, setMoved] = React.useState<FleetAssetMoveResult | null>(null);
+  const page = assetHref(asset.assetCode);
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (event: React.ChangeEvent<HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: event.target.value }),
+  });
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fleetApi.getAsset(code);
-      // The user picks the destination and reason; nothing is preselected.
-      setDetail(res.data);
-    } catch (err) {
-      setFailure(err instanceof Error ? err.message : "Couldn't load this asset");
-    } finally {
-      setLoading(false);
-    }
-  }, [code]);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function confirm() {
-    if (!detail) return;
+  async function run(action: () => Promise<void>) {
     setBusy(true);
-    setFailure("");
+    setFailed(null);
     try {
-      const res = await fleetApi.moveAsset(detail.asset.assetCode, {
-        to,
-        reason,
-        newParentTruck: parent === "N/A" ? "N/A" : parent,
-        checkedOutTo: checkedOutTo || undefined,
-        notes,
-      });
-      setResult(res.data);
+      await action();
     } catch (err) {
-      const from = detail.from?.name || detail.asset.home || "ITS CURRENT LOCATION";
-      const why = err instanceof Error && err.message ? `${err.message}. ` : "";
-      setFailure(`Couldn't complete the move. ${why}Your entries are saved. ${detail.asset.assetCode} is still on ${from}.`);
+      setFailed(err instanceof Error ? err.message : "That did not work");
     } finally {
       setBusy(false);
     }
   }
 
-  async function undo() {
-    if (!result) return;
-    setBusy(true);
-    try {
-      await fleetApi.undoAssetMove(result.assetCode, { from: result.from, to: result.to });
-      setResult(null);
-      await load();
-    } catch (err) {
-      setFailure(err instanceof Error ? err.message : "Couldn't undo the move");
-    } finally {
-      setBusy(false);
-    }
+  if (moved) {
+    return (
+      <FleetForm
+        title={`${moved.assetCode} is now on ${moved.to}`}
+        about={`It was on ${moved.from || NOWHERE}. The move is in the asset's history.`}
+        error={failed}
+        buttons={
+          <>
+            <DashboardToolbarButton
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await fleetApi.undoAssetMove(moved.assetCode, { from: moved.from, to: moved.to });
+                  toastSuccess(`${moved.assetCode} is back on ${moved.from || NOWHERE}`);
+                  setMoved(null);
+                  onUndone();
+                })
+              }
+            >
+              Undo the move
+            </DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" onClick={() => router.push(page)}>Open asset</DashboardToolbarButton>
+          </>
+        }
+      >
+        {null}
+      </FleetForm>
+    );
   }
-
-  if (loading) return <FormSkeleton what="the asset" className="space-y-4 bg-shell p-5" sections={[6]} columns={3} />;
-
-  if (!detail) {
-    return <p className="bg-shell p-6 font-sans text-[13px] uppercase text-[#E06A7A]">{failure || "Asset not found"}</p>;
-  }
-
-  const asset = detail.asset;
-  const from = detail.from;
-  const destination = detail.places.find((place) => place.name === to) ?? null;
-  const trucks = detail.places.filter((place) => place.kind === "TRUCK");
-  const expired = asset.calibration === "EXPIRED";
-  const detailHref = `/fleet/assets/${encodeURIComponent(asset.assetCode)}`;
 
   return (
-    <div className="bg-shell p-5">
-      <h1 className="mb-4 font-sans text-[18px] font-[590] uppercase text-[#E4E4E7]">Move asset</h1>
-      <section className="space-y-4 rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] text-[#C8C8C8]">▣</div>
-          <div>
-            <div className="font-sans text-[16px] uppercase text-[#E4E4E7]">{asset.name} · {asset.assetCode}</div>
-            <div className="font-sans text-[12px] uppercase text-[#A1A1AA]">{asset.category || asset.equipmentType} · {asset.kind}{asset.technician ? ` · ${asset.technician}` : ""}</div>
-          </div>
-        </div>
-        <div className="grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
-          <PlaceCard label="From · current location" place={from} />
-          <div className="hidden items-center text-[#A1A1AA] md:flex">→</div>
-          <label className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
-            <div className="font-sans text-[12px] uppercase text-[#A1A1AA]">To · new location</div>
-            <DashboardSelect className={`${control} mt-3`} value={to} onChange={(event) => setTo(event.target.value)}>
-              <option value="">Select a truck or location</option>
-              {detail.places.filter((place) => place.name !== from?.name).map((place) => (
-                <option key={place.id} value={place.name}>{place.name}</option>
-              ))}
-            </DashboardSelect>
-            <div className="mt-2 font-sans text-[12px] uppercase text-[#C8C8C8]">
-              {destination ? `${destination.assets} assets${destination.driver ? ` · ${destination.driver}` : ""}` : "Select a location"}
-            </div>
-          </label>
-        </div>
-        {expired ? (
-          <Notice>
-            Calibration expired — moving to a repair bay is recommended before reassigning to a truck.
-          </Notice>
-        ) : null}
-        {asset.repairCode ? (
-          <Notice>
-            This asset has an open repair request ({asset.repairCode}). It will remain linked after the move.
-          </Notice>
-        ) : null}
-        <div className="rounded-lg border-[0.5px] border-[#27272A] p-4">
-          <h2 className="mb-3 font-sans text-[13px] uppercase text-[#E4E4E7]">Move details</h2>
-          <div className="grid gap-3 md:grid-cols-3">
-            <Field label="Reason *">
-              <DashboardSelect className={control} value={reason} onChange={(event) => setReason(event.target.value)}>
-                <option value="">Select a reason</option>
-                {REASONS.map((item) => <option key={item}>{item}</option>)}
-              </DashboardSelect>
-            </Field>
-            <Field label="New parent truck">
-              <DashboardSelect className={control} value={parent} onChange={(event) => setParent(event.target.value)}>
-                <option value="N/A">N/A (yard/repair)</option>
-                {trucks.map((place) => <option key={place.id} value={place.name}>{place.name}</option>)}
-              </DashboardSelect>
-            </Field>
-            <Field label="Checked out to">
-              <DashboardSelect className={control} value={checkedOutTo} onChange={(event) => setCheckedOutTo(event.target.value)}>
-                <option value="">Leave blank for a permanent move</option>
-                {detail.employees.map((employee) => <option key={employee.id} value={employee.name}>{employee.name}</option>)}
-              </DashboardSelect>
-            </Field>
-            <Field label="Date / time">
-              <input className={control} value={when} readOnly />
-            </Field>
-            <Field label="Moved by">
-              {/* The API records the signed-in user. */}
-              <input className={control} value={sessionDisplayName(user)} readOnly />
-            </Field>
-            <Field label="Notes">
-              <textarea className={`${control} h-20 py-2`} value={notes} onChange={(event) => setNotes(event.target.value)} />
-            </Field>
-          </div>
-        </div>
-        {failure ? (
-          <div className="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#6B2A2A] bg-[#2A1515] px-3 py-2">
-            <p className="font-sans text-[12px] uppercase text-[#FF8A9A]">{failure}</p>
-            <button type="button" onClick={() => void confirm()} className="rounded border-[0.5px] border-[#6B2A2A] px-3 py-1 font-sans text-[12px] uppercase text-[#E4E4E7]">Retry</button>
-          </div>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <DashboardToolbarButton onClick={() => router.push(detailHref)}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy || !to || !reason} onClick={() => void confirm()}>
-            {busy ? "Moving" : "Confirm move"}
+    <FleetForm
+      title={`Move ${asset.assetCode}`}
+      about={`${sentenceCase(asset.name)}. Managers only.`}
+      error={failed}
+      buttons={
+        <>
+          <DashboardToolbarButton onClick={() => router.push(page)}>Cancel</DashboardToolbarButton>
+          <DashboardToolbarButton
+            variant="primary"
+            disabled={busy || !form.to || !form.reason}
+            onClick={() => void run(async () => setMoved((await fleetApi.moveAsset(asset.assetCode, { to: form.to, reason: form.reason, notes: form.notes.trim() || undefined })).data))}
+          >
+            {busy ? "Moving" : "Move asset"}
           </DashboardToolbarButton>
+        </>
+      }
+    >
+      <RecordPanel title="Where it goes">
+        <Facts
+          className="mb-4"
+          items={[
+            { label: "From", value: from?.name || asset.home || "No truck or yard" },
+            // A move does not check it in: whoever has it keeps it.
+            { label: "Checked out to", value: asset.checkedOutTo && personCase(asset.checkedOutTo) },
+            { label: "Open repair", value: asset.repairCode && <RecordLink href={`/fleet/repair-requests/${asset.repairId}`}>{asset.repairCode}</RecordLink> },
+          ]}
+        />
+        <div className="grid gap-4 md:grid-cols-2">
+          <DashboardSelectField label="To which truck or yard? *" placeholder="Pick one" options={places.filter(({ name }) => name !== from?.name).map(({ name }) => ({ value: name, label: name }))} {...field("to")} />
+          <DashboardSelectField label="Why? *" placeholder="Pick one" options={REASONS.map((value) => ({ value, label: sentenceCase(value) }))} {...field("reason")} />
+          <DashboardTextAreaField label="Notes" rows={3} maxLength={500} containerClassName="md:col-span-2" {...field("notes")} />
         </div>
-      </section>
-      {result ? (
-        <div className="fixed bottom-4 right-4 z-40 max-w-xl rounded-lg border-[0.5px] border-[#1F6B45] bg-[#10281C] px-4 py-3 shadow-lg">
-          <div className="font-sans text-[13px] uppercase text-[#7DCEA0]">{result.message}</div>
-          <div className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">
-            {result.from || "Previous location"}
-            {result.readinessBefore != null && result.readinessAfter != null
-              ? ` readiness is now ${result.readinessAfter}% (was ${result.readinessBefore}%)`
-              : " was updated"}
-            {result.repairCode ? ` · ${result.repairCode} still linked` : ""}
-          </div>
-          <div className="mt-2 flex gap-3 font-sans text-[12px] uppercase text-[#8EB4FF]">
-            <button type="button" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(result.assetCode)}`)}>View asset</button>
-            {result.fromId ? <button type="button" onClick={() => router.push(`/fleet/trucks/${result.fromId}`)}>View {result.from}</button> : null}
-            <button type="button" disabled={busy} onClick={() => void undo()}>Undo</button>
-          </div>
-        </div>
-      ) : null}
-    </div>
+      </RecordPanel>
+    </FleetForm>
   );
-}
-
-function PlaceCard({ label, place }: { label: string; place: FleetAssetDetail["from"] }) {
-  return (
-    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4">
-      <div className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</div>
-      <div className="mt-3 font-sans text-[16px] uppercase text-[#E4E4E7]">{place?.name ?? "Unassigned"}</div>
-      <div className="mt-1 font-sans text-[12px] uppercase text-[#C8C8C8]">
-        {place ? `${place.unit}${place.driver ? ` · ${place.driver}` : ""} · ${place.assets} assets` : "No current truck or yard"}
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="flex flex-col gap-2">
-      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border-[0.5px] border-[#5A4A1F] bg-[#241E10] px-3 py-2 font-sans text-[12px] uppercase text-[#E8C547]">{children}</div>;
 }
