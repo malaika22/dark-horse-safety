@@ -600,6 +600,9 @@ export class TrainingService {
       throw new NotFoundException('Mentor or mentee not found');
     }
 
+    const paired = await this.prisma.ssePairing.count({ where: { mentorId: dto.mentorId, menteeId: dto.menteeId, status: 'ACTIVE' } });
+    if (paired) throw new BadRequestException('These two are already paired');
+
     const created = await this.prisma.ssePairing.create({
       data: {
         mentorId: dto.mentorId,

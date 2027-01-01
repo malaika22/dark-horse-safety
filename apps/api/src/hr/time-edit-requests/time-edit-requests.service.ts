@@ -9,6 +9,7 @@ import {
   TimeEditRequestType,
 } from '@prisma/client';
 import { orderByFrom, paginate, parsePage } from '../../common/utils/pagination.util';
+import { knownValue } from '../../common/utils/known-value.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dashboardCycle } from '../pay-cycle/cycle-calendar';
 import { APP_ENTRY, refuseClientRow } from '../time-entries/client-rows';
@@ -242,13 +243,13 @@ export class TimeEditRequestsService {
     } else if (query.status === 'DECIDED') {
       and.push({ status: { in: DECIDED } });
     } else if (query.status && query.status !== 'ANY') {
-      and.push({ status: query.status as TimeEditRequestStatus });
+      and.push({ status: knownValue(query.status, TimeEditRequestStatus, 'status') });
     } else {
       and.push({ status: { in: OPEN } });
     }
 
     if (query.type && query.type !== 'ANY') {
-      and.push({ type: query.type as TimeEditRequestType });
+      and.push({ type: knownValue(query.type, TimeEditRequestType, 'request type') });
     }
 
     if (query.q?.trim()) {

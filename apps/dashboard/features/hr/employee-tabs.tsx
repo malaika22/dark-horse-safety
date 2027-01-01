@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { DashboardPagination, DashboardPanel, DashboardToolbarButton, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
+import { assetUrl } from "@/lib/api";
 import { hrApi, type HrEmployeeDetail, type HrEmployeeJob, type HrEmployeeTicket } from "@/lib/hr-api";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
@@ -407,7 +408,7 @@ export function TrainingTab({ person }: { person: HrEmployeeDetail }) {
               ]}
               trailing={
                 record.certificateUrl ? (
-                  <a href={record.certificateUrl} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  <a href={assetUrl(record.certificateUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
                     Certificate
                   </a>
                 ) : record.score ? (

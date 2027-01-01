@@ -14,6 +14,7 @@ import {
   sentenceCase,
   type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
+import { assetUrl } from "@/lib/api";
 import { downloadCsv, hrApi, type HrTrainingDashboard, type HrTrainingRecord } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
 import { openListTab, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
@@ -316,7 +317,7 @@ const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrain
       <>
         {sentenceCase(row.topic)}
         {row.certificateUrl ? (
-          <a href={row.certificateUrl} target="_blank" rel="noreferrer" className="block underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <a href={assetUrl(row.certificateUrl)} target="_blank" rel="noreferrer" className="block underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
             {row.certificateName || "Certificate"}
           </a>
         ) : null}
@@ -414,7 +415,7 @@ function CertificateList({ total, added, onAdd }: HrTrainingDashboard["widgets"]
       header: "File",
       cell: (row) =>
         row.fileUrl ? (
-          <a href={row.fileUrl} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <a href={assetUrl(row.fileUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
             {row.fileName || "Open"}
           </a>
         ) : (

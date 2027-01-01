@@ -261,7 +261,7 @@ export class EmployeesController {
   @Post(':id/terminate')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Complete employee termination' })
-  terminate(@Param('id') id: string) {
-    return this.service.terminate(id);
+  terminate(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.terminate(id, user);
   }
 }

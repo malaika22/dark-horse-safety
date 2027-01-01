@@ -479,8 +479,10 @@ export class EmployeeRecordService {
   }
 
   async training(id: string, manager: boolean) {
-    const [person, rows] = await Promise.all([
+    const [person, certificates, rows] = await Promise.all([
       this.person(id),
+      // Certificates with an uploaded file are made in the app; the client's own have none and repeat a record.
+      this.prisma.trainingCertificate.findMany({ where: { employeeId: id, fileUrl: { not: null } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
       this.prisma.trainingRecord.findMany({
         where: { employeeId: id },
         orderBy: [
@@ -517,6 +519,19 @@ export class EmployeeRecordService {
           status: text(c.status) ?? 'PENDING',
           submissionNumber: null,
           certificateUrl: null,
+        })),
+        ...certificates.map((c) => ({
+          id: c.id,
+          topic: c.label,
+          kind: null,
+          date: null,
+          expiresAt: ymd(c.expiryAt),
+          instructor: null,
+          source: c.issuingBody,
+          score: null,
+          status: c.verification,
+          submissionNumber: null,
+          certificateUrl: c.fileUrl,
         })),
         ...rows.map((r) => ({
           id: r.id,

@@ -6,6 +6,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -25,7 +26,7 @@ export class CreateSupervisorRouteDto {
   @MaxLength(40)
   code?: string;
 
-  @IsString()
+  @Matches(/\S/, { message: 'Name is required' })
   @MaxLength(120)
   name!: string;
 

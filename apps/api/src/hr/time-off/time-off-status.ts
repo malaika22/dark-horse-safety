@@ -1,4 +1,5 @@
 import { Prisma, TimeOffStatus } from '@prisma/client';
+import { knownValue } from '../../common/utils/known-value.util';
 
 /**
  * One rule for which time-off requests still wait for a yes or no, used by every page that counts or decides them.
@@ -28,7 +29,7 @@ export function statusWhere(status?: string): Prisma.TimeOffRequestWhereInput | 
   if (!status || status === 'ANY') return undefined;
   if (status === TimeOffStatus.PENDING) return WAITING_FOR_DECISION;
   if (status === NO_APPROVAL_RECORDED) return { status: TimeOffStatus.PENDING, ...IMPORTED };
-  return { status: status as TimeOffStatus };
+  return { status: knownValue(status, TimeOffStatus, 'status') };
 }
 
 /** Nobody set to cover, and still to come. Over or denied time off needs no cover. */

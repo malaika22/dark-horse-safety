@@ -1,146 +1,157 @@
+import { IsDay, IsLeftOutOrSet, IsOptionalDay } from '../../../common/validators/day.decorator';
 import { Type } from 'class-transformer';
 import {
   IsInt,
-  IsNotEmpty,
   IsNumber,
-  IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
 
 export class UpdateOvertimeRulesDto {
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(24)
   dailyOtThresholdHrs?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(168)
   weeklyOtThresholdHrs?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(10)
   otMultiplier?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(168)
   doubleTimeAfterHrs?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(40)
   minBillableBlock?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(40)
   roundTo?: string;
 }
 
 export class UpdatePtoRulesDto {
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(366)
   annualPtoDays?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(366)
   accrualRatePerPeriod?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(366)
   annualSickDays?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(366)
   carryoverCapDays?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(366)
   noticeRequiredDays?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(120)
   blackout?: string;
 }
 
 export class UpdateCadenceDto {
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(40)
   cadence?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(366)
   cycleLengthDays?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(60)
   lockTime?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(200)
   autoApproveRules?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(366)
   gracePeriodDays?: number;
 }
 
 export class UpdateHolidayDto {
-  @IsOptional()
-  @IsString()
+  @IsLeftOutOrSet()
+  @Matches(/\S/, { message: 'Name is required' })
   @MaxLength(120)
   name?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(24)
   hoursCredited?: number;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   observedOn?: string;
 }
 
 export class AddHolidayDto {
-  @IsString()
-  @IsNotEmpty()
+  @Matches(/\S/, { message: 'Name is required' })
   @MaxLength(120)
   name!: string;
 
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'observedOn must be YYYY-MM-DD' })
+  @IsDay()
   observedOn!: string;
 
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(24)
   hoursCredited!: number;
 }
 

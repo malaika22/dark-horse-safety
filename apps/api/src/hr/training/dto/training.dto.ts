@@ -1,3 +1,4 @@
+import { IsOptionalDay } from '../../../common/validators/day.decorator';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -7,6 +8,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import {
@@ -55,12 +57,10 @@ export class CreateTrainingRecordDto {
   @MaxLength(120)
   instructor?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   completedAt?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   expiryAt?: string;
 
   @IsOptional()
@@ -119,8 +119,7 @@ export class AssignTrainingDto {
   @IsString({ each: true })
   employeeIds!: string[];
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   dueDate?: string;
 
   // No default: the person assigning says why.
@@ -142,12 +141,11 @@ export class CreateCertificateDto {
   @IsString()
   employeeId!: string;
 
-  @IsString()
+  @Matches(/\S/, { message: 'Certificate label is required' })
   @MaxLength(200)
   label!: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   expiryAt?: string;
 
   @IsOptional()
