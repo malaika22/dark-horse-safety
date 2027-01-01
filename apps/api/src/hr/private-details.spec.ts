@@ -305,7 +305,7 @@ describe('private details', () => {
         {
           provide: EmployeesService,
           useFactory: (restricted: RestrictedService, records: EmployeeRecordService) =>
-            new EmployeesService(prisma, {} as never, {} as never, restricted, records),
+            new EmployeesService(prisma, {} as never, {} as never, restricted, records, {} as never),
           inject: [RestrictedService, EmployeeRecordService],
         },
         { provide: EmployeePhoneService, useValue: { show: () => ({}) } },

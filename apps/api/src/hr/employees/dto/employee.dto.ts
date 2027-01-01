@@ -1,13 +1,17 @@
+import { IsLeftOutOrSet, IsOptionalDay } from '../../../common/validators/day.decorator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsEmail,
   IsEnum,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { EmployeeStatus } from '@prisma/client';
@@ -55,8 +59,7 @@ export class EmployeeQueryDto extends ListQueryDto {
   certExpiringWithinDays?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   availableOnDate?: string;
 
   @ApiPropertyOptional()
@@ -81,10 +84,10 @@ export class EmployeeQueryDto extends ListQueryDto {
 }
 
 export class CreateEmployeeDto {
-  @IsString()
+  @Matches(/\S/, { message: 'First name is required' })
   firstName!: string;
 
-  @IsString()
+  @Matches(/\S/, { message: 'Last name is required' })
   lastName!: string;
 
   @ApiPropertyOptional()
@@ -92,7 +95,7 @@ export class CreateEmployeeDto {
   @IsString()
   displayName?: string;
 
-  @IsString()
+  @Matches(/\S/, { message: 'Role is required' })
   roleTitle!: string;
 
   @ApiPropertyOptional({ enum: EmployeeStatus })
@@ -116,8 +119,8 @@ export class CreateEmployeeDto {
   crew?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @ValidateIf((_, value) => value !== undefined && value !== null && value !== '')
+  @IsEmail({}, { message: 'Enter a valid email address' })
   email?: string;
 
   @ApiPropertyOptional()
@@ -131,8 +134,7 @@ export class CreateEmployeeDto {
   homeAddress?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   dateOfBirth?: string;
 
   @ApiPropertyOptional()
@@ -151,8 +153,7 @@ export class CreateEmployeeDto {
   jobTitle?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   hireDate?: string;
 
   @ApiPropertyOptional()
@@ -192,13 +193,11 @@ export class CreateEmployeeDto {
   certificationHeld?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   certIssueDate?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   certExpiryDate?: string;
 
   @ApiPropertyOptional()
@@ -302,7 +301,7 @@ export class UpdateEmployeeDto {
   roleTitle?: string;
 
   @ApiPropertyOptional({ enum: EmployeeStatus })
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsEnum(EmployeeStatus)
   status?: EmployeeStatus;
 
@@ -322,8 +321,8 @@ export class UpdateEmployeeDto {
   crew?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @ValidateIf((_, value) => value !== undefined && value !== null && value !== '')
+  @IsEmail({}, { message: 'Enter a valid email address' })
   email?: string | null;
 
   @ApiPropertyOptional()
@@ -337,8 +336,7 @@ export class UpdateEmployeeDto {
   homeAddress?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   hireDate?: string | null;
 
   @ApiPropertyOptional()
@@ -352,7 +350,7 @@ export class UpdateEmployeeDto {
   payType?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   onLeave?: boolean;
@@ -363,13 +361,13 @@ export class UpdateEmployeeDto {
   bbsThisWeek?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   missingBbs?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   maxClockInRadiusEnabled?: boolean;
@@ -390,8 +388,7 @@ export class UpdateEmployeeDto {
   autoFlagNoShow?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   dateOfBirth?: string | null;
 
   @ApiPropertyOptional()
@@ -415,7 +412,7 @@ export class UpdateEmployeeDto {
   payRate?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   overtimeEligible?: boolean;
@@ -436,13 +433,11 @@ export class UpdateEmployeeDto {
   certificationHeld?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   certIssueDate?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   certExpiryDate?: string | null;
 
   @ApiPropertyOptional()
@@ -457,19 +452,19 @@ export class UpdateEmployeeDto {
   certReminderLeadDays?: number | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsArray()
   @IsString({ each: true })
   assignedEquipment?: string[];
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsArray()
   @IsString({ each: true })
   ppeIssued?: string[];
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   companyCreditCard?: boolean;
@@ -490,19 +485,19 @@ export class UpdateEmployeeDto {
   moduleOverrides?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   mobileAppAccess?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   sendInvite?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Boolean)
   @IsBoolean()
   sseEnabled?: boolean;
@@ -529,18 +524,15 @@ export class UpdateEmployeeDto {
   statusChangeReason?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   statusEffectiveDate?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   payRateEffectiveDate?: string | null;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   supervisorEffectiveDate?: string | null;
 }
 
@@ -569,15 +561,13 @@ export class BulkAssignDto extends BulkEmployeeIdsDto {
 
 export class StartOffboardingDto {
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   lastDay?: string;
 }
 
 export class UpdateOffboardingDto {
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   lastDay?: string;
 
   @ApiPropertyOptional()
@@ -599,17 +589,16 @@ export class OffboardingTaskDto {
 }
 
 export class AddNoteDto {
-  @IsString()
+  @Matches(/\S/, { message: 'Write the note first' })
   text!: string;
 }
 
 export class AddTrainingDto {
-  @IsString()
+  @Matches(/\S/, { message: 'Training name is required' })
   name!: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   expiresAt?: string;
 
   @ApiPropertyOptional()

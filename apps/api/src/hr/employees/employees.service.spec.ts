@@ -21,6 +21,7 @@ function setup(code = 'PAY-0054', displayName = 'Mixed Case, Name') {
     {} as never,
     restricted as unknown as RestrictedService,
     {} as never,
+    {} as never,
   );
   jest.spyOn(service, 'getOne').mockResolvedValue({ data: {} } as never);
   return { prisma, restricted, service };

@@ -533,7 +533,7 @@ export class SalesActivitiesService {
   }
 
   async update(id: string, dto: UpdateSalesActivityDto) {
-    await this.ensureExists(id);
+    const existing = await this.ensureExists(id);
     const createFollowUpTask =
       dto.createFollowUpTask !== undefined
         ? Boolean(dto.createFollowUpTask)
@@ -541,7 +541,8 @@ export class SalesActivitiesService {
     let followUpAt: Date | null | undefined;
     if (dto.followUpAt !== undefined) {
       followUpAt = dto.followUpAt ? new Date(dto.followUpAt) : null;
-    } else if (createFollowUpTask === true) {
+    } else if (createFollowUpTask === true && !existing.followUpAt) {
+      // The edit form always sends the tick but not the date: one already set stays.
       followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     } else if (createFollowUpTask === false) {
       followUpAt = null;
@@ -575,7 +576,7 @@ export class SalesActivitiesService {
           ? { locationId: dto.locationId || null }
           : {}),
         ...(dto.repId !== undefined ? { repId: dto.repId } : {}),
-        ...(dto.repName !== undefined ? { repName: dto.repName.trim() || null } : {}),
+        ...(dto.repName !== undefined ? { repName: dto.repName?.trim() || null } : {}),
         ...(dto.activityAt !== undefined
           ? { activityAt: new Date(dto.activityAt) }
           : {}),
@@ -702,5 +703,6 @@ export class SalesActivitiesService {
         message: 'Sales activity not found',
       });
     }
+    return found;
   }
 }

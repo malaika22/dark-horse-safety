@@ -1,12 +1,14 @@
 import { PartialType } from '@nestjs/swagger';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
   IsNotEmpty,
+  IsLatitude,
+  IsLongitude,
   IsNumber,
   IsOptional,
   IsString,
@@ -14,6 +16,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
 
 export class LocationListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -34,7 +37,7 @@ export class LocationListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
+  @Transform(({ value }) => toOptionalBool(value))
   gpsRequired?: boolean;
 
   @ApiPropertyOptional({ description: 'TX, NM; none: the site has no state' })
@@ -71,12 +74,13 @@ export class LocationListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
+  @Transform(({ value }) => toOptionalBool(value))
   includeArchived?: boolean;
 }
 
 export class CreateLocationDto {
   @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty({ message: 'Enter a location name.' })
   @MaxLength(200)
@@ -104,13 +108,13 @@ export class CreateLocationDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsLatitude({ message: 'Latitude must be between -90 and 90.' })
   @Type(() => Number)
   latitude?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsLongitude({ message: 'Longitude must be between -180 and 180.' })
   @Type(() => Number)
   longitude?: number;
 

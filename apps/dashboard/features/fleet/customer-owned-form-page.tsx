@@ -6,6 +6,7 @@ import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@da
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { CrmLoadFailedState } from "@/features/crm/crm-states";
 import { PageLoader } from "@/features/loading/brand-loader";
 import { useSession } from "@/features/app-shell/session-context";
 import { listBackHref, useDebouncedValue } from "@/lib/use-url-search";
@@ -43,6 +44,8 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
   const { user } = useSession();
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [loading, setLoading] = React.useState(Boolean(id));
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const [version, setVersion] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [customers, setCustomers] = React.useState<Array<{ id: string; name: string }>>([]);
   const [form, setForm] = React.useState({
@@ -100,12 +103,12 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
           photoUrl: row.photoUrl || "",
         });
       } catch (error) {
-        toastApiError(error);
+        setFailed(error instanceof Error ? error.message : "Couldn't load this equipment.");
       } finally {
         setLoading(false);
       }
     })();
-  }, [id]);
+  }, [id, version]);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -159,6 +162,14 @@ export function CustomerOwnedFormPage({ id }: { id?: string }) {
   }
 
   if (loading) return <PageLoader />;
+  // An empty form here would save over the record.
+  if (failed) {
+    return (
+      <div className="bg-shell p-5">
+        <CrmLoadFailedState description={failed} onRetry={() => { setFailed(null); setLoading(true); setVersion((v) => v + 1); }} />
+      </div>
+    );
+  }
   if (!canManage) {
     return (
       <div className="space-y-3 bg-shell p-5">

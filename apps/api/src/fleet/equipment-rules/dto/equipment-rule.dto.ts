@@ -6,6 +6,8 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -15,6 +17,7 @@ import {
   EquipmentRuleStatus,
 } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { IsLeftOutOrSet } from '../../../common/validators/day.decorator';
 
 export class EquipmentRuleListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -47,6 +50,7 @@ export class CreateEquipmentRuleDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1000)
   qty?: number;
 
   @IsOptional()
@@ -82,22 +86,24 @@ export class CreateEquipmentRuleDto {
 }
 
 export class UpdateEquipmentRuleDto {
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(200)
   equipment?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1000)
   qty?: number;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsEnum(EquipmentPerUnit)
   per?: EquipmentPerUnit;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsEnum(EquipmentEnforcement)
   enforcement?: EquipmentEnforcement;
 
@@ -106,7 +112,7 @@ export class UpdateEquipmentRuleDto {
   @MaxLength(500)
   substitutes?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
   @MaxLength(200)
   appliesTo?: string;
@@ -116,18 +122,20 @@ export class UpdateEquipmentRuleDto {
   @MaxLength(500)
   condition?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(200)
   jobType?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsEnum(EquipmentRuleStatus)
   status?: EquipmentRuleStatus;
 }
 
 export class CopyEquipmentRuleDto {
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(200)
   jobType!: string;
 }
@@ -140,6 +148,7 @@ export class AddCustomerOverrideDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1000)
   qty!: number;
 }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isClientRecord, NOT_CLIENT } from '../../common/client-record';
@@ -13,7 +13,7 @@ import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.u
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
 import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
 import { isUnconfirmed } from '../unaccounted/unaccounted.service';
-import { yardYmd } from '../../common/utils/yard-time.util';
+import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { nextCode } from '../../common/services/next-code';
 import { truckJobs } from '../../crm/work-orders/job-trucks';
 
@@ -638,6 +638,15 @@ export class AssetsService {
     const next = normalizeProfile(current, body);
     if (!next.name.trim()) throw new BadRequestException('Asset name is required');
     if (!next.home.trim()) throw new BadRequestException('Home location is required');
+    // Only a newly typed serial: some client assets share one, and must still save.
+    const known = [current.serial, items.find((item) => item.assetCode === key)?.serial].map((one) => (one ?? '').trim().toUpperCase());
+    if (!known.includes(next.serial.trim().toUpperCase())) {
+      const owner = await this.serialOwner(key, next.serial);
+      if (owner) {
+        const serial = [`Serial already registered to ${owner}`];
+        throw new BadRequestException({ code: 'VALIDATION_ERROR', message: serial[0], details: { serial } });
+      }
+    }
     await this.writeProfile(key, next);
     const home = asciiSafe(next.home.trim().toUpperCase());
     // The profile above holds the truck, the name and the serial now; a client's record keeps what is written on it.
@@ -664,6 +673,18 @@ export class AssetsService {
     return this.detail(key);
   }
 
+  /** Another asset that already has this serial number. */
+  private async serialOwner(key: string, value?: string | null) {
+    const serial = asciiSafe(value ?? '').trim();
+    if (!serial) return undefined;
+    const taken = await this.prisma.fleetCalibration.findFirst({
+      where: { serial: { equals: serial, mode: 'insensitive' }, assetCode: { not: key, mode: 'insensitive' }, archivedAt: null },
+      select: { assetCode: true },
+    });
+    if (taken) return taken.assetCode;
+    return (await this.savedProfiles()).find((row) => row.code !== key && row.profile.serial.trim().toUpperCase() === serial.toUpperCase())?.code;
+  }
+
   async create(body: AssetProfileInput & { assetCode?: string }) {
     const items = await this.catalog();
     const requested = asciiSafe(body.assetCode ?? '').trim().toUpperCase();
@@ -672,17 +693,8 @@ export class AssetsService {
     if (items.some((item) => item.assetCode === key)) {
       errors.assetCode = [`${key} already exists. Asset ids must be unique.`];
     }
-    const serial = asciiSafe(body.serial ?? '').trim();
-    if (serial) {
-      const taken = await this.prisma.fleetCalibration.findFirst({
-        where: { serial: { equals: serial, mode: 'insensitive' }, archivedAt: null },
-      });
-      const saved = (await this.savedProfiles()).find(
-        (row) => row.code !== key && row.profile.serial.toUpperCase() === serial.toUpperCase(),
-      );
-      const owner = taken && taken.assetCode.toUpperCase() !== key ? taken.assetCode : saved?.code;
-      if (owner) errors.serial = [`Serial already registered to ${owner}`];
-    }
+    const owner = await this.serialOwner(key, body.serial);
+    if (owner) errors.serial = [`Serial already registered to ${owner}`];
     if (body.calibrationDate && body.nextCalibrationDue && body.nextCalibrationDue <= body.calibrationDate) {
       errors.nextCalibrationDue = ['Must be after the calibration date'];
     }
@@ -721,6 +733,13 @@ export class AssetsService {
     if ((action === 'MOVE' || action === 'ASSIGN') && !asciiSafe(to ?? '').trim()) {
       throw new BadRequestException('Choose a truck or location');
     }
+    // One wrong code is refused before anything moves, not halfway through the list.
+    const items = await this.catalog();
+    for (const code of unique) {
+      const key = this.resolveCode(code, items);
+      // Its page answers 404 for an asset nobody has.
+      if (!items.some((item) => item.assetCode === key)) await this.detail(key);
+    }
     for (const code of unique) {
       if (action === 'MOVE') {
         await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: 'N/A', movedBy });
@@ -730,7 +749,7 @@ export class AssetsService {
         await this.markOut(code, movedBy);
       }
     }
-    return { data: { updated: unique.length, message: asciiSafe(`${unique.length} ASSETS UPDATED`) } };
+    return { data: { updated: unique.length, message: asciiSafe(`${unique.length} ASSET${unique.length === 1 ? '' : 'S'} UPDATED`) } };
   }
 
   async checkout(
@@ -749,6 +768,11 @@ export class AssetsService {
     if (!profile.checkedOutTo && row?.blockingDispatch) {
       throw new BadRequestException(`${key} can't be checked out: ${checkoutBlocks(row.exceptions).join(', ')}`);
     }
+    // The same person again is an extension; somebody else would take it over without a check-in.
+    if (profile.checkedOutTo && profile.checkedOutTo.trim().toUpperCase() !== name.toUpperCase()) {
+      throw new ConflictException(`${key} is checked out to ${profile.checkedOutTo}. Check it in first.`);
+    }
+    if (due?.trim() && due.trim().slice(0, 10) < yardTodayYmd()) throw new BadRequestException('The return date is already past');
     if (!profile.checkedOutTo) {
       profile.checkedOutAt = new Date().toISOString();
       // Allowed, and kept: the asset's notes say it went out with an overdue calibration.
@@ -888,6 +912,7 @@ export class AssetsService {
     if (!known) throw new BadRequestException('Destination is not a truck or location');
     const parentChoice = asciiSafe((body.newParentTruck ?? '').trim().toUpperCase());
     const parent = !parentChoice || parentChoice === 'N/A' ? destination : parentChoice;
+    if (!current.data.places.some((place) => place.name === parent)) throw new BadRequestException(`${parent} is not a truck or location`);
     const before = current.data.from?.readiness ?? null;
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
@@ -938,6 +963,12 @@ export class AssetsService {
     const origin = asciiSafe(from.trim().toUpperCase());
     const destination = asciiSafe(to.trim().toUpperCase());
     if (!origin) throw new BadRequestException('Original location is required');
+    // Only the move that was just made can be undone: a typo, or an older one, must not send the asset somewhere new.
+    const { cards } = await loadFleetPlaces(this.prisma);
+    if (!cards.some((card) => card.name === origin)) throw new BadRequestException(`${origin} is not a truck or location`);
+    if ((await this.readProfile(key)).home.trim().toUpperCase() !== destination) {
+      throw new ConflictException(`${key} is no longer at ${destination || 'that place'}. Reload and move it again.`);
+    }
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
         where: { ...NOT_CLIENT.CALIBRATION, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },

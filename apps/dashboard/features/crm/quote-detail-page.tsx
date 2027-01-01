@@ -28,13 +28,12 @@ import {
   QuoteSentSuccessModal,
   QuoteVersionHistoryModal,
   previewOf,
-  quoteTaxRate,
   type CompareVersionRow,
   type MarkAcceptedPayload,
   type QuoteVersionListItem,
 } from "./quote-flow-modals";
 import type { EditedLine } from "./quote-line-items";
-import { MUTED, ago, plainSubject, quoteStatus, quoteTotals } from "./quote-parts";
+import { MUTED, ago, plainSubject, quoteRates, quoteStatus, quoteTotals } from "./quote-parts";
 import { ActivityTab, FormTab, JobsTab, OtherQuotesTab, OverviewTab } from "./quote-tabs";
 
 const toBase64 = (file: File) =>
@@ -112,8 +111,8 @@ function QuotePage({ quoteId }: { quoteId: string }) {
 
   const status = quote.status.toUpperCase();
   const revision = quote.revision ?? 1;
-  const taxRate = quoteTaxRate(quote.notes);
-  const { total } = quoteTotals(quote.amount, quote.lineItems ?? [], taxRate);
+  const rates = quoteRates(quote.notes);
+  const { total } = quoteTotals(quote.amount, quote.lineItems ?? [], rates);
   const isClient = Boolean(quote.clientForm);
   const salesperson = quote.owner ? [quote.owner.firstName, quote.owner.lastName].filter(Boolean).join(" ") || quote.owner.email : (quote.clientForm?.salesperson ?? quote.ownerName);
   const contactName = quote.contact?.fullName ?? quote.sourceContact?.name ?? null;
@@ -396,8 +395,8 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Overview", render: () => <OverviewTab quote={quote} taxRate={taxRate} canEditItems={!isClient && status !== "CONVERTED"} onSaveItems={saveItems} openTab={setTab} links={links} /> },
-            { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} taxRate={taxRate} links={links} /> },
+            { id: "overview", label: "Overview", render: () => <OverviewTab quote={quote} rates={rates} canEditItems={!isClient && status !== "CONVERTED"} onSaveItems={saveItems} openTab={setTab} links={links} /> },
+            { id: "jobs", label: quote.workOrders.length || !jobs ? "Jobs" : "Possible jobs", count: jobs, render: () => <JobsTab quote={quote} rates={rates} links={links} /> },
             { id: "quotes", label: "Customer's other quotes", count: quote.otherQuotes.length, render: () => <OtherQuotesTab quote={quote} /> },
             { id: "activity", label: "Activity & files", count: activity, render: () => <ActivityTab quote={quote} /> },
             { id: "form", label: "Client's quote form", count: quote.clientForm ? 1 : 0, render: () => <FormTab quote={quote} /> },

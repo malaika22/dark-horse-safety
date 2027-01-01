@@ -1,5 +1,5 @@
 import type { PrismaService } from '../../prisma/prisma.service';
-import { full, pack, registerArray, restoreSaved, saveChanges, whole } from './safety-store';
+import { exclusive, full, pack, readyForChanges, registerArray, restoreSaved, saveChanges, whole } from './safety-store';
 
 type Row = { id: string; status: string };
 
@@ -41,6 +41,17 @@ describe('safety-store', () => {
     rows[1].status = 'CLOSED';
     expect(await saveChanges(prisma)).toBe(1);
     expect(writes).toEqual([{ kind: 'thing', recordKey: 'A', payload: { id: 'A', status: 'CLOSED' } }]);
+  });
+
+  it('holds a change until a reload has ended', async () => {
+    const order: string[] = [];
+    let end!: () => void;
+    const reload = exclusive(() => new Promise<void>((resolve) => (end = resolve)).then(() => void order.push('reload')));
+    const change = readyForChanges().then(() => order.push('change'));
+    await new Promise((resolve) => setImmediate(resolve));
+    end();
+    await Promise.all([reload, change]);
+    expect(order).toEqual(['reload', 'change']);
   });
 
   type Doc = { id: string; status: string; detail?: { audit: string[] } };

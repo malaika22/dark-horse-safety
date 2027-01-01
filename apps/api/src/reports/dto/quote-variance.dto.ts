@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { IsOptionalDay } from '../../common/validators/day.decorator';
 import { IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class QuoteVarianceQueryDto {
@@ -10,12 +11,10 @@ export class QuoteVarianceQueryDto {
   @IsString()
   repId?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   from?: string;
 
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   to?: string;
 
   /** Absolute variance % threshold, e.g. 10 means |pct| >= 10 */

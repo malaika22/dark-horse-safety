@@ -6,7 +6,8 @@ import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowAction
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { RecordLoad } from "@/features/records/record-list";
+import { useLoadFailure } from "@/features/records/load-failed";
 import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
@@ -48,6 +49,7 @@ export function ToolboxTalksPage() {
   const [draft, setDraft] = React.useState(NO_FILTERS);
   const [options, setOptions] = React.useState<{ years: string[]; topics: string[]; facilitators: string[]; locations: string[] }>({ years: [], topics: [], facilitators: [], locations: [] });
   const latest = React.useRef(0);
+  const failure = useLoadFailure();
 
   const paramsKey = JSON.stringify({ q, sort: url.sort, dir: url.dir, chip: url.chip, topic: url.topic, facilitator: url.facilitator, location: url.location, sign: url.sign, range: url.range });
   React.useEffect(() => {
@@ -61,9 +63,9 @@ export function ToolboxTalksPage() {
         setLoaded(true);
       })
       .catch((error) => {
-        if (request === latest.current) toastApiError(error);
+        if (request === latest.current) failure.fail(error);
       });
-  }, [paramsKey]);
+  }, [paramsKey, failure.tries, failure.fail]);
   const [newOpen, setNewOpen] = React.useState(false);
   useSetHeaderActions(
     canManage ? (
@@ -122,14 +124,14 @@ export function ToolboxTalksPage() {
           <button key={id || "all"} type="button" onClick={() => update({ chip: id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${url.chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
         ))}
       </div>
-      <DashboardDataTable
+      {!loaded && failure.error ? <RecordLoad what="toolbox talks" error={failure.error} onRetry={failure.retry} /> : <DashboardDataTable
         columns={columns}
         rows={items}
         getRowId={(row) => row.id}
         emptyMessage={!loaded ? "Loading..." : filtersOn ? "No meetings match this search or filter." : "No toolbox talks yet."}
         onRowClick={(row) => router.push(`/safety/toolbox-talks/${encodeURIComponent(row.id)}`)}
         rowHref={(row) => `/safety/toolbox-talks/${encodeURIComponent(row.id)}`}
-      />
+      />}
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { update(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Topic" value={draft.topic} onChange={(event) => setDraft({ ...draft, topic: event.target.value })} placeholder="ALL" options={options.topics.map((value) => ({ value, label: value }))} />

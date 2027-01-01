@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NOT_CLIENT } from '../../common/client-record';
@@ -391,9 +391,15 @@ export class TrucksService {
       status: dto.status ? asciiSafe(dto.status.trim().toUpperCase()) : 'ACTIVE',
       notes: dto.notes ? asciiSafe(dto.notes.trim()) : null,
     };
-    if (!id) return { data: locationData(await this.prisma.fleetLocation.create({ data })) };
     // The edit URL may carry the slug (andrews-hq) instead of the id.
-    const current = (await this.getLocation(id)).data;
+    const current = id ? (await this.getLocation(id)).data : null;
+    // Assets, trucks and links know a location by its name.
+    const twin = await this.prisma.fleetLocation.findFirst({
+      where: { archivedAt: null, name: { equals: data.name, mode: 'insensitive' }, ...(current ? { id: { not: current.id } } : {}) },
+      select: { id: true },
+    });
+    if (twin) throw new ConflictException(`${data.name} already exists`);
+    if (!current) return { data: locationData(await this.prisma.fleetLocation.create({ data })) };
     const activeYard = (row: { type: string; status: string }) => row.type === 'YARD' && row.status !== 'INACTIVE';
     if (activeYard(current) && !activeYard(data)) {
       const yards = await this.prisma.fleetLocation.count({
@@ -559,7 +565,9 @@ export class TrucksService {
     const row = profile.inventory.find((item) => item.id === itemId);
     if (!row) throw new NotFoundException('Inventory item not found');
     const was = row.qty;
-    row.qty = Math.max(0, row.qty - Math.max(1, Math.round(qty || 1)));
+    const amount = Math.max(1, Math.round(qty || 1));
+    if (was < amount) throw new BadRequestException(`Only ${was} ${row.item} left to issue`);
+    row.qty = was - amount;
     this.audit(profile, { field: `${row.item} ISSUED`, from: String(was), to: String(row.qty), who: actor });
     await this.writeProfile(place, profile);
     return { data: row };
@@ -567,9 +575,11 @@ export class TrucksService {
 
   async moveAsset(id: string, assetCode: string, to: string, why: string, who: string) {
     const from = await this.placeName(id);
-    const destination = asciiSafe(to.trim().toUpperCase());
-    const code = asciiSafe(assetCode.trim().toUpperCase());
-    if (!destination || !code) throw new BadRequestException('Asset and destination are required');
+    if (!to.trim() || !assetCode.trim()) throw new BadRequestException('Asset and destination are required');
+    // Only to a place, and of an asset, the fleet knows: a typo made up a new one.
+    const destination = await this.placeByName(to);
+    if (destination === from) throw new BadRequestException('Pick a different truck or location');
+    const code = this.assets.resolveCode(assetCode, await this.assets.catalog());
     // The asset itself says where it is; a client's record keeps the truck written on it.
     await Promise.all([
       setAssetHome(this.prisma, code, destination),

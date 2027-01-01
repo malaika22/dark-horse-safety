@@ -9,14 +9,7 @@ import {
   IsUUID,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
-
-function toOptionalBool(value: unknown): boolean | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value === 'boolean') return value;
-  if (value === 'true' || value === '1') return true;
-  if (value === 'false' || value === '0') return false;
-  return undefined;
-}
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
 
 export class EodReportListQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ description: 'Rep user id, or the name of a rep with no login' })

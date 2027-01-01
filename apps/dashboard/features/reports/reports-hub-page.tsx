@@ -4,12 +4,15 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
+import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type HubReport, type HubSummary } from "@/lib/safety-records-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { openListTab, pushUrl, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { ReportRuns } from "./report-runs-page";
+
+const CADENCES = ["DAILY", "WEEKLY", "BI-WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL", "PER PAY CYCLE", "ON DEMAND"];
 
 function tone(status: string): DashboardBadgeVariant {
   if (status === "FAILED" || status === "NEEDS MODULE") return "error";
@@ -45,6 +48,9 @@ function ReportTabs() {
 
 function ReportList({ onRun }: { onRun: () => void }) {
   const router = useRouter();
+  const { user } = useSession();
+  // Schedules and custom reports are for admins and supervisors; the API refuses everyone else.
+  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [items, setItems] = React.useState<HubReport[]>([]);
   const [summary, setSummary] = React.useState<HubSummary | null>(null);
   const [query, setQuery] = useUrlSearch();
@@ -83,11 +89,11 @@ function ReportList({ onRun }: { onRun: () => void }) {
       {newOpen ? (
         <div className="absolute right-0 top-11 z-30 w-64 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] p-1">
           <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => { setNewOpen(false); setGenerate(items[0] ?? null); }}>Generate a report · one-off</button>
-          <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => router.push("/reports/build")}>Build custom report</button>
+          {canManage ? <button type="button" className="block w-full rounded px-3 py-2 text-left text-xs uppercase text-white hover:bg-[#27272A]" onClick={() => router.push("/reports/build")}>Build custom report</button> : null}
         </div>
       ) : null}
     </div>,
-    [newOpen, items],
+    [newOpen, items, canManage],
   );
 
   const columns: DashboardDataTableColumn<HubReport>[] = [
@@ -101,12 +107,12 @@ function ReportList({ onRun }: { onRun: () => void }) {
     { id: "status", header: "Status", cell: (row) => <DashboardBadge variant={tone(row.status)}>{row.status}</DashboardBadge> },
     { id: "more", header: "", cell: (row) => (
       <DashboardRowActionMenu items={[
-        { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess("We'll notify you when it's ready"); load(); onRun(); }).catch((error) => toastApiError(error)) },
+        { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess(`${row.name} generated`); load(); onRun(); }).catch((error) => toastApiError(error)) },
         { id: "options", label: "Generate with options", onSelect: () => setGenerate(row) },
-        { id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); setSchedCadence(row.cadence.toUpperCase()); setSchedFormat(/csv/i.test(row.format) ? "CSV" : /xls|excel/i.test(row.format) ? "EXCEL" : "PDF"); } },
+        ...(canManage ? [{ id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); setSchedCadence(row.cadence.toUpperCase()); setSchedFormat(/csv/i.test(row.format) ? "CSV" : /xls|excel/i.test(row.format) ? "EXCEL" : "PDF"); } }] : []),
         { id: "preview", label: "Preview last run", onSelect: () => router.push("/reports/r/" + row.id) },
         { id: "history", label: "View run history", onSelect: () => pushUrl({ q: "", tab: "runs", report: row.id }) },
-        { id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) },
+        ...(canManage ? [{ id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) }] : []),
       ]} />
     ) },
   ];
@@ -141,7 +147,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
           <DashboardSelectField label="Category" value={category} onChange={(event) => setCategory(event.target.value)} options={["PAYROLL", "BILLING", "SAFETY", "OPERATIONS", "CRM", "HR", "FLEET", "FINANCE"].map((value) => ({ value, label: value }))} />
-          <DashboardSelectField label="Cadence" value={cadence} onChange={(event) => setCadence(event.target.value)} options={["DAILY", "WEEKLY", "BI-WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL", "ON DEMAND", "PER PAY CYCLE"].map((value) => ({ value, label: value }))} />
+          <DashboardSelectField label="Cadence" value={cadence} onChange={(event) => setCadence(event.target.value)} options={CADENCES.map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Status" value={status} onChange={(event) => setStatus(event.target.value)} options={["ACTIVE", "DRAFT"].map((value) => ({ value, label: value }))} />
           <DashboardSelectField label="Has recipients" value={recipients} onChange={(event) => setRecipients(event.target.value)} options={[{ value: "SET", label: "Has recipients" }, { value: "NONE", label: "No recipients" }]} />
         </div>
@@ -152,8 +158,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
           <div className="space-y-5">
             <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{schedule.id} · {schedule.category}</p>
             <div>
-              <DashboardSelectField label="Cadence" value={schedCadence} onChange={(event) => setSchedCadence(event.target.value)} options={["Daily", "Weekly", "Bi-weekly", "Monthly", "Quarterly", "On cycle close"].map((c) => ({ value: c.toUpperCase(), label: c }))} />
-              <p className="mt-1.5 font-sans text-[11px] uppercase text-[#A1A1AA]">Daily · weekly · bi-weekly · monthly · quarterly · on cycle close</p>
+              <DashboardSelectField label="Cadence" value={schedCadence} onChange={(event) => setSchedCadence(event.target.value)} options={CADENCES.map((value) => ({ value, label: value }))} />
             </div>
             <div>
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#E4E4E7]">Recipients</span>

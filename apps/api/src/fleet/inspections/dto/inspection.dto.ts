@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -8,6 +8,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   ValidateNested,
@@ -18,6 +19,8 @@ import {
   FleetRepairPriority,
 } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
+import { IsOptionalDay } from '../../../common/validators/day.decorator';
 
 /** The stored statuses, and what happened after a client's inspection that did not simply pass. */
 export const INSPECTION_LIST_STATUSES = [
@@ -59,24 +62,22 @@ export class InspectionListQueryDto extends ListQueryDto {
   inspector?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   from?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   to?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ obj, key }) => toOptionalBool((obj as Record<string, unknown>)[key]))
   @IsBoolean()
   hasLinkedRepair?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ obj, key }) => toOptionalBool((obj as Record<string, unknown>)[key]))
   @IsBoolean()
   payrollBlocking?: boolean;
 }
@@ -102,14 +103,17 @@ export class ApproveInspectionDto {
 
 export class CreateCorrectiveActionDto {
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(500)
   rootCause!: string;
 
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(2000)
   description!: string;
 
   @IsString()
+  @Matches(/\S/, { message: '$property is required' })
   @MaxLength(120)
   assignedTo!: string;
 
@@ -136,7 +140,6 @@ export class ReinspectDto {
 
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
   includeAll?: boolean;
 
   @IsOptional()

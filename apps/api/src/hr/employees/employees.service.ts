@@ -12,6 +12,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { AuthService } from '../../auth/auth.service';
 import { AssetsService } from '../../fleet/assets/assets.service';
+import { knownValue } from '../../common/utils/known-value.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { cycleChecks, payAmounts } from '../payroll-review/cycle-checks';
 import { csvCell } from '../payroll-review/payroll-review.service';
@@ -23,6 +24,7 @@ import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { WAITING_FOR_DECISION } from '../time-off/time-off-status';
 import { EmployeeRecordService, jobsOf, ticketsOf, timeOf, truckOf } from './employee-record.service';
+import { EmployeeAccessService } from './employee-access.service';
 import { RestrictedService, cleanEdits, profileEdits } from './restricted.service';
 import {
   AddNoteDto,
@@ -113,7 +115,7 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
       label: 'Reassign or park truck',
       blocking: false,
       dueDate: shift(-3),
-      status: 'COMPLETE',
+      status: 'PENDING',
     },
     {
       id: 'fleet-return-vehicle',
@@ -137,7 +139,7 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
       label: 'Reassign dispatched jobs',
       blocking: false,
       dueDate: shift(-3),
-      status: 'COMPLETE',
+      status: 'PENDING',
     },
     {
       id: 'hr-time-entries',
@@ -153,7 +155,7 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
       label: 'Resolve open time edit requests',
       blocking: true,
       dueDate: shift(-1),
-      status: 'BLOCKED',
+      status: 'PENDING',
     },
     {
       id: 'hr-oncall',
@@ -177,7 +179,7 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
       label: 'Exit interview',
       blocking: false,
       dueDate: shift(-5),
-      status: 'COMPLETE',
+      status: 'PENDING',
     },
     {
       id: 'exp-submit',
@@ -241,7 +243,7 @@ function defaultOffboardingTasks(lastDay: Date): OffboardingTask[] {
       label: 'Transfer owned records',
       blocking: false,
       dueDate: shift(-4),
-      status: 'COMPLETE',
+      status: 'PENDING',
     },
   ];
 }
@@ -259,6 +261,7 @@ export class EmployeesService {
     private readonly assets: AssetsService,
     private readonly restricted: RestrictedService,
     private readonly records: EmployeeRecordService,
+    private readonly access: EmployeeAccessService,
   ) {}
 
   /** What the employee still holds or owes, read live from fleet, expenses and BBS. */
@@ -480,7 +483,7 @@ export class EmployeesService {
     if (status === NO_RECENT_PAYCHECK) {
       and.push({ status: EmployeeStatus.ACTIVE, ...noRecentPay });
     } else if (status && status !== 'ANY') {
-      and.push({ status: status as EmployeeStatus });
+      and.push({ status: knownValue(status, EmployeeStatus, 'status') });
       if (status === EmployeeStatus.ACTIVE) and.push({ NOT: noRecentPay });
     }
     if (query.role?.trim() && query.role.toUpperCase() !== 'ANY') {
@@ -853,7 +856,10 @@ export class EmployeesService {
       this.prisma.salesTicket.count({ where: ticketsOf(id) }),
       manager ? this.prisma.timeEntry.count({ where: timeOf(id) }) : 0,
       this.records.formCount(id, row.displayName, manager),
-      this.prisma.trainingRecord.count({ where: { employeeId: id } }),
+      Promise.all([
+        this.prisma.trainingRecord.count({ where: { employeeId: id } }),
+        this.prisma.trainingCertificate.count({ where: { employeeId: id, fileUrl: { not: null } } }),
+      ]).then(([records, certificates]) => records + certificates),
       this.prisma.timeOffRequest.count({ where: { employeeId: id, archivedAt: null } }),
       admin ? this.prisma.recordEvent.count({ where: { recordType: { in: ['EMPLOYEE_ACCESS', 'EMPLOYEE'] }, recordId: id } }) : 0,
       this.records.equipmentCount(row),
@@ -1136,6 +1142,15 @@ export class EmployeesService {
       ];
     }
 
+    // Why and from when a status changed has no column of its own; the history keeps it.
+    const statusNote = [
+      dto.status && dto.status !== existing.status ? `Status changed to ${dto.status.replaceAll('_', ' ').toLowerCase()}` : '',
+      dto.statusChangeReason?.trim() ? `reason: ${dto.statusChangeReason.trim().toLowerCase()}` : '',
+      dto.statusEffectiveDate ? `effective ${dto.statusEffectiveDate}` : '',
+    ].filter(Boolean);
+    // Back to work after employment ended: the old end date and checklist no longer apply.
+    const rehired = dto.status === EmployeeStatus.ACTIVE && existing.terminatedAt !== null && existing.terminatedAt !== undefined;
+
     const equipmentTags = dto.assignedEquipment;
     const ppeTags = dto.ppeIssued;
 
@@ -1146,13 +1161,13 @@ export class EmployeesService {
           ? { firstName: dto.firstName.trim() }
           : {}),
         ...(dto.lastName !== undefined
-          ? { lastName: dto.lastName.trim() }
+          ? { lastName: dto.lastName?.trim() ?? '' }
           : {}),
         ...(dto.displayName !== undefined
           ? { displayName: dto.displayName?.trim() || null }
           : {}),
         ...(dto.roleTitle !== undefined
-          ? { roleTitle: dto.roleTitle.trim() }
+          ? { roleTitle: dto.roleTitle?.trim() ?? '' }
           : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
         ...(dto.supervisorId !== undefined
@@ -1277,6 +1292,15 @@ export class EmployeesService {
             }
           : {}),
         ...(restricted.pay_rate ? { payHistory: payHistory as unknown as Prisma.InputJsonValue } : {}),
+        ...(rehired ? { terminatedAt: null, lastDay: null, offboardingStartedAt: null, offboardingTasks: [] } : {}),
+        ...(statusNote.length
+          ? {
+              auditHistory: [
+                { id: `audit-${Date.now()}`, label: statusNote.join(', ').replace(/^./, (c) => c.toUpperCase()) },
+                ...asArray<JsonObj>(existing.auditHistory),
+              ] as Prisma.InputJsonValue,
+            }
+          : {}),
       },
     });
     if (hasRestricted) await this.restricted.update(id, actor, restricted);
@@ -1296,6 +1320,8 @@ export class EmployeesService {
         where: { id, archivedAt: null },
         data: {
           ...(dto.crew ? { crew: dto.crew.trim() } : {}),
+          // Nobody is their own supervisor: the supervisor stays as is when they are in the selection.
+          ...(dto.supervisorId && dto.supervisorId !== id ? { supervisorId: dto.supervisorId } : {}),
           ...(dto.trainingLabel
             ? {
                 certificationHeld: dto.trainingLabel.trim(),
@@ -1305,16 +1331,7 @@ export class EmployeesService {
             : {}),
         },
       });
-      // Nobody is their own supervisor: the supervisor stays as is when they are in the selection.
-      if (dto.supervisorId && dto.supervisorId !== id) {
-        await this.prisma.employee.update({
-          where: { id },
-          data: { supervisorId: dto.supervisorId },
-        });
-        updated += 1;
-      } else {
-        updated += result.count;
-      }
+      updated += result.count;
     }
     return { data: { updated } };
   }
@@ -1452,6 +1469,10 @@ export class EmployeesService {
       where: { id, archivedAt: null },
     });
     if (!row) throw new NotFoundException('Employee not found');
+    // Started before: the same checklist, with what is already ticked off.
+    if (row.offboardingStartedAt && asArray(row.offboardingTasks).length) {
+      return dto.lastDay ? this.updateOffboarding(id, { lastDay: dto.lastDay }) : { data: await this.offboardingPayload(row) };
+    }
 
     const lastDay = dto.lastDay
       ? new Date(`${dto.lastDay}T12:00:00.000Z`)
@@ -1524,6 +1545,11 @@ export class EmployeesService {
     const lastDay = dto.lastDay
       ? new Date(`${dto.lastDay}T12:00:00.000Z`)
       : row.lastDay;
+    if (dto.lastDay && lastDay && lastDay.getTime() !== row.lastDay?.getTime()) {
+      // The due dates count from the last day.
+      const due = new Map(defaultOffboardingTasks(lastDay).map((t) => [t.id, t.dueDate]));
+      tasks = tasks.map((t) => ({ ...t, dueDate: due.get(t.id) ?? t.dueDate }));
+    }
 
     const updated = await this.prisma.employee.update({
       where: { id },
@@ -1559,11 +1585,12 @@ export class EmployeesService {
     };
   }
 
-  async terminate(id: string) {
+  async terminate(id: string, actor: AuthUser) {
     const row = await this.prisma.employee.findFirst({
       where: { id, archivedAt: null },
     });
     if (!row) throw new NotFoundException('Employee not found');
+    if (row.terminatedAt && row.status === EmployeeStatus.OFFLINE) throw new BadRequestException('This person’s employment has already ended');
 
     const audit = asArray<JsonObj>(row.auditHistory);
     audit.unshift({
@@ -1572,16 +1599,19 @@ export class EmployeesService {
       label: 'Employment terminated',
     });
 
-    await this.prisma.employee.update({
-      where: { id },
-      data: {
-        status: EmployeeStatus.OFFLINE,
-        onLeave: false,
-        terminatedAt: new Date(),
-        assignedTruck: null,
-        auditHistory: audit as Prisma.InputJsonValue,
-      },
-    });
+    // The login goes in the same step: nobody who left can still sign in.
+    await this.access.endEmployment(id, actor, (tx) =>
+      tx.employee.update({
+        where: { id },
+        data: {
+          status: EmployeeStatus.OFFLINE,
+          onLeave: false,
+          terminatedAt: new Date(),
+          assignedTruck: null,
+          auditHistory: audit as Prisma.InputJsonValue,
+        },
+      }),
+    );
     return this.getOne(id);
   }
 

@@ -5,7 +5,8 @@ import { Prisma } from '@prisma/client';
  * a user id or, for a rep with no user, that name; these filters take either. A row with a user is never matched by
  * name.
  */
-const named = (rep: string) => ({ equals: rep, mode: Prisma.QueryMode.insensitive });
+// Prisma matches without case through ILIKE, where \ % and _ mean something else than themselves.
+const named = (rep: string) => ({ equals: rep.replace(/[\\%_]/g, '\\$&'), mode: Prisma.QueryMode.insensitive });
 
 export const activityRepWhere = (rep: string): Prisma.SalesActivityWhereInput => ({
   OR: [{ repId: rep }, { repId: null, repName: named(rep) }],

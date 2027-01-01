@@ -1,3 +1,4 @@
+import { IsDay } from '../../../common/validators/day.decorator';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -25,12 +26,14 @@ export class OnCallMonthQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(2000)
+  @Max(2100)
   year?: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(12)
   month?: number;
 }
 
@@ -96,10 +99,10 @@ export class CreateOnCallSwapDto {
 }
 
 export class GenerateOnCallDto {
-  @IsString()
+  @IsDay()
   fromDate!: string;
 
-  @IsString()
+  @IsDay()
   toDate!: string;
 
   @IsOptional()

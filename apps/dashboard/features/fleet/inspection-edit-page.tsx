@@ -28,6 +28,8 @@ export function InspectionEditPage() {
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [data, setData] = React.useState<FleetInspectionDetail | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [version, setVersion] = React.useState(0);
   const [reason, setReason] = React.useState("");
   const [details, setDetails] = React.useState("");
   const [findingsSummary, setFindingsSummary] = React.useState("");
@@ -51,7 +53,7 @@ export function InspectionEditPage() {
         }
         setEdits(map);
       } catch (err) {
-        if (!cancelled) toastApiError(err);
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Couldn't load this inspection.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -59,7 +61,7 @@ export function InspectionEditPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, version]);
 
   async function save() {
     if (!data) return;
@@ -78,7 +80,7 @@ export function InspectionEditPage() {
       const res = await fleetApi.editInspection(data.id, {
         reason: reason.trim(),
         details: details.trim(),
-        findingsSummary: findingsSummary.trim() || undefined,
+        findingsSummary: findingsSummary.trim(),
         result: overrideResult || undefined,
         // Only a recorded checklist is sent; the editor's name comes from the sign-in on the server.
         checklistItems: checklistItems.length ? checklistItems : undefined,
@@ -103,8 +105,11 @@ export function InspectionEditPage() {
     return (
       <div className="bg-shell p-5">
         <p className="mb-3 font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">
-          Inspection not found.
+          {loadError ?? "Inspection not found."}
         </p>
+        <DashboardToolbarButton className="mr-2" onClick={() => { setLoadError(null); setVersion((v) => v + 1); }}>
+          Try again
+        </DashboardToolbarButton>
         <DashboardToolbarButton onClick={() => router.push("/fleet/inspections")}>
           Back
         </DashboardToolbarButton>

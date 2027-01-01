@@ -17,6 +17,16 @@ export function fleetBadgeTone(tone: string): DashboardBadgeVariant {
   return "neutral";
 }
 
+/** Every row of a paged list, for an export: the API gives at most 100 at a time. */
+export async function everyPage<T>(load: (page: string) => Promise<{ data: { items: T[]; total: number } }>) {
+  const rows: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const { items, total } = (await load(String(page))).data;
+    rows.push(...items);
+    if (!items.length || rows.length >= total) return rows;
+  }
+}
+
 export function downloadCsv(filename: string, header: string[], rows: Array<Array<string | number | null | undefined>>) {
   const lines = [header, ...rows].map((row) =>
     row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(","),

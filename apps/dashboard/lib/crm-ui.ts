@@ -57,6 +57,14 @@ export function parseMoney(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/**
+ * An emptied field in an edit form. JSON drops `undefined`, so the API would keep the old value; `null` clears it.
+ * Leave a key out of `body` when the edit must not touch that field.
+ */
+export function clearEmptied(body: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(body).map(([key, value]) => [key, value === undefined ? null : value]));
+}
+
 export function toIsoDate(value: string): string | undefined {
   const v = value.trim();
   if (!v) return undefined;

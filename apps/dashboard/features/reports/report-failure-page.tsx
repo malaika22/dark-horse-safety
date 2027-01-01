@@ -5,21 +5,19 @@ import { useParams, useRouter } from "next/navigation";
 import { DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type ReportFailure } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 
 export function ReportFailurePage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [row, setRow] = React.useState<ReportFailure | null>(null);
+  const failure = useLoadFailure();
   React.useEffect(() => {
     if (!params.id) return;
-    safetyRecordsApi.reportRun(params.id).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
-  }, [params.id]);
+    safetyRecordsApi.reportRun(params.id).then((res) => setRow(res.data)).catch(failure.fail);
+  }, [params.id, failure.tries, failure.fail]);
   if (!row) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading failure...</p>
-      </div>
-    );
+    return <LoadPage what="run" failure={failure} />;
   }
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

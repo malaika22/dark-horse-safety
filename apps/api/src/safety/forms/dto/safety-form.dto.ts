@@ -1,3 +1,4 @@
+import { SafetyFormStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   Allow,
@@ -20,7 +21,7 @@ export class SafetyFormListQueryDto {
   q?: string;
 
   @IsOptional()
-  @IsString()
+  @IsIn(['', ...Object.values(SafetyFormStatus)])
   status?: string;
 }
 
@@ -180,7 +181,8 @@ export class SafetyFormSectionDto {
 export class UpdateSafetyFormDto {
   @IsOptional()
   @IsString()
-  @MinLength(1)
+  @Matches(/\S/, { message: 'Give the form a name' })
+  @MaxLength(120)
   title?: string;
 
   @IsOptional()

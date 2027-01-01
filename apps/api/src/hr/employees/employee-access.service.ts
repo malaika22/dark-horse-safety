@@ -346,6 +346,28 @@ export class EmployeeAccessService {
     });
   }
 
+  /**
+   * Employment ends: `save` and turning off the login happen together or not at all. Supervisors may end employment too,
+   * but only an admin can take away an admin's login.
+   */
+  async endEmployment(id: string, actor: AuthUser, save: (tx: Tx) => Promise<unknown>) {
+    const userId = await this.prisma.$transaction(async (tx) => {
+      const { userId } = await this.person(tx, id);
+      if (userId) {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE role = 'ADMIN' OR id = ${userId} ORDER BY id FOR UPDATE`;
+        const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+        this.assertNotSelf(user, actor, 'You cannot end your own employment');
+        if (user.role === UserRole.ADMIN && !(await isActiveAdmin(this.prisma, actor.id)))
+          throw new ForbiddenException("Only an admin can end an admin's employment");
+        if (user.status !== AccountStatus.DISABLED)
+          await this.turnOff(tx, await this.person(tx, id), user, actor, 'DISABLE', 'Employment ended');
+      }
+      await save(tx);
+      return userId;
+    });
+    if (userId) forgetUser(this.prisma, userId);
+  }
+
   /** Nothing is deleted. Turned on again, it is a waiting sign-up as before. */
   async refuseSignUp(
     userId: string,

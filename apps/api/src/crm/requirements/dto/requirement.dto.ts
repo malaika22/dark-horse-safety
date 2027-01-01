@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import { EnforcementLevel } from '@prisma/client';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
 
 export class RequirementListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -39,7 +40,7 @@ export class RequirementListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
+  @Transform(({ value }) => toOptionalBool(value))
   includeArchived?: boolean;
 }
 

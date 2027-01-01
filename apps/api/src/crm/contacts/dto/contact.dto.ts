@@ -1,6 +1,6 @@
 import { PartialType } from '@nestjs/swagger';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
 
 export class ContactListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
@@ -67,7 +68,7 @@ export class ContactListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
+  @Transform(({ value }) => toOptionalBool(value))
   includeArchived?: boolean;
 }
 
@@ -89,6 +90,7 @@ export class ContactCustomerLinkDto {
 
 export class CreateContactDto {
   @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty({ message: 'Enter a full name.' })
   @MaxLength(200)

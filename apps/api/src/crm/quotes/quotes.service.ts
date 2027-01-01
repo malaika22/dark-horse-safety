@@ -29,6 +29,7 @@ import { countQuotes, quoteFacts } from './quote-list';
 import { billedByJob } from '../common/job-billing';
 import { lineUnit } from '../work-orders/work-order-detail';
 import { chargedOn } from './quote-data-match';
+import { discountTaken, otherCharges, quoteAmount, quoteDiscountPct } from './quote-discount.util';
 import { draftNotes, formLineDetails, notesBeyondForm, readQuoteForm, type QuoteForm, type QuoteFormRow } from './quote-form.util';
 import { byLikelihood, matchContacts, matchJob, mayHaveComeFrom } from './quote-jobs.util';
 import { quoteSubject } from './quote-subject.util';
@@ -52,6 +53,8 @@ const SORT_MAP: Record<string, string> = {
   status: 'status',
   expiresAt: 'expiresAt',
 };
+
+const itemsSum = (lines: { amount: unknown }[]) => lines.reduce((sum, line) => sum + Number(line.amount), 0);
 
 function moneyLabel(value: number | null | undefined) {
   if (value == null || !Number.isFinite(Number(value))) return '—';
@@ -97,12 +100,13 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 /**
  * Lines from an edit save. A line whose item, quantity and rate match a stored line keeps that line's text and
  * amount (imported amounts can differ from qty × rate); other lines are qty × rate. The new total keeps the
- * client's other charges (stored total minus its lines). `changed` is false when the edit left every line as it was.
+ * client's other charges (stored total minus its lines) and takes the discount off. `changed` is false when the edit left every line as it was.
  */
 export function mergeQuoteLines(
   storedAmount: unknown,
   stored: StoredQuoteLine[],
   incoming: { item: string; quantity?: number; rate: number }[],
+  discount: { from: number; to: number } = { from: 0, to: 0 },
 ) {
   const unused = stored.map((line) => ({ line, key: lineKey(line.item, line.quantity, line.rate) }));
   const lines = incoming.map((line, sortOrder) => {
@@ -120,8 +124,7 @@ export function mergeQuoteLines(
   const changed =
     lines.length !== stored.length ||
     lines.some((l, i) => lineKey(l.item, l.quantity, l.rate) !== lineKey(stored[i]!.item, stored[i]!.quantity, stored[i]!.rate));
-  const sum = (rows: { amount: unknown }[]) => rows.reduce((total, row) => total + Number(row.amount), 0);
-  const amount = cents(Number(storedAmount) - sum(stored) + sum(lines));
+  const amount = quoteAmount(itemsSum(lines), discount.to, otherCharges(storedAmount, itemsSum(stored), discount.from));
   return { lines, changed, amount };
 }
 
@@ -214,13 +217,14 @@ export class QuotesService {
     notes?: string | null;
   }) {
     const lines = quote.lineItems ?? [];
-    const subtotal = lines.reduce((sum, line) => sum + Number(line.amount), 0);
+    const subtotal = itemsSum(lines);
     const taxRate = quoteTaxRate(quote.notes);
-    const discountPct = 0;
-    const discountAmt = subtotal * (discountPct / 100);
+    const notedPct = quoteDiscountPct(quote.notes);
+    const discountPct = discountTaken(quote.amount, subtotal, notedPct) ? notedPct : 0;
+    const discountAmt = cents(subtotal * (discountPct / 100));
     const taxable = Math.max(0, subtotal - discountAmt);
     const tax = taxable * taxRate;
-    // amount is the saved total before tax (imported quotes have no tax).
+    // amount is the saved total after the discount, before tax (imported quotes have no tax).
     const total = Number(quote.amount) + tax;
     return {
       subtotal,
@@ -292,8 +296,19 @@ export class QuotesService {
     return quantity * rate;
   }
 
-  /** Moves the saved total by a line's change, so an imported quote's other charges (total minus lines) stay. */
-  private shiftAmount(quoteId: string, delta: number) {
+  /** Moves the saved total by a line's change, less the discount, so an imported quote's other charges (total minus lines) stay. */
+  private async shiftAmount(quoteId: string, delta: number) {
+    const quote = await this.prisma.quote.findUnique({
+      where: { id: quoteId },
+      select: { amount: true, notes: true, lineItems: { select: { amount: true } } },
+    });
+    const pct = quoteDiscountPct(quote?.notes);
+    if (quote && pct) {
+      // The line is saved already: take its change off again to see what the old total held.
+      const items = itemsSum(quote.lineItems);
+      const amount = quoteAmount(items, pct, otherCharges(quote.amount, cents(items - delta), pct));
+      return this.prisma.quote.update({ where: { id: quoteId }, data: { amount } });
+    }
     return this.prisma.quote.update({
       where: { id: quoteId },
       data: { amount: { increment: delta } },
@@ -581,7 +596,7 @@ export class QuotesService {
         sortOrder: index,
       };
     });
-    const amount = lineItems.reduce((sum, line) => sum + line.amount, 0);
+    const amount = quoteAmount(itemsSum(lineItems), quoteDiscountPct(dto.notes));
     const quote = await this.prisma.quote.create({
       data: {
         quoteNumber,
@@ -613,17 +628,20 @@ export class QuotesService {
     );
 
     // Saving the edit form resends every line; unchanged lines must keep the client's stored amounts and total.
-    const merged =
-      dto.lineItems === undefined
-        ? null
-        : mergeQuoteLines(
-            existing.amount,
-            await this.prisma.quoteLineItem.findMany({ where: { quoteId: id }, orderBy: { sortOrder: 'asc' } }),
-            dto.lineItems,
-          );
+    const discount = { from: quoteDiscountPct(existing.notes), to: quoteDiscountPct(dto.notes === undefined ? existing.notes : dto.notes) };
+    const newDiscount = discount.from !== discount.to;
+    const stored =
+      dto.lineItems === undefined && !newDiscount
+        ? []
+        : await this.prisma.quoteLineItem.findMany({ where: { quoteId: id }, orderBy: { sortOrder: 'asc' } });
+    const merged = dto.lineItems === undefined ? null : mergeQuoteLines(existing.amount, stored, dto.lineItems, discount);
     const hasLines = merged?.changed ?? false;
     const lineItems = merged?.lines ?? [];
-    if (hasLines) await this.refuseClientLines(existing.quoteNumber);
+    if (hasLines || newDiscount) await this.refuseClientLines(existing.quoteNumber);
+    // A form save takes the discount off; so does a change of the discount alone.
+    const total = merged?.amount ?? quoteAmount(itemsSum(stored), discount.to, otherCharges(existing.amount, itemsSum(stored), discount.from));
+    const takesDiscount = newDiscount || (merged !== null && discount.to > 0);
+    const amount = hasLines || (takesDiscount && total !== Number(existing.amount)) ? total : undefined;
 
     const quote = await this.prisma.$transaction(async (tx) => {
       if (dto.customerId && dto.customerId !== existing.customerId) await this.refuseWithJobs(tx, id);
@@ -635,8 +653,6 @@ export class QuotesService {
           });
         }
       }
-
-      const amount = hasLines ? merged?.amount : undefined;
 
       return tx.quote.update({
         where: { id },
@@ -662,7 +678,7 @@ export class QuotesService {
       });
     });
 
-    if (hasLines) {
+    if (amount !== undefined) {
       await this.captureVersion(id, { bump: true, status: quote.status });
     } else {
       await this.captureVersion(id, { status: quote.status });
@@ -854,7 +870,7 @@ export class QuotesService {
     const withTax = (v: typeof left): Snap => {
       const snap = (v.snapshot ?? {}) as Snap;
       const subtotal = snap.subtotal ?? Number(v.amount);
-      const tax = subtotal * taxRate;
+      const tax = (subtotal - cents(subtotal * ((snap.discount ?? 0) / 100))) * taxRate;
       return { ...snap, subtotal, taxRate, tax, total: Number(v.amount) + tax };
     };
     const leftSnap = withTax(left);
@@ -905,7 +921,7 @@ export class QuotesService {
       },
     ];
     // The client's saved total minus its lines (5 imported quotes), shown so the totals add up.
-    const other = (snap: Snap, v: typeof left) => cents(Number(v.amount) - (snap.subtotal ?? Number(v.amount)));
+    const other = (snap: Snap, v: typeof left) => otherCharges(v.amount, snap.subtotal ?? Number(v.amount), snap.discount ?? 0);
     const [leftOther, rightOther] = [other(leftSnap, left), other(rightSnap, right)];
     if (leftOther || rightOther) {
       rows.push({

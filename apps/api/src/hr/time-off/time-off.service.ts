@@ -12,6 +12,7 @@ import {
 } from '../../common/utils/pagination.util';
 import { personWhere } from '../../common/utils/person-search.util';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
+import { knownValue } from '../../common/utils/known-value.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { tell } from '../../mobile/notices';
 import {
@@ -371,7 +372,7 @@ export class TimeOffService {
     const status = statusWhere(query.status);
     if (status) and.push(status);
     if (manager && query.type && query.type !== 'ANY') {
-      and.push({ type: query.type as TimeOffType });
+      and.push({ type: knownValue(query.type, TimeOffType, 'leave type') });
     }
     const coverage = coverageWhere(query.coverage);
     if (coverage) and.push(coverage);
@@ -442,7 +443,7 @@ export class TimeOffService {
     // Denied requests show only when asked for.
     and.push(statusWhere(query.status) ?? { status: { in: [TimeOffStatus.APPROVED, TimeOffStatus.PENDING] } });
     if (manager && query.type && query.type !== 'ANY') {
-      and.push({ type: query.type as TimeOffType });
+      and.push({ type: knownValue(query.type, TimeOffType, 'leave type') });
     }
     const coverage = coverageWhere(query.coverage);
     if (coverage) and.push(coverage);
@@ -498,7 +499,8 @@ export class TimeOffService {
     const after =
       current == null || requested <= 0
         ? null
-        : (mapped.balanceAfter ?? Number((current - requested).toFixed(1)));
+        : // While it waits, the balance can change: work it out now. After the decision, the saved one counts.
+          ((row.status === TimeOffStatus.PENDING ? null : mapped.balanceAfter) ?? Number((current - requested).toFixed(1)));
 
     const overlaps = await this.prisma.timeOffRequest.findMany({
       where: {
@@ -757,7 +759,8 @@ export class TimeOffService {
 
     const coveragePersonId = dto.coveragePersonId?.trim() || null;
     let coveragePersonName = dto.coveragePersonName?.trim() || null;
-    if (coveragePersonId && !coveragePersonName) {
+    if (coveragePersonId === employee.id) throw new BadRequestException('The person who is off cannot cover for themself');
+    if (coveragePersonId) {
       const cover = await this.prisma.employee.findFirst({
         where: { id: coveragePersonId, archivedAt: null },
         select: {
@@ -766,12 +769,23 @@ export class TimeOffService {
           lastName: true,
         },
       });
-      if (cover) {
-        coveragePersonName =
-          cover.displayName ||
-          `${cover.firstName} ${cover.lastName}`.trim();
-      }
+      if (!cover) throw new BadRequestException('The person who covers was not found');
+      coveragePersonName ||= cover.displayName || `${cover.firstName} ${cover.lastName}`.trim();
     }
+
+    // Sent twice (a double click, a slow connection): one request is enough.
+    const same = await this.prisma.timeOffRequest.findFirst({
+      where: {
+        employeeId: employee.id,
+        type,
+        startDate: start,
+        endDate: end,
+        durationMode,
+        archivedAt: null,
+        status: { in: [TimeOffStatus.PENDING, TimeOffStatus.APPROVED] },
+      },
+    });
+    if (same) throw new BadRequestException('This time off is already requested');
 
     const created = await this.prisma.timeOffRequest.create({
       data: {

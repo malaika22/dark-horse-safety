@@ -56,6 +56,8 @@ export const ON_CALL_POOL: Prisma.EmployeeWhereInput = {
   OR: [
     { roleTitle: { startsWith: 'Field Tech', mode: 'insensitive' } },
     { roleTitle: { startsWith: 'Field Service', mode: 'insensitive' } },
+    // The titles the Add Employee form gives: Technician, Tech II · Lead.
+    { roleTitle: { startsWith: 'Tech', mode: 'insensitive' } },
   ],
 };
 
@@ -345,6 +347,9 @@ export class OnCallService {
     if (!existing) throw new NotFoundException('Assignment not found');
     const employeeId = dto.employeeId === undefined ? existing.employeeId : dto.employeeId || null;
     const backupId = dto.backupId === undefined ? existing.backupId : dto.backupId || null;
+    // Only a change is checked: old rows are left alone.
+    if (backupId && backupId === employeeId && (dto.employeeId !== undefined || dto.backupId !== undefined))
+      throw new BadRequestException('The backup must be someone else than the technician on call');
     // The phone opens the job of the shift, so it must be a job of someone on the shift.
     const jobId = dto.dispatchAssignmentId === undefined ? existing.dispatchAssignmentId : dto.dispatchAssignmentId || null;
     const job = jobId

@@ -174,6 +174,13 @@ export function cleanEdits(
       throw new BadRequestException('SSN takes the last 4 digits only');
     if (key === 'card_last4' && value && !/^\d{4}$/.test(value))
       throw new BadRequestException('Card takes the last 4 digits only');
+    // Payroll reads it as a number, so "$28.50 / HR" is kept as "$28.50" and words are refused.
+    if (key === 'pay_rate' && value) {
+      const rate = /^(\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:(?:\/|per)?\s*(?:hr|hour))?\.?$/i.exec(value);
+      if (!rate) throw new BadRequestException('Pay rate takes an amount, like 28.50');
+      out.pay_rate = rate[1];
+      continue;
+    }
     out[key as EditableKey] = value;
   }
   return out;

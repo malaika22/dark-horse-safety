@@ -529,6 +529,9 @@ function EditModal({
   );
 }
 
+/** Empty, or an amount: "about 50" used to be dropped without a word. */
+const isCost = (value: string) => !value.trim() || Number(value) >= 0;
+
 function PartModal({
   open, repair, busy, onClose, onSave,
 }: {
@@ -551,7 +554,7 @@ function PartModal({
       footer={
         <div className="flex justify-end gap-2">
           <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy || !name.trim()} onClick={() => void onSave({ name: name.trim(), sku: sku.trim() || undefined, vendor: vendor.trim() || undefined, cost: cost ? Number(cost) : undefined, po: po.trim() || undefined })}>Add part</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy || !name.trim() || !isCost(cost)} onClick={() => void onSave({ name: name.trim(), sku: sku.trim() || undefined, vendor: vendor.trim() || undefined, cost: cost ? Number(cost) : undefined, po: po.trim() || undefined })}>Add part</DashboardToolbarButton>
         </div>
       }
     >
@@ -658,7 +661,7 @@ function ResolveModal({
       footer={
         <div className="flex justify-end gap-2">
           <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
-          <DashboardToolbarButton variant="primary" disabled={busy || !resolvedBy.trim() || !returnTo.trim()} onClick={() => {
+          <DashboardToolbarButton variant="primary" disabled={busy || !resolvedBy.trim() || !returnTo.trim() || !isCost(cost)} onClick={() => {
             setError(null);
             void onSave({ resolution, resolvedBy: resolvedBy.trim(), actualCost: cost ? Number(cost) : undefined, partsUsed: partsUsed.trim() || undefined, returnTo, requiresReinspection: reinspect, closeFollowUp }).catch(() => {
               setError(`Couldn’t resolve ${repair.code}. Your entries are preserved.`);
@@ -686,7 +689,7 @@ function ResolveModal({
           </p>
         ) : (
           <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Actual cost
-            <input className={fieldClass} value={cost} onChange={(e) => setCost(e.target.value)} placeholder={repair.parts.some((part) => part.cost != null) ? "Confirm vs parts" : ""} />
+            <input className={fieldClass} value={cost} type="number" min="0" step="0.01" onChange={(e) => setCost(e.target.value)} placeholder={repair.parts.some((part) => part.cost != null) ? "Confirm vs parts" : ""} />
           </label>
         )}
         <label className="font-sans text-[12px] uppercase text-[#A1A1AA]">Parts used
@@ -716,7 +719,7 @@ function ResolveModal({
         <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#FF4D4D] bg-[#3A1717] px-3 py-2">
           <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
           <DashboardToolbarButton
-            disabled={busy || !resolvedBy.trim() || !returnTo.trim()}
+            disabled={busy || !resolvedBy.trim() || !returnTo.trim() || !isCost(cost)}
             onClick={() => {
               setError(null);
               void onSave({ resolution, resolvedBy: resolvedBy.trim(), actualCost: cost ? Number(cost) : undefined, partsUsed: partsUsed.trim() || undefined, returnTo, requiresReinspection: reinspect, closeFollowUp }).catch(() => {

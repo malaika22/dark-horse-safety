@@ -667,6 +667,8 @@ export class CustomersService {
         (dto.netsuiteId || null) !== (found.netsuiteId || null),
     );
     if (dto.name !== undefined) this.assertNamed(dto.name);
+    if (dto.parentCompanyId === id)
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'A customer cannot be its own parent company.' });
     // The client's list holds pairs of customers with one name: only a new name has to be free.
     if (dto.name && dto.name.trim().toLowerCase() !== found.name.trim().toLowerCase())
       await this.assertUniqueName(dto.name, id);
@@ -927,9 +929,19 @@ export class CustomersService {
         assignedRep: {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
-        _count: { select: { contacts: true, locations: true } },
+        _count: {
+          select: { contacts: { where: { archivedAt: null } }, locations: { where: { archivedAt: null } } },
+        },
       },
     });
+    // The stored openJobs and lastActivityAt columns are not kept up to date: both are counted here, as on the list.
+    const ofRows = { customerId: { in: rows.map((c) => c.id) } };
+    const [openJobs, activity] = await Promise.all([
+      this.prisma.workOrder.groupBy({ by: ['customerId'], where: openWorkOrderWhere(ofRows), _count: { _all: true } }),
+      this.prisma.salesActivity.groupBy({ by: ['customerId'], where: { ...REP_ACTIVITY, ...ofRows }, _max: { activityAt: true } }),
+    ]);
+    const openJobsOf = new Map(openJobs.map((row) => [row.customerId, row._count._all]));
+    const lastActivityOf = new Map(activity.map((row) => [row.customerId, row._max.activityAt]));
     type Row = (typeof rows)[number];
     const columns = [
       { key: 'code', header: 'Code', value: (r: Row) => r.code },
@@ -962,7 +974,7 @@ export class CustomersService {
         header: 'Pricing Tier',
         value: (r: Row) => r.pricingTier,
       },
-      { key: 'openJobs', header: 'Open Jobs', value: (r: Row) => r.openJobs },
+      { key: 'openJobs', header: 'Open Jobs', value: (r: Row) => openJobsOf.get(r.id) ?? 0 },
       {
         key: 'msaOnFile',
         header: 'MSA On File',
@@ -991,7 +1003,7 @@ export class CustomersService {
       {
         key: 'lastActivity',
         header: 'Last Activity',
-        value: (r: Row) => isoDate(r.lastActivityAt),
+        value: (r: Row) => isoDate(lastActivityOf.get(r.id)),
       },
       {
         key: 'createdAt',

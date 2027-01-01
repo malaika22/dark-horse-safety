@@ -11,7 +11,7 @@ import { RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/
 import { LinkSource, matchReasons } from "./quote-link";
 import { splitQuoteNotes } from "./quote-flow-modals";
 import { LineItems, type EditedLine } from "./quote-line-items";
-import { LINK, MUTED, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plainSubject, quoteTotals } from "./quote-parts";
+import { LINK, MUTED, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plainSubject, quoteTotals, type QuoteRates } from "./quote-parts";
 
 type Quote = CrmQuoteOverview;
 
@@ -74,8 +74,8 @@ function LinkedJobRow({ job, links }: { job: CrmQuoteJob; links?: JobLinks }) {
 }
 
 /** Quoted against billed over all the jobs of the quote. */
-function QuotedAndBilled({ quote, taxRate }: { quote: Quote; taxRate: number }) {
-  const quoted = quoteTotals(quote.amount, quote.lineItems ?? [], taxRate).total;
+function QuotedAndBilled({ quote, rates }: { quote: Quote; rates: QuoteRates }) {
+  const quoted = quoteTotals(quote.amount, quote.lineItems ?? [], rates).total;
   const billed = quote.workOrders.reduce<number | null>((sum, job) => (job.billed === null ? sum : (sum ?? 0) + job.billed), null);
   const difference = billed === null ? null : Math.round((billed - quoted) * 100) / 100;
   return (
@@ -131,13 +131,13 @@ function Conversion({ quote }: { quote: Quote }) {
 }
 
 /** The client's files hold no link between a quote and its job, so for their quotes the reason is said. */
-export function JobOutcome({ quote, taxRate, openTab, links }: { quote: Quote; taxRate: number; openTab: (id: string) => void; links?: JobLinks }) {
+export function JobOutcome({ quote, rates, openTab, links }: { quote: Quote; rates: QuoteRates; openTab: (id: string) => void; links?: JobLinks }) {
   const { workOrders, possibleJobs } = quote;
   const list = workOrders.length ? workOrders : possibleJobs;
   return (
     <RecordPanel title="Did it become a job?" icon="lightning">
       <Conversion quote={quote} />
-      {workOrders.length ? <QuotedAndBilled quote={quote} taxRate={taxRate} /> : null}
+      {workOrders.length ? <QuotedAndBilled quote={quote} rates={rates} /> : null}
       <p className={cn("font-sans", MUTED, list.length && !workOrders.length && "mb-3")}>
         {workOrders.length
           ? null
@@ -287,19 +287,19 @@ function Text({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-export function OverviewTab({ quote, taxRate, canEditItems, onSaveItems, openTab, links }: { quote: Quote; taxRate: number; canEditItems: boolean; onSaveItems: (lines: EditedLine[]) => Promise<boolean>; openTab: (id: string) => void; links?: JobLinks }) {
+export function OverviewTab({ quote, rates, canEditItems, onSaveItems, openTab, links }: { quote: Quote; rates: QuoteRates; canEditItems: boolean; onSaveItems: (lines: EditedLine[]) => Promise<boolean>; openTab: (id: string) => void; links?: JobLinks }) {
   // The create form's own lines show as facts.
   const notes = splitQuoteNotes((quote.ownNotes ?? "").replace(/^(Location|Quote date|Discount|Tax):.*(\n|$)/gim, ""));
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
-        <LineItems quoteId={quote.id} customerId={quote.customer?.id} amount={quote.amount} lines={quote.lineItems ?? []} taxRate={taxRate} canEdit={canEditItems} onSave={onSaveItems} />
+        <LineItems quoteId={quote.id} customerId={quote.customer?.id} amount={quote.amount} lines={quote.lineItems ?? []} rates={rates} canEdit={canEditItems} onSave={onSaveItems} />
         {quote.clientForm?.comments ? <Text title="Comments on the quote">{quote.clientForm.comments}</Text> : null}
         {notes.customer ? <Text title="Notes for the customer">{notes.customer}</Text> : null}
         {notes.internal ? <Text title="Internal notes, not on the customer's copy">{notes.internal}</Text> : null}
       </div>
       <div className="min-w-0 space-y-4">
-        <JobOutcome quote={quote} taxRate={taxRate} openTab={openTab} links={links} />
+        <JobOutcome quote={quote} rates={rates} openTab={openTab} links={links} />
         <ContactPanel quote={quote} />
         <QuoteDetails quote={quote} />
       </div>
@@ -307,14 +307,14 @@ export function OverviewTab({ quote, taxRate, canEditItems, onSaveItems, openTab
   );
 }
 
-export function JobsTab({ quote, taxRate, links }: { quote: Quote; taxRate: number; links?: JobLinks }) {
+export function JobsTab({ quote, rates, links }: { quote: Quote; rates: QuoteRates; links?: JobLinks }) {
   const all = customerJobs(quote);
   const link = all && quote.customerJobs.total ? <RecordLink href={all} className={cn("font-sans", MUTED)}>All {count(quote.customerJobs.total, "job")} of this customer</RecordLink> : null;
   if (quote.workOrders.length) {
     return (
       <RecordPanel title={`Jobs from this quote · ${quote.workOrders.length}`} icon="lightning" trailing={link}>
         <Conversion quote={quote} />
-        <QuotedAndBilled quote={quote} taxRate={taxRate} />
+        <QuotedAndBilled quote={quote} rates={rates} />
         <Rows items={quote.workOrders} first={25} getKey={(job) => job.id} render={(job) => <LinkedJobRow job={job} links={links} />} />
         {links ? <DashboardToolbarButton className="mt-3" onClick={links.pick}>Link another work order</DashboardToolbarButton> : null}
       </RecordPanel>

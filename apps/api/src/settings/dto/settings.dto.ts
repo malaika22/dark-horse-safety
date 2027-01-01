@@ -1,9 +1,10 @@
 import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { RESET_REASONS } from '../mobile-sync.defaults';
 import { Type } from 'class-transformer';
+import { IsLeftOutOrSet } from '../../common/validators/day.decorator';
 
 export class CompanyProfileDto {
-  @IsString() @MaxLength(160) companyName!: string;
+  @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(160) companyName!: string;
   @IsString() @MaxLength(160) establishmentName!: string;
   @IsString() @MaxLength(200) streetAddress!: string;
   @IsString() @MaxLength(120) cityStateZip!: string;
@@ -18,17 +19,17 @@ export class CompanyProfileDto {
 }
 
 export class UpdateBusinessRuleDto {
-  @IsOptional() @IsString() @MaxLength(40) status?: string;
-  @IsOptional() @IsString() @MaxLength(40) statusLabel?: string;
-  @IsOptional() @IsString() @MaxLength(80) owner?: string;
-  @IsOptional() @IsString() @MaxLength(80) enforcement?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(40) status?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(40) statusLabel?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(80) owner?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(80) enforcement?: string;
 }
 
 export class UpdateRetentionClassDto {
-  @IsOptional() @IsString() @MaxLength(80) proposedPeriod?: string;
-  @IsOptional() @IsString() @MaxLength(80) afterExpiry?: string;
-  @IsOptional() @IsString() @MaxLength(40) legalHold?: string;
-  @IsOptional() @IsString() @MaxLength(40) owner?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(80) proposedPeriod?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(80) afterExpiry?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(40) legalHold?: string;
+  @IsLeftOutOrSet() @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(40) owner?: string;
 }
 
 export class GlobalDefaultsDto {
@@ -68,7 +69,7 @@ export class UpdateRecipientsDto {
 }
 
 export class TimeCategoryDto {
-  @IsString() @MaxLength(80) name!: string;
+  @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(80) name!: string;
   @IsBoolean() paid!: boolean;
   @IsBoolean() billable!: boolean;
   @IsBoolean() countsToOt!: boolean;
@@ -134,9 +135,9 @@ export class OnCallZoneAreasDto {
 }
 
 export class OnCallRulesDto {
-  @Type(() => Number) @IsInt() maxConsecutiveDays!: number;
-  @Type(() => Number) @IsInt() minRestDays!: number;
-  @Type(() => Number) @IsInt() leadHours!: number;
+  @Type(() => Number) @IsInt() @Min(1) @Max(31) maxConsecutiveDays!: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(31) minRestDays!: number;
+  @Type(() => Number) @IsInt() @Min(0) @Max(720) leadHours!: number;
   @IsBoolean() balanceEvenly!: boolean;
   @IsBoolean() autoPublish!: boolean;
   @IsBoolean() requireBackup!: boolean;
@@ -160,7 +161,7 @@ export const RECORD_STATUS_TYPES = ['Work Order', 'Sales Ticket', 'Compliance Do
 export class RecordStatusMappingDto {
   @IsIn([...RECORD_STATUS_TYPES]) recordType!: string;
   @IsString() @MaxLength(120) sourceValue!: string;
-  @IsString() @MaxLength(80) internalStatus!: string;
+  @IsString() @Matches(/\S/, { message: '$property is required' }) @MaxLength(80) internalStatus!: string;
 }
 
 export class CalendarSettingsDto {

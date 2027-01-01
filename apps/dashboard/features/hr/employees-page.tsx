@@ -346,7 +346,7 @@ function FieldSelect({
 
 export function EmployeesPage() {
   const router = useRouter();
-  const { askPrompt, dialogs } = useCrmDialogs();
+  const { askPrompt, askPick, dialogs } = useCrmDialogs();
   const saved = useCrmSavedViews("EMPLOYEES");
   const { user } = useSession();
   // Employee writes are admins and supervisors only (the API refuses others too).
@@ -557,6 +557,15 @@ export function EmployeesPage() {
     toastSuccess("Export downloaded");
   }
 
+  /** Pick by name. Nobody can be their own supervisor, so the people being changed are left out. */
+  const pickSupervisor = (ids: string[]) =>
+    askPick({
+      title: "Assign Supervisor",
+      label: "Supervisor",
+      options: (options?.supervisors ?? []).filter((s) => s.value && !ids.includes(s.value)),
+      confirmLabel: "Assign",
+    });
+
   async function bulkAssign(kind: "crew" | "supervisor" | "training") {
     const ids = [...selected];
     if (!ids.length) return;
@@ -572,17 +581,9 @@ export function EmployeesPage() {
         if (crew == null) return;
         await hrApi.bulkAssignEmployees({ ids, crew: crew.trim() });
       } else if (kind === "supervisor") {
-        const supervisorId = await askPrompt({
-          title: "Assign Supervisor",
-          label: "Supervisor ID",
-          placeholder: "Enter supervisor ID",
-          confirmLabel: "Assign",
-        });
+        const supervisorId = await pickSupervisor(ids);
         if (supervisorId == null) return;
-        await hrApi.bulkAssignEmployees({
-          ids,
-          supervisorId: supervisorId.trim(),
-        });
+        await hrApi.bulkAssignEmployees({ ids, supervisorId });
       } else {
         const training = await askPrompt({
           title: "Assign Training",
@@ -1220,16 +1221,11 @@ export function EmployeesPage() {
                   label: "Assign Supervisor",
                   onSelect: () => {
                     void (async () => {
-                      const supervisorId = await askPrompt({
-                        title: "Assign Supervisor",
-                        label: "Supervisor employee ID",
-                        placeholder: options?.supervisors[1]?.value ?? "",
-                        confirmLabel: "Assign",
-                      });
+                      const supervisorId = await pickSupervisor([rowMenu.id]);
                       if (supervisorId == null) return;
                       try {
                         await hrApi.updateEmployee(rowMenu.id, {
-                          supervisorId: supervisorId.trim() || null,
+                          supervisorId,
                         });
                         toastSuccess("Supervisor assigned");
                         setReloadKey((k) => k + 1);

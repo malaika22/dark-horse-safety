@@ -6,6 +6,7 @@ import {
   Post,
   Query,
   UseGuards,
+  UsePipes,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
@@ -16,11 +17,13 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from '../records/safety-input';
+import { SafetyInputPipe } from '../records/safety-input.pipe';
 import { CompliancePacketsService } from './compliance-packets.service';
 
 @ApiTags('safety-compliance-packets')
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
+@UsePipes(SafetyInputPipe)
 @Controller('safety/compliance-packets')
 export class CompliancePacketsController {
   constructor(
