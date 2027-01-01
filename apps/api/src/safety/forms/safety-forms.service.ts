@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,12 +10,15 @@ import {
   Prisma,
   SafetyFormStatus,
   type SafetyForm,
+  type SafetyFormVersion,
 } from '@prisma/client';
 import {
+  definitionOf,
   storedSections,
   WOULD_EMPTY,
   wouldEmpty,
 } from '../../mobile/mobile-form-schema';
+import { isAdmin } from '../../auth/guards/admin.guard';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { RecordEventsService } from '../../common/services/record-events.service';
 import { READY_FORMS } from '../../forms/ready-form-templates';
@@ -29,7 +33,8 @@ import {
   SafetySubmissionListQueryDto,
   UpdateSafetyFormDto,
 } from './dto/safety-form.dto';
-import { neverAsked, notPublishable } from './form-publishing';
+import { askedCount, neverAsked, phoneProblems } from './form-publishing';
+import { nextVersion, sameForm, versionChanges } from './form-versions';
 
 export type SafetyFieldType =
   | 'TEXT'
@@ -73,6 +78,7 @@ export type SafetyFormDefinition = {
   sections: SafetyFormSection[];
 };
 
+/** What a question can be. Without STATIC_IMAGE, LINK, MIRROR and CALCULATOR: nothing can set those up (form-publishing). */
 export const FIELD_LIBRARY = [
   {
     category: 'TEXT & NUMBER',
@@ -80,7 +86,6 @@ export const FIELD_LIBRARY = [
       { type: 'TEXT', label: 'TEXT' },
       { type: 'NUMBER', label: 'NUMBER' },
       { type: 'STATIC_TEXT', label: 'STATIC TEXT' },
-      { type: 'CALCULATOR', label: 'CALCULATOR' },
       { type: 'RATING', label: 'RATING' },
     ],
   },
@@ -98,7 +103,6 @@ export const FIELD_LIBRARY = [
       { type: 'PHOTO', label: 'PHOTO' },
       { type: 'SIGNATURE', label: 'SIGNATURE' },
       { type: 'DRAWING', label: 'DRAWING' },
-      { type: 'STATIC_IMAGE', label: 'STATIC IMAGE' },
     ],
   },
   {
@@ -113,8 +117,6 @@ export const FIELD_LIBRARY = [
     category: 'OTHER',
     items: [
       { type: 'CHECKBOX', label: 'CHECKBOX' },
-      { type: 'LINK', label: 'LINK' },
-      { type: 'MIRROR', label: 'MIRROR' },
       { type: 'BARCODE', label: 'BARCODE' },
     ],
   },
@@ -134,8 +136,23 @@ export const formCode = (title: string) => {
     .replace(/^-|-$/g, '');
   return `SF-${/^(?:HANDOFF|READY|FIELD)\b/.test(slug) ? 'FORM-' : ''}${slug || 'FORM'}`;
 };
+/** A draft is not filed yet. */
+const FILED = {
+  status: { not: 'DRAFT' },
+} satisfies Prisma.SafetyFormSubmissionWhereInput;
+const ACTIVE_RULE = {
+  archivedAt: null,
+  status: CrmRecordStatus.ACTIVE,
+} satisfies Prisma.FormRuleWhereInput;
 const CLIENT_READ_ONLY =
   "GoCanvas form from the client's history: read-only. Its questions were not captured; each submission shows its own answers.";
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+const changedMeanwhile = () =>
+  new ConflictException({
+    code: 'CHANGED_MEANWHILE',
+    message: 'Someone changed this form just now. Look at it again first.',
+  });
 
 function asDefinition(v: unknown): SafetyFormDefinition {
   return { sections: storedSections(v) as SafetyFormSection[] };
@@ -327,14 +344,12 @@ export function gridDetail(
 
 /** An app-built form's answers: its own questions with the values keyed by field id. */
 function appDetail(
-  definition: SafetyFormDefinition,
+  questions: Array<{ key: string; label: string }>,
   values: Record<string, unknown>,
 ): SubmissionDetail {
-  const fields = definition.sections.flatMap((section) =>
-    section.fields
-      .map((field) => ({ label: field.label, value: text(values[field.id]) }))
-      .filter((field) => field.value),
-  );
+  const fields = questions
+    .map(({ key, label }) => ({ label, value: text(values[key]) }))
+    .filter((field) => field.value);
   return {
     fields,
     sections: [],
@@ -368,7 +383,10 @@ export class SafetyFormsService {
     const items = await this.prisma.safetyForm.findMany({
       where,
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-      include: { _count: { select: { submissions: true } } },
+      include: {
+        _count: { select: { submissions: { where: FILED } } },
+        rules: { where: ACTIVE_RULE, select: { customerId: true, jobType: true } },
+      },
     });
 
     return {
@@ -376,6 +394,19 @@ export class SafetyFormsService {
         items: items.map((f) => ({
           ...this.formHead(f),
           submissionCount: f._count.submissions,
+          ...(isClientForm(f.code)
+            ? null
+            : {
+                questionCount: askedCount(f.definition),
+                /** How many things keep the phone from using it. */
+                missing: phoneProblems(f.definition).length,
+                /** ALL: a rule without customer and job type asks for it. */
+                requiredOn: f.rules.some((r) => !r.customerId && !r.jobType)
+                  ? 'ALL'
+                  : f.rules.length
+                    ? 'SOME'
+                    : null,
+              }),
         })),
         total: items.length,
         fieldLibrary: FIELD_LIBRARY,
@@ -394,8 +425,11 @@ export class SafetyFormsService {
       status: f.status,
       clientHistory: client,
       readOnlyReason: client ? CLIENT_READ_ONLY : null,
+      needsApproval: f.needsApproval,
+      managersOnly: f.managersOnly,
       updatedAt: f.updatedAt.toISOString(),
       updatedByName: f.updatedByName,
+      createdById: f.createdById,
     };
   }
 
@@ -412,9 +446,13 @@ export class SafetyFormsService {
     const definition = asDefinition(form.definition);
     // Only a form on the phones can be needed there.
     const live = form.status === SafetyFormStatus.ACTIVE;
-    const [submissionCount, neededBy] = await Promise.all([
-      this.prisma.safetyFormSubmission.count({ where: { formId: form.id } }),
+    const client = isClientForm(form.code);
+    const [submissionCount, neededBy, versions] = await Promise.all([
+      this.prisma.safetyFormSubmission.count({
+        where: { formId: form.id, ...FILED },
+      }),
       live ? this.neededBy(form) : null,
+      client ? [] : this.versionsOf(this.prisma, form.id),
     ]);
     return {
       data: {
@@ -425,15 +463,97 @@ export class SafetyFormsService {
         createdAt: form.createdAt.toISOString(),
         submissionCount,
         neededBy,
+        /** Why the phone can't use it as it is; empty when it can. */
+        phoneCheck: client ? [] : phoneProblems(form.definition),
+        /** It was on the phones before, so it has versions to look back at. */
+        published: versions.length > 0,
+        /** The version technicians get when it is published, or when it is changed while it is on the phones. */
+        nextVersion: client
+          ? null
+          : live
+            ? nextVersion([form.version, ...versions.map((v) => v.version)])
+            : this.versionToPublish(form, versions),
       },
     };
   }
 
-  /** A draft without questions: they are added on its page, and an admin publishes it. */
-  async create(asked: string, actor: string) {
-    const title = asked.replace(/\s+/g, ' ').trim();
+  /** Newest first. */
+  private async versionsOf(db: Prisma.TransactionClient, formId: string) {
+    const rows = await db.safetyFormVersion.findMany({ where: { formId } });
+    const number = (version: string) =>
+      Number(/^V(\d+)/i.exec(version)?.[1] ?? 0);
+    return rows.sort((a, b) => number(b.version) - number(a.version));
+  }
+
+  /** An archived form that goes back as it was keeps its version; a changed one is the next. */
+  private versionToPublish(form: SafetyForm, versions: SafetyFormVersion[]) {
+    const last = versions.find((one) => one.version === form.version);
+    return !last || sameForm(last, form)
+      ? form.version
+      : nextVersion(versions.map((one) => one.version));
+  }
+
+  /**
+   * Every version that was on the phones, newest first: who put it there and when, what changed since the one before it,
+   * and how many forms were filed on it.
+   */
+  async versions(id: string) {
+    const form = await this.findForm(id);
+    const [versions, filed] = await Promise.all([
+      this.versionsOf(this.prisma, form.id),
+      this.prisma.$queryRaw<Array<{ version: string | null; n: number }>>`
+        SELECT meta->>'formVersion' AS version, count(*)::int AS n FROM "SafetyFormSubmission"
+        WHERE "formId" = ${form.id} AND status <> 'DRAFT' GROUP BY 1`,
+    ]);
+    const live = form.status === SafetyFormStatus.ACTIVE;
+    return {
+      data: {
+        items: versions.map((one, index) => {
+          const before = versions[index + 1];
+          return {
+            version: one.version,
+            title: one.title,
+            publishedAt: one.publishedAt?.toISOString() ?? null,
+            publishedByName: one.publishedByName,
+            /** The one technicians fill in now. */
+            current: live && one.version === form.version,
+            filed: filed.find((row) => row.version === one.version)?.n ?? 0,
+            /** Null on the first version. */
+            changes: before ? versionChanges(before, one) : null,
+          };
+        }),
+        /** Changed since it came off the phones, and not published yet. */
+        unpublished:
+          !live && versions[0] ? versionChanges(versions[0], form) : [],
+      },
+    };
+  }
+
+  /** The questions as one version had them. */
+  async version(id: string, version: string) {
+    const form = await this.findForm(id);
+    const found = await this.prisma.safetyFormVersion.findUnique({
+      where: { formId_version: { formId: form.id, version } },
+    });
+    if (!found)
+      throw new NotFoundException('This form does not have that version');
+    return {
+      data: {
+        id: form.id,
+        version: found.version,
+        title: found.title,
+        sections: asDefinition(found.definition).sections,
+      },
+    };
+  }
+
+  /** Two forms with one name cannot be told apart on the phone. `except`: the form that is being renamed. */
+  private async refuseTakenName(title: string, except?: string) {
     const same = await this.prisma.safetyForm.findFirst({
-      where: { title: { equals: title, mode: 'insensitive' } },
+      where: {
+        title: { equals: title, mode: 'insensitive' },
+        id: { not: except },
+      },
       select: { title: true, status: true },
     });
     if (same) {
@@ -447,6 +567,12 @@ export class SafetyFormsService {
         message: `There is already a form called ${same.title}. ${where}. Change that one, or give this form another name.`,
       });
     }
+  }
+
+  /** A draft without questions: they are added on its page, and an admin publishes it. */
+  async create(asked: string, user: AuthUser, actor: string) {
+    const title = oneLine(asked);
+    await this.refuseTakenName(title);
     const code = formCode(title);
     const taken = await this.prisma.safetyForm.count({ where: { code } });
     const { id } = await this.prisma.safetyForm.create({
@@ -457,6 +583,7 @@ export class SafetyFormsService {
         version: 'V1.0',
         definition: [],
         updatedByName: actor,
+        createdById: user.id,
       },
     });
     return this.getOne(id);
@@ -495,7 +622,7 @@ export class SafetyFormsService {
   }
 
   /** A draft with all the questions of a ready template. A second one gets a number behind its name. */
-  async createFromTemplate(code: string, actor: string) {
+  async createFromTemplate(code: string, user: AuthUser, actor: string) {
     const ready = READY_FORMS.find((one) => one.code === code);
     if (!ready) throw new NotFoundException('Template not found');
     const taken = new Set(
@@ -516,15 +643,30 @@ export class SafetyFormsService {
         version: 'V1.0',
         definition: ready.sections,
         updatedByName: actor,
+        createdById: user.id,
       },
     });
     return this.getOne(id);
   }
 
-  /** `actor`: the signed-in user who saves it. The client's GoCanvas forms are history and stay as loaded. */
-  async update(id: string, dto: UpdateSafetyFormDto, actor: string) {
+  /**
+   * `actor`: the name of the signed-in user who saves it. The client's GoCanvas forms are history and stay as loaded.
+   * A form that is on the phones is changed by admins only, and every change to what it asks is a new version, so the
+   * forms filed before keep the one they were filled in on.
+   */
+  async update(
+    id: string,
+    dto: UpdateSafetyFormDto,
+    user: AuthUser,
+    actor: string,
+  ) {
     const form = await this.findForm(id);
     if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
+    const live = form.status === SafetyFormStatus.ACTIVE;
+    if (live && !(await isAdmin(this.prisma, user.id)))
+      throw new ForbiddenException(
+        'This form is on the phones, so only an admin can change it',
+      );
 
     const sections =
       dto.sections ??
@@ -535,22 +677,201 @@ export class SafetyFormsService {
     if (lost)
       throw new ConflictException({ code: 'NEVER_ASKED', message: lost });
 
-    await this.prisma.safetyForm.update({
-      where: { id: form.id },
-      data: {
-        ...(dto.title != null ? { title: dto.title.trim() } : {}),
-        ...(dto.version != null ? { version: dto.version } : {}),
-        ...(sections
-          ? { definition: sections as unknown as Prisma.InputJsonValue }
-          : {}),
+    const title = dto.title === undefined ? form.title : oneLine(dto.title);
+    if (title.toLowerCase() !== oneLine(form.title).toLowerCase())
+      await this.refuseTakenName(title, form.id);
+    const next = {
+      title,
+      definition: (sections ??
+        form.definition) as unknown as Prisma.InputJsonValue,
+    };
+    const asksOther = live && !sameForm(form, next);
+    if (asksOther) this.refuseUnreadable(next.definition);
+
+    await this.prisma.$transaction(async (tx) => {
+      let { version } = form;
+      if (asksOther) {
+        // A form published before versions were kept: what its filings were filled in on.
+        await this.keepVersion(tx, form);
+        const versions = await this.versionsOf(tx, form.id);
+        version = nextVersion(versions.map((one) => one.version));
+      }
+      const needsApproval = dto.needsApproval ?? form.needsApproval;
+      const managersOnly = dto.managersOnly ?? form.managersOnly;
+      await this.change(tx, form, {
+        ...next,
+        version,
+        needsApproval,
+        managersOnly,
         updatedByName: actor,
-      },
+      });
+      if (asksOther) {
+        await this.keepVersion(tx, { ...form, ...next, version }, actor);
+        await this.events.record(tx, {
+          type: 'SAFETY_FORM',
+          id: form.id,
+          action: 'VERSION_PUBLISHED',
+          old: { version: form.version },
+          new: { version },
+          user,
+        });
+      }
+      if (
+        needsApproval !== form.needsApproval ||
+        managersOnly !== form.managersOnly
+      )
+        await this.events.record(tx, {
+          type: 'SAFETY_FORM',
+          id: form.id,
+          action: 'FORM_SETTINGS',
+          old: {
+            needsApproval: form.needsApproval,
+            managersOnly: form.managersOnly,
+          },
+          new: { needsApproval, managersOnly },
+          user,
+        });
     });
     return this.getOne(form.id);
   }
 
+  /**
+   * Deletes a draft nobody else has anything to do with; its maker or an admin. Everything that was on the phones, or that
+   * a filing, a rule or a job points at, stays and can be archived.
+   */
+  async remove(id: string, user: AuthUser) {
+    const form = await this.findForm(id);
+    if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
+    if (form.createdById !== user.id && !(await isAdmin(this.prisma, user.id)))
+      throw new ForbiddenException(
+        'Only the person who made this draft or an admin can delete it',
+      );
+    const refuse = (why: string) =>
+      new ConflictException({ code: 'NOT_DELETABLE', message: why });
+    if (form.status === SafetyFormStatus.ACTIVE)
+      throw refuse(
+        `${form.title} is on the phones, so it can't be deleted. Take it off the phones instead: it is archived, and nothing that was filed is lost.`,
+      );
+    const { _count: n } = await this.prisma.safetyForm.findUniqueOrThrow({
+      where: { id: form.id },
+      select: {
+        _count: {
+          select: {
+            versions: true,
+            submissions: true,
+            rules: true,
+            jobs: true,
+            extraFormRequests: true,
+          },
+        },
+      },
+    });
+    if (form.status === SafetyFormStatus.ARCHIVED && n.versions)
+      throw refuse(
+        `${form.title} was on the phones before, so it can't be deleted. It is archived: technicians don't see it.`,
+      );
+    const has = (count: number, one: string, many: string) =>
+      count ? [count === 1 ? one : `${count} ${many}`] : [];
+    const uses = [
+      ...(n.versions ? ['it was on the phones before'] : []),
+      ...has(n.submissions, 'one was started or filed on a phone', 'were started or filed on phones'),
+      ...has(n.rules, 'a rule in Required forms names it', 'rules in Required forms name it'),
+      ...has(n.jobs, 'a job asks for it', 'jobs ask for it'),
+      ...has(n.extraFormRequests, 'a request for an extra form names it', 'requests for an extra form name it'),
+    ];
+    if (uses.length)
+      throw refuse(
+        `${form.title} can't be deleted: ${uses.join(', and ')}. ${form.status === SafetyFormStatus.ARCHIVED ? 'It stays archived.' : 'Archive it instead.'}`,
+      );
+    await this.prisma.$transaction(async (tx) => {
+      const none = { none: {} };
+      // Checked again in the same step: a filing or a rule that came in between is never deleted with it.
+      const { count } = await tx.safetyForm.deleteMany({
+        where: {
+          id: form.id,
+          status: form.status,
+          updatedAt: form.updatedAt,
+          versions: none,
+          submissions: none,
+          rules: none,
+          jobs: none,
+          extraFormRequests: none,
+        },
+      });
+      if (!count) throw changedMeanwhile();
+      await this.events.record(tx, {
+        type: 'SAFETY_FORM',
+        id: form.id,
+        action: 'DRAFT_DELETED',
+        old: {
+          title: form.title,
+          code: form.code,
+          questions: asDefinition(form.definition).sections.flatMap(
+            (section) => section.fields ?? [],
+          ).length,
+        },
+        user,
+      });
+    });
+    return { data: { id: form.id, deleted: true } };
+  }
+
+  /** What is wrong with questions that are not saved yet, while somebody works on them. */
+  check(sections: unknown[]) {
+    return { data: { phoneCheck: phoneProblems(sections) } };
+  }
+
+  /** Nothing goes on the phones that they could not show or send in. */
+  private refuseUnreadable(definition: unknown) {
+    const problems = phoneProblems(definition);
+    if (problems.length)
+      throw new ConflictException({
+        code: 'NOT_PUBLISHABLE',
+        message: [
+          ...problems.slice(0, 3).map((one) => one.message),
+          ...(problems.length > 3 ? [`And ${problems.length - 3} more.`] : []),
+        ].join(' '),
+        details: { problems },
+      });
+  }
+
+  /** Writes a version down once; one that is there already is never changed. */
+  private async keepVersion(
+    tx: Prisma.TransactionClient,
+    form: Pick<SafetyForm, 'id' | 'version' | 'title'> & { definition: unknown },
+    actor?: string,
+  ) {
+    await tx.safetyFormVersion.createMany({
+      data: [
+        {
+          formId: form.id,
+          version: form.version,
+          title: form.title,
+          definition: form.definition as Prisma.InputJsonValue,
+          ...(actor
+            ? { publishedAt: new Date(), publishedByName: actor }
+            : {}),
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
+  /** As it was read and checked: a save or a second click in between is refused. */
+  private async change(
+    tx: Prisma.TransactionClient,
+    form: SafetyForm,
+    data: Prisma.SafetyFormUpdateManyMutationInput,
+  ) {
+    const { count } = await tx.safetyForm.updateMany({
+      where: { id: form.id, status: form.status, updatedAt: form.updatedAt },
+      data,
+    });
+    if (!count) throw changedMeanwhile();
+  }
+
   /** Puts a draft on the phones, or an archived form back on them. */
-  async publish(id: string, user: AuthUser) {
+  async publish(id: string, user: AuthUser, actor: string) {
     const form = await this.findForm(id);
     if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
     if (form.status === SafetyFormStatus.ACTIVE)
@@ -558,20 +879,31 @@ export class SafetyFormsService {
         code: 'ALREADY_PUBLISHED',
         message: `${form.title} is already on the phones.`,
       });
-    const wrong = notPublishable(form.definition);
-    if (wrong)
-      throw new ConflictException({ code: 'NOT_PUBLISHABLE', message: wrong });
-    return this.setStatus(form, SafetyFormStatus.ACTIVE, 'PUBLISHED', user);
+    this.refuseUnreadable(form.definition);
+    const version = this.versionToPublish(
+      form,
+      await this.versionsOf(this.prisma, form.id),
+    );
+    return this.setStatus(
+      form,
+      SafetyFormStatus.ACTIVE,
+      'PUBLISHED',
+      user,
+      { version, actor },
+    );
   }
 
-  /** Takes a form off the phones. Forms already filed stay as they are, and a returned one can still be corrected. */
+  /**
+   * Takes a form off the phones, or puts a draft aside. Forms already filed stay as they are, and a returned one can still
+   * be corrected.
+   */
   async archive(id: string, user: AuthUser) {
     const form = await this.findForm(id);
     if (isClientForm(form.code)) throw new ConflictException(CLIENT_READ_ONLY);
-    if (form.status !== SafetyFormStatus.ACTIVE)
+    if (form.status === SafetyFormStatus.ARCHIVED)
       throw new ConflictException({
         code: 'NOT_PUBLISHED',
-        message: `${form.title} is not on the phones.`,
+        message: `${form.title} is archived already.`,
       });
     const { rules, jobs } = await this.neededBy(form);
     if (rules.length || jobs.length) {
@@ -596,7 +928,9 @@ export class SafetyFormsService {
     return this.setStatus(
       form,
       SafetyFormStatus.ARCHIVED,
-      'TAKEN_OFF_PHONES',
+      form.status === SafetyFormStatus.DRAFT
+        ? 'DRAFT_ARCHIVED'
+        : 'TAKEN_OFF_PHONES',
       user,
     );
   }
@@ -606,28 +940,19 @@ export class SafetyFormsService {
     status: SafetyFormStatus,
     action: string,
     user: AuthUser,
+    published?: { version: string; actor: string },
   ) {
+    const version = published?.version ?? form.version;
     await this.prisma.$transaction(async (tx) => {
-      // As it was read and checked: a save or a second click in between is refused.
-      const { count } = await tx.safetyForm.updateMany({
-        where: {
-          id: form.id,
-          status: form.status,
-          updatedAt: form.updatedAt,
-        },
-        data: { status },
-      });
-      if (!count)
-        throw new ConflictException({
-          code: 'CHANGED_MEANWHILE',
-          message: 'Someone changed this form just now. Look at it again first.',
-        });
+      await this.change(tx, form, { status, version });
+      if (published)
+        await this.keepVersion(tx, { ...form, version }, published.actor);
       await this.events.record(tx, {
         type: 'SAFETY_FORM',
         id: form.id,
         action,
         old: { status: form.status },
-        new: { status },
+        new: { status, version },
         user,
       });
     });
@@ -645,11 +970,7 @@ export class SafetyFormsService {
     };
     const [rules, own, asked] = await Promise.all([
       this.prisma.formRule.findMany({
-        where: {
-          formId: form.id,
-          archivedAt: null,
-          status: CrmRecordStatus.ACTIVE,
-        },
+        where: { formId: form.id, ...ACTIVE_RULE },
         orderBy: { createdAt: 'asc' },
         select: { jobType: true, customer: { select: { name: true } } },
       }),
@@ -707,7 +1028,9 @@ export class SafetyFormsService {
     const form = await this.findForm(id);
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
-    const and: Prisma.SafetyFormSubmissionWhereInput[] = [{ formId: form.id }];
+    const and: Prisma.SafetyFormSubmissionWhereInput[] = [
+      { formId: form.id, ...FILED },
+    ];
     const q = query.q?.trim();
     if (q) {
       and.push({
@@ -730,6 +1053,8 @@ export class SafetyFormsService {
     else if (query.type === 'JSA-NEW')
       and.push({ NOT: { submissionNumber: { endsWith: '-JSA' } } });
     else if (query.type) and.push({ formName: query.type });
+    if (query.version)
+      and.push({ meta: { path: ['formVersion'], equals: query.version } });
     if (query.from || query.to) {
       and.push(
         yardDayRangeWhere(
@@ -768,8 +1093,14 @@ export class SafetyFormsService {
       this.prisma.$queryRaw<Array<{ type: string; count: number }>>`
         SELECT CASE WHEN ${jsa} THEN CASE WHEN "submissionNumber" LIKE '%-JSA' THEN 'JSA' ELSE 'JSA-NEW' END
                     ELSE COALESCE("formName", 'NOT RECORDED') END AS type, count(*)::int AS count
-        FROM "SafetyFormSubmission" WHERE "formId" = ${form.id} GROUP BY 1 ORDER BY 2 DESC, 1`,
+        FROM "SafetyFormSubmission" WHERE "formId" = ${form.id} AND status <> 'DRAFT' GROUP BY 1 ORDER BY 2 DESC, 1`,
     ]);
+    // Apart from the rest of the meta, which holds the whole form.
+    const filledInOn = isClientForm(form.code)
+      ? []
+      : await this.prisma.$queryRaw<Array<{ id: string; version: string | null }>>`
+          SELECT id, meta->>'formVersion' AS version FROM "SafetyFormSubmission" WHERE id = ANY(${rows.map((row) => row.id)})`;
+    const versionOf = new Map(filledInOn.map((row) => [row.id, row.version]));
     return {
       data: {
         items: rows.map((row) => ({
@@ -779,6 +1110,8 @@ export class SafetyFormsService {
               ? 'JSA'
               : 'JSA-NEW'
             : row.formName,
+          /** The version it was filled in on; null on the client's forms. */
+          version: versionOf.get(row.id) ?? null,
           submittedAt: row.submittedAt?.toISOString() ?? null,
         })),
         total,
@@ -850,7 +1183,9 @@ export class SafetyFormsService {
           }
         : permitDetail(values);
     } else {
-      detail = appDetail(asDefinition(form.definition), values);
+      // As the form was when it was filled in; later versions may ask other things.
+      const asked = definitionOf(submission.meta, form);
+      detail = appDetail(asked.sections.flatMap((one) => one.fields), values);
       const { gps } = (submission.meta ?? {}) as { gps?: { lat: number; lng: number } | null };
       if (gps) detail.gps = `${gps.lat}, ${gps.lng}`;
     }

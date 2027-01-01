@@ -64,7 +64,7 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
 
   if (!sse.forms.length) return <RecordEmpty icon="clipboard" title="No SSE rating forms on file" later="Rating forms from the client's records show here." />;
   const columns: RecordColumn<HrSseForm>[] = [
-    { id: "date", header: "Date", className: "w-[145px]", cell: (form) => <>{formatYardDate(form.date)}{form.number ? under(`No. ${form.number}`) : null}</> },
+    { id: "date", header: "Date", className: "w-[145px]", cell: (form) => <><RecordLink href={manager && form.number ? `/forms/${encodeURIComponent(`sse~${form.number}`)}` : null}>{formatYardDate(form.date)}</RecordLink>{form.number ? under(`No. ${form.number}`) : null}</> },
     { id: "sse", header: "New employee (SSE)", className: "w-[135px]", cell: (form) => person(form.sse, form.sseId) },
     { id: "mentor", header: "Mentor", className: "w-[135px]", cell: (form) => person(form.mentor, form.mentorId) },
     { id: "by", header: "Filled in by", className: "w-[100px]", cell: (form) => BY_WORDS[form.by] },
@@ -85,7 +85,7 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
   return (
     <>
       <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>
-        A new employee (SSE) and their mentor rate each other on these forms. A form that is also in the training file shows under Training records too, with only its score.
+        A new employee (SSE) and their mentor rate each other on these forms. A form that is also in the training file shows under Training records too, with only its score.{manager ? " Open one by its date to read every rating on it." : ""}
       </p>
       <FigureRow
         figures={[

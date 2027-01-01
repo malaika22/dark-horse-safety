@@ -265,6 +265,17 @@ export function CrmPromptFieldsModal({
     setBusy(false);
   }, [open, fields]);
 
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onConfirm(values);
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="w-[min(92vw,400px)] bg-[#0D0D0D] p-5">
@@ -284,6 +295,11 @@ export function CrmPromptFieldsModal({
                 onChange={(e) =>
                   setValues((prev) => ({ ...prev, [f.key]: e.target.value }))
                 }
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  void submit();
+                }}
                 className="h-10 w-full rounded-md border-0 bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
               />
             </label>
@@ -294,17 +310,7 @@ export function CrmPromptFieldsModal({
           <DashboardToolbarButton
             variant="primary"
             disabled={busy}
-            onClick={() => {
-              void (async () => {
-                setBusy(true);
-                try {
-                  await onConfirm(values);
-                  onClose();
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
+            onClick={() => void submit()}
           >
             {confirmLabel}
           </DashboardToolbarButton>

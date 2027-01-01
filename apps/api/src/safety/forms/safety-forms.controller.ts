@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -18,6 +20,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { actorLabel } from '../records/safety-input';
 import {
+  CheckSafetyFormDto,
   CreateSafetyFormDto,
   FiledListQueryDto,
   SafetyFormListQueryDto,
@@ -62,7 +65,7 @@ export class SafetyFormsController {
     @Body() dto: CreateSafetyFormDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.create(dto.title, await this.actor(user));
+    return this.service.create(dto.title, user, await this.actor(user));
   }
 
   @UseGuards(AdminGuard)
@@ -85,7 +88,18 @@ export class SafetyFormsController {
     @Param('code') code: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createFromTemplate(code, await this.actor(user));
+    return this.service.createFromTemplate(code, user, await this.actor(user));
+  }
+
+  @UseGuards(ManagerGuard)
+  @Post('check')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Why the phone could not use these questions, each with its section and question; nothing is saved',
+  })
+  check(@Body() dto: CheckSafetyFormDto) {
+    return this.service.check(dto.sections);
   }
 
   @Get('client')
@@ -133,6 +147,21 @@ export class SafetyFormsController {
     return this.service.preview(id, submissionId);
   }
 
+  @Get(':id/versions')
+  @ApiOperation({
+    summary:
+      'Every version of a form that was on the phones: who published it, what changed, and how many were filed on it',
+  })
+  versions(@Param('id') id: string) {
+    return this.service.versions(id);
+  }
+
+  @Get(':id/versions/:version')
+  @ApiOperation({ summary: 'The questions as one version of a form had them' })
+  version(@Param('id') id: string, @Param('version') version: string) {
+    return this.service.version(id, version);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get safety form definition (builder)' })
   one(@Param('id') id: string) {
@@ -144,8 +173,8 @@ export class SafetyFormsController {
   @ApiOperation({
     summary: 'Put a draft or an archived form on the phones (admins only)',
   })
-  publish(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.service.publish(id, user);
+  async publish(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.publish(id, user, await this.actor(user));
   }
 
   @UseGuards(AdminGuard)
@@ -159,16 +188,26 @@ export class SafetyFormsController {
   }
 
   @UseGuards(ManagerGuard)
+  @Delete(':id')
+  @ApiOperation({
+    summary:
+      'Delete a draft (its maker or an admin); 409 with the reason once it was on the phones or anything points at it',
+  })
+  remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.remove(id, user);
+  }
+
+  @UseGuards(ManagerGuard)
   @Patch(':id')
   @ApiOperation({
     summary:
-      'Update safety form definition (not the client GoCanvas forms: 409)',
+      'Change a form or its settings; one that is on the phones becomes a new version and is for admins only (not the client GoCanvas forms: 409)',
   })
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateSafetyFormDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.update(id, dto, await this.actor(user));
+    return this.service.update(id, dto, user, await this.actor(user));
   }
 }

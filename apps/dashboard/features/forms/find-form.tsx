@@ -64,7 +64,7 @@ export function ClientPermitRedirect({ children }: { children: React.ReactNode }
   return found.forms.length ? <Choose forms={found.forms} /> : children;
 }
 
-/** /safety/forms/<form>/preview: one submission (?submissionId=), or the newest one filed. */
+/** /safety/forms/<form>/preview?submissionId=: that filed form. Without one the page shows the blank form. */
 export function FiledFormRedirect({ formId }: { formId: string }) {
   const [submissionId] = useUrlSearch("submissionId");
   const found = useFound(`${formId}|${submissionId}`, async () => (await formsApi.find(submissionId ? { number: submissionId } : { form: formId })).data);

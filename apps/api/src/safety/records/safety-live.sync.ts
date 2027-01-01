@@ -208,7 +208,8 @@ export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
     const at = row.submittedAt ?? row.createdAt;
     const when = yardYmd(at);
     const { state, round, standing } = reviewOf(row.reviews);
-    const waits = !standing && row.status !== 'LOCKED';
+    // As in the review queue: one that needs no approval waits for nobody, until it was returned once.
+    const waits = !standing && row.status !== 'LOCKED' && (row.needsApproval || row.reviews.length > 0);
     // How long it holds, when the form asks it: read as on the client's permits (mapPtw).
     const answers = filled.get(row.id);
     const { definition } = (answers?.meta ?? {}) as { definition?: MobileDefinition };
@@ -228,8 +229,8 @@ export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
       form: row.form.title,
       person: row.submittedByName ?? '',
       submittedBy: shortName(row.submittedByName),
-      // Without a decision: SUBMITTED waits for review; LOCKED is locked on the mobile side, not an approval.
-      status: standing ? state : waits ? 'PENDING' : 'LOCKED',
+      // Without a decision: it waits for review or needs none; LOCKED is locked on the mobile side, not an approval.
+      status: standing ? state : waits ? 'PENDING' : row.status,
       version: `V${round}`,
       reviewer: standing?.decidedByName ?? '—',
       reviewerMeta: standing ? yardStamp(standing.decidedAt.toISOString()) : waits ? 'IN QUEUE' : '',

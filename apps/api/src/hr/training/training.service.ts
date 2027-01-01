@@ -242,6 +242,8 @@ export class TrainingService {
           recordsOnFile,
           topicsLabel: `Across ${n(topics)} topics`,
           expiringSoon,
+          /** Records with an expiry date at all: without any, nobody can say what expires. */
+          withExpiry,
           dueLabel: withExpiry === 0 ? 'No expiry dates on file' : `${n(expired)} already expired`,
         },
         widgets: {
@@ -350,6 +352,8 @@ export class TrainingService {
       certType: r.certType,
       // The loader keeps an imported trainee's companies in notes; app records' notes are free text.
       company: r.topicCode?.startsWith('HO-') ? r.notes : null,
+      // About a person, as the SSE ratings are.
+      notes: manager && !r.topicCode?.startsWith('HO-') ? r.notes : null,
     };
   }
 

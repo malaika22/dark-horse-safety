@@ -84,6 +84,22 @@ describeWithDatabase('training', () => {
     expect(csv).toMatch(new RegExp(`safety_meeting.*Outside trainee.*${tag} COMPANY`));
   });
 
+  it('shows the note of a record made here to managers only, and never the one the load wrote', async () => {
+    const made = await prisma.trainingRecord.create({ data: { employeeId: people.mentor, status: 'COMPLETE', topic: `${tag} NOTED`, notes: 'QA NOTE', completedAt: new Date('2026-01-06T00:00:00.000Z') } });
+    const notes = async (q: string, name: QaName) => (await get<{ items: Array<{ notes: string | null }> }>(`records?q=${q}`, name)).items.map((row) => row.notes);
+    expect([await notes(`${tag} NOTED`, 'SUPERVISOR'), await notes(`${tag} NOTED`, 'OPERATOR')]).toEqual([['QA NOTE'], [null]]);
+    expect((await notes(`${tag} COURSE`, 'SUPERVISOR')).filter(Boolean)).toEqual([]);
+    await prisma.trainingRecord.delete({ where: { id: made.id } });
+    expect((await get<{ kpis: { withExpiry: number } }>('dashboard')).kpis.withExpiry).toBeGreaterThan(0);
+  });
+
+  it('opens an SSE rating form for managers only', async () => {
+    const open = (name: QaName) => request(app.getHttpServer()).get('/forms/sse~999999999').set('Authorization', `Bearer ${tokens[name]}`);
+    await open('OPERATOR').expect(403);
+    // None has this number.
+    await open('SUPERVISOR').expect(404);
+  });
+
   it("lists a certificate added here, not the client's, which repeats its training record", async () => {
     const mine = async () => (await get<Dashboard>('dashboard')).widgets.certificates.added.filter(({ label }) => label.startsWith(tag)).map(({ label }) => label);
     expect(await mine()).toEqual([]);

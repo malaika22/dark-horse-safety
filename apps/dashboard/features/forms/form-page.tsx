@@ -13,14 +13,14 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { MapLink, RecordHeader, RecordLink, RecordPanel, type Fact } from "@/features/records/record-parts";
 import { RecordSkeleton } from "@/features/loading/skeletons";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
-import { FormChanges, FormReviewBar, FormRounds, REVIEW_STATE } from "./form-review";
-import { plainForm } from "./form-text";
+import { FormChanges, FormReviewBar, FormRounds, reviewBadge } from "./form-review";
+import { formText, plainForm, versionName } from "./form-text";
 
 const STATUS: Record<string, DashboardBadgeVariant> = { COMPLETED: "success", APPROVED: "success", "NOT COMPLETED": "error", REJECTED: "error" };
 
 /** A form filed in the app: what the office decided. The client's: their own word for it. */
 export const formStatus = (form: FiledForm) =>
-  form.review ? REVIEW_STATE[form.review.state] : form.status ? { label: sentenceCase(form.status.replace(/_/g, " ")), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
+  form.review ? reviewBadge(form.review) : form.status ? { label: sentenceCase(form.status.replace(/_/g, " ")), variant: STATUS[form.status] ?? ("neutral" as const) } : undefined;
 /** The day, and the hour when the form has it. */
 export const formDate = (form: FiledForm) =>
   !form.filedAt ? null : form.filedTime ? `${formatYardDate(form.filedAt)}, ${form.filedTime}` : formatYardDateTime(form.filedAt);
@@ -53,6 +53,22 @@ export function filledInFacts({ filledIn }: FiledForm): Fact[] {
   ];
 }
 
+/** The version it was filled in on: what it shows is that version, also when the form was changed since. */
+function versionFact({ version }: FiledForm): Fact {
+  if (!version) return { label: "Form version", value: null };
+  const { formId, filed, newest, title } = version;
+  return {
+    label: "Form version",
+    value: (
+      <>
+        <RecordLink href={`/safety/forms/${formId}?tab=versions`}>{versionName(filed)}</RecordLink>
+        {filed === newest ? null : <span className="block text-[13px] text-[#A1A1AA]">The form is {versionName(newest).toLowerCase()} now</span>}
+        {title ? <span className="block text-[13px] text-[#A1A1AA]">Then called {formText(title)}</span> : null}
+      </>
+    ),
+  };
+}
+
 /** The whole form on a page of its own, for printing and sharing: what it is and who filed it, then the form. */
 export function FormViewer({ form, actions, onDecided }: { form: FiledForm; actions?: React.ReactNode; onDecided: () => void }) {
   const { workOrder, customer } = form.links;
@@ -74,6 +90,7 @@ export function FormViewer({ form, actions, onDecided }: { form: FiledForm; acti
           },
           { label: "Filed", value: formDate(form) },
           ...filledInFacts(form),
+          versionFact(form),
         ]}
       />
       <FormReviewBar form={form} onDecided={onDecided} />

@@ -74,7 +74,8 @@ const ITEMS = Prisma.sql`(
         (array_agg(v.reason ORDER BY v.round DESC) FILTER (WHERE v.decision = 'RETURNED'))[1] AS reason
       FROM "FormReview" v WHERE v."submissionId" = s.id
     ) past
-    WHERE s.status <> 'DRAFT'
+    -- One that needs no approval waits for nobody, until a manager returned it: then somebody looks at the correction.
+    WHERE s.status <> 'DRAFT' AND (s."needsApproval" OR past.round IS NOT NULL)
     UNION ALL
     -- Only a step changes a request, so its last change is when it was sent, answered or decided; its last line says why.
     SELECT 'request', a.id, CASE a.status WHEN 'PENDING' THEN 'waiting' WHEN 'NEEDS_INFO' THEN 'returned' WHEN 'DENIED' THEN 'denied' ELSE 'approved' END,

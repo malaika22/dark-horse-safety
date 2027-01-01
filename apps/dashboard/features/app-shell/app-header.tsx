@@ -13,6 +13,7 @@ import {
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
+import { stepsBack } from "@/lib/leave-guard";
 import { toastApiError } from "@/lib/toast";
 import { LinesSkeleton } from "@/features/loading/skeletons";
 import {
@@ -174,7 +175,7 @@ function HeaderBackButton() {
       aria-label="Back"
       title="Back"
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] transition-colors hover:bg-[#27272A]"
-      onClick={() => (navigated.current ? router.back() : goUp())}
+      onClick={() => void stepsBack().then((steps) => steps && (navigated.current ? window.history.go(-steps) : goUp()))}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
         <path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />

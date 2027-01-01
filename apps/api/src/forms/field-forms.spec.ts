@@ -1,6 +1,6 @@
 import { MOBILE_FIELD_TYPES, normalizeDefinition, validateValues, type MobileDefinition, type MobileField } from '../mobile/mobile-form-schema';
 import { formDescription } from '../mobile/form-descriptions';
-import { notPublishable } from '../safety/forms/form-publishing';
+import { phoneProblems } from '../safety/forms/form-publishing';
 import { formProblems, gasLimit } from './form-checks';
 import { sectionStates } from './form-review';
 import { appFormBody } from './form-view';
@@ -35,7 +35,7 @@ describe.each(FIELD_FORMS.map((one) => [one.title, one] as const))('the form %s'
   const definition = normalizeDefinition(one.sections);
 
   it('can be published, and reaches the phone whole', () => {
-    expect(notPublishable(one.sections)).toBeNull();
+    expect(phoneProblems(one.sections)).toEqual([]);
     const fields = all(definition);
     expect(new Set(fields.map((field) => field.key)).size).toBe(fields.length);
     for (const field of fields) {
