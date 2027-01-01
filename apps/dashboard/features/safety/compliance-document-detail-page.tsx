@@ -9,6 +9,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type ComplianceDoc } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { assetUrl } from "@/lib/api";
 import { formatYardDate } from "@/lib/yard-time";
 import { listBackHref } from "@/lib/use-url-search";
@@ -42,6 +43,7 @@ export function ComplianceDocumentDetailPage() {
   const [waiveOpen, setWaiveOpen] = React.useState(false);
   const [more, setMore] = React.useState(false);
   const [reason, setReason] = React.useState("");
+  const failure = useLoadFailure();
   const [waiveReason, setWaiveReason] = React.useState("");
   const moreRef = React.useRef<HTMLButtonElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -74,9 +76,9 @@ export function ComplianceDocumentDetailPage() {
       .then((res) => setDoc(res.data))
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
-        else toastApiError(error);
+        else failure.fail(error);
       });
-  }, [id]);
+  }, [id, failure.tries, failure.fail]);
 
   function release() {
     if (!doc) return;
@@ -122,7 +124,9 @@ export function ComplianceDocumentDetailPage() {
     );
   }
 
-  if (!doc) return <RecordSkeleton what="the document" look="page" facts={0} left={[9]} right={[5, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
+  if (!doc) {
+    return <LoadPage what="document" failure={failure} skeleton={<RecordSkeleton what="the document" look="page" facts={0} left={[9]} right={[5, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
+  }
   const detail = doc.detail;
   const links = doc.links;
   const pages: Record<string, string | null | undefined> = { "WORK ORDER": links?.job, CUSTOMER: links?.customer, "CUSTOMER OF THE JOB": links?.jobCustomer?.href };

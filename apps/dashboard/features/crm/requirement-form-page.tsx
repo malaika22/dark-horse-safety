@@ -13,7 +13,7 @@ import {
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
-import { toIsoDate } from "@/lib/crm-ui";
+import { clearEmptied, toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
@@ -314,12 +314,13 @@ export function RequirementFormPage({
         name: name.trim(),
         requirementType,
         source: source || undefined,
-        issuingBody: showCertFields
-          ? issuingBody.trim() || undefined
-          : undefined,
-        minimumGrade: showCertFields
-          ? minimumGrade.trim() || undefined
-          : undefined,
+        // Only the fields on screen are sent, so an edit never clears one the user can't see.
+        ...(showCertFields
+          ? {
+              issuingBody: issuingBody.trim() || undefined,
+              minimumGrade: minimumGrade.trim() || undefined,
+            }
+          : {}),
         appliesTo: appliesTo || undefined,
         appliesToRoles: showRoleChips ? appliesToRoles : [],
         enforcementLevel: enforcementLevel as
@@ -327,8 +328,9 @@ export function RequirementFormPage({
           | "SOFT_GATE"
           | "ADVISORY",
         evidenceRequired,
-        evidenceType: evidenceRequired ? evidenceType || undefined : undefined,
-        evidenceUrl: evidenceRequired ? evidenceUrl || undefined : undefined,
+        ...(evidenceRequired
+          ? { evidenceType: evidenceType || undefined, evidenceUrl: evidenceUrl || undefined }
+          : {}),
         verificationMethod: verificationMethod || undefined,
         overrideRoles,
         requireOverrideReason,
@@ -346,7 +348,7 @@ export function RequirementFormPage({
       };
 
       if (isEdit && requirementId) {
-        await crmApi.updateRequirement(requirementId, body);
+        await crmApi.updateRequirement(requirementId, clearEmptied(body));
         toastSuccess("Requirement updated");
       } else {
         await crmApi.createRequirement(body);

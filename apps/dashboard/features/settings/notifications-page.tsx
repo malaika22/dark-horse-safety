@@ -3,31 +3,47 @@
 import * as React from "react";
 import { DashboardDataTable, DashboardTablePrimaryCell, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type NotificationPreference } from "@/lib/settings-api";
 import { AdminOnlyNote, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { PanelBones, Skeleton, TableBones } from "@/features/loading/skeletons";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
 export function NotificationsPage() {
   const isAdmin = useIsAdmin();
-  const [items, setItems] = React.useState<NotificationPreference[]>([]);
-  const [loaded, setLoaded] = React.useState(false);
+  const [items, setItems] = React.useState<NotificationPreference[] | null>(null);
+  const failure = useLoadFailure();
 
   React.useEffect(() => {
-    void settingsApi.notificationPreferences().then((res) => setItems(res.data.items)).catch(toastApiError).finally(() => setLoaded(true));
-  }, []);
+    void settingsApi.notificationPreferences().then((res) => setItems(res.data.items)).catch(failure.fail);
+  }, [failure.tries, failure.fail]);
 
   async function toggle(row: NotificationPreference, key: "inApp" | "email" | "sms") {
     const next = { ...row, [key]: !row[key] };
-    setItems((current) => current.map((item) => item.code === row.code ? next : item));
+    setItems((current) => (current ?? []).map((item) => item.code === row.code ? next : item));
     try {
       const res = await settingsApi.saveNotificationPreference(row.code, { inApp: next.inApp, email: next.email, sms: next.sms });
-      setItems((current) => current.map((item) => item.code === row.code ? res.data : item));
+      setItems((current) => (current ?? []).map((item) => item.code === row.code ? res.data : item));
     } catch (error) {
-      setItems((current) => current.map((item) => item.code === row.code ? row : item));
+      setItems((current) => (current ?? []).map((item) => item.code === row.code ? row : item));
       toastApiError(error);
     }
   }
+
+  if (!items) return (
+    <LoadPage
+      what="notifications"
+      failure={failure}
+      skeleton={
+        <Skeleton what="notifications" look="page">
+          <PanelBones>
+            <TableBones bare cols={4} />
+          </PanelBones>
+        </Skeleton>
+      }
+    />
+  );
 
   return (
     <div className={settingsPageClass}>
@@ -36,7 +52,7 @@ export function NotificationsPage() {
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Notify me about</h3>
         <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">Choose which events generate an alert and where it&apos;s delivered.</p>
         <LockedFields locked={!isAdmin} className="mt-4">
-          <DashboardDataTable embedded columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} loading={!loaded && "notification events"} emptyMessage="No notification events." />
+          <DashboardDataTable embedded columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} emptyMessage="No notification events." />
         </LockedFields>
       </SettingsPanel>
     </div>

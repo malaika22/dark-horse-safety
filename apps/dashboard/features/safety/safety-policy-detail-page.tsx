@@ -11,6 +11,7 @@ import { safetyRecordsApi, type SafetyPolicy } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { listBackHref } from "@/lib/use-url-search";
 import { AckBadge } from "@/features/safety/safety-policies-page";
 import { RecordSkeleton } from "@/features/loading/skeletons";
@@ -36,6 +37,7 @@ export function SafetyPolicyDetailPage() {
   const [confirm, confirmDialog] = useConfirm();
   const [policy, setPolicy] = React.useState<SafetyPolicy | null>(null);
   const [notFound, setNotFound] = React.useState(false);
+  const failure = useLoadFailure();
   const [more, setMore] = React.useState(false);
   const moreRef = React.useRef<HTMLButtonElement>(null);
 
@@ -43,9 +45,9 @@ export function SafetyPolicyDetailPage() {
     if (!id) return;
     safetyRecordsApi.policy(id).then((res) => setPolicy(res.data)).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setNotFound(true);
-      else toastApiError(error);
+      else failure.fail(error);
     });
-  }, [id]);
+  }, [id, failure.tries, failure.fail]);
   useSetHeaderBreadcrumb(policy ? `Safety & Compliance / Safety Policies / ${policy.name}` : null);
 
   const archived = policy?.status === "ARCHIVED";
@@ -88,7 +90,9 @@ export function SafetyPolicyDetailPage() {
     );
   }
 
-  if (!policy) return <RecordSkeleton what="the policy" look="page" facts={0} left={[8]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
+  if (!policy) {
+    return <LoadPage what="policy" failure={failure} skeleton={<RecordSkeleton what="the policy" look="page" facts={0} left={[8]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
+  }
 
   const written = policy.content.filter((section) => section.body.trim());
 

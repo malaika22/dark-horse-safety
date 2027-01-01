@@ -47,6 +47,66 @@ export async function uploadCertificate(file: File) {
 /** Uploads go in as JSON (base64), which the API caps at 12 MB: keep the file well under it. */
 export const MAX_CERTIFICATE_BYTES = 8 * 1024 * 1024;
 
+export type CertificateFile = { name: string; size: string; url: string };
+
+/** The file picked beside an employee's certification, as a certificate of its own with the dates typed there. */
+export function saveCertificateFile(
+  employeeId: string,
+  file: CertificateFile,
+  cert: { certificationHeld?: string | null; certExpiryDate?: string | null; certIssuingBody?: string | null },
+) {
+  return hrApi.createTrainingCertificate({
+    employeeId,
+    label: cert.certificationHeld || file.name,
+    expiryAt: cert.certExpiryDate || undefined,
+    issuingBody: cert.certIssuingBody || undefined,
+    fileName: file.name,
+    fileSize: file.size,
+    fileUrl: file.url,
+  });
+}
+
+/** One certificate file, stored as soon as it is picked; the page saves it with `createTrainingCertificate`. */
+export function CertificateFileField({
+  file,
+  onChange,
+}: {
+  file: CertificateFile | null;
+  onChange: (file: CertificateFile | null) => void;
+}) {
+  const [uploading, setUploading] = React.useState(false);
+  return (
+    <div>
+      <FieldLabel>Certificate Upload</FieldLabel>
+      <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
+        <span className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
+          {uploading ? "Uploading…" : (file?.name ?? "No file selected")}
+        </span>
+        <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">
+          Upload
+          <input
+            type="file"
+            accept=".pdf,image/*"
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              e.target.value = "";
+              if (!picked) return;
+              if (picked.size > MAX_CERTIFICATE_BYTES) {
+                toastApiError(new Error("The file is over 8 MB"));
+                return;
+              }
+              setUploading(true);
+              uploadCertificate(picked).then(onChange).catch(toastApiError).finally(() => setUploading(false));
+            }}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
     <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#A1A1AA]">

@@ -1,7 +1,9 @@
+import { randomUUID } from 'crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { type AuthUser } from '../common/decorators/current-user.decorator';
-import { actorLabel } from '../safety/records/safety-input';
+import { yardTodayYmd } from '../common/utils/yard-time.util';
+import { actorLabel, stampWithYear } from '../safety/records/safety-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { overtimeLimitWords } from '../hr/pay-cycle/overtime-limit';
 import {
@@ -115,7 +117,7 @@ export class SettingsService implements OnModuleInit {
 
   /** The pay cycle covering today, else the latest one. Null when no cycles exist. */
   private async currentPayCycle() {
-    const today = new Date(new Date().toISOString().slice(0, 10));
+    const today = new Date(yardTodayYmd());
     const current = await this.prisma.payCycle.findFirst({ where: { startDate: { lte: today }, endDate: { gte: today } }, orderBy: { startDate: 'desc' } });
     return current ?? this.prisma.payCycle.findFirst({ orderBy: { startDate: 'desc' } });
   }
@@ -127,13 +129,14 @@ export class SettingsService implements OnModuleInit {
 
   async companyProfile() {
     await this.ensure();
-    const row = await this.prisma.companyProfile.findUniqueOrThrow({ where: { id: 'default' } });
+    const row = await this.prisma.companyProfile.findUniqueOrThrow({ where: { id: 'default' }, omit: { updatedAt: true } });
     return { data: row };
   }
 
   async saveCompanyProfile(dto: CompanyProfileDto) {
     await this.ensure();
-    const row = await this.prisma.companyProfile.update({ where: { id: 'default' }, data: dto });
+    // The page sends back what it got, and a field the form doesn't have is refused.
+    const row = await this.prisma.companyProfile.update({ where: { id: 'default' }, data: dto, omit: { updatedAt: true } });
     return { data: row };
   }
 
@@ -244,6 +247,8 @@ export class SettingsService implements OnModuleInit {
 
   async saveRecipients(dto: UpdateRecipientsDto) {
     await this.ensure();
+    const known = await this.prisma.notificationRecipient.count({ where: { id: { in: dto.items.map((item) => item.id) } } });
+    if (known !== dto.items.length) throw new BadRequestException('The list of recipients changed. Reload and try again.');
     await this.prisma.$transaction(
       dto.items.map((item) =>
         this.prisma.notificationRecipient.update({
@@ -359,7 +364,7 @@ export class SettingsService implements OnModuleInit {
     const count = await this.prisma.timeCategory.count();
     const row = await this.prisma.timeCategory.create({
       data: {
-        code: `TC-${Date.now().toString(36).toUpperCase()}`,
+        code: `TC-${randomUUID().slice(0, 8).toUpperCase()}`,
         name: dto.name.trim().toUpperCase(),
         entryCount: 0,
         paid: dto.paid,
@@ -406,6 +411,8 @@ export class SettingsService implements OnModuleInit {
 
   async reorderTimeCategories(dto: ReorderIdsDto) {
     await this.ensure();
+    const known = await this.prisma.timeCategory.count({ where: { id: { in: dto.ids } } });
+    if (known !== dto.ids.length) throw new BadRequestException('The time categories changed. Reload and try again.');
     await this.prisma.$transaction(
       dto.ids.map((id, index) =>
         this.prisma.timeCategory.update({ where: { id }, data: { sortOrder: index + 1 } }),
@@ -560,16 +567,7 @@ export class SettingsService implements OnModuleInit {
         syncAge: 0,
       },
     });
-    await this.prisma.deviceHistoryEvent.create({
-      data: {
-        deviceId: id,
-        whenLabel: 'NOW',
-        title: 'DEVICE RESET',
-        detail: `${reason} · ${actor}`,
-        status: 'UPDATED',
-        sortOrder: 0,
-      },
-    });
+    await this.addDeviceEvent(id, 'DEVICE RESET', `${reason} · ${actor}`, 'UPDATED');
     return { data: { id, reason } };
   }
 
@@ -614,7 +612,7 @@ export class SettingsService implements OnModuleInit {
     const step = await this.prisma.syncIncidentStep.findFirst({ where: { id: stepId, incident: { code } } });
     if (!step) throw new NotFoundException('Resolution step not found');
     await this.prisma.syncIncidentStep.update({ where: { id: stepId }, data: { done } });
-    if (done) await this.addAttempt(step.incidentId, 'NOW', `STEP ${step.number} CHECKED · ${actor}`, 'default');
+    if (done) await this.addAttempt(step.incidentId, `STEP ${step.number} CHECKED · ${actor}`, 'default');
     return this.syncIncident(code);
   }
 
@@ -631,7 +629,6 @@ export class SettingsService implements OnModuleInit {
     const offline = incident.device.status === 'OFFLINE';
     await this.addAttempt(
       incident.id,
-      'NOW',
       offline ? 'RETRY QUEUED UNTIL THE DEVICE RECONNECTS' : `RETRY REQUESTED · ${code}`,
       offline ? 'danger' : 'default',
     );
@@ -667,7 +664,7 @@ export class SettingsService implements OnModuleInit {
         statusLabel: failed > 0 ? 'ITEM FAILED' : queued > 0 ? 'OFFLINE' : 'UP TO DATE',
       },
     });
-    await this.addAttempt(incident.id, 'NOW', `ITEM DISCARDED · ${reason} · ${actor}`, 'danger');
+    await this.addAttempt(incident.id, `ITEM DISCARDED · ${reason} · ${actor}`, 'danger');
     return this.syncIncident(code);
   }
 
@@ -678,22 +675,21 @@ export class SettingsService implements OnModuleInit {
 
   private async noteForceSync(id: string) {
     await this.prisma.fieldDevice.update({ where: { id }, data: { syncRequestedAt: new Date() } });
+    await this.addDeviceEvent(id, 'FORCE SYNC REQUESTED', 'THE PHONE SENDS ITS ITEMS THE NEXT TIME THE APP CONNECTS', 'QUEUED');
+  }
+
+  /** Newest first: below the lowest sort order so far. */
+  private async addDeviceEvent(deviceId: string, title: string, detail: string, status: string) {
+    const { _min } = await this.prisma.deviceHistoryEvent.aggregate({ where: { deviceId }, _min: { sortOrder: true } });
     await this.prisma.deviceHistoryEvent.create({
-      data: {
-        deviceId: id,
-        whenLabel: 'NOW',
-        title: 'FORCE SYNC REQUESTED',
-        detail: 'THE PHONE SENDS ITS ITEMS THE NEXT TIME THE APP CONNECTS',
-        status: 'QUEUED',
-        sortOrder: 0,
-      },
+      data: { deviceId, whenLabel: stampWithYear(), title, detail, status, sortOrder: (_min.sortOrder ?? 0) - 1 },
     });
   }
 
-  private async addAttempt(incidentId: string, timeLabel: string, message: string, tone: string) {
+  private async addAttempt(incidentId: string, message: string, tone: string) {
     const count = await this.prisma.syncIncidentAttempt.count({ where: { incidentId } });
     await this.prisma.syncIncidentAttempt.create({
-      data: { incidentId, timeLabel, message, tone, sortOrder: count + 1 },
+      data: { incidentId, timeLabel: stampWithYear(), message, tone, sortOrder: count + 1 },
     });
   }
 
@@ -772,11 +768,10 @@ export class SettingsService implements OnModuleInit {
     // Chips are the types writeAudit and restricted-data edits and exports produce; nothing writes SYSTEM, LOGIN or FAILED.
     if (chip === 'PERMISSION' || chip === 'USER' || chip === 'AUTH' || chip === 'DATA') where.type = chip;
     const orderBy =
-      sort === 'NEWEST' ? { occurredAt: 'desc' as const }
-      : sort === 'ACTOR' ? { actor: 'asc' as const }
-      : sort === 'ACTION' ? { action: 'asc' as const }
-      : { sortOrder: 'asc' as const };
-    const rows = await this.prisma.accessAuditEvent.findMany({ where, orderBy });
+      sort === 'ACTOR' ? [{ actor: 'asc' as const }]
+      : sort === 'ACTION' ? [{ action: 'asc' as const }]
+      : [];
+    const rows = await this.prisma.accessAuditEvent.findMany({ where, orderBy: [...orderBy, { occurredAt: 'desc' }, { sortOrder: 'asc' }, { id: 'asc' }] });
     const all = await this.prisma.accessAuditEvent.findMany();
     const inWeek = (date: Date) => date >= weekAgo;
     const inToday = (date: Date) => date >= dayAgo;
@@ -805,17 +800,20 @@ export class SettingsService implements OnModuleInit {
     };
   }
 
-  private presentAudit(row: { drawer: string; sortOrder: number; type: string; detail: string; method: string; timeLabel: string; ip: string }) {
+  private presentAudit(row: { id: string; occurredAt: Date; drawer: string; sortOrder: number; type: string; detail: string; method: string; timeLabel: string; ip: string }) {
     let extra: Record<string, string> = {};
     try {
       extra = row.drawer ? JSON.parse(row.drawer) as Record<string, string> : {};
     } catch {
       extra = {};
     }
+    // Events are written with the label 'NOW': shown with their real time.
+    const timeLabel = row.timeLabel === 'NOW' ? stampWithYear(row.occurredAt) : row.timeLabel;
     return {
       ...row,
+      timeLabel,
       drawer: {
-        eventCode: extra.eventCode ?? `AUD-${20000 + row.sortOrder}`,
+        eventCode: extra.eventCode ?? `AUD-${row.sortOrder ? 20000 + row.sortOrder : row.id.slice(0, 8).toUpperCase()}`,
         kind: extra.kind ?? `${row.type} CHANGE`,
         actorRole: extra.actorRole ?? '',
         targetMeta: extra.targetMeta ?? '',
@@ -823,7 +821,7 @@ export class SettingsService implements OnModuleInit {
         after: extra.after ?? '',
         location: extra.location ?? '',
         session: extra.session ?? row.method,
-        timestampFull: extra.timestampFull ?? row.timeLabel,
+        timestampFull: extra.timestampFull ?? timeLabel,
         ip: row.ip,
       },
     };

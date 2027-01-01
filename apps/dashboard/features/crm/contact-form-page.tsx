@@ -15,6 +15,8 @@ import { crmApi, type CrmContact } from "@/lib/crm-api";
 import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
+import { CrmDetailStateGate } from "./crm-states";
+import { clearEmptied } from "@/lib/crm-ui";
 import {
   LinkToExistingContactModal,
   type LinkableContact,
@@ -163,6 +165,8 @@ export function ContactFormPage({
   const [linkOpen, setLinkOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
 
@@ -310,14 +314,14 @@ export function ContactFormPage({
         );
         setReady(true);
       } catch (err) {
-        toastApiError(err);
-        setReady(true);
+        // An empty form would overwrite the saved contact: show the error with a retry instead.
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "The contact could not be loaded.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEdit, contactId]);
+  }, [isEdit, contactId, attempt]);
 
   React.useEffect(() => {
     if (!prefCustomerId) return;
@@ -441,11 +445,12 @@ export function ContactFormPage({
           roleAtCustomer: r.role.trim() || undefined,
           isPrimary: Boolean(r.isPrimary),
         })),
-        status: "ACTIVE",
+        // An edit keeps the contact's own status.
+        ...(isEdit ? {} : { status: "ACTIVE" }),
       };
 
       if (isEdit && contactId) {
-        await crmApi.updateContact(contactId, body);
+        await crmApi.updateContact(contactId, clearEmptied(body));
         toastSuccess("Contact updated");
         router.push(`/crm/contacts/${contactId}`);
       } else {
@@ -532,6 +537,20 @@ export function ContactFormPage({
       primaryCustomer
         ? `/crm/contacts/${duplicateMatch.id}/edit?customerId=${encodeURIComponent(primaryCustomer)}`
         : `/crm/contacts/${duplicateMatch.id}/edit`,
+    );
+  }
+
+  if (loadError) {
+    return (
+      <CrmDetailStateGate
+        error={loadError}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {null}
+      </CrmDetailStateGate>
     );
   }
 

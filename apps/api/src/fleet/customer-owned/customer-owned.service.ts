@@ -9,6 +9,7 @@ import {
   yardDayRangeWhere,
   yardTodayYmd,
 } from '../../common/utils/yard-time.util';
+import { isRealDay } from '../../common/validators/day.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   asciiSafe,
@@ -54,9 +55,10 @@ function customerOwnedStatusTone(status: CustomerOwnedStatus) {
 /** Date-only input ("YYYY-MM-DD") as the stored UTC midnight; null when empty or invalid. */
 function dayOf(value?: string) {
   const ymd = value?.trim().slice(0, 10);
-  if (!ymd || !YMD.test(ymd)) return null;
-  const d = new Date(`${ymd}T00:00:00.000Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (!ymd) return null;
+  // Refused, not dropped: a mistyped date was saved as "no date".
+  if (!isRealDay(ymd)) throw new BadRequestException(`${ymd} is not a real date (YYYY-MM-DD)`);
+  return new Date(`${ymd}T00:00:00.000Z`);
 }
 
 const siteKey = (row: { customerId: string | null; wellSite: string }) =>

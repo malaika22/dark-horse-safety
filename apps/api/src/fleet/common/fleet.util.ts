@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isRealDay } from '../../common/validators/day.decorator';
 import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 
 export const FLEET_TZ = 'America/Chicago';
@@ -23,7 +24,9 @@ export function shortName(first?: string | null, last?: string | null) {
 export function parseDate(value?: string | null) {
   if (!value?.trim()) return null;
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) {
+  // new Date('2027-02-30') quietly reads as March 2.
+  const ymd = /^\d{4}-\d{2}-\d{2}/.exec(value.trim())?.[0];
+  if (Number.isNaN(d.getTime()) || (ymd && !isRealDay(ymd))) {
     throw new BadRequestException(`Invalid date: ${value}`);
   }
   return d;

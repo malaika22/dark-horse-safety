@@ -14,6 +14,7 @@ import {
   type CreateEmployeeBody,
   type HrEmployeeFilterOptions,
 } from "@/lib/hr-api";
+import { CertificateFileField, saveCertificateFile, type CertificateFile } from "@/features/hr/training-modals";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -57,7 +58,7 @@ type WizardState = {
   certExpiryDate: string;
   certIssuingBody: string;
   certReminderLeadDays: string;
-  certFileName: string;
+  certFile: CertificateFile | null;
   assignedTruck: string;
   assignedEquipment: string[];
   companyCreditCard: boolean;
@@ -95,7 +96,7 @@ const INITIAL: WizardState = {
   certExpiryDate: "",
   certIssuingBody: "",
   certReminderLeadDays: "",
-  certFileName: "",
+  certFile: null,
   assignedTruck: "",
   assignedEquipment: [],
   companyCreditCard: false,
@@ -525,6 +526,7 @@ export function AddEmployeePage() {
         sseEvaluationSchedule: form.sseEvaluationSchedule || undefined,
       };
       const res = await hrApi.createEmployee(body);
+      if (form.certFile) await saveCertificateFile(res.data.id, form.certFile, body).catch(toastApiError);
       toastSuccess(`Employee ${res.data.code} created`);
       router.push(`/hr/employees/${res.data.id}`);
     } catch (err) {
@@ -770,27 +772,7 @@ export function AddEmployeePage() {
               placeholder="E.g. National Safety Council"
               className="sm:col-span-1"
             />
-            <div>
-              <FieldLabel>Certificate Upload</FieldLabel>
-              <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
-                <span className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
-                  {form.certFileName || "No file selected"}
-                </span>
-                <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">
-                  Upload
-                  <input
-                    type="file"
-                    className="hidden"
-                    onChange={(e) =>
-                      set(
-                        "certFileName",
-                        e.target.files?.[0]?.name ?? "",
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            </div>
+            <CertificateFileField file={form.certFile} onChange={(file) => set("certFile", file)} />
             <SelectInput
               label="Reminder Lead Time"
               value={form.certReminderLeadDays}

@@ -30,6 +30,8 @@ export function ReportBuilderPage() {
   const [category, setCategory] = React.useState("PAYROLL");
   const [access, setAccess] = React.useState("ADMIN ONLY");
 
+  const problem = step === 2 && !columns.length ? "Pick at least one column" : step >= 4 && !name.trim() ? "Give the report a name" : "";
+
   const save = () => {
     safetyRecordsApi.saveCustomReport({ name, category, base, columns, filters: [`CREW IS ${crew}`, `LOCATION IS ${location}`], access }).then((res) => router.push("/reports/r/" + res.data.id)).catch((error) => toastApiError(error));
   };
@@ -111,8 +113,8 @@ export function ReportBuilderPage() {
       ) : null}
       <div className="flex items-center justify-between rounded-xl border-[0.5px] border-[#27272A] bg-[#18181B] p-3">
         <DashboardToolbarButton onClick={() => (step === 1 ? router.push("/reports") : setStep(step - 1))}>{step === 1 ? "Cancel" : "Back"}</DashboardToolbarButton>
-        <span className="text-[12px] uppercase text-[#A1A1AA]">Step {step} of 5</span>
-        {step < 5 ? <DashboardToolbarButton variant="primary" onClick={() => setStep(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" onClick={save}>Save report</DashboardToolbarButton>}
+        <span className="text-[12px] uppercase text-[#A1A1AA]">{problem || `Step ${step} of 5`}</span>
+        {step < 5 ? <DashboardToolbarButton variant="primary" disabled={Boolean(problem)} title={problem || undefined} onClick={() => setStep(step + 1)}>Next</DashboardToolbarButton> : <DashboardToolbarButton variant="primary" onClick={save}>Save report</DashboardToolbarButton>}
       </div>
     </div>
   );

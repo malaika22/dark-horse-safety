@@ -17,6 +17,8 @@ import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { yardDateTimeLocal, yardDateTimeToIso } from "@/lib/yard-time";
 import { FormSkeleton } from "@/features/loading/skeletons";
 import { CrmFormPageShell } from "./crm-form-page-shell";
+import { CrmDetailStateGate } from "./crm-states";
+import { clearEmptied } from "@/lib/crm-ui";
 
 type Attendee = { id: string; label: string; kind: "contact" | "user" };
 
@@ -63,6 +65,8 @@ export function LogActivityFormPage({
 
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [customerOptions, setCustomerOptions] = React.useState<
     DashboardSelectOption[]
   >([]);
@@ -173,14 +177,14 @@ export function LogActivityFormPage({
         setLogExpense(Boolean(a.logExpense));
         setReady(true);
       } catch (err) {
-        toastApiError(err);
-        setReady(true);
+        // An empty form would overwrite the saved activity: show the error with a retry instead.
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "The activity could not be loaded.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEdit, activityId]);
+  }, [isEdit, activityId, attempt]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -298,7 +302,7 @@ export function LogActivityFormPage({
         nextAction: nextAction.trim() || undefined,
         duration: duration || undefined,
         notes: notes.trim() || undefined,
-        activityAt: isEdit && activityAt === loadedActivityAt.current ? undefined : activityIso,
+        ...(isEdit && activityAt === loadedActivityAt.current ? {} : { activityAt: activityIso }),
         linkedQuoteId: linkedQuoteId || undefined,
         createFollowUpTask,
         logExpense,
@@ -307,7 +311,7 @@ export function LogActivityFormPage({
       };
 
       if (isEdit && activityId) {
-        await crmApi.updateSalesActivity(activityId, body);
+        await crmApi.updateSalesActivity(activityId, clearEmptied(body));
         toastSuccess("Activity updated");
         router.push(`/crm/sales/${activityId}`);
       } else {
@@ -342,6 +346,20 @@ export function LogActivityFormPage({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (loadError) {
+    return (
+      <CrmDetailStateGate
+        error={loadError}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {null}
+      </CrmDetailStateGate>
+    );
   }
 
   if (!ready) {

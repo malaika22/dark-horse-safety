@@ -1,15 +1,17 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards, UsePipes } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ManagerGuard } from '../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
 import { ApproveFormDto, ReturnFormDto } from './dto/form-review.dto';
+import { SafetyInputPipe } from '../safety/records/safety-input.pipe';
 import { FormReviewService } from './form-review.service';
 import { FormsService } from './forms.service';
 
 @ApiTags('forms')
 @ApiBearerAuth('access-token')
 @UseGuards(JwtAuthGuard)
+@UsePipes(SafetyInputPipe)
 @Controller('forms')
 export class FormsController {
   constructor(
@@ -32,6 +34,7 @@ export class FormsController {
   @Get('problems')
   @ApiOperation({ summary: "What is wrong on a job's forms, by form id; forms without a problem are left out" })
   problems(@Query('workOrderId') workOrderId: string) {
+    if (typeof workOrderId !== 'string' || !workOrderId) throw new BadRequestException('workOrderId is required');
     return this.service.problemsOfJob(workOrderId);
   }
 

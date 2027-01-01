@@ -28,7 +28,9 @@ import {
   buildDueLabel,
   daysUntil,
   fmtShortDate,
+  DAY_MS,
   labelOf,
+  parseDate,
 } from '../common/fleet.util';
 import {
   CAL_STATUSES,
@@ -95,8 +97,8 @@ type CalRow = {
 };
 
 /** List order; `id` breaks ties, so paging and the detail's Previous / Next never repeat or skip a row. No date goes last. */
-export function sortCalibrations<T extends CalRow>(rows: T[], sort = 'nextDueAt', dir: 'asc' | 'desc' = 'desc', today = yardTodayYmd()) {
-  const key = sort.toLowerCase();
+export function sortCalibrations<T extends CalRow>(rows: T[], sort?: string | null, dir: 'asc' | 'desc' = 'desc', today = yardTodayYmd()) {
+  const key = (sort ?? 'nextDueAt').toLowerCase();
   const value = (row: T): string | number | null =>
     key === 'asset'
       ? row.assetLabel
@@ -138,6 +140,8 @@ export function passedAnyway(dto: Pick<SaveCalibrationDto, 'result' | 'overrideR
   if (failed.length) return `${failed.length} of ${measured.length} sensors failed the calibration (${failed.map((reading) => reading.gas).join(', ')}).`;
   return measured.length || dto.bumpResult?.trim() ? null : 'No readings were entered.';
 }
+
+const isBump = (calType?: string | null) => (calType ?? '').trim().toUpperCase() === 'BUMP TEST';
 
 @Injectable()
 export class CalibrationService {
@@ -328,8 +332,15 @@ export class CalibrationService {
 
   async adjustFrequency(id: string, dto: AdjustFrequencyDto, by?: string) {
     const existing = await this.findByCode(id);
-    const nextDueAt = existing.lastCalAt
-      ? dueDateFor(existing.lastCalAt, dto.frequencyDays)
+    // After a bump test lastCalAt is the day of that check; the full calibration's own day is its due date less its interval.
+    const calibratedAt =
+      isBump((await this.extraFor(existing.id)).calType)
+        ? existing.nextDueAt && existing.frequencyDays
+          ? dueDateFor(existing.nextDueAt, -existing.frequencyDays)
+          : null
+        : existing.lastCalAt;
+    const nextDueAt = calibratedAt
+      ? dueDateFor(calibratedAt, dto.frequencyDays)
       : existing.nextDueAt;
     const was = existing.frequencyDays
       ? `${existing.frequencyDays} DAYS`
@@ -610,19 +621,21 @@ export class CalibrationService {
 
   /** Only an asset's latest calibration is listed; the earlier ones stay as its previous records (nothing archived). */
   private async supersedeOlder(assetCode: string) {
-    const latest = await this.prisma.fleetCalibration.findFirst({
-      where: { assetCode, archivedAt: null },
-      orderBy: [
-        { lastCalAt: { sort: 'desc', nulls: 'last' } },
-        { createdAt: 'desc' },
-        { id: 'desc' },
-      ],
-      select: { id: true },
-    });
-    if (!latest) return;
-    // A client's row is not marked: a newer calibration's date alone puts it behind (LATEST_FIRST).
-    await this.prisma.$transaction([
-      this.prisma.fleetCalibration.updateMany({
+    await this.prisma.$transaction(async (tx) => {
+      // Two people saving the same asset at once marked each other's rows and deadlocked.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`calibration:${assetCode}`}))`;
+      const latest = await tx.fleetCalibration.findFirst({
+        where: { assetCode, archivedAt: null },
+        orderBy: [
+          { lastCalAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        select: { id: true },
+      });
+      if (!latest) return;
+      // A client's row is not marked: a newer calibration's date alone puts it behind (LATEST_FIRST).
+      await tx.fleetCalibration.updateMany({
         where: {
           ...NOT_CLIENT.CALIBRATION,
           assetCode,
@@ -631,12 +644,12 @@ export class CalibrationService {
           id: { not: latest.id },
         },
         data: { supersededAt: new Date() },
-      }),
-      this.prisma.fleetCalibration.updateMany({
+      });
+      await tx.fleetCalibration.updateMany({
         where: { ...NOT_CLIENT.CALIBRATION, id: latest.id },
         data: { supersededAt: null },
-      }),
-    ]);
+      });
+    });
   }
 
   /** The line of the Override Log. */
@@ -650,9 +663,8 @@ export class CalibrationService {
     const latest = await latestCalibrationOf(this.prisma, assetCode);
     // With the truck and the name the asset has now, not the ones on its last form.
     const known = latest && (await this.onAssets([latest]))[0];
-    const lastCalAt = dto.lastCalAt ? new Date(dto.lastCalAt) : new Date();
-    if (Number.isNaN(lastCalAt.getTime()))
-      throw new BadRequestException('Invalid calibration date');
+    const lastCalAt = parseDate(dto.lastCalAt) ?? new Date();
+    if (lastCalAt.getTime() > Date.now() + DAY_MS) throw new BadRequestException('The calibration date is in the future');
     // A double click or a resent request must not record the same calibration twice.
     const twin = await this.prisma.fleetCalibration.findFirst({
       where: { assetCode, lastCalAt, archivedAt: null },
@@ -663,9 +675,12 @@ export class CalibrationService {
         `This calibration is already recorded (${twin.code})`,
       );
     const frequencyDays = dto.frequencyDays ?? known?.frequencyDays ?? null;
-    const nextDueAt = frequencyDays
-      ? dueDateFor(lastCalAt, frequencyDays)
-      : null;
+    // A bump test is a daily check: the full calibration stays due when it was.
+    const nextDueAt = isBump(dto.calType)
+      ? (known?.nextDueAt ?? null)
+      : frequencyDays
+        ? dueDateFor(lastCalAt, frequencyDays)
+        : null;
     const code = await nextCode(this.prisma, 'calibration');
     const passed = user && passedAnyway(dto);
     const created = await this.prisma.$transaction(async (tx) => {
@@ -740,13 +755,10 @@ export class CalibrationService {
         ? null
         : await this.clientGasRecord(existing);
     const frequencyDays = dto.frequencyDays ?? existing.frequencyDays;
-    const lastCalAt = dto.lastCalAt
-      ? new Date(dto.lastCalAt)
-      : existing.lastCalAt;
-    if (lastCalAt && Number.isNaN(lastCalAt.getTime()))
-      throw new BadRequestException('Invalid calibration date');
+    const lastCalAt = parseDate(dto.lastCalAt) ?? existing.lastCalAt;
+    if (dto.lastCalAt && lastCalAt && lastCalAt.getTime() > Date.now() + DAY_MS) throw new BadRequestException('The calibration date is in the future');
     const nextDueAt =
-      lastCalAt && frequencyDays
+      lastCalAt && frequencyDays && !isBump(dto.calType ?? extra.calType)
         ? dueDateFor(lastCalAt, frequencyDays)
         : existing.nextDueAt;
     const change: Prisma.FleetCalibrationUpdateArgs = {

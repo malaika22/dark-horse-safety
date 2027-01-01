@@ -92,6 +92,15 @@ describe('InspectionsService.edit keeps the recorded result', () => {
     },
   );
 
+  it('clears emptied findings on a pass, and not on a failure', async () => {
+    const edit = { reason: 'OTHER', details: 'x', findingsSummary: '' };
+    const pass = service({ ...appMade, result: 'PASS', findingsSummary: 'OLD' });
+    await pass.svc.edit('i1', edit, 'A');
+    expect(sent(pass.update)).toMatchObject({ findingsSummary: null });
+    const failed = service({ ...appMade, findingsSummary: 'OLD' });
+    await expect(failed.svc.edit('i1', edit, 'A')).rejects.toThrow('Describe the findings');
+  });
+
   it('recomputes only when a checklist result changed', async () => {
     const checklistItems = [
       { label: 'HOSE', detail: 'OK', result: 'PASS' },

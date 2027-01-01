@@ -2,9 +2,9 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import type { Request } from 'express';
 import { from, mergeMap } from 'rxjs';
 import { PrismaService } from '../../prisma/prisma.service';
-import { saveChanges } from './safety-store';
+import { readyForChanges, saveChanges } from './safety-store';
 
-/** After a safety write succeeds, saves the records it changed before answering. */
+/** Holds a safety write until the records are loaded. After a safety write succeeds, saves the records it changed before answering. */
 @Injectable()
 export class SafetySaveInterceptor implements NestInterceptor {
   constructor(private readonly prisma: PrismaService) {}
@@ -12,6 +12,9 @@ export class SafetySaveInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler) {
     const method = context.switchToHttp().getRequest<Request>().method;
     if (method === 'GET' || method === 'HEAD') return next.handle();
-    return next.handle().pipe(mergeMap((body: unknown) => from(saveChanges(this.prisma).then(() => body))));
+    return from(readyForChanges()).pipe(
+      mergeMap(() => next.handle()),
+      mergeMap((body: unknown) => from(saveChanges(this.prisma).then(() => body))),
+    );
   }
 }

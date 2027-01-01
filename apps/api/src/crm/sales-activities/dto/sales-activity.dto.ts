@@ -13,15 +13,8 @@ import {
 } from 'class-validator';
 import { SalesActivityType } from '@prisma/client';
 import { ExportQueryDto, ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
 import { SHOWS, WAYS, type Show, type Way } from '../sales-activity-list';
-
-function toOptionalBool(value: unknown): boolean | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value === 'boolean') return value;
-  if (value === 'true' || value === '1') return true;
-  if (value === 'false' || value === '0') return false;
-  return undefined;
-}
 
 export class SalesActivityListQueryDto extends ListQueryDto {
   @ApiPropertyOptional()

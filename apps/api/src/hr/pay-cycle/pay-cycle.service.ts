@@ -426,20 +426,19 @@ export class PayCycleService {
   async updateHoliday(id: string, dto: UpdateHolidayDto) {
     const row = await this.prisma.observedHoliday.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Holiday not found');
+    const observedOn = dto.observedOn ? new Date(`${dto.observedOn}T00:00:00.000Z`) : undefined;
+    const year = observedOn?.getUTCFullYear();
+    if (observedOn && (await this.prisma.observedHoliday.count({ where: { observedOn, NOT: { id } } })))
+      throw new BadRequestException('That day is already a holiday');
     const updated = await this.prisma.observedHoliday.update({
       where: { id },
       data: {
-        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(dto.hoursCredited !== undefined
           ? { hoursCredited: dto.hoursCredited }
           : {}),
-        ...(dto.observedOn
-          ? {
-              observedOn: new Date(
-                `${dto.observedOn.slice(0, 10)}T12:00:00.000Z`,
-              ),
-            }
-          : {}),
+        // The list is by year, so a day in another year moves with it.
+        ...(observedOn ? { observedOn, year } : {}),
       },
     });
     return {

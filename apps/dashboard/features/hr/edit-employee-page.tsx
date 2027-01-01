@@ -15,6 +15,7 @@ import {
   type HrEmployeeFilterOptions,
   type HrRestrictedFields,
 } from "@/lib/hr-api";
+import { CertificateFileField, saveCertificateFile, type CertificateFile } from "@/features/hr/training-modals";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import {
   useSetHeaderActions,
@@ -277,7 +278,7 @@ type FormState = {
   certExpiryDate: string;
   certIssuingBody: string;
   certReminderLeadDays: string;
-  certFileName: string;
+  certFile: CertificateFile | null;
   assignedTruck: string;
   assignedEquipment: string[];
   companyCreditCard: boolean;
@@ -331,7 +332,7 @@ export function fromDetail(d: HrEmployeeDetail, onFile: Record<string, string> =
     certExpiryDate: d.certExpiryDate ?? "",
     certIssuingBody: d.certIssuingBody ?? "",
     certReminderLeadDays: String(d.certReminderLeadDays ?? 30),
-    certFileName: "",
+    certFile: null,
     assignedTruck: d.assignedTruck ?? "",
     assignedEquipment: d.assignedEquipment ?? [],
     companyCreditCard: d.companyCreditCard ?? false,
@@ -439,7 +440,8 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     try {
       const [one, list, opts, priv] = await Promise.all([
         hrApi.getEmployee(employeeId),
-        hrApi.listEmployees(neighborListParams()),
+        // Only for the previous and next buttons: the form works without them.
+        hrApi.listEmployees(neighborListParams()).then((res) => res.data.items, () => []),
         hrApi.employeeFilterOptions(),
         // The rest of the form still works when these can't be read.
         isAdmin ? hrApi.employeeRestricted(employeeId).then((res): HrRestrictedFields | null => res.data).catch(() => null) : null,
@@ -451,7 +453,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
       setDetail(one.data);
       setForm(loaded);
       setInitialForm(loaded);
-      setNeighborIds(list.data.items.map((i) => i.id));
+      setNeighborIds(list.map((i) => i.id));
       setOptions(opts.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
@@ -487,13 +489,14 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     if (!form || !initialForm) return;
     // Only what the user changed is sent: nothing made up, and the payroll name is never rewritten.
     const body = changedFields(toPayload(initialForm), toPayload(form));
-    if (!Object.keys(body).length) {
+    if (!Object.keys(body).length && !form.certFile) {
       router.push(`/hr/employees/${employeeId}`);
       return;
     }
     setBusy(true);
     try {
-      await hrApi.updateEmployee(employeeId, body);
+      if (Object.keys(body).length) await hrApi.updateEmployee(employeeId, body);
+      if (form.certFile) await saveCertificateFile(employeeId, form.certFile, toPayload(form));
       toastSuccess("Profile saved");
       router.push(`/hr/employees/${employeeId}`);
     } catch (err) {
@@ -821,24 +824,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
                   value={form.certIssuingBody}
                   onChange={(v) => set("certIssuingBody", v)}
                 />
-                <div>
-                  <FieldLabel>Certificate Upload</FieldLabel>
-                  <div className="flex h-10 items-center justify-between gap-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3">
-                    <span className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
-                      {form.certFileName || "No file selected"}
-                    </span>
-                    <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">
-                      Upload
-                      <input
-                        type="file"
-                        className="hidden"
-                        onChange={(e) =>
-                          set("certFileName", e.target.files?.[0]?.name ?? "")
-                        }
-                      />
-                    </label>
-                  </div>
-                </div>
+                <CertificateFileField file={form.certFile} onChange={(file) => set("certFile", file)} />
                 <SelectInput
                   label="Reminder Lead Time"
                   value={form.certReminderLeadDays}

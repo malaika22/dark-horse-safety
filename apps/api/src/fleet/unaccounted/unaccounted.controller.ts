@@ -14,6 +14,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -66,6 +67,7 @@ class ReportMissingDto {
 class ExtendWindowDto {
   @IsNumber()
   @Min(1)
+  @Max(3650)
   days!: number;
 }
 

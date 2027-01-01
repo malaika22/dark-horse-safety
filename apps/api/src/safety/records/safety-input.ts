@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { isRealDay } from '../../common/validators/day.decorator';
 
 /** What a reader who is not an admin gets in place of injury and medical text. */
 export const ADMIN_ONLY = 'Only admins can see this';
@@ -70,8 +71,8 @@ export function actorLabel(first?: string | null, last?: string | null, email?: 
 export function isoDate(value: unknown) {
   if (value == null || value === '') return today();
   const text = String(value);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) {
-    throw new BadRequestException('Date must be YYYY-MM-DD.');
+  if (!isRealDay(text)) {
+    throw new BadRequestException('Date must be a real date, YYYY-MM-DD.');
   }
   return text;
 }

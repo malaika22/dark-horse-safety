@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { BoneRows, DashboardSelect, cn, DashboardBadge } from "@dark-horse-safety/ui";
+import { DashboardSelect, cn, DashboardBadge } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { PanelBones, Skeleton, TableBones } from "@/features/loading/skeletons";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -23,6 +25,7 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
   const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<TimeCategory[]>([]);
   const [loaded, setLoaded] = React.useState(false);
+  const failure = useLoadFailure();
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState<TimeCategoryInput>(emptyDraft());
@@ -32,14 +35,16 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
   const load = React.useCallback(() => {
     void settingsApi
       .timeCategories()
-      .then((res) => setItems(res.data.items))
-      .catch(toastApiError)
-      .finally(() => setLoaded(true));
-  }, []);
+      .then((res) => {
+        setItems(res.data.items);
+        setLoaded(true);
+      })
+      .catch(failure.fail);
+  }, [failure.fail]);
 
   React.useEffect(() => {
     load();
-  }, [load]);
+  }, [load, failure.tries]);
 
   function beginEdit(row: TimeCategory) {
     setAdding(false);
@@ -110,6 +115,20 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  if (!loaded) return (
+    <LoadPage
+      what="time categories"
+      failure={failure}
+      skeleton={
+        <Skeleton what="time categories">
+          <PanelBones>
+            <TableBones bare cols={6} />
+          </PanelBones>
+        </Skeleton>
+      }
+    />
+  );
+
   return (
     <div className="space-y-5">
       <AdminOnlyNote />
@@ -158,7 +177,6 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
                 </td>
               </tr>
             ) : null}
-            {loaded ? null : <BoneRows columns={6} />}
             {items.map((row) => (
               <React.Fragment key={row.id}>
                 <tr

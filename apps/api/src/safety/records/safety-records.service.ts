@@ -38,6 +38,9 @@ export type IncidentReportBody = {
   actions?: Array<{ text?: string; owner?: string; due?: string }>;
 };
 
+/** Who is asking: drafts are their author's own, and admins may open any. */
+type Reader = { id: string; admin: boolean };
+
 let documents: ComplianceDoc[] = [];
 let incidents = handoffIncidents();
 let observations = handoffObservations();
@@ -291,7 +294,7 @@ export class SafetyRecordsService {
     const locations = [...new Set(incidents.map((row) => row.location))].sort();
     // List fields only: the detail (injury details, narratives) comes from GET incidents/:id.
     const listed = items.map((row) => {
-      const listRow = { ...row, detail: undefined }; // left out of the JSON
+      const listRow = { ...row, detail: undefined, draft: undefined }; // left out of the JSON
       return admin ? listRow : hideInjury(listRow);
     });
     return { summary, items: listed, total: items.length, drafts: incidents.filter((row) => row.status === 'DRAFT').length, employees, types, locations };
@@ -305,12 +308,19 @@ export class SafetyRecordsService {
     const index = ids.indexOf(row.id);
     return {
       ...(admin ? aged(row) : hideInjury(aged(row))),
+      draft: undefined, // the raw form can hold injury details: only draftOf gives it
       readOnly: row.source === 'handoff' ? CLIENT_INCIDENT : null,
       position: index + 1,
       total: ids.length,
       previousId: ids[index - 1] ?? null,
       nextId: ids[index + 1] ?? null,
     };
+  }
+
+  /** A draft as it was typed, to go on with: for the person who saved it and for admins. */
+  draftOf(id: string, reader: Reader) {
+    const row = incidents.find((item) => item.id === id);
+    return row?.draft && (reader.admin || row.draft.byId === reader.id) ? row.draft.form : null;
   }
 
   /** An audit line on an app incident, by the signed-in user (root cause saves). */
@@ -356,19 +366,20 @@ export class SafetyRecordsService {
     return this.incident(id);
   }
 
-  saveDraft(body: IncidentReportBody, actor: string) {
-    return this.writeIncident(body, true, actor);
+  saveDraft(body: IncidentReportBody, actor: string, by?: Reader) {
+    return this.writeIncident(body, true, actor, by);
   }
 
-  reportIncident(body: IncidentReportBody, actor: string) {
-    return this.writeIncident(body, false, actor);
+  reportIncident(body: IncidentReportBody, actor: string, by?: Reader) {
+    return this.writeIncident(body, false, actor, by);
   }
 
   /** A new report, or a save over the user's own draft; never over a reported or client incident. */
-  private writeIncident(body: IncidentReportBody, draft: boolean, actor: string) {
+  private writeIncident(body: IncidentReportBody, draft: boolean, actor: string, by?: Reader) {
     const existing = body.id ? incidents.find((row) => row.id === body.id) : undefined;
     if (body.id && !existing) throw new NotFoundException('Draft not found');
     if (existing && existing.status !== 'DRAFT') throw new ConflictException(`${existing.id} is not a draft, so it can't be saved over.`);
+    if (existing?.draft && by && !by.admin && existing.draft.byId !== by.id) throw new ConflictException(`${existing.id} is someone else's draft.`);
     // A draft may be incomplete; a report needs its type and description.
     const field = (value: unknown, label: string, max = 200) => (draft && !(typeof value === 'string' && value.trim()) ? '' : required(value, label, max));
     const type = field(body.type, 'Incident type').toUpperCase() || '—';
@@ -413,6 +424,8 @@ export class SafetyRecordsService {
       overdue: false,
       daysOpen: 0,
       due,
+      // An admin who goes on with someone's draft leaves it theirs.
+      ...(draft && by ? { draft: { byId: existing?.draft?.byId ?? by.id, form: { ...body, id: undefined } } } : {}),
       detail: {
         headline: type,
         when: at.toISOString(),

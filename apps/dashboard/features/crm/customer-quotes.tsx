@@ -9,8 +9,7 @@ import { formatYardDate } from "@/lib/yard-time";
 import { RECORD_PAGE_SIZE, RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedRow, money } from "@/features/records/record-parts";
 import { LineItems } from "./quote-line-items";
-import { quoteTaxRate } from "./quote-flow-modals";
-import { MUTED, Pairs, QuoteStatusBadge, ago, count, plainSubject, quoteTotals } from "./quote-parts";
+import { MUTED, Pairs, QuoteStatusBadge, ago, count, plainSubject, quoteRates, quoteTotals } from "./quote-parts";
 import { JobOutcome } from "./quote-tabs";
 
 // A customer's quotes, read on the customer page: the list beside the open quote, like the forms of a job.
@@ -166,7 +165,7 @@ function QuotePane({ id, customerId, neighbors }: { id: string; customerId: stri
   if (quote.customer?.id !== customerId) {
     return <RecordEmpty icon="document" title="This quote is for another customer" link={{ label: "Open the quote", href: `/crm/quotes/${id}` }} />;
   }
-  const taxRate = quoteTaxRate(quote.notes);
+  const rates = quoteRates(quote.notes);
   const { owner } = quote;
   const salesperson = owner ? [owner.firstName, owner.lastName].filter(Boolean).join(" ") || owner.email : (quote.clientForm?.salesperson ?? quote.ownerName);
   const contact = quote.contact?.fullName ?? quote.sourceContact?.name;
@@ -189,7 +188,7 @@ function QuotePane({ id, customerId, neighbors }: { id: string; customerId: stri
         <Pairs
           className="mt-3 grid-cols-2 border-t-[0.5px] border-[#27272A] pt-3 @2xl/quote:grid-cols-4"
           items={[
-            { label: "Total", value: money(quoteTotals(quote.amount, quote.lineItems ?? [], taxRate).total) },
+            { label: "Total", value: money(quoteTotals(quote.amount, quote.lineItems ?? [], rates).total) },
             {
               label: quote.sentAt ? "Sent" : "Written",
               value: (
@@ -209,8 +208,8 @@ function QuotePane({ id, customerId, neighbors }: { id: string; customerId: stri
           </RecordLink>
         </p>
       </DashboardPanel>
-      <LineItems quoteId={id} customerId={customerId} amount={quote.amount} lines={quote.lineItems ?? []} taxRate={taxRate} canEdit={false} onSave={() => Promise.resolve(false)} />
-      <JobOutcome quote={quote} taxRate={taxRate} openTab={() => router.push(`/crm/quotes/${id}?tab=jobs`)} />
+      <LineItems quoteId={id} customerId={customerId} amount={quote.amount} lines={quote.lineItems ?? []} rates={rates} canEdit={false} onSave={() => Promise.resolve(false)} />
+      <JobOutcome quote={quote} rates={rates} openTab={() => router.push(`/crm/quotes/${id}?tab=jobs`)} />
       {quote.clientForm?.comments ? (
         <RecordPanel title="Comments on the quote" icon="clipboard">
           <p className="whitespace-pre-line font-sans text-[14px] leading-6 text-[#E4E4E7] [overflow-wrap:anywhere]">{quote.clientForm.comments}</p>

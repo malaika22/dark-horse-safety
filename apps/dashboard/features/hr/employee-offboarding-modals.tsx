@@ -14,6 +14,7 @@ import {
   type HrTerminationPreview,
 } from "@/lib/hr-api";
 import { RecordLink } from "@/features/records/record-parts";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { LinesSkeleton } from "@/features/loading/skeletons";
 
@@ -66,25 +67,29 @@ export function OffboardingChecklistModal({
   const [saving, setSaving] = React.useState(false);
   const [data, setData] = React.useState<HrOffboarding | null>(null);
   const [lastDay, setLastDay] = React.useState("");
+  /** Not started yet: starting changes the person's status, so it is asked first. */
+  const [notStarted, setNotStarted] = React.useState(false);
+  const failed = React.useEffectEvent((err: unknown) => {
+    toastApiError(err);
+    onClose();
+  });
 
   React.useEffect(() => {
     if (!open || !employeeId) return;
     let cancelled = false;
     setLoading(true);
+    setData(null);
+    setNotStarted(false);
     void (async () => {
       try {
-        let res: { data: HrOffboarding };
-        try {
-          res = await hrApi.getOffboarding(employeeId);
-        } catch {
-          res = await hrApi.startOffboarding(employeeId);
-        }
+        const res = await hrApi.getOffboarding(employeeId);
         if (cancelled) return;
         setData(res.data);
-        setLastDay("");
+        setLastDay(res.data.lastDay);
       } catch (err) {
-        toastApiError(err);
-        onClose();
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 400) setNotStarted(true);
+        else failed(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -92,14 +97,31 @@ export function OffboardingChecklistModal({
     return () => {
       cancelled = true;
     };
-  }, [open, employeeId, onClose]);
+  }, [open, employeeId]);
 
+  async function start() {
+    if (!employeeId) return;
+    setSaving(true);
+    try {
+      const res = await hrApi.startOffboarding(employeeId);
+      setData(res.data);
+      setLastDay(res.data.lastDay);
+      setNotStarted(false);
+      onSaved?.();
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** False when it could not be saved. */
   async function save(closeAfter: boolean) {
-    if (!employeeId || !data) return;
+    if (!employeeId || !data) return false;
     setSaving(true);
     try {
       const res = await hrApi.updateOffboarding(employeeId, {
-        lastDay,
+        lastDay: lastDay || undefined,
         tasks: data.tasks.map((t) => ({ id: t.id, status: t.status })),
       });
       setData(res.data);
@@ -107,8 +129,10 @@ export function OffboardingChecklistModal({
       toastSuccess("Offboarding saved");
       onSaved?.();
       if (closeAfter) onClose();
+      return true;
     } catch (err) {
       toastApiError(err);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -151,9 +175,19 @@ export function OffboardingChecklistModal({
       title="Offboarding Checklist"
       widthClassName="max-w-2xl"
       footer={
+        notStarted ? (
+          <>
+            <DashboardToolbarButton disabled={saving} onClick={onClose}>
+              Cancel
+            </DashboardToolbarButton>
+            <DashboardToolbarButton variant="primary" disabled={saving} onClick={() => void start()}>
+              Start Offboarding
+            </DashboardToolbarButton>
+          </>
+        ) : (
         <>
           <DashboardToolbarButton
-            disabled={saving || loading}
+            disabled={saving || loading || !data}
             onClick={() => void save(true)}
           >
             Save & Close
@@ -163,8 +197,7 @@ export function OffboardingChecklistModal({
             disabled={saving || loading || !data}
             onClick={() => {
               void (async () => {
-                await save(false);
-                onProceed();
+                if (await save(false)) onProceed();
               })();
             }}
             className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-4 font-sans text-[12px] font-[590] uppercase readable:normal-case text-white transition-opacity disabled:opacity-50"
@@ -172,9 +205,14 @@ export function OffboardingChecklistModal({
             Proceed to Termination
           </button>
         </>
+        )
       }
     >
-      {loading || !data ? (
+      {notStarted ? (
+        <p className="font-sans text-[13px] text-[#E4E4E7]">
+          Start offboarding? Their status becomes &quot;needs review&quot; and they can no longer be dispatched.
+        </p>
+      ) : loading || !data ? (
         <LinesSkeleton what="the checklist" lines={7} />
       ) : (
         <div className="space-y-5">
@@ -276,6 +314,10 @@ export function TerminationConfirmModal({
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [data, setData] = React.useState<HrTerminationPreview | null>(null);
+  const failed = React.useEffectEvent((err: unknown) => {
+    toastApiError(err);
+    onClose();
+  });
 
   React.useEffect(() => {
     if (!open || !employeeId) return;
@@ -286,8 +328,7 @@ export function TerminationConfirmModal({
         const res = await hrApi.terminationPreview(employeeId);
         if (!cancelled) setData(res.data);
       } catch (err) {
-        toastApiError(err);
-        onClose();
+        if (!cancelled) failed(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -295,7 +336,7 @@ export function TerminationConfirmModal({
     return () => {
       cancelled = true;
     };
-  }, [open, employeeId, onClose]);
+  }, [open, employeeId]);
 
   async function complete() {
     if (!employeeId) return;
@@ -326,10 +367,7 @@ export function TerminationConfirmModal({
         <>
           <DashboardToolbarButton
             disabled={busy}
-            onClick={() => {
-              onClose();
-              onBackToChecklist();
-            }}
+            onClick={onBackToChecklist}
           >
             Return to Checklist
           </DashboardToolbarButton>

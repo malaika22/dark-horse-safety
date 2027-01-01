@@ -5,7 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Length,
+  Matches,
 } from 'class-validator';
 
 export class CreatePaymentCardDto {
@@ -15,7 +15,7 @@ export class CreatePaymentCardDto {
 
   @ApiProperty({ example: '4021' })
   @IsString()
-  @Length(4, 4)
+  @Matches(/^\d{4}$/, { message: 'Enter the last 4 digits of the card.' })
   last4!: string;
 
   @ApiPropertyOptional()
@@ -39,7 +39,7 @@ export class UpdatePaymentCardDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @Length(4, 4)
+  @Matches(/^\d{4}$/, { message: 'Enter the last 4 digits of the card.' })
   last4?: string;
 
   @ApiPropertyOptional()

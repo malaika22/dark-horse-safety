@@ -18,12 +18,12 @@ const CLOCK = /^(([01]\d|2[0-3]):[0-5]\d)?$/;
 export class DispatchScheduleQueryDto {
   /** Left out: the week the page opens on. */
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   from?: string;
 
   /** Left out: six days after `from`. */
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   to?: string;
 
   @IsOptional()
@@ -60,7 +60,7 @@ export class DispatchScheduleQueryDto {
 export class DispatchPositionsQueryDto {
   /** Left out: today. */
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   day?: string;
 
   @IsOptional()
@@ -92,7 +92,7 @@ export class AssignDispatchJobDto {
   @IsUUID()
   employeeId!: string;
 
-  @IsDateString()
+  @IsDateString({ strict: true })
   scheduledDate!: string;
 
   @IsOptional()
@@ -151,7 +151,7 @@ export class RescheduleDispatchDto {
   employeeId?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   scheduledDate?: string;
 
   /** This technician's own hours, "07:00". Left out: as they are. Empty: none. */
@@ -212,12 +212,12 @@ export class DispatchChecksQueryDto {
   employeeId?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   date?: string;
 
   /** The last day of a job that is still being written, when it runs over several days. */
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   endDate?: string;
 
   @IsOptional()
@@ -286,6 +286,6 @@ export class PostNotifyDispatchDto {
   ids?: string[];
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   date?: string;
 }

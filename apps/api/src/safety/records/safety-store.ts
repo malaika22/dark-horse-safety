@@ -111,6 +111,16 @@ export function exclusive<T>(fn: () => Promise<T>) {
   return run;
 }
 
+/**
+ * Waits out a load or reload, which swaps the collections: a change made in the middle of one would be lost even though
+ * the sender was told it was saved. Refuses the change when the saved records are not in.
+ */
+export async function readyForChanges() {
+  await loaded;
+  await queue;
+  if (state !== 'ready') throw new ServiceUnavailableException("Safety data didn't load, so changes can't be saved. Try again shortly.");
+}
+
 /** Writes every record that changed since the last save. Runs one at a time. */
 export function saveChanges(prisma: PrismaService) {
   const run = queue.then(async () => {

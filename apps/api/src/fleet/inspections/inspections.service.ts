@@ -13,6 +13,7 @@ import { paginate, parsePage } from '../../common/utils/pagination.util';
 import { isFilingName } from '../../forms/filing-facts';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  DAY_MS,
   asciiSafe,
   buildDueLabel,
   countFailedItems,
@@ -1014,14 +1015,16 @@ export class InspectionsService {
     const next = editedChecklist(before.checklistItems, dto.checklistItems);
     const nextResult = editedResult(row.result, next, dto.result);
 
+    // Left out keeps the findings; emptied clears them, but only on a pass.
+    const findings = dto.findingsSummary == null ? row.findingsSummary : asciiSafe(dto.findingsSummary.trim()) || null;
+    if (!findings && row.findingsSummary && nextResult !== 'PASS') throw new BadRequestException('Describe the findings');
+
     const now = new Date();
     const updated = await this.prisma.fleetInspection.update({
       where: { id: row.id },
       data: {
         result: nextResult,
-        findingsSummary: dto.findingsSummary?.trim()
-          ? asciiSafe(dto.findingsSummary.trim())
-          : row.findingsSummary,
+        findingsSummary: findings,
         // No checklist on file (handoff rows): checklist and failed items stay exactly as they were.
         ...(next.changed
           ? {
@@ -1234,6 +1237,7 @@ export class InspectionsService {
     const inspectedAt = parseDate(dto.inspectedAt);
     if (!inspectedAt)
       throw new BadRequestException('Date and time are required');
+    if (inspectedAt.getTime() > Date.now() + DAY_MS) throw new BadRequestException('The inspection date is in the future');
     // No checklist for the asset type: the inspector records the result and the findings in words.
     const picked = dto.checklistItems?.length ? null : dto.result;
     if (!dto.checklistItems?.length && !picked) {

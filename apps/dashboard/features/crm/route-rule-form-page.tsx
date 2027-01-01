@@ -12,7 +12,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { fleetApi } from "@/lib/fleet-api";
-import { toIsoDate } from "@/lib/crm-ui";
+import { clearEmptied, toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { useUrlReady } from "@/lib/use-url-search";
@@ -397,7 +397,7 @@ function RouteRuleForm({
       };
 
       if (isEdit && ruleId) {
-        await crmApi.updateRouteRule(ruleId, body);
+        await crmApi.updateRouteRule(ruleId, clearEmptied(body));
         toastSuccess("Route rule updated");
       } else {
         await crmApi.createRouteRule(body);

@@ -9,6 +9,7 @@ import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shel
 import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { listBackHref, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
@@ -29,6 +30,7 @@ export function PolicyAcknowledgementsPage() {
   const ready = useUrlReady();
   const [log, setLog] = React.useState<AckLog | null>(null);
   const [notFound, setNotFound] = React.useState(false);
+  const failure = useLoadFailure();
   const [q, setQ] = useUrlSearch();
   const [url, update] = useUrlParams(URL_DEFAULTS);
   const [open, setOpen] = React.useState(false);
@@ -46,9 +48,9 @@ export function PolicyAcknowledgementsPage() {
       .catch((error) => {
         if (request !== latest.current) return;
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
-        else toastApiError(error);
+        else failure.fail(error);
       });
-  }, [id, ready, q, url.sort, url.direction, url.chip, url.status]);
+  }, [id, ready, q, url.sort, url.direction, url.chip, url.status, failure.tries, failure.fail]);
   useSetHeaderBreadcrumb(log ? `Safety & Compliance / Safety Policies / ${log.policy}` : null);
   useSetHeaderActions(
     log ? <DashboardToolbarButton variant="muted" disabled title={NO_REMINDERS}>Send reminder · not available</DashboardToolbarButton> : null,
@@ -64,7 +66,9 @@ export function PolicyAcknowledgementsPage() {
     );
   }
 
-  if (!log) return <ListSkeleton what="acknowledgements" heading tiles={7} filters={2} cols={5} />;
+  if (!log) {
+    return <LoadPage what="acknowledgements" failure={failure} skeleton={<ListSkeleton what="acknowledgements" heading tiles={7} filters={2} cols={5} />} />;
+  }
   const columns: DashboardDataTableColumn<(typeof log.items)[number]>[] = [
     { id: "name", header: "Employee", cell: (row) => row.name },
     { id: "sent", header: "Sent", cell: (row) => row.sent },

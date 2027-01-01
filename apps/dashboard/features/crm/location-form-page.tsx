@@ -12,9 +12,10 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { assetUrl } from "@/lib/api";
-import { toApiStatus } from "@/lib/crm-ui";
+import { clearEmptied, toApiStatus } from "@/lib/crm-ui";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { CrmFormPageShell } from "./crm-form-page-shell";
+import { CrmDetailStateGate } from "./crm-states";
 import { LocationGpsPanel } from "./location-gps-panel";
 import { useCustomerOptions } from "./use-customer-options";
 import { focusFirstInvalid } from "@/lib/focus-first-invalid";
@@ -143,6 +144,8 @@ export function LocationFormPage({
 
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
 
@@ -201,6 +204,14 @@ export function LocationFormPage({
   const [contactOptions, setContactOptions] = React.useState<
     DashboardSelectOption[]
   >([]);
+  const [savedContact, setSavedContact] = React.useState<{ id: string | null; name: string } | null>(null);
+  // The saved contact stays selectable when it is only a typed name, or not on the customer's list.
+  const siteContactOptions = React.useMemo(() => {
+    const value = savedContact?.id || savedContact?.name;
+    return savedContact?.name && value && !contactOptions.some((o) => o.value === value)
+      ? [{ value, label: savedContact.name }, ...contactOptions]
+      : contactOptions;
+  }, [contactOptions, savedContact]);
 
   const addPhotoRef = React.useRef<HTMLInputElement>(null);
   const evacuationRef = React.useRef<HTMLInputElement>(null);
@@ -363,6 +374,7 @@ export function LocationFormPage({
         setStatus((l.status ?? "ACTIVE").toUpperCase());
         setAccessNotes(l.accessNotes ?? "");
         setSiteContact(l.siteContactId || l.siteContact || "");
+        setSavedContact({ id: l.siteContactId ?? null, name: l.siteContact ?? "" });
         // No radius = inherit (customer's, else the 500 ft default); never store the default as the site's own.
         setGeofenceRadius(l.geofenceRadius ?? "");
         setGeofenceOverride(Boolean(l.geofenceOverride));
@@ -386,14 +398,14 @@ export function LocationFormPage({
         }
         setReady(true);
       } catch (err) {
-        toastApiError(err);
-        setReady(true);
+        // An empty form would overwrite the saved location: show the error with a retry instead.
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "The location could not be loaded.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEdit, locationId]);
+  }, [isEdit, locationId, attempt]);
 
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
@@ -439,6 +451,10 @@ export function LocationFormPage({
               : {}),
         }));
 
+      // Imported sites hold only a typed contact name, which is not a contact id: an edit leaves it as it is.
+      const contactUnchanged =
+        isEdit && savedContact !== null && siteContact === (savedContact.id || savedContact.name);
+
       const body = {
         customerId,
         name: name.trim(),
@@ -452,15 +468,19 @@ export function LocationFormPage({
         siteType: siteType || undefined,
         status: toApiStatus(status),
         accessNotes: accessNotes.trim() || undefined,
-        siteContactId: siteContact.trim() || undefined,
-        siteContact:
-          contactOptions.find((o) => o.value === siteContact)?.label.split(" · ")[0] ||
-          undefined,
-        geofenceRadius: geofenceOverride
-          ? geofenceRadius.trim() || undefined
+        ...(contactUnchanged
+          ? {}
+          : {
+              siteContactId: siteContact.trim() || undefined,
+              siteContact:
+                contactOptions.find((o) => o.value === siteContact)?.label.split(" · ")[0] ||
+                undefined,
+            }),
+        ...(geofenceOverride
+          ? { geofenceRadius: geofenceRadius.trim() || undefined }
           : loadedOverride.current
-            ? null
-            : undefined,
+            ? { geofenceRadius: null }
+            : {}),
         geofenceOverride,
         gpsRequired,
         nearestHospital: nearestHospital.trim() || undefined,
@@ -479,7 +499,7 @@ export function LocationFormPage({
       };
 
       if (isEdit && locationId) {
-        await crmApi.updateLocation(locationId, body);
+        await crmApi.updateLocation(locationId, clearEmptied(body));
         toastSuccess("Location updated");
         router.push(`/crm/locations/${locationId}`);
       } else {
@@ -590,6 +610,20 @@ export function LocationFormPage({
       setEvacuationMapUrl(null);
       setEvacuationMeta(null);
     }
+  }
+
+  if (loadError) {
+    return (
+      <CrmDetailStateGate
+        error={loadError}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {null}
+      </CrmDetailStateGate>
+    );
   }
 
   if (!ready) {
@@ -788,7 +822,7 @@ export function LocationFormPage({
                   label="Site Contact"
                   value={siteContact}
                   onChange={(e) => setSiteContact(e.target.value)}
-                  options={contactOptions}
+                  options={siteContactOptions}
                   placeholder={
                     customerId ? "Select contact" : "Select customer first"
                   }
