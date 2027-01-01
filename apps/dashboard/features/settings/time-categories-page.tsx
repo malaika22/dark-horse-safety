@@ -6,6 +6,7 @@ import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type TimeCategory, type TimeCategoryInput } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { PanelBones, Skeleton, TableBones } from "@/features/loading/skeletons";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -114,7 +115,19 @@ export function TimeCategoriesPage({ onChanged }: { onChanged: () => void }) {
     }
   }
 
-  if (!loaded) return <LoadPage what="time categories" failure={failure} />;
+  if (!loaded) return (
+    <LoadPage
+      what="time categories"
+      failure={failure}
+      skeleton={
+        <Skeleton what="time categories">
+          <PanelBones>
+            <TableBones bare cols={6} />
+          </PanelBones>
+        </Skeleton>
+      }
+    />
+  );
 
   return (
     <div className="space-y-5">

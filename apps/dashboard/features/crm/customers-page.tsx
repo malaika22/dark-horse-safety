@@ -39,7 +39,6 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { RequirementsPage } from "./requirements-page";
@@ -53,6 +52,7 @@ import { openListTab, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearc
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { money } from "@/features/dashboard/cockpit-ui";
 import { dayText, rangeText } from "@/features/dashboard/period-picker";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
@@ -201,8 +201,10 @@ function figureColumns(work: boolean, quiet: boolean): DashboardDataTableColumn<
 export function CustomersPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <CustomersTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <CustomersTabs /> : <ListSkeleton {...SHAPE} tabs={2} />;
 }
+
+const SHAPE = { what: "customers", tiles: 4, filters: 5, cols: 10 };
 
 function CustomersTabs() {
   const tab = useUrlValue("tab");
@@ -702,7 +704,7 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
       hasData={!initialLoading}
       error={error}
       onRetry={reload}
-      kpiCount={4}
+      skeleton={<ListSkeleton {...SHAPE} look="bare" className="space-y-5" />}
     >
     <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>

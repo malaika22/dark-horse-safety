@@ -16,6 +16,7 @@ import { sourceHref, useStaffUsers } from "@/features/safety/corrective-actions-
 import { listBackHref } from "@/lib/use-url-search";
 import { RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 const CLIENT_REASON = "From the client's records · read-only";
 type Modal = "" | "complete" | "verify" | "reject" | "extend" | "reassign";
@@ -70,7 +71,7 @@ export function CorrectiveActionDetailPage() {
     );
   }
   if (!row) {
-    return <LoadPage what="corrective action" failure={failure} />;
+    return <LoadPage what="corrective action" failure={failure} skeleton={<RecordSkeleton what="the corrective action" look="page" facts={0} left={[7, 3]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
 
   const source = sourceHref(row);

@@ -15,6 +15,7 @@ import { EmailLink, PhoneLink } from "@/features/records/contact-links";
 import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
 
@@ -90,8 +91,10 @@ const COLUMNS: RecordColumn<CrmContact>[] = [
 export function ContactsPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <ContactList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <ContactList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="contacts" look="records" tiles={3} filters={7} cols={6} />;
 
 function ContactList() {
   const canManage = useCanManage();
@@ -128,7 +131,7 @@ function ContactList() {
   if (!list.data || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

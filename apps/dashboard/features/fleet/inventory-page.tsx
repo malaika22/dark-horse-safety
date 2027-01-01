@@ -24,11 +24,11 @@ import {
 import { fleetApi, type FleetInventoryLine } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -359,7 +359,7 @@ export function InventoryPage() {
     await load();
   }
 
-  if (loading) return <PageLoader />;
+  if (loading) return <ListSkeleton what="the inventory" className="space-y-4 bg-shell p-5" heading tiles={5} filters={5} cols={columns.length} />;
 
   const locationGroups =
     view === "location"

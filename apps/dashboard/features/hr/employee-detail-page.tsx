@@ -21,6 +21,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors, RecordPanel, type Fact, type RecordEmptyProps } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 /** The list the user came from (its filters and sort), for Previous / Next: up to 200 rows. */
 export function neighborListParams() {
@@ -136,6 +137,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the employee" media tabs={9} left={[5, 4]} right={[5, 4]} />}
         error={error?.message}
         errorTitle={error?.missing ? "Employee not found" : undefined}
         backHref={error?.missing ? listBackHref("/hr/employees") : undefined}

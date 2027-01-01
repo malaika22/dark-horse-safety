@@ -33,7 +33,7 @@ import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDateTime } from "@/lib/yard-time";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-[#E4E4E7] outline-none";
@@ -328,7 +328,7 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
     { id: "actions", header: "", cell: (row) => <DashboardRowActionMenu items={rowActions(row)} /> },
   ];
 
-  if (!loaded) return <CrmListSkeleton kpiCount={4} />;
+  if (!loaded) return <ListSkeleton what="the missing assets" look="bare" tiles={4} filters={1} filterTabs={STATUS_TABS.length} cols={columns.length} />;
   if (error && rows.length === 0 && !query && !params.status) return <OpsLoadFailedState description={error} onRetry={refresh} />;
 
   const statusLabel = STATUS_TABS.find((tab) => tab.id === params.status)?.label ?? "Not recovered";

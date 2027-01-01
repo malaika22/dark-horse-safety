@@ -15,6 +15,7 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMenu, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { useRecordData } from "@/features/records/record-list";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { AskForCorrection, Breaks, EditHours, EntryHistory, FormsAskedFor, Location, OfficeNote, PaidAndBilled, type RunChange } from "./time-entry-app-parts";
 import { categoryWords, clockRange, clockTime, endsNextDay, hours, hoursInWords, insteadOfJob, isClientEntry, statusWords, typedJob } from "./time-words";
 
@@ -53,6 +54,7 @@ function EntryPage({ entryId }: { entryId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the time entry" left={[5, 4]} right={[5, 3]} />}
         error={error ?? undefined}
         errorTitle={missing ? "Time entry not found" : undefined}
         backHref={missing ? listBackHref("/hr/time-entries") : undefined}

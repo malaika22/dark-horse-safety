@@ -10,6 +10,7 @@ import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
+import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 import { AMBER, SectionHead, money } from "./cockpit-ui";
 import { CycleHeading } from "./cycle-heading";
 import { Change, JobsToLookAt, Quiet, ShortLists, Tile, TileRow, count, href, shortMoney } from "./dashboard-parts";
@@ -158,7 +159,21 @@ const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1
 /** Equipment and safety, whatever the cycle. Loads by itself so that the page does not wait for it. */
 function Now() {
   const { data, error, reload } = useRecordData("now", () => operationsApi.dashboardNow());
-  if (!data) return error ? <RecordLoad what="fleet and safety" error={error} onRetry={reload} /> : null;
+  if (!data)
+    return (
+      <RecordLoad
+        what="fleet and safety"
+        error={error}
+        onRetry={reload}
+        skeleton={
+          <Skeleton what="fleet and safety">
+            <SectionBones>
+              <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+            </SectionBones>
+          </Skeleton>
+        }
+      />
+    );
   const { fleet, safety } = data;
   const items = [
     fleet.assets ? (
@@ -217,10 +232,27 @@ export function MainDashboardPage() {
   const { data, error, busy, reload } = useRecordData(`main:${cycleId}`, () => operationsApi.dashboardMain(cycleId || undefined));
   const show = (id: string) => router.push(href("/dashboard", { cycleId: id }), { scroll: false });
   if (!data) {
-    return (
+    return error ? (
       <div className="p-5">
         <RecordLoad what="the dashboard" error={error} onRetry={reload} />
       </div>
+    ) : (
+      <Skeleton what="the dashboard" look="dashboard">
+        <HeadingBones actions={1} />
+        <TileBones kind="dashboard" count={6} />
+        <SectionBones>
+          <ChartBones />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={4} className="gap-2 xl:grid-cols-4" />
+        </SectionBones>
+        <SectionBones>
+          <TableBones records cols={5} rows={5} />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+        </SectionBones>
+      </Skeleton>
     );
   }
   return (

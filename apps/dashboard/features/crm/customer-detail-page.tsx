@@ -16,6 +16,7 @@ import { EmptyLine, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, money
 import { AccountHistory } from "@/features/records/history-timeline";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import {
   ActivityTab,
   AttentionPanel,
@@ -88,6 +89,7 @@ function CustomerPage({ customerId }: { customerId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the customer" facts={5} tabs={10} />}
         error={error?.message}
         errorTitle={error?.missing ? "Customer not found" : undefined}
         backHref={error?.missing ? listBackHref("/crm/accounts") : undefined}

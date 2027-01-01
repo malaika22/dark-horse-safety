@@ -10,6 +10,7 @@ import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { listBackHref, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "outstanding", label: "Outstanding first" },
@@ -65,7 +66,7 @@ export function PolicyAcknowledgementsPage() {
   }
 
   if (!log) {
-    return <LoadPage what="acknowledgements" failure={failure} />;
+    return <LoadPage what="acknowledgements" failure={failure} skeleton={<ListSkeleton what="acknowledgements" heading tiles={4} icons filters={2} cols={5} />} />;
   }
   const columns: DashboardDataTableColumn<(typeof log.items)[number]>[] = [
     { id: "name", header: "Employee", cell: (row) => row.name },

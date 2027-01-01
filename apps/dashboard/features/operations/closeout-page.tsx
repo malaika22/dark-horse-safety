@@ -15,6 +15,7 @@ import { ReasonDialog, ReviewPanel } from "@/features/forms/form-review";
 import { useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 import { REVIEW_PATH } from "./review-page";
 
@@ -77,7 +78,7 @@ export function CloseoutPage({ id }: { id: string }) {
   }
 
   return (
-    <OpsDetailStateGate loading={!closeout && !error} error={error} backHref={listBackHref(REVIEW_PATH)} onRetry={reload}>
+    <OpsDetailStateGate loading={!closeout && !error} skeleton={<RecordSkeleton what="the closeout" facts={7} />} error={error} backHref={listBackHref(REVIEW_PATH)} onRetry={reload}>
       {closeout ? (
         <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
           <RecordHeader

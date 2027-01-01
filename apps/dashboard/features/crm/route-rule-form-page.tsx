@@ -16,6 +16,7 @@ import { clearEmptied, toIsoDate } from "@/lib/crm-ui";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { useUrlReady } from "@/lib/use-url-search";
+import { FormSkeleton } from "@/features/loading/skeletons";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions, withoutPlaceholderCustomer } from "./use-customer-options";
 
@@ -45,10 +46,12 @@ function initialParam(key: string) {
   return new URLSearchParams(window.location.search).get(key) ?? "";
 }
 
+const LOADING = <FormSkeleton what="the rule" divided sections={[8, 2, 2]} />;
+
 /** Add / Edit Route Rule — Figma layout + live API. */
 export function RouteRuleFormPage(props: { mode?: "create" | "edit"; ruleId?: string }) {
   // The first render may still read the previous page's URL: wait for ?customerId= and ?locationId=.
-  return useUrlReady() ? <RouteRuleForm {...props} /> : null;
+  return useUrlReady() ? <RouteRuleForm {...props} /> : LOADING;
 }
 
 function RouteRuleForm({
@@ -417,11 +420,7 @@ function RouteRuleForm({
   }
 
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
-        Loading…
-      </div>
-    );
+    return LOADING;
   }
   if (notFound) {
     return (

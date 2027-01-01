@@ -46,6 +46,7 @@ import {
 } from "./route-rules-gps-panels";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { ListSkeleton, MapBones } from "@/features/loading/skeletons";
 
 type RouteFilters = {
   customer: string;
@@ -1267,7 +1268,11 @@ export function RouteRulesPage({ site, onChanged }: { site?: { locationId: strin
       hasData={overview != null}
       error={error}
       onRetry={reload}
-      kpiCount={4}
+      skeleton={
+        <ListSkeleton what="route rules" look="bare" className="space-y-5" tiles={4} filters={4}>
+          <MapBones />
+        </ListSkeleton>
+      }
     >
       <div className="space-y-5 overflow-x-hidden">
         {site ? (

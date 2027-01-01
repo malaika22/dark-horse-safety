@@ -14,6 +14,7 @@ import { toastApiError } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { EmptyLine, PointLink, RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { incidentTone as tone } from "./incidents-page";
 import { LogIncidentDialog } from "./log-incident-dialog";
 
@@ -86,7 +87,7 @@ export function IncidentDetailPage() {
     );
   }
   if (!row) {
-    return <LoadPage what="incident" failure={failure} />;
+    return <LoadPage what="incident" failure={failure} skeleton={<RecordSkeleton what="the incident" look="page" facts={0} tabs={TABS.length} left={[6, 1]} right={[7]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
   const detail = row.detail;
   const links = row.links;

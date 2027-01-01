@@ -59,6 +59,7 @@ import { calendarDays, calendarStart, repsIn, viewOf } from "./sales-views";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardDateTimeToIso, yardTodayYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 /** The figures on top set one of these; pressing one replaces the other. */
 const NO_FIGURE = { way: "", show: "" };
@@ -311,8 +312,10 @@ export function SalesActivityPage() {
     window.history.replaceState(window.history.state, "", address);
   }, []);
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <SalesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <SalesList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="sales activity" look="records" heading tiles={[5, 5]} filterTabs={3} filters={7} cols={7} />;
 
 function SalesList() {
   const canManage = useCanManage();
@@ -577,7 +580,7 @@ function SalesList() {
   if ((!list.data && !calendar) || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

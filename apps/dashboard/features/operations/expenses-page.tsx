@@ -11,6 +11,7 @@ import { PeriodPicker, dayText, rangeText } from "@/features/dashboard/period-pi
 import { FilterChip, FilterChoice, FilterFigures, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { ExpenseForm } from "./expense-form";
 import { EXPENSE_STATE, ExpensePanel, decisionWords } from "./expense-panel";
 
@@ -75,8 +76,10 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
 /** Operations → Expenses: every company expense, the client's card history and what is added here, as one list. */
 export function ExpensesPage() {
   // On a link from another page the first render still reads the old address.
-  return useUrlReady() ? <Expenses /> : null;
+  return useUrlReady() ? <Expenses /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="the expenses" look="records" heading tiles={6} filters={4} cols={6} />;
 
 function Expenses() {
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
@@ -144,6 +147,7 @@ function Expenses() {
     </>
   );
 
+  if (!data && !error) return <>{LOADING}{dialogs}</>;
   if (!data) {
     return (
       <div data-readable className="bg-shell p-3 sm:p-5">

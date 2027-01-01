@@ -8,7 +8,7 @@ import { fleetApi, type FleetAssetDraft, type FleetAssetKind, type FleetAssetPla
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
-import { PageLoader } from "@/features/loading/brand-loader";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -172,11 +172,7 @@ export function AssetAddPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading form" />
-    );
-  }
+  if (loading) return <FormSkeleton what="the form" className="space-y-4 bg-shell p-5" sections={[5, 3, 6, 1, 1]} columns={3} />;
 
   return (
     <div className="space-y-4 bg-shell p-5">

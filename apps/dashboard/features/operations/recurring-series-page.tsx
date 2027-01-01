@@ -10,6 +10,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { FilterFigures, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 
 /** A series starts with its first work order, so it is made on the same form. */
@@ -109,8 +110,10 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
 export function RecurringSeriesPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <SeriesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <SeriesList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="the recurring series" look="records" heading tiles={4} filters={0} cols={6} />;
 
 function SeriesList() {
   const router = useRouter();
@@ -125,7 +128,7 @@ function SeriesList() {
 
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

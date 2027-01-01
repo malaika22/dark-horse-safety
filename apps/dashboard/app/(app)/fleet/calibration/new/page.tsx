@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { CalibrationFormPage } from "@/features/fleet/calibration-form-page";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>}>
+    <Suspense fallback={<FormSkeleton what="the calibration form" columns={3} sections={[6, 6, 3, 2]} />}>
       <CalibrationFormPage />
     </Suspense>
   );

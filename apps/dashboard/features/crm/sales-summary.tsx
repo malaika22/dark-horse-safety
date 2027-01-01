@@ -10,6 +10,7 @@ import { dayText } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { CardBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 import type { SalesFilters } from "./sales-activity-page";
 
 type Pick = (patch: Partial<SalesFilters>) => void;
@@ -36,7 +37,7 @@ export function SalesSummary({ params, version, onPick }: { params: CrmListParam
   // The figure picked on top is of the list only.
   const asked = { ...params, way: undefined, show: undefined };
   const { data, error, reload } = useRecordData(JSON.stringify([asked, version]), () => crmApi.salesActivitiesSummary(asked));
-  if (!data) return <RecordLoad what="the summary" error={error} onRetry={reload} />;
+  if (!data) return <RecordLoad what="the summary" error={error} onRetry={reload} skeleton={<Skeleton what="the summary"><PanelBones /><CardBones count={4} className="xl:grid-cols-2" /></Skeleton>} />;
   const { callBack, byRep, nextSteps, followUps, tasks } = data;
   return (
     <div className="space-y-4">

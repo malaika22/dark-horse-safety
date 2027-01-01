@@ -20,6 +20,7 @@ import { RecordLoad } from "@/features/records/record-list";
 import { formatYardDate, formatYardTime, yardTodayYmd } from "@/lib/yard-time";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { CardBones, Skeleton, TileBones } from "@/features/loading/skeletons";
 
 const STATUS: Record<CompliancePacket["status"], { label: string; variant: DashboardBadgeVariant }> = {
   NOT_GENERATED: { label: "Not generated", variant: "warning" },
@@ -139,14 +140,18 @@ export function CompliancePacketsPage() {
         customer&apos;s work orders in the month, as a CSV. Crew training records are not included.
       </p>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Customers" value={String(k?.customers ?? "—")} meta={`With work orders in ${label}`} icon="document" />
-          <DashboardStatCell title="Not generated" value={String(k?.notGenerated ?? "—")} meta="No packet built yet" icon="time" />
-          <DashboardStatCell title="Generated" value={String(k?.ready ?? "—")} meta="Built, not marked sent" icon="lightning" />
-          <DashboardStatCell title="Marked sent" value={String(k?.sent ?? "—")} meta="Sent outside the app" icon="folder" />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {k ? (
+        <DashboardStatGrid>
+          <DashboardStatRow columns={4}>
+            <DashboardStatCell title="Customers" value={String(k.customers)} meta={`With work orders in ${label}`} icon="document" />
+            <DashboardStatCell title="Not generated" value={String(k.notGenerated)} meta="No packet built yet" icon="time" />
+            <DashboardStatCell title="Generated" value={String(k.ready)} meta="Built, not marked sent" icon="lightning" />
+            <DashboardStatCell title="Marked sent" value={String(k.sent)} meta="Sent outside the app" icon="folder" />
+          </DashboardStatRow>
+        </DashboardStatGrid>
+      ) : loadError && !loading ? null : (
+        <TileBones kind="list" count={4} icons />
+      )}
 
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
         <DashboardTextField
@@ -171,9 +176,16 @@ export function CompliancePacketsPage() {
       </div>
 
       {!data ? (
-        <DashboardPanel className="p-5">
-          <RecordLoad what="packets" error={loading ? null : loadError} onRetry={() => setReload((n) => n + 1)} />
-        </DashboardPanel>
+        <RecordLoad
+          what="packets"
+          error={loading ? null : loadError}
+          onRetry={() => setReload((n) => n + 1)}
+          skeleton={
+            <Skeleton what="packets">
+              <CardBones className="gap-5" />
+            </Skeleton>
+          }
+        />
       ) : data.items.length === 0 ? (
         <DashboardPanel className="flex flex-wrap items-center gap-3 p-5">
           <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">

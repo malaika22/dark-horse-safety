@@ -31,6 +31,7 @@ import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/feat
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { HeadingBones, Skeleton, TabBones, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { GpsFlagList } from "./gps-flag-list";
 import { TimeEditRequests } from "./time-edit-requests-page";
 import { FLAG_WORDS, categoryWords, clockRange, hours, insteadOfJob, isClientEntry, statusWords, typedJob } from "./time-words";
@@ -145,11 +146,31 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   },
 ];
 
+const EntryBones = () => (
+  <>
+    <TileBones kind="list" count={5} pairs />
+    <ToolbarBones filters={10} />
+    <TableBones cols={COLUMNS.length} records />
+  </>
+);
+
 /** HR → Time Entries: the hours, the requests to change them, and the clock-ins with a GPS problem. */
 export function TimeEntriesPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
   const ready = useUrlReady();
-  return <ManagersOnly>{ready ? <TimeTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>}</ManagersOnly>;
+  return (
+    <ManagersOnly>
+      {ready ? (
+        <TimeTabs />
+      ) : (
+        <Skeleton what="time entries" look="records">
+          <HeadingBones />
+          <TabBones count={3} />
+          <EntryBones />
+        </Skeleton>
+      )}
+    </ManagersOnly>
+  );
 }
 
 function TimeTabs() {
@@ -240,7 +261,7 @@ function EntryList() {
   if (!list.data || !figures.data || !options.data) {
     const error = list.error ?? figures.error ?? options.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!error} skeleton={<Skeleton what="time entries"><EntryBones /></Skeleton>} error={error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );

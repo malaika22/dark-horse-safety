@@ -10,6 +10,7 @@ import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type RootCause } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 
@@ -56,7 +57,7 @@ export function RootCausePage() {
     );
   }
   if (!row) {
-    return <LoadPage what="root cause analysis" failure={failure} />;
+    return <LoadPage what="root cause analysis" failure={failure} skeleton={<RecordSkeleton what="the root cause analysis" look="page" facts={0} left={[2, 5]} right={[1, 1, 1]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

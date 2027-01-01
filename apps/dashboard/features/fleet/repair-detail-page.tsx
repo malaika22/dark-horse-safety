@@ -17,6 +17,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { fleetBadgeTone } from "./fleet-ui";
 
 const fieldClass =
@@ -99,7 +100,7 @@ export function RepairDetailPage({ code }: { code: string }) {
     );
   }
   if (!repair) {
-    return <p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Loading repair request…</p>;
+    return <RecordSkeleton what="the repair request" look="page" className="space-y-4 bg-shell p-5" facts={0} left={[2, 4, 4]} right={[4, 3]} columns="xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.8fr)]" />;
   }
 
   const peers = repair.peers ?? [];

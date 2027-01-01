@@ -17,6 +17,7 @@ import { useRecordData } from "@/features/records/record-list";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors, type RecordEmptyProps } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { AssetActionDialog, type AssetAction } from "./asset-actions";
 import { CalibrationTab, InspectionsTab, JobsTab, MovementTab, NotesTab, OverviewTab, PersonLink, PhotosTab, ReasonsPanel, RepairsTab, mainProblem, pictureCaption } from "./asset-tabs";
 import { fleetBadgeTone } from "./fleet-ui";
@@ -61,6 +62,7 @@ function AssetPage({ code }: { code: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the asset" media tabs={8} left={[5, 4]} right={[5, 4]} />}
         error={error?.message}
         errorTitle={error?.missing ? "Asset not found" : undefined}
         backHref={error?.missing ? listBackHref("/fleet/assets") : undefined}

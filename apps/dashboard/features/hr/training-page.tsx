@@ -20,12 +20,12 @@ import { toastApiError } from "@/lib/toast";
 import { openListTab, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
-import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { FilterChoice, FilterFigures, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { AssignTrainingModal, CertificateRecordModal } from "@/features/hr/training-modals";
+import { HeadingBones, Skeleton, TabBones, TableBones, TableSkeleton, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { SseForms, SsePairs } from "./training-sse";
 
 // Filters, sort and page live in the URL, so refresh, Back and shared links keep them. `people` empty: our own people.
@@ -64,10 +64,26 @@ const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#1
 type Assigned = HrTrainingDashboard["widgets"]["assignments"]["rows"][number];
 type Certificate = HrTrainingDashboard["widgets"]["certificates"]["added"][number];
 
+const RecordBones = () => (
+  <>
+    <TileBones kind="list" count={3} pairs />
+    <ToolbarBones filters={3} />
+    <TableBones cols={6} records />
+  </>
+);
+
 /** HR → Training: every training record, the SSE rating forms with their pairs, what is assigned, and certificates added here. */
 export function TrainingPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <Training /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? (
+    <Training />
+  ) : (
+    <Skeleton what="training" look="records">
+      <HeadingBones actions={3} />
+      <TabBones count={5} />
+      <RecordBones />
+    </Skeleton>
+  );
 }
 
 function Training() {
@@ -91,8 +107,8 @@ function Training() {
     }),
   );
   const { assignments, certificates } = totals.data?.widgets ?? {};
-  const totalsLoad = <RecordLoad what="training" error={totals.error} onRetry={totals.reload} />;
-  const sseLoad = <RecordLoad what="the SSE forms" error={sse.error} onRetry={sse.reload} />;
+  const totalsLoad = <RecordLoad skeleton={<TableSkeleton what="training" cols={6} />} what="training" error={totals.error} onRetry={totals.reload} />;
+  const sseLoad = <RecordLoad skeleton={<TableSkeleton what="the SSE forms" cols={7} />} what="the SSE forms" error={sse.error} onRetry={sse.reload} />;
 
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
@@ -178,7 +194,7 @@ function Records({ totals, manager }: { totals: HrTrainingDashboard | null; mana
       list.reload();
       choices.reload();
     };
-    return <RecordLoad what="the training records" error={error} onRetry={retry} />;
+    return <RecordLoad skeleton={<Skeleton what="the training records"><RecordBones /></Skeleton>} what="the training records" error={error} onRetry={retry} />;
   }
   const { items, total } = list.data;
   const groups = choices.data.people;

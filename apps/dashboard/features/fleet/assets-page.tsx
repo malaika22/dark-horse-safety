@@ -18,7 +18,6 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { FilterChip, FilterFigures, useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
@@ -29,6 +28,7 @@ import { ANY_PROBLEM, assetFigures, matchesAsset, type AssetFilterState } from "
 import { MissingEquipment } from "./missing-equipment";
 import { PROBLEMS } from "./truck-tabs";
 import { openListTab, pushUrl, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
+import { HeadingBones, Skeleton, TabBones, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 
 /** List state kept in the URL, so refresh and Back keep it. */
 const LIST_DEFAULTS = {
@@ -72,10 +72,25 @@ const download = (rows: FleetAsset[]) =>
     ]),
   );
 
+const AssetListBones = () => (
+  <>
+    <TileBones kind="list" count={5} pairs />
+    <ToolbarBones search={false} filters={6} />
+    <ToolbarBones filters={5} />
+    <TableBones cols={8} />
+  </>
+);
+
 /** Fleet → Assets: every asset with what is wrong with it, and the items nobody could place. */
 export function AssetsPage() {
   // The first render may still read the previous page's URL: wait for this page's tab and filters.
-  return useUrlReady() ? <AssetTabs /> : <PageLoader label="Loading assets" />;
+  return useUrlReady() ? <AssetTabs /> : (
+    <Skeleton what="assets" look="records">
+      <HeadingBones actions={1} />
+      <TabBones count={2} />
+      <AssetListBones />
+    </Skeleton>
+  );
 }
 
 function AssetTabs() {
@@ -101,7 +116,7 @@ function AssetTabs() {
             label: "All assets",
             count: assets.data?.items.length,
             render: () => (
-              <OpsDetailStateGate loading={!assets.data && !assets.error} error={assets.error ?? undefined} onRetry={assets.reload}>
+              <OpsDetailStateGate loading={!assets.data && !assets.error} skeleton={<Skeleton what="assets"><AssetListBones /></Skeleton>} error={assets.error ?? undefined} onRetry={assets.reload}>
                 {assets.data ? <AssetList items={assets.data.items} load={assets.reload} /> : null}
               </OpsDetailStateGate>
             ),

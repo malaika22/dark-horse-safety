@@ -12,9 +12,10 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { useRecordData } from "@/features/records/record-list";
-import { Facts, RecordEmpty, RecordHeader, RecordLink, RecordMenu, RecordPanel, money } from "@/features/records/record-parts";
+import { Facts, RecordHeader, RecordLink, RecordMenu, RecordPanel, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { LinesSkeleton, RecordSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 import { EditSeriesModal, MakeNextModal, hoursWords } from "./recurring-series-modals";
 import { seriesBadge } from "./recurring-series-page";
@@ -79,7 +80,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
 
   if (!series) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} errorTitle="This series could not be opened" backHref={listBackHref("/operations/recurring-series")} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<RecordSkeleton what="the series" facts={6} tabs={3} left={[6]} right={[]} />} error={error ?? undefined} errorTitle="This series could not be opened" backHref={listBackHref("/operations/recurring-series")} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -197,7 +198,7 @@ export function RecurringSeriesDetailPage({ seriesId }: { seriesId: string }) {
             id: "history",
             label: "History",
             count: history.data?.total,
-            render: () => (history.busy && !history.data ? <RecordEmpty title="Loading the history…" /> : <HistoryTimeline history={history.data} recorded={[]} onRetry={history.reload} />),
+            render: () => (history.busy && !history.data ? <LinesSkeleton what="the history" /> : <HistoryTimeline history={history.data} recorded={[]} onRetry={history.reload} />),
           },
         ]}
       />

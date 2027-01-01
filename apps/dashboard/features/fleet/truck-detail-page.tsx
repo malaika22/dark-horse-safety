@@ -18,6 +18,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { AssetPicture } from "./asset-detail-page";
 import { InspectionsTab, PersonLink, ReasonsPanel, mainProblem } from "./asset-tabs";
 import { downloadCsv } from "./fleet-ui";
@@ -103,6 +104,7 @@ function TruckPage({ id }: { id: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the truck" media tabs={8} left={[5, 4]} right={[5, 4]} />}
         error={error?.message}
         errorTitle={error?.missing ? "Truck not found" : undefined}
         backHref={error?.missing ? listBackHref("/fleet/trucks") : undefined}

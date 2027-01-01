@@ -9,6 +9,7 @@ import { pushUrl, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
+import { PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { filledInFacts, formDate, formStatus } from "./form-page";
 import { FormChanges, FormReviewBar, FormRounds } from "./form-review";
@@ -260,9 +261,10 @@ export function JobFormsTab({
   // Their order depends on the problems, so nothing moves or opens before those are in.
   if (problems === undefined) {
     return (
-      <DashboardPanel className="min-h-[70dvh] animate-pulse motion-reduce:animate-none">
-        <span role="status" className="sr-only">Loading the forms</span>
-      </DashboardPanel>
+      <Skeleton what="the forms" className="grid grid-cols-1 items-start gap-4 space-y-0 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <PanelBones lines={8} />
+        <PanelBones lines={10} className="min-h-[70dvh]" />
+      </Skeleton>
     );
   }
   // The required ones are listed with their state; what is left is only on the closeout's own list.
@@ -413,14 +415,10 @@ function FormPane({ form, neighbors, onDecided }: { form: JobForm; neighbors: Re
           <FormRounds form={filed} />
         </>
       ) : loading ? (
-        <div role="status" className="min-h-[70dvh] space-y-4">
-          <span className="sr-only">Loading the form</span>
-          {[0, 1, 2].map((n) => (
-            <DashboardPanel key={n} className="h-40 animate-pulse motion-reduce:animate-none">
-              {null}
-            </DashboardPanel>
-          ))}
-        </div>
+        <Skeleton what="the form" className="min-h-[70dvh]">
+          <PanelBones lines={3} />
+          <PanelBones lines={6} />
+        </Skeleton>
       ) : (
         <NotOpen form={form} onRetry={id ? () => setVersion((v) => v + 1) : undefined} />
       )}

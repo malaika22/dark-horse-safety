@@ -141,6 +141,7 @@ export {
   type DashboardFilterChipsProps,
   type DashboardListToolbarProps,
 } from "./toolbar";
+export { Bone, BoneRows } from "./bone";
 export {
   DashboardDataTable,
   DashboardTablePrimaryCell,

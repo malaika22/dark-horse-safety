@@ -4,9 +4,9 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardSelect, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAssetDetail, type FleetAssetMoveResult } from "@/lib/fleet-api";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { sessionDisplayName, useSession } from "@/features/app-shell/session-context";
 import { formatYardDateTime } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 const control =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -86,11 +86,7 @@ export function AssetMovePage({ code }: { code: string }) {
     }
   }
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading asset" />
-    );
-  }
+  if (loading) return <FormSkeleton what="the asset" className="space-y-4 bg-shell p-5" sections={[6]} columns={3} />;
 
   if (!detail) {
     return <p className="bg-shell p-6 font-sans text-[13px] uppercase text-[#E06A7A]">{failure || "Asset not found"}</p>;

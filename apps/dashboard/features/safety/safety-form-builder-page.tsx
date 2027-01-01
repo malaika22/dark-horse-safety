@@ -37,6 +37,7 @@ import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { useIsAdmin } from "@/features/settings/settings-frame";
+import { RecordSkeleton, TableSkeleton } from "@/features/loading/skeletons";
 import { FormQuestions, askedQuestions, askedWhen, formStatus } from "./safety-form-questions";
 
 function uid(prefix: string) {
@@ -494,7 +495,7 @@ function FormSubmissions({ formId }: { formId: string }) {
       {error ? (
         <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E31C23]">{error}</p>
       ) : rows === null ? (
-        <p className="font-sans text-[13px] uppercase readable:normal-case text-[#A1A1AA]">Loading filed forms…</p>
+        <TableSkeleton what="filed forms" cols={columns.length} records={false} />
       ) : (
         <>
           <DashboardDataTable
@@ -675,7 +676,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const unsaved = editing ? "Save or leave your changes first" : undefined;
 
   return (
-    <OpsDetailStateGate loading={loading} error={error} onRetry={() => void load()}>
+    <OpsDetailStateGate loading={loading} skeleton={<RecordSkeleton what="the form" facts={4} tabs={3} left={[8]} right={[]} />} error={error} onRetry={() => void load()}>
       {form ? (
         <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
           <RecordHeader

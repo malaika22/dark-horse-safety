@@ -13,6 +13,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMenu, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { differenceWords, itemWords, priceSince, usePriceItemActions } from "./price-item-panel";
 
 /** One item of the price list: its prices, its NetSuite ID and the customers who pay their own price. */
@@ -43,6 +44,7 @@ export function PriceItemPage({ itemId }: { itemId: string }) {
     return (
       <OpsDetailStateGate
         loading={!item.error}
+        skeleton={<RecordSkeleton what="the item" facts={5} />}
         error={item.error ? (missing ? "It may have been archived." : item.error) : undefined}
         errorTitle={missing ? "This item is not on the price list" : undefined}
         backHref={missing ? back : undefined}

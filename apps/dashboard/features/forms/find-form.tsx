@@ -7,6 +7,9 @@ import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordLink, RecordPanel, RecordRows, RelatedRow } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
+
+const LOADING = <RecordSkeleton what="the form" facts={5} left={[8, 5]} right={[]} />;
 
 /** The filed forms an old address stands for; one alone opens by itself. */
 function useFound(key: string, load: () => Promise<FormLine[]>) {
@@ -57,7 +60,7 @@ export function ClientPermitRedirect({ children }: { children: React.ReactNode }
   const { id } = useParams<{ id: string }>();
   const number = decodeURIComponent(id);
   const found = useFound(number, async () => (await formsApi.find({ number })).data.filter((form) => form.source === "CLIENT_HISTORY"));
-  if (!found) return <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  if (!found) return LOADING;
   return found.forms.length ? <Choose forms={found.forms} /> : children;
 }
 
@@ -69,6 +72,7 @@ export function FiledFormRedirect({ formId }: { formId: string }) {
   return (
     <OpsDetailStateGate
       loading={!found}
+      skeleton={LOADING}
       error={found ? (found.error ?? "No one has filed this form yet, so there is nothing to show.") : null}
       errorTitle={found && !found.error ? "Nothing filed" : undefined}
       backHref={`/safety/forms/${formId}`}

@@ -6,6 +6,7 @@ import { toastApiError } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type NotificationPreference } from "@/lib/settings-api";
 import { AdminOnlyNote, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
+import { PanelBones, Skeleton, TableBones } from "@/features/loading/skeletons";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 
@@ -30,7 +31,19 @@ export function NotificationsPage() {
     }
   }
 
-  if (!items) return <LoadPage what="notifications" failure={failure} />;
+  if (!items) return (
+    <LoadPage
+      what="notifications"
+      failure={failure}
+      skeleton={
+        <Skeleton what="notifications" look="page">
+          <PanelBones>
+            <TableBones bare cols={4} />
+          </PanelBones>
+        </Skeleton>
+      }
+    />
+  );
 
   return (
     <div className={settingsPageClass}>

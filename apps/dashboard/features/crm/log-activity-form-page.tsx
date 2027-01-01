@@ -15,6 +15,7 @@ import { crmApi } from "@/lib/crm-api";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import { yardDateTimeLocal, yardDateTimeToIso } from "@/lib/yard-time";
+import { FormSkeleton } from "@/features/loading/skeletons";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { CrmDetailStateGate } from "./crm-states";
 import { clearEmptied } from "@/lib/crm-ui";
@@ -362,11 +363,7 @@ export function LogActivityFormPage({
   }
 
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
-        Loading activity…
-      </div>
-    );
+    return <FormSkeleton what="the activity" divided sections={[10]} />;
   }
 
   // Cancel goes back where the form was opened from: ?returnTo= (an app path), else the linked record.

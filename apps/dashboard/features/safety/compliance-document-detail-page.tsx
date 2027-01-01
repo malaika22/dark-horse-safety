@@ -17,6 +17,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -124,7 +125,7 @@ export function ComplianceDocumentDetailPage() {
   }
 
   if (!doc) {
-    return <LoadPage what="document" failure={failure} />;
+    return <LoadPage what="document" failure={failure} skeleton={<RecordSkeleton what="the document" look="page" facts={0} left={[9]} right={[5, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
   const detail = doc.detail;
   const links = doc.links;

@@ -27,6 +27,7 @@ import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate, OpsWorkOrdersEmptyState } from "./operations-states";
 import { CancelWorkOrderModal, CloseRuleModal } from "./work-order-modals";
 
@@ -236,8 +237,10 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
 export function WorkOrdersPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <JobList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <JobList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="work orders" look="records" heading tiles={6} filters={6} cols={8} />;
 
 function JobList() {
   const router = useRouter();
@@ -270,7 +273,7 @@ function JobList() {
   if (!jobs.data || !summary.data) {
     const error = jobs.error ?? summary.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );

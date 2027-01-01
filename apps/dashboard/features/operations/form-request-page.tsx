@@ -15,6 +15,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { ReasonDialog, ReviewPanel } from "@/features/forms/form-review";
 import { useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordHeader, RecordLink, RecordPanel, RecordRows, RelatedRow } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 import { REVIEW_PATH } from "./review-page";
 
@@ -62,7 +63,7 @@ export function FormRequestPage({ id }: { id: string }) {
 
   const last = request?.history.at(-1);
   return (
-    <OpsDetailStateGate loading={!request && !error} error={error} backHref={listBackHref(REVIEW_PATH)} onRetry={reload}>
+    <OpsDetailStateGate loading={!request && !error} skeleton={<RecordSkeleton what="the request" facts={8} />} error={error} backHref={listBackHref(REVIEW_PATH)} onRetry={reload}>
       {request ? (
         <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
           <RecordHeader

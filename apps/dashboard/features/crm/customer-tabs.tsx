@@ -37,6 +37,7 @@ import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRec
 import { InvoicesOf } from "@/features/operations/invoices";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
+import { PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { CrmHistoryModal } from "./crm-action-modals";
 import { ruleFormName, ruleStage } from "./form-rules-page";
 import { RequirementsPage } from "./requirements-page";
@@ -701,7 +702,7 @@ export function RulesTab({ customer, onChanged }: TabProps) {
     reload();
     onChanged();
   };
-  if (!data) return <RecordLoad what="rules" error={error} onRetry={reload} />;
+  if (!data) return <RecordLoad what="rules" error={error} onRetry={reload} skeleton={<Skeleton what="rules"><PanelBones /><PanelBones /></Skeleton>} />;
   const { requirements } = customer.counts;
   return (
     <div className="space-y-6">

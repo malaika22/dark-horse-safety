@@ -21,6 +21,7 @@ import { safetyApi, type FiledListItem } from "@/lib/safety-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { clientFormName } from "./filed-form-words";
 
 const FILTERS = { kind: "", form: "", result: "", from: "", to: "" };
@@ -99,7 +100,7 @@ export function FiledFormList() {
   const { data, error, busy, reload } = useRecordData(JSON.stringify([asked, page, pageSize]), () => safetyApi.filedForms({ ...asked, page, pageSize }));
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<ListSkeleton what="filed forms" look="bare" filters={5} cols={7} records />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

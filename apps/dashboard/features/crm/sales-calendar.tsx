@@ -18,7 +18,7 @@ import {
 import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
 import type { SelectOption } from "@/lib/use-crm-lookups";
 import { EmptyLine, RecordLink, RecordPanel, RecordRows, RelatedRow } from "@/features/records/record-parts";
-import { PageLoader } from "@/features/loading/brand-loader";
+import { CalendarBones, Skeleton } from "@/features/loading/skeletons";
 import {
   EventDetailPopover,
   NewActivityModal,
@@ -871,7 +871,9 @@ export function SalesCalendar({
       ) : null}
 
       {loading ? (
-        <PageLoader className="min-h-[50vh]" label="Loading calendar" />
+        <Skeleton what="the calendar">
+          <CalendarBones lead days={days.length} />
+        </Skeleton>
       ) : (
         <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
           <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">

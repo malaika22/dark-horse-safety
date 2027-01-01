@@ -50,6 +50,7 @@ import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-sea
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { useCanEditPrice, useCanManage } from "@/features/app-shell/managers-only";
 import { RecordLink } from "@/features/records/record-parts";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 type PricingFilters = {
   customer: string;
@@ -755,7 +756,7 @@ export function PricingRulesPage({ onChanged }: { /** A price was added, changed
       hasData={!initialLoading}
       error={error}
       onRetry={reload}
-      kpiCount={4}
+      skeleton={<ListSkeleton what="customer prices" look="bare" className="space-y-5" tiles={4} filters={5} cols={9} />}
     >
     <div className="space-y-5 overflow-x-hidden">
       <DashboardStatGrid>

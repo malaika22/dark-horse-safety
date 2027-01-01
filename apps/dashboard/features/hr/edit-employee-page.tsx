@@ -28,6 +28,7 @@ import {
 } from "@/features/hr/employee-offboarding-modals";
 import { neighborListParams } from "@/features/hr/employee-detail-page";
 import { useSession } from "@/features/app-shell/session-context";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 function LightningIcon() {
   return (
@@ -512,6 +513,7 @@ export function EditEmployeePage({ employeeId }: { employeeId: string }) {
     <>
       <CrmDetailStateGate
         loading={loading}
+        skeleton={<FormSkeleton what="the employee" className="space-y-4 bg-shell p-3 sm:p-6" sections={[9, 12, 5, 6, 5, 1, 4]} columns={3} />}
         error={error}
         missing={!loading && !detail}
         missingTitle="Employee Not Found"
