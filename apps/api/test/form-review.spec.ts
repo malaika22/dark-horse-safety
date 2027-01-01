@@ -7,6 +7,7 @@ import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { JobFlowService, technicianUser } from '../src/crm/work-orders/job-flow.service';
 import * as notices from '../src/mobile/notices';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { restoreSaved } from '../src/safety/records/safety-store';
 import { createDatabaseTestApp, describeWithDatabase } from './test-app';
 import { signInAs } from './test-users';
 
@@ -79,6 +80,8 @@ describeWithDatabase('approve or return a filed form', () => {
   beforeAll(async () => {
     app = await createDatabaseTestApp();
     prisma = app.get(PrismaService);
+    // Safety writes wait for the saved records.
+    await restoreSaved(prisma);
     boss = await signInAs(app, 'SUPERVISOR');
     phone = { one: await signInAs(app, 'TECHNICIAN'), two: await signInAs(app, 'TECHNICIAN_2') };
     one = (await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-ONE' }, select: { id: true, userId: true } })) as typeof one;
