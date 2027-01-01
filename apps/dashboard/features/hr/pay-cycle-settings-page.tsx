@@ -187,7 +187,7 @@ function hoursLabel(n: number | null | undefined) {
 const str = (v: number | string | null | undefined) => (v == null ? "" : String(v));
 
 function parseNum(raw: string): number | undefined {
-  const t = raw.trim().replace(/[^\d.]/g, "");
+  const t = raw.trim().replace(/[^\d.-]/g, "");
   if (!t) return undefined;
   const n = Number(t);
   return Number.isFinite(n) ? n : undefined;
@@ -751,9 +751,8 @@ export function PayCycleSettingsPage() {
                   if (sick != null) body.annualSickDays = sick;
                   if (carry != null) body.carryoverCapDays = carry;
                   if (notice != null) body.noticeRequiredDays = notice;
-                  if (ptoDraft.blackout.trim()) {
-                    body.blackout = ptoDraft.blackout.trim().toUpperCase();
-                  }
+                  // Emptied means there is no blackout any more.
+                  body.blackout = ptoDraft.blackout.trim().toUpperCase() || "NONE";
                   if (Object.keys(body).length === 0) {
                     toastApiError(
                       new Error("Enter at least one PTO rule to save"),

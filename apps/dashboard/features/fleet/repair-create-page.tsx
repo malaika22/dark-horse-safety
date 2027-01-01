@@ -102,6 +102,10 @@ export function RepairCreatePage() {
       setSaveError("Asset and issue description are required. Your other entries are preserved.");
       return;
     }
+    if (estimatedCost.trim() && !(Number(estimatedCost) >= 0)) {
+      setSaveError("Estimated cost must be a number. Your other entries are preserved.");
+      return;
+    }
     setBusy(true);
     setSaveError(null);
     let createdCode = "";

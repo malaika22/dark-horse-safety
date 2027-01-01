@@ -10,8 +10,9 @@ import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type RootCause } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
-import { toastApiError } from "@/lib/toast";
 import { RecordSkeleton } from "@/features/loading/skeletons";
+import { toastApiError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 
 export function RootCausePage() {
   const params = useParams<{ id: string }>();
@@ -21,20 +22,21 @@ export function RootCausePage() {
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [row, setRow] = React.useState<RootCause | null>(null);
   const [notFound, setNotFound] = React.useState(false);
+  const failure = useLoadFailure();
   const load = React.useCallback(() => {
     if (!id) return;
     safetyRecordsApi.rootCause(id).then((res) => setRow(res.data)).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setNotFound(true);
-      else toastApiError(error);
+      else failure.fail(error);
     });
-  }, [id]);
-  React.useEffect(() => { load(); }, [load]);
+  }, [id, failure.fail]);
+  React.useEffect(() => { load(); }, [load, failure.tries]);
   const incidentHref = `/safety/incidents/${encodeURIComponent(id)}`;
   // Client history and a completed analysis can't be edited; the reason shows on the buttons.
   const lock = row ? row.readOnly ?? (row.complete ? "This analysis is completed." : !canManage ? "Only admins and supervisors can edit the analysis." : undefined) : undefined;
   const save = (complete: boolean) => {
     if (!row) return;
-    safetyRecordsApi.saveRoot(id, { statement: row.statement, whys: row.whys, complete }).then((res) => setRow(res.data)).catch((error) => toastApiError(error));
+    safetyRecordsApi.saveRoot(id, { statement: row.statement, whys: row.whys, complete }).then((res) => { setRow(res.data); toastSuccess(complete ? "Analysis completed" : "Draft saved"); }).catch((error) => toastApiError(error));
   };
   useSetHeaderActions(
     row ? (
@@ -54,7 +56,9 @@ export function RootCausePage() {
       </div>
     );
   }
-  if (!row) return <RecordSkeleton what="the root cause analysis" look="page" facts={0} left={[2, 5]} right={[1, 1, 1]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
+  if (!row) {
+    return <LoadPage what="root cause analysis" failure={failure} skeleton={<RecordSkeleton what="the root cause analysis" look="page" facts={0} left={[2, 5]} right={[1, 1, 1]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
+  }
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       <div>
@@ -87,7 +91,7 @@ export function RootCausePage() {
             <DashboardPanel key={factor.group} className="space-y-2 p-4">
               <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Contributing factors · {factor.group}</h3>
               <p className="text-sm text-[#E4E4E7]">{factor.text}</p>
-              <DashboardToolbarButton onClick={() => safetyRecordsApi.createAction({ description: factor.text, owner: row.investigator !== "NOT RECORDED" ? row.investigator : undefined, source: "INCIDENT", sourceRef: row.incidentId }).then(() => router.push("/safety/corrective-actions")).catch((error) => toastApiError(error))}>Create corrective action</DashboardToolbarButton>
+              {canManage && !row.readOnly ? <DashboardToolbarButton onClick={() => safetyRecordsApi.createAction({ description: factor.text, owner: row.investigator !== "NOT RECORDED" ? row.investigator : undefined, source: "INCIDENT", sourceRef: row.incidentId }).then(() => router.push("/safety/corrective-actions")).catch((error) => toastApiError(error))}>Create corrective action</DashboardToolbarButton> : null}
             </DashboardPanel>
           ))}
         </div>

@@ -364,7 +364,7 @@ export class EquipmentRulesService {
             }
           : {}),
         ...(dto.appliesTo !== undefined
-          ? { appliesTo: asciiSafe(dto.appliesTo.trim().toUpperCase()) }
+          ? { appliesTo: asciiSafe(dto.appliesTo.trim().toUpperCase()) || 'ALL JOBS' }
           : {}),
         ...(dto.condition !== undefined
           ? {

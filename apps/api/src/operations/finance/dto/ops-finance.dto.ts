@@ -39,7 +39,6 @@ export class MarkBillingReviewedDto {
 
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
   markNetsuiteUpdated?: boolean;
 }
 
@@ -142,7 +141,6 @@ export class CreatePurchaseOrderDto {
 
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
   received?: boolean;
 
   @IsOptional()
@@ -159,7 +157,6 @@ export class CreatePurchaseOrderDto {
 
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
   billBack?: boolean;
 
   @IsOptional()
@@ -170,6 +167,5 @@ export class CreatePurchaseOrderDto {
 
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
   blocksPayroll?: boolean;
 }

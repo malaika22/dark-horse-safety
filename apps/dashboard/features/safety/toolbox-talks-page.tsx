@@ -6,7 +6,7 @@ import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRow
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
-import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
@@ -49,6 +49,7 @@ export function ToolboxTalksPage() {
   const [draft, setDraft] = React.useState(NO_FILTERS);
   const [options, setOptions] = React.useState<{ years: string[]; topics: string[]; facilitators: string[]; locations: string[] }>({ years: [], topics: [], facilitators: [], locations: [] });
   const latest = React.useRef(0);
+  const failure = useLoadFailure();
 
   const paramsKey = JSON.stringify({ q, sort: url.sort, dir: url.dir, chip: url.chip, topic: url.topic, facilitator: url.facilitator, location: url.location, sign: url.sign, range: url.range });
   React.useEffect(() => {
@@ -62,9 +63,9 @@ export function ToolboxTalksPage() {
         setLoaded(true);
       })
       .catch((error) => {
-        if (request === latest.current) toastApiError(error);
+        if (request === latest.current) failure.fail(error);
       });
-  }, [paramsKey]);
+  }, [paramsKey, failure.tries, failure.fail]);
   const [newOpen, setNewOpen] = React.useState(false);
   useSetHeaderActions(
     canManage ? (
@@ -97,6 +98,8 @@ export function ToolboxTalksPage() {
 
   const filtersOn = Boolean(q || url.chip || url.topic || url.facilitator || url.location || url.sign || url.range);
   const month = formatYardDate(`${yardTodayYmd().slice(0, 7)}-01`, { month: "short", year: "numeric" });
+
+  if (!loaded && failure.error) return <LoadPage what="toolbox talks" failure={failure} skeleton={null} />;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

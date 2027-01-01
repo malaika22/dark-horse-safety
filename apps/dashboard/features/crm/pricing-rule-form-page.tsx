@@ -12,7 +12,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi, type CrmPricingRule } from "@/lib/crm-api";
-import { parseMoney } from "@/lib/crm-ui";
+import { clearEmptied, parseMoney } from "@/lib/crm-ui";
+import { CrmDetailStateGate } from "./crm-states";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
 import {
   sessionDisplayName,
@@ -27,6 +28,9 @@ import { CrmFormPageShell } from "./crm-form-page-shell";
 import { useCustomerOptions } from "./use-customer-options";
 
 type FieldErrors = Record<string, string | undefined>;
+
+/** A blank amount is no amount: parseMoney reads "" as 0. */
+const optionalMoney = (raw: string) => (raw.trim() ? parseMoney(raw) : undefined);
 
 function formatRateInput(raw: string): string {
   const n = parseMoney(raw);
@@ -87,6 +91,8 @@ export function PricingRuleFormPage({
 
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [errors, setErrors] = React.useState<FieldErrors>({});
   const [conflictAck, setConflictAck] = React.useState(false);
@@ -368,14 +374,14 @@ export function PricingRuleFormPage({
         setApprovedAt(r.approvedAt ?? null);
         setReady(true);
       } catch (err) {
-        toastApiError(err);
-        setReady(true);
+        // An empty form would overwrite the saved price: show the error with a retry instead.
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "The price could not be loaded.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEdit, ruleId]);
+  }, [isEdit, ruleId, attempt]);
 
   function validateClient(): FieldErrors {
     const next: FieldErrors = {};
@@ -453,33 +459,35 @@ export function PricingRuleFormPage({
         serviceItem: service.trim(),
         rateType: rateTypeMatch.value.trim(),
         rate: parseMoney(rate)!,
-        unit: showUnitFields ? unitMatch.value || undefined : undefined,
-        minimumCharge:
-          showHourFields || showDayFields
-            ? parseMoney(minimumCharge)
-            : undefined,
-        overtimeMultiplier: showHourFields
-          ? overtimeMultiplier.trim() || undefined
-          : undefined,
-        overtimeThreshold: showHourFields
-          ? overtimeThreshold.trim() || undefined
-          : undefined,
-        halfDayRate: showDayFields ? parseMoney(halfDayRate) : undefined,
-        minimumQuantity: showUnitFields
-          ? parseMoney(minimumQuantity)
-          : undefined,
+        // Only the fields on screen are sent, so an edit never clears one the user can't see.
+        ...(showUnitFields
+          ? {
+              unit: unitMatch.value || undefined,
+              minimumQuantity: optionalMoney(minimumQuantity),
+            }
+          : {}),
+        ...(showHourFields || showDayFields
+          ? { minimumCharge: optionalMoney(minimumCharge) }
+          : {}),
+        ...(showHourFields
+          ? {
+              overtimeMultiplier: overtimeMultiplier.trim() || undefined,
+              overtimeThreshold: overtimeThreshold.trim() || undefined,
+            }
+          : {}),
+        ...(showDayFields ? { halfDayRate: optionalMoney(halfDayRate) } : {}),
         effectiveFrom: effectiveFromCycle || undefined,
         effectiveTo: effectiveToCycle || (isEdit ? null : undefined),
         notes: notes.trim(),
         netsuiteItem: netsuiteItem || undefined,
         appliesTo: appliesToMatch.value || undefined,
         appliesToWells:
-          appliesToMatch.value === "SPECIFIC_WELLS" ? wells : undefined,
+          appliesToMatch.value === "SPECIFIC_WELLS" ? wells : [],
         status: "ACTIVE",
       };
 
       if (isEdit && ruleId) {
-        await crmApi.updatePricingRule(ruleId, body);
+        await crmApi.updatePricingRule(ruleId, clearEmptied(body));
         toastSuccess("Price saved");
         router.push(CUSTOMER_PRICES_HREF);
       } else {
@@ -528,6 +536,20 @@ export function PricingRuleFormPage({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (loadError) {
+    return (
+      <CrmDetailStateGate
+        error={loadError}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {null}
+      </CrmDetailStateGate>
+    );
   }
 
   if (!ready) {

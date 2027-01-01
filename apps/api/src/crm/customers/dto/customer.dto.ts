@@ -19,6 +19,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ListQueryDto } from '../../../common/dto/list-query.dto';
+import { toOptionalBool } from '../../../common/utils/optional-bool.util';
 import { WORK_FILTERS, type WorkFilter } from '../../common/customer-book';
 
 const emptyToUndefined = ({ value }: { value: unknown }) =>
@@ -87,7 +88,7 @@ export class CustomerListQueryDto extends ListQueryDto {
   @ApiPropertyOptional({ description: 'Include archived records' })
   @IsOptional()
   @IsBoolean()
-  @Type(() => Boolean)
+  @Transform(({ value }) => toOptionalBool(value))
   includeArchived?: boolean;
 
   @ApiPropertyOptional({ enum: WORK_FILTERS, description: 'Had jobs, first jobs, repeat jobs or billed work between `from` and `to`' })
@@ -373,16 +374,18 @@ export class BulkCustomerIdsDto {
   ids!: string[];
 }
 
+const BULK_STATUSES = ['ACTIVE', 'INACTIVE', 'NEEDS_REVIEW'] as const;
+
 export class BulkUpdateCustomersDto {
   @ApiProperty({ type: [String] })
   @IsArray()
   @IsUUID('4', { each: true })
   ids!: string[];
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: BULK_STATUSES, description: 'Archiving has its own route, which also stamps the date' })
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsIn(BULK_STATUSES)
+  status?: (typeof BULK_STATUSES)[number];
 
   @ApiPropertyOptional()
   @IsOptional()

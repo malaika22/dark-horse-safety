@@ -16,6 +16,7 @@ import type {
   CrmQuote,
 } from "@/lib/crm-api";
 import { formatAddress } from "@/lib/crm-ui";
+import { quoteRates, quoteTotals, type QuoteRates } from "./quote-parts";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 
 const textareaClass =
@@ -35,12 +36,6 @@ function fmtShort(iso?: string | Date | null) {
   return formatYardDate(iso instanceof Date ? iso.toISOString() : iso).toUpperCase();
 }
 
-/** The tax the quote form saved in the notes ("Tax: 8.25%"); quotes without one (all imported ones) have none. */
-export function quoteTaxRate(notes?: string | null) {
-  const pct = Number(notes?.match(/Tax:\s*([\d.]+)%/i)?.[1]);
-  return Number.isFinite(pct) ? pct / 100 : 0;
-}
-
 /** Notes meant for the customer: without the form's "[INTERNAL]" part and the office's own "[ACCEPTED]" lines. */
 export function splitQuoteNotes(notes?: string | null) {
   const lines = notes?.split("\n") ?? [];
@@ -54,8 +49,10 @@ export function splitQuoteNotes(notes?: string | null) {
 /** The customer's copy of a quote: nothing the office wrote for itself, no suggestions, no dashes. */
 export function previewOf(quote: Omit<CrmQuote, "workOrders">) {
   const form = quote.clientForm;
-  // The create form's date and tax lines have their own place on the copy.
-  const own = splitQuoteNotes((form ? quote.ownNotes : quote.notes)?.replace(/^(Quote date|Tax):.*(\n|$)/gim, "")).customer;
+  const rates = quoteRates(quote.notes);
+  const discounted = quoteTotals(quote.amount, quote.lineItems ?? [], rates).discount > 0;
+  // The create form's date, discount and tax lines have their own place on the copy.
+  const own = splitQuoteNotes((form ? quote.ownNotes : quote.notes)?.replace(discounted ? /^(Quote date|Tax|Discount):.*(\n|$)/gim : /^(Quote date|Tax):.*(\n|$)/gim, "")).customer;
   const yard = quote.companyYard;
   return {
     quoteNumber: quote.quoteNumber,
@@ -70,7 +67,7 @@ export function previewOf(quote: Omit<CrmQuote, "workOrders">) {
     companyAddress: yard ? [yard.address, yard.city, yard.state].filter(Boolean).join(", ") : "",
     // The client's form answers were copied into the notes; the copy shows them in their own places.
     notes: form ? [form.jobInformation, form.comments, own].filter(Boolean).join("\n") : own,
-    taxRate: quoteTaxRate(quote.notes),
+    rates,
     lineItems: quote.lineItems ?? [],
   };
 }
@@ -797,7 +794,7 @@ export function QuotePreviewOverlay({
   companyAddress = "",
   companyPhone = "",
   notes,
-  taxRate,
+  rates,
   lineItems,
   onPrint,
   onDownload,
@@ -817,7 +814,7 @@ export function QuotePreviewOverlay({
   companyPhone?: string;
   /** Only what the customer may read. */
   notes?: string | null;
-  taxRate: number;
+  rates: QuoteRates;
   lineItems: NonNullable<CrmQuote["lineItems"]>;
   onPrint?: () => void;
   onDownload?: () => void;
@@ -830,12 +827,8 @@ export function QuotePreviewOverlay({
 
   if (!open || typeof document === "undefined") return null;
 
-  const subtotal = lineItems.reduce((s, l) => s + Number(l.amount || 0), 0);
-  const tax = subtotal * taxRate;
-  // amount is the saved total before tax.
-  const total = (Number(amount) || subtotal) + tax;
-  // 5 client quotes have a saved total above their lines; show the gap as its own line, never silently.
-  const otherCharges = Math.round(((Number(amount) || subtotal) - subtotal) * 100) / 100;
+  // 5 client quotes have a saved total above their lines; the gap shows as its own line, never silently.
+  const { items: subtotal, discount, other: otherCharges, tax, total } = quoteTotals(amount ?? 0, lineItems, rates);
   const previewTitle = `Quote-${quoteNumber.replace(/^Q-?/i, "")} · Preview`;
   const billAddress = formatAddress(billingAddress);
   // Only real terms: no boilerplate validity text or default "Net 30".
@@ -1073,6 +1066,12 @@ export function QuotePreviewOverlay({
                   {moneyFmt(subtotal)}
                 </span>
               </div>
+              {discount ? (
+                <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase readable:normal-case">
+                  <span className="text-[#A1A1AA]">Discount ({rates.discount}%)</span>
+                  <span className="tabular-nums text-[#E4E4E7]">-{moneyFmt(discount)}</span>
+                </div>
+              ) : null}
               {otherCharges !== 0 ? (
                 <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase readable:normal-case">
                   <span className="text-[#A1A1AA]">Other charges / adjustment</span>
@@ -1081,7 +1080,7 @@ export function QuotePreviewOverlay({
               ) : null}
               {tax ? (
                 <div className="flex items-center justify-between gap-8 font-sans text-[12px] uppercase readable:normal-case">
-                  <span className="text-[#A1A1AA]">Tax ({+(taxRate * 100).toFixed(3)}%)</span>
+                  <span className="text-[#A1A1AA]">Tax ({+(rates.tax * 100).toFixed(3)}%)</span>
                   <span className="tabular-nums text-[#E4E4E7]">{moneyFmt(tax)}</span>
                 </div>
               ) : null}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn, DashboardDataTable, Dialog, DialogContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError, toastError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { settingsApi, type SyncIncident } from "@/lib/settings-api";
 import { AdminOnlyNote, fieldClass, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { FlashIcon } from "@hugeicons/core-free-icons";
@@ -19,13 +20,14 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
   const [reason, setReason] = React.useState("");
   const [contactOpen, setContactOpen] = React.useState(false);
 
+  const failure = useLoadFailure();
   const load = React.useCallback(() => {
-    void settingsApi.syncIncident(code).then((res) => setIncident(res.data)).catch(toastApiError);
-  }, [code]);
+    void settingsApi.syncIncident(code).then((res) => setIncident(res.data)).catch(failure.fail);
+  }, [code, failure.fail]);
 
   React.useEffect(() => {
     load();
-  }, [load]);
+  }, [load, failure.tries]);
 
   async function toggleStep(stepId: string, done: boolean) {
     try {
@@ -61,7 +63,7 @@ export function MobileSyncErrorPage({ code }: { code: string }) {
     }
   }
 
-  if (!incident) return <RecordSkeleton what="the sync error" look="page" facts={0} left={[6, 4]} right={[4, 4]} columns="lg:grid-cols-[1.4fr_0.8fr]" />;
+  if (!incident) return <LoadPage what="sync error" failure={failure} skeleton={<RecordSkeleton what="the sync error" look="page" facts={0} left={[6, 4]} right={[4, 4]} columns="lg:grid-cols-[1.4fr_0.8fr]" />} />;
   const device = incident.device;
   const waiting = incident.retryMode === "WAITING";
 

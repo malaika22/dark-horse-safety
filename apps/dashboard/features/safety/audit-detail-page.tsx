@@ -11,6 +11,7 @@ import { safetyRecordsApi, type AuditItem, type AuditRecord } from "@/lib/safety
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { listBackHref } from "@/lib/use-url-search";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
@@ -69,6 +70,7 @@ export function AuditDetailPage() {
   const id = decodeURIComponent(params.id ?? "");
   const [audit, setAudit] = React.useState<AuditRecord | null>(null);
   const [missing, setMissing] = React.useState(false);
+  const failure = useLoadFailure();
   const [photos, setPhotos] = React.useState<Photo[]>([]);
   const [selected, setSelected] = React.useState(-1);
   const [modal, setModal] = React.useState<"" | "finding" | "evidence" | "closeFinding" | "closeAudit">("");
@@ -76,11 +78,11 @@ export function AuditDetailPage() {
     if (!id) return;
     safetyRecordsApi.audit(id).then((res) => setAudit(res.data)).catch((error) => {
       if (error instanceof ApiError && error.status === 404) setMissing(true);
-      else toastApiError(error);
+      else failure.fail(error);
     });
     // Photos and signatures through the media controller, not kept on the audit.
     safetyRecordsApi.auditPhotos(id).then((res) => setPhotos(res.data)).catch(() => setPhotos([]));
-  }, [id]);
+  }, [id, failure.tries, failure.fail]);
   const editable = Boolean(audit && canManage && !audit.client && audit.status !== "CLOSED");
   const reason = audit?.client ? CLIENT_REASON : audit?.status === "CLOSED" ? "Audit closed" : "";
   useSetHeaderActions(
@@ -101,7 +103,7 @@ export function AuditDetailPage() {
     );
   }
   if (!audit) {
-    return <AuditSkeleton />;
+    return <LoadPage what="audit" failure={failure} skeleton={<AuditSkeleton />} />;
   }
   const index = selected >= 0 ? selected : Math.max(0, audit.items.findIndex((item) => item.status === "OPEN"));
   const finding: AuditItem | undefined = audit.items[index];

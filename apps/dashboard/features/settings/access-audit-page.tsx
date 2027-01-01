@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardSelect, cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
+import { downloadCsv, everyPage } from "@/features/fleet/fleet-ui";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
@@ -45,7 +46,7 @@ export function AccessAuditPage() {
 
   async function exportCsv() {
     try {
-      const res = await settingsApi.accessAudit({
+      const rows = await everyPage((exportPage) => settingsApi.accessAudit({
         q: query || undefined,
         type: filters.type,
         result: filters.result,
@@ -54,18 +55,10 @@ export function AccessAuditPage() {
         range: filters.range,
         chip: chip === "ALL" ? undefined : chip,
         sort,
-        page: "1",
+        page: exportPage,
         pageSize: "100",
-      });
-      const header = "Timestamp,Actor,Action,Target,Detail,IP,Method,Type,Result,Severity";
-      const lines = res.data.items.map((row) => [row.timeLabel, row.actor, row.action, row.target, row.detail, row.ip, row.method, row.type, row.result, row.severity].join(","));
-      const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "access-audit.csv";
-      link.click();
-      URL.revokeObjectURL(url);
+      }));
+      downloadCsv("access-audit.csv", ["Timestamp", "Actor", "Action", "Target", "Detail", "IP", "Method", "Type", "Result", "Severity"], rows.map((row) => [row.timeLabel, row.actor, row.action, row.target, row.detail, row.ip, row.method, row.type, row.result, row.severity]));
     } catch (error) {
       toastApiError(error);
     }

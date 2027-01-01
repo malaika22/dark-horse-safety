@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
+import { ApiError } from "@dark-horse-safety/api-client";
 import { crmApi } from "@/lib/crm-api";
 import {
   fleetApi,
@@ -12,7 +13,7 @@ import {
 import { toastApiError } from "@/lib/toast";
 import { useSession } from "@/features/app-shell/session-context";
 import { listBackHref } from "@/lib/use-url-search";
-import { addDaysYmd, yardDateTimeToIso, yardYmd } from "@/lib/yard-time";
+import { addDaysYmd, yardDateTimeLocal, yardDateTimeToIso, yardYmd } from "@/lib/yard-time";
 
 const fieldClass =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7]";
@@ -33,6 +34,25 @@ type Outcome =
   | { kind: "partial"; code: string; assetCode: string; detail: string };
 
 const DRAFT_KEY = "fleet-calibration-draft";
+type Draft = {
+  savedAt: string;
+  assetCode: string;
+  calType: string;
+  lastCalAt?: string;
+  technician?: string;
+  parentTruck?: string;
+  result?: string;
+  frequencyDays?: number;
+  lot?: string;
+  lotExpiry?: string;
+  notes?: string;
+  bumpGas?: string;
+  bumpResponse?: string;
+  bumpResult?: string;
+  photoUrl?: string;
+  overrideReason?: string;
+  readings?: Array<{ gas: string; expected: string; reading: string }>;
+};
 
 function judge(span: string, reading: string) {
   const expected = Number(span);
@@ -89,9 +109,61 @@ export function CalibrationFormPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [outcome, setOutcome] = React.useState<Outcome | null>(null);
   const [draftNote, setDraftNote] = React.useState<string | null>(null);
+  const [draft, setDraft] = React.useState<Draft | null>(null);
+  // What the draft fills in once its asset's own gases and interval are loaded.
+  const resume = React.useRef<Draft | null>(null);
+  React.useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? "null") as Draft | null;
+      if (saved?.savedAt) setDraft(saved);
+    } catch {
+      window.localStorage.removeItem(DRAFT_KEY);
+    }
+  }, []);
+
+  function resumeDraft(saved: Draft) {
+    const same = saved.assetCode === assetCode;
+    resume.current = saved;
+    setDraft(null);
+    setAssetCode(saved.assetCode);
+    setCalType(saved.calType);
+    setWhen(saved.lastCalAt ? yardDateTimeLocal(saved.lastCalAt) : "");
+    setLot(saved.lot ?? "");
+    setLotExpiry(saved.lotExpiry ?? "");
+    setNotes(saved.notes ?? "");
+    setBumpGas(saved.bumpGas ?? "");
+    setBumpResponse(saved.bumpResponse ?? "");
+    setBumpResult(saved.bumpResult ?? "");
+    setPhotoUrl(saved.photoUrl ?? "");
+    setPhotoName(saved.photoUrl ? "Photo from the draft" : "");
+    setOverride(Boolean(saved.overrideReason));
+    setOverrideReason(saved.overrideReason ?? "");
+    if (saved.overrideReason && saved.result) setOverrideResult(saved.result);
+    if (same) fillFromDraft();
+  }
+
+  /** The parts the asset fills in by itself: the draft's own go over them. */
+  function fillFromDraft() {
+    const saved = resume.current;
+    if (!saved) return;
+    if (saved.technician) setTechnician(saved.technician);
+    if (saved.parentTruck) setParentTruck(saved.parentTruck);
+    if (saved.frequencyDays) setInterval(String(saved.frequencyDays));
+    if (saved.readings?.length) {
+      setReadings((rows) =>
+        saved.readings!.map((row) => {
+          const sensor = rows.find((one) => one.gas === row.gas);
+          return { gas: row.gas, span: row.expected, reading: row.reading, result: judge(row.expected, row.reading), alarmLow: sensor?.alarmLow ?? "", alarmHigh: sensor?.alarmHigh ?? "" };
+        }),
+      );
+    }
+  }
 
   React.useEffect(() => {
-    fleetApi.listAssets().then((res) => setAssets(res.data.items)).catch(() => setAssets([]));
+    fleetApi.listAssets().then((res) => setAssets(res.data.items)).catch((err) => {
+      setAssets([]);
+      toastApiError(err);
+    });
   }, []);
 
   React.useEffect(() => {
@@ -100,7 +172,18 @@ export function CalibrationFormPage() {
       setDetail(null);
       return;
     }
-    fleetApi.getAsset(assetCode).then((res) => setDetail(res.data)).catch(() => setDetail(null));
+    let live = true;
+    fleetApi
+      .getAsset(assetCode)
+      .then((res) => live && setDetail(res.data))
+      .catch((err) => {
+        if (!live) return;
+        setDetail(null);
+        toastApiError(err);
+      });
+    return () => {
+      live = false;
+    };
   }, [assetCode]);
 
   // The asset's latest calibration: its interval and the gases on the client's last calibration form.
@@ -121,7 +204,11 @@ export function CalibrationFormPage() {
           })),
         }),
       )
-      .catch(() => setLastCal({ asset: assetCode, frequencyDays: null, gases: [] }));
+      .catch((err) => {
+        setLastCal({ asset: assetCode, frequencyDays: null, gases: [] });
+        // 404: never calibrated yet, which is fine here.
+        if (!(err instanceof ApiError && err.status === 404)) toastApiError(err);
+      });
   }, [assetCode]);
 
   React.useEffect(() => {
@@ -142,6 +229,7 @@ export function CalibrationFormPage() {
     const parsed = Number(String(detail?.asset.calibrationInterval ?? "").replace(/\D/g, ""));
     const days = lastCal?.frequencyDays || (parsed > 0 ? parsed : null);
     setInterval(days ? String(days) : "");
+    if (resume.current && resume.current.assetCode === detail?.asset.assetCode) fillFromDraft();
   }, [detail, lastCal]);
 
   const whenDay = yardDayOf(when);
@@ -281,8 +369,21 @@ export function CalibrationFormPage() {
     setOutcome(null);
     try {
       const created = await fleetApi.createCalibration(payload());
+      // From here the record exists: a later step that fails must not say that nothing was written.
+      window.localStorage.removeItem(DRAFT_KEY);
+      setDraft(null);
       if (markOut && result === "FAILED") {
-        await fleetApi.bulkAssets({ codes: [assetCode], action: "OUT_OF_SERVICE" });
+        try {
+          await fleetApi.bulkAssets({ codes: [assetCode], action: "OUT_OF_SERVICE" });
+        } catch {
+          setOutcome({
+            kind: "partial",
+            code: created.data.code,
+            assetCode,
+            detail: `${created.data.code} saved. ${detail?.asset.name ?? assetCode} could not be marked out of service. Mark it on its own page.`,
+          });
+          return;
+        }
       }
       let moved = false;
       const home = parentTruck.trim();
@@ -308,7 +409,6 @@ export function CalibrationFormPage() {
         due ? `Next calibration: ${due}.` : null,
         technician ? `Technician ${technician} is recorded on this calibration.` : null,
       ].filter(Boolean).join(" ");
-      window.localStorage.removeItem(DRAFT_KEY);
       setOutcome({ kind: "saved", code: created.data.code, detail: detailText });
     } catch (err) {
       setError("Couldn’t save. Your entries are preserved. Nothing was written.");
@@ -326,6 +426,13 @@ export function CalibrationFormPage() {
       <h1 className="font-sans text-[22px] uppercase text-[#E4E4E7]">Add calibration record</h1>
       {!canManage ? (
         <p className="font-sans text-[12px] uppercase text-[#E8C547]">Only admins and supervisors can record a calibration.</p>
+      ) : null}
+      {canManage && draft ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border-[0.5px] border-[#2450A6] bg-[#16356B] px-3 py-2 font-sans text-[13px] uppercase readable:normal-case text-[#D6E4FF]">
+          <span>{`A draft${draft.assetCode ? ` for ${draft.assetCode}` : ""} is kept in this browser.`}</span>
+          <DashboardToolbarButton onClick={() => resumeDraft(draft)}>Continue the draft</DashboardToolbarButton>
+          <DashboardToolbarButton onClick={() => { window.localStorage.removeItem(DRAFT_KEY); setDraft(null); }}>Discard</DashboardToolbarButton>
+        </div>
       ) : null}
 
       <Section title="Asset & truck">

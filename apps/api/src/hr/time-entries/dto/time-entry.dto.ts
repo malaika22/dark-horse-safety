@@ -1,3 +1,4 @@
+import { IsOptionalDay } from '../../../common/validators/day.decorator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
@@ -22,13 +23,11 @@ export class TimeEntryQueryDto extends ListQueryDto {
   technicianId?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   dateFrom?: string;
 
   @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
+  @IsOptionalDay()
   dateTo?: string;
 
   @ApiPropertyOptional()

@@ -352,6 +352,7 @@ describe('employee page', () => {
             {} as never,
             restricted,
             records,
+            {} as never,
           ),
         },
       ],

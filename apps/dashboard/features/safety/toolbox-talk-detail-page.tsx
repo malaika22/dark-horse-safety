@@ -15,6 +15,7 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
 import { RecordSkeleton } from "@/features/loading/skeletons";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 
 function roleTone(role: string): DashboardBadgeVariant {
   if (role === "MISSING") return "error";
@@ -50,6 +51,7 @@ export function ToolboxTalkDetailPage() {
   // A change answers without the links; they stay as they were read.
   const setTalk = (next: ToolboxTalk) => setStored((prev) => ({ links: prev?.links, ...next }));
   const [notFound, setNotFound] = React.useState(false);
+  const failure = useLoadFailure();
   const [name, setName] = React.useState("");
   const id = params.id ? decodeURIComponent(params.id) : "";
 
@@ -60,9 +62,9 @@ export function ToolboxTalkDetailPage() {
       .then((res) => setTalk(res.data))
       .catch((error) => {
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
-        else toastApiError(error);
+        else failure.fail(error);
       });
-  }, [id]);
+  }, [id, failure.tries, failure.fail]);
 
   const locked = talk?.readOnlyReason ?? (talk?.status === "COMPLETE" ? "This meeting is complete." : undefined);
   const canEdit = canManage && !locked;
@@ -87,7 +89,9 @@ export function ToolboxTalkDetailPage() {
       </div>
     );
   }
-  if (!talk) return <RecordSkeleton what="the toolbox talk" look="page" facts={0} left={[3, 6]} right={[3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
+  if (!talk) {
+    return <LoadPage what="toolbox talk" failure={failure} skeleton={<RecordSkeleton what="the toolbox talk" look="page" facts={0} left={[3, 6]} right={[3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
+  }
   const columns: DashboardDataTableColumn<(typeof talk.attendance)[number]>[] = [
     { id: "name", header: "Attendee", cell: (row) => <RecordLink href={row.employeeId && `/hr/employees/${row.employeeId}`}>{row.name}</RecordLink> },
     { id: "company", header: "Company", cell: (row) => row.company || "—" },

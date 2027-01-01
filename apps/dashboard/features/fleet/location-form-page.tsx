@@ -6,6 +6,7 @@ import { DashboardSelect, DashboardToolbarButton, Dialog, DialogContent, DialogT
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { ApiError } from "@dark-horse-safety/api-client";
+import { CrmLoadFailedState } from "@/features/crm/crm-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { FormSkeleton } from "@/features/loading/skeletons";
 
@@ -18,6 +19,8 @@ export function LocationFormPage({ id }: { id?: string }) {
   const { user } = useSession();
   const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const [missing, setMissing] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const [version, setVersion] = React.useState(0);
   const [loading, setLoading] = React.useState(Boolean(id));
   const [busy, setBusy] = React.useState(false);
   const [confirm, setConfirm] = React.useState(false);
@@ -46,12 +49,12 @@ export function LocationFormPage({ id }: { id?: string }) {
         fill(res.data);
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) setMissing(true);
-        else toastApiError(err);
+        else setFailed(true);
       } finally {
         setLoading(false);
       }
     })();
-  }, [id]);
+  }, [id, version]);
 
   function fill(row: FleetLocationRecord) {
     setForm({
@@ -81,6 +84,17 @@ export function LocationFormPage({ id }: { id?: string }) {
       toastApiError(new Error("Location name is required"));
       return;
     }
+    const number = (text: string) => (text.trim() ? Number(text) : undefined);
+    const [latitude, longitude, maxCapacity, bayCount] = [form.latitude, form.longitude, form.maxCapacity, form.bayCount].map(number);
+    const whole = (value?: number) => value === undefined || (Number.isInteger(value) && value >= 0);
+    if (!whole(maxCapacity) || !whole(bayCount)) {
+      toastApiError(new Error("Capacity and bay count must be whole numbers"));
+      return;
+    }
+    if ((latitude !== undefined && !(Math.abs(latitude) <= 90)) || (longitude !== undefined && !(Math.abs(longitude) <= 180))) {
+      toastApiError(new Error("Latitude goes from -90 to 90, longitude from -180 to 180"));
+      return;
+    }
     setBusy(true);
     try {
       const res = await fleetApi.saveLocation(
@@ -90,12 +104,12 @@ export function LocationFormPage({ id }: { id?: string }) {
           address: form.address.trim() || undefined,
           city: form.city.trim() || undefined,
           state: form.state.trim() || undefined,
-          latitude: form.latitude ? Number(form.latitude) : undefined,
-          longitude: form.longitude ? Number(form.longitude) : undefined,
+          latitude,
+          longitude,
           responsibleName: form.responsibleName.trim() || undefined,
           accessHours: form.accessHours.trim() || undefined,
-          maxCapacity: form.maxCapacity ? Number(form.maxCapacity) : undefined,
-          bayCount: form.bayCount ? Number(form.bayCount) : undefined,
+          maxCapacity,
+          bayCount,
           emergencyContact: form.emergencyContact.trim() || undefined,
           status: form.status,
           notes: form.notes.trim() || undefined,
@@ -127,6 +141,14 @@ export function LocationFormPage({ id }: { id?: string }) {
   }
 
   if (loading) return <FormSkeleton what="the location" className="space-y-4 bg-shell p-5" sections={[6, 5, 2]} columns={3} />;
+  // An empty form here would save over the location.
+  if (failed) {
+    return (
+      <div className="bg-shell p-5">
+        <CrmLoadFailedState description="Couldn't load this location." onRetry={() => { setFailed(false); setLoading(true); setVersion((v) => v + 1); }} />
+      </div>
+    );
+  }
   if (missing || !canManage) {
     return (
       <div className="space-y-3 bg-shell p-5">

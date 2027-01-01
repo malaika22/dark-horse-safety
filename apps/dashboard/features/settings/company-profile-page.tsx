@@ -3,6 +3,7 @@
 import * as React from "react";
 import { settingsApi, type CompanyProfile } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { FieldBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
@@ -21,10 +22,11 @@ const SIC = [
 export function CompanyProfilePage() {
   const isAdmin = useIsAdmin();
   const [form, setForm] = React.useState<CompanyProfile | null>(null);
+  const failure = useLoadFailure();
 
   React.useEffect(() => {
-    void settingsApi.companyProfile().then((res) => setForm(res.data)).catch(toastApiError);
-  }, []);
+    void settingsApi.companyProfile().then((res) => setForm(res.data)).catch(failure.fail);
+  }, [failure.tries, failure.fail]);
 
   function set<K extends keyof CompanyProfile>(key: K, value: CompanyProfile[K]) {
     setForm((current) => (current ? { ...current, [key]: value } : current));
@@ -42,13 +44,18 @@ export function CompanyProfilePage() {
     }
   }
 
-  if (!form)
-    return (
-      <Skeleton what="the company profile" look="page">
-        <PanelBones className="p-5">
-          <FieldBones count={12} />
-        </PanelBones>
-      </Skeleton>
+  if (!form) return (
+      <LoadPage
+        what="company profile"
+        failure={failure}
+        skeleton={
+          <Skeleton what="the company profile" look="page">
+            <PanelBones className="p-5">
+              <FieldBones count={12} />
+            </PanelBones>
+          </Skeleton>
+        }
+      />
     );
 
   return (

@@ -64,7 +64,7 @@ const FILED = Prisma.sql`
       WHEN 'SF-HANDOFF-PTW' THEN COALESCE(s."formName", f.title) ELSE f.title END AS name,
     COALESCE(s."submissionNumber", s.code) AS number,
     to_char(CASE WHEN s.at::time = '00:00' THEN s.at ELSE s.at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Chicago' END, 'YYYY-MM-DD') AS day,
-    s."workOrderCode" AS wo, s."workOrderId" AS job, s."customerName" AS customer, s."locationLabel" AS place, s."submittedByName" AS person,
+    s."workOrderCode" AS wo, (SELECT w.id FROM "WorkOrder" w WHERE w.id = s."workOrderId") AS job, s."customerName" AS customer, s."locationLabel" AS place, s."submittedByName" AS person,
     CASE WHEN f.code LIKE 'SF-HANDOFF-%' THEN s.values->>'status' WHEN s.status = 'DRAFT' THEN 'NOT SENT YET'
       ELSE COALESCE((SELECT r.decision::text FROM "FormReview" r WHERE r."submissionId" = s.id AND r."endedAt" IS NULL LIMIT 1), 'WAITING FOR REVIEW') END AS result,
     f.code LIKE 'SF-HANDOFF-%' AS client, s.code AS ref

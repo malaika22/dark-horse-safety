@@ -1,8 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { FAILURE_CASES, hubSeed, type HubReport, type HubRun } from './reports-hub.data';
 import { handoffReportDocument } from './reports-handoff.loader';
 import { registerArray } from './safety-store';
-import { dayLabel, stamp, today } from './safety-input';
+import { dayLabel, nextId, required, stamp, today } from './safety-input';
+
+const CADENCES = ['DAILY', 'WEEKLY', 'BI-WEEKLY', 'MONTHLY', 'QUARTERLY', 'ANNUAL', 'PER PAY CYCLE', 'ON CYCLE CLOSE', 'ON DEMAND'];
+const FORMATS = ['PDF', 'EXCEL', 'XLSX', 'CSV'];
+const CATEGORIES = ['PAYROLL', 'BILLING', 'SAFETY', 'OPERATIONS', 'CRM', 'HR', 'FLEET', 'FINANCE'];
+const ACCESS = ['ADMIN ONLY', 'ADMIN + LEADERSHIP', 'ALL ROLES'];
+
+function oneOf(value: string | undefined, label: string, options: string[]) {
+  if (value && !options.includes(value)) throw new BadRequestException(`${label} must be one of: ${options.join(', ')}.`);
+}
 
 let catalogue = hubSeed();
 let runs: HubRun[] = [];
@@ -171,7 +180,8 @@ export class ReportsHubService {
 
   generate(id: string, actor: string) {
     const hub = this.find(id);
-    hub.lastRun = dayLabel(today());
+    const day = today();
+    hub.lastRun = `${dayLabel(day)}, ${day.slice(0, 4)}`;
     const report = this.report(id);
     const created: HubRun = {
       id: `RUN-${Date.now()}`,
@@ -193,18 +203,25 @@ export class ReportsHubService {
 
   schedule(id: string, body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
     const hub = this.find(id);
+    oneOf(body.cadence, 'Cadence', CADENCES);
+    oneOf(body.format, 'Format', FORMATS);
     if (body.cadence) hub.cadence = body.cadence;
     if (body.format) hub.format = body.format;
-    if (body.recipients) hub.recipients = body.recipients;
+    if (body.recipients) hub.recipients = [...new Set(body.recipients.map((item) => item.trim()).filter(Boolean))];
     if (typeof body.paused === 'boolean') hub.paused = body.paused;
     return hub;
   }
 
   saveCustom(body: { name?: string; category?: string; base?: string; columns?: string[]; filters?: string[]; access?: string }, actor: string) {
-    const id = `RPT-${30 + catalogue.length}`;
+    const name = required(body.name, 'Report name', 120);
+    oneOf(body.category, 'Category', CATEGORIES);
+    oneOf(body.access, 'Access', ACCESS);
+    if (body.base && !catalogue.some((row) => row.id === body.base)) throw new BadRequestException('Pick the report to start from.');
+    if (body.columns && !body.columns.length) throw new BadRequestException('Pick at least one column.');
+    const id = nextId('RPT-', catalogue.map((row) => row.id), 30);
     const created: HubReport = {
       id,
-      name: body.name || 'CUSTOM REPORT',
+      name,
       category: body.category || 'PAYROLL',
       cadence: 'ON DEMAND',
       lastRun: 'NEVER',
@@ -214,8 +231,8 @@ export class ReportsHubService {
       status: 'DRAFT',
       recipients: [actor],
       base: body.base,
-      columns: Array.isArray(body.columns) ? body.columns.map(String) : undefined,
-      filters: Array.isArray(body.filters) ? body.filters.map(String) : undefined,
+      columns: body.columns,
+      filters: body.filters,
     };
     catalogue = [created, ...catalogue];
     return created;

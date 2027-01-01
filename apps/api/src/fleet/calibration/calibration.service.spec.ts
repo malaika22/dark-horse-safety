@@ -39,62 +39,59 @@ function fakePrisma(code = 'CAL-0001') {
     wo_number: '46002797',
   };
   const sql = (strings: TemplateStringsArray) => strings.join('?');
-  return {
-    row,
-    extras,
-    prisma: {
-      fleetCalibration: {
-        findFirst: jest.fn(async () => row),
-        findUniqueOrThrow: jest.fn(async () => row),
-        findMany: jest.fn(async () => []),
-        update: jest.fn(async ({ data }: { data: Record<string, unknown> }) =>
-          Object.assign(row, data),
-        ),
-        updateMany: jest.fn(async () => ({ count: 0 })),
-      },
-      fleetInspection: { findMany: jest.fn(async () => []) },
-      $transaction: jest.fn(async (ops: Array<Promise<unknown>>) =>
-        Promise.all(ops),
+  const prisma = {
+    fleetCalibration: {
+      findFirst: jest.fn(async () => row),
+      findUniqueOrThrow: jest.fn(async () => row),
+      findMany: jest.fn(async () => []),
+      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) =>
+        Object.assign(row, data),
       ),
-      $queryRawUnsafe: jest.fn(async () => []),
-      $queryRaw: jest.fn(
-        async (strings: TemplateStringsArray, ...values: unknown[]) => {
-          const text = sql(strings);
-          if (text.includes("extra->'now' AS now"))
-            return (values[0] as string[]).flatMap((id) => {
-              const now = (extras.get(id) as { now?: unknown } | undefined)
-                ?.now;
-              return now ? [{ id, now }] : [];
-            });
-          if (text.includes('"FleetCalibrationExtra"')) {
-            const extra = extras.get(values[0] as string);
-            return extra ? [{ extra }] : [];
-          }
-          if (text.includes('supp_calibration_gas_readings')) {
-            // Matched by asset number and the calibration's yard day, like the real query.
-            const day = values[values.length - 1];
-            return values[0] === gasForm.asset_number &&
-              day === gasForm.submission_date
-              ? [{ p: gasForm }]
-              : [];
-          }
-          if (text.includes('row_number()'))
-            return [{ pos: 1, total: 1, prev: null, next: null }];
-          return [];
-        },
-      ),
-      $executeRaw: jest.fn(
-        async (strings: TemplateStringsArray, ...values: unknown[]) => {
-          if (sql(strings).includes('INSERT INTO "FleetCalibrationExtra"')) {
-            const id = values[0] as string;
-            const added = JSON.parse(values[1] as string) as object;
-            extras.set(id, { ...(extras.get(id) as object), ...added });
-          }
-          return 1;
-        },
-      ),
+      updateMany: jest.fn(async () => ({ count: 0 })),
     },
+    fleetInspection: { findMany: jest.fn(async () => []) },
+    $transaction: jest.fn(async (work: Array<Promise<unknown>> | ((tx: unknown) => Promise<unknown>)): Promise<unknown> =>
+      typeof work === 'function' ? work(prisma) : Promise.all(work),
+    ),
+    $queryRawUnsafe: jest.fn(async () => []),
+    $queryRaw: jest.fn(
+      async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const text = sql(strings);
+        if (text.includes("extra->'now' AS now"))
+          return (values[0] as string[]).flatMap((id) => {
+            const now = (extras.get(id) as { now?: unknown } | undefined)
+              ?.now;
+            return now ? [{ id, now }] : [];
+          });
+        if (text.includes('"FleetCalibrationExtra"')) {
+          const extra = extras.get(values[0] as string);
+          return extra ? [{ extra }] : [];
+        }
+        if (text.includes('supp_calibration_gas_readings')) {
+          // Matched by asset number and the calibration's yard day, like the real query.
+          const day = values[values.length - 1];
+          return values[0] === gasForm.asset_number &&
+            day === gasForm.submission_date
+            ? [{ p: gasForm }]
+            : [];
+        }
+        if (text.includes('row_number()'))
+          return [{ pos: 1, total: 1, prev: null, next: null }];
+        return [];
+      },
+    ),
+    $executeRaw: jest.fn(
+      async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        if (sql(strings).includes('INSERT INTO "FleetCalibrationExtra"')) {
+          const id = values[0] as string;
+          const added = JSON.parse(values[1] as string) as object;
+          extras.set(id, { ...(extras.get(id) as object), ...added });
+        }
+        return 1;
+      },
+    ),
   };
+  return { row, extras, prisma };
 }
 
 describe('CalibrationService edit keeps the client gas readings', () => {
@@ -165,6 +162,28 @@ describe('CalibrationService edit keeps the client gas readings', () => {
     const after = await service.addNote('cal-1', 'checked bottle', 'B. SUP');
     expectClientReadings(after.data.readings);
     expect(after.data.edits[0].reason).toBe('NOTE - checked bottle');
+  });
+});
+
+describe('a bump test is a daily check', () => {
+  const bump = () => {
+    const fake = fakePrisma();
+    fake.extras.set('cal-1', { calType: 'BUMP TEST', readings: [], history: [] });
+    return { ...fake, service: new CalibrationService(fake.prisma as never) };
+  };
+  const due = (row: { nextDueAt: Date | null }) => row.nextDueAt?.toISOString().slice(0, 10);
+
+  it('leaves the full calibration due when it was', async () => {
+    const { row, service } = bump();
+    await service.update('cal-1', { assetCode: 'DHS-4000', lastCalAt: '2026-06-20', reason: 'bump' });
+    expect(due(row)).toBe('2026-07-02');
+  });
+
+  it('counts a new interval from the calibration, not from the bump test', async () => {
+    const { row, service } = bump();
+    row.lastCalAt = new Date('2026-06-20T00:00:00.000Z');
+    await service.adjustFrequency('cal-1', { frequencyDays: 60 });
+    expect(due(row)).toBe('2026-07-31'); // calibrated June 1
   });
 });
 

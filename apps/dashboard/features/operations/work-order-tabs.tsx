@@ -3,6 +3,7 @@
 import * as React from "react";
 import { DashboardPanel, DashboardSelect, DashboardToolbarButton, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import { crmApi, type CrmJobPacket } from "@/lib/crm-api";
+import { toastApiError } from "@/lib/toast";
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { LinkSource } from "@/features/crm/quote-link";
 import { formText } from "@/features/forms/form-text";
@@ -75,7 +76,11 @@ function AddEquipment({ taken, onAdd }: { taken: string[]; onAdd: (code: string)
     fleetApi
       .listAssets()
       .then((res) => live && setItems(res.data.items))
-      .catch(() => live && setItems([]));
+      .catch((err) => {
+        if (!live) return;
+        setItems([]);
+        toastApiError(err);
+      });
     return () => {
       live = false;
     };

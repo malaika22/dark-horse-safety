@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { DashboardSelect, cn } from "@dark-horse-safety/ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { openListTab, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { PayCycleSettingsPage } from "@/features/hr/pay-cycle-settings-page";
 import { useRecordData } from "@/features/records/record-list";
@@ -85,13 +86,14 @@ function PayrollRulesForm() {
   const isAdmin = useIsAdmin();
   const [saved, setSaved] = React.useState<PayrollRules | null>(null);
   const [form, setForm] = React.useState<PayrollRulesInput | null>(null);
+  const failure = useLoadFailure();
 
   React.useEffect(() => {
     void settingsApi.payrollRules().then((res) => {
       setSaved(res.data);
       setForm(inputOf(res.data));
-    }).catch(toastApiError);
-  }, []);
+    }).catch(failure.fail);
+  }, [failure.tries, failure.fail]);
 
   const dirty = saved && form ? JSON.stringify(inputOf(saved)) !== JSON.stringify(form) : false;
 
@@ -111,11 +113,16 @@ function PayrollRulesForm() {
     }
   }
 
-  if (!form || !saved)
-    return (
-      <Skeleton what="the payroll rules" className="space-y-5">
-        <RulesBones />
-      </Skeleton>
+  if (!form || !saved) return (
+      <LoadPage
+        what="payroll rules"
+        failure={failure}
+        skeleton={
+          <Skeleton what="the payroll rules" className="space-y-5">
+            <RulesBones />
+          </Skeleton>
+        }
+      />
     );
 
   return (

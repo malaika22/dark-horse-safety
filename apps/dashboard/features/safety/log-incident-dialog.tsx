@@ -39,11 +39,14 @@ const initial = (): IncidentReport & { actions: Array<{ text: string; owner: str
   actions: [],
 });
 
+const wholeDays = (text: string) => Math.max(0, Math.floor(Number(text) || 0));
+
 function injuryType(type?: string) {
   return type === "INJURY" || type === "ILLNESS";
 }
 
-export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** `draft`: a saved draft to go on with; a new report without it. */
+export function LogIncidentDialog({ open, onClose, draft }: { open: boolean; onClose: () => void; draft?: { id: string; form: IncidentReport } }) {
   const router = useRouter();
   const [step, setStep] = React.useState(1);
   const [form, setForm] = React.useState(initial);
@@ -75,11 +78,21 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
   React.useEffect(() => {
     if (!open) return;
     setStep(1);
-    setForm(initial());
+    const saved = draft?.form;
+    setForm(saved ? { ...initial(), ...saved, when: saved.when ? yardDateTimeLocal(saved.when) : initial().when, actions: (saved.actions ?? []).map((row) => ({ ...emptyAction(), ...row })) } : initial());
     setCustomerId("");
-    setDraftId(undefined);
+    setDraftId(draft?.id);
     setNotice(null);
+    // Only when it opens: a reload of the page behind it must not undo what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // A reopened draft has the customer's name; its sites are listed by id.
+  const savedCustomer = customerId ? "" : form.customer;
+  React.useEffect(() => {
+    const match = savedCustomer ? customers.find((row) => row.name === savedCustomer) : undefined;
+    if (match) setCustomerId(match.id);
+  }, [savedCustomer, customers]);
 
   const recordable = Boolean(form.fatality || (form.daysAway ?? 0) > 0 || (form.daysRestricted ?? 0) > 0 || form.treatment === "MEDICAL" || form.treatment === "ER" || form.treatment === "IN-PATIENT HOSPITALIZATION");
   const reportable = form.fatality ? "REPORTABLE · 8 H" : form.treatment === "IN-PATIENT HOSPITALIZATION" ? "REPORTABLE · 24 H" : "NOT REPORTABLE";
@@ -153,7 +166,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-[12px] uppercase text-[#A1A1AA]">Date and time (CT)<DashboardDateInput type="datetime-local" value={form.when} max={yardDateTimeLocal(new Date().toISOString())} onChange={(event) => setForm({ ...form, when: event.target.value })} className={`${field} mt-1`} /></label>
-            <DashboardSelectField label="Discovered by *" value={form.discoveredBy} onChange={(event) => setForm({ ...form, discoveredBy: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
+            <DashboardSelectField label="Discovered by" value={form.discoveredBy} onChange={(event) => setForm({ ...form, discoveredBy: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
           </div>
           <label className="block text-[12px] uppercase text-[#A1A1AA]">Description *<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${field} mt-1`} /></label>
           <label className="block text-[12px] uppercase text-[#A1A1AA]">Immediate action taken<textarea value={form.immediate} onChange={(event) => setForm({ ...form, immediate: event.target.value })} className={`${field} mt-1`} /></label>
@@ -162,7 +175,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
 
       {step === 2 ? (
         <div className="space-y-3">
-          <p className="text-[12px] uppercase text-[#A1A1AA]">Employee(s) involved *</p>
+          <p className="text-[12px] uppercase text-[#A1A1AA]">Employee(s) involved</p>
           <div className="flex flex-wrap items-center gap-2">
             {form.employees?.map((name) => <button key={name} type="button" aria-label={`Remove ${name}`} onClick={() => setForm({ ...form, employees: (form.employees ?? []).filter((row) => row !== name) })} className="rounded-md bg-[#18181B] px-2 py-1 text-xs text-white">{name} ×</button>)}
             <DashboardSelect aria-label="Add employee(s) involved" value="" onChange={(event) => event.target.value && setForm({ ...form, employees: [...new Set([...(form.employees ?? []), event.target.value])] })} className={`${field} w-auto`}><option value="">+ Add</option>{people.map((name) => <option key={name}>{name}</option>)}</DashboardSelect>
@@ -195,8 +208,8 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
           <p className="text-[12px] uppercase text-[#A1A1AA]">In-patient hospitalization flags OSHA reporting. An ER visit alone does not.</p>
           <label className="flex items-center gap-2 text-[12px] uppercase text-white"><input type="checkbox" checked={Boolean(form.fatality)} onChange={(event) => setForm({ ...form, fatality: event.target.checked })} />Fatality · flags OSHA reporting within 8 hours</label>
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="text-[12px] uppercase text-[#A1A1AA]">Days away from work<input type="number" value={form.daysAway} onChange={(event) => setForm({ ...form, daysAway: Number(event.target.value) })} className={`${field} mt-1`} /></label>
-            <label className="text-[12px] uppercase text-[#A1A1AA]">Days restricted<input type="number" value={form.daysRestricted} onChange={(event) => setForm({ ...form, daysRestricted: Number(event.target.value) })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Days away from work<input type="number" min={0} step={1} value={form.daysAway} onChange={(event) => setForm({ ...form, daysAway: wholeDays(event.target.value) })} className={`${field} mt-1`} /></label>
+            <label className="text-[12px] uppercase text-[#A1A1AA]">Days restricted<input type="number" min={0} step={1} value={form.daysRestricted} onChange={(event) => setForm({ ...form, daysRestricted: wholeDays(event.target.value) })} className={`${field} mt-1`} /></label>
           </div>
           <label className="text-[12px] uppercase text-[#A1A1AA]">Treating facility<input value={form.facility} onChange={(event) => setForm({ ...form, facility: event.target.value })} className={`${field} mt-1`} /></label>
         </div>
@@ -234,7 +247,7 @@ export function LogIncidentDialog({ open, onClose }: { open: boolean; onClose: (
       {step === 6 ? (
         <div className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
-            <DashboardSelectField label="Investigator *" value={form.investigator} onChange={(event) => setForm({ ...form, investigator: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
+            <DashboardSelectField label="Investigator" value={form.investigator} onChange={(event) => setForm({ ...form, investigator: event.target.value })} options={people.map((name) => ({ value: name, label: name }))} />
             <label className="text-[12px] uppercase text-[#A1A1AA]">Investigation due date<DashboardDateInput min={yardTodayYmd()} value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={`${field} mt-1`} /></label>
           </div>
           <p className="text-[12px] uppercase text-[#A1A1AA]">Initial corrective actions</p>

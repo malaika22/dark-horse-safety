@@ -112,14 +112,27 @@ export function Row({ title, lines, trailing }: { title: React.ReactNode; lines?
 type Line = NonNullable<CrmQuoteOverview["lineItems"]>[number];
 export type QuoteLine = Line;
 
+/** Tax as a share (0.0825), discount in percent (10). */
+export type QuoteRates = { tax: number; discount: number };
+
+/** What the quote form saved in the notes ("Tax: 8.25%", "Discount: 10%"); quotes without them (all imported ones) have none. */
+export function quoteRates(notes?: string | null): QuoteRates {
+  const tax = Number(notes?.match(/Tax:\s*([\d.]+)%/i)?.[1]);
+  const discount = Number(notes?.split(/\[INTERNAL\]/i)[0]?.match(/^Discount:\s*([\d.]+)%/im)?.[1]);
+  return { tax: Number.isFinite(tax) ? tax / 100 : 0, discount: Number.isFinite(discount) ? Math.min(100, discount) : 0 };
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
 /**
- * The app has one stored total before tax. Client quotes can hold a total above their lines: the gap is named, never
- * hidden. Tax is what the create form wrote in the notes.
+ * The app has one stored total, after the discount and before tax. Client quotes can hold a total above their lines:
+ * the gap is named, never hidden. A quote saved before the total took the discount off holds the plain sum of its
+ * lines: it keeps that total, without a discount line, until it is saved again.
  */
-export function quoteTotals(amount: string | number, lines: Pick<Line, "amount">[], taxRate: number) {
-  const cents = (n: number) => Math.round(n * 100) / 100;
+export function quoteTotals(amount: string | number, lines: Pick<Line, "amount">[], rates: QuoteRates) {
   const items = cents(lines.reduce((sum, line) => sum + Number(line.amount || 0), 0));
-  const stored = Number(amount) || items;
-  const tax = cents(items * taxRate);
-  return { items, other: cents(stored - items), tax, total: cents(stored + tax) };
+  const stored = Number(amount) || (rates.discount >= 100 ? 0 : items);
+  const discount = cents(stored - items) ? cents(items * (rates.discount / 100)) : 0;
+  const tax = cents((items - discount) * rates.tax);
+  return { items, discount, other: cents(stored - items + discount), tax, total: cents(stored + tax) };
 }

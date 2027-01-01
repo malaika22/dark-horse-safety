@@ -71,12 +71,12 @@ export class WorkOrderListQueryDto extends ListQueryDto {
 
   @ApiPropertyOptional({ description: 'Job date from this day on' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   from?: string;
 
   @ApiPropertyOptional({ description: 'Job date up to this day' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   to?: string;
 
   @ApiPropertyOptional({ description: "The customer's rep: a user id, or the name of a rep with no login" })
@@ -257,7 +257,7 @@ export class AttachPurchaseOrderDto {
 
   @ApiPropertyOptional({ description: 'The date on the PO, YYYY-MM-DD' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   poDate?: string;
 
   @ApiPropertyOptional({ description: 'The PO file: the url POST /crm/uploads answered with' })
@@ -318,14 +318,14 @@ export class CreateWorkOrderDto {
 
   @ApiPropertyOptional({ description: 'Job day, YYYY-MM-DD (yard day)' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   serviceDate?: string;
 
   @ApiPropertyOptional({
     description: 'Last day of a multi-day job, YYYY-MM-DD',
   })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   serviceEndDate?: string;
 
   @ApiPropertyOptional()
@@ -403,7 +403,7 @@ export class CreateWorkOrderDto {
 
   @ApiPropertyOptional({ description: 'The date on the customer PO, YYYY-MM-DD' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   poDate?: string;
 
   @ApiPropertyOptional({
@@ -467,12 +467,12 @@ export class UpdateWorkOrderDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   serviceDate?: string;
 
   @ApiPropertyOptional({ description: 'Last day of a multi-day job, YYYY-MM-DD; null for a job of one day', nullable: true, type: String })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   serviceEndDate?: string | null;
 
   @ApiPropertyOptional()
@@ -540,7 +540,7 @@ export class UpdateWorkOrderDto {
 
   @ApiPropertyOptional({ description: 'The date on the customer PO, YYYY-MM-DD', nullable: true, type: String })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   poDate?: string | null;
 
   @ApiPropertyOptional({

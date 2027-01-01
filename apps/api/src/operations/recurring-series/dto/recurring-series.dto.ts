@@ -15,6 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { IsLeftOutOrSet } from '../../../common/validators/day.decorator';
 import { CreateWorkOrderDto } from '../../../crm/work-orders/dto/work-order.dto';
 import type { Frequency } from '../recurring-schedule';
 
@@ -89,7 +90,7 @@ export class UpdateRecurringSeriesDto {
   @MaxLength(200)
   jobType?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsIn(FREQUENCIES)
   frequency?: Frequency;
 
@@ -99,7 +100,7 @@ export class UpdateRecurringSeriesDto {
   @IsISO8601({ strict: true })
   startDate?: string;
 
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsInt()
   @Min(1)
   @Max(500)
@@ -132,7 +133,7 @@ export class UpdateRecurringSeriesDto {
   endTime?: string | null;
 
   /** How many days each work order runs. */
-  @IsOptional()
+  @IsLeftOutOrSet()
   @IsInt()
   @Min(1)
   @Max(366)

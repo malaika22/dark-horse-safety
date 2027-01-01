@@ -87,6 +87,8 @@ export type IncidentRecord = {
   /** Why changes are refused (client history), else null. */
   readOnly?: string | null;
   notes?: Array<{ text: string; meta: string }>;
+  /** A draft as it was typed, for its author and admins; null otherwise. */
+  draft?: IncidentReport | null;
   position?: number;
   total?: number;
   previousId?: string | null;

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { DashboardPanel, DashboardToolbarButton, personCase, sentenceCase, useConfirm, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardToolbarButton, personCase, sentenceCase, type DashboardBadgeVariant, type DashboardMenuItem } from "@dark-horse-safety/ui";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { hrApi, type HrEmployeeDetail } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -74,7 +74,6 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const isAdmin = role === "ADMIN";
   const [tab, setTab] = useRecordTab();
   const { askPrompt, dialogs } = useCrmDialogs();
-  const [confirm, confirmDialog] = useConfirm();
   const [person, setPerson] = React.useState<HrEmployeeDetail | null>(null);
   const [error, setError] = React.useState<{ message: string; missing: boolean } | null>(null);
   const [version, setVersion] = React.useState(0);
@@ -170,15 +169,6 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
       toastApiError(err);
     }
   };
-  // Opening the checklist starts offboarding, so ask before the first time.
-  const offboard = async () => {
-    if (
-      !person.offboardingStartedAt &&
-      !(await confirm(`Start offboarding ${person.name}? Their status becomes "needs review" and they can no longer be dispatched.`, { confirmLabel: "Start offboarding" }))
-    )
-      return;
-    setModal("offboard");
-  };
   const emailResetLink = async () => {
     try {
       toastSuccess((await hrApi.resetEmployeePassword(employeeId)).data.message);
@@ -194,7 +184,7 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
     ...(canManage && person.canEmailResetLink ? [{ id: "reset", label: "Email password reset link", onSelect: () => void emailResetLink() }] : []),
     { id: "refresh", label: "Refresh", onSelect: reload },
     ...(canManage && isStaff && !person.terminatedAt
-      ? [{ id: "offboard", label: person.offboardingStartedAt ? "Open offboarding" : "Start offboarding", destructive: true, onSelect: () => void offboard() }]
+      ? [{ id: "offboard", label: person.offboardingStartedAt ? "Open offboarding" : "Start offboarding", destructive: true, onSelect: () => setModal("offboard") }]
       : []),
   ];
 
@@ -326,7 +316,6 @@ export function EmployeeDetailPage({ employeeId }: { employeeId: string }) {
         />
       </div>
 
-      {confirmDialog}
       {dialogs}
       <OffboardingChecklistModal open={modal === "offboard"} employeeId={employeeId} onClose={closeModal} onProceed={() => setModal("terminate")} onSaved={reload} />
       <TerminationConfirmModal open={modal === "terminate"} employeeId={employeeId} onClose={closeModal} onBackToChecklist={() => setModal("offboard")} onTerminated={reload} />

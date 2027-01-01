@@ -7,7 +7,7 @@ import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastInfo } from "@/lib/toast";
 import { RecordMenu, RecordPanel, money } from "@/features/records/record-parts";
 import { CrmPickModal } from "./crm-action-modals";
-import { LINK, MUTED, quoteTotals, splitItem, type QuoteLine } from "./quote-parts";
+import { LINK, MUTED, quoteTotals, splitItem, type QuoteLine, type QuoteRates } from "./quote-parts";
 
 const UNITS = { HOUR: ["hour", "hours"], DAY: ["day", "days"], MILE: ["mile", "miles"] } as const;
 
@@ -63,11 +63,12 @@ function ItemsTable({ lines }: { lines: QuoteLine[] }) {
   );
 }
 
-function Totals({ amount, lines, taxRate }: { amount: string | number; lines: QuoteLine[]; taxRate: number }) {
-  const { items, other, tax, total } = quoteTotals(amount, lines, taxRate);
+function Totals({ amount, lines, rates }: { amount: string | number; lines: QuoteLine[]; rates: QuoteRates }) {
+  const { items, discount, other, tax, total } = quoteTotals(amount, lines, rates);
   const parts = [
+    discount ? { label: `Discount (${rates.discount}%)`, value: -discount } : null,
     other ? { label: other > 0 ? "Other charges in the total" : "Taken off the total", value: other } : null,
-    tax ? { label: `Tax (${+(taxRate * 100).toFixed(3)}%)`, value: tax } : null,
+    tax ? { label: `Tax (${+(rates.tax * 100).toFixed(3)}%)`, value: tax } : null,
   ].filter((p) => p !== null);
   return (
     <div className="mt-1 flex justify-end border-t-[0.5px] border-[#27272A] pt-3 font-sans">
@@ -252,7 +253,7 @@ export function LineItems({
   customerId,
   amount,
   lines,
-  taxRate,
+  rates,
   canEdit,
   onSave,
 }: {
@@ -260,7 +261,7 @@ export function LineItems({
   customerId?: string;
   amount: string | number;
   lines: QuoteLine[];
-  taxRate: number;
+  rates: QuoteRates;
   /** Only for quotes made here: the client's own quotes are history. */
   canEdit: boolean;
   onSave: (lines: EditedLine[]) => Promise<boolean>;
@@ -277,7 +278,7 @@ export function LineItems({
       ) : lines.length ? (
         <>
           <ItemsTable lines={lines} />
-          <Totals amount={amount} lines={lines} taxRate={taxRate} />
+          <Totals amount={amount} lines={lines} rates={rates} />
         </>
       ) : (
         <p className={cn("font-sans", MUTED)}>No items yet{canEdit ? ". Add what you are quoting, with a quantity and a rate." : "."}</p>

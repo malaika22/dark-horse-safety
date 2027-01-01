@@ -324,7 +324,7 @@ function CustomerForm({
         const [lookups, reps, parents, repNames] = await Promise.all([
           crmApi.lookups(),
           crmApi.lookupReps(),
-          crmApi.listCustomers({ pageSize: 100, sort: "name", direction: "asc" }),
+          crmApi.lookupCustomers(),
           crmApi.lookupRepNames().catch(() => ({ data: [] as string[] })),
         ]);
         if (cancelled) return;
@@ -372,7 +372,7 @@ function CustomerForm({
           ...repNames.data.map((n) => ({ value: `${NAME_REP_PREFIX}${n}`, label: n })),
         ]);
         setParentOptions(
-          (parents.data.items ?? [])
+          parents.data
             .filter((c) => c.id !== customerId)
             .map((c) => ({
               value: c.id,

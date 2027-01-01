@@ -1,3 +1,4 @@
+import { IsDay } from '../../../common/validators/day.decorator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -93,10 +94,10 @@ export class CreateTimeOffDto {
   @IsString()
   type!: string;
 
-  @IsString()
+  @IsDay()
   startDate!: string;
 
-  @IsString()
+  @IsDay()
   endDate!: string;
 
   @ApiPropertyOptional()
@@ -113,6 +114,7 @@ export class CreateTimeOffDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @Max(24)
   partialHours?: number;
 
   @ApiPropertyOptional()
@@ -161,10 +163,10 @@ export class PreviewTimeOffDto {
   @IsString()
   type!: string;
 
-  @IsString()
+  @IsDay()
   startDate!: string;
 
-  @IsString()
+  @IsDay()
   endDate!: string;
 
   @ApiPropertyOptional()
@@ -176,6 +178,7 @@ export class PreviewTimeOffDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @Max(24)
   partialHours?: number;
 
   @ApiPropertyOptional()

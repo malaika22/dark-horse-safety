@@ -1,9 +1,10 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsNumber, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsArray, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { IsOptionalDay } from '../../common/validators/day.decorator';
 import { AssetsService } from './assets.service';
 
 class SaveAssetDto {
@@ -16,20 +17,20 @@ class SaveAssetDto {
   @IsOptional() @IsString() @MaxLength(80) home?: string;
   @IsOptional() @IsString() @MaxLength(80) technician?: string;
   @IsOptional() @IsString() @MaxLength(40) status?: string;
-  @IsOptional() @IsNumber() replacementValue?: number | null;
-  @IsOptional() @IsString() @MaxLength(40) purchaseDate?: string;
+  @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) replacementValue?: number | null;
+  @IsOptionalDay() purchaseDate?: string;
   @IsOptional() @IsString() @MaxLength(80) purchaseOrder?: string;
   @IsOptional() @IsString() @MaxLength(120) vendor?: string;
-  @IsOptional() @IsString() @MaxLength(40) warrantyExpires?: string;
+  @IsOptionalDay() warrantyExpires?: string;
   @IsOptional() @IsString() @MaxLength(80) rentalAgreement?: string;
   @IsOptional() @IsString() @MaxLength(120) rentalVendor?: string;
-  @IsOptional() @IsNumber() dailyRate?: number | null;
-  @IsOptional() @IsString() @MaxLength(40) rentalStart?: string;
-  @IsOptional() @IsString() @MaxLength(40) contractedReturn?: string;
-  @IsOptional() @IsNumber() quantity?: number | null;
-  @IsOptional() @IsNumber() minimum?: number | null;
+  @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) dailyRate?: number | null;
+  @IsOptionalDay() rentalStart?: string;
+  @IsOptionalDay() contractedReturn?: string;
+  @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) quantity?: number | null;
+  @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) minimum?: number | null;
   @IsOptional() @IsString() @MaxLength(40) unit?: string;
-  @IsOptional() @IsNumber() unitCost?: number | null;
+  @IsOptional() @IsNumber() @Min(0) @Max(100_000_000) unitCost?: number | null;
   @IsOptional() @IsString() @MaxLength(120) preferredVendor?: string;
   @IsOptional() @IsString() @MaxLength(80) lastPurchaseOrder?: string;
   @IsOptional() @IsString() @MaxLength(40) condition?: string;
@@ -42,10 +43,10 @@ class SaveAssetDto {
   @IsOptional() @IsString() @MaxLength(80) checkedOutTo?: string;
   @IsOptional() @IsString() @MaxLength(40) assetCode?: string;
   @IsOptional() @IsString() @MaxLength(8) calibrationRequired?: string;
-  @IsOptional() @IsString() @MaxLength(40) calibrationDate?: string;
+  @IsOptionalDay() calibrationDate?: string;
   @IsOptional() @IsString() @MaxLength(40) calibrationInterval?: string;
-  @IsOptional() @IsString() @MaxLength(40) nextCalibrationDue?: string;
-  @IsOptional() @IsString() @MaxLength(40) bumpTestDate?: string;
+  @IsOptionalDay() nextCalibrationDue?: string;
+  @IsOptionalDay() bumpTestDate?: string;
   @IsOptional() @IsString() @MaxLength(20) bumpResult?: string;
   @IsOptional() @IsArray() sensors?: Array<Record<string, string>>;
   @IsOptional() @IsString() @MaxLength(40) cylinderSize?: string;
@@ -57,8 +58,7 @@ class BulkAssetDto {
   @IsString({ each: true })
   codes!: string[];
 
-  @IsString()
-  @MaxLength(40)
+  @IsIn(['MOVE', 'ASSIGN', 'OUT_OF_SERVICE'])
   action!: string;
 
   @IsOptional()
@@ -72,8 +72,7 @@ class CheckoutAssetDto {
   @MaxLength(80)
   technician!: string;
 
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Return due must be a date (YYYY-MM-DD)' })
+  @IsOptionalDay()
   due?: string;
 
   @IsOptional()
