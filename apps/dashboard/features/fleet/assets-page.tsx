@@ -87,11 +87,10 @@ const COLUMNS: DashboardDataTableColumn<FleetAsset>[] = [
     cell: (row) => (
       <>
         {titleOf(row)}
-        <span className={cn("block font-normal", quiet)}>{[row.assetCode, row.model && row.model.toUpperCase() !== row.name?.toUpperCase() ? row.model : ""].filter(Boolean).join(" · ")}</span>
+        <span className={cn("block font-normal", quiet)}>{[row.assetCode, row.model && row.model.toUpperCase() !== row.name?.toUpperCase() ? row.model : "", row.serial && `Serial ${row.serial}`].filter(Boolean).join(" · ")}</span>
       </>
     ),
   },
-  { id: "serial", header: "Serial", cell: (row) => row.serial || <span className={quiet}>None on file</span> },
   { id: "type", header: "Type", wrap: true, className: "min-w-[110px]", cell: (row) => (row.equipmentType ? sentenceCase(row.equipmentType) : <span className={quiet}>No type</span>) },
   { id: "truck", header: "Truck", cell: (row) => placeOf(row) ?? <span className={quiet}>No truck</span> },
   {
@@ -102,7 +101,8 @@ const COLUMNS: DashboardDataTableColumn<FleetAsset>[] = [
     cell: (row) => (
       <>
         <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{sentenceCase(row.statusLabel)}</DashboardBadge>
-        {problemsOf(row).map(({ key, label, tone }) => (
+        {/* The label above already says "Not confirmed"; its case opens from the row menu. */}
+        {problemsOf(row).filter(({ key }) => key !== "UNCONFIRMED").map(({ key, label, tone }) => (
           <span key={key} className={cn("mt-1 block", tone === "error" ? "text-[#FF6467]" : "text-[#FFB900]")}>
             <RecordLink href={proofOf(row, key)}>{label}</RecordLink>
           </span>

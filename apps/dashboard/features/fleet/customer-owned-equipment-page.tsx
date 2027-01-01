@@ -40,7 +40,7 @@ import { downloadCsv, everyPage } from "./fleet-ui";
 const FILTERS = { status: "", customerId: "", result: "", year: "", form: "" };
 const URL_DEFAULTS = { ...FILTERS, sort: "customer", page: "1", pageSize: "25" };
 const SORTS = [
-  { value: "customer", label: "Customer" },
+  { value: "customer", label: "By customer" },
   { value: "lastInspection", label: "Longest since a check" },
   { value: "nextDueAt", label: "Next due first" },
 ];
@@ -74,12 +74,14 @@ const COLUMNS: RecordColumn<FleetCustomerOwned>[] = [
       </>
     ),
   },
-  { id: "customer", header: "Customer", className: "w-[200px]", cell: (row) => (row.customerName ? <RecordLink href={customerHref(row)}>{nameCase(row.customerName)}</RecordLink> : <span className={quiet}>Not written down</span>) },
-  { id: "site", header: "Site", className: "w-[170px]", cell: (row) => (row.wellSite ? <RecordLink href={row.locationId && `/crm/locations/${row.locationId}`}>{nameCase(row.wellSite)}</RecordLink> : <span className={quiet}>Not written down</span>) },
+  { id: "status", header: "Status", className: "w-[120px]", cell: (row) => <DashboardBadge variant={statusOf(row).badge}>{statusOf(row).label}</DashboardBadge> },
+  { id: "customer", header: "Customer", className: "w-[170px]", cell: (row) => (row.customerName ? <RecordLink href={customerHref(row)}>{nameCase(row.customerName)}</RecordLink> : <span className={quiet}>Not written down</span>) },
+  // Some of the client's forms have only a "0" as the site.
+  { id: "site", header: "Site", className: "w-[150px]", cell: (row) => (row.wellSite && row.wellSite !== "0" ? <RecordLink href={row.locationId && `/crm/locations/${row.locationId}`}>{nameCase(row.wellSite)}</RecordLink> : <span className={quiet}>Not written down</span>) },
   {
     id: "checked",
     header: "Last check",
-    className: "w-[130px]",
+    className: "w-[120px]",
     cell: (row) => (
       <>
         {row.lastInspectionAt ? formatYardDate(day(row.lastInspectionAt)) : <span className={quiet}>Never</span>}
@@ -90,7 +92,7 @@ const COLUMNS: RecordColumn<FleetCustomerOwned>[] = [
   {
     id: "due",
     header: "Next due",
-    className: "w-[170px]",
+    className: "w-[140px]",
     cell: (row) =>
       row.nextDueAt ? (
         <>
@@ -101,8 +103,7 @@ const COLUMNS: RecordColumn<FleetCustomerOwned>[] = [
         <span className={quiet}>No date</span>
       ),
   },
-  { id: "form", header: "Form", className: "w-[170px]", cell: (row) => (row.formHref ? <RecordLink href={row.formHref}>{sentenceCase(row.formName || "Open the form")}</RecordLink> : <span className={quiet}>Entered in the office</span>) },
-  { id: "status", header: "Status", className: "w-[130px]", cell: (row) => <DashboardBadge variant={statusOf(row).badge}>{statusOf(row).label}</DashboardBadge> },
+  { id: "form", header: "Form", className: "w-[150px]", cell: (row) => (row.formHref ? <RecordLink href={row.formHref}>{sentenceCase(row.formName || "Open the form")}</RecordLink> : <span className={quiet}>Entered in the office</span>) },
 ];
 
 const LOADING = <ListSkeleton what="customers' equipment" look="records" heading tiles={5} filters={6} cols={COLUMNS.length + 1} />;

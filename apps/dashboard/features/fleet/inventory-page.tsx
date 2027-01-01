@@ -34,8 +34,8 @@ import { downloadCsv, everyPage } from "./fleet-ui";
 const FILTERS = { truck: "", item: "", show: "", year: "" };
 const URL_DEFAULTS = { ...FILTERS, sort: "item", page: "1", pageSize: "25" };
 const SORTS = [
-  { value: "item", label: "Item" },
-  { value: "truck", label: "Truck" },
+  { value: "item", label: "By item" },
+  { value: "truck", label: "By truck" },
   { value: "checked", label: "Checked longest ago" },
 ];
 
