@@ -15,6 +15,7 @@ import { JsaDetailsService } from './jsa-details';
 import { BbsDetailsService } from './bbs-details';
 import { FiledFormsService } from './filed-forms';
 import { FiledFormsQueryDto } from './filed-forms.dto';
+import { clientDocument, clientPermit } from './form-filings';
 import type { PermitRecord } from './permits.data';
 import type { CorrectiveAction } from './safety-ops.data';
 import { appPermits, liveDashboard, oshaFacts } from './safety-live.sync';
@@ -118,7 +119,13 @@ export class SafetyRecordsController {
   @Post('permits')
   async createPermit(@Body() body: { type?: 'JSA' | 'PTW' }, @CurrentUser() user: AuthUser) {
     if (body.type && !['JSA', 'PTW'].includes(body.type)) throw new BadRequestException('Type must be JSA or PTW.');
-    return { data: this.ops.createPermit(body.type || 'JSA', await this.actor(user)) };
+    return { data: this.ops.createPermit(body.type || 'JSA', await this.actor(user), await appPermits(this.prisma)) };
+  }
+
+  /** The app's forms as they are now, and the client's with this number. */
+  private async permitForms(id: string) {
+    const [forms, client] = await Promise.all([appPermits(this.prisma), clientPermit(this.prisma, id)]);
+    return client ? [...forms, client] : forms;
   }
 
   /** The permit endpoints answer with the JSA's form details (supp_jsa_details), read when it is opened. */
@@ -139,37 +146,37 @@ export class SafetyRecordsController {
 
   @Get('permits/:id')
   async permit(@Param('id') id: string) {
-    return { data: await this.shownPermit(this.ops.permit(id, await appPermits(this.prisma))) };
+    return { data: await this.shownPermit(this.ops.permit(id, await this.permitForms(id))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/approve')
   async approvePermit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user), await appPermits(this.prisma))) };
+    return { data: await this.shownPermit(this.ops.approvePermit(id, await this.actor(user), await this.permitForms(id))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/reject')
   async rejectPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user), await appPermits(this.prisma))) };
+    return { data: await this.shownPermit(this.ops.rejectPermit(id, body.reason ?? '', await this.actor(user), await this.permitForms(id))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/return')
   async returnPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user), await appPermits(this.prisma))) };
+    return { data: await this.shownPermit(this.ops.returnPermit(id, body.reason ?? '', await this.actor(user), await this.permitForms(id))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/extend')
   async extendPermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { expiry?: string; reason?: string }) {
-    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user), await appPermits(this.prisma))) };
+    return { data: await this.shownPermit(this.ops.extendPermit(id, body.expiry ?? '', body.reason ?? '', await this.actor(user), await this.permitForms(id))) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('permits/:id/override')
   async overridePermit(@Param('id') id: string, @CurrentUser() user: AuthUser, @Body() body: { reason?: string }) {
-    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user), await appPermits(this.prisma))) };
+    return { data: await this.shownPermit(this.ops.overridePermit(id, body.reason ?? '', user.role, await this.actor(user), await this.permitForms(id))) };
   }
 
   @Get('report-catalogue')
@@ -222,7 +229,7 @@ export class SafetyRecordsController {
 
   @Get('dashboard')
   async dashboard() {
-    return { data: this.ops.dashboard(await liveDashboard(this.prisma)) };
+    return { data: this.ops.dashboard(await liveDashboard(this.prisma, await this.forms.totals())) };
   }
 
   /** Injury/medical text is for admins only. */
@@ -348,7 +355,7 @@ export class SafetyRecordsController {
 
   @Get('compliance-documents/:id')
   async document(@Param('id') id: string) {
-    const doc = this.service.document(id);
+    const doc = this.service.document(id, await clientDocument(this.prisma, id));
     const [links, sent] = await Promise.all([
       recordPages(this.prisma, { job: doc.woNumber, customer: doc.customer, people: [doc.technician] }),
       doc.submittedTime || !doc.readOnlyReason ? null : filingOnRecord(this.prisma, doc.id, doc.submittedAt),
@@ -359,25 +366,25 @@ export class SafetyRecordsController {
   @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/resolve')
   async resolve(@Param('id') id: string, @Body() body: { resolution?: string; reason?: string }, @CurrentUser() user: AuthUser) {
-    return { data: this.service.resolveMismatch(id, body, await this.actor(user)) };
+    return { data: this.service.resolveMismatch(id, body, await this.actor(user), await clientDocument(this.prisma, id)) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/request')
   async request(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return { data: this.service.requestDocument(id, await this.actor(user)) };
+    return { data: this.service.requestDocument(id, await this.actor(user), await clientDocument(this.prisma, id)) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/replace')
   async replaceDocument(@Param('id') id: string, @Body() body: { fileName?: string; url?: string }, @CurrentUser() user: AuthUser) {
-    return { data: this.service.replaceDocument(id, body, await this.actor(user)) };
+    return { data: this.service.replaceDocument(id, body, await this.actor(user), await clientDocument(this.prisma, id)) };
   }
 
   @UseGuards(ManagerGuard)
   @Post('compliance-documents/:id/waive')
   async waive(@Param('id') id: string, @Body() body: { reason?: string }, @CurrentUser() user: AuthUser) {
-    return { data: this.service.waiveDocument(id, body.reason, await this.actor(user)) };
+    return { data: this.service.waiveDocument(id, body.reason, await this.actor(user), await clientDocument(this.prisma, id)) };
   }
 
   @UseGuards(ManagerGuard)

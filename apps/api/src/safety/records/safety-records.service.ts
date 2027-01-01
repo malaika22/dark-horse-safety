@@ -41,6 +41,7 @@ export type IncidentReportBody = {
 /** Who is asking: drafts are their author's own, and admins may open any. */
 type Reader = { id: string; admin: boolean };
 
+// Only those changed here (SafetyRecord); the client's are read when one is opened (form-filings clientDocument).
 let documents: ComplianceDoc[] = [];
 let incidents = handoffIncidents();
 let observations = handoffObservations();
@@ -57,7 +58,7 @@ export function applyLiveSafetyRecords(next: {
   if (next.documents?.length) documents = next.documents;
 }
 
-/** Incidents, cards and documents as the safety dashboard counts them. */
+/** Incidents and cards as the safety dashboard counts them, and the documents saved here. */
 export function safetyIncidents() {
   return incidents;
 }
@@ -80,9 +81,9 @@ const OSHA_INJURY_TYPES = ['INJURY', 'SKIN', 'RESPIRATORY', 'POISONING', 'HEARIN
 const certifications: Record<string, { name: string; title: string; date: string }> = {};
 registerMap('osha-certification', () => certifications);
 
-/** The stored document; its detail is packed until `whole` puts it back for an edit. */
-function storedDocument(id: string) {
-  const row = documents.find((item) => item.id === id || item.formNumber === id);
+/** The document as saved here, else the client's. */
+function storedDocument(id: string, client: ComplianceDoc | null) {
+  const row = documents.find((item) => item.id === id || item.formNumber === id) ?? client;
   if (!row) throw new NotFoundException('Compliance document not found');
   return row;
 }
@@ -101,15 +102,14 @@ const CLIENT_DOCUMENT =
   "This is the client's own form (client history), so it can't be resolved, waived, replaced or requested here. Whether client history may be edited is a question for the client.";
 
 /** A document the app may change: refuses the client's own forms (409). */
-function editableDocument(id: string) {
-  const row = storedDocument(id);
+function editableDocument(id: string, client: ComplianceDoc | null) {
+  const row = storedDocument(id, client);
   if (CLIENT_SOURCES.has(row.source ?? '')) throw new ConflictException(CLIENT_DOCUMENT);
   return row;
 }
 
-/** The record for an answer: detail unpacked, and why it is read-only. */
-function shownDocument(stored: ComplianceDoc) {
-  const row = full(stored);
+/** The record for an answer, and why it is read-only. */
+function shownDocument(row: ComplianceDoc) {
   return {
     ...row,
     readOnlyReason: CLIENT_SOURCES.has(row.source ?? '') ? CLIENT_DOCUMENT : null,
@@ -198,15 +198,15 @@ function aged(row: IncidentRecord): IncidentRecord {
 
 @Injectable()
 export class SafetyRecordsService {
-  document(id: string) {
-    return shownDocument(storedDocument(id));
+  /** `client`, here and below: the client's document with this number, when there is one. */
+  document(id: string, client: ComplianceDoc | null = null) {
+    return shownDocument(storedDocument(id, client));
   }
 
-  resolveMismatch(id: string, body: { resolution?: string; reason?: string } = {}, actor = 'UNKNOWN USER') {
-    const stored = editableDocument(id);
-    if (!stored.mismatch) throw new ConflictException(`${id} has no WO mismatch to resolve.`);
+  resolveMismatch(id: string, body: { resolution?: string; reason?: string } = {}, actor = 'UNKNOWN USER', client: ComplianceDoc | null = null) {
+    const row = editableDocument(id, client);
+    if (!row.mismatch) throw new ConflictException(`${id} has no WO mismatch to resolve.`);
     const reason = required(body.reason, 'Reason', 500);
-    const row = whole(stored);
     const resolution = body.resolution?.trim() || `CORRECT THE REFERENCE TO ${row.woNumber}`;
     row.mismatch = false;
     row.blocksPayroll = false;
@@ -218,17 +218,16 @@ export class SafetyRecordsService {
   }
 
   /** No message goes out from the app: this records that a manager asked the technician, and who did. */
-  requestDocument(id: string, actor = 'UNKNOWN USER') {
-    const row = whole(editableDocument(id));
+  requestDocument(id: string, actor = 'UNKNOWN USER', client: ComplianceDoc | null = null) {
+    const row = editableDocument(id, client);
     row.detail.audit.unshift({ title: 'MARKED AS REQUESTED FROM THE TECHNICIAN', meta: `BY ${actor} · ${stampWithYear()} · NO MESSAGE IS SENT FROM THE APP` });
     return shownDocument(row);
   }
 
-  waiveDocument(id: string, reason?: string, actor = 'UNKNOWN USER') {
-    const stored = editableDocument(id);
-    if (!stored.blocksPayroll) throw new ConflictException(`${id} doesn't block payroll, so there is nothing to waive.`);
+  waiveDocument(id: string, reason?: string, actor = 'UNKNOWN USER', client: ComplianceDoc | null = null) {
+    const row = editableDocument(id, client);
+    if (!row.blocksPayroll) throw new ConflictException(`${id} doesn't block payroll, so there is nothing to waive.`);
     const why = required(reason, 'Reason', 500);
-    const row = whole(stored);
     row.blocksPayroll = false;
     row.detail.payrollBanner = null;
     row.detail.badges = row.detail.badges.filter((badge) => badge !== 'BLOCKS PAYROLL');
@@ -941,13 +940,12 @@ export class SafetyRecordsService {
     return certifications[year];
   }
 
-  replaceDocument(id: string, body: { fileName?: string; url?: string }, actor = 'UNKNOWN USER') {
-    const stored = editableDocument(id);
+  replaceDocument(id: string, body: { fileName?: string; url?: string }, actor = 'UNKNOWN USER', client: ComplianceDoc | null = null) {
+    const row = editableDocument(id, client);
     const fileName = required(body.fileName, 'File name');
     const url = required(body.url, 'File URL', 2000);
     // Only files this API stored (uploads route) — never an arbitrary link.
     if (!url.startsWith('/uploads/') && !isStoredUploadUrl(url)) throw new BadRequestException('Upload the file first.');
-    const row = whole(stored);
     const when = `BY ${actor} · ${stampWithYear()}`;
     for (const version of row.detail.versions) if (version.state === 'CURRENT') version.state = 'SUPERSEDED';
     row.detail.versions.unshift({ name: fileName.toUpperCase(), meta: `UPLOADED ${when}`, state: 'CURRENT', url });

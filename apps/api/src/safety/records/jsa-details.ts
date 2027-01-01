@@ -151,55 +151,24 @@ export function jsaDetail(rows: JsaRow[], site: Site | null) {
 @Injectable()
 export class JsaDetailsService {
   private readonly log = new Logger(JsaDetailsService.name);
-  // shortcut: submission number → row ids, built once per kind from one light query (≈6k JSAs, 3k permits, a few MB);
-  // the rows are then read by primary key. Add a (payload->>'submission_number') index instead past ~100k rows.
-  private readonly indexes = new Map<'jsa' | 'ptw' | 'sheet', Promise<Map<string, string[]>>>();
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private ids(kind: 'jsa' | 'ptw' | 'sheet', submission: string) {
-    let index = this.indexes.get(kind);
-    if (!index) {
-      const query =
-        kind === 'jsa'
-          ? this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
-              SELECT id, payload->>'submission_number' AS sub FROM "HandoffRecord" WHERE dataset = 'supp_jsa_details'`
-          : kind === 'sheet'
-            ? this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
-              SELECT id, payload->>'submission_number' AS sub FROM "HandoffRecord" WHERE dataset = 'supp_permit_to_work_details'`
-            : this.prisma.$queryRaw<Array<{ id: string; sub: string }>>`
-              SELECT h.id, f->>'submission_number' AS sub FROM "HandoffRecord" h
-              CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(h.payload->'ptw_forms') = 'array' THEN h.payload->'ptw_forms' ELSE '[]'::jsonb END) f
-              WHERE h.dataset = 'work_order'`;
-      index = query
-        .then((rows) => {
-          const map = new Map<string, string[]>();
-          for (const row of rows) map.set(row.sub, [...(map.get(row.sub) ?? []), row.id]);
-          // Not loaded yet (the loader runs before the API, so this is rare): try again on the next request.
-          if (!map.size) this.indexes.delete(kind);
-          return map;
-        })
-        .catch((error: unknown) => {
-          this.indexes.delete(kind);
-          throw error;
-        });
-      this.indexes.set(kind, index);
-    }
-    return index.then((map) => map.get(submission) ?? []);
+  /** A form's rows in the client's detail sheets. */
+  private sheet(dataset: 'supp_jsa_details' | 'supp_permit_to_work_details', submission: string) {
+    return this.prisma.$queryRaw<Array<{ payload: unknown }>>`
+      SELECT payload FROM "HandoffRecord" WHERE dataset = ${dataset} AND payload->>'submission_number' = ${submission}`;
   }
 
   /** The permit's own signatures and photos (crew, technician, company rep, equipment), matched by GoCanvas value id. */
   private async ptwPhotos<T extends PermitRecord>(record: T): Promise<T> {
     if (!record.wo || record.wo === '—') return record;
-    const [orders, sheets] = await Promise.all([this.ids('ptw', record.id), this.ids('sheet', record.id)]);
-    if (!orders.length && !sheets.length) return record;
     const [forms, rows] = await Promise.all([
-      orders.length
-        ? this.prisma.$queryRaw<Array<{ form: unknown }>>`
-            SELECT f AS form FROM "HandoffRecord" h, jsonb_array_elements(h.payload->'ptw_forms') f
-            WHERE h.id = ANY(${orders}) AND f->>'submission_number' = ${record.id}`
-        : [],
-      sheets.length ? this.prisma.handoffRecord.findMany({ where: { id: { in: sheets } }, select: { payload: true } }) : [],
+      this.prisma.$queryRaw<Array<{ form: unknown }>>`
+        SELECT f AS form FROM "HandoffRecord" h,
+          jsonb_array_elements(CASE WHEN jsonb_typeof(h.payload->'ptw_forms') = 'array' THEN h.payload->'ptw_forms' ELSE '[]'::jsonb END) f
+        WHERE h.id IN (SELECT "recordId" FROM "FormFiling" WHERE number = ${record.id} AND kind = 'permit') AND f->>'submission_number' = ${record.id}`,
+      this.sheet('supp_permit_to_work_details', record.id),
     ]);
     const ids = formMediaIds([forms, rows]);
     if (!ids.size) return record;
@@ -207,7 +176,7 @@ export class JsaDetailsService {
     return merge(record, { fields: [], sections: [], signoffs: [], hazards: 0 }, photos);
   }
 
-  /** A copy of the record with the form's details; the in-memory record is left as it is. */
+  /** A copy of the record with the form's details; the record itself is left as it is. */
   async enrich<T extends PermitRecord>(record: T): Promise<T> {
     if (record.type === 'PTW') {
       return this.ptwPhotos(record).catch((error: unknown) => {
@@ -217,10 +186,8 @@ export class JsaDetailsService {
     }
     if (record.type !== 'JSA') return record;
     try {
-      const ids = await this.ids('jsa', record.id);
-      if (!ids.length) return record;
       const [rows, order] = await Promise.all([
-        this.prisma.handoffRecord.findMany({ where: { id: { in: ids } }, select: { payload: true } }),
+        this.sheet('supp_jsa_details', record.id),
         record.wo && record.wo !== '—'
           ? this.prisma.workOrder.findUnique({
               where: { code: record.wo },
@@ -235,6 +202,7 @@ export class JsaDetailsService {
             })
           : null,
       ]);
+      if (!rows.length) return record;
       const detail = jsaDetail(rows.map((row) => row.payload as JsaRow), order?.location ?? null);
       const photos = detail.mediaIds.size && record.wo && record.wo !== '—'
         ? (await linkedWorkOrderPhotos(this.prisma, record.wo)).filter((photo) => detail.mediaIds.has(photoId(photo.url)))

@@ -1,11 +1,9 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { BbsRecord, IncidentRecord } from './safety-records.data';
-import type { PermitRecord } from './permits.data';
 
 type Photo = { url: string; kind?: string; columnName?: string; name?: string };
 type HandoffFile = {
-  permits?: PermitRecord[];
   incidents?: Array<Record<string, unknown>>;
   observations?: Array<Record<string, unknown>>;
   audits?: Array<Record<string, unknown>>;
@@ -43,10 +41,6 @@ function photoCards(list: unknown) {
     const photo = item as Photo;
     return { name: photo.name || photo.columnName || 'PHOTO', meta: photo.columnName || photo.kind || 'HANDOFF', url: photo.url };
   });
-}
-
-export function handoffPermits(): PermitRecord[] {
-  return load()?.permits ?? [];
 }
 
 export function handoffIncidents(): IncidentRecord[] {
