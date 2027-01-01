@@ -16,7 +16,7 @@ import {
 import { crmApi, downloadCsv, type CrmDashboardSummary } from "@/lib/crm-api";
 import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
 import { AMBER, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
-import { Change, Quiet, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
+import { Change, Quiet, count, href, shortMoney } from "@/features/dashboard/dashboard-parts";
 import { PeriodPicker, dayText, rangeText, type PeriodPick } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
@@ -59,7 +59,7 @@ function Tiles({ data }: { data: Summary }) {
           value: billed.billed === null ? "Not billed yet" : money(billed.billed),
           to: billed.billed === null ? to.customers("jobs") : to.customers("billed"),
           notes: [
-            billed.jobs ? <Link key="jobs" href={to.jobs()} className={link}>{count(billed.jobs, "job")}</Link> : null,
+            billed.jobs ? <Link key="jobs" href={to.jobs()} className="page-link">{count(billed.jobs, "job")}</Link> : null,
             <Change key="change" now={billed.billed} before={billed.before} />,
           ],
         },
@@ -71,9 +71,9 @@ function Tiles({ data }: { data: Summary }) {
           notes: [
             customers.newKnown ? (
               <React.Fragment key="split">
-                {customers.new ? <Link href={to.customers("new")} className={cn(link, "whitespace-nowrap")}>{customers.new} new</Link> : null}
+                {customers.new ? <Link href={to.customers("new")} className={"page-link whitespace-nowrap"}>{customers.new} new</Link> : null}
                 {customers.new && customers.returning ? " · " : null}
-                {customers.returning ? <Link href={to.customers("returning")} className={cn(link, "whitespace-nowrap")}>{customers.returning} returning</Link> : null}
+                {customers.returning ? <Link href={to.customers("returning")} className={"page-link whitespace-nowrap"}>{customers.returning} returning</Link> : null}
               </React.Fragment>
             ) : null,
             <Change key="change" now={customers.total} before={customers.before} />,
@@ -495,7 +495,7 @@ export function CrmDashboardPage() {
         {rep && !rep.known ? (
           <p className="flex flex-wrap items-center gap-x-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
             Nothing is recorded for a rep called {personCase(rep.name)}.
-            <button type="button" onClick={() => go({ rep: "" })} className="text-[#E4E4E7] underline">
+            <button type="button" onClick={() => go({ rep: "" })} className="action-link">
               Show all reps
             </button>
           </p>
@@ -503,7 +503,7 @@ export function CrmDashboardPage() {
           <p className="flex flex-wrap items-center gap-x-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
             No jobs, billing, quotes or sales activity in these dates.
             {isDefault ? null : (
-              <button type="button" onClick={() => go({ period: "", from: "", to: "" })} className="text-[#E4E4E7] underline">
+              <button type="button" onClick={() => go({ period: "", from: "", to: "" })} className="action-link">
                 Show the latest 12 months
               </button>
             )}

@@ -21,7 +21,6 @@ import { EditSeriesModal, MakeNextModal, hoursWords } from "./recurring-series-m
 import { seriesBadge } from "./recurring-series-page";
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<RecurringSeriesJob>[] = [
   {
@@ -53,7 +52,7 @@ const COLUMNS: RecordColumn<RecurringSeriesJob>[] = [
     cell: (row) =>
       row.crew.length ? (
         row.crew.map((person) => (
-          <RecordLink key={person.id} href={`/hr/employees/${person.id}`} className={cn("block", plainLink)}>
+          <RecordLink key={person.id} href={`/hr/employees/${person.id}`} className="block">
             {personCase(person.name)}
           </RecordLink>
         ))

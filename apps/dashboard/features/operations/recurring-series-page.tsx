@@ -35,7 +35,6 @@ export const seriesBadge = ({ status, made, endsAfter }: Pick<RecurringSeriesRow
         : { label: "Active", variant: "success" as const };
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
   {
@@ -56,12 +55,12 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
     header: "Customer and site",
     cell: (row) => (
       <>
-        <RecordLink href={`/crm/accounts/${row.customer.id}`} className={plainLink}>
+        <RecordLink href={`/crm/accounts/${row.customer.id}`}>
           {nameCase(row.customer.name)}
         </RecordLink>
         <span className={cn("block", quiet)}>
           {row.site ? (
-            <RecordLink href={`/crm/locations/${row.site.id}`} className={plainLink}>
+            <RecordLink href={`/crm/locations/${row.site.id}`}>
               {nameCase(row.site.name)}
             </RecordLink>
           ) : (
@@ -89,7 +88,7 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
       row.crew.length ? (
         row.crew.map((person) => (
           <span key={person.id} className="block">
-            <RecordLink href={`/hr/employees/${person.id}`} className={plainLink}>
+            <RecordLink href={`/hr/employees/${person.id}`}>
               {personCase(person.name)}
             </RecordLink>
             {person.truck ? <span className={quiet}> in {person.truck}</span> : null}

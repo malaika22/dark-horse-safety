@@ -66,7 +66,7 @@ function TechMessages() {
         <button
           type="button"
           onClick={() => pushUrl({ message: message.id })}
-          className={cn("text-left font-[510] underline decoration-[#52525B] underline-offset-2 hover:decoration-current", message.safety && message.state === "OPEN" && "text-[#FF6467]")}
+          className={cn("page-link text-left font-[510]", message.safety && message.state === "OPEN" && "text-[#FF6467]")}
         >
           {message.kindLabel}
         </button>
@@ -227,7 +227,7 @@ function MessagePanel({ id, onClose, onChanged }: { id: string; onClose: () => v
                 {
                   label: message.kind === "HOME_ADDRESS" ? "Pin" : "Place",
                   value: message.lat !== null && message.lng !== null && (
-                    <a href={`https://www.google.com/maps?q=${message.lat},${message.lng}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                    <a href={`https://www.google.com/maps?q=${message.lat},${message.lng}`} target="_blank" rel="noreferrer" className="page-link">
                       Open the map
                     </a>
                   ),

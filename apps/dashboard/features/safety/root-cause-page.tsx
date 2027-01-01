@@ -52,7 +52,7 @@ export function RootCausePage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Incident {id} doesn&apos;t exist.</p>
-        <Link href="/safety/incidents" className="text-[12px] uppercase text-[#E6D7A2] underline">Back to incidents</Link>
+        <Link href="/safety/incidents" className="page-link text-[12px] uppercase text-[#C8C8C8]">Back to incidents</Link>
       </div>
     );
   }

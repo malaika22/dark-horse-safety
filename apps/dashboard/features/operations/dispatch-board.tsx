@@ -81,10 +81,10 @@ export function DispatchBoard({ week, rows, onOpen, onAssign }: {
           return (
             <div key={row.employeeId} role="row" className="contents">
               <div role="rowheader" className={nameClass}>
-                <RecordLink href={`/hr/employees/${row.employeeId}`} className="block text-[#E4E4E7] no-underline hover:underline focus-visible:underline">{name}</RecordLink>
+                <RecordLink href={`/hr/employees/${row.employeeId}`} className="block text-[#E4E4E7]">{name}</RecordLink>
                 {row.cells.some((cell) => cell.cards.length) ? null : <span className="block text-[12px] text-[#A1A1AA]">No job this week</span>}
                 {onAssign ? (
-                  <button type="button" aria-label={`Assign a job to ${name}`} onClick={() => assign()} className="text-[12px] text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]">
+                  <button type="button" aria-label={`Assign a job to ${name}`} onClick={() => assign()} className="action-link text-[12px]">
                     Assign a job
                   </button>
                 ) : null}

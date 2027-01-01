@@ -309,7 +309,7 @@ export function CloseRuleModal({
           type="button"
           disabled={busy}
           onClick={() => void cancelInstead()}
-          className="font-sans text-[12px] font-normal uppercase text-[#E86A6A] hover:underline disabled:opacity-50"
+          className="font-sans text-[12px] font-normal uppercase text-[#E86A6A] hover:opacity-80 disabled:opacity-50"
         >
           Cancel Work Order Instead
         </button>

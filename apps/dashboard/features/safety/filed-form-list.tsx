@@ -27,7 +27,6 @@ import { clientFormName } from "./filed-form-words";
 const FILTERS = { kind: "", form: "", result: "", from: "", to: "" };
 const DEFAULTS = { ...FILTERS, dir: "desc", page: "1", size: "25" };
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 /** The words on a form that mean somebody has to look at it. */
 const BAD = ["FAIL", "DAMAGED", "NOT COMPLETED", "AT-RISK", "RETURNED"];
 const resultWords = (value: string) => (value === "NONE" ? "No result on the form" : sentenceCase(value));
@@ -61,7 +60,7 @@ const COLUMNS: RecordColumn<FiledListItem>[] = [
     id: "job",
     header: "Work order",
     className: "w-[130px]",
-    cell: ({ workOrder }) => (workOrder ? <RecordLink href={workOrder.id ? `/operations/work-orders/${workOrder.id}` : null} className={workOrder.id ? plainLink : undefined}>{workOrder.code}</RecordLink> : null),
+    cell: ({ workOrder }) => (workOrder ? <RecordLink href={workOrder.id ? `/operations/work-orders/${workOrder.id}` : null}>{workOrder.code}</RecordLink> : null),
   },
   {
     id: "customer",

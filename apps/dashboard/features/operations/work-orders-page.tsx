@@ -101,7 +101,6 @@ function billedWord(row: CrmOpsWorkOrderRow) {
 const quiet = "text-[#A1A1AA]";
 /** The only colour in the table: somebody in the office has to act. */
 const act = "text-[#FFB900]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
@@ -123,12 +122,12 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
     header: "Customer and site",
     cell: (row) => (
       <>
-        <RecordLink href={`/crm/accounts/${row.customerId}`} className={plainLink}>{nameCase(row.customerName)}</RecordLink>
+        <RecordLink href={`/crm/accounts/${row.customerId}`}>{nameCase(row.customerName)}</RecordLink>
         {row.locationName === "—" ? (
           <span className={cn("block", quiet)}>No site given</span>
         ) : (
           <span className={cn("block", quiet)} title={row.location ? undefined : "As the client typed it; not in the site list"}>
-            <RecordLink href={row.location ? `/crm/locations/${row.location.id}` : null} className={row.location ? plainLink : undefined}>
+            <RecordLink href={row.location ? `/crm/locations/${row.location.id}` : null}>
               {nameCase(row.locationName)}
             </RecordLink>
           </span>
@@ -169,7 +168,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
         <>
           {shown.map((person) => (
             <span key={person.id ?? person.name} className="block">
-              <RecordLink href={person.id ? `/hr/employees/${person.id}` : null} className={person.id ? plainLink : undefined}>
+              <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>
                 {personCase(person.name)}
               </RecordLink>
             </span>
@@ -188,7 +187,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
       row.trucks?.length ? (
         row.trucks.map((truck) => (
           <span key={truck.name} className="block">
-            <RecordLink href={truckHref(truck)} className={plainLink}>{truck.name}</RecordLink>
+            <RecordLink href={truckHref(truck)}>{truck.name}</RecordLink>
             {truck.old ? <span className={cn("block", quiet)}>{NOT_LISTED}</span> : null}
             {truck.people?.length ? <span className={cn("block", quiet)}>{truck.people.map(personCase).join(", ")}</span> : null}
           </span>
@@ -205,7 +204,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
       const { text, act: waits } = formsWord(row);
       const some = Boolean(row.formsFiled || row.closeoutForms);
       return (
-        <RecordLink href={some ? `/operations/work-orders/${row.id}?tab=forms` : null} className={cn(waits ? act : !some && quiet, some && plainLink)}>
+        <RecordLink href={some ? `/operations/work-orders/${row.id}?tab=forms` : null} className={cn(waits ? act : !some && quiet)}>
           {text}
         </RecordLink>
       );
@@ -224,7 +223,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
           {row.salesTicketId ? (
             <span className={cn("block", quiet)}>
               {row.billing === "WAITING" && row.ticketValue ? `${money(row.ticketValue)}, ` : ""}
-              <RecordLink href={`/operations/sales-tickets/${row.salesTicketId}`} className={plainLink}>
+              <RecordLink href={`/operations/sales-tickets/${row.salesTicketId}`}>
                 {row.billing === "WAITING" ? "ticket" : "Ticket"} {row.salesTicketNumber ?? row.salesTicketCode}
               </RecordLink>
             </span>

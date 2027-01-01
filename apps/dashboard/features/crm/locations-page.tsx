@@ -53,7 +53,6 @@ function filtersFromView(saved: Record<string, unknown>): Filters {
 }
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 const area = (site: CrmLocation) => [site.county ? nameCase(site.county) : null, site.state].filter(Boolean).join(", ");
 const hasGps = (site: CrmLocation) => site.latitude != null && site.longitude != null;
 
@@ -79,7 +78,7 @@ const COLUMNS: RecordColumn<CrmLocation>[] = [
     header: "Customer",
     cell: ({ customer }) =>
       customer ? (
-        <RecordLink href={`/crm/accounts/${customer.id}`} className={plainLink}>
+        <RecordLink href={`/crm/accounts/${customer.id}`}>
           {nameCase(customer.name)}
         </RecordLink>
       ) : null,

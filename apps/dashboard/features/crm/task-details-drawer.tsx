@@ -218,7 +218,7 @@ export function TaskDetailsDrawer({
                   {task.quoteId ? (
                     <Link
                       href={`/crm/quotes/${task.quoteId}`}
-                      className="text-[#7EB6FF] underline underline-offset-2"
+                      className="page-link"
                       onClick={onClose}
                     >
                       {quoteLabel}
@@ -251,7 +251,7 @@ export function TaskDetailsDrawer({
                 {task.salesActivityId && createdFrom ? (
                   <Link
                     href={`/crm/sales/${task.salesActivityId}`}
-                    className="text-[#7EB6FF] underline underline-offset-2"
+                    className="page-link"
                     onClick={onClose}
                   >
                     {createdFrom}

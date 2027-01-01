@@ -142,7 +142,7 @@ export function PermitDetailPage() {
           <p className="break-words text-xs uppercase text-[#A1A1AA]">{[row.type, row.job, hasWo ? `WO ${row.wo}` : "", row.customer, row.location].filter((part) => part && part !== "—").join(" · ")}</p>
         </div>
       </div>
-      {form ? <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 text-[14px] text-[#E4E4E7]">This form was filed in the app. <Link href={`/forms/${form}`} className="underline underline-offset-2">Open the form</Link> to read its answers, approve it or return it.</p> : null}
+      {form ? <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 text-[14px] text-[#E4E4E7]">This form was filed in the app. <Link href={`/forms/${form}`} className="page-link">Open the form</Link> to read its answers, approve it or return it.</p> : null}
       {row.readOnly ? <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 text-[12px] uppercase text-[#A1A1AA]">{row.readOnly}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardBadge variant="operations">{row.type}</DashboardBadge>
@@ -170,7 +170,7 @@ export function PermitDetailPage() {
             {row.fields.map((item) => (
               <div key={item.label} className="border-b-[0.5px] border-[#18181B] py-2">
                 {item.label === "JSA DOCUMENT #" ? (
-                  <Link href={`/safety/filed-forms?q=${encodeURIComponent(item.value)}`} className="break-words text-sm text-white underline">{item.value}</Link>
+                  <Link href={`/safety/filed-forms?q=${encodeURIComponent(item.value)}`} className="page-link break-words text-sm text-white">{item.value}</Link>
                 ) : <p className="break-words text-sm text-white">{item.value}</p>}
                 <p className="text-[12px] uppercase text-[#A1A1AA]">{item.label}</p>
               </div>

@@ -672,7 +672,7 @@ export function EmployeesPage() {
             className="min-w-0 text-left"
             onClick={() => router.push(`/hr/employees/${row.id}`)}
           >
-            <p className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2">
+            <p className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.name}
             </p>
             <span className="mt-1 block font-sans text-[12px] uppercase text-[#A1A1AA]">

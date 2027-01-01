@@ -57,7 +57,7 @@ export function CorrectionFormPage({ formId }: { formId: string }) {
           {
             label: "Sent from",
             value: form.gps ? (
-              <a href={`https://www.google.com/maps?q=${form.gps.lat},${form.gps.lon}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+              <a href={`https://www.google.com/maps?q=${form.gps.lat},${form.gps.lon}`} target="_blank" rel="noreferrer" className="page-link">
                 Open the map
               </a>
             ) : null,

@@ -688,7 +688,7 @@ function StockActionModal({ truck, action, item, onClose, onDone }: { truck: Fle
 
 function RecordFile({ name, url }: { name: string; url?: string }) {
   return url ? (
-    <a href={url} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+    <a href={url} target="_blank" rel="noreferrer" className="page-link break-all">
       {name}
     </a>
   ) : (

@@ -12,7 +12,6 @@ import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 const quiet = "text-[#A1A1AA]";
 /** Somebody in the office has to act. */
 const act = "text-[#FFB900]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const TONES: Record<string, DashboardBadgeVariant> = { NO_TECHNICIAN: "warning", POSTED: "info", ACCEPTED: "success", DECLINED: "error", NO_RESPONSE: "error", CONFLICT: "error" };
 export const stateTone = (state: string) => TONES[state] ?? "neutral";
@@ -55,10 +54,10 @@ export function DispatchList({ cards, menu }: { cards: DispatchCard[]; menu: (ca
       header: "Customer and site",
       cell: (card) => (
         <>
-          <RecordLink href={`/crm/accounts/${card.customerId}`} className={plainLink}>{nameCase(card.customerName)}</RecordLink>
+          <RecordLink href={`/crm/accounts/${card.customerId}`}>{nameCase(card.customerName)}</RecordLink>
           {card.locationName === "—" ? null : (
             <span className={cn("block", quiet)}>
-              <RecordLink href={card.locationId ? `/crm/locations/${card.locationId}` : null} className={card.locationId ? plainLink : undefined}>{nameCase(card.locationName)}</RecordLink>
+              <RecordLink href={card.locationId ? `/crm/locations/${card.locationId}` : null}>{nameCase(card.locationName)}</RecordLink>
               {card.locationMeta ? `, ${nameCase(card.locationMeta)}` : ""}
             </span>
           )}
@@ -70,7 +69,7 @@ export function DispatchList({ cards, menu }: { cards: DispatchCard[]; menu: (ca
       header: "Technician",
       className: "w-[140px]",
       cell: (card) =>
-        card.employeeId ? <RecordLink href={`/hr/employees/${card.employeeId}`} className={plainLink}>{personCase(card.employeeName)}</RecordLink> : <span className={card.state === "NO_TECHNICIAN" ? act : quiet}>Nobody yet</span>,
+        card.employeeId ? <RecordLink href={`/hr/employees/${card.employeeId}`}>{personCase(card.employeeName)}</RecordLink> : <span className={card.state === "NO_TECHNICIAN" ? act : quiet}>Nobody yet</span>,
     },
     {
       id: "answer",
@@ -104,7 +103,7 @@ export function DispatchList({ cards, menu }: { cards: DispatchCard[]; menu: (ca
               card.trucks?.length ? (
                 card.trucks.map((truck) => (
                   <span key={truck.name} className="block">
-                    <RecordLink href={truckHref(truck)} className={plainLink}>{truck.name}</RecordLink>
+                    <RecordLink href={truckHref(truck)}>{truck.name}</RecordLink>
                     {truck.old ? <span className={cn("block", quiet)}>{NOT_LISTED}</span> : null}
                   </span>
                 ))

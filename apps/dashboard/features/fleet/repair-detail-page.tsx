@@ -93,7 +93,7 @@ export function RepairDetailPage({ code }: { code: string }) {
     return (
       <div className="space-y-3 p-6">
         <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
-        <Link href="/fleet/repair-requests" className="font-sans text-[13px] uppercase text-[#8EB4FF]">
+        <Link href="/fleet/repair-requests" className="action-link font-sans text-[13px] uppercase">
           ← Back to repair requests
         </Link>
       </div>
@@ -192,7 +192,7 @@ export function RepairDetailPage({ code }: { code: string }) {
               <Fact
                 label="Asset"
                 value={
-                  <Link href={`/fleet/assets/${encodeURIComponent(repair.assetCode)}`} className="text-[#8EB4FF]">
+                  <Link href={`/fleet/assets/${encodeURIComponent(repair.assetCode)}`} className="page-link">
                     {repair.assetLabel} · {repair.assetCode}
                   </Link>
                 }
@@ -215,7 +215,7 @@ export function RepairDetailPage({ code }: { code: string }) {
                 label="Linked inspection"
                 value={
                   repair.inspectionCode ? (
-                    <Link href={repair.inspectionId ? `/fleet/inspections/${repair.inspectionId}` : "/fleet/inspections"} className="text-[#8EB4FF]">
+                    <Link href={repair.inspectionId ? `/fleet/inspections/${repair.inspectionId}` : "/fleet/inspections"} className="page-link">
                       {repair.inspectionCode}
                     </Link>
                   ) : "—"

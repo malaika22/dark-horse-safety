@@ -282,7 +282,7 @@ export function InspectionsPage() {
       cell: (row) => (
         <button
           type="button"
-          className="font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2"
+          className="page-link font-sans text-[13px]"
           onClick={(e) => {
             e.stopPropagation();
             openRecord(row);
@@ -530,7 +530,7 @@ export function InspectionsPage() {
           ))}
           <button
             type="button"
-            className="text-[#A1A1AA] underline underline-offset-2"
+            className="action-link"
             onClick={() => setAppliedFilters(DEFAULT_FLEET_FILTERS)}
           >
             Clear Filters

@@ -21,7 +21,7 @@ function MetaCell({ label, value, href }: { label: string; value: string; href?:
         {label}
       </p>
       {href ? (
-        <Link href={href} className="mt-1 block break-words font-sans text-[13px] font-medium uppercase text-[#E4E4E7] hover:text-[#3B82F6]">
+        <Link href={href} className="page-link mt-1 block break-words font-sans text-[13px] font-medium uppercase text-[#E4E4E7]">
           {value}
         </Link>
       ) : (

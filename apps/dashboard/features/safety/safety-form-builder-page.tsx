@@ -245,7 +245,7 @@ function SectionCard({
         <button
           type="button"
           onClick={addField}
-          className="font-sans text-[12px] uppercase readable:normal-case text-[#3B82F6] hover:text-[#60A5FA]"
+          className="action-link font-sans text-[12px] uppercase readable:normal-case"
         >
           + Add a question
         </button>
@@ -330,7 +330,7 @@ function FieldLibraryPanel({
               {asked ? (
                 <div className="space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
                   <p>{asked}</p>
-                  <button type="button" onClick={() => onUpdateField({ ...selectedField, visibleWhen: undefined })} className="text-[#E4E4E7] underline underline-offset-2">
+                  <button type="button" onClick={() => onUpdateField({ ...selectedField, visibleWhen: undefined })} className="action-link">
                     Always ask it
                   </button>
                 </div>
@@ -448,7 +448,7 @@ function FormSubmissions({ formId }: { formId: string }) {
       header: "Work order",
       cell: (row) =>
         row.workOrderId ? (
-          <Link href={`/operations/work-orders/${row.workOrderId}`} className="text-[#E4E4E7] hover:text-[#3B82F6]">{row.workOrderCode}</Link>
+          <Link href={`/operations/work-orders/${row.workOrderId}`} className="page-link">{row.workOrderCode}</Link>
         ) : (row.workOrderCode ?? ""),
     },
     { id: "tech", header: "Technician", cell: (row) => (row.submittedByName ? personCase(row.submittedByName) : "Not recorded") },

@@ -207,7 +207,7 @@ function LoginView({ id }: { id: string }) {
           {problem === "missing" ? "There is no such login." : "Could not load the login."}
         </p>
         {problem === "failed" ? <DashboardToolbarButton onClick={() => void load()}>Retry</DashboardToolbarButton> : null}
-        <Link href={LOGINS_PATH} className="font-sans text-[13px] text-[#7DD3FC]">All logins</Link>
+        <Link href={LOGINS_PATH} className="page-link font-sans text-[13px]">All logins</Link>
       </div>
     );
 
@@ -268,7 +268,7 @@ function LoginView({ id }: { id: string }) {
           {employee ? (
             <>
               <p className="font-sans text-[13px]">
-                <Link href={`/hr/employees/${employee.id}`} className="text-[#7DD3FC] hover:underline">{employee.name}</Link>{" "}
+                <Link href={`/hr/employees/${employee.id}`} className="page-link">{employee.name}</Link>{" "}
                 <span className="text-[#A1A1AA]">{employee.code}</span>
               </p>
               <DashboardToolbarButton onClick={() => void untie()}>Untie, Wrong Person</DashboardToolbarButton>

@@ -258,7 +258,7 @@ export function LogIncidentDialog({ open, onClose, draft }: { open: boolean; onC
               <DashboardDateInput min={yardTodayYmd()} aria-label="Due date" value={action.due} onChange={(event) => setForm({ ...form, actions: form.actions.map((row, rowIndex) => rowIndex === index ? { ...row, due: event.target.value } : row) })} className={field} />
             </div>
           ))}
-          <button type="button" className="text-[12px] uppercase text-[#E6D7A2]" onClick={() => setForm({ ...form, actions: [...form.actions, emptyAction()] })}>+ Add corrective action</button>
+          <button type="button" className="action-link text-[12px] uppercase" onClick={() => setForm({ ...form, actions: [...form.actions, emptyAction()] })}>+ Add corrective action</button>
           <p className="text-[12px] uppercase text-[#A1A1AA]">Each row becomes a corrective action in the register with source incident</p>
         </div>
       ) : null}
