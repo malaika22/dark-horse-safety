@@ -48,10 +48,10 @@ export class SalesTicketListQueryDto {
   @IsDateString({ strict: true })
   to?: string;
 
-  /** What was billed on the row: a sales ticket, or another document (cash sale, field ticket, PO request). */
+  /** What was billed on the row: a sales ticket, another document (cash sale, field ticket, PO request), or any of them. */
   @IsOptional()
-  @IsIn(['ticket', 'other'])
-  billed?: 'ticket' | 'other';
+  @IsIn(['ticket', 'other', 'any'])
+  billed?: 'ticket' | 'other' | 'any';
 
   @IsOptional()
   @IsString()

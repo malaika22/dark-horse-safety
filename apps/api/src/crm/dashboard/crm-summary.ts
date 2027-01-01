@@ -18,6 +18,8 @@ export const NO_REP = 'unassigned';
 export type SummaryCustomer = { id: string; name: string; archived: boolean; rep: string };
 export type FollowUpQuote = { id: string; quoteNumber: string; amount: number; day: string; customerId: string; rep: string };
 export type QuoteTotals = { rep: string; quotes: number; quoted: number; before: number; quotedBefore: number };
+/** What was quoted per month, "YYYY-MM". */
+export type QuotedMonth = { rep: string; month: string; quoted: number };
 export type ActivityTotals = { rep: string; activities: number; calls: number; visits: number };
 
 export type SummaryInput = {
@@ -30,6 +32,7 @@ export type SummaryInput = {
   followUps: FollowUpQuote[];
   /** Quotes and activities per rep in the period; reps with none in it are zeros. */
   quotes: QuoteTotals[];
+  quotedMonths: QuotedMonth[];
   activities: ActivityTotals[];
   names: Map<string, string>;
 };
@@ -94,6 +97,7 @@ export function buildSummary(input: SummaryInput) {
   const quotes = sum(quoteTotals, (q) => q.quotes);
   const quotesBefore = sum(quoteTotals, (q) => q.before);
 
+  const quotedMonths = mine(input.quotedMonths);
   const chart = chartRanges(period, book.calendar);
   const quiet = [...quietCustomers(inScope)]
     .filter(([id]) => customers.get(id) && !customers.get(id)!.archived)
@@ -144,6 +148,7 @@ export function buildSummary(input: SummaryInput) {
         id: bar.id,
         inPeriod: bar.from <= period.to && bar.to >= period.from,
         ...totalOf(customerFigures(inScope, bar).values()),
+        quoted: sum(quotedMonths, (q) => (q.month.startsWith(bar.id) ? q.quoted : 0)),
       })),
     },
     attention: {
