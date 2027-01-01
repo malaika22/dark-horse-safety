@@ -14,7 +14,7 @@ import { FigureTiles } from "@/features/records/figures";
 import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 import { AMBER, SectionHead, money } from "./cockpit-ui";
 import { CycleHeading } from "./cycle-heading";
-import { Change, JobsToLookAt, Quiet, ShortLists, count, href, shortMoney } from "./dashboard-parts";
+import { JobsToLookAt, Quiet, ShortLists, count, href, owedCard, shortMoney } from "./dashboard-parts";
 import { dayText, rangeText } from "./period-picker";
 
 /** The lists behind the numbers, each filtered so that it adds up to the number it is opened from. */
@@ -23,7 +23,6 @@ const lists = ({ days }: MainDashboard) => ({
   customers: href("/crm/accounts", { ...days, work: "jobs", sort: "billed", dir: "desc" }),
   jobs: (more: { billing?: string; forms?: string; customerId?: string } = {}) => href("/operations/work-orders", { ...days, ...more }),
   hours: href("/hr/time-entries", days),
-  owed: href("/crm/accounts", { balance: "owed", sort: "balance", dir: "desc" }),
   overdue: href("/crm/accounts", { balance: "overdue", sort: "overdue", dir: "desc" }),
   quotes: href("/crm/quotes", { followUp: "yes", sort: "amount" }),
 });
@@ -31,43 +30,42 @@ const lists = ({ days }: MainDashboard) => ({
 function Tiles({ data }: { data: MainDashboard }) {
   const canManage = useCanManage();
   const { billed, jobs, hours: worked, owed, overdue } = data.tiles;
-  const { gross } = data;
+  const { gross, chart } = data;
   const to = lists(data);
   // A running cycle is not finished: a percentage against a whole one would always read as a drop.
-  const compared = (now: number | null, before: number | null, words: (n: number) => string) =>
-    data.period.isCurrent && before ? `${words(before)} in the cycle before` : <Change now={now} before={before} />;
+  const running = data.period.isCurrent;
+  const compared = (now: number | null, before: number | null) => (running ? undefined : { now, before });
+  const was = (before: number | null, words: (n: number) => string) => (running && before ? `${words(before)} in the cycle before` : null);
+  const bars = (value: (cycle: MainDashboard["chart"][number], at: number) => number | null | undefined, words: (n: number) => string) =>
+    chart.map((cycle, at) => ({ name: `${rangeText(cycle)}: ${words(value(cycle, at) ?? 0)}`, value: value(cycle, at), on: at === chart.length - 1 }));
   return (
     <FigureTiles
-      main
       tiles={[
-        billed.value !== null && { kind: "bill", label: "Billed", value: money(billed.value), to: to.billed, notes: [compared(billed.value, billed.before, money)] },
-        jobs.value && { kind: "job", label: "Jobs", value: jobs.value.toLocaleString("en-US"), to: to.jobs(), notes: [compared(jobs.value, jobs.before, String)] },
+        billed.value !== null && { kind: "bill", label: "Billed", value: money(billed.value), to: to.billed, before: compared(billed.value, billed.before), bars: bars((c) => c.billed, money), notes: [was(billed.before, money)] },
+        jobs.value && { kind: "job", label: "Jobs", value: jobs.value.toLocaleString("en-US"), to: to.jobs(), before: compared(jobs.value, jobs.before), bars: bars((c) => c.jobs, (n) => count(n, "job")), notes: [was(jobs.before, String)] },
         worked.value && {
           kind: "hours",
           label: "Hours on timesheets",
           value: hours(worked.value),
           to: canManage ? to.hours : null,
-          notes: [count(worked.people, "person", "people"), compared(worked.value, worked.before, hours)],
+          before: compared(worked.value, worked.before),
+          bars: bars((c) => c.hours, hours),
+          notes: [count(worked.people, "person", "people"), was(worked.before, hours)],
         },
         gross?.value && {
           kind: "pay",
           label: "Gross payroll",
           value: money(gross.value),
           to: href("/hr/payroll", { cycle: data.period.id }),
+          // Pay of some people is not known: not the same thing as the cycle before.
+          before: gross.withoutPay ? undefined : compared(gross.value, gross.before),
+          bars: bars((_, at) => gross.chart?.[at], money),
           notes: [
             `${count(gross.people, "person", "people")}, ${gross.source === "PAY_CHECKS" ? "from pay checks" : "from hours and pay rates, no pay checks yet"}`,
-            gross.withoutPay ? `Not known for ${count(gross.withoutPay, "person", "people")}` : compared(gross.value, gross.before, money),
+            gross.withoutPay ? `Not known for ${count(gross.withoutPay, "person", "people")}` : was(gross.before, money),
           ],
         },
-        owed.amount && { kind: "money", label: "Owed to us now", value: money(owed.amount), to: to.owed, notes: [count(owed.customers, "customer"), "Balance on file"] },
-        overdue.amount && {
-          kind: "problem",
-          label: "Overdue now",
-          value: money(overdue.amount),
-          to: to.overdue,
-          act: true,
-          notes: [count(overdue.customers, "customer"), overdue.oldestDays ? `Oldest ${count(overdue.oldestDays, "day")}` : null],
-        },
+        owedCard(owed, overdue),
       ]}
     />
   );
@@ -251,7 +249,7 @@ export function MainDashboardPage() {
     ) : (
       <Skeleton what="the dashboard" look="dashboard">
         <HeadingBones actions={1} />
-        <TileBones kind="dashboard" count={6} />
+        <TileBones kind="dashboard" count={5} />
         <SectionBones>
           <ChartBones />
         </SectionBones>
