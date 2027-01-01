@@ -17,7 +17,8 @@ import {
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmQuoteAttachment } from "@/lib/crm-api";
-import { parseMoney, toIsoDate } from "@/lib/crm-ui";
+import { clearEmptied, parseMoney, toIsoDate } from "@/lib/crm-ui";
+import { CrmDetailStateGate } from "./crm-states";
 import { yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
@@ -207,6 +208,9 @@ function WarnIcon() {
   );
 }
 
+/** The site written in a saved quote's notes ("Location: …"): a quote stores its site's name, not its id. */
+const SAVED_LOCATION = "saved";
+
 /**
  * Shared Create / Edit Quote screen — matches Create Quote Figma layout.
  */
@@ -238,6 +242,8 @@ export function CreateQuotePage({
   const [reorderMode, setReorderMode] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [ready, setReady] = React.useState(!isEdit);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
 
   const [customers, setCustomers] = React.useState<DashboardSelectOption[]>([]);
   const [contacts, setContacts] = React.useState<DashboardSelectOption[]>([]);
@@ -251,6 +257,7 @@ export function CreateQuotePage({
     searchParams.get("contactId") ?? "",
   );
   const [locationId, setLocationId] = React.useState("");
+  const [savedLocation, setSavedLocation] = React.useState("");
   const [quoteDate, setQuoteDate] = React.useState(() => (quoteId ? "" : yardTodayYmd()));
   const [validUntil, setValidUntil] = React.useState("");
   const [terms, setTerms] = React.useState("");
@@ -373,19 +380,19 @@ export function CreateQuotePage({
           );
         }
         setSavedAttachments(attRes?.data ?? []);
-        if (locMatch?.[1]) {
-          /* location resolved after locations load */
-        }
+        const site = locMatch?.[1]?.trim() ?? "";
+        setSavedLocation(site);
+        setLocationId(site ? SAVED_LOCATION : "");
         setReady(true);
       } catch (err) {
-        toastApiError(err);
-        setReady(true);
+        // An empty form would overwrite the saved quote: show the error with a retry instead.
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "The quote could not be loaded.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEdit, quoteId]);
+  }, [isEdit, quoteId, attempt]);
 
   React.useEffect(() => {
     if (!customerId) {
@@ -658,10 +665,8 @@ export function CreateQuotePage({
   function buildNotes() {
     const parts: string[] = [];
     if (customerNotes.trim()) parts.push(customerNotes.trim());
-    if (locationId) {
-      const loc = locations.find((l) => l.value === locationId);
-      if (loc) parts.push(`Location: ${loc.label}`);
-    }
+    const site = locationId === SAVED_LOCATION ? savedLocation : locations.find((l) => l.value === locationId)?.label;
+    if (site) parts.push(`Location: ${site}`);
     if (quoteDate) parts.push(`Quote date: ${quoteDate}`);
     if (Number(discountPct) > 0) parts.push(`Discount: ${discountPct}%`);
     if (Number(taxPct) > 0) parts.push(`Tax: ${taxPct}%`);
@@ -743,6 +748,7 @@ export function CreateQuotePage({
     }
 
     setSubmitting(true);
+    let id = quoteId;
     try {
       const body = {
         customerId,
@@ -750,13 +756,12 @@ export function CreateQuotePage({
         expiresAt: toIsoDate(validUntil),
         terms: terms || undefined,
         notes: buildNotes(),
-        status: opts?.sendPayload ? "SENT" : status || "DRAFT",
+        // No status: the API makes a new quote a draft, an edit keeps its own, and sending sets it to sent.
         lineItems: linePayload,
       };
 
-      let id = quoteId;
       if (isEdit && quoteId) {
-        await crmApi.updateQuote(quoteId, body);
+        await crmApi.updateQuote(quoteId, clearEmptied(body));
         id = quoteId;
       } else {
         const res = await crmApi.createQuote(body);
@@ -813,6 +818,8 @@ export function CreateQuotePage({
       router.push(`/crm/quotes/${id}`);
     } catch (err) {
       toastApiError(err);
+      // The new quote is saved and only its files or the email failed: open it, so a retry doesn't make a second one.
+      if (!isEdit && id) router.push(`/crm/quotes/${id}`);
     } finally {
       setSubmitting(false);
     }
@@ -869,6 +876,20 @@ export function CreateQuotePage({
       return next;
     });
     setDragKey(null);
+  }
+
+  if (loadError) {
+    return (
+      <CrmDetailStateGate
+        error={loadError}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {null}
+      </CrmDetailStateGate>
+    );
   }
 
   if (!ready) {
@@ -942,6 +963,7 @@ export function CreateQuotePage({
                 setCustomerId(e.target.value);
                 setContactId("");
                 setLocationId("");
+                setSavedLocation("");
                 setTerms("");
               }}
               options={[
@@ -966,7 +988,8 @@ export function CreateQuotePage({
                 onChange={(e) => setLocationId(e.target.value)}
               >
                 <option value="">Select location</option>
-                {locations.map((l) => (
+                {savedLocation ? <option value={SAVED_LOCATION}>{savedLocation}</option> : null}
+                {locations.filter((l) => l.label !== savedLocation).map((l) => (
                   <option key={l.value} value={l.value}>
                     {l.label}
                   </option>

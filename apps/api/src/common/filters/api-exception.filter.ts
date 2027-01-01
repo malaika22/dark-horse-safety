@@ -5,6 +5,7 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Response } from 'express';
 
 @Catch()
@@ -46,6 +47,16 @@ export class ApiExceptionFilter implements ExceptionFilter {
           lockedUntil: payload.lockedUntil,
           lockDurationMinutes: payload.lockDurationMinutes,
           maxLoginAttempts: payload.maxLoginAttempts,
+        },
+      });
+    }
+
+    // The body named a record that isn't there (a deleted rep, customer, site…): the sender's mistake, not a crash.
+    if (exception instanceof Prisma.PrismaClientKnownRequestError && exception.code === 'P2003') {
+      return response.status(HttpStatus.BAD_REQUEST).json({
+        error: {
+          code: 'RELATED_RECORD',
+          message: 'A linked record (customer, contact, location or rep) could not be found, or is still in use. Reload and try again.',
         },
       });
     }
