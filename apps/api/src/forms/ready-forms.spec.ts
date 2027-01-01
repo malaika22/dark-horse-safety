@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { gunzipSync } from 'zlib';
 import { MOBILE_FIELD_TYPES, normalizeDefinition, validateValues, type MobileField } from '../mobile/mobile-form-schema';
-import { neverAsked, phoneProblems } from '../safety/forms/form-publishing';
+import { askedCount, neverAsked, phoneProblems } from '../safety/forms/form-publishing';
 import { foldsNo, formProblems, formSummary, gasLimit } from './form-checks';
 import type { FormLayout } from './form-layouts';
 import { appAnswerTo, appFormBody } from './form-view';
@@ -352,6 +352,11 @@ describe('what stops a form from being published', () => {
     for (const type of ['STATIC_IMAGE', 'LINK', 'MIRROR', 'CALCULATOR']) expect([type, one(type), one(type, 'https://example.com/a.png')]).toEqual([type, [expect.objectContaining({ sectionKey: 's', fieldKey: 'a' })], []]);
     expect(one('LINK', 'javascript:alert(1)')).toHaveLength(1);
     expect(one('STATIC_TEXT')).toEqual([]);
+  });
+  it('is said once for the lines of a group, which are changed together', () => {
+    const lines = (of: object) => section(...[1, 2, 3].map((n) => ({ id: `crew__${n}__duty`, type: 'SINGLE_CHOICE', label: `${n}. Duty`, ...of })));
+    expect(phoneProblems(lines({}))).toEqual([{ message: '"1. Duty" is a list without choices.', sectionKey: 's', fieldKey: 'crew__1__duty' }]);
+    expect(askedCount([...lines({}), ...section({ id: 'a', type: 'STATIC_TEXT', label: 'Read' }, { id: 'b', label: 'B' })])).toBe(2);
   });
   it('is said all at once, each with the section and the question it is about', () => {
     expect(phoneProblems([{ id: 's', title: ' ', fields: [{ id: 'a', type: 'SIGN_HERE', label: 'A' }, { id: 'b', type: 'DROPDOWN', label: ' ', options: [' '] }] }])).toEqual([

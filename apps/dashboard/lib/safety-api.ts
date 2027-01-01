@@ -39,6 +39,8 @@ export type SafetyFormField = {
   placeholder?: string;
   required?: boolean;
   options?: string[];
+  /** `requiredInLine`: needed on every line that was started. `maxPhotos`: the most pictures one question takes. */
+  validation?: { requiredInLine?: boolean; maxPhotos?: number };
   /** Asked only while another question on the form has this answer. */
   visibleWhen?: { field: string; equals: unknown } | null;
 };
@@ -76,6 +78,12 @@ type SafetyFormHead = {
 
 export type SafetyFormListItem = SafetyFormHead & {
   submissionCount: number;
+  // Not on the client's old forms.
+  questionCount?: number;
+  /** How many things keep the phone from using it. */
+  missing?: number;
+  /** Rules ask for it on all jobs, or on some. */
+  requiredOn?: "ALL" | "SOME" | null;
 };
 
 export type SafetyFormDetail = SafetyFormHead & {
@@ -119,7 +127,7 @@ export type FormTemplate = {
   approved: boolean;
   sections: SafetyFormSection[];
   /** `older`: made from an edition before the one that is offered now. */
-  forms: Array<{ id: string; title: string; status: string; older: boolean }>;
+  forms: Array<{ id: string; title: string; status: string; older: boolean; differs?: string }>;
 };
 
 export type SafetyFormSubmissionRow = {

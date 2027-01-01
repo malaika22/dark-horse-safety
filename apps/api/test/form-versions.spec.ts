@@ -145,6 +145,24 @@ describeWithDatabase('the one form builder', () => {
     refused(await save(id, { sections: [{ id: 's1', title: 'QA', fields: [{ id: 'a', type: 'STATIC_IMAGE', label: 'QA' }] }] }), 409, 'NOT_PUBLISHABLE', /has no picture/);
   });
 
+  it('the list says how many questions a form has, what a draft is missing and where it is required', async () => {
+    const draft = await form('LIST-DRAFT', { definition: [{ id: 'main', title: '', fields: [{ id: 'note', type: 'TEXT', label: 'NOTE' }, { id: 'pick', type: 'DROPDOWN', label: 'PICK', options: [] }, { id: 'read', type: 'STATIC_TEXT', label: 'READ THIS' }] }] });
+    const [all, some, off] = [await form('LIST-ALL', { status: 'ACTIVE' }), await form('LIST-SOME', { status: 'ACTIVE' }), await form('LIST-OFF', { status: 'ACTIVE' })];
+    const rule = (formId: string, more: object) => prisma.formRule.create({ data: { code: `${tag}-${formId.slice(-8)}`, formId, ...more } });
+    await rule(all, {});
+    await rule(some, { customerId });
+    await rule(off, { status: 'INACTIVE' });
+    const { items } = ok<{ items: Array<{ id: string }> }>(await call('OPERATOR', 'get', '/safety/forms'));
+    const row = (id: string) => items.find((item) => item.id === id);
+    expect(row(draft)).toMatchObject({ questionCount: 2, requiredOn: null, missing: ok<{ phoneCheck: unknown[] }>(await call('ADMIN', 'get', `/safety/forms/${draft}`)).phoneCheck.length });
+    expect((row(draft) as { missing?: number }).missing).toBeGreaterThan(0);
+    expect(row(all)).toMatchObject({ questionCount: 1, missing: 0, requiredOn: 'ALL' });
+    expect(row(some)).toMatchObject({ requiredOn: 'SOME' });
+    expect(row(off)).toMatchObject({ requiredOn: null });
+    // No job of a later test needs it.
+    await prisma.formRule.deleteMany({ where: { formId: { in: [all, some, off] } } });
+  });
+
   it('a form cannot take the name of another one, but keeps its own', async () => {
     const id = await form('NAME ONE');
     await form('NAME TWO');

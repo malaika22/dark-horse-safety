@@ -33,7 +33,7 @@ import {
   SafetySubmissionListQueryDto,
   UpdateSafetyFormDto,
 } from './dto/safety-form.dto';
-import { neverAsked, phoneProblems } from './form-publishing';
+import { askedCount, neverAsked, phoneProblems } from './form-publishing';
 import { nextVersion, sameForm, versionChanges } from './form-versions';
 
 export type SafetyFieldType =
@@ -78,6 +78,7 @@ export type SafetyFormDefinition = {
   sections: SafetyFormSection[];
 };
 
+/** What a question can be. Without STATIC_IMAGE, LINK, MIRROR and CALCULATOR: nothing can set those up (form-publishing). */
 export const FIELD_LIBRARY = [
   {
     category: 'TEXT & NUMBER',
@@ -85,7 +86,6 @@ export const FIELD_LIBRARY = [
       { type: 'TEXT', label: 'TEXT' },
       { type: 'NUMBER', label: 'NUMBER' },
       { type: 'STATIC_TEXT', label: 'STATIC TEXT' },
-      { type: 'CALCULATOR', label: 'CALCULATOR' },
       { type: 'RATING', label: 'RATING' },
     ],
   },
@@ -103,7 +103,6 @@ export const FIELD_LIBRARY = [
       { type: 'PHOTO', label: 'PHOTO' },
       { type: 'SIGNATURE', label: 'SIGNATURE' },
       { type: 'DRAWING', label: 'DRAWING' },
-      { type: 'STATIC_IMAGE', label: 'STATIC IMAGE' },
     ],
   },
   {
@@ -118,8 +117,6 @@ export const FIELD_LIBRARY = [
     category: 'OTHER',
     items: [
       { type: 'CHECKBOX', label: 'CHECKBOX' },
-      { type: 'LINK', label: 'LINK' },
-      { type: 'MIRROR', label: 'MIRROR' },
       { type: 'BARCODE', label: 'BARCODE' },
     ],
   },
@@ -143,6 +140,10 @@ export const formCode = (title: string) => {
 const FILED = {
   status: { not: 'DRAFT' },
 } satisfies Prisma.SafetyFormSubmissionWhereInput;
+const ACTIVE_RULE = {
+  archivedAt: null,
+  status: CrmRecordStatus.ACTIVE,
+} satisfies Prisma.FormRuleWhereInput;
 const CLIENT_READ_ONLY =
   "GoCanvas form from the client's history: read-only. Its questions were not captured; each submission shows its own answers.";
 
@@ -382,7 +383,10 @@ export class SafetyFormsService {
     const items = await this.prisma.safetyForm.findMany({
       where,
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-      include: { _count: { select: { submissions: { where: FILED } } } },
+      include: {
+        _count: { select: { submissions: { where: FILED } } },
+        rules: { where: ACTIVE_RULE, select: { customerId: true, jobType: true } },
+      },
     });
 
     return {
@@ -390,6 +394,19 @@ export class SafetyFormsService {
         items: items.map((f) => ({
           ...this.formHead(f),
           submissionCount: f._count.submissions,
+          ...(isClientForm(f.code)
+            ? null
+            : {
+                questionCount: askedCount(f.definition),
+                /** How many things keep the phone from using it. */
+                missing: phoneProblems(f.definition).length,
+                /** ALL: a rule without customer and job type asks for it. */
+                requiredOn: f.rules.some((r) => !r.customerId && !r.jobType)
+                  ? 'ALL'
+                  : f.rules.length
+                    ? 'SOME'
+                    : null,
+              }),
         })),
         total: items.length,
         fieldLibrary: FIELD_LIBRARY,
@@ -953,11 +970,7 @@ export class SafetyFormsService {
     };
     const [rules, own, asked] = await Promise.all([
       this.prisma.formRule.findMany({
-        where: {
-          formId: form.id,
-          archivedAt: null,
-          status: CrmRecordStatus.ACTIVE,
-        },
+        where: { formId: form.id, ...ACTIVE_RULE },
         orderBy: { createdAt: 'asc' },
         select: { jobType: true, customer: { select: { name: true } } },
       }),

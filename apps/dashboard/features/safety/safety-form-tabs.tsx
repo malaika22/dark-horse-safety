@@ -39,21 +39,6 @@ export function usePhoneCheck(sections: SafetyFormSection[], on: boolean) {
   return on ? problems : null;
 }
 
-/** Whether the phone can use the form, and what is in the way if not. Before it is published, and while it is changed. */
-export function PhoneCheck({ problems }: { problems: PhoneProblem[] }) {
-  if (!problems.length) return <p className={note}>The phone can read this form: every question can be shown and answered.</p>;
-  return (
-    <DashboardPanel className="space-y-2 border-[#633806] p-4 font-sans text-[14px] leading-5 text-[#E4E4E7]">
-      <h2 className="font-[590] text-[#FAC775]">The phone can&apos;t use this form yet</h2>
-      <ul className="list-disc space-y-1 pl-5">
-        {problems.map(({ message }, index) => (
-          <li key={index} className="break-words">{message}</li>
-        ))}
-      </ul>
-    </DashboardPanel>
-  );
-}
-
 /**
  * Deletes a draft after asking. `canDelete` says who is offered it; the server refuses, with the reason, a form that was on
  * the phones or that a filing, a rule or a job points at. Put `dialog` on the page.

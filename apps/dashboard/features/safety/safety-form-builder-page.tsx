@@ -19,15 +19,13 @@ import {
 } from "@dark-horse-safety/ui";
 import {
   safetyApi,
-  type SafetyFieldLibraryCategory,
+  type PhoneProblem,
   type SafetyFormDetail,
-  type SafetyFormField,
-  type SafetyFormSection,
   type SafetyFormSubmissionRow,
 } from "@/lib/safety-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate } from "@/lib/yard-time";
-import { useDebouncedValue, useUrlParams } from "@/lib/use-url-search";
+import { pushUrl, useDebouncedValue, useUrlParams, useUrlValue } from "@/lib/use-url-search";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { formText, versionName } from "@/features/forms/form-text";
@@ -38,374 +36,10 @@ import { RecordHeader, RecordLink, RecordMenu } from "@/features/records/record-
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { useIsAdmin } from "@/features/settings/settings-frame";
 import { RecordSkeleton, TableSkeleton } from "@/features/loading/skeletons";
-import { FormQuestions, askedQuestions, askedWhen, formStatus } from "./safety-form-questions";
-import { FormSettings, FormVersions, PhoneCheck, WhereRequired, useDeleteDraft, usePhoneCheck } from "./safety-form-tabs";
-
-function uid(prefix: string) {
-  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function DragHandle() {
-  return (
-    <span
-      className="mt-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-[#A1A1AA]"
-      aria-hidden
-    >
-      <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
-        <circle cx="2" cy="2" r="1.2" />
-        <circle cx="8" cy="2" r="1.2" />
-        <circle cx="2" cy="8" r="1.2" />
-        <circle cx="8" cy="8" r="1.2" />
-        <circle cx="2" cy="14" r="1.2" />
-        <circle cx="8" cy="14" r="1.2" />
-      </svg>
-    </span>
-  );
-}
-
-function TrashBtn({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition hover:bg-[#18181B] hover:text-[#E4E4E7]"
-      aria-label="Delete"
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m2 0v12a2 2 0 01-2 2H9a2 2 0 01-2-2V7h10z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </button>
-  );
-}
-
-function RequiredToggle({
-  value,
-  onChange,
-}: {
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center gap-2">
-      <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-        Required
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={value}
-        onClick={() => onChange(!value)}
-        className={cn(
-          "relative h-5 w-9 rounded-full transition",
-          value ? "bg-[#A1A1A1]" : "bg-[#27272A]",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-0.5 h-4 w-4 rounded-full bg-white transition",
-            value ? "left-4" : "left-0.5",
-          )}
-        />
-      </button>
-    </label>
-  );
-}
-
-function FieldRow({
-  field,
-  asked,
-  selected,
-  onSelect,
-  onChange,
-  onDelete,
-}: {
-  field: SafetyFormField;
-  /** When it is asked, if not always. */
-  asked: string | null;
-  selected?: boolean;
-  onSelect: () => void;
-  onChange: (next: SafetyFormField) => void;
-  onDelete: () => void;
-}) {
-  const choices = field.type === "DROPDOWN" || field.type === "SINGLE_CHOICE" || field.type === "MULTIPLE_CHOICES";
-  return (
-    <div className={cn("flex items-start gap-2 rounded-lg p-2", selected && "ring-1 ring-[#3B82F6]")} onClick={onSelect}>
-      <div className="min-w-0 flex-1 space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
-        <LabelBox label="Question" value={field.label} lines={field.type === "STATIC_TEXT"} onChange={(label) => onChange({ ...field, label })} onFocus={onSelect} />
-        <p>
-          {sentenceCase(field.type.replace(/_/g, " "))}
-          {field.required ? " · Required" : ""}
-          {choices ? ` · ${(field.options ?? []).join(", ") || "No choices yet"}` : ""}
-        </p>
-        {asked ? <p>{asked}</p> : null}
-      </div>
-      <TrashBtn onClick={onDelete} />
-    </div>
-  );
-}
-
-/** A question can be long: the box grows with it. Only words to read (`lines`) can have more than one line. */
-function LabelBox({ label, value, lines, onChange, onFocus }: { label: string; value: string; lines?: boolean; onChange: (value: string) => void; onFocus?: () => void }) {
-  return (
-    <textarea
-      aria-label={label}
-      // For a browser that does not size the box to its text.
-      rows={value.split("\n").reduce((rows, text) => rows + Math.max(1, Math.ceil(text.length / 70)), 0)}
-      className="field-sizing-content w-full resize-none rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] px-3 py-2 font-sans text-[14px] leading-5 text-[#E4E4E7] outline-none focus:border-[#3B82F6]"
-      value={value}
-      onFocus={onFocus}
-      onChange={(event) => onChange(lines ? event.target.value : event.target.value.replace(/\n/g, " "))}
-    />
-  );
-}
-
-function SectionCard({
-  section,
-  allFields,
-  selectedFieldId,
-  onSelectField,
-  onChange,
-  onDelete,
-}: {
-  section: SafetyFormSection;
-  allFields: SafetyFormField[];
-  selectedFieldId: string | null;
-  onSelectField: (id: string) => void;
-  onChange: (next: SafetyFormSection) => void;
-  onDelete: () => void;
-}) {
-  function updateField(idx: number, next: SafetyFormField) {
-    const fields = section.fields.slice();
-    fields[idx] = next;
-    onChange({ ...section, fields });
-  }
-
-  function deleteField(idx: number) {
-    onChange({
-      ...section,
-      fields: section.fields.filter((_, i) => i !== idx),
-    });
-  }
-
-  function addField() {
-    const id = uid("f");
-    onChange({
-      ...section,
-      fields: [
-        ...section.fields,
-        {
-          id,
-          type: "TEXT",
-          label: "NEW FIELD",
-          placeholder: "WRITE INFO",
-        },
-      ],
-    });
-    onSelectField(id);
-  }
-
-  return (
-    <div className="flex gap-2 rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] p-4">
-      <DragHandle />
-      <div className="min-w-0 flex-1 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <input
-            className="w-full bg-transparent font-sans text-[13px] font-medium uppercase readable:normal-case text-[#E4E4E7] outline-none"
-            value={section.title}
-            onChange={(e) => onChange({ ...section, title: e.target.value })}
-          />
-          <div className="flex shrink-0 items-center gap-2">
-            <RequiredToggle
-              value={!!section.required}
-              onChange={(required) => onChange({ ...section, required })}
-            />
-            <TrashBtn onClick={onDelete} />
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          {section.fields.map((field, idx) => (
-            <FieldRow
-              key={field.id}
-              field={field}
-              asked={askedWhen(field, allFields)}
-              selected={selectedFieldId === field.id}
-              onSelect={() => onSelectField(field.id)}
-              onChange={(next) => updateField(idx, next)}
-              onDelete={() => deleteField(idx)}
-            />
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={addField}
-          className="action-link font-sans text-[12px] uppercase readable:normal-case"
-        >
-          + Add a question
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function FieldLibraryPanel({
-  library,
-  selectedField,
-  asked,
-  onAdd,
-  onUpdateField,
-}: {
-  library: SafetyFieldLibraryCategory[];
-  selectedField: SafetyFormField | null;
-  asked: string | null;
-  onAdd: (type: string, label: string) => void;
-  onUpdateField: (next: SafetyFormField) => void;
-}) {
-  const [tab, setTab] = React.useState<"library" | "field">(
-    "library",
-  );
-
-  React.useEffect(() => {
-    if (selectedField) setTab("field");
-  }, [selectedField?.id]);
-
-  return (
-    <aside className="flex w-full shrink-0 flex-col rounded-lg border-[0.5px] border-[#18181B] bg-[#141414] lg:sticky lg:top-3 lg:w-[280px] lg:self-start">
-      <div className="flex border-b-[0.5px] border-[#18181B]">
-        {(
-          [
-            ["library", "Add a question"],
-            ["field", "Question settings"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={cn(
-              "flex-1 px-2 py-3 font-sans text-[12px] uppercase readable:normal-case",
-              tab === id
-                ? "border-b-2 border-[#3B82F6] text-[#E4E4E7]"
-                : "text-[#A1A1AA]",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "library" ? (
-        <div className="max-h-[70vh] space-y-5 overflow-y-auto p-4">
-          {library.map((cat) => (
-            <div key={cat.category}>
-              <p className="mb-2 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-                {cat.category}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {cat.items.map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    onClick={() => onAdd(item.type, item.label)}
-                    className="rounded-lg border-[0.5px] border-[#18181B] bg-[#18181B] px-2 py-2.5 text-left font-sans text-[12px] uppercase readable:normal-case text-[#E4E4E7] transition hover:border-[#3B82F6]"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-3 p-4">
-          {selectedField ? (
-            <>
-              <LabelBox label="Question" value={selectedField.label} lines={selectedField.type === "STATIC_TEXT"} onChange={(label) => onUpdateField({ ...selectedField, label })} />
-              {asked ? (
-                <div className="space-y-1 font-sans text-[13px] leading-5 text-[#A1A1AA]">
-                  <p>{asked}</p>
-                  <button type="button" onClick={() => onUpdateField({ ...selectedField, visibleWhen: undefined })} className="action-link">
-                    Always ask it
-                  </button>
-                </div>
-              ) : null}
-              <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-                  Placeholder
-                </span>
-                <input
-                  className="h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
-                  value={selectedField.placeholder ?? ""}
-                  onChange={(e) =>
-                    onUpdateField({
-                      ...selectedField,
-                      placeholder: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-                  Type
-                </span>
-                <p className="font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7]">
-                  {selectedField.type}
-                </p>
-              </label>
-              <RequiredToggle
-                value={!!selectedField.required}
-                onChange={(required) =>
-                  onUpdateField({ ...selectedField, required })
-                }
-              />
-              {(selectedField.type === "DROPDOWN" ||
-                selectedField.type === "SINGLE_CHOICE" ||
-                selectedField.type === "MULTIPLE_CHOICES") && (
-                <label className="block space-y-1">
-                  <span className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
-                    Options (one per line)
-                  </span>
-                  <OptionsBox
-                    key={selectedField.id}
-                    options={selectedField.options ?? []}
-                    onChange={(options) => onUpdateField({ ...selectedField, options })}
-                    className="min-h-[100px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] uppercase readable:normal-case text-[#E4E4E7] outline-none"
-                  />
-                </label>
-              )}
-            </>
-          ) : (
-            <p className="font-sans text-[13px] text-[#A1A1AA]">
-              Choose a question to change its settings.
-            </p>
-          )}
-        </div>
-      )}
-    </aside>
-  );
-}
-
-/** Keeps the text as typed (a new empty line, a space at the end); the form gets the cleaned list. */
-function OptionsBox({ options, onChange, className }: { options: string[]; onChange: (options: string[]) => void; className: string }) {
-  const [text, setText] = React.useState(() => options.join("\n"));
-  return (
-    <textarea
-      className={className}
-      value={text}
-      onChange={(event) => {
-        setText(event.target.value);
-        onChange(event.target.value.split("\n").map((line) => line.trim()).filter(Boolean));
-      }}
-    />
-  );
-}
+import { FormEditor, MissingDialog, publishWords } from "./form-editor";
+import { FormReader } from "./form-reader";
+import { askedQuestions, formStatus } from "./safety-form-questions";
+import { FormSettings, FormVersions, WhereRequired, useDeleteDraft } from "./safety-form-tabs";
 
 const typeLabel = (type: string | null) => (type ? sentenceCase(type.replace(/_/g, " ")) : "Not recorded");
 
@@ -562,12 +196,6 @@ function NeededBy({ of }: { of: NonNullable<SafetyFormDetail["neededBy"]> }) {
   );
 }
 
-const newField = (type: string, label: string): SafetyFormField => {
-  const choices = ["DROPDOWN", "SINGLE_CHOICE", "MULTIPLE_CHOICES"].includes(type);
-  return { id: uid("f"), type, label, options: choices ? ["OPTION 1", "OPTION 2", "OPTION 3"] : undefined };
-};
-const newSection = (field: SafetyFormField): SafetyFormSection => ({ id: uid("sec"), title: "NEW SECTION", required: false, fields: [field] });
-
 /** One form for technicians: its questions as they get them, editing, publishing, the filed forms and the history. */
 export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const router = useRouter();
@@ -580,34 +208,24 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [form, setForm] = React.useState<SafetyFormDetail | null>(null);
-  const [title, setTitle] = React.useState("");
-  const [sections, setSections] = React.useState<SafetyFormSection[]>([]);
-  const [editing, setEditing] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [dirty, setDirty] = React.useState(false);
-  const [selectedFieldId, setSelectedFieldId] = React.useState<string | null>(null);
+  const [missing, setMissing] = React.useState<PhoneProblem[] | null>(null);
+  const [start, setStart] = React.useState<PhoneProblem | null>(null);
 
   useSetHeaderBreadcrumb(form?.title ? `Safety & Comp. / Forms / ${form.title}` : "Safety & Comp. / Forms");
   useSetHeaderActions(null, [formId]);
-
-  const show = React.useCallback((next: SafetyFormDetail) => {
-    setForm(next);
-    setTitle(next.title);
-    setSections(next.sections);
-    setDirty(false);
-  }, []);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      show((await safetyApi.getForm(formId)).data);
+      setForm((await safetyApi.getForm(formId)).data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load form");
     } finally {
       setLoading(false);
     }
-  }, [formId, show]);
+  }, [formId]);
 
   React.useEffect(() => {
     void load();
@@ -616,7 +234,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   async function act(step: () => Promise<{ data: SafetyFormDetail }>, said: string) {
     setBusy(true);
     try {
-      show((await step()).data);
+      setForm((await step()).data);
       toastSuccess(said);
       return true;
     } catch (err) {
@@ -627,38 +245,21 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
     }
   }
 
-  async function save() {
-    if (!form) return;
-    if (
-      live &&
-      !(await confirm(
-        `Publish your changes as ${versionName(form.nextVersion ?? "").toLowerCase()}? Technicians get it at once, and one that is started but not sent has to be looked at again. Forms already filed stay on the version they were filled in on.`,
-        { confirmLabel: "Publish the changes" },
-      ))
-    )
-      return;
-    if (await act(() => safetyApi.updateForm(form.id, { title: title.trim() || form.title, sections }), live ? "Your changes are on the phones" : "Form saved")) setEditing(false);
-  }
+  const edit = (at: PhoneProblem | null = null) => {
+    setMissing(null);
+    setStart(at);
+    pushUrl({ edit: "1", tab: "" });
+  };
 
-  async function stopEditing() {
-    if (!form) return;
-    if (dirty && !(await confirm("Leave without saving? Your changes to this form are lost.", { confirmLabel: "Leave without saving", destructive: true }))) return;
-    show(form);
-    setEditing(false);
-  }
+  const leave = () => {
+    setStart(null);
+    pushUrl({ edit: "" });
+  };
 
   async function publish() {
     if (!form) return;
-    const again = form.status === "ARCHIVED" && form.published;
-    const name = formText(form.title);
-    const who = form.managersOnly ? "admins and supervisors can open it and send it in, and technicians whose job requires it" : "every technician can open it and send it in, and it can be required on jobs";
-    if (
-      !(await confirm(`Put “${name}” ${again ? "back " : ""}on the phones${form.nextVersion ? ` as ${versionName(form.nextVersion).toLowerCase()}` : ""}? From then on ${who}.`, {
-        confirmLabel: again ? "Put back on the phones" : "Publish",
-      }))
-    )
-      return;
-    await act(() => safetyApi.publishForm(form.id), "It is on the phones now");
+    if (form.phoneCheck.length) return setMissing(form.phoneCheck);
+    if (await confirm(publishWords(form), { confirmLabel: back ? "Put back on the phones" : "Publish" })) await act(() => safetyApi.publishForm(form.id), "It is on the phones now");
   }
 
   async function archive() {
@@ -675,31 +276,22 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
     await act(() => safetyApi.archiveForm(form.id), live ? "It is off the phones now" : "The draft is archived");
   }
 
-  const change = (next: (sections: SafetyFormSection[]) => SafetyFormSection[]) => {
-    setSections(next);
-    setDirty(true);
-  };
-
-  function addLibraryField(type: string, label: string) {
-    const field = newField(type, label);
-    change((prev) => (prev.length ? prev.map((section, index) => (index === prev.length - 1 ? { ...section, fields: [...section.fields, field] } : section)) : [newSection(field)]));
-    setSelectedFieldId(field.id);
-  }
-
-  const allFields = sections.flatMap((section) => section.fields);
-  const asked = askedQuestions(sections);
-  const selectedField = allFields.find((field) => field.id === selectedFieldId) ?? null;
+  const asked = askedQuestions(form?.sections ?? []);
   const client = Boolean(form?.clientHistory);
   const live = form?.status === "ACTIVE";
   const needed = form?.neededBy && (form.neededBy.rules.length || form.neededBy.jobs.length) ? form.neededBy : null;
-  const unsaved = editing ? "Save or leave your changes first" : undefined;
+  const back = form?.status === "ARCHIVED" && form.published;
   const mayChange = !client && (live ? isAdmin : canManage);
-  const checked = usePhoneCheck(sections, editing);
+  const editing = useUrlValue("edit") === "1" && mayChange;
   const draft = useDeleteDraft(() => router.push("/safety/forms"));
 
   return (
     <OpsDetailStateGate loading={loading} skeleton={<RecordSkeleton what="the form" facts={4} tabs={3} left={[8]} right={[]} />} error={error} onRetry={() => void load()}>
-      {form ? (
+      {form && editing ? (
+        <div data-readable className="bg-shell p-3 !pt-0 sm:p-5">
+          <FormEditor form={form} isAdmin={isAdmin} start={start} onSaved={setForm} onLeave={leave} />
+        </div>
+      ) : form ? (
         <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
           <RecordHeader
             title={formText(form.title)}
@@ -719,24 +311,15 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
             }
             actions={
               <>
-                {mayChange && !editing ? (
-                  <DashboardToolbarButton
-                    onClick={() => {
-                      setTab("");
-                      setEditing(true);
-                    }}
-                  >
-                    Edit
-                  </DashboardToolbarButton>
-                ) : null}
+                {mayChange ? <DashboardToolbarButton onClick={() => edit()}>Edit</DashboardToolbarButton> : null}
                 {isAdmin && !client ? (
                   live ? (
-                    <DashboardToolbarButton disabled={busy || editing || Boolean(needed)} disabledReason={unsaved ?? (needed ? "A rule or an open job needs it" : undefined)} onClick={() => void archive()}>
+                    <DashboardToolbarButton disabled={busy || Boolean(needed)} disabledReason={needed ? "A rule or an open job needs it" : undefined} onClick={() => void archive()}>
                       Take off the phones
                     </DashboardToolbarButton>
                   ) : (
-                    <DashboardToolbarButton variant="primary" disabled={busy || editing || form.phoneCheck.length > 0} disabledReason={unsaved ?? (form.phoneCheck.length ? "The phone can't use it yet: the list below says why" : undefined)} onClick={() => void publish()}>
-                      {form.status === "ARCHIVED" && form.published ? "Put back on the phones" : "Publish"}
+                    <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void publish()}>
+                      {back ? "Put back on the phones" : "Publish"}
                     </DashboardToolbarButton>
                   )
                 ) : null}
@@ -755,60 +338,20 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
           {!client && form.status === "DRAFT" && !isAdmin ? <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">An admin puts a draft on the phones.</p> : null}
           {needed && isAdmin ? <NeededBy of={needed} /> : null}
           {live && canManage && !isAdmin ? <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">This form is on the phones, so only an admin can change it.</p> : null}
-          {!client && canManage && (editing ? checked : !live || form.phoneCheck.length > 0) ? <PhoneCheck problems={(editing && checked) || form.phoneCheck} /> : null}
+          {canManage && form.phoneCheck.length ? (
+            <p className="font-sans text-[14px] leading-5 text-[#FAC775]">
+              {form.phoneCheck.length === 1 ? "One thing is" : `${form.phoneCheck.length} things are`} missing before the phone can use it.{" "}
+              <button type="button" className="action-link" onClick={() => setMissing(form.phoneCheck)}>
+                See what
+              </button>
+            </p>
+          ) : null}
 
           {client ? (
             <>
               <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">{form.readOnlyReason}</p>
               <FormSubmissions formId={form.id} client />
             </>
-          ) : editing ? (
-            <div className="space-y-4">
-              <DashboardPanel className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <p className="max-w-2xl font-sans text-[14px] leading-5 text-[#A1A1AA]">
-                  {live ? `This form is on the phones, so your changes become ${versionName(form.nextVersion ?? "").toLowerCase()} and technicians get it at once. Forms already filed stay on the version they were filled in on.` : "Technicians see nothing of this until the form is published."}
-                </p>
-                <div className="flex gap-2">
-                  <DashboardToolbarButton disabled={busy} onClick={() => void stopEditing()}>
-                    Cancel
-                  </DashboardToolbarButton>
-                  <DashboardToolbarButton variant="primary" disabled={!dirty || busy} disabledReason={dirty ? undefined : "Nothing changed yet"} onClick={() => void save()}>
-                    {busy ? "Saving…" : live ? "Publish the changes" : "Save"}
-                  </DashboardToolbarButton>
-                </div>
-              </DashboardPanel>
-              <div className="flex min-w-0 flex-col-reverse gap-4 lg:flex-row">
-                <div className="min-w-0 flex-1 space-y-4">
-                  <LabelBox
-                    label="Name of the form"
-                    value={title}
-                    onChange={(value) => {
-                      setTitle(value);
-                      setDirty(true);
-                    }}
-                  />
-                  {sections.map((section, idx) => (
-                    <SectionCard
-                      key={section.id}
-                      section={section}
-                      allFields={allFields}
-                      selectedFieldId={selectedFieldId}
-                      onSelectField={setSelectedFieldId}
-                      onChange={(next) => change((prev) => prev.map((one, i) => (i === idx ? next : one)))}
-                      onDelete={() => change((prev) => prev.filter((_, i) => i !== idx))}
-                    />
-                  ))}
-                  <DashboardToolbarButton onClick={() => change((prev) => [...prev, newSection(newField("TEXT", "NEW FIELD"))])}>Add a section</DashboardToolbarButton>
-                </div>
-                <FieldLibraryPanel
-                  library={form.fieldLibrary}
-                  selectedField={selectedField}
-                  asked={selectedField && askedWhen(selectedField, allFields)}
-                  onAdd={addLibraryField}
-                  onUpdateField={(next) => change((prev) => prev.map((section) => ({ ...section, fields: section.fields.map((field) => (field.id === next.id ? next : field)) })))}
-                />
-              </div>
-            </div>
           ) : (
             <RecordTabs
               label={formText(form.title)}
@@ -819,8 +362,8 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                   id: "questions",
                   label: "Questions",
                   count: asked.length,
-                  empty: !allFields.length && { title: "No questions yet", why: "A form without questions can't be published." },
-                  render: () => <FormQuestions sections={form.sections} />,
+                  empty: !asked.length && { title: "No questions yet", why: "A form without questions can't be published.", action: mayChange && { label: "Add questions", onClick: () => edit() } },
+                  render: () => <FormReader title={form.title} sections={form.sections} />,
                 },
                 {
                   id: "filed",
@@ -841,6 +384,7 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
               ]}
             />
           )}
+          <MissingDialog problems={missing} sections={form.sections} onFix={mayChange ? edit : undefined} onClose={() => setMissing(null)} />
           {confirmDialog}
           {draft.dialog}
         </div>

@@ -221,8 +221,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/safety/forms",
-    breadcrumb: "Safety & Comp.",
-    pageTitle: "Form templates",
+    breadcrumb: "Safety & Comp. / Forms",
+    pageTitle: null,
   },
   {
     path: "/safety/incidents",
