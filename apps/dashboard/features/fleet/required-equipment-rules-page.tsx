@@ -12,9 +12,6 @@ import {
   DashboardPanel,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   useConfirm,
@@ -32,9 +29,12 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter, type Figure } from "@/features/records/figures";
 import { LinesSkeleton, PanelBones, TileBones } from "@/features/loading/skeletons";
 
 const LIST_DEFAULTS = { status: "", view: "grouped", page: "1", size: "25" };
+
+const LOOKS: Array<Pick<Figure, "kind">> = [{ kind: "rule" }, { kind: "job" }, { kind: "stopped" }, { kind: "customer" }];
 
 const STATUS_TABS = [
   { id: "", label: "All" },
@@ -413,18 +413,16 @@ export function RequiredEquipmentRulesPage() {
       ) : null}
 
       {kpi.length ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            {kpi.map((cell) => (
-              <DashboardStatCell
-                key={cell.title}
-                title={cell.title}
-                value={cell.value}
-                meta={cell.meta}
-              />
-            ))}
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={kpi.map(({ title, value, meta }, index) => ({
+            ...LOOKS[index],
+            label: title,
+            value,
+            note: meta,
+            // Only the active rules are a filter of this list.
+            ...(index ? null : onlyFilter({ status: "" }, params, q, ({ status }) => { setParams({ status, page: "1" }); setQ(""); })({ status: "ACTIVE" })),
+          }))}
+        />
       ) : loading ? (
         <TileBones kind="list" count={4} />
       ) : null}

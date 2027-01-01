@@ -10,15 +10,13 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSelectField,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type OshaCase, type OshaLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
@@ -151,7 +149,7 @@ export function OshaLogPage() {
   );
 
   if (!log && !failed)
-    return tab === "300" ? <ListSkeleton what="the OSHA log" heading tiles={4} icons filters={2} cols={12} /> : <RecordSkeleton what="the OSHA log" look="page" facts={0} left={[5, 4]} right={[6, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
+    return tab === "300" ? <ListSkeleton what="the OSHA log" heading tiles={[3, 5]} filters={2} cols={12} /> : <RecordSkeleton what="the OSHA log" look="page" facts={0} left={[5, 4]} right={[6, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />;
   if (!log) {
     return (
       <div className="space-y-2 overflow-x-hidden bg-[#09090B] p-5">
@@ -162,6 +160,10 @@ export function OshaLogPage() {
   }
   const summary = log.summary;
   const company = log.company;
+  const only = onlyFilter({ ...NO_FILTERS, chip: "" }, url, query, (next) => {
+    setUrl(next);
+    setQuery("");
+  });
   const filtered = Boolean(q || url.chip || url.classification || url.injury || url.location || url.privacy);
   const columns: DashboardDataTableColumn<OshaCase>[] = [
     { id: "case", header: "CASE #", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#A1A1AA]">{row.incidentId}</p>{row.history?.[0] ? <p className="text-[12px] text-[#A1A1AA]">{row.history[0].text} · {row.history[0].meta}</p> : null}</div> },
@@ -195,33 +197,31 @@ export function OshaLogPage() {
       </div>
       {tab === "300" ? (
         <>
-          <DashboardStatGrid>
-            <DashboardStatRow columns={4}>
-              <DashboardStatCell icon="document" title="TRIR" value={summary.trir == null ? "—" : summary.trir.toFixed(1)} meta={summary.trir == null && summary.unclassified ? `${summary.unclassified} INCIDENTS NOT YET CLASSIFIED` : summary.hours == null ? `NO HOURS ON FILE FOR ${log.year}` : summary.period} />
-              <DashboardStatCell icon="time" title="DART" value={summary.dart == null ? "—" : summary.dart.toFixed(1)} meta={`${summary.dartCases} DAYS-AWAY / RESTRICTED CASES`} />
-              <DashboardStatCell icon="alert" title={company.complete ? "RECORDABLES" : "RECORDABLES YTD"} value={String(summary.recordables)} meta={String(log.year)} />
-              <DashboardStatCell icon="folder" title="DAYS SINCE LAST" value={String(summary.daysSince ?? "—")} meta={summary.lastCase ? `RECORDABLE · ${summary.lastCase}` : "NO CASE ON THE LOG"} />
-            </DashboardStatRow>
-          </DashboardStatGrid>
+          <FigureRow
+            figures={[
+              { kind: "rate", label: "TRIR", value: summary.trir == null ? "—" : summary.trir.toFixed(1), note: summary.trir == null && summary.unclassified ? `${summary.unclassified} incidents not yet classified` : summary.hours == null ? `No hours on file for ${log.year}` : summary.period },
+              { kind: "rate", label: "DART", value: summary.dart == null ? "—" : summary.dart.toFixed(1), note: `${summary.dartCases} days-away / restricted cases` },
+              { kind: "date", label: "Days since last", value: String(summary.daysSince ?? "—"), note: summary.lastCase ? `Recordable · ${summary.lastCase}` : "No case on the log" },
+            ]}
+          />
           <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#A1A1AA]">
             {formula ? "Hide" : "Show"} how TRIR and DART are worked out
           </button>
           {formula ? <div className="whitespace-pre-line rounded-lg border-[0.5px] border-[#18181B] bg-[#1C1C1C] p-4 text-xs uppercase text-[#E4E4E7]">{summary.formula}</div> : null}
+          <FigureRow
+            figures={[
+              { label: company.complete ? "All recordables" : "All recordables YTD", value: String(summary.recordables), note: String(log.year), ...only({}) },
+              { kind: "date", label: "Days away", value: String(summary.chips.daysAway), ...only({ chip: "days-away" }) },
+              { kind: "person", label: "Restricted / transfer", value: String(summary.chips.restricted), ...only({ chip: "restricted" }) },
+              { kind: "form", label: "Other recordable", value: String(summary.chips.other), ...only({ chip: "other" }) },
+              { kind: "login", label: "Privacy cases", value: String(summary.chips.privacy), ...only({ chip: "privacy" }) },
+            ]}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search case #, employee, location..." className="w-full min-w-0 sm:w-auto sm:min-w-[240px] sm:flex-1" />
             <DashboardToolbarButton onClick={() => { setDraft({ classification: url.classification, injury: url.injury, location: url.location, privacy: url.privacy }); setOpen(true); }}>Filter</DashboardToolbarButton>
             <DashboardToolbarButton ref={yearRef} onClick={() => setYearOpen((value) => !value)}>Year: {year}</DashboardToolbarButton>
             <DashboardMenuPopover open={yearOpen} onClose={() => setYearOpen(false)} anchorRef={yearRef} items={log.years.map((item) => ({ id: String(item), label: String(item), onSelect: () => setUrl({ year: String(item) }) }))} />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: "days-away", label: `DAYS AWAY · ${summary.chips.daysAway}` },
-              { id: "other", label: `OTHER RECORDABLE · ${summary.chips.other}` },
-              { id: "restricted", label: `RESTRICTED / TRANSFER · ${summary.chips.restricted}` },
-              { id: "privacy", label: `PRIVACY CASES · ${summary.chips.privacy}` },
-            ].map((item) => (
-              <button key={item.id} type="button" onClick={() => setUrl({ chip: url.chip === item.id ? "" : item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-white"}`}>{item.label}</button>
-            ))}
           </div>
           <DashboardDataTable columns={columns} rows={log.items} getRowId={(row) => row.id} emptyMessage={filtered ? "No cases match this search or filter." : `No cases on the ${log.year} log.`} />
           <p className="text-[12px] uppercase text-[#A1A1AA]">

@@ -7,9 +7,10 @@ import { operationsApi, type RecurringSeriesRow } from "@/lib/operations-api";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
-import { FilterFigures, useRecordData } from "@/features/records/record-list";
+import { useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 
@@ -17,10 +18,10 @@ import { OpsDetailStateGate } from "./operations-states";
 const NEW_SERIES = "/operations/work-orders/new?repeat=1";
 const URL_DEFAULTS = { status: "", page: "1", pageSize: "25" };
 const FIGURES = [
-  { title: "All series", status: "ALL", meta: "Jobs that repeat" },
-  { title: "Active", status: "ACTIVE", meta: "Work orders can be made" },
-  { title: "Paused", status: "PAUSED", meta: "Nothing is made until resumed" },
-  { title: "Ended", status: "ENDED", meta: "Kept to look back at" },
+  { label: "All series", status: "ALL", about: "Jobs that repeat" },
+  { kind: "date", label: "Active", status: "ACTIVE", about: "Work orders can be made" },
+  { kind: "paused", label: "Paused", status: "PAUSED", about: "Nothing is made until resumed" },
+  { kind: "archived", label: "Ended", status: "ENDED", about: "Kept to look back at" },
 ] as const;
 
 /** A series that made all its work orders stays active, so that more can be added; it says so. */
@@ -158,10 +159,10 @@ function SeriesList() {
         />
       ) : (
         <>
-          <FilterFigures
-            figures={FIGURES.map(({ title, status, meta }) => {
+          <FigureRow
+            figures={FIGURES.map(({ status, ...figure }) => {
               const value = status === "ALL" ? "" : status;
-              return { title, value: counts[status].toLocaleString("en-US"), meta, on: url.status === value, onPick: () => setUrl({ status: url.status === value ? "" : value, page: "1" }) };
+              return { ...figure, value: counts[status].toLocaleString("en-US"), on: url.status === value, onPick: () => setUrl({ status: url.status === value ? "" : value, page: "1" }) };
             })}
           />
           <DashboardSearchInput

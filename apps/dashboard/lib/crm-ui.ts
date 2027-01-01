@@ -1,6 +1,3 @@
-import type { KpiCell } from "@/features/crm/crm-types";
-import { KPI_KEY_ORDER } from "@/features/crm/crm-constants";
-
 /**
  * Display rule for CRM metrics: no data → "—"; a real count of zero shows "0" (a dash read as missing data).
  */
@@ -17,35 +14,6 @@ export function formatPhone(raw?: string | null): string {
   const us = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
   if (us.length !== 10 || /[^\d\s().+-]/.test(value)) return value;
   return `(${us.slice(0, 3)}) ${us.slice(3, 6)}-${us.slice(6)}`;
-}
-
-/** Fill KPI shell cells from API count map (ordered keys, then remaining). */
-export function kpiCellsFromApi(
-  shell: KpiCell[],
-  kpiData: Record<string, number | string>,
-): KpiCell[] {
-  const keys = [
-    ...KPI_KEY_ORDER.filter((k) => k in kpiData),
-    ...Object.keys(kpiData).filter(
-      (k) => !KPI_KEY_ORDER.includes(k as (typeof KPI_KEY_ORDER)[number]),
-    ),
-  ];
-  return shell.map((cell, i) => {
-    const key = keys[i];
-    if (!key) return { ...cell, value: "—" };
-    return { ...cell, value: formatKpiValue(kpiData[key]) };
-  });
-}
-
-/** @deprecated use kpiCellsFromApi */
-export function mergeCrmKpi<T extends { value: string }>(
-  fallback: T[],
-  kpiData: Record<string, number>,
-): T[] {
-  return kpiCellsFromApi(
-    fallback as unknown as KpiCell[],
-    kpiData,
-  ) as unknown as T[];
 }
 
 export function toApiStatus(status: string) {

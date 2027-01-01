@@ -12,9 +12,10 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
@@ -211,9 +212,9 @@ function ContactList() {
   ];
 
   const n = (key: "isPrimary" | "hasPhone", value: string) => choices[key].find((choice) => choice.value === value)?.n ?? 0;
-  const figure = (title: string, value: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+  const figure = (label: string, value: number, about: string, patch: Partial<typeof NO_FIGURE>) => {
     const on = url.primary === (patch.primary ?? "") && url.hasPhone === (patch.hasPhone ?? "");
-    return { title, value: value.toLocaleString("en-US"), meta, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
+    return { label, value: value.toLocaleString("en-US"), about, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
   };
   const chips = [
     url.role ? { id: "role", label: `Job title: ${url.role}`, reset: { role: "" } } : null,
@@ -225,11 +226,11 @@ function ContactList() {
 
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
-      <FilterFigures
+      <FigureRow
         figures={[
           figure("All contacts", all, "People at your customers", {}),
-          figure("Main contacts", n("isPrimary", "true"), "The first person to call", { primary: "true" }),
-          figure("No phone number", n("hasPhone", "false"), "Nothing to call them on", { hasPhone: "false" }),
+          { kind: "star", ...figure("Main contacts", n("isPrimary", "true"), "The first person to call", { primary: "true" }) },
+          { kind: "phone", tone: "act", ...figure("No phone number", n("hasPhone", "false"), "Nothing to call them on", { hasPhone: "false" }) },
         ]}
       />
 

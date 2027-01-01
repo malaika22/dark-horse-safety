@@ -4,9 +4,6 @@ import * as React from "react";
 import {
   DashboardModal,
   DashboardPanelTitle,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
@@ -21,6 +18,7 @@ import { openListTab, useUrlParams, useUrlReady, useUrlValue } from "@/lib/use-u
 import { yardTodayYmd } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow } from "@/features/records/figures";
 import { OnCallRulesPage } from "@/features/settings/on-call-rules-page";
 import {
   AssignmentDetailModal,
@@ -120,7 +118,7 @@ export function OnCallPage() {
 
 const RotationBones = () => (
   <>
-    <TileBones kind="list" count={3} icons />
+    <TileBones kind="list" count={3} />
     <CalendarBones cell="min-h-[108px]" />
     <PanelBones lines={6} />
   </>
@@ -260,28 +258,13 @@ function Rotation() {
 
   return (
     <div className="space-y-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
-          <DashboardStatCell
-            title="On-Call Today"
-            value={data.kpis.onCallToday}
-            meta={data.kpis.onCallTodayMeta}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Unassigned Days"
-            value={String(data.kpis.unassignedDays)}
-            meta={data.kpis.unassignedMeta}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Swap Requests"
-            value={String(data.kpis.swapRequests)}
-            meta={data.kpis.swapMeta}
-            icon="time"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "phone", label: "On-call today", value: data.kpis.onCallToday, note: data.kpis.onCallTodayMeta },
+          { kind: "date", label: "Unassigned days", value: String(data.kpis.unassignedDays), note: data.kpis.unassignedMeta, tone: "act" },
+          { kind: "waiting", label: "Swap requests", value: String(data.kpis.swapRequests), note: data.kpis.swapMeta, tone: "act" },
+        ]}
+      />
 
       <section className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b-[0.5px] border-[#18181B] px-4 py-3">

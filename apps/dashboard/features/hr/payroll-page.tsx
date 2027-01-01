@@ -25,7 +25,7 @@ function PayrollSkeleton() {
       <HeadingBones />
       <TabBones count={3} />
       <PanelBones icon={false} lines={3} />
-      <TileBones kind="list" count={5} pairs />
+      <TileBones kind="dashboard" count={5} />
       <ToolbarBones />
       <TableBones cols={7} records />
     </Skeleton>

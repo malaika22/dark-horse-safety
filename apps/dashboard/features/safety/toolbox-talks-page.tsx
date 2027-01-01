@@ -2,15 +2,16 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type TalkSummary, type ToolboxTalk } from "@/lib/safety-records-api";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
-import { TileBones, ToolbarBones } from "@/features/loading/skeletons";
+import { TileBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Date" },
@@ -96,6 +97,10 @@ export function ToolboxTalksPage() {
     ) },
   ];
 
+  const only = onlyFilter({ ...NO_FILTERS, chip: "" }, url, q, (next) => {
+    update(next);
+    setQ("");
+  });
   const filtersOn = Boolean(q || url.chip || url.topic || url.facilitator || url.location || url.sign || url.range);
   const month = formatYardDate(`${yardTodayYmd().slice(0, 7)}-01`, { month: "short", year: "numeric" });
 
@@ -109,16 +114,17 @@ export function ToolboxTalksPage() {
         <Bone className="h-3 w-72 max-w-full" />
       )}
       {summary ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell icon="document" title="This month" value={String(summary.month)} meta={month} />
-            <DashboardStatCell icon="time" title="Attendance rate" value={summary.rate == null ? "—" : `${summary.rate}%`} meta={summary.rate == null ? `Expected: not recorded · ${summary.attendees} sign-ins` : `${summary.signed} of ${summary.expected} expected`} />
-            <DashboardStatCell icon="alert" title="Topics covered" value={String(summary.topics)} meta={`Across ${summary.meetings} meetings`} />
-            <DashboardStatCell icon="folder" title="Missing attendance" value={String(summary.missing)} meta={summary.missingMeta} />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All meetings", value: String(summary.meetings), ...only({}) },
+            { kind: "date", label: "This month", value: String(summary.month), note: month, ...only({ range: "month" }) },
+            { kind: "problem", label: "Missing attendance", value: String(summary.missing), note: summary.missingMeta, tone: "act", ...only({ chip: "missing" }) },
+            { kind: "person", label: "Attendance rate", value: summary.rate == null ? "—" : `${summary.rate}%`, note: summary.rate == null ? `Expected: not recorded · ${summary.attendees} sign-ins` : `${summary.signed} of ${summary.expected} expected` },
+            { kind: "training", label: "Topics covered", value: String(summary.topics), note: `Across ${summary.meetings} meetings` },
+          ]}
+        />
       ) : (
-        <TileBones kind="list" count={4} icons />
+        <TileBones kind="list" count={5} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search meeting, roster, topic, location, facilitator..." />
@@ -127,15 +133,6 @@ export function ToolboxTalksPage() {
           <DashboardSortMenu options={SORTS} field={url.sort} direction={url.dir as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(dir) => update({ dir })} showDirectionInTrigger={false} />
         </div>
       </div>
-      {summary ? (
-        <div className="flex flex-wrap gap-2">
-          {[["", "All"], ["missing", `Missing attendance · ${summary?.missing ?? 0}`]].map(([id, label]) => (
-            <button key={id || "all"} type="button" onClick={() => update({ chip: id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${url.chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
-          ))}
-        </div>
-      ) : (
-        <ToolbarBones search={false} filters={2} />
-      )}
       <DashboardDataTable
         columns={columns}
         rows={items}

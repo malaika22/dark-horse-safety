@@ -16,12 +16,13 @@ import {
 import { crmApi, downloadCsv, type CrmDashboardSummary } from "@/lib/crm-api";
 import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
 import { AMBER, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
-import { Change, Quiet, Tile, TileRow, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
+import { Change, Quiet, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
 import { PeriodPicker, dayText, rangeText, type PeriodPick } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
+import { FigureTiles } from "@/features/records/figures";
 import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 
 type Summary = CrmDashboardSummary;
@@ -49,24 +50,25 @@ function Tiles({ data }: { data: Summary }) {
   const to = lists(data);
   const onFile = "Balance on file, whatever the dates";
   return (
-    <TileRow>
-      {billed.billed !== null || billed.jobs ? (
-        <Tile
-          title="Billed"
-          value={billed.billed === null ? "Not billed yet" : money(billed.billed)}
-          to={billed.billed === null ? to.customers("jobs") : to.customers("billed")}
-          lines={[
+    <FigureTiles
+      main
+      tiles={[
+        (billed.billed !== null || billed.jobs) && {
+          kind: "bill",
+          label: "Billed",
+          value: billed.billed === null ? "Not billed yet" : money(billed.billed),
+          to: billed.billed === null ? to.customers("jobs") : to.customers("billed"),
+          notes: [
             billed.jobs ? <Link key="jobs" href={to.jobs()} className={link}>{count(billed.jobs, "job")}</Link> : null,
             <Change key="change" now={billed.billed} before={billed.before} />,
-          ]}
-        />
-      ) : null}
-      {customers.total ? (
-        <Tile
-          title="Customers with jobs"
-          value={customers.total.toLocaleString("en-US")}
-          to={to.customers("jobs")}
-          lines={[
+          ],
+        },
+        customers.total && {
+          kind: "customer",
+          label: "Customers with jobs",
+          value: customers.total.toLocaleString("en-US"),
+          to: to.customers("jobs"),
+          notes: [
             customers.newKnown ? (
               <React.Fragment key="split">
                 {customers.new ? <Link href={to.customers("new")} className={cn(link, "whitespace-nowrap")}>{customers.new} new</Link> : null}
@@ -75,27 +77,24 @@ function Tiles({ data }: { data: Summary }) {
               </React.Fragment>
             ) : null,
             <Change key="change" now={customers.total} before={customers.before} />,
-          ]}
-        />
-      ) : null}
-      {quoted.quotes ? (
-        <Tile title="Quoted" value={money(quoted.amount)} to={to.quotes()} lines={[count(quoted.quotes, "quote"), <Change key="change" now={quoted.amount} before={quoted.before} />]} />
-      ) : null}
-      {owed?.amount ? <Tile title="Owed to us" value={money(owed.amount)} to={to.owed} lines={[count(owed.customers, "customer"), onFile]} /> : null}
-      {owed && overdue?.amount ? (
-        <Tile
-          title="Overdue"
-          value={money(overdue.amount)}
-          to={to.overdue}
-          tone={AMBER}
-          lines={[
+          ],
+        },
+        quoted.quotes && { kind: "quote", label: "Quoted", value: money(quoted.amount), to: to.quotes(), notes: [count(quoted.quotes, "quote"), <Change key="change" now={quoted.amount} before={quoted.before} />] },
+        owed?.amount && { kind: "money", label: "Owed to us", value: money(owed.amount), to: to.owed, notes: [count(owed.customers, "customer"), onFile] },
+        owed && overdue?.amount && {
+          kind: "problem",
+          label: "Overdue",
+          value: money(overdue.amount),
+          to: to.overdue,
+          act: true,
+          notes: [
             count(overdue.customers, "customer"),
             overdue.oldestDays ? `Oldest ${count(overdue.oldestDays, "day")}` : null,
             owed.amount ? `${Math.round((overdue.amount / owed.amount) * 100)}% of what is owed` : null,
-          ]}
-        />
-      ) : null}
-    </TileRow>
+          ],
+        },
+      ]}
+    />
   );
 }
 

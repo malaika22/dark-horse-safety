@@ -6,15 +6,13 @@ import {
   DashboardBadge,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 export function LocationsPage() {
@@ -79,14 +77,14 @@ export function LocationsPage() {
         </div>
         ) : null}
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Locations" value={String(rows.length)} meta={`${rows.length - yards} BAYS / STORAGE`} />
-          <DashboardStatCell title="Active" value={String(active)} meta={`${rows.length - active} INACTIVE`} />
-          <DashboardStatCell title="Assets Held" value={String(assets)} meta={`AT ${holding} LOCATION${holding === 1 ? "" : "S"}`} />
-          <DashboardStatCell title="Yards" value={String(yards)} meta={`${rows.filter((row) => row.type === "YARD" && row.status === "ACTIVE").length} ACTIVE`} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "site", label: "Locations", value: String(rows.length), note: `${rows.length - yards} bays / storage` },
+          { kind: "done", label: "Active", value: String(active), note: `${rows.length - active} inactive` },
+          { kind: "equipment", label: "Assets held", value: String(assets), note: `At ${holding} location${holding === 1 ? "" : "s"}` },
+          { kind: "truck", label: "Yards", value: String(yards), note: `${rows.filter((row) => row.type === "YARD" && row.status === "ACTIVE").length} active` },
+        ]}
+      />
       <DashboardSearchInput placeholder="Search location or address" value={q} onChange={(e) => setQ(e.target.value)} />
       {/* Scrolls sideways on a phone instead of squeezing six columns into 375px. */}
       <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A]">

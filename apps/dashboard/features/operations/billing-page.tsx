@@ -11,9 +11,10 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { cycleDates } from "@/features/dashboard/cycle-heading";
 import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-picker";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { HeadingBones, SectionBones, Skeleton, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { HOURS_WORDS, OF_PERIOD, TO_DO, VIEWS, billingListWords, ticketHref, type BillingList } from "./billing-list";
 import { CreateInvoice, exportLines, InvoiceList } from "./invoices";
@@ -36,8 +37,6 @@ const SORTS = [
 const count = (n: number) => n.toLocaleString("en-US");
 const hours = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
 const quiet = "text-[#A1A1AA]";
-/** The only colour in the table: somebody in the office has to act. */
-const act = "text-[#FFB900]";
 const plainLink = "no-underline hover:underline focus-visible:underline";
 
 /** The tickets ticked for one invoice: they are all of one customer. */
@@ -121,6 +120,18 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
   return columns.filter((column) => column !== false);
 }
 
+const LOOKS: Partial<Record<BillingViewId, Pick<Figure, "kind" | "tone">>> = {
+  ready: { kind: "done" },
+  po: { kind: "paused", tone: "act" },
+  approval: { kind: "waiting", tone: "act" },
+  noticket: { kind: "job" },
+  invoiced: { kind: "bill" },
+  lines: { kind: "problem" },
+  hours: { kind: "hours" },
+  discount: { kind: "price" },
+  noinvoice: { kind: "stopped" },
+};
+
 export function BillingPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
@@ -134,10 +145,10 @@ const LOADING = (
   <Skeleton what="billing" look="records">
     <HeadingBones actions={2} />
     <SectionBones>
-      <TileBones kind="list" pairs count={5} />
+      <TileBones kind="list" count={5} />
     </SectionBones>
     <SectionBones>
-      <TileBones kind="list" pairs count={5} />
+      <TileBones kind="list" count={6} />
     </SectionBones>
     <ToolbarBones filters={3} />
     <TableBones records cols={8} />
@@ -192,9 +203,9 @@ function Billing() {
   const href = (row: BillingItem) => (view === "noticket" ? `/operations/work-orders/${row.id}` : ticketHref(row.id, settings));
   /** Pressing a view that is on goes back to all tickets. */
   const pick = (next: BillingViewId) => filter({ view: next === view ? "all" : next, hours: "", status: "" });
-  const figure = (id: BillingViewId, meta: (n: { amount: number; n: number }) => string = ({ amount }) => money(amount)) => {
+  const figure = (id: BillingViewId, note: (n: { amount: number; n: number }) => string = ({ amount }) => money(amount)): Figure => {
     const found = data.views.find((one) => one.id === id) ?? { n: 0, amount: 0 };
-    return { title: VIEWS[id].title, value: count(found.n), meta: found.n ? meta(found) : "None", on: id === view, onPick: () => pick(id) };
+    return { ...LOOKS[id], label: VIEWS[id].title, value: count(found.n), note: found.n ? note(found) : null, on: id === view, onPick: () => pick(id) };
   };
   const filtered = Boolean(q || customerId || data.hours);
   const which = !period
@@ -259,14 +270,13 @@ function Billing() {
 
       <section className="space-y-2">
         <h2 className="font-sans text-[16px] font-[590] leading-6 text-[#E4E4E7]">To do, on every date</h2>
-        <FilterFigures
-          parts
+        <FigureRow
           figures={[
             figure("ready"),
             figure("po"),
             figure("approval", ({ amount }) => `${money(amount)}${data.returned ? `, ${count(data.returned)} with the technician` : ""}`),
             figure("noticket", () => "No amount yet"),
-            { title: "Invoices to send", value: count(toSend.n ?? 0), meta: toSend.n ? money(toSend.amount) : "None", on: false, onPick: () => showInvoices("prepared") },
+            { kind: "email", label: "Invoices to send", value: count(toSend.n ?? 0), note: toSend.n ? money(toSend.amount) : null, tone: "act", onPick: () => showInvoices("prepared") },
           ]}
         />
       </section>
@@ -282,7 +292,7 @@ function Billing() {
             onPick={(cycle) => filter({ cycle })}
           />
         </div>
-        <FilterFigures parts figures={OF_PERIOD.map((id) => figure(id))} />
+        <FigureRow figures={OF_PERIOD.map((id) => figure(id))} />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">

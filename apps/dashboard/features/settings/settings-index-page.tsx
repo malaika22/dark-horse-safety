@@ -17,7 +17,8 @@ import {
 import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { AdminOnlyNote, useIsAdmin } from "./settings-frame";
-import { AMBER, Icon, Pill, RED, SectionHead, StatCard } from "@/features/dashboard/cockpit-ui";
+import { Icon, Pill, SectionHead } from "@/features/dashboard/cockpit-ui";
+import { FigureTiles } from "@/features/records/figures";
 import {
   settingsApi,
   type AccessAuditPage,
@@ -141,12 +142,15 @@ export function SettingsIndexPage() {
       <AdminOnlyNote />
       <section>
         <SectionHead title="Configuration health" href="/settings/company-profile" action={isAdmin ? "Finish setup" : "View"} />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={CheckmarkCircle02Icon} title="Form templates" value={forms?.length ?? "—"} meta={`${formsAt("ACTIVE")} on the phones · ${formsAt("DRAFT")} drafts`} />
-          <StatCard icon={UserGroupIcon} title="Logins" value={logins?.total ?? "—"} tone={logins?.needAttention ? AMBER : undefined} meta={isAdmin ? `${logins?.needAttention ?? "—"} to look at` : "Admins only"} />
-          <StatCard icon={LockIcon} title="Failed logins" value={failedLogins} tone={failedLogins > 0 ? RED : undefined} meta="Last 7 days" />
-          <StatCard icon={Link04Icon} title="Integrations" value={integrations?.length ?? "—"} meta={`${liveIntegrations} live`} />
-        </div>
+        <FigureTiles
+          main
+          tiles={[
+            { kind: "form", label: "Form templates", value: String(forms?.length ?? "—"), notes: [`${formsAt("ACTIVE")} on the phones · ${formsAt("DRAFT")} drafts`] },
+            { kind: "login", label: "Logins", value: String(logins?.total ?? "—"), act: Boolean(logins?.needAttention), notes: [isAdmin ? `${logins?.needAttention ?? "—"} to look at` : "Admins only"] },
+            { kind: "problem", label: "Failed logins", value: String(failedLogins), act: true, notes: ["Last 7 days"] },
+            { kind: "phone", label: "Integrations", value: String(integrations?.length ?? "—"), notes: [`${liveIntegrations} live`] },
+          ]}
+        />
       </section>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">

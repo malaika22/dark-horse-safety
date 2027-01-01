@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
-import { DashboardPanel } from "@dark-horse-safety/ui";
 
 /** Shared building blocks for the Figma "cockpit" style dashboards (Figma 1765:60229). */
 export const GREEN = "#00C950";
@@ -99,45 +98,6 @@ export function Row({
         {value}
       </span>
     </div>
-  );
-}
-
-/** Small stat card: title + icon, big number, caption. */
-export function StatCard({
-  title,
-  value,
-  meta,
-  tone,
-  href,
-  icon,
-}: {
-  title: string;
-  value: React.ReactNode;
-  meta?: React.ReactNode;
-  tone?: string;
-  href?: string;
-  icon?: IconSvgElement;
-}) {
-  const body = (
-    <DashboardPanel className="flex h-full flex-col gap-1.5 px-4 py-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-sans text-[13px] uppercase leading-5 text-[#E4E4E7]">{title}</p>
-        {icon ? <Icon icon={icon} color="#E4E4E7" /> : null}
-      </div>
-      <div className="flex flex-col gap-1">
-        <p className="font-sans text-[20px] font-[450] uppercase leading-7 tracking-[-0.01em]" style={{ color: tone ?? "#E4E4E7" }}>
-          {value}
-        </p>
-        {meta ? <p className="font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]">{meta}</p> : null}
-      </div>
-    </DashboardPanel>
-  );
-  return href ? (
-    <Link href={href} className="block">
-      {body}
-    </Link>
-  ) : (
-    body
   );
 }
 

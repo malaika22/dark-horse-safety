@@ -10,10 +10,11 @@ import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
+import { FigureTiles } from "@/features/records/figures";
 import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 import { AMBER, SectionHead, money } from "./cockpit-ui";
 import { CycleHeading } from "./cycle-heading";
-import { Change, JobsToLookAt, Quiet, ShortLists, Tile, TileRow, count, href, shortMoney } from "./dashboard-parts";
+import { Change, JobsToLookAt, Quiet, ShortLists, count, href, shortMoney } from "./dashboard-parts";
 import { dayText, rangeText } from "./period-picker";
 
 /** The lists behind the numbers, each filtered so that it adds up to the number it is opened from. */
@@ -36,28 +37,39 @@ function Tiles({ data }: { data: MainDashboard }) {
   const compared = (now: number | null, before: number | null, words: (n: number) => string) =>
     data.period.isCurrent && before ? `${words(before)} in the cycle before` : <Change now={now} before={before} />;
   return (
-    <TileRow>
-      {billed.value !== null ? <Tile title="Billed" value={money(billed.value)} to={to.billed} lines={[compared(billed.value, billed.before, money)]} /> : null}
-      {jobs.value ? <Tile title="Jobs" value={jobs.value.toLocaleString("en-US")} to={to.jobs()} lines={[compared(jobs.value, jobs.before, String)]} /> : null}
-      {worked.value ? (
-        <Tile title="Hours on timesheets" value={hours(worked.value)} to={canManage ? to.hours : undefined} lines={[count(worked.people, "person", "people"), compared(worked.value, worked.before, hours)]} />
-      ) : null}
-      {gross?.value ? (
-        <Tile
-          title="Gross payroll"
-          value={money(gross.value)}
-          to={href("/hr/payroll", { cycle: data.period.id })}
-          lines={[
+    <FigureTiles
+      main
+      tiles={[
+        billed.value !== null && { kind: "bill", label: "Billed", value: money(billed.value), to: to.billed, notes: [compared(billed.value, billed.before, money)] },
+        jobs.value && { kind: "job", label: "Jobs", value: jobs.value.toLocaleString("en-US"), to: to.jobs(), notes: [compared(jobs.value, jobs.before, String)] },
+        worked.value && {
+          kind: "hours",
+          label: "Hours on timesheets",
+          value: hours(worked.value),
+          to: canManage ? to.hours : null,
+          notes: [count(worked.people, "person", "people"), compared(worked.value, worked.before, hours)],
+        },
+        gross?.value && {
+          kind: "pay",
+          label: "Gross payroll",
+          value: money(gross.value),
+          to: href("/hr/payroll", { cycle: data.period.id }),
+          notes: [
             `${count(gross.people, "person", "people")}, ${gross.source === "PAY_CHECKS" ? "from pay checks" : "from hours and pay rates, no pay checks yet"}`,
             gross.withoutPay ? `Not known for ${count(gross.withoutPay, "person", "people")}` : compared(gross.value, gross.before, money),
-          ]}
-        />
-      ) : null}
-      {owed.amount ? <Tile title="Owed to us now" value={money(owed.amount)} to={to.owed} lines={[count(owed.customers, "customer"), "Balance on file"]} /> : null}
-      {overdue.amount ? (
-        <Tile title="Overdue now" value={money(overdue.amount)} to={to.overdue} tone={AMBER} lines={[count(overdue.customers, "customer"), overdue.oldestDays ? `Oldest ${count(overdue.oldestDays, "day")}` : null]} />
-      ) : null}
-    </TileRow>
+          ],
+        },
+        owed.amount && { kind: "money", label: "Owed to us now", value: money(owed.amount), to: to.owed, notes: [count(owed.customers, "customer"), "Balance on file"] },
+        overdue.amount && {
+          kind: "problem",
+          label: "Overdue now",
+          value: money(overdue.amount),
+          to: to.overdue,
+          act: true,
+          notes: [count(overdue.customers, "customer"), overdue.oldestDays ? `Oldest ${count(overdue.oldestDays, "day")}` : null],
+        },
+      ]}
+    />
   );
 }
 

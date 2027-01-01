@@ -9,9 +9,6 @@ import {
   DashboardPagination,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -34,6 +31,7 @@ import {
 import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { useDebouncedValue, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { FigureRow } from "@/features/records/figures";
 import { LinesSkeleton, ListSkeleton } from "@/features/loading/skeletons";
 
 function statusTone(v?: string | null) {
@@ -212,7 +210,7 @@ export function PurchaseOrdersPage() {
     [],
   );
 
-  if (!loaded) return <ListSkeleton what="purchase orders" tiles={5} icons filters={3} cols={8} />;
+  if (!loaded) return <ListSkeleton what="purchase orders" tiles={5} filters={3} cols={8} />;
   if (error && !kpi)
     return <OpsLoadFailedState className="m-5" description={error} onRetry={() => setVersion((v) => v + 1)} />;
 
@@ -221,35 +219,27 @@ export function PurchaseOrdersPage() {
   return (
     <div className="space-y-5 bg-[#09090B] p-5">
       {kpi ? (
-        <DashboardStatGrid>
-          <DashboardStatRow>
-            <DashboardStatCell title="POs On Record" value={String(kpi.total)} meta={kpi.totalAmountLabel} icon="document" />
-            <DashboardStatCell
-              title="Received"
-              value={kpi.received == null ? "—" : String(kpi.received)}
-              meta={kpi.received == null ? "NOT ON CLIENT FORMS" : `AWAITING ${kpi.awaiting ?? 0}`}
-              icon="time"
-            />
-            <DashboardStatCell
-              title="Billed Back"
-              value={String(kpi.billedBack)}
-              meta={`${kpi.billedBackAmountLabel} · ${kpi.notBilled} NOT BILLED`}
-              icon="folder"
-            />
-            <DashboardStatCell
-              title="Before Invoice"
-              value={kpi.missingBeforeInvoice == null ? "—" : String(kpi.missingBeforeInvoice)}
-              meta={kpi.missingBeforeInvoice == null ? "NOT ON CLIENT FORMS" : "APP POS TO CHECK"}
-              icon="alert"
-            />
-            <DashboardStatCell
-              title={`Over ${kpi.overThresholdLabel.replace(/\.00$/, "")}`}
-              value={String(kpi.overThreshold)}
-              meta={kpi.needApproval ? `${kpi.needApproval} NEED APPROVAL` : "ALL APPROVED"}
-              icon="alert"
-            />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "bill", label: "POs on record", value: String(kpi.total), note: kpi.totalAmountLabel },
+            { kind: "money", label: "Billed back", value: String(kpi.billedBack), note: `${kpi.billedBackAmountLabel} · ${kpi.notBilled} not billed` },
+            { kind: "done", label: "Received", value: kpi.received == null ? "—" : String(kpi.received), note: kpi.received == null ? "Not on client forms" : `Awaiting ${kpi.awaiting ?? 0}` },
+            {
+              kind: "problem",
+              label: "Before invoice",
+              value: kpi.missingBeforeInvoice == null ? "—" : String(kpi.missingBeforeInvoice),
+              note: kpi.missingBeforeInvoice == null ? "Not on client forms" : "App POs to check",
+              tone: "act",
+            },
+            {
+              kind: "waiting",
+              label: `Over ${kpi.overThresholdLabel.replace(/\.00$/, "")}`,
+              value: String(kpi.overThreshold),
+              note: kpi.needApproval ? `${kpi.needApproval} need approval` : "All approved",
+              tone: kpi.needApproval ? "act" : undefined,
+            },
+          ]}
+        />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">

@@ -8,9 +8,6 @@ import {
   DashboardDataTable,
   DashboardPagination,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardMenuPopover,
   DashboardToolbarButton,
   cn,
@@ -31,6 +28,7 @@ import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { formatYardDate } from "@/lib/yard-time";
 import { dayText, rangeText } from "@/features/dashboard/period-picker";
 import { FilterChip } from "@/features/records/record-list";
+import { FigureRow } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 function approvalTone(v?: string | null) {
@@ -296,7 +294,7 @@ export function SalesTicketsPage() {
 
   // The full-page states are for the first load only: a refetch keeps the search box mounted and focused.
   if (!loaded && loading) {
-    return <ListSkeleton what="sales tickets" tiles={4} icons filters={4} cols={9} />;
+    return <ListSkeleton what="sales tickets" tiles={4} filters={4} cols={9} />;
   }
   if (!loaded && loadError) {
     return (
@@ -311,14 +309,14 @@ export function SalesTicketsPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {kpi ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell title="Approved Value" value={`$${Math.round(kpi.approvedValue).toLocaleString("en-US")}`} meta="All tickets" icon="document" />
-            <DashboardStatCell title="Hours Billed" value={hours1(kpi.billedHours)} meta={`${hours1(kpi.workedHours)} worked · ${hours1(kpi.underbilledHours)} worked, not billed`} icon="time" />
-            <DashboardStatCell title="Hours Match" value={kpi.matched.toLocaleString("en-US")} meta={`of ${kpi.compared.toLocaleString("en-US")} billed by the hour, with time`} icon="folder" />
-            <DashboardStatCell title="Not Approved Yet" value={kpi.notApproved.toLocaleString("en-US")} meta={kpi.returned ? `${kpi.returned.toLocaleString("en-US")} with the technician` : "Nobody has to correct one"} icon="alert" />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "money", label: "Approved value", value: `$${Math.round(kpi.approvedValue).toLocaleString("en-US")}`, note: "All tickets" },
+            { kind: "waiting", label: "Not approved yet", value: kpi.notApproved.toLocaleString("en-US"), note: kpi.returned ? `${kpi.returned.toLocaleString("en-US")} with the technician` : "Nobody has to correct one", tone: "act" },
+            { kind: "hours", label: "Hours billed", value: hours1(kpi.billedHours), note: `${hours1(kpi.workedHours)} worked · ${hours1(kpi.underbilledHours)} worked, not billed` },
+            { kind: "done", label: "Hours match", value: kpi.matched.toLocaleString("en-US"), note: `Of ${kpi.compared.toLocaleString("en-US")} billed by the hour, with time` },
+          ]}
+        />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">

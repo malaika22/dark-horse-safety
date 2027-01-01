@@ -46,50 +46,6 @@ export function DashboardMetaList({ children, className }: DashboardMetaListProp
   return <ul className={cn("min-w-0", className)}>{children}</ul>;
 }
 
-export interface DashboardMetricItem {
-  label: string;
-  value: string;
-}
-
-export interface DashboardMetricGridProps {
-  items: DashboardMetricItem[];
-  className?: string;
-  columns?: 2 | 3 | 4;
-}
-
-/** Compact metric tiles (account summary RT / OT / etc.). */
-export function DashboardMetricGrid({
-  items,
-  className,
-  columns = 2,
-}: DashboardMetricGridProps) {
-  return (
-    <div
-      className={cn(
-        "grid gap-3",
-        columns === 2 && "grid-cols-2",
-        columns === 3 && "grid-cols-3",
-        columns === 4 && "grid-cols-2 sm:grid-cols-4",
-        className,
-      )}
-    >
-      {items.map((item) => (
-        <div
-          key={item.label}
-          className="rounded-lg border-[0.5px] border-divider bg-[#18181B] px-3 py-3"
-        >
-          <p className="font-sans text-[12px] font-normal uppercase leading-none text-[#A1A1AA]">
-            {item.label}
-          </p>
-          <p className="mt-2 font-sans text-[16px] font-[590] uppercase leading-none text-[#E4E4E7] md:text-[18px]">
-            {item.value}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export interface DashboardPageHeaderProps {
   title: string;
   subtitle?: string;

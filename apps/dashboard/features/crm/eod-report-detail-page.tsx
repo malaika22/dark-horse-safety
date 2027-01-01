@@ -7,9 +7,6 @@ import {
   DashboardBadge,
   DashboardMenuPopover,
   DashboardModal,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
@@ -35,6 +32,7 @@ import {
 } from "./eod-flow-modals";
 import { repDayActivitiesHref } from "./eod-reports-page";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow } from "@/features/records/figures";
 import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type ThreadComment = {
@@ -894,31 +892,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         </span>
       </div>
 
-      {/* KPI row */}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Activities"
-            value={String(totalActs ?? 0)}
-            icon="lightning"
-          />
-          <DashboardStatCell
-            title="Calls"
-            value={String(calls ?? 0)}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Visits"
-            value={String(visits ?? 0)}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Meetings"
-            value={String(meetings ?? 0)}
-            icon="folder"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "date", label: "Activities", value: String(totalActs ?? 0) },
+          { kind: "call", label: "Calls", value: String(calls ?? 0) },
+          { kind: "visit", label: "Visits", value: String(visits ?? 0) },
+          { kind: "meeting", label: "Meetings", value: String(meetings ?? 0) },
+        ]}
+      />
 
       {/* Main grid */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">

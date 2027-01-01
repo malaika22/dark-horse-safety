@@ -17,9 +17,6 @@ import {
   DashboardSaveViewsModal,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardTablePrimaryCell,
   DashboardToolbarButton,
   DashboardToolbarIcons,
@@ -31,8 +28,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { eodRepLabel, mapEodReportRow } from "@/lib/crm-mappers";
-import { formatYardDate } from "@/lib/yard-time";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
+import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
+import { formatKpiValue } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
@@ -40,7 +37,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { EOD_KPI_SHELL, EOD_SORT_OPTIONS } from "./crm-constants";
+import { EOD_SORT_OPTIONS } from "./crm-constants";
 import type { EodReportRow } from "./crm-types";
 import {
   EodSendReminderModal,
@@ -48,6 +45,7 @@ import {
 } from "./eod-flow-modals";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 function shortRepName(rep?: {
@@ -610,10 +608,11 @@ export function EodReportsPage() {
     extraParams,
   });
 
-  const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(EOD_KPI_SHELL, kpiData),
-    [kpiData],
-  );
+  const only = onlyFilter(DEFAULT_EOD_FILTERS, appliedFilters, query, (next) => {
+    setAppliedFilters(next);
+    setDraftFilters(next);
+    setQuery("");
+  });
 
   const bulkOpen = selectedIds.length > 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -1084,13 +1083,15 @@ export function EodReportsPage() {
       skeleton={<ListSkeleton what="end-of-day reports" tiles={5} filters={4} cols={12} />}
     >
     <div className="space-y-5 overflow-x-hidden bg-shell p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "form", label: "Due today", value: formatKpiValue(kpiData.today), about: "Reports due", ...only({ dateFrom: yardTodayYmd() }) },
+          { kind: "waiting", label: "Missing", value: formatKpiValue(kpiData.pending), about: "Not submitted", tone: "act", ...only({ status: "PENDING" }) },
+          { kind: "done", label: "Submitted", value: formatKpiValue(kpiData.submitted), note: "Today" },
+          { kind: "call", label: "Team activities", value: formatKpiValue(kpiData.activities), note: "This week" },
+          { kind: "money", label: "Team pipeline", value: formatKpiValue(kpiData.pipeline), note: "This week" },
+        ]}
+      />
 
       {bulkOpen ? (
         <DashboardBulkSelectBar

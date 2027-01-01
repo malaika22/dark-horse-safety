@@ -12,12 +12,8 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
-  cn,
   personCase,
   sentenceCase,
   useConfirm,
@@ -52,6 +48,7 @@ import {
   useUrlReady,
   useUrlSearch,
 } from "@/lib/use-url-search";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORT_OPTIONS = [
@@ -105,7 +102,16 @@ const canRaiseRepair = (row: FleetInspection) =>
 
 /** "MISSING" is the stored word for an inspection without a result. */
 const filterWords = (value: string) => (value === "MISSING" || value === "NOT_DONE" ? "No result" : sentenceCase(value.replace(/_/g, " ")));
-const columnsFor = (cells: number) => (Math.min(5, Math.max(1, cells)) as 1 | 2 | 3 | 4 | 5);
+const LOOKS: Record<string, Pick<Figure, "kind" | "tone">> = {
+  COMPLETE: { kind: "done" },
+  NEEDS_REVIEW: { kind: "waiting", tone: "act" },
+  NO_NEWER_PASS: { kind: "problem", tone: "act" },
+  REPAIR_RAISED: { kind: "repair" },
+  PASSED_SINCE: { kind: "safety" },
+  REVIEWED: { kind: "person" },
+  EXPIRED: { kind: "date" },
+  MISSING: { kind: "stopped" },
+};
 
 export function InspectionsPage() {
   const router = useRouter();
@@ -393,27 +399,16 @@ export function InspectionsPage() {
 
   return (
     <div data-readable className="space-y-5 bg-[#09090B] p-3 sm:p-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={columnsFor(kpi.length)}>
-          {kpi.map((cell) => {
-            const key = cell.filterKey ?? "";
-            const active = Boolean(key && statusFilter === key);
-            return (
-              <button
-                key={cell.title}
-                type="button"
-                onClick={() => key && applyStatusFilter(key)}
-                className={cn(
-                  "text-left transition-colors",
-                  active && "border-b-2 border-[#E4E4E7]",
-                )}
-              >
-                <DashboardStatCell title={sentenceCase(cell.title)} value={cell.value} meta={cell.meta && sentenceCase(cell.meta)} />
-              </button>
-            );
-          })}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={kpi.map(({ title, value, meta, filterKey: key = "" }) => ({
+          ...LOOKS[key],
+          label: sentenceCase(title),
+          value,
+          [meta?.includes("%") ? "note" : "about"]: meta && sentenceCase(meta),
+          on: statusFilter === key,
+          onPick: () => applyStatusFilter(key),
+        }))}
+      />
 
       {bulkOpen && canManage ? (
         <DashboardBulkSelectBar

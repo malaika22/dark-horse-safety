@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Bone, BoneRows, DashboardPanel, DashboardStatGrid, DashboardStatRow, cn } from "@dark-horse-safety/ui";
+import { Bone, BoneRows, DashboardPanel, cn } from "@dark-horse-safety/ui";
 
 /**
  * Loading screens in the shape of the page they stand for.
@@ -62,35 +62,33 @@ export function ToolbarBones({ filters = 2, search = true }: { filters?: number;
   );
 }
 
-function TileBone({ icons }: { icons?: boolean }) {
-  return (
-    <div className="px-4 py-3.5">
-      <div className={cn("flex items-center justify-between gap-3", icons ? "h-8" : "h-5")}>
-        <Bone className="h-3 w-24" />
-        {icons ? <Bone className="h-8 w-8 shrink-0 rounded-[8px]" /> : null}
-      </div>
-      <Bone className="mb-1 mt-2.5 h-5 w-16" />
-      <Bone className="mb-0.5 mt-1 h-2.5 w-28 max-w-full" />
-    </div>
-  );
-}
+const WIDTHS = ["w-24", "w-36", "w-44", "w-32", "w-40"];
 
-/** The figures on top of a page: every skeleton draws them with this. `list`: one strip of cells. `dashboard`: each figure is its own panel. */
-export function TileBones({ count, kind, icons, pairs }: { /** Several numbers are several rows. */ count: number | number[]; kind: "list" | "dashboard"; /** The square icon of each figure. */ icons?: boolean; /** Two in a row on a phone. */ pairs?: boolean }) {
+/** The figures on top of a page: every skeleton draws them with this. `list`: the slim buttons of FigureRow. `dashboard`: the divided panel of FigureTiles. */
+export function TileBones({ count, kind }: { /** Several numbers are several rows. */ count: number | number[]; kind: "list" | "dashboard" }) {
   if (kind === "dashboard")
     return (
-      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
-        {[count].flat().map((n) => times(n, (i) => <DashboardPanel key={i}><TileBone /></DashboardPanel>))}
+      <div className="flex flex-wrap gap-px overflow-hidden rounded-lg border border-[#27272A] bg-[#27272A]">
+        {[count].flat().map((n) => times(n, (i) => (
+          <div key={i} className="min-w-0 grow basis-[150px] bg-[#18181B] px-3 py-2.5 lg:basis-0">
+            <div className="flex items-center gap-2">
+              <Bone className="size-[26px] shrink-0 rounded-lg" />
+              <Bone className="h-4 w-14" />
+            </div>
+            <Bone className="mb-[3px] mt-[7px] h-3 w-24 max-w-full" />
+            <Bone className="mb-[3px] mt-[5px] h-2.5 w-28 max-w-full" />
+          </div>
+        )))}
       </div>
     );
   return (
-    <DashboardStatGrid>
+    <div className="space-y-1.5">
       {[count].flat().map((n, row) => (
-        <DashboardStatRow key={row} columns={Math.min(n, 5) as 1 | 2 | 3 | 4 | 5} className={cn(pairs && "grid-cols-2", n >= 7 ? "xl:grid-cols-7" : n === 6 && "xl:grid-cols-6")}>
-          {times(n, (i) => <TileBone key={i} icons={icons} />)}
-        </DashboardStatRow>
+        <div key={row} className="flex flex-wrap gap-1.5">
+          {times(n, (i) => <Bone key={i} className={cn("h-[34px] rounded-lg", WIDTHS[i % WIDTHS.length])} />)}
+        </div>
       ))}
-    </DashboardStatGrid>
+    </div>
   );
 }
 
@@ -260,13 +258,11 @@ export function CalendarBones({ rows = 5, days = 7, lead, cell = "min-h-[96px]" 
 /* Whole pages */
 
 /** A list page. Every number left out is a part the page does not have; `children` stand in place of the table (cards, a calendar). */
-export function ListSkeleton({ what, look = "page", className, heading, tabs, tiles, icons, filters, filterTabs, cols, rows, records = look === "records", children }: Base & {
+export function ListSkeleton({ what, look = "page", className, heading, tabs, tiles, filters, filterTabs, cols, rows, records = look === "records", children }: Base & {
   heading?: boolean;
   /** Tabs above everything. */
   tabs?: number;
   tiles?: number | number[];
-  /** The figures have the square icon. */
-  icons?: boolean;
   /** Buttons next to the search box. */
   filters?: number;
   /** Tabs between the figures and the search box. */
@@ -281,7 +277,7 @@ export function ListSkeleton({ what, look = "page", className, heading, tabs, ti
     <Skeleton what={what} look={look} className={className}>
       {tabs ? <TabBones count={tabs} /> : null}
       {heading ? <HeadingBones /> : null}
-      {tiles ? <TileBones kind="list" count={tiles} icons={icons} pairs={records || look === "records"} /> : null}
+      {tiles ? <TileBones kind="list" count={tiles} /> : null}
       {filterTabs ? <TabBones count={filterTabs} /> : null}
       {filters === undefined ? null : <ToolbarBones filters={filters} />}
       {cols ? <TableBones cols={cols} rows={rows} records={records} /> : null}
@@ -338,7 +334,7 @@ export function RecordSkeleton({ what, look = "records", className, media, facts
       ) : (
         <HeadingBones badges />
       )}
-      {tiles ? <TileBones kind="list" count={tiles} icons /> : null}
+      {tiles ? <TileBones kind="list" count={tiles} /> : null}
       {tabs ? <TabBones count={tabs} /> : null}
       {children ?? (
         <div className={cn("grid grid-cols-1 items-start gap-4", right.length > 0 && columns)}>

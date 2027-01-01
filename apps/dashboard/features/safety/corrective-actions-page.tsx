@@ -11,9 +11,6 @@ import {
   DashboardSearchInput,
   DashboardSelectField,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   type DashboardBadgeVariant,
   type DashboardDataTableColumn,
@@ -21,13 +18,14 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type ActionSummary, type CorrectiveAction } from "@/lib/safety-records-api";
 import { settingsApi } from "@/lib/settings-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
-import { TileBones, ToolbarBones } from "@/features/loading/skeletons";
+import { TileBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "overdue", label: "Overdue first, then due date" },
@@ -161,6 +159,10 @@ export function CorrectiveActionsPage() {
   ];
 
   const current = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
+  const only = onlyFilter({ ...NO_FILTERS, view: "" }, state, q, (next) => {
+    setState(next);
+    setQ("");
+  });
   const filtered = Boolean(q || source || status || owner || due || verify);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -170,16 +172,18 @@ export function CorrectiveActionsPage() {
         <Bone className="h-3 w-72 max-w-full" />
       )}
       {summary ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell icon="lightning" title="Open" value={String(summary.open)} meta={`${summary.pending} pending closure`} />
-            <DashboardStatCell icon="time" title="Due this week" value={String(summary.week)} meta={summary.weekMeta === "—" ? "—" : summary.weekMeta.split(" · ").map((day) => formatYardDate(day)).join(" · ")} />
-            <DashboardStatCell icon="alert" title="Overdue" value={String(summary.overdue)} meta={summary.overdueMeta} valueClassName="text-[#D45B5B]" />
-            <DashboardStatCell icon="document" title="Closed" value={String(summary.closed)} meta={`Verified · ${summary.recorded} recorded on incident forms, not verified`} />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All actions", value: String(summary.all), ...only({ view: "all" }) },
+            { kind: "rule", label: "Open", value: String(summary.open), note: `${summary.pending} pending closure`, ...only({}) },
+            { kind: "problem", label: "Overdue", value: String(summary.overdue), note: summary.overdue ? `most overdue ${summary.overdueMeta}` : null, tone: "act", ...only({ status: "OVERDUE" }) },
+            { kind: "date", label: "Due this week", value: String(summary.week), note: summary.week ? summary.weekMeta.split(" · ").map((day) => formatYardDate(day)).join(" · ") : null, ...only({ due: "week" }) },
+            { kind: "done", label: "Closed", value: String(summary.closed), about: "Verified", ...only({ view: "closed" }) },
+            { kind: "form", label: "Recorded on form", value: String(summary.recorded), about: "Recorded on incident forms, not verified", ...only({ view: "recorded" }) },
+          ]}
+        />
       ) : (
-        <TileBones kind="list" count={4} icons />
+        <TileBones kind="list" count={6} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput containerClassName="min-w-[220px]" value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search CA #, description, owner, source..." />
@@ -188,15 +192,6 @@ export function CorrectiveActionsPage() {
           <DashboardSortMenu options={SORTS} field={sort} direction={dir as DashboardSortDirection} directionFormat="long" onFieldChange={(next) => setState({ sort: next })} onDirectionChange={(next) => setState({ dir: next })} showDirectionInTrigger={false} />
         </div>
       </div>
-      {summary ? (
-        <div className="flex flex-wrap gap-2">
-          {VIEWS.map((item) => (
-            <button key={item.id || "open"} type="button" onClick={() => setState({ view: item.id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${view === item.id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{item.label} · {item.count(summary)}</button>
-          ))}
-        </div>
-      ) : (
-        <ToolbarBones search={false} filters={5} />
-      )}
       {summary && summary.overdue > 0 && !view ? (
         <div className="flex items-center justify-between rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">
           <span>{summary.overdue} corrective action{summary.overdue === 1 ? " is" : "s are"} overdue — most overdue {summary.overdueMeta}</span>

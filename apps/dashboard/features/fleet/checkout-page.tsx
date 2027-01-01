@@ -8,9 +8,6 @@ import {
   DashboardFilterTabs,
   DashboardModal,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardDateInput,
 } from "@dark-horse-safety/ui";
@@ -22,6 +19,7 @@ import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { FigureRow } from "@/features/records/figures";
 import { ListSkeleton, PanelBones } from "@/features/loading/skeletons";
 
 const field =
@@ -265,30 +263,14 @@ export function CheckoutPage() {
         ) : null}
       </div>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Available to check out"
-            value={String(available.length)}
-            meta={blocked ? `${blocked} CAN'T BE ISSUED` : "READY TO ISSUE"}
-          />
-          <DashboardStatCell
-            title="Checked out"
-            value={String(out.length + reportOut.length)}
-            meta={reportOut.length ? `${out.length} IN APP · ${reportOut.length} ON FORMS` : "ON A TECHNICIAN"}
-          />
-          <DashboardStatCell
-            title="Overdue return"
-            value={String(overdue.length)}
-            meta={overdue[0]?.checkoutDue ? `OLDEST DUE ${formatYardDate(overdue[0].checkoutDue)}` : "NONE PAST DUE"}
-          />
-          <DashboardStatCell
-            title="Check-ins"
-            value={String(returned.length + returnsTotal)}
-            meta={`${returned.length} IN APP · ${returnsTotal} ON FORMS`}
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "done", label: "Available to check out", value: String(available.length), note: blocked ? `${blocked} can't be issued` : "Ready to issue" },
+          { kind: "person", label: "Checked out", value: String(out.length + reportOut.length), note: reportOut.length ? `${out.length} in app · ${reportOut.length} on forms` : "On a technician" },
+          { kind: "problem", label: "Overdue return", value: String(overdue.length), note: overdue[0]?.checkoutDue ? `Oldest due ${formatYardDate(overdue[0].checkoutDue)}` : "None past due", tone: "act" },
+          { kind: "equipment", label: "Check-ins", value: String(returned.length + returnsTotal), note: `${returned.length} in app · ${returnsTotal} on forms` },
+        ]}
+      />
 
       {available.length ? (
         <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">

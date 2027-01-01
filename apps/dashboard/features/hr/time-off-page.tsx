@@ -9,9 +9,6 @@ import {
   DashboardDrawer,
   DashboardMenuPopover,
   DashboardPagination,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -26,6 +23,7 @@ import {
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import {
   ApproveTimeOffModal,
   DenyTimeOffModal,
@@ -199,7 +197,6 @@ export function TimeOffPage() {
   // The API refuses approve/deny to other roles and leaves out the leave type and reason; don't offer them either.
   const canDecide = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
   const urlReady = useUrlReady();
-  const [loading, setLoading] = React.useState(true);
   const [loadedOnce, setLoadedOnce] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -240,7 +237,6 @@ export function TimeOffPage() {
   React.useEffect(() => {
     if (!urlReady) return;
     let cancelled = false;
-    setLoading(true);
     setError(null);
     void (async () => {
       try {
@@ -267,8 +263,6 @@ export function TimeOffPage() {
           setError(err instanceof Error ? err.message : "Failed to load");
           setRows([]);
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -445,10 +439,15 @@ export function TimeOffPage() {
     }
   }
 
+  const only = onlyFilter(DEFAULT_FILTERS, filters, search, (next) => {
+    setUrl({ ...next, page: "1", view: "list" });
+    setSearch("");
+  });
+
   // Full-page loader only before the first answer; later loads keep the page (and the search box focus).
   if (!loadedOnce && !error) {
     return (
-      <ListSkeleton what="time off" tiles={5} icons filterTabs={2} filters={4} cols={view === "calendar" ? undefined : columns.length}>
+      <ListSkeleton what="time off" tiles={5} filterTabs={2} filters={4} cols={view === "calendar" ? undefined : columns.length}>
         {view === "calendar" ? <CalendarBones /> : null}
       </ListSkeleton>
     );
@@ -468,40 +467,15 @@ export function TimeOffPage() {
   return (
     <>
       <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-        <DashboardStatGrid>
-          <DashboardStatRow columns={5}>
-            <DashboardStatCell
-              title="Pending"
-              value={String(kpi.pending)}
-              meta={kpi.pendingMeta}
-              icon="lightning"
-            />
-            <DashboardStatCell
-              title="Approved"
-              value={String(kpi.approved)}
-              meta={kpi.approvedMeta}
-              icon="document"
-            />
-            <DashboardStatCell
-              title="Denied"
-              value={String(kpi.denied)}
-              meta={kpi.deniedMeta}
-              icon="alert"
-            />
-            <DashboardStatCell
-              title="Upcoming"
-              value={String(kpi.upcoming)}
-              meta={kpi.upcomingMeta}
-              icon="folder"
-            />
-            <DashboardStatCell
-              title="Cover Needed"
-              value={String(kpi.coverageNeeded)}
-              meta={kpi.coverageNeededMeta}
-              icon="document"
-            />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "waiting", label: "Pending", value: String(kpi.pending), about: kpi.pendingMeta, tone: "act", ...only({ status: "PENDING" }) },
+            { kind: "problem", label: "Cover needed", value: String(kpi.coverageNeeded), about: kpi.coverageNeededMeta, tone: "act", ...only({ coverage: "NEEDED" }) },
+            { kind: "done", label: "Approved", value: String(kpi.approved), about: kpi.approvedMeta, ...only({ status: "APPROVED" }) },
+            { kind: "stopped", label: "Denied", value: String(kpi.denied), about: kpi.deniedMeta, ...only({ status: "DENIED" }) },
+            { kind: "date", label: "Upcoming", value: String(kpi.upcoming), about: kpi.upcomingMeta },
+          ]}
+        />
 
         <div className="flex flex-col gap-3">
           <div className="inline-flex w-fit rounded-lg bg-[#18181B] p-0.5">

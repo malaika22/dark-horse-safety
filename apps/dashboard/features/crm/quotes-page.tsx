@@ -30,7 +30,7 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { count, plainSubject, quoteStatus } from "./quote-parts";
@@ -45,6 +45,7 @@ import {
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 async function fileToBase64(file: File): Promise<string> {
@@ -907,31 +908,31 @@ function QuoteList() {
   );
 }
 
-const AFTER_FIGURES: Array<{ value: CrmAfterQuote; title: string; meta: string }> = [
-  { value: "JOB", title: "Became a job", meta: "Work order made" },
-  { value: "SAME_ITEMS", title: "Likely job found", meta: "Same item and price" },
-  { value: "LATER", title: "Other job since", meta: "No item in common" },
-  { value: "NONE", title: "No job since", meta: "Customer had none" },
+const AFTER_FIGURES: Array<{ value: CrmAfterQuote } & Pick<Figure, "kind" | "label" | "about" | "tone">> = [
+  { value: "JOB", kind: "done", label: "Became a job", about: "Work order made", tone: "good" },
+  { value: "SAME_ITEMS", kind: "job", label: "Likely job found", about: "Same item and price" },
+  { value: "LATER", kind: "date", label: "Other job since", about: "No item in common" },
+  { value: "NONE", kind: "stopped", label: "No job since", about: "Customer had none" },
 ];
 
 /** Every figure is a filter, and shows the number of quotes it gives. One with no quotes is left out. */
 function Figures({ data, url, onPick }: { data: CrmQuoteFilters; url: Filters; onPick: (patch: Partial<typeof NO_FIGURE>) => void }) {
   const n = (key: keyof typeof NO_FIGURE, value: string) => data.choices[key].find((choice) => choice.value === value)?.n ?? 0;
-  const figures: Array<{ title: string; n: number; value?: string; meta: string; patch: Partial<typeof NO_FIGURE> }> = [
-    { title: "All quotes", n: data.all, meta: `${money(data.allAmount)} in all`, patch: {} },
-    { title: "To follow up", n: n("followUp", "yes"), meta: "Recent, no job since", patch: { followUp: "yes" } },
-    ...AFTER_FIGURES.map(({ value, title, meta }) => ({ title, n: n("after", value), meta, patch: { after: value } })),
+  const figures: Array<{ n: number; patch: Partial<typeof NO_FIGURE> } & Omit<Figure, "value">> = [
+    { label: "All quotes", n: data.all, note: money(data.allAmount), patch: {} },
+    { kind: "waiting", label: "To follow up", n: n("followUp", "yes"), about: "Recent, no job since", tone: "act", patch: { followUp: "yes" } },
+    ...AFTER_FIGURES.map(({ value, ...figure }) => ({ ...figure, n: n("after", value), patch: { after: value } })),
     // Every client quote is "sent": said on the rows. Any other status comes from this app.
-    ...data.choices.status.filter(({ value }) => value !== "SENT").map(({ value }) => ({ title: quoteStatus(value).label, n: n("status", value), meta: "Set in this app", patch: { status: value } })),
+    ...data.choices.status.filter(({ value }) => value !== "SENT").map(({ value }) => ({ kind: "quote" as const, label: quoteStatus(value).label, n: n("status", value), about: "Set in this app", patch: { status: value } })),
   ];
   const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
   return (
-    <FilterFigures
+    <FigureRow
       figures={figures
         .filter((figure, index) => !index || figure.n || isOn(figure.patch))
-        .map((figure) => {
-          const on = isOn(figure.patch);
-          return { title: figure.title, value: figure.n.toLocaleString("en-US"), meta: figure.meta, on, onPick: () => onPick(on ? {} : figure.patch) };
+        .map(({ n, patch, ...figure }) => {
+          const on = isOn(patch);
+          return { ...figure, value: n.toLocaleString("en-US"), on, onPick: () => onPick(on ? {} : patch) };
         })}
     />
   );

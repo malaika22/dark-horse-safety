@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { DashboardPanel, nameCase } from "@dark-horse-safety/ui";
+import { nameCase } from "@dark-horse-safety/ui";
 import type { DashboardJobs } from "@/lib/operations-api";
 import { RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { ShortList } from "@/features/records/short-list";
@@ -33,35 +32,6 @@ export function Change({ now, before, short }: { now: number | null; before: num
       {text}
       {short ? "" : pct === 0 ? " as before" : " than before"}
     </span>
-  );
-}
-
-/** Tiles next to each other on a desktop, two in a row on a phone. */
-export const TileRow = ({ children }: { children: React.ReactNode }) => (
-  <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 max-lg:[&>*:last-child:nth-child(odd)]:col-span-full lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">{children}</div>
-);
-
-const valueClass = "w-fit max-w-full truncate text-[20px] font-[450] leading-7 tracking-[-0.01em] text-[#E4E4E7]";
-
-export function Tile({ title, value, to, lines, tone }: { title: string; value: string; to?: string; lines: React.ReactNode[]; tone?: string }) {
-  return (
-    <DashboardPanel className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5 font-sans">
-      <h3 className="text-[13px] leading-5 text-[#E4E4E7]">{title}</h3>
-      {to ? (
-        <Link href={to} className={`${valueClass} underline-offset-4 hover:underline focus-visible:underline`} style={{ color: tone }}>
-          {value}
-        </Link>
-      ) : (
-        <p className={valueClass} style={{ color: tone }}>
-          {value}
-        </p>
-      )}
-      <div className="space-y-0.5 text-[13px] leading-5 text-[#A1A1AA]">
-        {lines.filter(Boolean).map((line, i) => (
-          <p key={i}>{line}</p>
-        ))}
-      </div>
-    </DashboardPanel>
   );
 }
 

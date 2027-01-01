@@ -20,10 +20,11 @@ import { toastApiError } from "@/lib/toast";
 import { openListTab, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
-import { FilterChoice, FilterFigures, RecordLoad, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { AssignTrainingModal, CertificateRecordModal } from "@/features/hr/training-modals";
 import { HeadingBones, Skeleton, TabBones, TableBones, TableSkeleton, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { SseForms, SsePairs } from "./training-sse";
@@ -66,7 +67,7 @@ type Certificate = HrTrainingDashboard["widgets"]["certificates"]["added"][numbe
 
 const RecordBones = () => (
   <>
-    <TileBones kind="list" count={3} pairs />
+    <TileBones kind="list" count={3} />
     <ToolbarBones filters={3} />
     <TableBones cols={6} records />
   </>
@@ -198,11 +199,7 @@ function Records({ totals, manager }: { totals: HrTrainingDashboard | null; mana
   }
   const { items, total } = list.data;
   const groups = choices.data.people;
-  const figures = [
-    { id: "", title: "Our people", n: groups.employees, meta: plural(groups.employeePeople, "person", "people") },
-    { id: "outside", title: "Outside trainees", n: groups.outside, meta: `${plural(groups.outsidePeople, "person", "people")}, not on our payroll` },
-    { id: "all", title: "Everyone", n: groups.everyone, meta: "Our people and outside trainees" },
-  ];
+  const figure = (id: string, n: number, words: Omit<Figure, "value">): Figure => ({ ...words, value: count(n), on: people === id, onPick: () => filter({ people: people === id ? "" : id }) });
 
   return (
     <div className="space-y-4">
@@ -211,7 +208,13 @@ function Records({ totals, manager }: { totals: HrTrainingDashboard | null; mana
           {plural(totals.kpis.activeEmployees, "active employee")}, {totals.kpis.enrolledLabel}. {plural(totals.kpis.expiringSoon, "record")} {totals.kpis.expiringSoon === 1 ? "expires" : "expire"} in the next 30 days. {totals.kpis.dueLabel}.
         </p>
       ) : null}
-      <FilterFigures parts figures={figures.map(({ id, title, n, meta }) => ({ title, value: count(n), meta, on: people === id, onPick: () => filter({ people: id }) }))} />
+      <FigureRow
+        figures={[
+          figure("all", groups.everyone, { label: "Everyone", about: "Our people and outside trainees" }),
+          figure("", groups.employees, { kind: "person", label: "Our people", note: plural(groups.employeePeople, "person", "people") }),
+          figure("outside", groups.outside, { kind: "customer", label: "Outside trainees", note: plural(groups.outsidePeople, "person", "people"), about: "Not on our payroll" }),
+        ]}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput

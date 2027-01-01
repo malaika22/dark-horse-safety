@@ -3,13 +3,9 @@
 import * as React from "react";
 import {
   DashboardBadge,
-  DashboardFilterTabs,
   DashboardPagination,
   DashboardPanel,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardTextField,
   type DashboardBadgeVariant,
 } from "@dark-horse-safety/ui";
@@ -20,6 +16,7 @@ import { RecordLoad } from "@/features/records/record-list";
 import { formatYardDate, formatYardTime, yardTodayYmd } from "@/lib/yard-time";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { CardBones, Skeleton, TileBones } from "@/features/loading/skeletons";
 
 const STATUS: Record<CompliancePacket["status"], { label: string; variant: DashboardBadgeVariant }> = {
@@ -27,13 +24,7 @@ const STATUS: Record<CompliancePacket["status"], { label: string; variant: Dashb
   READY: { label: "Generated", variant: "success" },
   SENT: { label: "Marked sent", variant: "info" },
 };
-const STATUS_TABS = [
-  { id: "all", label: "All" },
-  { id: "not_generated", label: "Not generated" },
-  { id: "ready", label: "Generated" },
-  { id: "sent", label: "Marked sent" },
-];
-/** Month, status tab and page as they sit in the URL ("" month = the last month with work orders). */
+/** Month, status and page as they sit in the URL ("" month = the last month with work orders). */
 const URL_DEFAULTS = { period: "", status: "all", page: "1", pageSize: "24" };
 
 const meta = "font-sans text-[12px] uppercase leading-4 text-[#A1A1AA]";
@@ -128,6 +119,10 @@ export function CompliancePacketsPage() {
   const k = data?.kpi;
   const filtered = Boolean(q) || url.status !== "all";
   const label = data?.periodLabel ?? period;
+  const only = onlyFilter({ status: "all" }, url, query, (next) => {
+    setUrl({ ...next, page: "1" });
+    setQuery("");
+  });
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -141,16 +136,16 @@ export function CompliancePacketsPage() {
       </p>
 
       {k ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell title="Customers" value={String(k.customers)} meta={`With work orders in ${label}`} icon="document" />
-            <DashboardStatCell title="Not generated" value={String(k.notGenerated)} meta="No packet built yet" icon="time" />
-            <DashboardStatCell title="Generated" value={String(k.ready)} meta="Built, not marked sent" icon="lightning" />
-            <DashboardStatCell title="Marked sent" value={String(k.sent)} meta="Sent outside the app" icon="folder" />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All customers", value: String(k.customers), about: `With work orders in ${label}`, ...only({}) },
+            { kind: "waiting", label: "Not generated", value: String(k.notGenerated), about: "No packet built yet", tone: "act", ...only({ status: "not_generated" }) },
+            { kind: "form", label: "Generated", value: String(k.ready), about: "Built, not marked sent", ...only({ status: "ready" }) },
+            { kind: "email", label: "Marked sent", value: String(k.sent), about: "Sent outside the app", ...only({ status: "sent" }) },
+          ]}
+        />
       ) : loadError && !loading ? null : (
-        <TileBones kind="list" count={4} icons />
+        <TileBones kind="list" count={4} />
       )}
 
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
@@ -172,7 +167,6 @@ export function CompliancePacketsPage() {
             }}
           />
         </div>
-        <DashboardFilterTabs className="md:w-auto" tabs={STATUS_TABS} value={url.status} onChange={(status) => setUrl({ status, page: "1" })} />
       </div>
 
       {!data ? (

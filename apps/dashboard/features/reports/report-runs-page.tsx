@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type HubRun } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { pushUrl, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { TileBones } from "@/features/loading/skeletons";
 
 function tone(status: string): DashboardBadgeVariant {
@@ -36,6 +37,14 @@ export function ReportRuns() {
     }).catch((error) => toastApiError(error)).finally(() => setLoaded(true));
   }, [query, report, status, triggered, sort]);
 
+  // The figures count the runs of every report.
+  const only = onlyFilter({ report: "", status: "", triggered: "" }, { report, status, triggered }, query, (next) => {
+    setStatus(next.status);
+    setTriggered(next.triggered);
+    setQuery("");
+    if (report) pushUrl({ report: "", q: "" });
+  });
+
   const columns: DashboardDataTableColumn<HubRun>[] = [
     { id: "date", header: "Date", cell: (row) => <div><p>{row.date}</p><p className="text-[12px] text-[#A1A1AA]">{row.time}</p></div> },
     { id: "report", header: "Report", cell: (row) => <div><p className="text-white">{row.report}</p><p className="text-[12px] text-[#A1A1AA]">{row.reportId}</p></div> },
@@ -50,16 +59,16 @@ export function ReportRuns() {
   return (
     <div className="space-y-5">
       {loaded ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell icon="lightning" title="Total runs" value={String(summary.total)} meta="All runs" />
-            <DashboardStatCell icon="document" title="Ready" value={String(summary.delivered)} meta="Built and available" />
-            <DashboardStatCell icon="alert" className={summary.failed > 0 ? "!bg-[#460809]" : undefined} title="Failed" value={String(summary.failed)} meta="Open a failed run to retry it" />
-            <DashboardStatCell icon="time" title="Generating" value={String(summary.generating)} meta="Still building" />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All runs", value: String(summary.total), ...only({}) },
+            { kind: "done", label: "Ready", value: String(summary.delivered), about: "Built and available", tone: "good", ...only({ status: "READY" }) },
+            { kind: "problem", label: "Failed", value: String(summary.failed), about: "Open a failed run to retry it", tone: "bad", ...only({ status: "FAILED" }) },
+            { kind: "waiting", label: "Generating", value: String(summary.generating), about: "Still building", ...only({ status: "GENERATING" }) },
+          ]}
+        />
       ) : (
-        <TileBones kind="list" count={4} icons />
+        <TileBones kind="list" count={4} />
       )}
       <div className="flex flex-wrap gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search runs..." className="min-w-[220px] flex-1" />

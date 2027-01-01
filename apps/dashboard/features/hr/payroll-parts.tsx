@@ -25,6 +25,7 @@ import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-p
 import { FilterChoice, RecordLoad, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, FigureTiles, type FigureTile } from "@/features/records/figures";
 import { TableSkeleton } from "@/features/loading/skeletons";
 import { leftToDo, people } from "./payroll-left";
 import { hours } from "./time-words";
@@ -431,60 +432,42 @@ function Figures({ kpi, on, onExceptions }: { kpi: HrPayrollKpi; on: boolean; on
   const { hours: sum, grossParts } = kpi;
   const leave = sum.holiday + sum.sick + sum.vacation + sum.pto;
   const parts = (list: Array<[number, string]>) => list.filter(([n]) => n).map(([n, what]) => `${hours(n)} ${what}`);
-  const tiles: Array<{ title: string; value: string; lines: Array<string | null | false> } | false | 0> = [
+  const tiles: Array<FigureTile | false | 0> = [
     sum.worked && {
-      title: "Worked hours",
+      kind: "hours",
+      label: "Worked hours",
       value: hours(sum.worked),
-      lines: kpi.withTimesheet ? parts([[sum.job, "on jobs"], [sum.otherWork, "other work and training"]]) : ["From the pay checks"],
+      notes: kpi.withTimesheet ? parts([[sum.job, "on jobs"], [sum.otherWork, "other work and training"]]) : ["From the pay checks"],
     },
     sum.overtime && {
-      title: kpi.overtimeFromChecks ? "Overtime" : "Overtime, calculated",
+      kind: "rate",
+      label: kpi.overtimeFromChecks ? "Overtime" : "Overtime, calculated",
       value: hours(sum.overtime),
-      lines: ["Part of the worked hours", !kpi.overtimeFromChecks && `Over ${kpi.weeklyLimit} h in a week`],
+      notes: ["Part of the worked hours", !kpi.overtimeFromChecks && `Over ${kpi.weeklyLimit} h in a week`],
     },
-    leave && { title: "Leave", value: hours(leave), lines: parts([[sum.holiday, "holiday"], [sum.sick, "sick"], [sum.vacation, "vacation"], [sum.pto, "paid time off"]]) },
-    sum.other && { title: "Other hours", value: hours(sum.other), lines: ["The pay checks do not say what for"] },
+    leave && { kind: "date", label: "Leave", value: hours(leave), notes: parts([[sum.holiday, "holiday"], [sum.sick, "sick"], [sum.vacation, "vacation"], [sum.pto, "paid time off"]]) },
+    sum.other && { kind: "other", label: "Other hours", value: hours(sum.other), notes: ["The pay checks do not say what for"] },
     sum.paid && {
-      title: "Paid hours",
+      kind: "bill",
+      label: "Paid hours",
       value: hours(sum.paid),
-      lines: [`On ${kpi.checks.toLocaleString("en-US")} pay ${kpi.checks === 1 ? "check" : "checks"}`, Boolean(kpi.withTimesheet) && difference(sum.paid, sum.total)],
+      notes: [`On ${kpi.checks.toLocaleString("en-US")} pay ${kpi.checks === 1 ? "check" : "checks"}`, Boolean(kpi.withTimesheet) && difference(sum.paid, sum.total)],
     },
     {
-      title: "Gross",
+      kind: "pay",
+      label: "Gross",
       value: kpi.gross,
-      lines: [
+      notes: [
         ...(grossParts ? [`${grossParts.regular} regular, ${grossParts.overtime} overtime`, `${grossParts.leave} leave, ${grossParts.other} other`] : [kpi.checks ? "From the pay checks" : "Approved job hours × pay rate"]),
         kpi.withoutPay > 0 && `Not known for ${people(kpi.withoutPay)}`,
       ],
     },
   ];
-  const tile = "flex h-full w-full min-w-0 flex-col gap-1 px-4 py-3.5 text-left font-sans";
-  const inside = (title: string, value: string, lines: Array<string | null | false>) => (
-    <>
-      <span className="text-[13px] leading-5 text-[#E4E4E7]">{title}</span>
-      <span className="text-[20px] font-[450] leading-7 tracking-[-0.01em] text-[#E4E4E7]">{value}</span>
-      {lines.filter(Boolean).map((line) => (
-        <span key={String(line)} className={cn("text-[13px] leading-5", quiet)}>
-          {line}
-        </span>
-      ))}
-    </>
-  );
   return (
-    <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 max-lg:[&>*:last-child:nth-child(odd)]:col-span-full lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
-      {tiles.map((entry) =>
-        entry ? (
-          <DashboardPanel key={entry.title} className="min-w-0">
-            <div className={tile}>{inside(entry.title, entry.value, entry.lines)}</div>
-          </DashboardPanel>
-        ) : null,
-      )}
+    <div className="space-y-2">
+      <FigureTiles main tiles={tiles} />
       {kpi.exceptions || on ? (
-        <DashboardPanel className="min-w-0">
-          <button type="button" aria-pressed={on} onClick={() => onExceptions(!on)} className={cn(tile, "hover:bg-white/[0.03]", on && "bg-white/[0.06]")}>
-            {inside("With exceptions", people(kpi.exceptions), [on ? "Press to show everybody" : "Press to list them"])}
-          </button>
-        </DashboardPanel>
+        <FigureRow figures={[{ kind: "problem", label: "With exceptions", value: people(kpi.exceptions), about: on ? "Press to show everybody" : "Press to list them", tone: "act", on, onPick: () => onExceptions(!on) }]} />
       ) : null}
     </div>
   );

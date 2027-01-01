@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardRowActionMenu, DashboardSearchInput, DashboardSelectField, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type HubReport, type HubSummary } from "@/lib/safety-records-api";
@@ -10,6 +10,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { openListTab, pushUrl, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { ListSkeleton, TileBones } from "@/features/loading/skeletons";
 import { ReportRuns } from "./report-runs-page";
 
@@ -25,7 +26,7 @@ function tone(status: string): DashboardBadgeVariant {
 /** Reports: the reports themselves, and every time one was run. */
 export function ReportsHubPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <ReportTabs /> : <ListSkeleton what="reports" tabs={2} tiles={4} icons filters={2} cols={8} />;
+  return useUrlReady() ? <ReportTabs /> : <ListSkeleton what="reports" tabs={2} tiles={4} filters={2} cols={8} />;
 }
 
 function ReportTabs() {
@@ -98,6 +99,14 @@ function ReportList({ onRun }: { onRun: () => void }) {
     [newOpen, items, canManage],
   );
 
+  const only = onlyFilter({ category: "", cadence: "", status: "", recipients: "" }, { category, cadence, status, recipients }, query, (next) => {
+    setCategory(next.category);
+    setCadence(next.cadence);
+    setStatus(next.status);
+    setRecipients(next.recipients);
+    setQuery("");
+  });
+
   const columns: DashboardDataTableColumn<HubReport>[] = [
     { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#A1A1AA]">{row.id}</p></div> },
     { id: "category", header: "Category", cell: (row) => row.category },
@@ -122,16 +131,16 @@ function ReportList({ onRun }: { onRun: () => void }) {
   return (
     <div className="space-y-5">
       {loaded ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell icon="lightning" title="In catalogue" value={String(summary?.catalogue ?? 0)} meta={`${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`} />
-            <DashboardStatCell icon="time" className={(summary?.due ?? 0) > 0 ? "!bg-[#3A2A06]" : undefined} title="Due this cycle" value={String(summary?.due ?? 0)} meta={summary?.dueMeta ?? ""} />
-            <DashboardStatCell icon="alert" className={(summary?.failed ?? 0) > 0 ? "!bg-[#460809]" : undefined} title="Failed" value={String(summary?.failed ?? 0)} meta={summary?.failedMeta ?? ""} />
-            <DashboardStatCell icon="document" title="Last run" value={summary?.lastRun ?? "—"} meta={summary?.lastRunMeta ?? ""} />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All in catalogue", value: String(summary?.catalogue ?? 0), note: `${summary?.operational ?? 0} operational · ${summary?.compliance ?? 0} compliance`, ...only({}) },
+            { kind: "waiting", label: "Due this cycle", value: String(summary?.due ?? 0), note: summary?.dueMeta, tone: "act", ...only({ status: "DUE THIS CYCLE" }) },
+            { kind: "problem", label: "Failed", value: String(summary?.failed ?? 0), note: summary?.failedMeta, tone: "bad" },
+            { kind: "date", label: "Last run", value: summary?.lastRun ?? "—", note: summary?.lastRunMeta },
+          ]}
+        />
       ) : (
-        <TileBones kind="list" count={4} icons />
+        <TileBones kind="list" count={4} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reports..." className="min-w-[240px] flex-1" />

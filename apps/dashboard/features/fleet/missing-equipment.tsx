@@ -13,9 +13,6 @@ import {
   DashboardPagination,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   personCase,
   sentenceCase,
@@ -33,6 +30,7 @@ import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDateTime } from "@/lib/yard-time";
+import { FigureRow, onlyFilter, type Figure } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 const fieldClass =
@@ -48,6 +46,14 @@ const STATUS_TABS = [
   { id: "WRITTEN_OFF", label: "Written off" },
   { id: "RECOVERED", label: "Recovered" },
   { id: "ALL", label: "All" },
+];
+
+/** In the order the API gives them, with the tab that lists the same rows. */
+const LOOKS: Array<Pick<Figure, "kind" | "tone"> & { status?: string }> = [
+  { kind: "waiting", tone: "act", status: "UNCONFIRMED" },
+  { kind: "problem", tone: "act", status: "OPEN" },
+  { kind: "done" },
+  { kind: "money", status: "CHARGE_PENDING" },
 ];
 
 const EMPTY_REPORT = { assetCode: "", assetLabel: "", replacementValue: "", lastTruck: "", lastHolder: "" };
@@ -347,13 +353,14 @@ export function MissingEquipment({ onChanged }: { onChanged: () => void }) {
         ) : null}
       </div>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {kpi.map((cell) => (
-            <DashboardStatCell key={cell.title} title={cell.title} value={cell.value} meta={cell.meta && sentenceCase(cell.meta)} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={kpi.map(({ title, value, meta }, index) => {
+          const { status, ...look } = LOOKS[index] ?? {};
+          // What was recovered is counted by quarter, which the list can't do.
+          const pick = status ? onlyFilter({ status: "" }, params, q, (next) => { setParams({ ...next, page: "1" }); setQ(""); })({ status }) : null;
+          return { ...look, label: title, value, [index ? "note" : "about"]: meta && sentenceCase(meta), ...pick };
+        })}
+      />
 
       <DashboardFilterTabs tabs={STATUS_TABS} value={params.status} onChange={(status) => setParams({ status, page: "1" })} />
 

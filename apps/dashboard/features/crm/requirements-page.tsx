@@ -18,9 +18,6 @@ import {
   DashboardSaveViewsModal,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardTablePrimaryCell,
   DashboardToolbarButton,
   DashboardToolbarIcons,
@@ -32,7 +29,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapRequirementRow } from "@/lib/crm-mappers";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
+import { formatKpiValue } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions } from "@/lib/use-crm-lookups";
 import { withoutPlaceholderCustomer } from "./use-customer-options";
@@ -42,10 +39,11 @@ import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { RecordLink } from "@/features/records/record-parts";
-import { REQUIREMENTS_KPI_SHELL, REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
+import { REQUIREMENTS_SORT_OPTIONS } from "./crm-constants";
 import type { RequirementRow } from "./crm-types";
 import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { ListSkeleton } from "@/features/loading/skeletons";
 
 type Badge = { label: string; variant: DashboardBadgeVariant };
@@ -441,10 +439,11 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
     onChanged?.();
   }, [reloadList, onChanged]);
 
-  const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(REQUIREMENTS_KPI_SHELL, kpiData),
-    [kpiData],
-  );
+  const only = onlyFilter(DEFAULT_FILTERS, appliedFilters, query, (next) => {
+    setAppliedFilters(next);
+    setDraftFilters(next);
+    setQuery("");
+  });
 
   const bulkOpen = selectedIds.length > 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -855,13 +854,14 @@ export function RequirementsPage({ customerId, onChanged }: { customerId?: strin
       skeleton={<ListSkeleton what="requirements" look="bare" className="space-y-5" tiles={4} filters={4} cols={9} />}
     >
     <div className="space-y-5 overflow-x-hidden">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { label: "All requirements", value: formatKpiValue(kpiData.total), ...only({}) },
+          { kind: "rule", label: "Needs review", value: formatKpiValue(kpiData.needsReview), tone: "act", ...only({ status: "NEEDS_REVIEW" }) },
+          { kind: "date", label: "Expiring", value: formatKpiValue(kpiData.expiring), tone: "act" },
+          { kind: "form", label: "Missing docs", value: formatKpiValue(kpiData.missingDocs), tone: "act" },
+        ]}
+      />
 
       {bulkOpen ? (
         <DashboardBulkSelectBar

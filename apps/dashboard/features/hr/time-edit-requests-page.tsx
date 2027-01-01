@@ -6,9 +6,6 @@ import {
   DashboardPagination,
   DashboardPanel,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardTextAreaField,
   DashboardToolbarButton,
   cn,
@@ -26,6 +23,7 @@ import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { FilterChip, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { FigureRow } from "@/features/records/figures";
 import { ListAndPanelBones, Skeleton, ToolbarBones } from "@/features/loading/skeletons";
 import { CorrectionFormList } from "./correction-form-list";
 import { ApproveRequestModal, ClarifyRequestModal, OverrideConfirmModal, RejectRequestModal, formatRange, hoursLabel, isLockedOverride } from "./time-edit-request-modals";
@@ -73,7 +71,7 @@ export function TimeEditRequests({ sent, forms, onChanged }: { sent?: number; fo
   ];
   return (
     <div className="space-y-4">
-      <Figures kpi={kpi.data} />
+      <Figures kpi={kpi.data} open={tab === "OPEN"} onOpen={() => openTab("OPEN")} />
       <div className="flex flex-wrap items-center gap-2">
         {lists.map(({ id, label, n }) => (
           <FilterChip key={id} on={tab === id} onClick={() => openTab(id)}>
@@ -92,22 +90,16 @@ export function TimeEditRequests({ sent, forms, onChanged }: { sent?: number; fo
 }
 
 /** Only figures that are more than 0; none at all while no request was ever sent from a phone. */
-function Figures({ kpi }: { kpi: HrTimeEditRequestKpi }) {
+function Figures({ kpi, open, onOpen }: { kpi: HrTimeEditRequestKpi; open: boolean; onOpen: () => void }) {
   const cycle = kpi.cycleLabel ? `Pay cycle ${kpi.cycleLabel}` : "This pay cycle";
-  const cells = [
-    { title: "To decide", n: kpi.pending, meta: kpi.needsClarification ? `${count(kpi.needsClarification)} waiting for an answer` : "Sent from the phone" },
-    { title: "Approved", n: kpi.approvedCycle, meta: kpi.avgTurnaroundHours == null ? cycle : `${cycle}, after ${kpi.avgTurnaroundHours} h on average` },
-    { title: "Rejected", n: kpi.rejectedCycle, meta: cycle },
-  ].filter((cell) => cell.n);
-  if (!cells.length) return null;
   return (
-    <DashboardStatGrid>
-      <DashboardStatRow columns={3}>
-        {cells.map((cell) => (
-          <DashboardStatCell key={cell.title} title={cell.title} value={count(cell.n)} meta={cell.meta} />
-        ))}
-      </DashboardStatRow>
-    </DashboardStatGrid>
+    <FigureRow
+      figures={[
+        kpi.pending && { kind: "waiting", label: "To decide", value: count(kpi.pending), note: kpi.needsClarification ? `${count(kpi.needsClarification)} waiting for an answer` : "Sent from the phone", tone: "act", on: open, onPick: onOpen },
+        kpi.approvedCycle && { kind: "done", label: "Approved", value: count(kpi.approvedCycle), note: kpi.avgTurnaroundHours == null ? cycle : `${cycle}, after ${kpi.avgTurnaroundHours} h on average` },
+        kpi.rejectedCycle && { kind: "stopped", label: "Rejected", value: count(kpi.rejectedCycle), note: cycle },
+      ]}
+    />
   );
 }
 

@@ -12,9 +12,6 @@ import {
   DashboardSearchInput,
   DashboardSelectField,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   useConfirm,
   type DashboardBadgeVariant,
@@ -23,11 +20,12 @@ import {
 } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type PolicySummary, type SafetyPolicy } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
-import { TileBones, ToolbarBones } from "@/features/loading/skeletons";
+import { TileBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "ack", label: "Ack rate" },
@@ -150,12 +148,10 @@ export function SafetyPoliciesPage() {
     ) },
   ];
 
-  const chips = [
-    { id: "pending", label: `PENDING ACKNOWLEDGEMENT · ${summary.pending}` },
-    { id: "updated", label: `UPDATED THIS MONTH · ${summary.updated}` },
-    { id: "draft", label: `REVISION IN DRAFT · ${summary.draft ?? 0}` },
-    { id: "", label: "ALL POLICIES" },
-  ];
+  const only = onlyFilter({ ...NO_FILTERS, chip: "" }, url, query, (next) => {
+    update(next);
+    setQuery("");
+  });
   const filtered = Boolean(query || url.chip || url.category || url.status || url.ack || url.owner);
 
   return (
@@ -168,15 +164,17 @@ export function SafetyPoliciesPage() {
         )}
       </div>
       {loaded ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={3}>
-            <DashboardStatCell icon="document" title="ACTIVE POLICIES" value={String(summary.active)} meta={summary.activeMeta} />
-            <DashboardStatCell icon="time" title="PENDING ACKNOWLEDGEMENT" value={String(summary.pending)} meta={summary.pendingMeta} />
-            <DashboardStatCell icon="alert" title="UPDATED THIS MONTH" value={String(summary.updated)} meta={summary.updatedMeta} />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { label: "All policies", value: "", ...only({}) },
+            { kind: "rule", label: "Active policies", value: String(summary.active), about: summary.activeMeta, ...only({ status: "ACTIVE" }) },
+            { kind: "waiting", label: "Pending acknowledgement", value: String(summary.pending), note: summary.pendingMeta, tone: "act", ...only({ chip: "pending" }) },
+            { kind: "date", label: "Updated this month", value: String(summary.updated), note: summary.updated ? summary.updatedMeta : null, ...only({ chip: "updated" }) },
+            { kind: "draft", label: "Revision in draft", value: String(summary.draft ?? 0), ...only({ chip: "draft" }) },
+          ]}
+        />
       ) : (
-        <TileBones kind="list" count={3} icons />
+        <TileBones kind="list" count={5} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search policy, code, category, owner..." className="min-w-0 flex-1 sm:min-w-[240px]" />
@@ -184,15 +182,6 @@ export function SafetyPoliciesPage() {
         <DashboardSortMenu options={SORTS} field={url.sort} direction={url.direction as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(direction) => update({ direction })} showDirectionInTrigger={false} />
         <DashboardExportMenu items={[{ id: "csv", label: "Export current view • CSV", onSelect: () => exportCsv(rows) }]} />
       </div>
-      {loaded ? (
-        <div className="flex flex-wrap gap-2">
-          {chips.map((item) => (
-            <button key={item.label} type="button" onClick={() => update({ chip: item.id })} className={`rounded-md border-[0.5px] px-3 py-1 text-[12px] uppercase tracking-wide ${url.chip === item.id ? "border-white bg-white text-black" : "border-[#27272A] text-[#E4E4E7]"}`}>{item.label}</button>
-          ))}
-        </div>
-      ) : (
-        <ToolbarBones search={false} filters={4} />
-      )}
       <DashboardDataTable columns={columns} rows={rows} getRowId={(row) => row.id} onRowClick={(row) => router.push(`/safety/policies/${encodeURIComponent(row.id)}`)} rowHref={(row) => `/safety/policies/${encodeURIComponent(row.id)}`} loading={!loaded && "policies"} emptyMessage={filtered ? "No policies match this search or filter." : "No policies yet."} />
       <p className="text-[12px] uppercase tracking-wide text-[#A1A1AA]">Acknowledgements aren&apos;t collected in the app yet, so no policy counts as signed off</p>
       <DashboardDrawer open={open} onClose={() => setOpen(false)} title="FILTERS" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => setOpen(false)}>Close</DashboardToolbarButton><DashboardToolbarButton onClick={() => setDraft(NO_FILTERS)}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => { update(draft); setOpen(false); }}>Apply</DashboardToolbarButton></div>}>

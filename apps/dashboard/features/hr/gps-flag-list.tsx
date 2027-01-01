@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardPanel, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, cn, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardPanel, DashboardToolbarButton, cn, nameCase, personCase, plainText } from "@dark-horse-safety/ui";
 import { hrApi, type HrGpsFlagDetail, type HrGpsFlagListItem, type HrGpsFlagsOverview } from "@/lib/hr-api";
 import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -10,6 +10,7 @@ import { formatYardDateTime } from "@/lib/yard-time";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { FilterChip, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { FigureRow } from "@/features/records/figures";
 import { ListAndPanelBones, Skeleton, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { RejectGpsFlagModal, RequestMoreInfoModal } from "./gps-flag-modals";
 
@@ -215,13 +216,13 @@ export function GpsFlagList({ overview, error, onChanged }: { overview: HrGpsFla
     <div className="space-y-4">
       {views}
       {flags.length && !past ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={3}>
-            <DashboardStatCell title="Open flags" value={String(kpis.openFlags)} meta="Waiting for a decision" />
-            {flags.every((row) => noGps(row) || notAssigned(row)) ? null : <DashboardStatCell title="Average distance" value={kpis.avgDistance.toLowerCase()} meta="From the job site" />}
-            <DashboardStatCell title="Oldest flag" value={`${oldest} ${oldest === 1 ? "day" : "days"}`} meta="Since the clock-in or clock-out" />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "site", label: "Open flags", value: String(kpis.openFlags), about: "Waiting for a decision", tone: "act" },
+            !flags.every((row) => noGps(row) || notAssigned(row)) && { kind: "visit", label: "Average distance", value: kpis.avgDistance.toLowerCase(), note: "From the job site" },
+            { kind: "date", label: "Oldest flag", value: `${oldest} ${oldest === 1 ? "day" : "days"}`, about: "Since the clock-in or clock-out" },
+          ]}
+        />
       ) : null}
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)] xl:items-start">
         <DashboardPanel className="min-w-0 space-y-2 p-3">

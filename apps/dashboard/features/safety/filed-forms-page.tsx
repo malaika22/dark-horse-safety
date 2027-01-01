@@ -8,7 +8,8 @@ import { toastApiError } from "@/lib/toast";
 import { useRememberListUrl, useUrlParams, useUrlReady } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { FilterChip, FilterChoice, FilterFigures, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
+import { FigureRow } from "@/features/records/figures";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ListSkeleton } from "@/features/loading/skeletons";
@@ -197,14 +198,14 @@ function FiledForms() {
         </p>
       </div>
 
-      <FilterFigures
+      <FigureRow
         figures={[
-          { title: "All forms", value: count(summary.all), meta: "Client's records and phone", on: !filtered, onPick: () => only("") },
-          { title: "Waiting for review", value: count(summary.waiting), meta: "Sent from the phone", on: problem === "waiting", onPick: () => only("waiting") },
-          { title: "Action needed", value: count(summary.action), meta: "Failed or needs work", on: problem === "action", onPick: () => only("action") },
-          { title: "Expired or due", value: count(summary.expired + summary.dueSoon), meta: `${count(summary.expired)} expired, ${count(summary.dueSoon)} soon`, on: problem === "expiring", onPick: () => only("expiring") },
-          { title: "No matching job", value: count(summary.noJob + summary.unknownJob), meta: `${count(summary.noJob)} blank, ${count(summary.unknownJob)} unknown`, on: problem === "mismatch", onPick: () => only("mismatch") },
-          { title: "Not completed", value: count(summary.notCompleted), meta: "JSAs marked so", on: problem === "not-completed", onPick: () => only("not-completed") },
+          { label: "All forms", value: count(summary.all), about: "Client's records and phone", on: !filtered, onPick: () => only("") },
+          { kind: "waiting", label: "Waiting for review", value: count(summary.waiting), about: "Sent from the phone", tone: "act", on: problem === "waiting", onPick: () => only("waiting") },
+          { kind: "problem", label: "Action needed", value: count(summary.action), about: "Failed or needs work", tone: "bad", on: problem === "action", onPick: () => only("action") },
+          { kind: "date", label: "Expired or due", value: count(summary.expired + summary.dueSoon), note: `${count(summary.expired)} expired, ${count(summary.dueSoon)} soon`, tone: "act", on: problem === "expiring", onPick: () => only("expiring") },
+          { kind: "job", label: "No matching job", value: count(summary.noJob + summary.unknownJob), note: `${count(summary.noJob)} blank, ${count(summary.unknownJob)} unknown`, on: problem === "mismatch", onPick: () => only("mismatch") },
+          { kind: "draft", label: "Not completed", value: count(summary.notCompleted), about: "JSAs marked so", on: problem === "not-completed", onPick: () => only("not-completed") },
         ]}
       />
 

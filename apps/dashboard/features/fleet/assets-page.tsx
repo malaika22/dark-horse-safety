@@ -18,10 +18,11 @@ import {
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetAsset } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { FilterChip, FilterFigures, useRecordData } from "@/features/records/record-list";
+import { FilterChip, useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
 import { AssetFiltersDrawer, EMPTY_ASSET_FILTERS } from "./asset-filters";
 import { ANY_PROBLEM, assetFigures, matchesAsset, type AssetFilterState } from "./asset-list";
@@ -74,7 +75,7 @@ const download = (rows: FleetAsset[]) =>
 
 const AssetListBones = () => (
   <>
-    <TileBones kind="list" count={5} pairs />
+    <TileBones kind="list" count={5} />
     <ToolbarBones search={false} filters={6} />
     <ToolbarBones filters={5} />
     <TableBones cols={8} />
@@ -356,10 +357,9 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
   const groupRank = (name: string) => (name === "NO TRUCK" ? 2 : name === "CHECKED OUT" ? 1 : 0);
   const groupList = [...groups.entries()].sort(([a], [b]) => groupRank(a) - groupRank(b) || a.localeCompare(b));
 
-  const statusFigure = (key: string, title: string, meta: string) => ({
-    title,
+  const statusFigure = (key: string, look: Pick<Figure, "kind" | "label" | "about" | "tone">) => ({
+    ...look,
     value: count(figures.status(key)),
-    meta,
     on: status === key,
     onPick: () => setParams({ status: status === key ? "" : key, page: "1" }),
   });
@@ -373,19 +373,19 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
 
   return (
     <div className="space-y-4">
-      <FilterFigures
+      <FigureRow
         figures={[
           {
-            title: narrowed ? "Assets found" : "Assets",
+            label: narrowed ? "Assets found" : "All assets",
             value: count(figures.total),
-            meta: narrowed ? `Of all ${count(items.length)}` : "The whole list",
+            note: narrowed ? `Of all ${count(items.length)}` : null,
             on: !status,
             onPick: () => setParams({ status: "", page: "1" }),
           },
-          statusFigure("READY", "Ready", "No problem on record"),
-          statusFigure("NEEDS_REVIEW", "Needs review", "Something to look at"),
-          statusFigure("OUT_OF_SERVICE", "Out of service", "Not to be used"),
-          statusFigure("CHECKED_OUT", "Checked out or missing", "With a person, or reported missing"),
+          statusFigure("READY", { kind: "done", label: "Ready", about: "No problem on record", tone: "good" }),
+          statusFigure("NEEDS_REVIEW", { kind: "problem", label: "Needs review", about: "Something to look at", tone: "act" }),
+          statusFigure("OUT_OF_SERVICE", { kind: "stopped", label: "Out of service", about: "Not to be used", tone: "bad" }),
+          statusFigure("CHECKED_OUT", { kind: "person", label: "Checked out or missing", about: "With a person, or reported missing" }),
         ]}
       />
       <div className="space-y-2">
