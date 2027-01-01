@@ -22,6 +22,7 @@ import { CrmDetailStateGate } from "./crm-states";
 import { yardTodayYmd, yardYmd } from "@/lib/yard-time";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PageLoader } from "@/features/loading/brand-loader";
+import { quoteRates, quoteTotals } from "./quote-parts";
 import { CrmPickModal } from "./crm-action-modals";
 import {
   AddCustomItemModal,
@@ -352,9 +353,9 @@ export function CreateQuotePage({
         } else {
           setCustomerNotes(notes.replace(ownLines, "").trim());
         }
-        const disc = notes.match(/Discount:\s*([\d.]+)%/i);
+        const rates = quoteRates(notes);
         const tax = notes.match(/Tax:\s*([\d.]+)%/i);
-        if (disc?.[1]) setDiscountPct(disc[1]);
+        if (rates.discount) setDiscountPct(String(rates.discount));
         if (tax?.[1]) setTaxPct(tax[1]);
         const locMatch = notes.match(/Location:\s*(.+)/i);
         const loaded = (q.lineItems ?? []).map((line) => {
@@ -370,8 +371,7 @@ export function CreateQuotePage({
           return { ...next, stored: { key: lineKey(next), amount: Number(line.amount) || 0 } };
         });
         setLines(loaded.length ? loaded : [newLine()]);
-        const lineSum = loaded.reduce((sum, line) => sum + (line.stored?.amount ?? 0), 0);
-        setOtherCharges(Math.round((Number(q.amount) - lineSum) * 100) / 100 || 0);
+        setOtherCharges(quoteTotals(q.amount, q.lineItems ?? [], rates).other);
         if (q.customer?.id && q.customer.name) {
           setCustomers((prev) =>
             prev.some((o) => o.value === q.customer!.id)
@@ -473,10 +473,9 @@ export function CreateQuotePage({
       lines.reduce((sum, line) => sum + lineTotal(line), 0),
     [lines],
   );
-  const discount = React.useMemo(() => {
-    const pct = Number(discountPct) || 0;
-    return subtotal * (pct / 100);
-  }, [discountPct, subtotal]);
+  // The same limits and rounding as the saved total.
+  const discountRate = Math.min(100, Math.max(0, Number(discountPct) || 0));
+  const discount = Math.round(subtotal * discountRate) / 100;
   const net = Math.max(0, subtotal - discount);
   const tax = React.useMemo(() => {
     const pct = Number(taxPct) || 0;
@@ -668,7 +667,7 @@ export function CreateQuotePage({
     const site = locationId === SAVED_LOCATION ? savedLocation : locations.find((l) => l.value === locationId)?.label;
     if (site) parts.push(`Location: ${site}`);
     if (quoteDate) parts.push(`Quote date: ${quoteDate}`);
-    if (Number(discountPct) > 0) parts.push(`Discount: ${discountPct}%`);
+    if (discountRate > 0) parts.push(`Discount: ${discountRate}%`);
     if (Number(taxPct) > 0) parts.push(`Tax: ${taxPct}%`);
     if (internalNotes.trim()) {
       parts.push(`[INTERNAL] ${internalNotes.trim()}`);
@@ -1434,7 +1433,7 @@ export function CreateQuotePage({
               </div>
               <div className="flex items-center justify-between gap-6">
                 <dt className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                  Discount ({Number(discountPct) || 0}%)
+                  Discount ({discountRate}%)
                 </dt>
                 <dd className="font-sans text-[13px] uppercase tabular-nums text-[#E4E4E7]">
                   -{money(discount)}
