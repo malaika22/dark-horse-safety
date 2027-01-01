@@ -2512,6 +2512,13 @@ model SafetyForm {
   updatedAt   DateTime               @updatedAt
   /// Who last saved the definition (the signed-in user, never the request body)
   updatedByName String?
+  /// Who made it: they and the admins can delete it while it is a draft. Empty on forms from before this was kept
+  createdById   String?
+  /// A filing waits in the review queue until someone approves it
+  needsApproval Boolean               @default(true)
+  /// Only admins and supervisors can file it; anybody else only when their job requires it
+  managersOnly  Boolean               @default(false)
+  versions    SafetyFormVersion[]
   submissions SafetyFormSubmission[]
   rules       FormRule[]
   /// Jobs that need this form on top of what the rules say.
@@ -2520,6 +2527,22 @@ model SafetyForm {
 
   @@index([status])
   @@index([updatedAt])
+}
+
+/// A form as it went on the phones. Written when it is published or changed while it is there, and never changed.
+model SafetyFormVersion {
+  id              String     @id @default(cuid())
+  formId          String
+  form            SafetyForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  /// "V2.0", as the filings of this version carry it in their meta
+  version         String
+  title           String
+  definition      Json
+  /// Empty when it was published before this was kept
+  publishedAt     DateTime?
+  publishedByName String?
+
+  @@unique([formId, version])
 }
 
 model SafetyFormSubmission {
@@ -2544,6 +2567,8 @@ model SafetyFormSubmission {
   lockedAt         DateTime?
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
+  /// The form's setting when it was filed
+  needsApproval    Boolean                @default(true)
   reviews          FormReview[]
 
   @@index([formId])

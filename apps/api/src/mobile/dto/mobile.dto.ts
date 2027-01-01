@@ -347,8 +347,10 @@ export class FormSubmitDto extends Idem {
   @IsOptional() @IsNumber() lng?: number;
   @ApiPropertyOptional({ example: 'SM-TAB-07', description: 'The device it was filled in on. Comes back in meta.' })
   @IsOptional() @IsString() @MaxLength(100) deviceId?: string;
+  @ApiPropertyOptional({ example: 'V1.0', description: 'The version of the template it was filled in on. The form is checked and kept as that version, also when the office published a newer one since. Left out: the version that is on the phones now.' })
+  @IsOptional() @IsString() @MaxLength(20) formVersion?: string;
 }
-export class FormResubmitDto extends OmitType(FormSubmitDto, ['workOrderId'] as const) {}
+export class FormResubmitDto extends OmitType(FormSubmitDto, ['workOrderId', 'formVersion'] as const) {}
 export class CorrectionDraftDto extends Idem {
   @ApiProperty({ example: { hazard: 'H2S' }, description: 'The answers changed so far.' })
   @IsObject() values!: Record<string, unknown>;

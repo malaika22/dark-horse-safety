@@ -98,7 +98,7 @@ describeWithDatabase('approve or return a filed form', () => {
       const forms = { formId: { in: [formId, clientFormId] } };
       const submissions = (await prisma.safetyFormSubmission.findMany({ where: forms, select: { id: true } })).map((row) => row.id);
       await prisma.mobileNotification.deleteMany({ where: { userId: one.userId, createdAt: { gte: started } } });
-      await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...submissions] } } });
+      await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...submissions, formId] } } });
       await prisma.safetyFormSubmission.deleteMany({ where: forms });
       await prisma.safetyForm.deleteMany({ where: { id: { in: [formId, clientFormId] } } });
       await prisma.salesTicket.deleteMany({ where: { customerId } });
@@ -436,7 +436,9 @@ describeWithDatabase('approve or return a filed form', () => {
   });
 
   it('a save that would empty a form is refused, and a new title leaves its questions alone', async () => {
-    const save = (body: object) => call(boss, 'patch', `/safety/forms/${formId}`, body);
+    // The form is on the phones, so only an admin changes it.
+    const admin = await signInAs(app, 'ADMIN');
+    const save = (body: object) => call(admin, 'patch', `/safety/forms/${formId}`, body);
     expect((await save({ sections: [] })).status).toBe(409);
     ok(await save({ title: `${tag} JSA` }));
     const template = ok(await call(phone.one, 'get', `/mobile/v1/forms/${formId}/template`)) as { definition: { sections: Array<{ fields: unknown[] }> } };

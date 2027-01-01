@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SafetyFormSubmission } from '@prisma/client';
+import { isManager } from '../auth/guards/admin.guard';
 import { isClientRecord } from '../common/client-record';
 import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedPhoto } from '../common/r2-media';
 import { yardYmd } from '../common/utils/yard-time.util';
@@ -11,7 +12,7 @@ import { formProblems, formSummary, markForm } from './form-checks';
 import { filingIn, filingOnRecord, placeOf, type Filing, type Place } from './filing-facts';
 import { formLayout, type FormLayout } from './form-layouts';
 import {
-  airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, submittalBody, type ClientRecord, type RecordKind,
+  airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, sseBody, submittalBody, type ClientRecord, type RecordKind,
 } from './form-records';
 import { reviewOf, roundsOf, sectionsOf } from './form-review';
 import { whyNotReturnable } from './form-review.service';
@@ -163,12 +164,14 @@ export class FormsService {
   }
 
   /** `askedRound`: an earlier round of a form filed in the app, with the answers it had then. */
-  async one(id: string, askedRound?: string) {
+  async one(id: string, askedRound?: string, userId?: string) {
     const record = parseRecordId(id);
+    // Two people rate each other on it (HR → Training shows the ratings to managers only).
+    if (record?.kind === 'sse' && !(await isManager(this.prisma, userId))) throw new ForbiddenException('Only admins and supervisors can read a rating form');
     if (record) return this.record(record.kind, record.ref);
     const row = await this.prisma.safetyFormSubmission.findUnique({
       where: { id },
-      include: { form: { select: { code: true, title: true, definition: true } }, reviews: { select: decided } },
+      include: { form: { select: { code: true, title: true, definition: true, version: true } }, reviews: { select: decided } },
     });
     if (!row) throw new NotFoundException('Form not found');
     const review = isClientRecord('FORM', { formCode: row.form.code }) || row.status === 'DRAFT' ? null : await this.review(row, row.reviews, askedRound);
@@ -208,6 +211,8 @@ export class FormsService {
         },
         /** Where the office stands on a form filed in the app; null on the client's forms and drafts. */
         review: review?.review ?? null,
+        /** The version of the form it was filled in on; null on the client's forms. */
+        version: app && (await this.versionOf(row)),
         /** The round these answers are from, and what differs from the round before it (null on the first). */
         round: review?.round ?? null,
         changes: review?.changes ?? null,
@@ -217,6 +222,14 @@ export class FormsService {
         ...checked(body, isPermit(row)),
       },
     };
+  }
+
+  private async versionOf({ formId, meta, form }: Submission & { form: { version: string } }) {
+    const filed = (meta as { formVersion?: string } | null)?.formVersion;
+    if (!filed) return null;
+    const kept = await this.prisma.safetyFormVersion.findUnique({ where: { formId_version: { formId, version: filed } }, select: { title: true } });
+    /** `newest`: what the form is now; `title`: its name then, when that was another one. */
+    return { formId, filed, newest: form.version, title: kept && kept.title !== form.title ? kept.title : null };
   }
 
   private async review(row: Submission, decisions: Decided[], asked?: string) {
@@ -242,6 +255,8 @@ export class FormsService {
         reason: standing?.reason ?? null,
         decidedBy: standing?.decidedByName ?? null,
         decidedAt: standing?.decidedAt ?? null,
+        /** False: it was filed on a form that needs no approval, and nobody returned it. */
+        needed: row.needsApproval || decisions.length > 0,
         /** Why it can't be returned, in words; null when it can. */
         returnBlocked: state === 'WAITING' ? ((await whyNotReturnable(this.prisma, row))?.message ?? null) : null,
         rounds: roundsOf(decisions, row.submittedAt).map((one) => ({
@@ -324,6 +339,7 @@ export class FormsService {
           customer: job?.customer ?? linked(customers, form.customer),
         },
         review: null,
+        version: null,
         round: null,
         changes: null,
         extendHref: null as string | null,
@@ -376,6 +392,19 @@ export class FormsService {
       if (!lines.length) return null;
       const { customer, technician } = await this.linesOnAssets(ref);
       return { ...base(lines[0].payload), customer, technician: technician ?? '', name: 'Calibration report', pageHref: null, body: calibrationBody(lines.map((line) => line.payload), customer) };
+    }
+    if (kind === 'sse') {
+      const [found] = await this.prisma.$queryRaw<Array<{ payload: ClientRecord }>>`
+        SELECT payload FROM "HandoffRecord" WHERE dataset = 'supp_sse_mentor_ratings' AND trim(payload->>'submission_number') = ${ref} LIMIT 1`;
+      if (!found) return null;
+      const fields = (found.payload.fields ?? {}) as ClientRecord;
+      const keys = Array.isArray(found.payload.photo_storage_keys) ? found.payload.photo_storage_keys : [];
+      const pictures = new Map(keys.flatMap((key): Array<[string, string]> => {
+        const [url, number] = [r2ObjectUrl(text(key)), /(\d+)\.\w+$/.exec(text(key))?.[1]];
+        return url && number ? [[number, url]] : [];
+      }));
+      // The onboarding form does not say who filled it in.
+      return { ...base(found.payload), ...filingIn([fields]), technician: text(fields.NAME), name: 'SSE rating form', pageHref: null, body: sseBody(found.payload, pictures) };
     }
     const assets = await this.prisma.fleetInspection.findMany({
       where: { submissionNumber: ref, archivedAt: null },

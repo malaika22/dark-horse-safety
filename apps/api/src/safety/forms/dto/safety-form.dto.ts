@@ -35,6 +35,11 @@ export class SafetySubmissionListQueryDto {
   @IsString()
   type?: string;
 
+  /** Of a form made in the app: the version they were filled in on, "V2.0". */
+  @IsOptional()
+  @IsString()
+  version?: string;
+
   /** Yard days, "YYYY-MM-DD". */
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
@@ -101,8 +106,8 @@ export class SafetyFormFieldDto {
   @MinLength(1)
   type!: string;
 
+  /** Empty while the draft is being written; the phone check asks for it before the form is published. */
   @IsString()
-  @MinLength(1)
   label!: string;
 
   @IsOptional()
@@ -145,7 +150,6 @@ export class SafetyFormSectionDto {
   id!: string;
 
   @IsString()
-  @MinLength(1)
   title!: string;
 
   @IsOptional()
@@ -177,7 +181,14 @@ export class SafetyFormSectionDto {
   pageBreakAfter?: unknown;
 }
 
-/** Not the status: a form goes on the phones and off them through publish and archive, admins only. */
+/** The questions on the screen, as far as they are written: nothing is asked of them but a list. */
+export class CheckSafetyFormDto {
+  @IsArray()
+  @IsObject({ each: true })
+  sections!: Record<string, unknown>[];
+}
+
+/** Not the status or the version: publish and archive move a form on the phones and off them, and every version is counted. */
 export class UpdateSafetyFormDto {
   @IsOptional()
   @IsString()
@@ -185,9 +196,15 @@ export class UpdateSafetyFormDto {
   @MaxLength(120)
   title?: string;
 
+  /** A filing waits in the review queue until someone approves it. */
   @IsOptional()
-  @IsString()
-  version?: string;
+  @IsBoolean()
+  needsApproval?: boolean;
+
+  /** Only admins and supervisors can file it; anybody else only when their job requires it. */
+  @IsOptional()
+  @IsBoolean()
+  managersOnly?: boolean;
 
   @IsOptional()
   @IsArray()

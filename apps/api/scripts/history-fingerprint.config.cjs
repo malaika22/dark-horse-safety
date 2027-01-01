@@ -197,10 +197,13 @@ const tables = {
   },
   SafetyForm: {
     history: "code LIKE 'SF-HANDOFF-%'",
+    // How the app handles a form filed on it; nobody files on these any more.
+    ignored: 'needsApproval managersOnly createdById',
     columns: `id code title version status definition createdAt updatedByName`,
   },
   SafetyFormSubmission: {
     history: "code ~ '^(JSA|PTW)-H-'",
+    ignored: 'needsApproval',
     columns: `id code formId workOrderId workOrderCode customerName locationLabel status values meta submittedById
       submittedByName submittedAt lockedAt createdAt formName submissionNumber`,
   },
@@ -308,7 +311,7 @@ const appTables = `
   MobileOtpCode MobileProfile MobileRequestLog NotificationPreference NotificationRecipient ObservedHoliday
   OnCallAssignment OnCallRules OnCallSwapRequest PasswordResetToken PayCycleSettings PaymentCard PayrollExport PayrollExportPerson PayrollRules
   QuoteAttachment QuoteVersion RecordEvent RecordStatusMapping RecurringSeriesOccurrence RecurringSeriesTechnician RecurringWorkOrderSeries
-  RetentionClass RetentionPolicy RouteRule RuleOverride SafetyRecord SalesTicketOfficeLine SalesTicketVersion SavedView SettingsFormRule SsePairing
+  RetentionClass RetentionPolicy RouteRule RuleOverride SafetyFormVersion SafetyRecord SalesTicketOfficeLine SalesTicketVersion SavedView SettingsFormRule SsePairing
   SupervisorMessage SupervisorMessageReply SupervisorRoute SyncErrorCase SyncIncident SyncIncidentAttempt SyncIncidentItem
   SyncIncidentStep TimeCategory TimeEditRequest TimeEntryPause TrainingAssignment User WeeklyReport
   WorkOrderRequiredForm _prisma_migrations`;

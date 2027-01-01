@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { gunzipSync } from 'zlib';
 import { MOBILE_FIELD_TYPES, normalizeDefinition, validateValues, type MobileField } from '../mobile/mobile-form-schema';
-import { neverAsked, notPublishable } from '../safety/forms/form-publishing';
+import { neverAsked, phoneProblems } from '../safety/forms/form-publishing';
 import { foldsNo, formProblems, formSummary, gasLimit } from './form-checks';
 import type { FormLayout } from './form-layouts';
 import { appAnswerTo, appFormBody } from './form-view';
@@ -180,7 +180,7 @@ describe.each(READY_FORMS.map((one) => [one.title, one] as const))('the ready-ma
       expect(key).toMatch(/^[a-z0-9_]+$/);
       expect(MOBILE_FIELD_TYPES).toContain(type);
     }
-    expect(notPublishable(one.sections)).toBeNull();
+    expect(phoneProblems(one.sections)).toEqual([]);
   });
 
   it('never requires a picture, or a line after the first', () => {
@@ -331,14 +331,35 @@ describe('questions that depend on another answer', () => {
 });
 
 describe('what stops a form from being published', () => {
+  const said = (definition: unknown) => phoneProblems(definition).map(({ message }) => message).join('\n');
   const section = (...list: object[]) => [{ id: 's', title: 'S', fields: list }];
   it('is said in words', () => {
-    expect(notPublishable([])).toMatch(/no questions/);
-    expect(notPublishable(section())).toMatch(/no questions/);
-    expect(notPublishable(section({ id: 'a', type: 'TEXT', label: 'A' }, { id: 'a', type: 'TEXT', label: 'B' }))).toMatch(/share one id/);
-    expect(notPublishable(section({ id: 'a', type: 'SIGN_HERE', label: 'A' }))).toMatch(/does not know the type/);
-    expect(notPublishable(section({ id: 'a', type: 'DROPDOWN', label: 'A' }))).toMatch(/no choices/);
-    expect(notPublishable({ sections: section({ id: 'a', type: 'BOOLEAN', label: 'A' }) })).toBeNull();
+    expect(said([])).toMatch(/no questions/);
+    expect(said(section())).toMatch(/no questions/);
+    expect(said(section({ id: 'a', type: 'TEXT', label: 'A' }, { id: 'a', type: 'TEXT', label: 'B' }))).toMatch(/"B" shares its id/);
+    expect(said(section({ id: 'a', type: 'SIGN_HERE', label: 'A' }))).toMatch(/does not know/);
+    expect(said(section({ id: 'a', type: 'DROPDOWN', label: 'A' }))).toBe('"A" is a list without choices.');
+    expect(phoneProblems({ sections: section({ id: 'a', type: 'BOOLEAN', label: 'A' }) })).toEqual([]);
+    const after = (type: string, equals: unknown, more: object = {}) => said(section({ id: 'a', type, label: 'A', ...more }, { id: 'b', type: 'TEXT', label: 'B', visibleWhen: { field: 'a', equals } }));
+    expect(after('CHECKBOX', true)).toBe('');
+    expect(after('CHECKBOX', 'YES')).toMatch(/tick box/);
+    expect(after('MULTIPLE_CHOICES', 'X', { options: ['X', 'Y'] })).toMatch(/more than one choice/);
+    expect(after('STATIC_TEXT', 'X')).toMatch(/takes no answer/);
+    expect(said([{ title: 3, fields: [null, { label: 4, options: 'x', type: 'DROPDOWN' }] }, { fields: 'x' }])).toMatch(/Question 1 in section 1 has no text/);
+  });
+  it('is a picture, link, calculation or repeated answer that was never set up', () => {
+    const one = (type: string, value?: unknown) => phoneProblems(section({ id: 'a', type, label: 'A', value }));
+    for (const type of ['STATIC_IMAGE', 'LINK', 'MIRROR', 'CALCULATOR']) expect([type, one(type), one(type, 'https://example.com/a.png')]).toEqual([type, [expect.objectContaining({ sectionKey: 's', fieldKey: 'a' })], []]);
+    expect(one('LINK', 'javascript:alert(1)')).toHaveLength(1);
+    expect(one('STATIC_TEXT')).toEqual([]);
+  });
+  it('is said all at once, each with the section and the question it is about', () => {
+    expect(phoneProblems([{ id: 's', title: ' ', fields: [{ id: 'a', type: 'SIGN_HERE', label: 'A' }, { id: 'b', type: 'DROPDOWN', label: ' ', options: [' '] }] }])).toEqual([
+      { message: 'Section 1 has no name.', sectionKey: 's' },
+      { message: '"A" is of a type the phone app does not know (SIGN_HERE).', sectionKey: 's', fieldKey: 'a' },
+      { message: 'Question 2 in section 1 has no text.', sectionKey: 's', fieldKey: 'b' },
+      { message: 'Question 2 in section 1 is a list without choices.', sectionKey: 's', fieldKey: 'b' },
+    ]);
   });
 });
 

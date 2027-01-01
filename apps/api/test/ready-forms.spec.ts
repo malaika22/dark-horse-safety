@@ -186,13 +186,12 @@ describeWithDatabase('ready-made safety forms', () => {
     const without = sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.id !== 'other_hazards') }));
     refused(await office('patch', `/safety/forms/${id}`, { sections: without }), 409, 'NEVER_ASKED', /HIGH POTENTIAL CONSEQUENCES/);
 
-    refused(await archive(id), 409, 'NOT_PUBLISHED');
     expect(ok(await publish(id))).toMatchObject({ status: 'ACTIVE', neededBy: { rules: [], jobs: [] } });
     refused(await publish(id), 409, 'ALREADY_PUBLISHED');
     expect(await onPhone()).toEqual(['SF-READY-JSA']);
     expect((ok(await phone('get', `/forms/${id}/template`)) as { definition: MobileDefinition }).definition.sections).toHaveLength(7);
     const history = ok(await office('get', `/history/SAFETY_FORM/${id}`)) as unknown as { items: Array<{ action: string; userName: string; new: object }> };
-    expect(history.items).toMatchObject([{ action: 'PUBLISHED', new: { status: 'ACTIVE' }, userName: expect.stringMatching(/\S/) as unknown }]);
+    expect(history.items).toMatchObject([{ action: 'PUBLISHED', new: { status: 'ACTIVE', version: 'V1.0' }, userName: expect.stringMatching(/\S/) as unknown }]);
     expect((await call('TECHNICIAN', 'get', `/history/SAFETY_FORM/${id}`)).status).toBe(403);
   });
 

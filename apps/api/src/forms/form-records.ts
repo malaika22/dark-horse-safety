@@ -2,11 +2,11 @@ import { answerOf, type FormAnswer, type FormBody, type FormItem, type FormSecti
 import type { QuestionKind } from './form-layouts';
 
 /**
- * Client forms that are not form submissions in the app: air reports, site and asset inspections, audits, submittals and
- * calibration reports. Each is read from the client's own record into the same sections as a JSA or permit. These records
+ * Client forms that are not form submissions in the app: air reports, site and asset inspections, audits, submittals,
+ * calibration reports and SSE rating forms. Each is read from the client's own record into the same sections as a JSA or permit. These records
  * keep the answers, not the whole form, so nothing here is ever called left blank.
  */
-export const RECORD_KINDS = ['air', 'site', 'audit', 'submittal', 'calibration', 'asset'] as const;
+export const RECORD_KINDS = ['air', 'site', 'audit', 'submittal', 'calibration', 'asset', 'sse'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /** The id such a form is opened with, on the job page and at /forms/<id>: its kind and the client's number. */
@@ -189,6 +189,28 @@ export function calibrationBody(lines: ClientRecord[], company: string | null = 
     BRAND: isRecord(fields) ? fields.BRAND : null,
   }));
   return body(section('Job details', companyOf(company)), section('Calibration gas', itemsOf(lines[0] ?? {}, new Map(), null, shared)), section('Devices', [], tableOf(rows, new Map())));
+}
+
+const WHO = ['ARE YOU THE MENTOR OR SSE?', 'NAME', 'EMPLOYEE NAME', 'SSE NAME', 'MENTOR NAME', 'HIRE DATE', 'YEARS OF OILFIELD EXPERIENCE'];
+/** The sheet has two overall ratings: the second, of the mentor, came out of the export with ".1". */
+const OVERALL = ['OVERALL RATING', 'OVERALL RATING.1'];
+const SIGNED = ['SIGNATURE', 'MENTOR SIGNATURE'];
+
+/** A new employee (SSE) and their mentor rate each other, 0 to 10 an item; the older onboarding form asks yes or no. */
+export function sseBody(row: ClientRecord, pictures: Pictures): FormBody {
+  const fields = isRecord(row.fields) ? row.fields : {};
+  const signer = words(fields.NAME) || words(fields['MENTOR NAME']) || null;
+  const rated = Object.keys(fields).filter((key) => ![...WHO, ...OVERALL, ...SIGNED, 'COMMENTS'].includes(key) && !key.startsWith('SUBMISSION '));
+  const ratings = (title: string, keys: string[], overall: string) => {
+    const items = [...itemsOf(fields, pictures, null, keys), ...itemsOf(fields, pictures, null, [overall]).map((item) => ({ ...item, question: 'OVERALL RATING' }))];
+    return section(items.some((item) => /^\d+$/.test(item.text ?? '')) ? `${title}, 0 to 10 each` : title, items);
+  };
+  return body(
+    section('About this form', itemsOf(fields, pictures, null, WHO)),
+    ratings('Rating of the new employee (SSE)', rated.filter((key) => key.startsWith('SSE ')), OVERALL[0]),
+    ratings('Rating of the mentor', rated.filter((key) => !key.startsWith('SSE ')), OVERALL[1]),
+    section('Comments and signature', itemsOf(fields, pictures, null, ['COMMENTS', ...SIGNED]).map((item) => (item.kind === 'signature' ? { ...item, signer } : item))),
+  );
 }
 
 const ASSET_TITLES: Record<string, string> = { Lines: 'Equipment on the form', 'More details': 'Pictures and comments' };

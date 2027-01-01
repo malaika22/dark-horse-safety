@@ -18,7 +18,7 @@ export const MOBILE_FIELD_TYPES = [
 export type MobileFieldType = (typeof MOBILE_FIELD_TYPES)[number];
 
 /** Types that display something but collect no answer. */
-const DISPLAY_ONLY = new Set<string>(['STATIC_TEXT', 'STATIC_IMAGE', 'LINK', 'MIRROR', 'CALCULATOR']);
+export const DISPLAY_ONLY = new Set<string>(['STATIC_TEXT', 'STATIC_IMAGE', 'LINK', 'MIRROR', 'CALCULATOR']);
 /** Types whose answer is a file (URL string, or an inline { fileName, contentBase64 }); a PHOTO can also be a list of them. */
 export const FILE_TYPES = new Set<string>(['PHOTO', 'SIGNATURE', 'DRAWING']);
 const CHOICE_TYPES = new Set<string>(['DROPDOWN', 'SINGLE_CHOICE', 'MULTIPLE_CHOICES']);
