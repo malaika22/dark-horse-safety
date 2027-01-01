@@ -221,8 +221,7 @@ function QuestionEditor({ field, sections, change, onOpen }: { field: SafetyForm
 }
 
 /** "Add a question here": first the kind of answer, in plain words. */
-function AddQuestion({ onAdd }: { onAdd: (kind: string) => void }) {
-  const [open, setOpen] = React.useState(false);
+function AddQuestion({ open, setOpen, onAdd }: { open: boolean; setOpen: (open: boolean) => void; onAdd: (kind: string) => void }) {
   if (!open)
     return (
       <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#378ADD] px-4 py-3 font-sans text-[14px] text-[#7FB8F5] outline-none hover:bg-[#18181B] focus-visible:ring-1 focus-visible:ring-[#378ADD]">
@@ -285,6 +284,8 @@ export function FormEditor({ form, isAdmin, start, onSaved, onLeave }: { form: S
   const [sectionId, setSectionId] = React.useState(begin.section ?? sections[0]!.id);
   const [openId, setOpenId] = React.useState<string | null>(begin.question);
   const [spotId, setSpotId] = React.useState<{ id: string } | null>(begin.spot);
+  // The section where the kinds of answers are open to pick from. "No questions yet" opens them too.
+  const [adding, setAdding] = React.useState<string | null>(start && !start.sectionKey ? sections[0]!.id : null);
   const [undo, setUndo] = React.useState<{ said: string; sections: SafetyFormSection[] } | null>(null);
   const [fixing, setFixing] = React.useState<PhoneProblem[] | null>(null);
   const [onPhone, setOnPhone] = React.useState(false);
@@ -319,6 +320,7 @@ export function FormEditor({ form, isAdmin, start, onSaved, onLeave }: { form: S
   };
   const fix = (problem: PhoneProblem) => {
     setFixing(null);
+    if (!problem.sectionKey) return section ? setAdding(section.id) : addSection();
     const place = placeOf(problem, sections);
     if (place.section) setSectionId(place.section);
     setOpenId(place.question);
@@ -427,7 +429,7 @@ export function FormEditor({ form, isAdmin, start, onSaved, onLeave }: { form: S
         ) : null}
         <DashboardToolbarButton className="xl:hidden" onClick={() => setOnPhone(true)}>See it on the phone</DashboardToolbarButton>
         <DashboardToolbarButton disabled={busy} onClick={() => void close()}>Close</DashboardToolbarButton>
-        {live ? null : <DashboardToolbarButton disabled={!dirty || busy} disabledReason={dirty ? undefined : "Nothing changed yet"} onClick={() => void saveDraft()}>Save</DashboardToolbarButton>}
+        {live ? null : <DashboardToolbarButton disabled={!dirty || busy} onClick={() => void saveDraft()}>Save</DashboardToolbarButton>}
         {isAdmin ? (
           <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => (live && !dirty ? toastInfo("Nothing changed yet, so there is nothing to publish.") : void publish())}>
             {live ? "Publish the changes" : "Publish"}
@@ -495,7 +497,8 @@ export function FormEditor({ form, isAdmin, start, onSaved, onLeave }: { form: S
                 ))}
               </ul>
               <AddQuestion
-                key={section.id}
+                open={adding === section.id}
+                setOpen={(on) => setAdding(on ? section.id : null)}
                 onAdd={(kind) => {
                   const key = newKey();
                   change(edit.addQuestion(sections, section.id, kind, key));

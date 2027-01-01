@@ -335,6 +335,7 @@ describe('what stops a form from being published', () => {
   const section = (...list: object[]) => [{ id: 's', title: 'S', fields: list }];
   it('is said in words', () => {
     expect(said([])).toMatch(/no questions/);
+    expect(said([{ id: 's', title: '', fields: [] }])).toBe('This form has no questions yet. Add at least one.\nSection 1 has no name.');
     expect(said(section())).toMatch(/no questions/);
     expect(said(section({ id: 'a', type: 'TEXT', label: 'A' }, { id: 'a', type: 'TEXT', label: 'B' }))).toMatch(/"B" shares its id/);
     expect(said(section({ id: 'a', type: 'SIGN_HERE', label: 'A' }))).toMatch(/does not know/);

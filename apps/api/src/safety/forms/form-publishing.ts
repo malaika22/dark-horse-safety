@@ -93,7 +93,6 @@ const CHECKS: Check[] = [
 /** Everything that keeps the phone from using this form, in words; empty when it can go on the phones. Pure: no database. */
 export function phoneProblems(definition: unknown): PhoneProblem[] {
   const questions = questionsOf(definition);
-  if (!questions.length) return [{ message: 'This form has no questions yet. Add at least one.' }];
   const sections = objects<Section>(storedSections(definition));
   const untitled = sections.flatMap((section, at) => (short(section.title, 40) ? [] : [{ message: `Section ${at + 1} has no name.`, sectionKey: section.id }]));
   // The lines of a group ("crew__2__name") are changed together, so what is wrong on all of them is said once.
@@ -108,5 +107,5 @@ export function phoneProblems(definition: unknown): PhoneProblem[] {
       return [about(question, message)];
     });
   });
-  return [...untitled, ...wrong];
+  return [...(questions.length ? [] : [{ message: 'This form has no questions yet. Add at least one.' }]), ...untitled, ...wrong];
 }

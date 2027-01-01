@@ -181,6 +181,12 @@ describeWithDatabase('the one form builder', () => {
     const waiting = async () =>
       ok<{ items: Array<{ id: string }> }>(await call('SUPERVISOR', 'get', `/operations/review?q=${tag}&pageSize=100`)).items.map((item) => item.id).filter((one) => [before, after].includes(one));
     expect(await waiting()).toEqual([before]);
+    // The Safety Forms list says the same.
+    const listed = ok<{ items: Array<{ number: string; status: string; problems: string[] }> }>(await call('SUPERVISOR', 'get', `/safety/filed-forms?q=${tag}&pageSize=100`)).items;
+    const codes = new Map((await prisma.safetyFormSubmission.findMany({ where: { id: { in: [before, after] } }, select: { id: true, code: true } })).map((row) => [row.code, row.id]));
+    expect(listed.filter((row) => codes.has(row.number)).map((row) => [codes.get(row.number), row.status, row.problems]).sort()).toEqual(
+      [[before, 'PENDING', ['waiting']], [after, 'SUBMITTED', []]].sort(),
+    );
     const review = async (one: string) => ok<{ review: object }>(await call('SUPERVISOR', 'get', `/forms/${one}`)).review;
     expect([await review(before), await review(after)]).toMatchObject([{ needed: true }, { state: 'WAITING', needed: false }]);
     ok(await call('SUPERVISOR', 'post', `/forms/${after}/return`, { reason: 'QA WRONG' }));

@@ -67,7 +67,8 @@ const FILED = Prisma.sql`
     to_char(CASE WHEN s.at::time = '00:00' THEN s.at ELSE s.at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Chicago' END, 'YYYY-MM-DD') AS day,
     s."workOrderCode" AS wo, (SELECT w.id FROM "WorkOrder" w WHERE w.id = s."workOrderId") AS job, s."customerName" AS customer, s."locationLabel" AS place, s."submittedByName" AS person,
     CASE WHEN f.code LIKE 'SF-HANDOFF-%' THEN s.values->>'status' WHEN s.status = 'DRAFT' THEN 'NOT SENT YET'
-      ELSE COALESCE((SELECT r.decision::text FROM "FormReview" r WHERE r."submissionId" = s.id AND r."endedAt" IS NULL LIMIT 1), 'WAITING FOR REVIEW') END AS result,
+      ELSE COALESCE((SELECT r.decision::text FROM "FormReview" r WHERE r."submissionId" = s.id AND r."endedAt" IS NULL LIMIT 1),
+        CASE WHEN s."needsApproval" OR EXISTS (SELECT 1 FROM "FormReview" r WHERE r."submissionId" = s.id) THEN 'WAITING FOR REVIEW' ELSE 'SUBMITTED' END) END AS result,
     f.code LIKE 'SF-HANDOFF-%' AS client, s.code AS ref
   FROM (SELECT *, COALESCE("submittedAt", "createdAt") AS at FROM "SafetyFormSubmission") s JOIN "SafetyForm" f ON f.id = s."formId"
   UNION ALL
