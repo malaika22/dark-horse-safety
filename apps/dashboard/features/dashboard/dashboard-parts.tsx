@@ -5,7 +5,8 @@ import { nameCase } from "@dark-horse-safety/ui";
 import type { DashboardJobs } from "@/lib/operations-api";
 import { RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { ShortList } from "@/features/records/short-list";
-import { GREEN, RED } from "./cockpit-ui";
+import type { FigureTile } from "@/features/records/figures";
+import { AMBER, GREEN, RED, money } from "./cockpit-ui";
 import { dayText } from "./period-picker";
 
 /** Parts of the Main, Operations and CRM dashboards. */
@@ -32,6 +33,20 @@ export function Change({ now, before, short }: { now: number | null; before: num
       {short ? "" : pct === 0 ? " as before" : " than before"}
     </span>
   );
+}
+
+/** What customers owe, with the overdue part in it. Opens everybody who owes, the most overdue first. */
+export function owedCard(owed: { amount: number; customers: number } | null, overdue: { amount: number; customers: number; oldestDays: number | null } | null, rep?: string): FigureTile | null {
+  if (!owed?.amount) return null;
+  const late = overdue?.amount ? overdue : null;
+  return {
+    kind: "money",
+    label: "Owed to us now",
+    value: money(owed.amount),
+    to: href("/crm/accounts", { balance: "owed", rep, sort: "overdue", dir: "desc" }),
+    parts: late ? [{ words: `${money(late.amount)} overdue (${Math.round((late.amount / owed.amount) * 100)}%)`, value: late.amount, color: AMBER }, { words: "Not due yet", value: owed.amount - late.amount }] : undefined,
+    notes: [late ? `${late.customers} of ${count(owed.customers, "customer")}${late.oldestDays ? `, oldest ${count(late.oldestDays, "day")}` : ""}` : `${count(owed.customers, "customer")}, nothing overdue`],
+  };
 }
 
 /** Short lists side by side, without a hole at the end of the last row. */

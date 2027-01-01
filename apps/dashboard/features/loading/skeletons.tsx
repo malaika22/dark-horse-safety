@@ -64,19 +64,17 @@ export function ToolbarBones({ filters = 2, search = true }: { filters?: number;
 
 const WIDTHS = ["w-24", "w-36", "w-44", "w-32", "w-40"];
 
-/** The figures on top of a page: every skeleton draws them with this. `list`: the slim buttons of FigureRow. `dashboard`: the divided panel of FigureTiles. */
+/** The figures on top of a page: every skeleton draws them with this. `list`: the slim buttons of FigureRow. `dashboard`: the cards of FigureTiles. */
 export function TileBones({ count, kind }: { /** Several numbers are several rows. */ count: number | number[]; kind: "list" | "dashboard" }) {
   if (kind === "dashboard")
     return (
-      <div className="flex flex-wrap gap-px overflow-hidden rounded-lg border border-[#27272A] bg-[#27272A]">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,158px),1fr))] gap-2.5">
         {[count].flat().map((n) => times(n, (i) => (
-          <div key={i} className="min-w-0 grow basis-[150px] bg-[#18181B] px-3 py-2.5 lg:basis-0">
-            <div className="flex items-center gap-2">
-              <Bone className="size-[26px] shrink-0 rounded-lg" />
-              <Bone className="h-4 w-14" />
-            </div>
-            <Bone className="mb-[3px] mt-[7px] h-3 w-24 max-w-full" />
-            <Bone className="mb-[3px] mt-[5px] h-2.5 w-28 max-w-full" />
+          <div key={i} className="min-w-0 rounded-xl border border-[#27272A] bg-[#18181B] px-3.5 py-3">
+            <Bone className="my-[3px] h-3 w-20 max-w-full" />
+            <Bone className="mb-3 mt-3 h-4 w-24 max-w-full" />
+            <Bone className="h-7 w-full" />
+            <Bone className="mb-1 mt-2.5 h-2.5 w-16" />
           </div>
         )))}
       </div>

@@ -25,6 +25,7 @@ import { CyclePicker, cycleState, cycleYear } from "@/features/dashboard/cycle-p
 import { FilterChoice, RecordLoad, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { AMBER, BLUE, GREEN } from "@/features/dashboard/cockpit-ui";
 import { FigureRow, FigureTiles, type FigureTile } from "@/features/records/figures";
 import { TableSkeleton } from "@/features/loading/skeletons";
 import { leftToDo, people } from "./payroll-left";
@@ -431,13 +432,13 @@ function columnsFor(kpi: HrPayrollKpi, detailed?: boolean, onException?: (except
 function Figures({ kpi, on, onExceptions }: { kpi: HrPayrollKpi; on: boolean; onExceptions: (on: boolean) => void }) {
   const { hours: sum, grossParts } = kpi;
   const leave = sum.holiday + sum.sick + sum.vacation + sum.pto;
-  const parts = (list: Array<[number, string]>) => list.filter(([n]) => n).map(([n, what]) => `${hours(n)} ${what}`);
+  const parts = (list: Array<[number, string, string?]>) => list.map(([n, what, color]) => ({ words: `${hours(n)} ${what}`, value: n, color }));
   const tiles: Array<FigureTile | false | 0> = [
     sum.worked && {
       kind: "hours",
       label: "Worked hours",
       value: hours(sum.worked),
-      notes: kpi.withTimesheet ? parts([[sum.job, "on jobs"], [sum.otherWork, "other work and training"]]) : ["From the pay checks"],
+      ...(kpi.withTimesheet ? { parts: parts([[sum.job, "on jobs", BLUE], [sum.otherWork, "other work and training"]]) } : { notes: ["From the pay checks"] }),
     },
     sum.overtime && {
       kind: "rate",
@@ -445,7 +446,7 @@ function Figures({ kpi, on, onExceptions }: { kpi: HrPayrollKpi; on: boolean; on
       value: hours(sum.overtime),
       notes: ["Part of the worked hours", !kpi.overtimeFromChecks && `Over ${kpi.weeklyLimit} h in a week`],
     },
-    leave && { kind: "date", label: "Leave", value: hours(leave), notes: parts([[sum.holiday, "holiday"], [sum.sick, "sick"], [sum.vacation, "vacation"], [sum.pto, "paid time off"]]) },
+    leave && { kind: "date", label: "Leave", value: hours(leave), parts: parts([[sum.holiday, "holiday", BLUE], [sum.sick, "sick", AMBER], [sum.vacation, "vacation", GREEN], [sum.pto, "paid time off"]]) },
     sum.other && { kind: "other", label: "Other hours", value: hours(sum.other), notes: ["The pay checks do not say what for"] },
     sum.paid && {
       kind: "bill",
@@ -465,7 +466,7 @@ function Figures({ kpi, on, onExceptions }: { kpi: HrPayrollKpi; on: boolean; on
   ];
   return (
     <div className="space-y-2">
-      <FigureTiles main tiles={tiles} />
+      <FigureTiles tiles={tiles} />
       {kpi.exceptions || on ? (
         <FigureRow figures={[{ kind: "problem", label: "With exceptions", value: people(kpi.exceptions), about: on ? "Press to show everybody" : "Press to list them", tone: "act", on, onPick: () => onExceptions(!on) }]} />
       ) : null}

@@ -10,6 +10,7 @@ export const GREEN = "#00C950";
 export const RED = "#FB2C36";
 export const AMBER = "#FE9A00";
 export const BLUE = "#2B7FFF";
+export const AQUA = "#00A888";
 export const GREY = "#3F3F46";
 
 export const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;

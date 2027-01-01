@@ -17,6 +17,7 @@ import {
   repKey,
   summaryPeriod,
   type ActivityTotals,
+  type QuotedMonth,
   type QuoteTotals,
   type SummaryQuery,
 } from './crm-summary';
@@ -35,7 +36,7 @@ export class DashboardService {
     const period = summaryPeriod(query, book);
     const before = previousPeriod(period, book.calendar) ?? { from: '', to: '' };
     const day = yardDaySql(Prisma.sql`"createdAt"`);
-    const [customers, balances, followUps, quotes, activities] = await Promise.all([
+    const [customers, balances, followUps, quotes, quotedMonths, activities] = await Promise.all([
       this.prisma.customer.findMany({
         select: { id: true, name: true, archivedAt: true, assignedRepId: true, accountOwnerName: true },
       }),
@@ -48,6 +49,9 @@ export class DashboardService {
           count(*) FILTER (WHERE day BETWEEN ${before.from} AND ${before.to})::int AS before,
           COALESCE(sum(amount) FILTER (WHERE day BETWEEN ${before.from} AND ${before.to}), 0)::float8 AS "quotedBefore"
         FROM (SELECT *, ${day} AS day FROM "Quote" WHERE "archivedAt" IS NULL) q GROUP BY 1`),
+      this.prisma.$queryRaw<(Omit<QuotedMonth, 'rep'> & { rep: string | null })[]>(Prisma.sql`
+        SELECT COALESCE("ownerId", upper(trim("ownerName"))) AS rep, left(${day}, 7) AS month, sum(amount)::float8 AS quoted
+        FROM "Quote" WHERE "archivedAt" IS NULL GROUP BY 1, 2`),
       this.prisma.$queryRaw<(Omit<ActivityTotals, 'rep'> & { rep: string | null })[]>(Prisma.sql`
         SELECT COALESCE("repId", upper(trim("repName"))) AS rep, count(*) FILTER (WHERE inside)::int AS activities,
           count(*) FILTER (WHERE inside AND type = 'CALL')::int AS calls,
@@ -83,6 +87,7 @@ export class DashboardService {
           balances,
           followUps: followUps.map((q) => ({ ...q, rep: repKey(q.ownerId, q.ownerName) })),
           quotes: keyed(quotes),
+          quotedMonths: keyed(quotedMonths),
           activities: keyed(activities),
           names,
         }),

@@ -79,6 +79,29 @@ export function cycleTime(prisma: PrismaService, { from, to }: Range) {
     GROUP BY 1, 2, 3`);
 }
 
+/** The same hours per day. */
+export function hoursByDay(prisma: PrismaService, { from, to }: Range) {
+  return prisma.$queryRaw<Array<{ day: string; hours: number }>>(Prisma.sql`
+    SELECT "workDate"::date::text AS day, sum(hours)::float8 AS hours FROM "TimeEntry"
+    WHERE "archivedAt" IS NULL AND "duplicateOfId" IS NULL AND "workDate" BETWEEN ${from}::date AND ${to}::date
+    GROUP BY 1`);
+}
+
+export type DayFigures = { day: string; jobs: number; billed: number; hours: number };
+
+/** Every day of the range, also the ones without work, with its jobs, billed money and hours. */
+export function dailyFigures({ from, to }: Range, jobs: Array<{ day: string }>, billed: Array<{ day: string; billed: number }>, hours: Array<{ day: string; hours: number }>) {
+  const days = new Map<string, DayFigures>();
+  for (let at = Date.parse(from); at <= Date.parse(to); at += 86_400_000) {
+    const day = new Date(at).toISOString().slice(0, 10);
+    days.set(day, { day, jobs: 0, billed: 0, hours: 0 });
+  }
+  for (const row of jobs) if (days.has(row.day)) days.get(row.day)!.jobs += 1;
+  for (const row of billed) if (days.has(row.day)) days.get(row.day)!.billed += row.billed;
+  for (const row of hours) if (days.has(row.day)) days.get(row.day)!.hours += row.hours;
+  return [...days.values()].map((row) => ({ ...row, billed: round2(row.billed), hours: round2(row.hours) }));
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function timeTotals(time: CycleTime[]) {

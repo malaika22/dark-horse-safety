@@ -143,7 +143,6 @@ export function SettingsIndexPage() {
       <section>
         <SectionHead title="Configuration health" href="/settings/company-profile" action={isAdmin ? "Finish setup" : "View"} />
         <FigureTiles
-          main
           tiles={[
             { kind: "form", label: "Form templates", value: String(forms?.length ?? "—"), notes: [`${formsAt("ACTIVE")} on the phones · ${formsAt("DRAFT")} drafts`] },
             { kind: "login", label: "Logins", value: String(logins?.total ?? "—"), act: Boolean(logins?.needAttention), notes: [isAdmin ? `${logins?.needAttention ?? "—"} to look at` : "Admins only"] },

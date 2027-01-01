@@ -239,10 +239,9 @@ export function HrCockpitPage() {
           action="Open payroll"
         />
         <FigureTiles
-          main
           tiles={[
             { kind: "person", label: `Current staff${now}`, value: String(k.staff), to: "/hr/employees", notes: [`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`] },
-            { kind: "form", label: "Compliance docs", value: k.docsPct == null ? "—" : `${k.docsPct}%`, notes: [k.docsRequired ? `${k.docsSubmitted} of ${plural(k.docsRequired, "job", "jobs")} with forms filed` : `No jobs ${inCycle}`] },
+            { kind: "form", label: "Compliance docs", value: k.docsPct == null ? "—" : `${k.docsPct}%`, parts: [{ words: `${k.docsSubmitted} of ${plural(k.docsRequired, "job", "jobs")} with forms filed`, value: k.docsSubmitted, color: GREEN }, { words: `${k.docsRequired - k.docsSubmitted} without`, value: k.docsRequired - k.docsSubmitted }], notes: [k.docsRequired ? null : `No jobs ${inCycle}`] },
             { kind: "waiting", label: `Awaiting your decision${now}`, value: String(k.decisions), act: true, to: waiting[0]?.href, notes: [waiting.length ? waiting.map((q) => q.words).join(" · ") : "Nothing is waiting for you"] },
             {
               kind: "date",
