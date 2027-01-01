@@ -432,7 +432,7 @@ function Emergency({ site }: { site: Site }) {
     { label: "Hospital address", value: site.hospitalAddress ? nameCase(site.hospitalAddress) : null },
     { label: "Drive to the hospital", value: site.hospitalDriveTime },
     { label: "Where to meet in an emergency", value: site.musterPoint },
-    { label: "Evacuation map", value: site.evacuationMapUrl ? <a href={assetUrl(site.evacuationMapUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2">Open the map</a> : null },
+    { label: "Evacuation map", value: site.evacuationMapUrl ? <a href={assetUrl(site.evacuationMapUrl)} target="_blank" rel="noreferrer" className="page-link">Open the map</a> : null },
   ];
   return items.some((item) => item.value) ? (
     <RecordPanel title="Emergency" icon="activity">

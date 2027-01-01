@@ -347,7 +347,7 @@ function Overview({
                 {
                   label: "LinkedIn",
                   value: linkedIn ? (
-                    <a href={/^https?:\/\//i.test(linkedIn) ? linkedIn : `https://${linkedIn}`} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">
+                    <a href={/^https?:\/\//i.test(linkedIn) ? linkedIn : `https://${linkedIn}`} target="_blank" rel="noreferrer" className="page-link break-all">
                       {linkedIn}
                     </a>
                   ) : null,

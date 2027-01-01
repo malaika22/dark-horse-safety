@@ -58,7 +58,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n ==
 const quiet = "text-[#A1A1AA]";
 /** The only colour in the table: somebody in the office has to act. */
 const act = "text-[#FFB900]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const canApprove = (entry: HrTimeEntry) => !isClientEntry(entry) && !entry.locked && !["APPROVED", "LOCKED"].includes(entry.status);
 
@@ -73,7 +72,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     id: "person",
     header: "Person",
     className: "w-[145px]",
-    cell: (entry) => <RecordLink href={`/hr/employees/${entry.technician.id}`} className={plainLink}>{personCase(entry.technician.name)}</RecordLink>,
+    cell: (entry) => <RecordLink href={`/hr/employees/${entry.technician.id}`}>{personCase(entry.technician.name)}</RecordLink>,
   },
   {
     id: "job",
@@ -86,7 +85,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
       }
       return (
         <>
-          <RecordLink href={entry.workOrderId ? `/operations/work-orders/${entry.workOrderId}` : null} className={entry.workOrderId ? plainLink : undefined}>{job}</RecordLink>
+          <RecordLink href={entry.workOrderId ? `/operations/work-orders/${entry.workOrderId}` : null}>{job}</RecordLink>
           <span className={cn("block", quiet)}>{entry.customerName ? nameCase(entry.customerName) : entry.workOrderId ? null : "Not in the work order list"}</span>
         </>
       );
@@ -97,7 +96,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     header: "Sales ticket",
     className: "w-[100px]",
     cell: (entry) =>
-      entry.salesTicketId ? <RecordLink href={`/operations/sales-tickets/${entry.salesTicketId}`} className={plainLink}>{entry.salesTicketCode ?? "Open"}</RecordLink> : null,
+      entry.salesTicketId ? <RecordLink href={`/operations/sales-tickets/${entry.salesTicketId}`}>{entry.salesTicketCode ?? "Open"}</RecordLink> : null,
   },
   {
     id: "category",

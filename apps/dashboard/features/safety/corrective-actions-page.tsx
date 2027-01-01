@@ -195,7 +195,7 @@ export function CorrectiveActionsPage() {
       {summary && summary.overdue > 0 && !view ? (
         <div className="flex items-center justify-between rounded-lg border-[0.5px] border-[#6B3030] bg-[#3A1C1C] px-4 py-3 text-xs uppercase text-[#F3C7C7]">
           <span>{summary.overdue} corrective action{summary.overdue === 1 ? " is" : "s are"} overdue — most overdue {summary.overdueMeta}</span>
-          <button type="button" onClick={() => router.push(`/safety/corrective-actions/${encodeURIComponent(summary.overdueMeta)}`)}>Open {summary.overdueMeta}</button>
+          <button type="button" className="page-link uppercase" onClick={() => router.push(`/safety/corrective-actions/${encodeURIComponent(summary.overdueMeta)}`)}>Open {summary.overdueMeta}</button>
         </div>
       ) : null}
       {items.length === 0 && !loading ? (

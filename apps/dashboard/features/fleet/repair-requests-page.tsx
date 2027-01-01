@@ -646,7 +646,7 @@ export function RepairRequestsPage() {
           ) : null}
           <button
             type="button"
-            className="text-[#A1A1AA] underline underline-offset-2"
+            className="action-link"
             onClick={clearAllFilters}
           >
             Clear Filters

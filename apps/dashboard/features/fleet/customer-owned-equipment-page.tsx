@@ -233,7 +233,7 @@ export function CustomerOwnedEquipmentPage() {
           <button
             type="button"
             title={row.code}
-            className="block max-w-full truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
+            className="page-link block max-w-full truncate font-sans text-[12px] uppercase"
             onClick={(e) => {
               e.stopPropagation();
               void openRecord(row);
@@ -482,7 +482,7 @@ export function CustomerOwnedEquipmentPage() {
             {debouncedQ ? `Nothing found for “${debouncedQ}” with these filters.` : "No records with these filters."}
           </p>
           {filterCount > 0 ? (
-            <button type="button" className="mt-3 font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2" onClick={() => setFilters(DEFAULT_FLEET_FILTERS)}>
+            <button type="button" className="action-link mt-3 font-sans text-[12px] uppercase" onClick={() => setFilters(DEFAULT_FLEET_FILTERS)}>
               Clear filters
             </button>
           ) : null}

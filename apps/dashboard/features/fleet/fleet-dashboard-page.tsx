@@ -342,7 +342,7 @@ function EquipmentByType({ data }: { data: FleetCockpit }) {
           {(all ? types : types.slice(0, TYPE_ROWS)).map((type) => (
             <li key={type.name}>
               <Link href={href("/fleet/assets", { type: type.name || NO_TYPE })} className="group grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_84px] items-center gap-3 py-1.5 text-[14px] leading-5 text-[#E4E4E7]">
-                <span className="break-words group-hover:underline group-focus-visible:underline">{type.name ? sentenceCase(type.name) : "No type"}</span>
+                <span className="break-words group-hover:text-[#B5D4F4] group-focus-visible:text-[#B5D4F4]">{type.name ? sentenceCase(type.name) : "No type"}</span>
                 <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-[#3F3F46]">
                   <span className="block h-full rounded-full" style={{ width: `${(type.ready / type.total) * 100}%`, background: GREEN }} />
                 </span>
@@ -354,7 +354,7 @@ function EquipmentByType({ data }: { data: FleetCockpit }) {
           ))}
         </ul>
         {types.length > TYPE_ROWS ? (
-          <button type="button" aria-expanded={all} onClick={() => setAll((was) => !was)} className="mt-2 text-[13px] leading-5 text-[#E4E4E7] underline underline-offset-2">
+          <button type="button" aria-expanded={all} onClick={() => setAll((was) => !was)} className="action-link mt-2 text-[13px] leading-5">
             {all ? `Show the ${TYPE_ROWS} largest` : `Show all ${types.length} types`}
           </button>
         ) : null}

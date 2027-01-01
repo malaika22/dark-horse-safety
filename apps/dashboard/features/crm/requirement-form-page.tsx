@@ -523,7 +523,7 @@ export function RequirementFormPage({
                         setCustomMode(false);
                         setAutoCheckable(true);
                       }}
-                      className="font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
+                      className="action-link font-sans text-[12px] uppercase"
                     >
                       Use library instead
                     </button>
@@ -623,7 +623,7 @@ export function RequirementFormPage({
                           setEvidenceUrl(null);
                           setEvidenceFileName(null);
                         }}
-                        className="font-sans text-[12px] uppercase text-[#E5484D] hover:underline"
+                        className="font-sans text-[12px] uppercase text-[#E5484D] hover:opacity-80"
                       >
                         Remove file
                       </button>

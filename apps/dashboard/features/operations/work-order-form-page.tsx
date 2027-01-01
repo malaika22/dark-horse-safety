@@ -38,7 +38,6 @@ const BOX = "rounded-lg border-[0.5px] px-3 py-2.5 font-sans text-[13px]";
 const RED = cn(BOX, "border-[#7F1D1D] bg-[#3B2020] text-[#E8A0A0]");
 const AMBER = cn(BOX, "border-[#CAC897]/40 bg-[#2A2618] text-[#CAC897]");
 const PLAIN = cn(BOX, "border-[#27272A] bg-[#18181B] text-[#A1A1AA]");
-const LINK = "text-[#E4E4E7] underline underline-offset-2";
 /** Refusals that a manager's written reason gets past. */
 const REASON_HELPS = ["DISPATCH_BLOCKED", "CUSTOMER_BLOCKED", "CONVERT_BLOCKED"];
 
@@ -395,7 +394,7 @@ function WorkOrderForm({ start, another: wantsAnother, repeat, backHref }: { sta
             hint={customer && location && !locationQ && locationSearch.options.length === 1 && locationSearch.options[0]?.value === location.value ? "The customer's only location" : null}
           />
           {noSites && customer && canManage ? (
-            <Link href={`/crm/locations/new?customerId=${encodeURIComponent(customer.value)}`} target="_blank" className="mt-1.5 inline-block font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2">
+            <Link href={`/crm/locations/new?customerId=${encodeURIComponent(customer.value)}`} target="_blank" className="page-link mt-1.5 inline-block font-sans text-[13px] text-[#E4E4E7]">
               Add a location (opens a new tab)
             </Link>
           ) : null}
@@ -594,7 +593,7 @@ function WorkOrderForm({ start, another: wantsAnother, repeat, backHref }: { sta
     <div className="space-y-4">
       <p className={NOTE}>
         People and trucks are changed in{" "}
-        <Link href={job.dispatchHref} className={LINK}>
+        <Link href={job.dispatchHref} className="page-link text-[#E4E4E7]">
           Dispatch
         </Link>
         .
@@ -607,7 +606,7 @@ function WorkOrderForm({ start, another: wantsAnother, repeat, backHref }: { sta
       {askable && edit.error ? (
         <p role="alert" className={AMBER}>
           The checks could not be read. They are made again when you save.{" "}
-          <button type="button" className={LINK} onClick={edit.reload}>
+          <button type="button" className="action-link" onClick={edit.reload}>
             Try again
           </button>
         </p>
@@ -647,7 +646,7 @@ function WorkOrderForm({ start, another: wantsAnother, repeat, backHref }: { sta
       {rules.error ? (
         <p role="alert" className={AMBER}>
           The rules for this customer could not be loaded, so forms they ask for are not marked here. They stay needed.{" "}
-          <button type="button" className={LINK} onClick={rules.reload}>
+          <button type="button" className="action-link" onClick={rules.reload}>
             Try again
           </button>
         </p>
@@ -658,7 +657,7 @@ function WorkOrderForm({ start, another: wantsAnother, repeat, backHref }: { sta
         ) : (
           <>
             No form is on the technicians&apos; phones yet, so none can be required. An admin publishes one in{" "}
-            <Link href="/safety/forms" target="_blank" className={LINK}>
+            <Link href="/safety/forms" target="_blank" className="page-link text-[#E4E4E7]">
               Safety &amp; Compliance → Form templates
             </Link>
             .

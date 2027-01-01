@@ -8,7 +8,7 @@ export function MissingParts({ of, onRetry }: { of: object | null | undefined; o
   return (
     <p role="status" className="rounded-lg border-l-[3px] border-[#FFB900] bg-[#FFB900]/10 px-3 py-2 font-sans text-[14px] leading-5 text-[#E4E4E7]">
       Some of this page could not be loaded, so a part that looks empty may have something in it. The app may be updating.{" "}
-      <button type="button" onClick={onRetry} className="underline underline-offset-2">
+      <button type="button" onClick={onRetry} className="action-link">
         Try again
       </button>
     </p>

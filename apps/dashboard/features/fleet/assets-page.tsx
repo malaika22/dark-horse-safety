@@ -213,7 +213,7 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
           <div className="min-w-0">
             <div className="truncate text-[#E4E4E7]" title={sentenceCase(row.assetLabel)}>{sentenceCase(row.assetLabel)}</div>
             <div className="truncate text-[12px] text-[#A1A1AA]">
-              <span className="text-[#E4E4E7] underline underline-offset-2">{row.assetCode}</span>
+              <span className="text-[#E4E4E7]">{row.assetCode}</span>
               {row.equipmentType ? ` · ${sentenceCase(row.equipmentType)}` : ""}
             </div>
           </div>
@@ -403,7 +403,7 @@ function AssetList({ items, load }: { items: FleetAsset[]; load: () => void }) {
             {figures.trucks ? (
               <>
                 {", on "}
-                <button type="button" className="text-[#E4E4E7] underline underline-offset-2" onClick={() => setParams({ issue: ANY_PROBLEM, group: "TRUCK", page: "1" })}>
+                <button type="button" className="action-link" onClick={() => setParams({ issue: ANY_PROBLEM, group: "TRUCK", page: "1" })}>
                   {plural(figures.trucks, "truck")}
                 </button>
               </>

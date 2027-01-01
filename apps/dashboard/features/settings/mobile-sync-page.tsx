@@ -542,7 +542,7 @@ const queueColumns: DashboardDataTableColumn<FieldDevice["queueItems"][number]>[
     header: "Status",
     width: "180px",
     cell: (item) => item.errorCode ? (
-      <Link href={`/settings/mobile-sync/errors/${item.errorCode}`} className="text-[#FB2C36] underline" onClick={(event) => event.stopPropagation()}>
+      <Link href={`/settings/mobile-sync/errors/${item.errorCode}`} className="page-link text-[#FB2C36]" onClick={(event) => event.stopPropagation()}>
         {item.status} · {item.errorCode}
       </Link>
     ) : (

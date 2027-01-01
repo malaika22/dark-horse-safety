@@ -406,7 +406,7 @@ export function RequiredEquipmentRulesPage() {
       {error ? (
         <div className="rounded-lg border-[0.5px] border-[#B84A4A]/50 bg-[#2A1212] px-4 py-3 font-sans text-[13px] uppercase text-[#E86A6A]">
           {error}{" "}
-          <button type="button" className="underline" onClick={() => void reload()}>
+          <button type="button" className="action-link" onClick={() => void reload()}>
             Retry
           </button>
         </div>
@@ -556,7 +556,7 @@ export function RequiredEquipmentRulesPage() {
                               <Link
                                 key={o.customerId}
                                 href={`/crm/accounts/${o.customerId}`}
-                                className="mt-0.5 block font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
+                                className="page-link mt-0.5 block font-sans text-[12px] uppercase text-[#E4E4E7]"
                                 title={`Qty ${o.qty} (standard ${o.standardQty})`}
                               >
                                 {o.customerName}: Qty {o.qty}
@@ -624,7 +624,7 @@ export function RequiredEquipmentRulesPage() {
                   <li key={item.id}>
                     <Link
                       href={`/operations/work-orders/${item.id}`}
-                      className="font-sans text-[13px] uppercase text-[#E4E4E7] hover:underline"
+                      className="page-link font-sans text-[13px] uppercase text-[#E4E4E7]"
                     >
                       {item.code}
                     </Link>
@@ -670,7 +670,7 @@ export function RequiredEquipmentRulesPage() {
                     <button
                       type="button"
                       onClick={() => openAdd(gap.jobType)}
-                      className="mt-2 font-sans text-[12px] uppercase text-[#6BA3FF] hover:underline"
+                      className="action-link mt-2 font-sans text-[12px] uppercase"
                     >
                       + Add Rules
                     </button>
@@ -966,7 +966,7 @@ export function RequiredEquipmentRulesPage() {
               <Link
                 href={`/operations/work-orders/${item.id}`}
                 className={cn(
-                  "font-sans text-[13px] uppercase text-[#E4E4E7] hover:underline",
+                  "page-link font-sans text-[13px] uppercase text-[#E4E4E7]",
                 )}
               >
                 {item.code}

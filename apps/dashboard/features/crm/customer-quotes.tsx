@@ -130,7 +130,7 @@ export function QuotesTab({ customer }: { customer: { id: string } }) {
             <button
               type="button"
               onClick={() => closeQuote(picked)}
-              className="font-sans text-[14px] leading-6 text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2 hover:decoration-current @3xl/quotes:hidden"
+              className="action-link font-sans text-[14px] leading-6 @3xl/quotes:hidden"
             >
               <span aria-hidden>‹ </span>All quotes for this customer
             </button>

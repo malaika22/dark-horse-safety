@@ -169,7 +169,7 @@ export function SalesTicketsPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={`/operations/sales-tickets/${row.id}`}
-                className="font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
+                className="page-link font-sans text-[13px] uppercase"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.code}
@@ -187,7 +187,7 @@ export function SalesTicketsPage() {
                     ? `/operations/work-orders/${row.workOrderId}`
                     : `/operations/sales-tickets/${row.id}`
                 }
-                className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="page-link font-sans text-[12px] uppercase text-[#A1A1AA]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.workOrderCode}

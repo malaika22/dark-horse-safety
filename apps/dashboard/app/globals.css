@@ -96,6 +96,43 @@ label:has(> :is(input, textarea):focus) {
   opacity: 0.85;
 }
 
+/*
+ * Clickable text. `.page-link` opens a page or a list: it keeps its colour and an arrow follows it, except where the whole
+ * table row opens already. `.action-link` does something in place, calls or writes an e-mail: light blue, no arrow.
+ * Screen only, so paper shows plain text. Not named text-*: tailwind-merge would take that for a colour and drop it.
+ */
+@media screen {
+  .page-link::after {
+    /* An inline no-break space: the arrow never starts a line on its own, and it has no text to read out or copy. */
+    content: "\a0" / "";
+    position: relative;
+    margin-left: 0.15em;
+    padding-left: 0.6em;
+    background: #7fb8f5;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 18 18 6M8 6h10v10'/%3E%3C/svg%3E") right center / 0.8em 0.8em no-repeat;
+  }
+  tr[tabindex] .page-link::after {
+    content: none;
+  }
+  .action-link {
+    color: #7fb8f5;
+  }
+  /* In a row that opens, a phone number stays as calm as the links beside it. */
+  tr[tabindex] a.action-link {
+    color: inherit;
+  }
+  /* The last one is only there for its weight: the colour must also win inside tables. */
+  :is(.page-link, .action-link, tr[tabindex] a.action-link):is(:hover, :focus-visible):not(:disabled) {
+    color: #b5d4f4;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .page-link:is(:hover, :focus-visible)::after {
+      top: -1px;
+      left: 1px;
+    }
+  }
+}
+
 /* react-toastify — align with dark shell */
 .Toastify__toast-container {
   z-index: 9999;
@@ -238,7 +275,7 @@ label:has(> :is(input, textarea):focus) {
 .clear-table td .text-\[\#A1A1AA\] {
   font-weight: 400;
 }
-/* A second line keeps its distance from the (underlined) name above it. */
+/* A second line keeps its distance from the name above it. */
 .clear-table td .block.text-\[\#A1A1AA\] {
   margin-top: 2px;
 }

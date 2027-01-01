@@ -142,7 +142,7 @@ function PayrollRulesForm() {
           <div>
             <Field label="Overtime threshold" value={saved.overtimeThreshold} />
             {isAdmin ? (
-              <button type="button" onClick={() => openListTab("pay-cycles")} className="mt-1 font-sans text-[12px] uppercase text-[#60A5FA] underline">
+              <button type="button" onClick={() => openListTab("pay-cycles")} className="page-link mt-1 font-sans text-[12px] uppercase text-[#E4E4E7]">
                 Change it under Pay cycles
               </button>
             ) : null}

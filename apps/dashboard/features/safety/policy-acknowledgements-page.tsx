@@ -61,7 +61,7 @@ export function PolicyAcknowledgementsPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Policy {id} doesn&apos;t exist.</p>
-        <Link href={listBackHref("/safety/policies")} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to safety policies</Link>
+        <Link href={listBackHref("/safety/policies")} className="page-link text-[13px] uppercase text-[#C8C8C8]">Back to safety policies</Link>
       </div>
     );
   }

@@ -279,7 +279,7 @@ function PlacePanel({ card, site }: { card: Card; site: string | null }) {
           {
             label: "Card filled in at",
             value: gps && (
-              <a href={`https://www.google.com/maps?q=${gps[1]},${gps[2]}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+              <a href={`https://www.google.com/maps?q=${gps[1]},${gps[2]}`} target="_blank" rel="noreferrer" className="page-link">
                 Open map
               </a>
             ),

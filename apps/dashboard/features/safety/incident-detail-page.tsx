@@ -82,7 +82,7 @@ export function IncidentDetailPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Incident {id} doesn&apos;t exist.</p>
-        <Link href="/safety/incidents" className="text-[12px] uppercase text-[#E6D7A2] underline">Back to incidents</Link>
+        <Link href="/safety/incidents" className="page-link text-[12px] uppercase text-[#C8C8C8]">Back to incidents</Link>
       </div>
     );
   }
@@ -229,7 +229,7 @@ export function IncidentDetailPage() {
             {detail.actions.map((item, index) => (
               <div key={`${item.code}-${index}`} className="flex justify-between gap-2 border-b-[0.5px] border-[#18181B] pb-2">
                 <div className="min-w-0">
-                  <p className="text-[12px] uppercase text-[#E4E4E7]">{item.code ? <Link href={`/safety/corrective-actions/${encodeURIComponent(item.code)}`} className="underline">{item.code}</Link> : "NOT IN THE REGISTER YET"} · {item.text}</p>
+                  <p className="text-[12px] uppercase text-[#E4E4E7]">{item.code ? <Link href={`/safety/corrective-actions/${encodeURIComponent(item.code)}`} className="page-link">{item.code}</Link> : "NOT IN THE REGISTER YET"} · {item.text}</p>
                   <p className="text-[12px] uppercase text-[#A1A1AA]">Owner · {item.meta || "—"}</p>
                 </div>
                 <DashboardBadge variant={tone(item.status)}>{item.status}</DashboardBadge>

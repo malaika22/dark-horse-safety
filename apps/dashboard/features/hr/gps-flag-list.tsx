@@ -339,7 +339,7 @@ function Photo({ flag }: { flag: HrGpsFlagDetail }) {
       <a href={assetUrl(flag.photoLabel)} target="_blank" rel="noreferrer" className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- an uploaded file, not a build asset */}
         <img src={assetUrl(flag.photoLabel)} alt="Photo attached by the technician" className="h-14 w-14 shrink-0 rounded-lg border-[0.5px] border-[#27272A] object-cover" />
-        <span className="text-[14px] text-[#60A5FA] underline">Open photo</span>
+        <span className="page-link text-[14px]">Open photo</span>
       </a>
       {flag.photoMeta ? <p className={cn("mt-1", muted)}>{flag.photoMeta}</p> : null}
     </div>

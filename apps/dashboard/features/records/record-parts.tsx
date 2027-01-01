@@ -28,7 +28,7 @@ export function RecordLink({ href, children, className, onClick }: { href?: stri
     <Link
       href={href}
       onClick={onClick}
-      className={cn("underline decoration-[#52525B] underline-offset-2 hover:decoration-current focus-visible:decoration-current", className)}
+      className={cn("page-link", className)}
     >
       {children}
     </Link>
@@ -38,7 +38,7 @@ export function RecordLink({ href, children, className, onClick }: { href?: stri
 /** A point on the map, in a new tab. */
 export function MapLink({ lat, lng, children }: { lat: number; lng: number; children: React.ReactNode }) {
   return (
-    <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+    <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" className="page-link">
       {children}
     </a>
   );
@@ -152,7 +152,7 @@ export function RecordMissing({ items, openTab }: { items: Array<{ text: string;
         <React.Fragment key={text}>
           {index ? " · " : null}
           {tab || onClick ? (
-            <button type="button" onClick={() => (onClick ? onClick() : openTab(tab!))} className="underline decoration-[#52525B] underline-offset-2 hover:text-[#E4E4E7]">
+            <button type="button" onClick={() => (onClick ? onClick() : openTab(tab!))} className="page-link">
               {text}
             </button>
           ) : (
@@ -323,7 +323,7 @@ export function RelatedList<T>({
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="mt-3 font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+          className="action-link mt-3 font-sans text-[12px] uppercase readable:normal-case"
         >
           {all ? "Show fewer" : `View all ${items.length}`}
         </button>

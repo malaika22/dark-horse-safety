@@ -9,7 +9,7 @@ import { dueWords, formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { RecordList, RecordLoad, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordLink, RecordPanel, RecordRows, RelatedList, RelatedRow, money, type Fact } from "@/features/records/record-parts";
 import { RecordTable } from "@/features/records/record-table";
-import { CustomerLink, JobsTab, PersonLink, RepairsTab, TEXT_BUTTON, TextButton, dated, pageOf, withDates, words } from "./asset-tabs";
+import { CustomerLink, JobsTab, PersonLink, RepairsTab, TextButton, dated, pageOf, withDates, words } from "./asset-tabs";
 import { fleetBadgeTone } from "./fleet-ui";
 
 type Tone = "error" | "warning";
@@ -193,7 +193,7 @@ export function TruckOverviewTab({ truck, own, version, openTab, openEquipment }
                   id: "type",
                   header: "Type",
                   cell: (kind) => (
-                    <button type="button" onClick={() => openEquipment("", kind.type)} className="text-left underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                    <button type="button" onClick={() => openEquipment("", kind.type)} className="page-link text-left">
                       {sentenceCase(kind.type)}
                     </button>
                   ),
@@ -307,7 +307,7 @@ function RecentInspections({ truck, own, version, openTab }: TruckTabProps & { o
       {newest ? (
         <p className="mt-3 font-sans text-[13px] leading-5 text-[#A1A1AA] first:mt-0">
           The equipment on it was last inspected on {formatYardDate(newest)}.{" "}
-          <button type="button" onClick={() => openTab("equipment")} className={TEXT_BUTTON.replace("text-[12px]", "text-[13px]")}>
+          <button type="button" onClick={() => openTab("equipment")} className="page-link">
             See each item
           </button>
         </p>
@@ -526,7 +526,7 @@ function JobAssets({ codes }: { codes: string[] }) {
       {codes.length > 4 && !all ? (
         <>
           {" "}
-          <button type="button" onClick={() => setAll(true)} className="underline decoration-[#52525B] underline-offset-2 hover:text-[#E4E4E7]">
+          <button type="button" onClick={() => setAll(true)} className="action-link">
             and {codes.length - 4} more
           </button>
         </>
@@ -575,7 +575,7 @@ export function StockTab({ truck, menu, onAdd }: { truck: FleetTruckDetail; menu
   const days = [...new Set(items.map((item) => item.countedAt ?? ""))];
   const once = days.length === 1 && days[0] ? days[0] : null;
   return (
-    <RecordPanel title={`Stock · ${items.length}`} icon="document" trailing={onAdd ? <TextButton onClick={onAdd}>Add item</TextButton> : null}>
+    <RecordPanel title={`Stock · ${items.length}`} icon="document" trailing={onAdd ? <TextButton stays onClick={onAdd}>Add item</TextButton> : null}>
       {once ? (
         <p className="mb-3 font-sans text-[13px] leading-5 text-[#A1A1AA]">
           Counted {formatYardDate(once)}
@@ -662,14 +662,14 @@ export function TruckMovesTab({ truck }: { truck: FleetTruckDetail }) {
 
 export function TruckDocumentsTab({ truck, upload }: { truck: FleetTruckDetail; upload: (() => void) | null }) {
   return (
-    <RecordPanel title={`Documents · ${truck.documents.length}`} icon="document" trailing={upload ? <TextButton onClick={upload}>Upload</TextButton> : null}>
+    <RecordPanel title={`Documents · ${truck.documents.length}`} icon="document" trailing={upload ? <TextButton stays onClick={upload}>Upload</TextButton> : null}>
       <RecordRows
         items={truck.documents}
         getKey={(doc) => doc.id}
         render={(doc) => (
           <RelatedRow
             title={
-              <a href={doc.url} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+              <a href={doc.url} target="_blank" rel="noreferrer" className="page-link break-all">
                 {doc.name}
               </a>
             }

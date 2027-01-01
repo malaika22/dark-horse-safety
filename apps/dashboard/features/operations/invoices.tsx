@@ -89,7 +89,7 @@ export function InvoicesOf({ of, empty }: { of: { ticketId: string } | { workOrd
 const LIST_URL = { state: "", page: "1", pageSize: "25" };
 const COLUMNS: RecordColumn<InvoiceListItem>[] = [
   { id: "number", header: "Invoice", className: "w-[170px]", cell: (row) => <RecordLink href={invoiceHref(row.id)} className="font-[510]">{row.number ?? "No number yet"}</RecordLink> },
-  { id: "customer", header: "Customer", cell: (row) => <RecordLink href={`/crm/accounts/${row.customer.id}?tab=billing`} className="no-underline hover:underline focus-visible:underline">{nameCase(row.customer.name)}</RecordLink> },
+  { id: "customer", header: "Customer", cell: (row) => <RecordLink href={`/crm/accounts/${row.customer.id}?tab=billing`}>{nameCase(row.customer.name)}</RecordLink> },
   {
     id: "tickets",
     header: "Tickets",
