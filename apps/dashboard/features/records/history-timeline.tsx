@@ -5,6 +5,7 @@ import { DashboardToolbarButton, personCase, plainText, sentenceCase } from "@da
 import { crmApi, type CrmRecordEvent } from "@/lib/crm-api";
 import { cancelledWords, editedWords, movedWords } from "@/lib/job-history";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { versionName } from "@/features/forms/form-text";
 import { RecordLoad, useRecordData } from "./record-list";
 import { EmptyLine, RecordEmpty, RecordPanel } from "./record-parts";
 
@@ -57,6 +58,8 @@ const ACTIONS: Record<string, string> = {
   PO_ATTACHED: "PO added",
   OVERRIDE: "Dispatch override",
   PUBLISHED: "Put on the phones",
+  VERSION_PUBLISHED: "Changed on the phones, now",
+  DRAFT_ARCHIVED: "Draft archived",
   TAKEN_OFF_PHONES: "Taken off the phones",
   CREATE_LOGIN: "App access given",
   APPROVE_SIGN_UP: "Sign-up approved",
@@ -177,6 +180,15 @@ function recordLabel({ old, new: next }: CrmRecordEvent) {
 function eventLabel(event: CrmRecordEvent) {
   if (["CUSTOMER_CHANGED", "CONTACT_CHANGED", "SITE_CHANGED"].includes(event.action)) return recordLabel(event);
   if (event.action === "SETTING_CHANGED") return `${String(event.new?.check)}: from ${String(event.old?.level)} to ${String(event.new?.level)}`;
+  if (event.action === "FORM_SETTINGS") {
+    const { needsApproval, managersOnly } = event.new ?? {};
+    return [
+      needsApproval == null ? null : needsApproval ? "Needs approval from now on" : "Needs no approval any more",
+      managersOnly == null ? null : managersOnly ? "Only admins and supervisors can file it" : "Everyone with the phone app can file it",
+    ].filter(Boolean).join(" · ");
+  }
+  if (["PUBLISHED", "VERSION_PUBLISHED"].includes(event.action) && typeof event.new?.version === "string")
+    return `${ACTIONS[event.action]} ${event.action === "PUBLISHED" ? "as " : ""}${versionName(event.new.version).toLowerCase()}`;
   if (event.action === "TRUCK_CHANGED") return truckLabel(event);
   if (event.action === "ITEM_CHANGED") return itemLabel(event);
   if (event.action === "EXPENSE_CHANGED") return expenseLabel(event);

@@ -30,7 +30,7 @@ import { formatYardDate } from "@/lib/yard-time";
 import { useDebouncedValue, useUrlParams } from "@/lib/use-url-search";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { useCanManage } from "@/features/app-shell/managers-only";
-import { formText } from "@/features/forms/form-text";
+import { formText, versionName } from "@/features/forms/form-text";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
@@ -39,6 +39,7 @@ import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { useIsAdmin } from "@/features/settings/settings-frame";
 import { RecordSkeleton, TableSkeleton } from "@/features/loading/skeletons";
 import { FormQuestions, askedQuestions, askedWhen, formStatus } from "./safety-form-questions";
+import { FormSettings, FormVersions, PhoneCheck, WhereRequired, useDeleteDraft, usePhoneCheck } from "./safety-form-tabs";
 
 function uid(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -408,10 +409,10 @@ function OptionsBox({ options, onChange, className }: { options: string[]; onCha
 
 const typeLabel = (type: string | null) => (type ? sentenceCase(type.replace(/_/g, " ")) : "Not recorded");
 
-const SUBMISSION_DEFAULTS = { q: "", type: "", from: "", to: "", dir: "desc", page: "1", size: "25" };
+const SUBMISSION_DEFAULTS = { q: "", type: "", version: "", from: "", to: "", dir: "desc", page: "1", size: "25" };
 
-/** The form's submissions (newest first), each opening its own print preview. */
-function FormSubmissions({ formId }: { formId: string }) {
+/** The form's submissions (newest first), each opening in the viewer. `client`: an old form of the client, which has kinds and no versions. */
+function FormSubmissions({ formId, client }: { formId: string; client?: boolean }) {
   const router = useRouter();
   const [params, setParams] = useUrlParams(SUBMISSION_DEFAULTS);
   const q = useDebouncedValue(params.q);
@@ -426,7 +427,7 @@ function FormSubmissions({ formId }: { formId: string }) {
   React.useEffect(() => {
     const mine = ++request.current;
     safetyApi
-      .listFormSubmissions(formId, { q: q || undefined, type: params.type || undefined, from: params.from || undefined, to: params.to || undefined, dir: params.dir, page, pageSize })
+      .listFormSubmissions(formId, { q: q || undefined, type: params.type || undefined, version: params.version || undefined, from: params.from || undefined, to: params.to || undefined, dir: params.dir, page, pageSize })
       .then((res) => {
         if (mine !== request.current) return;
         setError(null);
@@ -437,12 +438,14 @@ function FormSubmissions({ formId }: { formId: string }) {
       .catch((err: unknown) => {
         if (mine === request.current) setError(err instanceof Error ? err.message : "Could not load the filed forms");
       });
-  }, [formId, q, params.type, params.from, params.to, params.dir, page, pageSize]);
+  }, [formId, q, params.type, params.version, params.from, params.to, params.dir, page, pageSize]);
 
   const href = (row: SafetyFormSubmissionRow) => `/forms/${row.id}`;
   const columns: DashboardDataTableColumn<SafetyFormSubmissionRow>[] = [
     { id: "number", header: "Number", cell: (row) => <span className="text-[#E4E4E7]">{row.submissionNumber ?? row.code}</span> },
-    { id: "type", header: "Form", cell: (row) => typeLabel(row.type) },
+    client
+      ? { id: "type", header: "Form", cell: (row) => typeLabel(row.type) }
+      : { id: "version", header: "Version", cell: (row) => (row.version ? versionName(row.version) : "Not recorded") },
     {
       id: "wo",
       header: "Work order",
@@ -463,7 +466,7 @@ function FormSubmissions({ formId }: { formId: string }) {
       cell: (row) => formatYardDate(row.submittedAt),
     },
   ];
-  const filtered = Boolean(params.q || params.type || params.from || params.to);
+  const filtered = Boolean(params.q || params.type || params.version || params.from || params.to);
   const all = counts.reduce((sum, c) => sum + c.count, 0);
   const chip = (active: boolean) =>
     cn(
@@ -474,10 +477,15 @@ function FormSubmissions({ formId }: { formId: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={chip(!params.type)} onClick={() => setParams({ type: "", page: "1" })}>
+        <button type="button" className={chip(!params.type && !params.version)} onClick={() => setParams({ type: "", version: "", page: "1" })}>
           All · {all.toLocaleString("en-US")}
         </button>
-        {counts.map((c) => (
+        {params.version ? (
+          <button type="button" className={chip(true)} onClick={() => setParams({ version: "", page: "1" })}>
+            Only {versionName(params.version).toLowerCase()}
+          </button>
+        ) : null}
+        {(client ? counts : []).map((c) => (
           <button key={c.type} type="button" className={chip(params.type === c.type)} onClick={() => setParams({ type: c.type, page: "1" })}>
             {typeLabel(c.type)} · {c.count.toLocaleString("en-US")}
           </button>
@@ -534,7 +542,7 @@ function NeededBy({ of }: { of: NonNullable<SafetyFormDetail["neededBy"]> }) {
       {of.rules.length ? (
         <p>
           <span className="text-[#A1A1AA]">Required by {of.rules.length === 1 ? "a rule" : `${of.rules.length} rules`} (</span>
-          <RecordLink href="/crm/form-rules">CRM → Required Forms</RecordLink>
+          <RecordLink href="/crm/form-rules">Required forms</RecordLink>
           <span className="text-[#A1A1AA]">):</span> {of.rules.map((rule) => nameCase(rule)).join("; ")}
         </p>
       ) : null}
@@ -563,7 +571,7 @@ const newSection = (field: SafetyFormField): SafetyFormSection => ({ id: uid("se
 /** One form for technicians: its questions as they get them, editing, publishing, the filed forms and the history. */
 export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const router = useRouter();
-  // The API refuses everyone else: managers change a form, admins put it on the phones and take it off.
+  // The API refuses everyone else: managers change a draft; admins put it on the phones, change it there and take it off.
   const canManage = useCanManage();
   const isAdmin = useIsAdmin();
   const [tab, setTab] = useRecordTab();
@@ -621,7 +629,15 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
 
   async function save() {
     if (!form) return;
-    if (await act(() => safetyApi.updateForm(form.id, { title: title.trim() || form.title, sections }), "Form saved")) setEditing(false);
+    if (
+      live &&
+      !(await confirm(
+        `Publish your changes as ${versionName(form.nextVersion ?? "").toLowerCase()}? Technicians get it at once, and one that is started but not sent has to be looked at again. Forms already filed stay on the version they were filled in on.`,
+        { confirmLabel: "Publish the changes" },
+      ))
+    )
+      return;
+    if (await act(() => safetyApi.updateForm(form.id, { title: title.trim() || form.title, sections }), live ? "Your changes are on the phones" : "Form saved")) setEditing(false);
   }
 
   async function stopEditing() {
@@ -633,10 +649,11 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
 
   async function publish() {
     if (!form) return;
-    const again = form.status === "ARCHIVED";
+    const again = form.status === "ARCHIVED" && form.published;
     const name = formText(form.title);
+    const who = form.managersOnly ? "admins and supervisors can open it and send it in, and technicians whose job requires it" : "every technician can open it and send it in, and it can be required on jobs";
     if (
-      !(await confirm(`Put “${name}” ${again ? "back " : ""}on the phones? From then on every technician can open it and send it in, and it can be required on jobs.`, {
+      !(await confirm(`Put “${name}” ${again ? "back " : ""}on the phones${form.nextVersion ? ` as ${versionName(form.nextVersion).toLowerCase()}` : ""}? From then on ${who}.`, {
         confirmLabel: again ? "Put back on the phones" : "Publish",
       }))
     )
@@ -647,13 +664,15 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   async function archive() {
     if (!form) return;
     if (
-      !(await confirm(
-        `Take “${formText(form.title)}” off the phones? Technicians can't open it any more, and one that is started but not sent can't be sent until it is back. Forms already filed stay as they are.`,
-        { confirmLabel: "Take off the phones", destructive: true },
-      ))
+      !(await (live
+        ? confirm(
+            `Take “${formText(form.title)}” off the phones? Technicians can't open it any more, and one that is started but not sent can't be sent until it is back. Forms already filed stay as they are.`,
+            { confirmLabel: "Take off the phones", destructive: true },
+          )
+        : confirm(`Archive the draft “${formText(form.title)}”? It keeps its questions, and you can publish it later.`, { confirmLabel: "Archive" })))
     )
       return;
-    await act(() => safetyApi.archiveForm(form.id), "It is off the phones now");
+    await act(() => safetyApi.archiveForm(form.id), live ? "It is off the phones now" : "The draft is archived");
   }
 
   const change = (next: (sections: SafetyFormSection[]) => SafetyFormSection[]) => {
@@ -674,6 +693,9 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
   const live = form?.status === "ACTIVE";
   const needed = form?.neededBy && (form.neededBy.rules.length || form.neededBy.jobs.length) ? form.neededBy : null;
   const unsaved = editing ? "Save or leave your changes first" : undefined;
+  const mayChange = !client && (live ? isAdmin : canManage);
+  const checked = usePhoneCheck(sections, editing);
+  const draft = useDeleteDraft(() => router.push("/safety/forms"));
 
   return (
     <OpsDetailStateGate loading={loading} skeleton={<RecordSkeleton what="the form" facts={4} tabs={3} left={[8]} right={[]} />} error={error} onRetry={() => void load()}>
@@ -690,13 +712,14 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                 : [
                     { label: "Questions", value: asked.length.toLocaleString("en-US") },
                     { label: "Required", value: asked.filter((field) => field.required).length.toLocaleString("en-US") },
+                    { label: "Version", value: form.published ? versionName(form.version ?? "") : "Not published yet" },
                     { label: "Last changed", value: formatYardDate(form.updatedAt) },
                     { label: "Last saved by", value: form.updatedByName ? personCase(form.updatedByName) : null },
                   ]
             }
             actions={
               <>
-                {canManage && !client && !editing ? (
+                {mayChange && !editing ? (
                   <DashboardToolbarButton
                     onClick={() => {
                       setTab("");
@@ -712,15 +735,17 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                       Take off the phones
                     </DashboardToolbarButton>
                   ) : (
-                    <DashboardToolbarButton variant="primary" disabled={busy || editing} disabledReason={unsaved} onClick={() => void publish()}>
-                      {form.status === "ARCHIVED" ? "Put back on the phones" : "Publish"}
+                    <DashboardToolbarButton variant="primary" disabled={busy || editing || form.phoneCheck.length > 0} disabledReason={unsaved ?? (form.phoneCheck.length ? "The phone can't use it yet: the list below says why" : undefined)} onClick={() => void publish()}>
+                      {form.status === "ARCHIVED" && form.published ? "Put back on the phones" : "Publish"}
                     </DashboardToolbarButton>
                   )
                 ) : null}
                 <RecordMenu
                   items={[
-                    ...(form.submissionCount ? [{ id: "print", label: "Print the newest filed form", onSelect: () => router.push(`/safety/forms/${formId}/preview`) }] : []),
+                    ...(client ? [] : [{ id: "blank", label: "Blank form, to read or print", onSelect: () => router.push(`/safety/forms/${formId}/preview`) }]),
                     { id: "all", label: "All form templates", onSelect: () => router.push("/safety/forms") },
+                    ...(form.status === "DRAFT" && isAdmin ? [{ id: "archive", label: "Archive this draft", onSelect: () => void archive() }] : []),
+                    ...(draft.canDelete(form) ? [{ id: "delete", label: "Delete this draft", onSelect: () => void draft.remove(form) }] : []),
                   ]}
                 />
               </>
@@ -729,24 +754,26 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
 
           {!client && form.status === "DRAFT" && !isAdmin ? <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">An admin puts a draft on the phones.</p> : null}
           {needed && isAdmin ? <NeededBy of={needed} /> : null}
+          {live && canManage && !isAdmin ? <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">This form is on the phones, so only an admin can change it.</p> : null}
+          {!client && canManage && (editing ? checked : !live || form.phoneCheck.length > 0) ? <PhoneCheck problems={(editing && checked) || form.phoneCheck} /> : null}
 
           {client ? (
             <>
               <p className="font-sans text-[14px] leading-5 text-[#A1A1AA]">{form.readOnlyReason}</p>
-              <FormSubmissions formId={form.id} />
+              <FormSubmissions formId={form.id} client />
             </>
           ) : editing ? (
             <div className="space-y-4">
               <DashboardPanel className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <p className="max-w-2xl font-sans text-[14px] leading-5 text-[#A1A1AA]">
-                  {live ? "This form is on the phones: technicians get what you save at once. Forms already filed keep the questions they were filled in with." : "Technicians see nothing of this until the form is published."}
+                  {live ? `This form is on the phones, so your changes become ${versionName(form.nextVersion ?? "").toLowerCase()} and technicians get it at once. Forms already filed stay on the version they were filled in on.` : "Technicians see nothing of this until the form is published."}
                 </p>
                 <div className="flex gap-2">
                   <DashboardToolbarButton disabled={busy} onClick={() => void stopEditing()}>
                     Cancel
                   </DashboardToolbarButton>
                   <DashboardToolbarButton variant="primary" disabled={!dirty || busy} disabledReason={dirty ? undefined : "Nothing changed yet"} onClick={() => void save()}>
-                    {busy ? "Saving…" : "Save"}
+                    {busy ? "Saving…" : live ? "Publish the changes" : "Save"}
                   </DashboardToolbarButton>
                 </div>
               </DashboardPanel>
@@ -802,11 +829,20 @@ export function SafetyFormBuilderPage({ formId }: { formId: string }) {
                   empty: !form.submissionCount && { title: "None filed yet", later: "Each one a technician sends shows here, newest first." },
                   render: () => <FormSubmissions formId={form.id} />,
                 },
+                { id: "settings", label: "Settings", render: () => <FormSettings form={form} busy={busy} onSave={mayChange ? (change) => void act(() => safetyApi.updateForm(form.id, change), "Setting saved") : undefined} /> },
+                { id: "required", label: "Where required", render: () => <WhereRequired form={form} /> },
+                {
+                  id: "versions",
+                  label: "Versions",
+                  empty: !form.published && { title: "No version yet", later: "Each time the form goes on the phones with other questions, that version is kept here with who published it." },
+                  render: () => <FormVersions form={form} />,
+                },
                 { id: "history", label: "History", render: () => <FormHistory form={form} /> },
               ]}
             />
           )}
           {confirmDialog}
+          {draft.dialog}
         </div>
       ) : null}
     </OpsDetailStateGate>

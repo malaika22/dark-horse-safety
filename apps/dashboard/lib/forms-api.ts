@@ -37,6 +37,8 @@ export type FormReview = {
   reason: string | null;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** False: this form needs no approval, and nobody returned it. */
+  needed?: boolean;
   /** Why it can't be returned, in words; null when it can. */
   returnBlocked: string | null;
   /** Newest first. */
@@ -71,6 +73,8 @@ export type FiledForm = {
   };
   /** Where the office stands on a form filed in the app; null on the client's forms. */
   review: FormReview | null;
+  /** The version of the form it was filled in on, the newest one now, and the form's name then if that was another. Null on the client's forms. */
+  version?: { formId: string; filed: string; newest: string; title: string | null } | null;
   /** The round these answers are from. */
   round: number | null;
   /** The answers that differ from the round before; null on the first round. */

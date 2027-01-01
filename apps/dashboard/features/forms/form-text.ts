@@ -7,6 +7,9 @@ import type { FiledForm, FormAnswer, FormProblem } from "@/lib/forms-api";
 /** Names in the printed text of the forms. */
 const PRINTED = ["Dark Horse Safety", "Hunt Energy Services", "Hunt", "Texas", "New Mexico"];
 
+/** "V2.0" as people say it. */
+export const versionName = (version: string) => version.replace(/^V(\d+)(?:\.0)?$/i, "Version $1");
+
 const capitalFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const formText = (text: string, names: readonly string[] = []) => capitalFirst(plainText(text, [...PRINTED, ...names]));
 /** "Permit · CONFINED SPACE PERMIT": our word and the client's, each in its own case. */

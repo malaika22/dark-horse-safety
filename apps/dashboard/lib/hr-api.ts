@@ -2063,6 +2063,8 @@ export type HrTrainingRecord = {
   certType?: string | null;
   /** An imported trainee's companies, from the training file. */
   company?: string | null;
+  /** Written on a record made in the app; admins and supervisors only. */
+  notes?: string | null;
 };
 
 export type HrTrainingFilters = {
@@ -2079,6 +2081,8 @@ export type HrTrainingDashboard = {
     recordsOnFile: number;
     topicsLabel: string;
     expiringSoon: number;
+    /** How many records have an expiry date at all. */
+    withExpiry?: number;
     dueLabel: string;
   };
   widgets: {

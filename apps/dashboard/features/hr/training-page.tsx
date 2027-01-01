@@ -205,7 +205,10 @@ function Records({ totals, manager }: { totals: HrTrainingDashboard | null; mana
     <div className="space-y-4">
       {totals ? (
         <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>
-          {plural(totals.kpis.activeEmployees, "active employee")}, {totals.kpis.enrolledLabel}. {plural(totals.kpis.expiringSoon, "record")} {totals.kpis.expiringSoon === 1 ? "expires" : "expire"} in the next 30 days. {totals.kpis.dueLabel}.
+          {plural(totals.kpis.activeEmployees, "active employee")}, {totals.kpis.enrolledLabel}.{" "}
+          {totals.kpis.withExpiry === 0
+            ? "No record has an expiry date, so how long a certificate stays valid is not known."
+            : `${plural(totals.kpis.expiringSoon, "record")} ${totals.kpis.expiringSoon === 1 ? "expires" : "expire"} in the next 30 days. ${totals.kpis.dueLabel}.`}
         </p>
       ) : null}
       <FigureRow
@@ -340,6 +343,7 @@ const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrain
             {row.certificateName || "Certificate"}
           </a>
         ) : null}
+        {row.notes ? <span className={cn("block whitespace-pre-line text-[13px]", quiet)}>{row.notes}</span> : null}
       </>
     ),
   },
