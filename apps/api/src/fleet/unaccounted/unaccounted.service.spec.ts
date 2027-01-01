@@ -5,9 +5,10 @@ import {
   effectiveStatus,
   isUnconfirmed,
   locateDaysLeft,
+  missingList,
   reportOpenCase,
-  statusWhere,
   yardQuarter,
+  type MissingView,
 } from './unaccounted.service';
 import type { UnaccountedAsset } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -60,15 +61,24 @@ describe('unaccounted equipment helpers', () => {
     expect(effectiveStatus('WRITTEN_OFF', -9)).toBe('WRITTEN_OFF');
   });
 
-  it('lists every row not recovered by default, like the Items KPI', () => {
-    expect(statusWhere()).toEqual({ status: { not: 'RECOVERED' } });
-    expect(statusWhere('open', ['u1'])).toEqual({
-      status: { in: ['LOCATING', 'OVERDUE'] },
-      id: { notIn: ['u1'] },
-    });
-    expect(statusWhere('UNCONFIRMED', ['u1'])).toEqual({ id: { in: ['u1'] } });
-    expect(statusWhere('RECOVERED')).toEqual({ status: 'RECOVERED' });
-    expect(statusWhere('ALL')).toEqual({});
+  it('lists every case not recovered by default, and counts each filter as the rows it gives', () => {
+    const line = (entry: string) => [{ at: '', entry }];
+    const row = (id: string, status: string, entry: string, lastTruck: string | null = 'TST-T1') =>
+      ({ id, status, lastTruck, lastSeenBy: 'A TESTER', history: line(entry) }) as unknown as UnaccountedAsset;
+    const rows = [
+      row('u1', 'LOCATING', 'CLIENT REGISTER: LAST SEEN 2026-08-01'),
+      row('u2', 'LOCATING', 'REPORTED MISSING', 'TST-T2'),
+      row('u3', 'WRITTEN_OFF', 'WRITTEN OFF: RUN OVER', null),
+      row('u4', 'RECOVERED', 'MARKED RECOVERED'),
+    ];
+    const ids = (view: MissingView) => missingList(rows, view).rows.map((one) => one.id);
+    expect(ids({})).toEqual(['u1', 'u2', 'u3']);
+    expect(ids({ status: 'OPEN' })).toEqual(['u2']);
+    expect(ids({ status: 'UNCONFIRMED' })).toEqual(['u1']);
+    expect(ids({ status: 'ALL' })).toHaveLength(4);
+    expect(ids({ truck: 'TST-T1' })).toEqual(['u1']);
+    for (const view of [{}, { truck: 'TST-T1' }] as MissingView[])
+      for (const choice of missingList(rows, view).choices.status) expect([choice.value, choice.n]).toEqual([choice.value, ids({ ...view, status: choice.value }).length]);
   });
 });
 

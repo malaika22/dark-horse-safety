@@ -15,6 +15,8 @@ import { clientMovements } from '../common/client-movements';
 import { employeeIdsByName, linked } from '../common/record-links';
 import { repairLines } from '../common/repair-lines';
 import { AssetsService } from '../assets/assets.service';
+import { holdsText, listView } from '../common/list-view';
+import { recordFormId } from '../../forms/form-records';
 import { containsCi, paginate, parsePage } from '../../common/utils/pagination.util';
 import { reportOpenCase } from '../unaccounted/unaccounted.service';
 import { shownStatuses } from '../../crm/work-orders/job-shown';
@@ -447,6 +449,7 @@ export class TrucksService {
       preferredVendor: extra?.preferredVendor ? asciiSafe(extra.preferredVendor.trim()) : undefined,
       tracked: true,
       countedAt: yardTodayYmd(),
+      countedBy: actor,
       documents: [],
     };
     profile.inventory.unshift(row);
@@ -465,7 +468,6 @@ export class TrucksService {
       unit?: string;
       preferredVendor?: string;
       tracked?: boolean;
-      purchaseQty?: number;
     },
     actor: string,
   ) {
@@ -475,9 +477,11 @@ export class TrucksService {
     if (!row) throw new NotFoundException('Inventory item not found');
     const was = { qty: row.qty, minimum: row.minimum ?? null, tracked: row.tracked !== false };
     if (patch.qty != null) {
+      keepFormCount(row);
       row.qty = Math.max(0, Math.round(patch.qty));
       // A count typed in the app is a new check of this line.
       row.countedAt = yardTodayYmd();
+      row.countedBy = actor;
       row.countNote = undefined;
     }
     if (patch.minimum !== undefined) row.minimum = patch.minimum == null ? null : Math.max(0, Math.round(patch.minimum));
@@ -487,15 +491,6 @@ export class TrucksService {
       row.preferredVendor = patch.preferredVendor ? asciiSafe(patch.preferredVendor.trim()) : undefined;
     }
     if (patch.tracked != null) row.tracked = patch.tracked;
-    if (patch.purchaseQty != null) {
-      const needed = Math.max(1, Math.round(patch.purchaseQty));
-      row.purchaseRequest = {
-        qty: needed,
-        vendor: row.preferredVendor ?? '',
-        sku: row.sku ?? row.item,
-        at: new Date().toISOString(),
-      };
-    }
     const show = (value: number | null) => (value == null ? 'NOT SET' : String(value));
     if (row.qty !== was.qty) this.audit(profile, { field: `${row.item} COUNT`, from: String(was.qty), to: String(row.qty), who: actor });
     if ((row.minimum ?? null) !== was.minimum) {
@@ -519,19 +514,24 @@ export class TrucksService {
     const row = source.inventory.find((item) => item.id === itemId);
     if (!row) throw new NotFoundException('Inventory item not found');
     if (row.qty < amount) throw new BadRequestException('Not enough quantity to move');
+    keepFormCount(row);
     row.qty -= amount;
     this.audit(source, { field: `${row.item} MOVED OUT`, from: String(row.qty + amount), to: `${row.qty} (${amount} TO ${destination})`, who: actor });
     await this.writeProfile(from, source);
     const target = await this.readProfile(destination);
     const match = target.inventory.find((item) => item.item === row.item);
-    if (match) match.qty += amount;
-    else {
+    if (match) {
+      keepFormCount(match);
+      match.qty += amount;
+    } else {
       target.inventory.unshift({
         ...row,
         id: randomUUID(),
         qty: amount,
         countedAt: yardTodayYmd(),
+        countedBy: actor,
         countNote: undefined,
+        formCount: undefined,
       });
     }
     this.audit(target, { field: `${row.item} MOVED IN`, from: from, to: `+${amount}`, who: actor });
@@ -567,6 +567,7 @@ export class TrucksService {
     const was = row.qty;
     const amount = Math.max(1, Math.round(qty || 1));
     if (was < amount) throw new BadRequestException(`Only ${was} ${row.item} left to issue`);
+    keepFormCount(row);
     row.qty = was - amount;
     this.audit(profile, { field: `${row.item} ISSUED`, from: String(was), to: String(row.qty), who: actor });
     await this.writeProfile(place, profile);
@@ -703,15 +704,22 @@ export class TrucksService {
     await this.writeProfile(name, profile);
   }
 
-  async listInventory() {
+  /** Every line of every truck, with who counted it and the filed form it was counted on. */
+  async stockLines() {
     await this.ensureLocations();
     const snap = await loadFleetPlaces(this.prisma);
-    let rows: Array<{ name: string; inventory: unknown }> = [];
-    try {
-      rows = await this.prisma.$queryRawUnsafe(`SELECT name, inventory FROM "FleetTruckProfile"`);
-    } catch {
-      rows = [];
-    }
+    const [rows, forms] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ name: string; inventory: unknown }>>`SELECT name, inventory FROM "FleetTruckProfile"`,
+      // The loader takes a line's count from its truck's form of that day, so the truck and the day find the form again.
+      this.prisma.$queryRaw<Array<{ key: string; number: string; person: string | null }>>`
+        SELECT DISTINCT ON (key) key, number, person FROM (
+          SELECT COALESCE(NULLIF(payload->>'truck_asset_number', ''), 'DHS-' || substring(payload->>'truck_raw' from '(\\d{4})')) || '|' || left(payload->>'submission_date', 10) AS key,
+                 payload->>'submission_number' AS number, NULLIF(trim(payload->>'employee_name'), '') AS person, payload->>'submission_date' AS at
+          FROM "HandoffRecord" WHERE dataset = 'supp_truck_consumables') form
+        WHERE key IS NOT NULL
+        ORDER BY key, at DESC, number DESC`,
+    ]);
+    const formOf = new Map(forms.map((form) => [form.key, form]));
     const lines: Array<{
       id: string;
       placeId: string;
@@ -728,6 +736,13 @@ export class TrucksService {
       docs: number;
       countedAt: string | null;
       countNote: string | null;
+      tracked: boolean;
+      countedBy: string | null;
+      formNumber: string | null;
+      /** The filed form's page. */
+      formHref: string | null;
+      /** What the form said, once the app holds another number. */
+      formCount: InventoryItem['formCount'] | null;
     }> = [];
     const places = snap.cards.map((card) => ({ id: card.id, name: card.name, kind: card.kind }));
     for (const row of rows) {
@@ -738,12 +753,14 @@ export class TrucksService {
         card?.kind ??
         (/YARD|BAY|SHOP|STORAGE|HQ|LOCATION/i.test(row.name) ? 'LOCATION' : 'TRUCK');
       const placeId = card?.id ?? slug(asciiSafe(row.name.toUpperCase()));
-      const items = asList<InventoryItem>(row.inventory).filter((item) => item.tracked !== false);
+      const items = asList<InventoryItem>(row.inventory);
       if (!card && items.length) places.push({ id: placeId, name: row.name, kind });
       for (const item of items) {
         const qty = Number(item.qty) || 0;
         const minimum = item.minimum == null ? null : Number(item.minimum) || 0;
         const status = inventoryStatus(qty, minimum);
+        const formDay = item.formCount ? item.formCount.countedAt : item.countedBy ? null : item.countedAt;
+        const form = formDay ? formOf.get(`${row.name}|${formDay}`) : undefined;
         lines.push({
           id: item.id,
           placeId,
@@ -761,13 +778,33 @@ export class TrucksService {
           // The day this line was last counted (client form or app count), not the profile's last write.
           countedAt: item.countedAt ?? null,
           countNote: item.countNote ?? null,
+          tracked: item.tracked !== false,
+          countedBy: item.countedBy ?? form?.person ?? null,
+          formNumber: form?.number ?? null,
+          formHref: form ? `/forms/${encodeURIComponent(recordFormId('asset', form.number))}` : null,
+          formCount: item.formCount ?? null,
         });
       }
     }
     lines.sort((a, b) => a.item.localeCompare(b.item) || a.place.localeCompare(b.place) || a.id.localeCompare(b.id));
+    return { lines, places };
+  }
+
+  async listInventory() {
+    const { lines, places } = await this.stockLines();
+    return { data: { items: lines.filter((line) => line.tracked), places } };
+  }
+
+  /** One page of Truck stock, with the number behind every filter. */
+  async stock({ page = 1, pageSize = 25, ...view }: StockView & { page?: number; pageSize?: number }) {
+    const { lines, places } = await this.stockLines();
+    const { rows, choices } = stockView(lines, view);
+    const shown = rows.slice((page - 1) * pageSize, page * pageSize);
+    const people = await employeeIdsByName(this.prisma, shown.map((line) => line.countedBy));
     return {
       data: {
-        items: lines,
+        ...paginate(shown.map((line) => ({ ...line, person: linked(people, line.countedBy) })), rows.length, page, pageSize),
+        choices,
         places,
       },
     };
@@ -839,8 +876,41 @@ type InventoryItem = {
   preferredVendor?: string;
   tracked?: boolean;
   documents?: Array<{ id: string; type: string; name: string; url?: string }>;
-  purchaseRequest?: { qty: number; vendor: string; sku: string; at: string } | null;
+  /** Who counted it in the app. The client's forms name their own person. */
+  countedBy?: string;
+  /** What the technician's form said, kept once the app changes the number. */
+  formCount?: { qty: number; note?: string; countedAt?: string };
 };
+
+/** The form's own answer stays beside a number changed in the app. */
+function keepFormCount(row: InventoryItem) {
+  if (!row.countedBy) row.formCount ??= { qty: row.qty, note: row.countNote, countedAt: row.countedAt };
+}
+
+/** The lines that fit the Truck stock filters, and the number behind every filter value. */
+export function stockView(lines: StockLine[], view: StockView) {
+  const { rows, choices } = listView(
+    lines.filter((line) => holdsText(view.q, [line.item, line.place, line.countNote, line.countedBy, line.formNumber])),
+    { ...view, show: view.show || 'TRACKED' },
+    {
+      truck: (line) => [line.place],
+      item: (line) => [line.item],
+      // The figures on top, one at a time. LOW only where somebody set a minimum.
+      show: (line) =>
+        line.tracked
+          ? ['TRACKED', line.qty > 0 ? 'ON' : 'OFF', ...(line.minimum != null && line.qty < line.minimum ? ['LOW'] : [])]
+          : ['UNTRACKED'],
+      year: (line) => [line.countedAt?.slice(0, 4) || 'NONE'],
+    },
+  );
+  // Lines are sorted by item, then truck.
+  if (view.sort === 'truck') rows.sort((a, b) => a.place.localeCompare(b.place, 'en', { numeric: true }));
+  if (view.sort === 'checked') rows.sort((a, b) => (a.countedAt ?? '').localeCompare(b.countedAt ?? ''));
+  return { rows, choices };
+}
+
+export type StockView = { q?: string; truck?: string; item?: string; show?: string; year?: string; sort?: string };
+type StockLine = Awaited<ReturnType<TrucksService['stockLines']>>['lines'][number];
 
 function asList<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];

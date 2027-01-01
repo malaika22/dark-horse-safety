@@ -187,6 +187,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /fleet/calibration/:id/out-of-service | manager | office only | JwtAuthGuard+ManagerGuard | CalibrationModule.CalibrationController.outOfService",
   "POST /fleet/calibration/records | manager | office only | JwtAuthGuard+ManagerGuard | CalibrationModule.CalibrationController.create",
   "POST /fleet/customer-owned | signed-in | office only | JwtAuthGuard | CustomerOwnedModule.CustomerOwnedController.listPost",
+  "POST /fleet/customer-owned/:id/checks | manager | office only | JwtAuthGuard+ManagerGuard | CustomerOwnedModule.CustomerOwnedController.addCheck",
   "POST /fleet/customer-owned/:id/out-of-service | manager | office only | JwtAuthGuard+ManagerGuard | CustomerOwnedModule.CustomerOwnedController.outOfService",
   "POST /fleet/customer-owned/bulk-review | manager | office only | JwtAuthGuard+ManagerGuard | CustomerOwnedModule.CustomerOwnedController.bulkReview",
   "POST /fleet/customer-owned/records | manager | office only | JwtAuthGuard+ManagerGuard | CustomerOwnedModule.CustomerOwnedController.create",

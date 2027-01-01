@@ -21,6 +21,8 @@ type Marks = {
   REPAIR: { code: string };
   /** Expense: EXP-H-<hash>. The app numbers its own EXP-0001. */
   EXPENSE: { code: string };
+  /** CustomerOwnedEquipment: COE-H-<hash>, one check of a customer's device. The app numbers its own COE-0001. */
+  DEVICE: { code: string };
   /** Customer: the client's own number or NM-<name>. The app numbers its own CUST-0001. */
   CUSTOMER: { code: string };
   /** Contact: CON-H-<hash>. The app numbers its own CON-0001. */
@@ -39,6 +41,7 @@ const IS_CLIENT: { [K in ClientRecordKind]: (row: Marks[K]) => boolean } = {
   CALIBRATION: (row) => row.code.startsWith('CAL-H-'),
   REPAIR: (row) => row.code.startsWith('REP-H-'),
   EXPENSE: (row) => row.code.startsWith('EXP-H-'),
+  DEVICE: (row) => row.code.startsWith('COE-H-'),
   CUSTOMER: (row) => !row.code.startsWith(`${CRM_CODE_PREFIX.customer}-`),
   CONTACT: (row) => row.code.startsWith('CON-H-'),
   SITE: (row) => /^LOC-[0-9a-f]{12}$/.test(row.code),
@@ -53,6 +56,7 @@ const WORD: Record<ClientRecordKind, string> = {
   CALIBRATION: 'calibration',
   REPAIR: 'repair request',
   EXPENSE: 'expense',
+  DEVICE: 'device check',
   CUSTOMER: 'customer',
   CONTACT: 'contact',
   SITE: 'site',

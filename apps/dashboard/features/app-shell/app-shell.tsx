@@ -112,8 +112,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/hr", breadcrumb: "Employees & HR / HR Dashboard", pageTitle: null },
   {
     path: "/fleet/customer-owned-equipment",
-    breadcrumb: "Fleet & Assets",
-    pageTitle: "Customer-Owned Equipment",
+    breadcrumb: "Fleet & Assets / Customers' equipment",
+    pageTitle: null,
   },
   {
     path: "/fleet/trucks/locations/new",
@@ -416,7 +416,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Fleet & Assets / Checkout & Check-In", pageTitle: null };
   }
   if (pathname === "/fleet/inventory") {
-    return { breadcrumb: "Fleet & Assets / Inventory", pageTitle: null };
+    return { breadcrumb: "Fleet & Assets / Truck stock", pageTitle: null };
   }
   // Truck and location records: the URL carries the name's slug ("dhs-1017", "andrews-hq") or a location's uuid.
   const placeRecord = pathname.match(/^\/fleet\/trucks\/(locations\/)?([^/]+)(\/edit)?$/);
@@ -427,10 +427,10 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: `Fleet & Assets / Trucks & Locations / ${trail}`, pageTitle: null };
   }
   if (pathname === "/fleet/customer-owned-equipment/new") {
-    return { breadcrumb: "Fleet & Assets / Customer Equipment / Add", pageTitle: null };
+    return { breadcrumb: "Fleet & Assets / Customers' equipment / Add", pageTitle: null };
   }
   if (/^\/fleet\/customer-owned-equipment\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "Fleet & Assets / Customer Equipment / Edit", pageTitle: null };
+    return { breadcrumb: "Fleet & Assets / Customers' equipment / Edit", pageTitle: null };
   }
   if (pathname === "/fleet/assets/new") {
     return { breadcrumb: "Fleet & Assets / Assets / Add Asset", pageTitle: null };

@@ -20,6 +20,7 @@ import { actorLabel } from '../../safety/records/safety-input';
 import {
   BulkReviewDto,
   CustomerOwnedListQueryDto,
+  NewCheckDto,
   SaveCustomerOwnedDto,
 } from './dto/customer-owned.dto';
 import { CustomerOwnedService } from './customer-owned.service';
@@ -48,12 +49,6 @@ export class CustomerOwnedController {
     return this.service.list(query);
   }
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Customer-owned equipment KPI strip' })
-  kpi() {
-    return this.service.kpi();
-  }
-
   @Post('bulk-review')
   @UseGuards(ManagerGuard)
   @ApiOperation({
@@ -61,14 +56,15 @@ export class CustomerOwnedController {
       'Mark customer-owned equipment reviewed (admins and supervisors; reviewer = signed-in user)',
   })
   async bulkReview(@Body() dto: BulkReviewDto, @CurrentUser() user: AuthUser) {
+    return this.service.bulkMarkReviewed(dto, await this.actor(user));
+  }
+
+  private async actor(user: AuthUser) {
     const row = await this.prisma.user.findUnique({
       where: { id: user.id },
       select: { firstName: true, lastName: true, email: true },
     });
-    return this.service.bulkMarkReviewed(
-      dto,
-      actorLabel(row?.firstName, row?.lastName, row?.email ?? user.email),
-    );
+    return actorLabel(row?.firstName, row?.lastName, row?.email ?? user.email);
   }
 
   @Post('records')
@@ -93,6 +89,20 @@ export class CustomerOwnedController {
   })
   update(@Param('id') id: string, @Body() dto: SaveCustomerOwnedDto) {
     return this.service.update(id, dto);
+  }
+
+  @Post(':id/checks')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({
+    summary:
+      'Add a new check of a device as its own record; older checks stay (admins and supervisors)',
+  })
+  async addCheck(
+    @Param('id') id: string,
+    @Body() dto: NewCheckDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.addCheck(id, dto, await this.actor(user));
   }
 
   @Post(':id/out-of-service')
