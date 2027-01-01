@@ -59,7 +59,6 @@ function filtersFromView(saved: Record<string, unknown>, missingEmail: unknown):
 }
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<CrmContact>[] = [
   {
@@ -69,7 +68,7 @@ const COLUMNS: RecordColumn<CrmContact>[] = [
       const more = (customers ?? []).filter((link) => link.customer && link.customer.id !== primaryCustomer?.id).length;
       return primaryCustomer ? (
         <>
-          <RecordLink href={`/crm/accounts/${primaryCustomer.id}`} className={plainLink}>
+          <RecordLink href={`/crm/accounts/${primaryCustomer.id}`}>
             {nameCase(primaryCustomer.name)}
           </RecordLink>
           {more ? <span className={cn("block", quiet)}>and {count(more, "more customer")}</span> : null}

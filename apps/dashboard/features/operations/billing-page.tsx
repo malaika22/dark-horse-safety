@@ -37,7 +37,6 @@ const SORTS = [
 const count = (n: number) => n.toLocaleString("en-US");
 const hours = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 /** The tickets ticked for one invoice: they are all of one customer. */
 type Picked = { rows: BillingItem[]; onPick: (row: BillingItem) => void };
@@ -76,14 +75,14 @@ function columnsFor(view: BillingViewId, byHours: boolean, open: (row: BillingIt
       id: "job",
       header: "Job",
       className: "w-[100px]",
-      cell: (row) => (row.job ? <RecordLink href={`/operations/work-orders/${row.job.id}`} className={plainLink}>{row.job.code}</RecordLink> : <span className={quiet}>No job on record</span>),
+      cell: (row) => (row.job ? <RecordLink href={`/operations/work-orders/${row.job.id}`}>{row.job.code}</RecordLink> : <span className={quiet}>No job on record</span>),
     },
     {
       id: "customer",
       header: "Customer and site",
       cell: (row) => (
         <>
-          <RecordLink href={`/crm/accounts/${row.customer.id}`} className={plainLink}>{nameCase(row.customer.name)}</RecordLink>
+          <RecordLink href={`/crm/accounts/${row.customer.id}`}>{nameCase(row.customer.name)}</RecordLink>
           <span className={cn("block", quiet)}>{row.site ? nameCase(row.site) : "No site given"}</span>
         </>
       ),

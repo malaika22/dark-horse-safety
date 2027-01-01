@@ -198,7 +198,7 @@ export function LoginForm() {
             labelAction={
               <Link
                 href="/reset-password"
-                className="auth-forgot-link"
+                className="page-link auth-forgot-link"
               >
                 Forgot password
               </Link>

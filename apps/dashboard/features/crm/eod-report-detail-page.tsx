@@ -320,7 +320,7 @@ function ReportLine({ line }: { line: NonNullable<CrmEodReport["activityLines"]>
   const name = line.customerName?.trim();
   if (!name) return <>{line.summary}</>;
   const customer = line.customerId ? (
-    <Link href={`/crm/accounts/${line.customerId}`} className="underline underline-offset-2 hover:opacity-80">
+    <Link href={`/crm/accounts/${line.customerId}`} className="page-link">
       {name}
     </Link>
   ) : (
@@ -965,7 +965,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                     <li key={a.id}>
                       <Link
                         href={`/crm/sales/${a.id}`}
-                        className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
+                        className="page-link font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]"
                       >
                         {activityLine(a)}
                       </Link>
@@ -978,7 +978,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 <button
                   type="button"
                   onClick={() => router.push(activitiesHref)}
-                  className="mt-4 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
+                  className="action-link mt-4 font-sans text-[12px] font-normal uppercase"
                 >
                   View All {activitiesTotal} {activitiesTotal === 1 ? "Activity" : "Activities"} →
                 </button>

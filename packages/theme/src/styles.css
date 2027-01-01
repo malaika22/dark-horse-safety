@@ -371,13 +371,6 @@ input:disabled {
   letter-spacing: -0.2px;
   text-align: center;
   text-transform: uppercase;
-  text-decoration: underline;
-  text-decoration-style: solid;
-  text-underline-offset: auto;
-
-  &:hover {
-    color: var(--dhs-foreground-bright);
-  }
 }
 
 /* Auth form error / status alert (Incorrect email or password…) */

@@ -337,7 +337,7 @@ export function AssetEditPage({ code }: { code: string }) {
               ))}
             </tbody>
           </table>
-          <button type="button" className="mt-3 font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={() => set("sensors", [...draft.sensors, { gas: "", range: "", alarmLow: "", alarmHigh: "" }])}>+ Add sensor</button>
+          <button type="button" className="action-link mt-3 font-sans text-[12px] uppercase" onClick={() => set("sensors", [...draft.sensors, { gas: "", range: "", alarmLow: "", alarmHigh: "" }])}>+ Add sensor</button>
         </Panel>
       ) : null}
 
@@ -438,7 +438,7 @@ export function AssetEditPage({ code }: { code: string }) {
           <span className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">PNG · JPG · one image</span>
           <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(event) => void onPhoto(event.target.files?.[0])} />
         </label>
-        {draft.photoUrl ? <a className="mt-2 inline-block font-sans text-[12px] uppercase text-[#8EB4FF]" href={draft.photoUrl} target="_blank" rel="noreferrer">View current photo</a> : null}
+        {draft.photoUrl ? <a className="page-link mt-2 inline-block font-sans text-[12px] uppercase text-[#E4E4E7]" href={draft.photoUrl} target="_blank" rel="noreferrer">View current photo</a> : null}
       </Panel>
 
       <Panel title="Documents">
@@ -455,7 +455,7 @@ export function AssetEditPage({ code }: { code: string }) {
             {draft.documents.map((doc) => (
               <tr key={doc.id} className="text-[#C8C8C8]">
                 <td className="px-2 py-2">{doc.type}</td>
-                <td className="px-2 py-1.5"><a className="text-[#8EB4FF]" href={doc.url} target="_blank" rel="noreferrer">{doc.name}</a></td>
+                <td className="px-2 py-1.5"><a className="page-link" href={doc.url} target="_blank" rel="noreferrer">{doc.name}</a></td>
                 <td className="px-2 py-1.5">
                   <DashboardDateInput className={control} value={doc.expiry} onChange={(event) => set("documents", draft.documents.map((item) => item.id === doc.id ? { ...item, expiry: event.target.value } : item))} />
                 </td>
@@ -468,7 +468,7 @@ export function AssetEditPage({ code }: { code: string }) {
           <DashboardSelect aria-label="Document type" className={`${control} w-40`} value={docType} onChange={(event) => setDocType(event.target.value)}>
             {["CERTIFICATE", "MANUAL", "WARRANTY", "AGREEMENT", "OTHER"].map((item) => <option key={item}>{item}</option>)}
           </DashboardSelect>
-          <label className="cursor-pointer font-sans text-[12px] uppercase text-[#8EB4FF]">
+          <label className="action-link cursor-pointer font-sans text-[12px] uppercase">
             + Add document
             <input type="file" className="hidden" onChange={(event) => void onDocument(event.target.files?.[0])} />
           </label>

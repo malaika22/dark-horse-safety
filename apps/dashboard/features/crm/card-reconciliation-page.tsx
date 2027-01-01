@@ -308,7 +308,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
           {canManage && cards.length ? (
             <button
               type="button"
-              className="mt-3 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
+              className="action-link mt-3 font-sans text-[12px] uppercase"
               onClick={() => setNewCardOpen(true)}
             >
               + Add another card

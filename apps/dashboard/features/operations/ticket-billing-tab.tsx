@@ -133,7 +133,7 @@ function HoursPanel({ detail, ticket, openTab }: { detail: BillingDetail; ticket
       {worked != null && basis ? <p className={cn("mt-4", quiet)}>The client counted the worked hours from: {basis}.</p> : null}
       {note ? <p className={cn("mt-4", quiet)}>{note}</p> : null}
       {ticket.detail.techTime.length ? (
-        <button type="button" onClick={() => openTab("time")} className="mt-4 font-sans text-[14px] text-[#D4D4D8] underline underline-offset-2">
+        <button type="button" onClick={() => openTab("time")} className="page-link mt-4 font-sans text-[14px] text-[#D4D4D8]">
           {ticket.detail.techTime.length === 1 ? "See the time entry behind it" : `See the ${ticket.detail.techTime.length} time entries behind it`}
         </button>
       ) : null}

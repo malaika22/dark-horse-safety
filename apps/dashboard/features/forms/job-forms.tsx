@@ -99,7 +99,7 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
         render={(form) => (
           <RelatedRow
             title={
-              <FormLink formKey={keyOf(form)} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+              <FormLink formKey={keyOf(form)} className="page-link">
                 {formName(form.name)}
               </FormLink>
             }
@@ -151,7 +151,7 @@ function RequiredForms({ packet, onRequest, onAllowStart }: { packet: CrmJobPack
             <li key={form.formId ?? form.name} className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words">
                 {form.submissionId ? (
-                  <FormLink formKey={form.submissionId} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  <FormLink formKey={form.submissionId} className="page-link">
                     {formText(form.name)}
                   </FormLink>
                 ) : (
@@ -227,7 +227,7 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="mx-3 mt-1 font-sans text-[13px] leading-6 text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+          className="action-link mx-3 mt-1 font-sans text-[13px] leading-6"
         >
           {all ? "Show fewer" : `View all ${forms.length}`}
         </button>
@@ -314,7 +314,7 @@ export function JobFormsTab({
             <button
               type="button"
               onClick={() => closeForm(picked)}
-              className="font-sans text-[14px] leading-6 text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2 hover:decoration-current @3xl/forms:hidden"
+              className="action-link font-sans text-[14px] leading-6 @3xl/forms:hidden"
             >
               <span aria-hidden>‹ </span>All forms on this job
             </button>
@@ -443,7 +443,7 @@ function NotOpen({ form, onRetry }: { form: JobForm; onRetry?: () => void }) {
           <ul className="flex flex-wrap gap-x-4 gap-y-1 font-sans text-[14px] leading-6 text-[#E4E4E7]">
             {form.assets.map((asset) => (
               <li key={asset.href}>
-                <Link href={asset.href} className="underline decoration-[#52525B] underline-offset-2">
+                <Link href={asset.href} className="page-link">
                   {asset.code}
                 </Link>
               </li>

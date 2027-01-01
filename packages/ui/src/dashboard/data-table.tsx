@@ -477,8 +477,6 @@ export interface DashboardTablePrimaryCellProps {
   title: string;
   subtitle?: string;
   className?: string;
-  /** Underline title — used on contacts / rules list links */
-  underline?: boolean;
 }
 
 /** Name + muted ID stack used in customer / employee primary columns. */
@@ -486,7 +484,6 @@ export function DashboardTablePrimaryCell({
   title,
   subtitle,
   className,
-  underline = false,
 }: DashboardTablePrimaryCellProps) {
   return (
     <div
@@ -498,9 +495,8 @@ export function DashboardTablePrimaryCell({
       <DashboardTableTruncatedText
         className={cn(
           "font-sans text-[13px] uppercase readable:normal-case leading-5 text-[#E4E4E7]",
-          // one line cut at the character, so names use the column's width; the underline follows the text, not the box
+          // one line cut at the character, so names use the column's width
           "block whitespace-nowrap text-ellipsis",
-          underline && "underline decoration-[#E4E4E7]/75 decoration-[0.5px] underline-offset-[3px]",
         )}
       >
         {title}

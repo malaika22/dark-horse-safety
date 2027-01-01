@@ -488,7 +488,7 @@ function MapPinPopover({
       )}
       <Link
         href={`/crm/locations/${site.locationId}`}
-        className="mt-2 block font-sans text-[12px] uppercase text-[#60A5FA] hover:underline"
+        className="page-link mt-2 block font-sans text-[12px] uppercase"
       >
         Open site
       </Link>
@@ -844,7 +844,7 @@ export function RouteGpsFlagsSection({
                         <button
                           type="button"
                           onClick={() => onReview?.(row.id)}
-                          className="font-sans text-[12px] font-normal uppercase text-[#4ADE80] hover:underline"
+                          className="action-link font-sans text-[12px] font-normal uppercase"
                         >
                           Review
                         </button>
@@ -854,7 +854,7 @@ export function RouteGpsFlagsSection({
                           onClick={() =>
                             onAdjustRadius?.(row.routeRuleId)
                           }
-                          className="font-sans text-[12px] font-normal uppercase text-[#E8C07A] hover:underline"
+                          className="action-link font-sans text-[12px] font-normal uppercase"
                         >
                           Adjust Radius
                         </button>

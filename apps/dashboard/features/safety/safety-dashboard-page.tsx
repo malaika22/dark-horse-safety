@@ -87,7 +87,6 @@ export function SafetyDashboardPage() {
       <section>
         <SectionHead title="Recordable safety record" href="/safety/incidents" action="View incidents" />
         <FigureTiles
-          main
           tiles={[
             { kind: "date", label: "Days since last recordable", value: String(record.daysSince ?? "—"), notes: [record.daysSince == null ? "No incident marked recordable" : `Since ${record.since}`] },
             { kind: "rate", label: "TRIR", value: rate(record.trir), notes: [rateMeta(record.recordables, "recordables")] },
@@ -95,7 +94,7 @@ export function SafetyDashboardPage() {
             { kind: "rate", label: "DART", value: rate(record.dart), notes: [rateMeta(record.dartCases, "DART cases")] },
           ]}
         />
-        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="mt-2 text-left font-sans text-[12px] uppercase leading-4 text-[#A1A1AA] underline-offset-2 hover:underline">
+        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="action-link mt-2 text-left font-sans text-[12px] uppercase leading-4">
           {formula ? "Hide" : "Show"} how TRIR and DART are worked out
         </button>
         {formula ? (

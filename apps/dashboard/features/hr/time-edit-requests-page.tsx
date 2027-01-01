@@ -220,7 +220,7 @@ function Conversation({ messages }: { messages: NonNullable<HrTimeEditRequest["m
           <li key={index} className="py-2.5 text-[14px] leading-5 text-[#E4E4E7]">
             <p className="break-words">{message.text}</p>
             {message.attachmentUrl ? (
-              <a href={assetUrl(message.attachmentUrl)} target="_blank" rel="noreferrer" className="break-all underline underline-offset-2">
+              <a href={assetUrl(message.attachmentUrl)} target="_blank" rel="noreferrer" className="page-link break-all">
                 {message.attachmentName || "Open the file"}
               </a>
             ) : null}

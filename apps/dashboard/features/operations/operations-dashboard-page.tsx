@@ -1,15 +1,14 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardColumnChart, DashboardPanel, cn, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { jobStatusBadge, type JobLabel } from "@/lib/job-label";
 import { operationsApi, type OperationsDashboard } from "@/lib/operations-api";
 import { useCanManage } from "@/features/app-shell/managers-only";
-import { SectionHead, money } from "@/features/dashboard/cockpit-ui";
+import { AMBER, BLUE, GREEN, SectionHead, money } from "@/features/dashboard/cockpit-ui";
 import { CycleHeading } from "@/features/dashboard/cycle-heading";
-import { JobsToLookAt, Quiet, ShortLists, count, href, link } from "@/features/dashboard/dashboard-parts";
+import { JobsToLookAt, Quiet, ShortLists, count, href } from "@/features/dashboard/dashboard-parts";
 import { dayText } from "@/features/dashboard/period-picker";
 import { hours } from "@/features/hr/time-words";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
@@ -73,47 +72,44 @@ function Now({ data }: { data: OperationsDashboard }) {
 const LABELS: string[] = ["NO_PAPERWORK", "SCHEDULED"] satisfies JobLabel[];
 const statusWords = (id: string) => jobStatusBadge(LABELS.includes(id) ? { jobLabel: id as JobLabel } : { status: id }).label;
 
+const STATUS_COLORS: Record<string, string | undefined> = { COMPLETE: GREEN, SCHEDULED: BLUE, IN_PROGRESS: BLUE, NO_PAPERWORK: undefined };
+
 function Tiles({ data }: { data: OperationsDashboard }) {
   const canManage = useCanManage();
-  const { days, jobs, billed } = data;
-  const tickets = (kind: "ticket" | "other") => href("/operations/sales-tickets", { ...days, billed: kind });
+  const { days, jobs, billed, daily = [] } = data;
   const kinds = [
     { id: "ticket" as const, words: (n: number) => count(n, "sales ticket") },
     { id: "other" as const, words: (n: number) => count(n, "other document") },
   ].filter(({ id }) => billed[id].rows);
+  const bars = (of: "billed" | "hours", words: (n: number) => string) => daily.map((day) => ({ name: `${dayText(day.day)}: ${words(day[of])}`, value: day[of], on: true }));
   return (
     <FigureTiles
-      main
       tiles={[
         jobs.total && {
           kind: "job",
           label: "Jobs",
           value: jobs.total.toLocaleString("en-US"),
           to: href(JOBS, days),
-          notes: jobs.byStatus.map(({ id, n }) => (
-            <Link key={id} href={href(JOBS, { ...days, status: id })} className={link}>
-              {n.toLocaleString("en-US")} {id === "NO_PAPERWORK" ? "with " : ""}
-              {statusWords(id).toLowerCase()}
-            </Link>
-          )),
+          parts: jobs.byStatus.map(({ id, n }) => ({
+            words: `${n.toLocaleString("en-US")} ${id === "NO_PAPERWORK" ? "with " : ""}${statusWords(id).toLowerCase()}`,
+            value: n,
+            color: id in STATUS_COLORS ? STATUS_COLORS[id] : AMBER,
+          })),
         },
         kinds.length && {
           kind: "bill",
           label: "Billed",
           value: money(billed.ticket.amount + billed.other.amount),
-          to: kinds.length === 1 ? tickets(kinds[0].id) : null,
-          notes: kinds.map(({ id, words }) => (
-            <Link key={id} href={tickets(id)} className={link}>
-              {kinds.length > 1 ? `${money(billed[id].amount)} on ` : "On "}
-              {words(billed[id].rows)}
-            </Link>
-          )),
+          to: href("/operations/sales-tickets", { ...days, billed: kinds.length > 1 ? "any" : kinds[0].id }),
+          bars: bars("billed", money),
+          notes: kinds.map(({ id, words }) => `${kinds.length > 1 ? `${money(billed[id].amount)} on ` : "On "}${words(billed[id].rows)}`),
         },
         data.hours.total && {
           kind: "hours",
           label: "Hours on timesheets",
           value: hours(data.hours.total),
           to: canManage ? href("/hr/time-entries", days) : null,
+          bars: bars("hours", hours),
           notes: [count(data.hours.people, "person", "people")],
         },
       ]}

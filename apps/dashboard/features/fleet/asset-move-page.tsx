@@ -192,10 +192,10 @@ export function AssetMovePage({ code }: { code: string }) {
               : " was updated"}
             {result.repairCode ? ` · ${result.repairCode} still linked` : ""}
           </div>
-          <div className="mt-2 flex gap-3 font-sans text-[12px] uppercase text-[#8EB4FF]">
-            <button type="button" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(result.assetCode)}`)}>View asset</button>
-            {result.fromId ? <button type="button" onClick={() => router.push(`/fleet/trucks/${result.fromId}`)}>View {result.from}</button> : null}
-            <button type="button" disabled={busy} onClick={() => void undo()}>Undo</button>
+          <div className="mt-2 flex gap-3 font-sans text-[12px] uppercase text-[#E4E4E7]">
+            <button type="button" className="page-link uppercase" onClick={() => router.push(`/fleet/assets/${encodeURIComponent(result.assetCode)}`)}>View asset</button>
+            {result.fromId ? <button type="button" className="page-link uppercase" onClick={() => router.push(`/fleet/trucks/${result.fromId}`)}>View {result.from}</button> : null}
+            <button type="button" className="action-link uppercase" disabled={busy} onClick={() => void undo()}>Undo</button>
           </div>
         </div>
       ) : null}

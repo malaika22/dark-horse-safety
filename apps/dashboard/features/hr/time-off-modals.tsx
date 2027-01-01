@@ -94,7 +94,7 @@ export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
             label="Attachments"
             value={files.map((a, i) =>
               a.url ? (
-                <a key={i} href={a.url} target="_blank" rel="noreferrer" className="mr-3 text-[#6B9EFF] underline">
+                <a key={i} href={a.url} target="_blank" rel="noreferrer" className="page-link mr-3">
                   {a.name || a.kind || "File"}
                 </a>
               ) : (

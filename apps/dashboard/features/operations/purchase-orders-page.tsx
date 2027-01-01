@@ -127,7 +127,7 @@ export function PurchaseOrdersPage() {
           <button
             type="button"
             onClick={() => setOpenKey(row.key)}
-            className="text-left font-sans text-[13px] uppercase text-[#E4E4E7] underline"
+            className="page-link text-left font-sans text-[13px] uppercase"
           >
             {row.code}
           </button>
@@ -378,7 +378,7 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
               label="Work order"
               value={
                 detail.workOrderId ? (
-                  <Link href={`/operations/work-orders/${detail.workOrderId}`} className="underline">
+                  <Link href={`/operations/work-orders/${detail.workOrderId}`} className="page-link">
                     {detail.workOrderCode}
                   </Link>
                 ) : (
@@ -390,7 +390,7 @@ function PurchaseOrderDrawer({ poKey, onClose }: { poKey: string | null; onClose
               label="Sales ticket"
               value={
                 detail.ticketId ? (
-                  <Link href={`/operations/sales-tickets/${detail.ticketId}`} className="underline">
+                  <Link href={`/operations/sales-tickets/${detail.ticketId}`} className="page-link">
                     {detail.ticketCode}
                   </Link>
                 ) : (

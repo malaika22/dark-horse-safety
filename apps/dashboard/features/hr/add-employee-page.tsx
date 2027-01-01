@@ -375,7 +375,7 @@ function SectionCard({
           <button
             type="button"
             onClick={editAction}
-            className="font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline"
+            className="action-link font-sans text-[12px] font-normal uppercase"
           >
             Edit
           </button>

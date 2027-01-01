@@ -99,7 +99,7 @@ export function LocationsPage() {
         ) : null}
         {visible.map((row) => (
           <div key={row.id} className="grid grid-cols-[1.2fr_0.8fr_1.2fr_0.6fr_0.8fr_0.7fr] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
-            <button type="button" className="text-left font-sans text-[13px] uppercase text-[#8EB4FF]" onClick={() => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`)}>
+            <button type="button" className="page-link text-left font-sans text-[13px] uppercase text-[#E4E4E7]" onClick={() => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`)}>
               {row.name}
             </button>
             <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.type.replace("_", " ")}</span>

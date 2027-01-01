@@ -121,7 +121,7 @@ export function FormRequestPage({ id }: { id: string }) {
                     meta={[
                       step.when && formatYardDateTime(step.when),
                       step.url && (
-                        <a key="file" href={assetUrl(step.url)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                        <a key="file" href={assetUrl(step.url)} target="_blank" rel="noreferrer" className="page-link">
                           Open the attachment
                         </a>
                       ),

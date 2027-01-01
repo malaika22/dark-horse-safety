@@ -11,7 +11,7 @@ import { RecordEmpty, RecordLink, RecordPanel, money } from "@/features/records/
 import { LinkSource, matchReasons } from "./quote-link";
 import { splitQuoteNotes } from "./quote-flow-modals";
 import { LineItems, type EditedLine } from "./quote-line-items";
-import { LINK, MUTED, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plainSubject, quoteTotals, type QuoteRates } from "./quote-parts";
+import { MUTED, Pairs, QuoteStatusBadge, Row, Rows, ago, count, dayAndAgo, plainSubject, quoteTotals, type QuoteRates } from "./quote-parts";
 
 type Quote = CrmQuoteOverview;
 
@@ -21,8 +21,8 @@ const billedText = (job: CrmQuoteJob) => (job.billed === null ? <span className=
 const jobPlace = (job: CrmQuoteJob) => [job.jobType ? sentenceCase(job.jobType) : null, job.location ? nameCase(job.location.name) : null].filter(Boolean).join(" · ");
 const telephone = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
-const Phone = ({ value }: { value: string }) => <a href={telephone(value)} className={LINK}>{value}</a>;
-const Email = ({ value }: { value: string }) => <a href={`mailto:${value}`} className={LINK}>{value}</a>;
+const Phone = ({ value }: { value: string }) => <a href={telephone(value)} className="action-link">{value}</a>;
+const Email = ({ value }: { value: string }) => <a href={`mailto:${value}`} className="action-link">{value}</a>;
 
 /** What a manager can do about the jobs of a quote; left out where the quote is only read. */
 export type JobLinks = { link: (job: CrmQuoteJob) => void; unlink: (job: CrmQuoteJob) => void; pick: () => void };
@@ -33,7 +33,7 @@ function JobTrailing({ job, action, onAction }: { job: CrmQuoteJob; action: stri
     <>
       {billedText(job)}
       {onAction ? (
-        <button type="button" aria-label={`${action} ${job.code}`} onClick={() => onAction(job)} className={cn("mt-1 block w-full text-right font-sans", MUTED, LINK)}>
+        <button type="button" aria-label={`${action} ${job.code}`} onClick={() => onAction(job)} className={cn("action-link mt-1 block w-full text-right font-sans", MUTED)}>
           {action}
         </button>
       ) : null}
@@ -191,7 +191,7 @@ function ContactPanel({ quote }: { quote: Quote }) {
               <span className="text-[#A1A1AA]">The quote form names no one</span>
             ) : (
               <span className="text-[#A1A1AA]">
-                No contact chosen. <Link href={`/crm/quotes/${quote.id}/edit`} className={LINK}>Choose one</Link>
+                No contact chosen. <Link href={`/crm/quotes/${quote.id}/edit`} className="page-link">Choose one</Link>
               </span>
             ),
           },
@@ -259,7 +259,7 @@ function QuoteDetails({ quote }: { quote: Quote }) {
         validity(quote.expiresAt)
       ) : open ? (
         <span className="text-[#A1A1AA]">
-          Not set. <Link href={`/crm/quotes/${quote.id}/edit`} className={LINK}>Set a date</Link>
+          Not set. <Link href={`/crm/quotes/${quote.id}/edit`} className="page-link">Set a date</Link>
         </span>
       ) : null,
     },

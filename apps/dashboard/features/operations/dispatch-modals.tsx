@@ -89,7 +89,7 @@ function ReadFailed({ children, onRetry }: { children: React.ReactNode; onRetry:
   return (
     <p role="alert" className="flex flex-wrap items-center gap-3 font-sans text-[13px] text-[#FF6467]">
       {children}
-      <button type="button" className="text-[#E4E4E7] underline" onClick={onRetry}>
+      <button type="button" className="action-link" onClick={onRetry}>
         Try again
       </button>
     </p>

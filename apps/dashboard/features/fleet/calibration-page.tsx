@@ -251,10 +251,10 @@ export function CalibrationPage() {
         id: "asset",
         header: "Asset",
         className: "min-w-[150px] max-w-[240px]",
-        // Figma: underlined asset code, then serial · truck (label as tooltip).
+        // Figma: asset code, then serial · truck (label as tooltip).
         cell: (row) => (
           <div className="min-w-0" title={row.assetLabel}>
-            <div className="truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2">
+            <div className="truncate font-sans text-[13px] text-[#E4E4E7]">
               {row.assetCode}
             </div>
             <div className="truncate font-sans text-[13px] text-[#A1A1AA]">
@@ -444,7 +444,7 @@ export function CalibrationPage() {
           </span>
           <button
             type="button"
-            className="text-[#A1A1AA] underline underline-offset-2"
+            className="action-link"
             onClick={clearStatusFilter}
           >
             Clear Filter

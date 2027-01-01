@@ -203,7 +203,7 @@ function Calibration({ row, version, reload }: { row: FleetCalibrationDetail; ve
   );
 }
 
-const link = "font-sans text-[14px] text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2 hover:decoration-current";
+const link = "page-link font-sans text-[14px] text-[#D4D4D8]";
 
 /** The gas it was checked with, this device's result and the next date; the form with every device on it is below. */
 function Gas({ row }: { row: FleetCalibrationDetail }) {

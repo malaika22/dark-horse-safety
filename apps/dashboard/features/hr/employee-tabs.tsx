@@ -409,7 +409,7 @@ export function TrainingTab({ person }: { person: HrEmployeeDetail }) {
               ]}
               trailing={
                 record.certificateUrl ? (
-                  <a href={assetUrl(record.certificateUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  <a href={assetUrl(record.certificateUrl)} target="_blank" rel="noreferrer" className="page-link">
                     Certificate
                   </a>
                 ) : record.score ? (

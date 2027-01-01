@@ -54,7 +54,7 @@ const SORT_LABELS: Record<string, string> = { date: "Date", amount: "Amount", co
 
 const LIST_DEFAULTS = { status: "", from: "", to: "", billed: "", sort: "date", page: "1", pageSize: "25" };
 
-const BILLED_LABELS: Record<string, string> = { ticket: "billed on a sales ticket", other: "billed on another document" };
+const BILLED_LABELS: Record<string, string> = { ticket: "billed on a sales ticket", other: "billed on another document", any: "billed" };
 
 /** "2026-09-19" → "Sep 19, 2026"; other stored labels as they are. */
 const jobDate = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatYardDate(v) : v || "—");
@@ -169,7 +169,7 @@ export function SalesTicketsPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={`/operations/sales-tickets/${row.id}`}
-                className="font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
+                className="page-link font-sans text-[13px] uppercase"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.code}
@@ -187,7 +187,7 @@ export function SalesTicketsPage() {
                     ? `/operations/work-orders/${row.workOrderId}`
                     : `/operations/sales-tickets/${row.id}`
                 }
-                className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="page-link font-sans text-[12px] uppercase text-[#A1A1AA]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.workOrderCode}

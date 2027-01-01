@@ -82,7 +82,7 @@ export function CertificateFileField({
         <span className="truncate font-sans text-[12px] uppercase text-[#A1A1AA]">
           {uploading ? "Uploading…" : (file?.name ?? "No file selected")}
         </span>
-        <label className="cursor-pointer font-sans text-[12px] font-normal uppercase text-[#60A5FA] hover:underline">
+        <label className="action-link cursor-pointer font-sans text-[12px] font-normal uppercase">
           Upload
           <input
             type="file"

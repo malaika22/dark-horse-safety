@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardDrawer, DashboardToolbarButton, nameCase, personCase, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDrawer, DashboardToolbarButton, cn, nameCase, personCase, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { assetUrl } from "@/lib/api";
 import { crmApi, type CrmExpense, type CrmExpenseState } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -48,9 +48,10 @@ function Receipt({ expense }: { expense: CrmExpense }) {
   const href = /^(https?:\/\/|\/)/i.test(receiptUrl) ? assetUrl(receiptUrl) : null;
   const name = receiptFileName || "Receipt";
   if (!href) return <p className="font-sans text-[14px] text-[#A1A1AA]">{name}</p>;
+  const pdf = /\.pdf($|\?)/i.test(receiptUrl);
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="block font-sans text-[14px] text-[#E4E4E7] underline underline-offset-2">
-      {/\.pdf($|\?)/i.test(receiptUrl) ? (
+    <a href={href} target="_blank" rel="noreferrer" className={cn("block font-sans text-[14px] text-[#E4E4E7]", pdf && "page-link")}>
+      {pdf ? (
         `Open the receipt: ${name}`
       ) : (
         // eslint-disable-next-line @next/next/no-img-element

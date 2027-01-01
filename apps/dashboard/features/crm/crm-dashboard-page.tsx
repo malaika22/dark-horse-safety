@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import {
@@ -15,8 +14,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, type CrmDashboardSummary } from "@/lib/crm-api";
 import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
-import { AMBER, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
-import { Change, Quiet, count, href, link, shortMoney } from "@/features/dashboard/dashboard-parts";
+import { AMBER, AQUA, BLUE, Icon, RED, SectionHead, money } from "@/features/dashboard/cockpit-ui";
+import { Change, Quiet, count, href, owedCard, shortMoney } from "@/features/dashboard/dashboard-parts";
 import { PeriodPicker, dayText, rangeText, type PeriodPick } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
@@ -34,7 +33,6 @@ function lists({ period, rep }: Summary) {
   return {
     customers: (work: "jobs" | "new" | "returning" | "billed", forRep = own) =>
       href("/crm/accounts", { ...dates, work, rep: forRep, sort: "billed", dir: "desc" }),
-    owed: href("/crm/accounts", { balance: "owed", rep: own, sort: "balance", dir: "desc" }),
     overdue: href("/crm/accounts", { balance: "overdue", rep: own, sort: "overdue", dir: "desc" }),
     quiet: href("/crm/accounts", { quiet: "yes", rep: own, sort: "billed", dir: "desc" }),
     jobs: (customerId?: string) => href("/operations/work-orders", { ...dates, customerId, rep: own }),
@@ -48,51 +46,38 @@ function lists({ period, rep }: Summary) {
 function Tiles({ data }: { data: Summary }) {
   const { billed, customers, quoted, owed, overdue } = data.tiles;
   const to = lists(data);
-  const onFile = "Balance on file, whatever the dates";
+  const bars = (of: "billed" | "quoted") =>
+    data.chart.bars.map((bar) => ({ name: `${data.chart.unit === "year" ? bar.id : MONTH_YEAR.format(monthOf(bar.id))}: ${money(bar[of] ?? 0)}`, value: bar[of], on: bar.inPeriod }));
   return (
     <FigureTiles
-      main
       tiles={[
         (billed.billed !== null || billed.jobs) && {
           kind: "bill",
           label: "Billed",
           value: billed.billed === null ? "Not billed yet" : money(billed.billed),
           to: billed.billed === null ? to.customers("jobs") : to.customers("billed"),
-          notes: [
-            billed.jobs ? <Link key="jobs" href={to.jobs()} className={link}>{count(billed.jobs, "job")}</Link> : null,
-            <Change key="change" now={billed.billed} before={billed.before} />,
-          ],
+          before: { now: billed.billed, before: billed.before },
+          bars: bars("billed"),
+          notes: [billed.jobs ? count(billed.jobs, "job") : null],
         },
         customers.total && {
           kind: "customer",
           label: "Customers with jobs",
           value: customers.total.toLocaleString("en-US"),
           to: to.customers("jobs"),
-          notes: [
-            customers.newKnown ? (
-              <React.Fragment key="split">
-                {customers.new ? <Link href={to.customers("new")} className={cn(link, "whitespace-nowrap")}>{customers.new} new</Link> : null}
-                {customers.new && customers.returning ? " · " : null}
-                {customers.returning ? <Link href={to.customers("returning")} className={cn(link, "whitespace-nowrap")}>{customers.returning} returning</Link> : null}
-              </React.Fragment>
-            ) : null,
-            <Change key="change" now={customers.total} before={customers.before} />,
-          ],
+          before: { now: customers.total, before: customers.before },
+          parts: customers.newKnown ? [{ words: `${customers.new} new`, value: customers.new, color: AQUA }, { words: `${customers.returning} returning`, value: customers.returning, color: BLUE }] : undefined,
         },
-        quoted.quotes && { kind: "quote", label: "Quoted", value: money(quoted.amount), to: to.quotes(), notes: [count(quoted.quotes, "quote"), <Change key="change" now={quoted.amount} before={quoted.before} />] },
-        owed?.amount && { kind: "money", label: "Owed to us", value: money(owed.amount), to: to.owed, notes: [count(owed.customers, "customer"), onFile] },
-        owed && overdue?.amount && {
-          kind: "problem",
-          label: "Overdue",
-          value: money(overdue.amount),
-          to: to.overdue,
-          act: true,
-          notes: [
-            count(overdue.customers, "customer"),
-            overdue.oldestDays ? `Oldest ${count(overdue.oldestDays, "day")}` : null,
-            owed.amount ? `${Math.round((overdue.amount / owed.amount) * 100)}% of what is owed` : null,
-          ],
+        quoted.quotes && {
+          kind: "quote",
+          label: "Quoted",
+          value: money(quoted.amount),
+          to: to.quotes(),
+          before: { now: quoted.amount, before: quoted.before },
+          bars: bars("quoted"),
+          notes: [count(quoted.quotes, "quote")],
         },
+        owedCard(owed, overdue, data.rep?.id),
       ]}
     />
   );
@@ -454,7 +439,7 @@ export function CrmDashboardPage() {
     ) : (
       <Skeleton what="the CRM dashboard" look="dashboard">
         <HeadingBones actions={1} />
-        <TileBones kind="dashboard" count={5} />
+        <TileBones kind="dashboard" count={4} />
         <SectionBones>
           <ChartBones />
         </SectionBones>
@@ -495,7 +480,7 @@ export function CrmDashboardPage() {
         {rep && !rep.known ? (
           <p className="flex flex-wrap items-center gap-x-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
             Nothing is recorded for a rep called {personCase(rep.name)}.
-            <button type="button" onClick={() => go({ rep: "" })} className="text-[#E4E4E7] underline">
+            <button type="button" onClick={() => go({ rep: "" })} className="action-link">
               Show all reps
             </button>
           </p>
@@ -503,7 +488,7 @@ export function CrmDashboardPage() {
           <p className="flex flex-wrap items-center gap-x-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">
             No jobs, billing, quotes or sales activity in these dates.
             {isDefault ? null : (
-              <button type="button" onClick={() => go({ period: "", from: "", to: "" })} className="text-[#E4E4E7] underline">
+              <button type="button" onClick={() => go({ period: "", from: "", to: "" })} className="action-link">
                 Show the latest 12 months
               </button>
             )}

@@ -204,7 +204,7 @@ export function OshaLogPage() {
               { kind: "date", label: "Days since last", value: String(summary.daysSince ?? "—"), note: summary.lastCase ? `Recordable · ${summary.lastCase}` : "No case on the log" },
             ]}
           />
-          <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="text-left text-[12px] uppercase tracking-wide text-[#A1A1AA]">
+          <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="action-link text-left text-[12px] uppercase tracking-wide">
             {formula ? "Hide" : "Show"} how TRIR and DART are worked out
           </button>
           {formula ? <div className="whitespace-pre-line rounded-lg border-[0.5px] border-[#18181B] bg-[#1C1C1C] p-4 text-xs uppercase text-[#E4E4E7]">{summary.formula}</div> : null}

@@ -99,7 +99,7 @@ export function AuditDetailPage() {
     return (
       <div className="space-y-3 bg-[#09090B] p-5">
         <p className="text-sm uppercase text-white">Audit {id} doesn&apos;t exist</p>
-        <Link href={listBackHref("/safety/audits")} className="text-xs uppercase text-[#E6D7A2]">Back to audits</Link>
+        <Link href={listBackHref("/safety/audits")} className="page-link text-xs uppercase text-[#C8C8C8]">Back to audits</Link>
       </div>
     );
   }
@@ -181,7 +181,7 @@ export function AuditDetailPage() {
             <Panel title={`${finding.id} · ${finding.status}`}>
               <p className="text-sm text-white">{finding.text}</p>
               <p className="text-[12px] uppercase text-[#A1A1AA]">Answer · {finding.answer || "Added in app"}{finding.addedBy ? ` · ${finding.addedBy} · ${formatYardDateTime(finding.addedAt)}` : ""}</p>
-              {finding.action ? <Link href={`/safety/corrective-actions/${encodeURIComponent(finding.action)}`} className="block text-xs uppercase text-[#E6D7A2]">{finding.action} · open</Link> : null}
+              {finding.action ? <Link href={`/safety/corrective-actions/${encodeURIComponent(finding.action)}`} className="page-link block text-xs uppercase text-[#C8C8C8]">{finding.action} · open</Link> : null}
               {finding.status === "OPEN" || finding.status === "CLOSED" ? (
                 <>
                   <p className="text-[12px] uppercase text-[#A1A1AA]">Evidence of closure</p>

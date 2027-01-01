@@ -279,7 +279,7 @@ function StartCheck() {
       {isAdmin ? (
         <>
           {" "}
-          <button type="button" disabled={busy} onClick={() => void change()} className="text-[#E4E4E7] underline underline-offset-2">
+          <button type="button" disabled={busy} onClick={() => void change()} className="action-link">
             {on ? "Only warn" : "Refuse to start instead"}
           </button>
         </>
