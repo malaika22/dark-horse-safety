@@ -99,6 +99,12 @@ export class WorkOrdersController {
     return this.workOrders.jobPacket(id, await isAdmin(this.prisma, user.id));
   }
 
+  @Get(':id/equipment-readiness')
+  @ApiOperation({ summary: 'The equipment the rules ask for on this job, against its trucks and the equipment on it' })
+  equipmentReadiness(@Param('id') id: string) {
+    return this.workOrders.equipmentReadiness(id);
+  }
+
   @Get(':id/overview')
   @ApiOperation({ summary: 'What the forms say was done, how to reach contact and site, and the jobs around this one' })
   overview(@Param('id') id: string) {

@@ -84,9 +84,9 @@ export class CreateOnCallSwapDto {
   @IsString()
   assignmentId!: string;
 
-  @IsOptional()
   @IsString()
-  toEmployeeId?: string;
+  @Matches(/\S/, { message: 'Choose who takes the shift' })
+  toEmployeeId!: string;
 
   @IsOptional()
   @IsEnum(OnCallSwapType)
@@ -96,6 +96,13 @@ export class CreateOnCallSwapDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+}
+
+export class DecideOnCallSwapDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }
 
 export class GenerateOnCallDto {

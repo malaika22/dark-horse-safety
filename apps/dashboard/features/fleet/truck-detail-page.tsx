@@ -22,6 +22,7 @@ import { RecordSkeleton } from "@/features/loading/skeletons";
 import { AssetPicture } from "./asset-detail-page";
 import { InspectionsTab, PersonLink, ReasonsPanel, mainProblem } from "./asset-tabs";
 import { downloadCsv } from "./fleet-ui";
+import { TruckSwitcher } from "./truck-switcher";
 import {
   AttentionPanel,
   EquipmentTab,
@@ -452,13 +453,16 @@ function TruckHeader({
       statusNote={why.length ? <span>{sentenceCase(why.join(", "))}</span> : children.length || truck.status.key === "NO_EQUIPMENT" ? null : <span>No equipment listed on it</span>}
       problem={own ? mainProblem(own) : null}
       neighbors={
-        <RecordNeighbors
-          what="truck"
-          position={truck.index + 1}
-          total={truck.total}
-          onPrevious={truck.prevId ? () => openNeighbor(truck.prevId!) : null}
-          onNext={truck.nextId ? () => openNeighbor(truck.nextId!) : null}
-        />
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <TruckSwitcher current={card.name} onPick={openNeighbor} />
+          <RecordNeighbors
+            what="truck"
+            position={truck.index + 1}
+            total={truck.total}
+            onPrevious={truck.prevId ? () => openNeighbor(truck.prevId!) : null}
+            onNext={truck.nextId ? () => openNeighbor(truck.nextId!) : null}
+          />
+        </div>
       }
       facts={[
         { label: "Driver", value: driver ? <RecordLink href={`/hr/employees/${driver.id}`}>{personCase(driver.name)}</RecordLink> : "Nobody assigned" },

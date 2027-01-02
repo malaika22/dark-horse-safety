@@ -54,12 +54,12 @@ function Connections({ items }: { items: DataIntegration[] }) {
     <SettingsPanel className="p-4">
       <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Data integrations</h3>
       {items.map((row) => (
-        <div key={row.id} className="mt-4 flex items-center justify-between gap-4 border-b-[0.5px] border-[#27272A] pb-4">
+        <div key={row.id} className="mt-4 flex flex-wrap items-center sm:flex-nowrap justify-between gap-4 border-b-[0.5px] border-[#27272A] pb-4">
           <div>
             <p className="font-sans text-[13px] font-[590] uppercase text-[#E4E4E7]">{row.name}</p>
             <p className="mt-1 max-w-xl font-sans text-[12px] uppercase leading-relaxed text-[#A1A1AA]">{row.summary}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
             <SettingsStatusBadge value={row.badge} variant={row.badge === "LIVE" ? "success" : "neutral"} />
             {row.badge === "NOT CONNECTED" ? null : (
               // INT-01 is Mobile device sync: the other tab of this page.

@@ -152,7 +152,7 @@ export function SettingsIndexPage() {
         />
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
         <div className="space-y-5">
           <section>
             <SectionHead title="Payroll rules" href="/settings/payroll-rules" action={isAdmin ? "Edit rules" : "View"} />

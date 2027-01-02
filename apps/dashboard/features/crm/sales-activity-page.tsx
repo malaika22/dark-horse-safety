@@ -464,6 +464,7 @@ function SalesList() {
       let attachmentUrl: string | undefined;
       let attachmentFileName: string | undefined;
       if (payload.file) {
+        if (payload.file.size > 8 * 1024 * 1024) throw new Error("The file is over 8 MB");
         const contentBase64 = await fileToBase64(payload.file);
         const uploaded = await crmApi.uploadFile({
           folder: "crm-tasks",

@@ -11,8 +11,10 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ManagerGuard } from '../../auth/guards/admin.guard';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import {
   CreateOnCallSwapDto,
+  DecideOnCallSwapDto,
   GenerateOnCallDto,
   OnCallMonthQueryDto,
   UpdateOnCallAssignmentDto,
@@ -36,6 +38,13 @@ export class OnCallController {
   @ApiOperation({ summary: 'Eligible technicians & certifications' })
   pool() {
     return this.service.poolOptions();
+  }
+
+  // Before ":id", which would take "swaps" for an assignment.
+  @Get('swaps')
+  @ApiOperation({ summary: 'Swap requests: every one that waits, and the last ones decided' })
+  swaps() {
+    return this.service.listSwaps();
   }
 
   @Get(':id')
@@ -62,6 +71,20 @@ export class OnCallController {
   @ApiOperation({ summary: 'Submit swap request' })
   swap(@Body() dto: CreateOnCallSwapDto) {
     return this.service.createSwap(dto);
+  }
+
+  @Post('swaps/:id/approve')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Approve a swap: the other technician takes the shift' })
+  approveSwap(@Param('id') id: string, @Body() dto: DecideOnCallSwapDto, @CurrentUser() user: AuthUser) {
+    return this.service.decideSwap(id, 'APPROVED', dto.note, user);
+  }
+
+  @Post('swaps/:id/decline')
+  @UseGuards(ManagerGuard)
+  @ApiOperation({ summary: 'Decline a swap: the shift stays as it is' })
+  declineSwap(@Param('id') id: string, @Body() dto: DecideOnCallSwapDto, @CurrentUser() user: AuthUser) {
+    return this.service.decideSwap(id, 'REJECTED', dto.note, user);
   }
 
   @Post('generate/preview')

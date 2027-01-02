@@ -11,6 +11,7 @@ import { Facts, MapLink, RecordEmpty, RecordLink, RecordPanel, RecordRows, Relat
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { InvoicesOf } from "@/features/operations/invoices";
+import { JobEquipmentReadiness } from "@/features/operations/job-equipment-readiness";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 
 /** The API's "—" for "nothing on file" reads as empty here, so the fact is left out. */
@@ -124,6 +125,10 @@ export function CrewTab({ packet, equipment }: { packet: CrmJobPacket; equipment
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div className="min-w-0 space-y-4">
+        {/* Only while the job is still to be done: it shows the equipment as it is now. */}
+        {packet.imported || isFinished(packet) ? null : (
+          <JobEquipmentReadiness jobId={packet.id} on={[...(packet.fleetAssets ?? []), ...packet.crew.flatMap((person) => person.dispatches.map((d) => `${person.id}/${d.truck}/${d.status}`))].join()} />
+        )}
         <RelatedList
           title="Technicians"
           icon="lightning"

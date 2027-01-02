@@ -11,6 +11,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmTask } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatYardDateTime } from "@/lib/yard-time";
 import { LinesSkeleton } from "@/features/loading/skeletons";
 
 function userShort(
@@ -27,23 +28,9 @@ function userShort(
   return (last || first || user.email || "—").toUpperCase();
 }
 
+/** Yard time, like every other time in the app; never the reader's own clock. */
 function formatDueFull(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const date = d
-    .toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })
-    .toUpperCase();
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const am = h < 12;
-  const h12 = h % 12 || 12;
-  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-  return `${date} · ${h12}${mm}${am ? "A" : "P"}`;
+  return formatYardDateTime(iso).toUpperCase() || "—";
 }
 
 function overdueByLabel(iso?: string | null, displayStatus?: string) {

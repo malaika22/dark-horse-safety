@@ -42,7 +42,7 @@ import {
 } from "@/features/operations/work-order-tabs";
 import { OpenHelpCalls } from "@/features/operations/tech-messages-parts";
 import { WorkOrderOverview } from "@/features/operations/work-order-overview";
-import { AddPoModal } from "@/features/operations/work-order-po";
+import { AddPoModal, RequestPoModal } from "@/features/operations/work-order-po";
 import {
   CancelWorkOrderModal,
   CloseRuleModal,
@@ -66,7 +66,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
   /** Null when it could not be loaded; the rest of the page still shows. */
   const [history, setHistory] = React.useState<History | null>(null);
   const [version, setVersion] = React.useState(0);
-  const [modal, setModal] = React.useState<"quote" | "export" | "hold" | "cancel" | "po" | null>(null);
+  const [modal, setModal] = React.useState<"quote" | "export" | "hold" | "cancel" | "po" | "ask-po" | null>(null);
   const [preview, setPreview] = React.useState<CrmJobPacketExport | null>(null);
   const [requested, setRequested] = React.useState<string | null>(null);
   const { askPrompt, dialogs } = useCrmDialogs();
@@ -194,6 +194,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
     ...(canWrite && !packet.imported ? [{ id: "edit", label: "Edit work order", onSelect: () => router.push(`/operations/work-orders/${workOrderId}/edit`) }] : []),
     ...(canWrite && !onHold ? [assignAction] : []),
     ...(canAddPo ? [{ id: "po", label: packet.po.number ? "Change PO" : "Add PO", onSelect: addPo }] : []),
+    ...(canAddPo && !packet.po.number ? [{ id: "ask-po", label: "Ask the customer for a PO", onSelect: () => setModal("ask-po") }] : []),
     ...(linkQuote ? [{ id: "quote", label: "Link a quote", onSelect: linkQuote }] : []),
     ...(quote && unlinkQuote ? [{ id: "quote", label: `Unlink from quote ${quote.quoteNumber ?? ""}`.trim(), onSelect: unlinkQuote }] : []),
     ...(canManage ? [{ id: "copy", label: "Create another like this", onSelect: () => router.push(`/operations/work-orders/new?from=${packet.id}`) }] : []),
@@ -334,7 +335,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} onAddPo={canAddPo && addPo} onLinkQuote={linkQuote} /> },
+            { id: "overview", label: "Overview", render: () => <WorkOrderOverview packet={packet} formProblems={formProblems} openTab={setTab} onAddPo={canAddPo && addPo} onRequestPo={canAddPo && (() => setModal("ask-po"))} onLinkQuote={linkQuote} /> },
             {
               id: "crew",
               label: "Crew & equipment",
@@ -414,6 +415,7 @@ export function WorkOrderDetailPage({ workOrderId }: { workOrderId: string }) {
       <JobPacketPrintPreview open={preview !== null} payload={preview} onClose={() => setPreview(null)} />
       {dialogs}
       {modal === "quote" ? <LinkPicker of={{ workOrderId }} onClose={() => setModal(null)} onLink={(quoteId) => link(quoteId, workOrderId)} /> : null}
+      {modal === "ask-po" ? <RequestPoModal packet={packet} onClose={() => setModal(null)} onDone={reload} /> : null}
       {modal === "po" ? <AddPoModal packet={packet} onClose={() => setModal(null)} onDone={reload} /> : null}
       <CloseRuleModal open={modal === "hold"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />
       <CancelWorkOrderModal open={modal === "cancel"} workOrderId={workOrderId} onClose={() => setModal(null)} onDone={reload} />

@@ -14,9 +14,11 @@ import {
   Prisma,
   TimeOffStatus,
 } from '@prisma/client';
+import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
 import { NOT_STAFF } from '../employees/staff';
+import { actorName } from '../payroll-review/cycle-checks';
 import {
   CreateOnCallSwapDto,
   GenerateOnCallDto,
@@ -60,6 +62,39 @@ export const ON_CALL_POOL: Prisma.EmployeeWhereInput = {
     { roleTitle: { startsWith: 'Tech', mode: 'insensitive' } },
   ],
 };
+
+/** What a swap request names, for the list and for the decision. */
+const SWAP_FACTS = {
+  assignment: true,
+  fromEmployee: { select: { id: true, firstName: true, lastName: true } },
+  toEmployee: { select: { id: true, firstName: true, lastName: true } },
+} satisfies Prisma.OnCallSwapRequestInclude;
+type SwapRow = Prisma.OnCallSwapRequestGetPayload<{ include: typeof SWAP_FACTS }>;
+
+const swapView = (row: SwapRow) => ({
+  id: row.id,
+  assignmentId: row.assignmentId,
+  date: ymd(row.assignment.date),
+  from: row.fromEmployee ? { id: row.fromEmployee.id, name: shortName(row.fromEmployee.firstName, row.fromEmployee.lastName) } : null,
+  to: row.toEmployee ? { id: row.toEmployee.id, name: shortName(row.toEmployee.firstName, row.toEmployee.lastName) } : null,
+  swapType: row.swapType,
+  reason: row.reason,
+  status: row.status,
+  requestedAt: row.createdAt,
+  decidedAt: row.decidedAt,
+  decidedByName: row.decidedByName,
+  decisionNote: row.decisionNote,
+});
+
+/**
+ * Who is on the shift once a swap is approved. A full swap hands it over. A partial one names no hours, so both stay on
+ * it: the technician keeps the shift and the other one becomes the backup, and both see it on the phone.
+ */
+export function afterSwap(shift: { employeeId: string | null; backupId: string | null }, toId: string, type: OnCallSwapType) {
+  if (type === OnCallSwapType.PARTIAL_SHIFT) return { employeeId: shift.employeeId, backupId: toId };
+  // The backup who takes the shift can't back themself up.
+  return { employeeId: toId, backupId: shift.backupId === toId ? null : shift.backupId };
+}
 
 export type PlanRow = { date: string; employeeId: string | null; backupId: string | null };
 
@@ -130,10 +165,8 @@ export class OnCallService {
         },
       }),
       this.prisma.onCallSwapRequest.count({
-        where: {
-          status: OnCallSwapStatus.PENDING,
-          assignment: { date: { gte: start, lte: end } },
-        },
+        // Any month: the list under the figure shows every request that waits.
+        where: { status: OnCallSwapStatus.PENDING },
       }),
       // Today's yard day, whatever month is on screen.
       this.prisma.onCallAssignment.findUnique({
@@ -394,13 +427,22 @@ export class OnCallService {
       where: { id: dto.assignmentId },
     });
     if (!assignment) throw new NotFoundException('Assignment not found');
+    if (!assignment.employeeId) throw new BadRequestException('Nobody is on call that day. Assign a technician instead of asking for a swap');
+    if (ymd(assignment.date) < yardTodayYmd()) throw new BadRequestException('That shift is over');
+    if (dto.toEmployeeId === assignment.employeeId) throw new BadRequestException('That technician already has the shift');
+    await this.canTake(this.prisma, dto.toEmployeeId, assignment.date);
 
     const created = await this.prisma.$transaction(async (tx) => {
+      // Two requests at once: the second waits for the shift and then sees the first.
+      await tx.$queryRaw`SELECT id FROM "OnCallAssignment" WHERE id = ${dto.assignmentId} FOR UPDATE`;
+      if (await tx.onCallSwapRequest.count({ where: { assignmentId: dto.assignmentId, status: OnCallSwapStatus.PENDING } })) {
+        throw new ConflictException('A swap request for this shift is already waiting');
+      }
       const swap = await tx.onCallSwapRequest.create({
         data: {
           assignmentId: dto.assignmentId,
           fromEmployeeId: assignment.employeeId,
-          toEmployeeId: dto.toEmployeeId || null,
+          toEmployeeId: dto.toEmployeeId,
           swapType: dto.swapType ?? OnCallSwapType.FULL_SHIFT,
           reason: dto.reason?.trim() || null,
           status: OnCallSwapStatus.PENDING,
@@ -414,6 +456,79 @@ export class OnCallService {
     });
 
     return { data: created };
+  }
+
+  /** Refuses somebody who does not take on-call, or is off that day. */
+  private async canTake(db: PrismaService | Prisma.TransactionClient, employeeId: string, date: Date) {
+    const person = await db.employee.findFirst({ where: { ...ON_CALL_POOL, id: employeeId }, select: { firstName: true, lastName: true } });
+    if (!person) throw new BadRequestException('That technician does not take on-call');
+    const off = await db.timeOffRequest.count({
+      where: { archivedAt: null, employeeId, status: TimeOffStatus.APPROVED, startDate: { lte: date }, endDate: { gte: date } },
+    });
+    if (off) throw new ConflictException(`${shortName(person.firstName, person.lastName)} has approved time off that day`);
+  }
+
+  /** Every request that waits, the first shift first, and the ten decided last. */
+  async listSwaps() {
+    const [pending, decided] = await Promise.all([
+      this.prisma.onCallSwapRequest.findMany({
+        where: { status: OnCallSwapStatus.PENDING },
+        orderBy: [{ assignment: { date: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+        include: SWAP_FACTS,
+      }),
+      this.prisma.onCallSwapRequest.findMany({
+        where: { status: { not: OnCallSwapStatus.PENDING }, decidedAt: { not: null } },
+        orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }],
+        take: 10,
+        include: SWAP_FACTS,
+      }),
+    ]);
+    return { data: { pending: pending.map(swapView), decided: decided.map(swapView) } };
+  }
+
+  async decideSwap(id: string, decision: 'APPROVED' | 'REJECTED', note: string | undefined, user: AuthUser) {
+    const by = await actorName(this.prisma, user);
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const found = await tx.onCallSwapRequest.findUnique({ where: { id }, select: { assignmentId: true } });
+      if (!found) throw new NotFoundException('Swap request not found');
+      // Of two managers at once, the second waits here and is then told it is decided.
+      await tx.$queryRaw`SELECT id FROM "OnCallAssignment" WHERE id = ${found.assignmentId} FOR UPDATE`;
+      const swap = await tx.onCallSwapRequest.findUnique({ where: { id }, include: SWAP_FACTS });
+      if (!swap) throw new NotFoundException('Swap request not found');
+      if (swap.status !== OnCallSwapStatus.PENDING) {
+        throw new ConflictException(`This request is already ${swap.status === OnCallSwapStatus.APPROVED ? 'approved' : 'declined'}`);
+      }
+      const shift = swap.assignment;
+      if (decision === 'APPROVED') {
+        if (ymd(shift.date) < yardTodayYmd()) throw new ConflictException('That shift is over. Decline the request to close it');
+        if (!swap.toEmployeeId) throw new ConflictException('The request names nobody to take the shift. Decline it and ask again');
+        if (!shift.employeeId || shift.employeeId !== swap.fromEmployeeId) {
+          throw new ConflictException('Somebody else is on this shift since the request was made. Decline it and ask again');
+        }
+        await this.canTake(tx, swap.toEmployeeId, shift.date);
+        const crew = afterSwap(shift, swap.toEmployeeId, swap.swapType);
+        // The linked job stays only when it is a job of someone still on the shift, as when the shift is edited.
+        const job = shift.dispatchAssignmentId
+          ? await tx.dispatchAssignment.findUnique({ where: { id: shift.dispatchAssignmentId }, select: { employeeId: true } })
+          : null;
+        const jobFits = Boolean(job?.employeeId && [crew.employeeId, crew.backupId].includes(job.employeeId));
+        await tx.onCallAssignment.update({
+          where: { id: shift.id },
+          data: { ...crew, status: OnCallStatus.CONFIRMED, ...(jobFits ? {} : { dispatchAssignmentId: null }) },
+        });
+      } else if (shift.status === OnCallStatus.PENDING_SWAP) {
+        await tx.onCallAssignment.update({
+          where: { id: shift.id },
+          data: { status: shift.employeeId ? OnCallStatus.CONFIRMED : OnCallStatus.UNASSIGNED },
+        });
+      }
+      return tx.onCallSwapRequest.update({
+        where: { id },
+        data: { status: decision, decidedByName: by, decidedAt: new Date(), decisionNote: note?.trim() || null },
+        include: SWAP_FACTS,
+      });
+    });
+    return { data: swapView(saved) };
   }
 
   /** The rotation for the wizard's choices and the saved On-Call Rules, and how many assignments it would replace. */

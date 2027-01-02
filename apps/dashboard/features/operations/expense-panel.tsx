@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DashboardBadge, DashboardDrawer, DashboardToolbarButton, cn, nameCase, personCase, sentenceCase, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDrawer, DashboardToolbarButton, cn, nameCase, personCase, sentenceCase, useConfirm, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { assetUrl } from "@/lib/api";
 import { crmApi, type CrmExpense, type CrmExpenseState } from "@/lib/crm-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
@@ -68,6 +68,7 @@ export function ExpensePanel({ id, onClose, onChanged }: { id: string; onClose: 
   const history = useRecordData(id, () => crmApi.getExpenseHistory(id));
   const [dialog, setDialog] = React.useState<"edit" | "return" | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const changed = () => {
     setDialog(null);
     reload();
@@ -86,6 +87,20 @@ export function ExpensePanel({ id, onClose, onChanged }: { id: string; onClose: 
       setBusy(false);
     }
   }
+  const canDelete = canManage && expense && !expense.clientRecord;
+  async function remove() {
+    if (!expense || !(await confirm(`Delete this ${money(expense.amount)} expense? It leaves every list and total.`, { confirmLabel: "Delete expense", destructive: true }))) return;
+    setBusy(true);
+    try {
+      await crmApi.archiveExpense(id);
+      toastSuccess("Expense deleted");
+      onChanged();
+      onClose();
+    } catch (err) {
+      toastApiError(err);
+      setBusy(false);
+    }
+  }
   const canApprove = canManage && (expense?.state === "waiting" || expense?.state === "returned");
   const canReturn = canManage && (expense?.state === "waiting" || expense?.state === "approved");
 
@@ -96,8 +111,9 @@ export function ExpensePanel({ id, onClose, onChanged }: { id: string; onClose: 
       title={expense ? `Expense ${expense.clientRecord ? formatYardDate(expense.day) : expense.code}` : "Expense"}
       widthClassName="max-w-xl"
       footer={
-        expense && (canApprove || canReturn || expense.canEdit) ? (
+        expense && (canApprove || canReturn || canDelete || expense.canEdit) ? (
           <div className="flex flex-wrap justify-end gap-2">
+            {canDelete ? <DashboardToolbarButton disabled={busy} onClick={() => void remove()}>Delete</DashboardToolbarButton> : null}
             {expense.canEdit ? <DashboardToolbarButton onClick={() => setDialog("edit")}>{expense.state === "draft" ? "Edit or hand in" : "Edit"}</DashboardToolbarButton> : null}
             {canReturn ? <DashboardToolbarButton onClick={() => setDialog("return")}>Send back</DashboardToolbarButton> : null}
             {canApprove ? (
@@ -109,6 +125,7 @@ export function ExpensePanel({ id, onClose, onChanged }: { id: string; onClose: 
         ) : null
       }
     >
+      {confirmDialog}
       {!expense ? (
         <RecordLoad what="this expense" error={error} onRetry={reload} />
       ) : (

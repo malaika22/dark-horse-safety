@@ -111,6 +111,11 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/hr/employees", breadcrumb: "Employees & HR", pageTitle: "Employees" },
   { path: "/hr", breadcrumb: "Employees & HR / HR Dashboard", pageTitle: null },
   {
+    path: "/fleet/required-equipment-rules",
+    breadcrumb: "Fleet & Assets",
+    pageTitle: "Required Equipment Rules",
+  },
+  {
     path: "/fleet/customer-owned-equipment",
     breadcrumb: "Fleet & Assets / Customers' equipment",
     pageTitle: null,

@@ -65,9 +65,9 @@ export function LocationDetailPage({ id }: { id: string }) {
           { kind: "safety", label: "Last audit", value: detail.card.lastAudit ?? "—", note: place?.address },
         ]}
       />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Assets here · {detail.children.length}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <DashboardToolbarButton variant={view === "CARDS" ? "primary" : "glass"} onClick={() => setView("CARDS")}>Cards</DashboardToolbarButton>
           <DashboardToolbarButton variant={view === "LIST" ? "primary" : "glass"} onClick={() => setView("LIST")}>List</DashboardToolbarButton>
           {place && canManage ? (

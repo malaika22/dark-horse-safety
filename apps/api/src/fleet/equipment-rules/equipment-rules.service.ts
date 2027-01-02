@@ -11,6 +11,10 @@ import {
 } from '@prisma/client';
 import { paginate, parsePage } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ReadinessService } from '../readiness/readiness.service';
+import { overridesOf, ruleAppliesTo, typeOfJob, type OverrideRow } from './rule-applies';
+
+export { ruleAppliesTo };
 import {
   AddCustomerOverrideDto,
   CopyEquipmentRuleDto,
@@ -20,34 +24,12 @@ import {
 } from './dto/equipment-rule.dto';
 import { nextCode } from '../../common/services/next-code';
 
-type OverrideRow = {
-  customerId: string;
-  customerName: string;
-  qty: number;
-  standardQty: number;
-};
-
 function asciiSafe(s: string) {
   return s
     .replace(/\uFFFD/g, '')
     .replace(/[·•]/g, ' - ')
     .replace(/[—–−]/g, '-')
     .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
-}
-
-function overridesOf(value: Prisma.JsonValue | null): OverrideRow[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((x) => x && typeof x === 'object')
-    .map((x) => {
-      const row = x as Record<string, unknown>;
-      return {
-        customerId: String(row.customerId ?? ''),
-        customerName: String(row.customerName ?? ''),
-        qty: Number(row.qty ?? 1) || 1,
-        standardQty: Number(row.standardQty ?? 1) || 1,
-      };
-    });
 }
 
 function enforcementLabel(e: EquipmentEnforcement) {
@@ -64,18 +46,21 @@ function enforcementTone(e: EquipmentEnforcement) {
 
 @Injectable()
 export class EquipmentRulesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly readiness: ReadinessService,
+  ) {}
 
   /**
-   * The client's job types: WorkOrder.jobType split on ";" (combined jobs list several), with how many work
-   * orders carry each. Nothing else in the data names job types.
+   * The job types: WorkOrder.jobType split on ";" (combined jobs list several), or the type of a job made in the
+   * app (`typeOfJob`), with how many work orders carry each.
    */
   async jobTypes() {
     const rows = await this.prisma.$queryRaw<
       Array<{ jobType: string; workOrders: number }>
     >`
       SELECT upper(btrim(t)) AS "jobType", count(*)::int AS "workOrders"
-      FROM "WorkOrder" w, unnest(string_to_array(w."jobType", ';')) t
+      FROM "WorkOrder" w, unnest(string_to_array(COALESCE(NULLIF(w."jobType", ''), CASE WHEN w."recordKind" IS NULL THEN w."category" END), ';')) t
       WHERE w."archivedAt" IS NULL AND btrim(t) <> ''
       GROUP BY 1 ORDER BY 2 DESC, 1`;
     return rows;
@@ -241,7 +226,7 @@ export class EquipmentRulesService {
           {
             title: 'Marked Blocks Dispatch',
             value: String(blocking),
-            // Nothing reads these rules yet: dispatch, checkout and truck readiness don't check them.
+            // The work order page shows the rules against its trucks; dispatch and checkout don't stop on them.
             meta: 'NOT ENFORCED YET',
           },
           {
@@ -458,7 +443,7 @@ export class EquipmentRulesService {
       SELECT w.id, count(*) OVER ()::int AS total
       FROM "WorkOrder" w
       WHERE w."archivedAt" IS NULL
-        AND EXISTS (SELECT 1 FROM unnest(string_to_array(w."jobType", ';')) t WHERE upper(btrim(t)) = upper(${rule.jobType}))
+        AND EXISTS (SELECT 1 FROM unnest(string_to_array(COALESCE(NULLIF(w."jobType", ''), CASE WHEN w."recordKind" IS NULL THEN w."category" END), ';')) t WHERE upper(btrim(t)) = upper(${rule.jobType}))
       ORDER BY w."updatedAt" DESC, w.id
       LIMIT 20`;
     const workOrders = await this.prisma.workOrder.findMany({
@@ -485,8 +470,8 @@ export class EquipmentRulesService {
   }
 
   /**
-   * Whether the rule applies to the work order (its job type). Nothing records which equipment is on a job or
-   * truck, so the result never claims the equipment is missing or present.
+   * Whether the rule applies to the work order (its job type), and if so whether the equipment is on its trucks or on
+   * the job: the same answer as the work order page.
    */
   async testAgainstWorkOrder(id: string, workOrderId: string) {
     const rule = await this.prisma.equipmentRule.findFirst({
@@ -502,7 +487,8 @@ export class EquipmentRulesService {
       include: { customer: { select: { name: true } } },
     });
     if (!wo) throw new NotFoundException('Work order not found');
-    const applies = ruleAppliesTo(rule.jobType, wo.jobType);
+    const applies = ruleAppliesTo(rule.jobType, typeOfJob(wo));
+    const found = applies ? (await this.readiness.job(wo.id)).data.required.find((row) => row.id === rule.id) : undefined;
     return {
       data: {
         ok: true,
@@ -511,21 +497,13 @@ export class EquipmentRulesService {
         customerName: wo.customer.name.toUpperCase(),
         equipment: rule.equipment,
         enforcement: enforcementLabel(rule.enforcement),
-        result: applies
-          ? `RULE APPLIES TO WO ${wo.code} (${rule.jobType}). CAN'T CHECK ${rule.equipment}: NO RECORD OF THE EQUIPMENT ON THIS JOB`
-          : `RULE DOESN'T APPLY TO WO ${wo.code}: ITS JOB TYPE IS ${wo.jobType?.trim() ? wo.jobType.toUpperCase() : 'NOT SET'}, THE RULE IS FOR ${rule.jobType}`,
+        result: !applies
+          ? `RULE DOESN'T APPLY TO WO ${wo.code}: ITS JOB TYPE IS ${typeOfJob(wo)?.trim().toUpperCase() || 'NOT SET'}, THE RULE IS FOR ${rule.jobType}`
+          : found
+            ? `RULE APPLIES TO WO ${wo.code} (${rule.jobType}). ${rule.equipment}: ${found.label}${found.assets.length ? ` (${found.assets.join(', ')})` : ' ON ITS TRUCKS OR ON THE JOB'}`
+            : `RULE APPLIES TO WO ${wo.code} (${rule.jobType}), BUT IT IS INACTIVE`,
       },
     };
   }
 }
 
-/** True when one of the work order's ";"-joined job types is the rule's. */
-export function ruleAppliesTo(
-  ruleJobType: string,
-  workOrderJobType: string | null,
-) {
-  const want = ruleJobType.trim().toUpperCase();
-  return (workOrderJobType ?? '')
-    .split(';')
-    .some((part) => part.trim().toUpperCase() === want);
-}

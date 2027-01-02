@@ -25,6 +25,7 @@ import {
   GenerateRotationModal,
   SwapRequestModal,
 } from "@/features/hr/on-call-modals";
+import { OnCallSwaps } from "@/features/hr/on-call-swaps";
 import { CalendarBones, PanelBones, Skeleton, TabBones, TileBones } from "@/features/loading/skeletons";
 
 // ?month=YYYY-MM; "" is the yard's current month.
@@ -265,6 +266,8 @@ function Rotation() {
           { kind: "waiting", label: "Swap requests", value: String(data.kpis.swapRequests), note: data.kpis.swapMeta, tone: "act" },
         ]}
       />
+
+      <OnCallSwaps version={reloadKey} canDecide={canEdit} onDecided={() => setReloadKey((k) => k + 1)} />
 
       <section className="overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b-[0.5px] border-[#18181B] px-4 py-3">

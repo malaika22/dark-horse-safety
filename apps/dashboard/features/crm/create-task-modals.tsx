@@ -11,7 +11,7 @@ import {
   type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import type { CrmTask } from "@/lib/crm-api";
-import { formatYardDate, formatYardTime } from "@/lib/yard-time";
+import { formatYardDate, formatYardTime, yardDateTimeLocal } from "@/lib/yard-time";
 
 function SuccessCheckIcon() {
   return (
@@ -46,6 +46,7 @@ export function CreateTaskModal({
   onClose,
   busy,
   defaults,
+  task,
   reps,
   onCreate,
 }: {
@@ -58,6 +59,8 @@ export function CreateTaskModal({
     notes?: string;
     taskType?: string;
   };
+  /** Changes this task instead of making one. */
+  task?: CrmTask | null;
   reps: DashboardSelectOption[];
   onCreate: (payload: CreateTaskFormPayload) => void | Promise<void>;
 }) {
@@ -75,6 +78,19 @@ export function CreateTaskModal({
   // Opened from a record: start from what the caller knows (the activity, its rep). Assignees are logins only.
   React.useEffect(() => {
     if (!open) return;
+    if (task) {
+      const [day = "", time = ""] = yardDateTimeLocal(task.dueAt).split("T");
+      setTaskType(task.taskType);
+      setRelatedTo(task.relatedLabel ?? "");
+      setDueDate(day);
+      setDueTime(time.slice(0, 5));
+      setAssignedTo(task.assigneeId ?? "");
+      setPriority(task.priority);
+      setNotes(task.notes ?? "");
+      setReminder(task.reminder || "NONE");
+      setFile(null);
+      return;
+    }
     setTaskType(defaults.taskType ?? "");
     setRelatedTo(defaults.relatedTo);
     setDueDate("");
@@ -93,7 +109,7 @@ export function CreateTaskModal({
     <DashboardModal
       open={open}
       onClose={onClose}
-      title="Create Task"
+      title={task ? "Edit Task" : "Create Task"}
       widthClassName="max-w-xl"
       footer={
         <>
@@ -128,13 +144,13 @@ export function CreateTaskModal({
               })
             }
           >
-            Create Task
+            {task ? "Save Changes" : "Create Task"}
           </DashboardToolbarButton>
         </>
       }
     >
       <p className="mb-4 font-sans text-[12px] uppercase text-[#A1A1AA]">
-        Create a follow-up task to do in the future
+        {task ? `Change ${task.code}` : "Create a follow-up task to do in the future"}
       </p>
       <div className="space-y-4">
         <DashboardTextField
@@ -228,10 +244,10 @@ export function CreateTaskModal({
               />
             </svg>
             <span className="font-sans text-[13px] font-normal uppercase text-[#E4E4E7]">
-              {file ? file.name : "Drop a file or click to upload"}
+              {file ? file.name : task?.attachmentFileName ? `On file: ${task.attachmentFileName}. Click to replace it` : "Drop a file or click to upload"}
             </span>
             <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-              Png · Jpg · Pdf · Max 10mb
+              Png · Jpg · Pdf · Max 8mb
             </span>
           </button>
         </div>

@@ -140,6 +140,11 @@ export const APP_NAV: NavItem[] = [
         label: "Customers' equipment",
         href: "/fleet/customer-owned-equipment",
       },
+      {
+        id: "fleet-equipment-rules",
+        label: "Required Equipment Rules",
+        href: "/fleet/required-equipment-rules",
+      },
     ],
   },
   {
