@@ -312,7 +312,6 @@ export class RepairRequestsService {
   ) {
     const result = new Map<string, RepairInfo>();
     if (!rows.length) return result;
-    await this.ensureDetailTable();
     const [details, reporters] = await Promise.all([
       this.prisma.$queryRaw<Array<{ repairId: string; detail: RepairExtra }>>`
         SELECT "repairId", detail FROM "FleetRepairDetail" WHERE "repairId" = ANY(${rows.map((row) => row.id)})`,
@@ -914,19 +913,8 @@ export class RepairRequestsService {
     return row;
   }
 
-  private async ensureDetailTable() {
-    await this.prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "FleetRepairDetail" (
-        "repairId" TEXT PRIMARY KEY,
-        detail JSONB NOT NULL DEFAULT '{}',
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-  }
-
   private async readExtra(repairId: string): Promise<RepairExtra> {
     try {
-      await this.ensureDetailTable();
       const rows = await this.prisma.$queryRawUnsafe<
         Array<{ detail: RepairExtra }>
       >(
@@ -940,7 +928,6 @@ export class RepairRequestsService {
   }
 
   private async writeExtra(repairId: string, extra: RepairExtra) {
-    await this.ensureDetailTable();
     await this.prisma.$executeRawUnsafe(
       `INSERT INTO "FleetRepairDetail" ("repairId", detail, "updatedAt")
        VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)

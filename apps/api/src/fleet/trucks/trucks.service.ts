@@ -5,7 +5,6 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NOT_CLIENT } from '../../common/client-record';
 import { setAssetHome } from '../common/asset-now';
 import { asciiSafe, shortName } from '../common/fleet.util';
-import { ensureFleetTables } from '../ensure-fleet-tables';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { actorLabel } from '../../safety/records/safety-input';
 import { yardTodayYmd } from '../../common/utils/yard-time.util';
@@ -62,13 +61,8 @@ export class TrucksService {
     private readonly assets: AssetsService,
   ) {}
 
-  private async ensureLocations() {
-    await ensureFleetTables(this.prisma);
-  }
-
   /** `noFormIn` (YYYY-MM) also says which trucks filed no truck form that month. */
   async overview(noFormIn?: string) {
-    await this.ensureLocations();
     const [snap, catalog, forms] = await Promise.all([loadFleetPlaces(this.prisma), this.assets.catalog(), loadTruckForms(this.prisma)]);
     const all = truckCards(snap, catalog, forms, noFormIn);
     const trucks = currentTrucks(all);
@@ -316,7 +310,6 @@ export class TrucksService {
   }
 
   async listLocations() {
-    await this.ensureLocations();
     const rows = await this.prisma.fleetLocation.findMany({
       where: { archivedAt: null },
       orderBy: { name: 'asc' },
@@ -341,7 +334,6 @@ export class TrucksService {
   }
 
   async getLocation(id: string) {
-    await ensureFleetTables(this.prisma);
     const name = asciiSafe(id.replace(/-/g, ' ').toUpperCase());
     const row = await this.prisma.fleetLocation.findFirst({
       where: {
@@ -372,7 +364,6 @@ export class TrucksService {
     },
     id?: string,
   ) {
-    await ensureFleetTables(this.prisma);
     const data = {
       name: asciiSafe(dto.name.trim().toUpperCase()),
       type: asciiSafe(dto.type.trim().toUpperCase()).replace(/\s+/g, '_'),
@@ -706,7 +697,6 @@ export class TrucksService {
 
   /** Every line of every truck, with who counted it and the filed form it was counted on. */
   async stockLines() {
-    await this.ensureLocations();
     const snap = await loadFleetPlaces(this.prisma);
     const [rows, forms] = await Promise.all([
       this.prisma.$queryRaw<Array<{ name: string; inventory: unknown }>>`SELECT name, inventory FROM "FleetTruckProfile"`,

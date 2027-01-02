@@ -5,7 +5,6 @@ import { yardDaySql } from '../../crm/common/job-billing';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { calibrationsNow, LATEST_FIRST_SQL } from '../calibration/calibration-now';
-import { ensureFleetTables } from '../ensure-fleet-tables';
 import { NOT_STAFF } from '../../hr/employees/staff';
 import type { FleetAssetRow } from '../assets/assets.service';
 
@@ -175,7 +174,6 @@ type TruckRecord = {
 };
 
 export async function loadFleetPlaces(prisma: PrismaService) {
-  await ensureFleetTables(prisma);
   const [employees, foundCalibrations, foundInspections, foundRepairs, savedLocations, vehicles, profiles, homes, openCases] = await Promise.all([
     prisma.employee.findMany({
       where: { archivedAt: null, status: 'ACTIVE', NOT: NOT_STAFF },

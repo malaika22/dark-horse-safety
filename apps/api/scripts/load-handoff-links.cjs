@@ -1225,9 +1225,6 @@ async function main() {
     counts.contactsWithSite = contactLabels.length;
     counts.sitesWithContact = bestContactOfSite.size;
 
-    // Same tables and DDL the repair and calibration services create on first use.
-    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "FleetRepairDetail" ("repairId" TEXT PRIMARY KEY, detail JSONB NOT NULL DEFAULT '{}', "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
-    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "FleetCalibrationExtra" ("calibrationId" TEXT PRIMARY KEY, extra JSONB NOT NULL, "updatedAt" TIMESTAMP NOT NULL DEFAULT NOW())`);
     const repairIds = new Map((await prisma.fleetRepairRequest.findMany({ where: { code: { startsWith: 'REP-H-' } }, select: { id: true, code: true } })).map((r) => [r.code, r.id]));
     const calIds = new Map((await prisma.fleetCalibration.findMany({ where: { code: { startsWith: 'CAL-H-' } }, select: { id: true, code: true } })).map((r) => [r.code, r.id]));
     const repairDetails = [];

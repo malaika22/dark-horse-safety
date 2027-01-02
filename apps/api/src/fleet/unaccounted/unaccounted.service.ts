@@ -17,7 +17,6 @@ import {
 } from '../../common/utils/yard-time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asciiSafe, DAY_MS, fmtShortDate } from '../common/fleet.util';
-import { ensureUnaccountedTable } from './ensure-unaccounted-table';
 import { listView } from '../common/list-view';
 import { recordPages } from '../common/record-pages';
 
@@ -202,7 +201,6 @@ export class UnaccountedService {
 
   /** shortcut: reads every case (65 today) on each request, page in SQL once there are thousands. */
   async list(query: MissingView & { q?: string; from?: string; to?: string; sort?: string; page?: number; pageSize?: number }) {
-    await ensureUnaccountedTable(this.prisma);
     const { page, pageSize, skip, take } = parsePage(query.page, query.pageSize);
     const text = containsCi(query.q);
     const found = await this.prisma.unaccountedAsset.findMany({
@@ -239,7 +237,6 @@ export class UnaccountedService {
   }
 
   private async find(id: string, allowed: UnaccountedStatus[], action: string) {
-    await ensureUnaccountedTable(this.prisma);
     const row = await this.prisma.unaccountedAsset.findFirst({
       where: { id, archivedAt: null },
     });
@@ -267,7 +264,6 @@ export class UnaccountedService {
     lastTruck?: string;
     lastHolder?: string;
   }) {
-    await ensureUnaccountedTable(this.prisma);
     const code = asciiSafe(dto.assetCode.trim().toUpperCase());
     if (!code) throw new BadRequestException('Asset ID is required');
     const open = await this.prisma.unaccountedAsset.findFirst({

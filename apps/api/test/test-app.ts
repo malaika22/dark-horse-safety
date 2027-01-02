@@ -9,7 +9,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { assertSafeTestEnv, assertTestDatabase } from './test-env';
 
 /**
- * At start, services add missing default settings and create fleet tables.
+ * At start, services add missing default settings.
  * Tests must not touch rows they did not make, so those start-up steps (and the cron jobs) are left out.
  */
 export function skipStartupSteps(app: NestExpressApplication) {

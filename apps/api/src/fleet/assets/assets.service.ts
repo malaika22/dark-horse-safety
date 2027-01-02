@@ -11,7 +11,6 @@ import { actorLabel } from '../../safety/records/safety-input';
 import { assetKey } from '../common/asset-now';
 import { asciiSafe, daysUntil, fmtShortDate, shortName } from '../common/fleet.util';
 import { loadFleetPlaces, type FleetPlaceCard } from '../trucks/trucks.snapshot';
-import { ensureUnaccountedTable } from '../unaccounted/ensure-unaccounted-table';
 import { isUnconfirmed } from '../unaccounted/unaccounted.service';
 import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { nextCode } from '../../common/services/next-code';
@@ -176,7 +175,6 @@ export class AssetsService {
    * With `code` (upper case) only that asset's records are read, so its page follows the same rule without loading the list.
    */
   async catalog(opts: { vehicles?: boolean; code?: string } = {}) {
-    await ensureUnaccountedTable(this.prisma);
     const { code } = opts;
     const only = code ? Prisma.sql`AND upper(trim("assetCode")) = ${code}` : Prisma.empty;
     const onlyWhere = code ? { assetCode: { equals: code, mode: 'insensitive' as const } } : {};
