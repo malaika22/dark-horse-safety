@@ -596,6 +596,7 @@ export class EodReportsService {
 
     let emailed = false;
     let pushed = false;
+    let emailProblem: string | null = null;
 
     if (viaEmail) {
       if (!to) {
@@ -609,7 +610,7 @@ export class EodReportsService {
           },
         };
       }
-      await this.mail.sendCrmEmail({
+      const result = await this.mail.sendCrmEmail({
         to,
         subject: `EOD reminder: ${report.reportCode}`,
         title: 'EOD Report Reminder',
@@ -618,7 +619,8 @@ export class EodReportsService {
           <p style="margin:0;color:#9ca3af;font-size:13px">Report <strong style="color:#fff">${report.reportCode}</strong> · ${isoDate(report.reportDate)}</p>`,
         kind: 'crm-eod-remind',
       });
-      emailed = true;
+      emailed = result.sent;
+      if (!result.sent) emailProblem = result.reason;
     }
 
     if (viaPush && report.repId) {
@@ -658,6 +660,7 @@ export class EodReportsService {
     return {
       data: {
         sent: emailed || pushed,
+        emailProblem,
         emailed,
         pushed,
         id,
@@ -672,6 +675,7 @@ export class EodReportsService {
       sent: boolean;
       emailed?: boolean;
       pushed?: boolean;
+      emailProblem?: string | null;
       id: string;
       reason?: 'no_email';
     }> = [];
@@ -750,9 +754,10 @@ export class EodReportsService {
       'there';
     let emailed = false;
     let pushed = false;
+    let emailProblem: string | null = null;
 
     if (viaEmail && report.rep?.email?.trim()) {
-      await this.mail.sendCrmEmail({
+      const result = await this.mail.sendCrmEmail({
         to: report.rep.email.trim(),
         subject: `EOD detail requested: ${report.reportCode}`,
         title: 'Request More Detail',
@@ -760,7 +765,8 @@ export class EodReportsService {
           <p style="margin:0 0 16px;color:#d1d5db">${bodyText.replace(/\n/g, '<br/>')}</p>`,
         kind: 'crm-eod-request-detail',
       });
-      emailed = true;
+      emailed = result.sent;
+      if (!result.sent) emailProblem = result.reason;
     }
 
     if (viaPush && report.repId) {
@@ -786,6 +792,7 @@ export class EodReportsService {
     return {
       data: {
         report: updated,
+        emailProblem,
         emailed,
         pushed,
         missing,

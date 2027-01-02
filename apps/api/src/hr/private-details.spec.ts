@@ -15,6 +15,7 @@ import { BbsDetailsService } from '../safety/records/bbs-details';
 import { FiledFormsService } from '../safety/records/filed-forms';
 import { JsaDetailsService } from '../safety/records/jsa-details';
 import type { PermitRecord } from '../safety/records/permits.data';
+import { ReportScheduleService } from '../safety/records/report-schedule.service';
 import { ReportsHubService } from '../safety/records/reports-hub.service';
 import {
   applyLiveSafetyOps,
@@ -22,6 +23,7 @@ import {
 } from '../safety/records/safety-ops.service';
 import { SafetyRecordsController } from '../safety/records/safety-records.controller';
 import { SafetyRecordsService } from '../safety/records/safety-records.service';
+import { OfficeAlertsService } from '../alerts/office-alerts.service';
 import { OverrideLogService } from '../settings/override-log.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
@@ -309,8 +311,10 @@ describe('private details', () => {
         },
         { provide: SafetyRecordsService, useValue: {} },
         { provide: ReportsHubService, useValue: {} },
+        { provide: ReportScheduleService, useValue: {} },
         { provide: SettingsService, useValue: settings },
         { provide: OverrideLogService, useValue: {} },
+        { provide: OfficeAlertsService, useValue: {} },
         { provide: PrismaService, useValue: prisma },
       ],
     })

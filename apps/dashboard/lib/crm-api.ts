@@ -566,7 +566,7 @@ export const crmApi = {
   reviewWeeklyReport: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/weekly/${id}/review`, { note }),
   reviewBookClub: (id: string, note?: string) => api.patch<ApiData<unknown>>(`/crm/accountability/monthly/${id}/review`, { note }),
   remindReps: (body: { targets: Array<{ repId: string; kind: AccountabilityAttention["kind"]; label?: string }>; message?: string; viaEmail: boolean; viaPush: boolean }) =>
-    api.post<ApiData<{ sent: number; pushed: number; skipped: string[] }>>("/crm/accountability/remind", body),
+    api.post<ApiData<{ sent: number; pushed: number; skipped: string[]; notEmailed: number; emailProblem: string | null }>>("/crm/accountability/remind", body),
 
   // ── EOD reports ──────────────────────────────────────────────────────────
   listEodReports: (params?: CrmListParams) =>
@@ -583,7 +583,7 @@ export const crmApi = {
     id: string,
     body?: { message?: string; viaEmail?: boolean; viaPush?: boolean },
   ) =>
-    api.post<ApiData<{ sent: boolean; emailed?: boolean; pushed?: boolean; id?: string }>>(
+    api.post<ApiData<{ sent: boolean; emailed?: boolean; pushed?: boolean; emailProblem?: string | null; id?: string }>>(
       `/crm/eod-reports/${id}/remind`,
       body ?? {},
     ),
@@ -591,7 +591,7 @@ export const crmApi = {
     ids: string[],
     body?: { message?: string; viaEmail?: boolean; viaPush?: boolean },
   ) =>
-    api.post<ApiData<{ sent: number; ids: string[]; results: Array<{ id: string; sent: boolean; reason?: "no_email" }> }>>(
+    api.post<ApiData<{ sent: number; ids: string[]; results: Array<{ id: string; sent: boolean; reason?: "no_email"; emailProblem?: string | null }> }>>(
       "/crm/eod-reports/bulk/remind",
       { ids, ...body },
     ),
@@ -626,6 +626,7 @@ export const crmApi = {
       ApiData<{
         report: CrmEodReport;
         emailed: boolean;
+        emailProblem?: string | null;
         pushed: boolean;
         missing: string[];
         dueBackBy: string | null;
@@ -804,6 +805,7 @@ export const crmApi = {
       copyOnly?: boolean;
     },
   ) => api.post<ApiData<CrmQuote>>(`/crm/quotes/${id}/send`, body ?? {}),
+  cancelQuoteSchedule: (id: string) => api.post<ApiData<CrmQuote>>(`/crm/quotes/${id}/cancel-schedule`),
   sendDueQuotes: () =>
     api.post<
       ApiData<{
@@ -1038,7 +1040,7 @@ export const crmApi = {
       ApiData<{
         ok: boolean;
         id: string;
-        /** False: no mail provider is set up, so nothing went out. */
+        /** False: the email did not go out; `message` says why. */
         emailed: boolean;
         code: string;
         to: string;
@@ -2034,6 +2036,8 @@ export type CrmQuote = {
   sentAt?: string | null;
   scheduledSendAt?: string | null;
   scheduledTo?: string | null;
+  /** Why the scheduled send did not go out. */
+  scheduledError?: string | null;
   terms?: string | null;
   notes?: string | null;
   customer?: {

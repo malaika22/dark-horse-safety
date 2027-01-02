@@ -95,8 +95,8 @@ function setup(users: Row[] = [], employees: Row[] = []) {
     config,
   );
   const mail = {
-    sendPasswordReset: jest.fn(),
-    sendInvite: jest.fn(),
+    sendPasswordReset: jest.fn().mockResolvedValue({ sent: true }),
+    sendInvite: jest.fn().mockResolvedValue({ sent: true }),
     notifyInviteRequest: jest.fn(),
     sendCrmEmail: jest.fn(),
   };

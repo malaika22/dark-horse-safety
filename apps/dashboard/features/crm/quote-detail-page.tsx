@@ -286,6 +286,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
   // One main action and at most one beside it, by where the quote is; the rest is in the menu.
   const actions: Record<string, DashboardMenuItem> = {
     send: { id: "send", label: quote.sentAt ? "Send again" : "Send to customer", onSelect: () => setDialog("send") },
+    ...(quote.scheduledSendAt ? { unschedule: { id: "unschedule", label: "Cancel the scheduled send", onSelect: () => void run(() => crmApi.cancelQuoteSchedule(quoteId), "Scheduled send cancelled") } } : {}),
     preview: { id: "preview", label: "Preview the customer's copy", onSelect: () => setDialog("preview") },
     job: { id: "job", label: "Open work order", onSelect: () => firstJob && router.push(`/operations/work-orders/${firstJob.id}`) },
     edit: { id: "edit", label: isClient ? "Edit contact and dates" : "Edit quote", onSelect: () => router.push(`/crm/quotes/${quoteId}/edit`) },
@@ -391,6 +392,17 @@ function QuotePage({ quoteId }: { quoteId: string }) {
           }
         />
 
+        {quote.scheduledSendAt ? (
+          quote.scheduledError ? (
+            <p role="alert" className="rounded-lg border-[0.5px] border-[#6B5520] bg-[#3A3018] px-4 py-3 font-sans text-[14px] leading-5 text-[#E6D7A2]">
+              Planned for {formatYardDateTime(quote.scheduledSendAt)}. {quote.scheduledError}
+            </p>
+          ) : (
+            <p className="rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 py-3 font-sans text-[14px] leading-5 text-[#E4E4E7]">
+              Will be emailed to {quote.scheduledTo} on {formatYardDateTime(quote.scheduledSendAt)}.
+            </p>
+          )
+        ) : null}
         <MissingParts of={quote} onRetry={reload} />
         <RecordTabs
           label={`Quote ${quote.quoteNumber}`}

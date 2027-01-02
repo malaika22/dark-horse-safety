@@ -11,6 +11,7 @@ import {
   parsePage,
 } from '../../common/utils/pagination.util';
 import { AuthService } from '../../auth/auth.service';
+import { emailNotSent } from '../../auth/mail.service';
 import { AssetsService } from '../../fleet/assets/assets.service';
 import { knownValue } from '../../common/utils/known-value.util';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -1406,7 +1407,8 @@ export class EmployeesService {
         'This login has no email to send a link to. An admin can give a new temporary password under Access.',
       );
     }
-    await this.auth.forgotPassword({ email });
+    const result = await this.auth.emailResetLink(email);
+    if (result && !result.sent) throw emailNotSent(result.reason);
     return {
       data: {
         message: `Password reset link sent to ${email}`,

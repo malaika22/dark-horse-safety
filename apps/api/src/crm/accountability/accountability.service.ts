@@ -425,6 +425,8 @@ export class AccountabilityService {
     const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     let sent = 0;
     let pushed = 0;
+    let notEmailed = 0;
+    let emailProblem: string | null = null;
     for (const user of users) {
       const items = byRep.get(user.id) ?? [];
       if (viaPush) {
@@ -449,7 +451,7 @@ export class AccountabilityService {
         skipped.push(user.id);
         continue;
       }
-      await this.mail.sendCrmEmail({
+      const result = await this.mail.sendCrmEmail({
         to,
         subject: items.length === 1 ? `Reminder: ${items[0]}` : `Reminder: ${items.length} reports due`,
         title: 'Report Reminder',
@@ -458,8 +460,12 @@ export class AccountabilityService {
           <ul style="margin:0;color:#9ca3af;font-size:13px">${items.map((item) => `<li>${escape(item)}</li>`).join('')}</ul>`,
         kind: 'crm-accountability-remind',
       });
-      sent += 1;
+      if (result.sent) sent += 1;
+      else {
+        notEmailed += 1;
+        emailProblem = result.reason;
+      }
     }
-    return { data: { sent, pushed, skipped } };
+    return { data: { sent, pushed, skipped, notEmailed, emailProblem } };
   }
 }

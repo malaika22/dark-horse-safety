@@ -26,7 +26,7 @@ import {
   type ReportStatus,
   type WeeklyReportRow,
 } from "@/lib/crm-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError, toastEmailed, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { AttentionPanel, ClockIcon, EodReportsPage } from "./eod-reports-page";
@@ -64,7 +64,8 @@ function useReminders(defaultMessage: string, onDone?: () => void) {
       const { data } = await crmApi.remindReps({ targets, message, viaEmail, viaPush });
       const reps = Math.max(data.sent, data.pushed);
       const skipped = new Set(data.skipped).size;
-      toastSuccess(`Reminder sent to ${reps} rep${reps === 1 ? "" : "s"}${skipped ? ` · ${skipped} not reminded (no login or email)` : ""}`);
+      if (data.notEmailed) toastEmailed("", `${data.notEmailed} email${data.notEmailed === 1 ? "" : "s"} not sent. ${data.emailProblem}`);
+      if (reps || !data.notEmailed) toastSuccess(`Reminder sent to ${reps} rep${reps === 1 ? "" : "s"}${skipped ? ` · ${skipped} not reminded (no login or email)` : ""}`);
       setItems(null);
       onDone?.();
     } catch (error) {

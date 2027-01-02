@@ -15,6 +15,23 @@ function oneOf(value: string | undefined, label: string, options: string[]) {
 
 let catalogue = hubSeed();
 let runs: HubRun[] = [];
+
+/** The reports worked out from the app's own records. The rest show the client's file, which never changes, so there is nothing to send. */
+export const LIVE_REPORTS = ['RPT-15', 'RPT-16'];
+const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+const dayWithYear = (day: string) => `${dayLabel(day)}, ${day.slice(0, 4)}`;
+
+/** The schedules that go out by themselves. */
+export const scheduledReports = () => catalogue.filter((row) => LIVE_REPORTS.includes(row.id) && !row.paused && row.recipients.some((to) => EMAIL.test(to)));
+export const emailsOf = (row: HubReport) => row.recipients.filter((to) => EMAIL.test(to));
+export function setNextRun(row: HubReport, day: string | null) {
+  row.nextRunOn = day;
+  row.nextRun = day ? dayWithYear(day) : '—';
+}
+export function addScheduledRun(row: HubReport, run: Pick<HubRun, 'period' | 'rows' | 'status' | 'delivery' | 'message'>) {
+  row.lastRun = dayWithYear(today());
+  runs = [{ id: `RUN-${Date.now()}-${row.id}`, date: row.lastRun, time: stamp().split(', ')[1], report: row.name, reportId: row.id, triggeredBy: 'AUTO · SCHEDULE', format: row.format, ...run }, ...runs];
+}
 registerArray('report-hub', () => catalogue, (rows) => (catalogue = rows));
 registerArray('report-run', () => runs, (rows) => (runs = rows));
 
@@ -76,7 +93,7 @@ export class ReportsHubService {
         lastRun: latest?.date ?? '—',
         lastRunMeta: latest ? `${latest.report} · ${latest.time}` : '',
       },
-      items,
+      items: items.map((row) => ({ ...row, live: LIVE_REPORTS.includes(row.id) })),
       total: items.length,
     };
   }
@@ -164,7 +181,7 @@ export class ReportsHubService {
     return {
       id: row.id,
       code: '—',
-      message: 'NO FAILURE DETAIL WAS RECORDED FOR THIS RUN.',
+      message: row.message ?? 'NO FAILURE DETAIL WAS RECORDED FOR THIS RUN.',
       affected: [],
       attempts: [],
       steps: [],
@@ -205,6 +222,11 @@ export class ReportsHubService {
     const hub = this.find(id);
     oneOf(body.cadence, 'Cadence', CADENCES);
     oneOf(body.format, 'Format', FORMATS);
+    if (!LIVE_REPORTS.includes(id))
+      throw new BadRequestException("This report shows the client's file, which doesn't change, so it can't be sent on a schedule yet.");
+    const wrong = (body.recipients ?? []).map((item) => item.trim()).find((item) => item && !EMAIL.test(item));
+    if (wrong) throw new BadRequestException(`"${wrong}" is not an email address.`);
+    if (body.cadence === 'ON CYCLE CLOSE') throw new BadRequestException('Pick PER PAY CYCLE: it goes out the day after the cycle ends.');
     if (body.cadence) hub.cadence = body.cadence;
     if (body.format) hub.format = body.format;
     if (body.recipients) hub.recipients = [...new Set(body.recipients.map((item) => item.trim()).filter(Boolean))];

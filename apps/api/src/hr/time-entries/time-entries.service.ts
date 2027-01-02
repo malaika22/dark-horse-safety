@@ -212,7 +212,7 @@ export const MISSING_CLOCK_OUT: Prisma.TimeEntryWhereInput = {
 };
 
 /** Sent from the phone and waiting for a decision. */
-const TO_APPROVE: Prisma.TimeEntryWhereInput = {
+export const TO_APPROVE: Prisma.TimeEntryWhereInput = {
   ...APP_ENTRY,
   status: { in: [TimeEntryStatus.PENDING, TimeEntryStatus.MISSING_CO] },
 };

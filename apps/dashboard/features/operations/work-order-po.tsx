@@ -226,7 +226,7 @@ export function RequestPoModal({ packet, onClose, onDone }: { packet: CrmJobPack
       >
         <div data-readable className="space-y-4">
           {sent.emailed ? null : (
-            <p role="alert" className="font-sans text-[14px] leading-5 text-[#FFB900]">No email service is set up for this app, so nothing was sent. The job notes that a PO was asked for; please contact the customer yourself.</p>
+            <p role="alert" className="font-sans text-[14px] leading-5 text-[#FFB900]">{sent.message} The job notes that a PO was asked for, so please contact the customer yourself.</p>
           )}
           <Facts
             items={[

@@ -1091,6 +1091,10 @@ model Quote {
   scheduledTo              String?
   scheduledSubject         String?
   scheduledMessage         String?
+  scheduledAttachmentIds   String[]            @default([])
+  scheduledAttachPdf       Boolean             @default(false)
+  /// Why the scheduled send did not go out. Set: it is not tried again by itself.
+  scheduledError           String?
   terms                    String?
   notes                    String?
   convertedAt              DateTime?
@@ -3735,6 +3739,14 @@ model FormDraft {
   title        String
   sectionsJson String
   updatedAt    DateTime @updatedAt
+}
+
+/// One thing that was emailed by itself (a report run, an alert), so it goes out once.
+model SentMark {
+  key       String   @id
+  /// Why it did not reach somebody.
+  problem   String?
+  createdAt DateTime @default(now())
 }
 
 model NotificationPreference {

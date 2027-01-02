@@ -148,7 +148,7 @@ describe("the client's own quotes", () => {
 
   it('mails a copy to the office without marking the quote as sent', async () => {
     const prisma = prismaWith([]);
-    const sendCrmEmail = jest.fn<Promise<void>, [{ to: string }]>().mockResolvedValue(undefined);
+    const sendCrmEmail = jest.fn<Promise<{ sent: boolean }>, [{ to: string }]>().mockResolvedValue({ sent: true });
     const deps = [prisma, { sendCrmEmail }, { sendCrmEmail }, { sendCrmEmail }, { sendCrmEmail }, { sendCrmEmail }] as unknown as ConstructorParameters<typeof QuotesService>;
     await new QuotesService(...deps).send('q1', { to: 'office@example.com', copyOnly: true });
     expect(sendCrmEmail.mock.calls[0][0].to).toBe('office@example.com');

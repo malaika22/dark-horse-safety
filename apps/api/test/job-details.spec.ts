@@ -222,7 +222,7 @@ describeWithDatabase('job details and the customer PO', () => {
       reminderLabel: null,
       banner: expect.stringMatching(new RegExp(`^${code} · PO REQUESTED [A-Z]{3} \\d`)) as unknown,
       emailed: false,
-      message: 'NO EMAIL SERVICE IS SET UP, SO NOTHING WAS SENT.',
+      message: 'No email service is set up for this app, so nothing was sent.',
     });
     expect(await poStatus(id)).toMatchObject({ status: 'REQUESTED', statusLabel: 'PO: REQUIRED — REQUESTED', missing: true, requestedLabel: asked.requestedLabel });
 

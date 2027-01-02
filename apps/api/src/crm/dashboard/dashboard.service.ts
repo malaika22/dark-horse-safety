@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
+import { OfficeAlertsService } from '../../alerts/office-alerts.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardYmd } from '../../common/utils/yard-time.util';
 import { WAITING_FOR_DECISION } from '../../hr/time-off/time-off-status';
@@ -28,6 +29,7 @@ export class DashboardService {
     private readonly prisma: PrismaService,
     private readonly activities: SalesActivitiesService,
     private readonly workOrders: WorkOrdersService,
+    private readonly alerts: OfficeAlertsService,
   ) {}
 
   /** The CRM dashboard page. Everything is summed from the customer book, so its numbers and the lists agree. */
@@ -115,7 +117,7 @@ export class DashboardService {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, messages, declined, unanswered, timeEdits, timeOff] =
+    const [pendingEod, followUps, expiringQuotes, reminders, scheduledQuotes, helpCalls, safetyCalls, messages, declined, unanswered, alerts, timeOff] =
       await Promise.all([
       this.prisma.eodReport.count({
         where: {
@@ -141,12 +143,9 @@ export class DashboardService {
         },
       }),
       this.prisma.salesActivity.count({ where: APP_REMINDER }),
-      this.prisma.quote.count({
-        where: {
-          archivedAt: null,
-          sentAt: null,
-          scheduledSendAt: { not: null, lte: new Date() },
-        },
+      this.prisma.quote.findMany({
+        where: { archivedAt: null, scheduledError: { not: null } },
+        select: { id: true },
       }),
       manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null } }) : 0,
       manager ? this.prisma.supervisorMessage.count({ where: { kind: 'JOB_HELP', doneAt: null, issueType: 'SAFETY_ISSUE' } }) : 0,
@@ -154,8 +153,7 @@ export class DashboardService {
       // As the work order list counts them, so the link opens the same jobs.
       manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'DECLINED' }) : 0,
       manager ? this.workOrders.count({ status: 'OPEN', exceptions: 'NOT ANSWERED IN TIME' }) : 0,
-      // Waiting for the office: not the ones waiting for the technician's answer.
-      manager ? this.prisma.timeEditRequest.count({ where: { status: 'PENDING' } }) : 0,
+      manager ? this.alerts.bell() : [],
       manager ? this.prisma.timeOffRequest.count({ where: WAITING_FOR_DECISION }) : 0,
     ]);
 
@@ -188,13 +186,7 @@ export class DashboardService {
             href: '/operations/work-orders?status=OPEN&exceptions=NOT%20ANSWERED%20IN%20TIME',
           }
         : null,
-      timeEdits > 0
-        ? {
-            id: 'time-edits',
-            title: `${timeEdits} time correction${timeEdits === 1 ? '' : 's'} from technicians to decide`,
-            href: '/hr/time-entries?tab=edit-requests&status=OPEN',
-          }
-        : null,
+      ...alerts,
       timeOff > 0
         ? {
             id: 'time-off',
@@ -230,11 +222,11 @@ export class DashboardService {
             href: '/crm/quotes',
           }
         : null,
-      scheduledQuotes > 0
+      scheduledQuotes.length > 0
         ? {
             id: 'quotes-scheduled',
-            title: `${scheduledQuotes} scheduled quote send(s) due`,
-            href: '/crm/quotes',
+            title: `${scheduledQuotes.length} scheduled quote${scheduledQuotes.length === 1 ? ' was' : 's were'} not sent`,
+            href: scheduledQuotes.length === 1 ? `/crm/quotes/${scheduledQuotes[0].id}` : '/crm/quotes',
           }
         : null,
     ].filter(Boolean);

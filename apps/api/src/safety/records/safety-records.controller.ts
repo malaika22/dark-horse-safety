@@ -5,6 +5,7 @@ import { AdminGuard, isAdmin, ManagerGuard } from '../../auth/guards/admin.guard
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { SafetyOpsService } from './safety-ops.service';
 import { SafetyRecordsService, safetyObservations, type IncidentReportBody } from './safety-records.service';
+import { ReportScheduleService } from './report-schedule.service';
 import { ReportsHubService } from './reports-hub.service';
 import { SafetyInputPipe } from './safety-input.pipe';
 import { SafetySaveInterceptor } from './safety-save.interceptor';
@@ -32,6 +33,7 @@ export class SafetyRecordsController {
     private readonly service: SafetyRecordsService,
     private readonly ops: SafetyOpsService,
     private readonly hub: ReportsHubService,
+    private readonly schedules: ReportScheduleService,
     private readonly prisma: PrismaService,
     private readonly jsa: JsaDetailsService,
     private readonly bbsDetails: BbsDetailsService,
@@ -99,8 +101,8 @@ export class SafetyRecordsController {
 
   @UseGuards(ManagerGuard)
   @Post('reports-hub/:id/schedule')
-  scheduleHubReport(@Param('id') id: string, @Body() body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
-    return { data: this.hub.schedule(id, body) };
+  async scheduleHubReport(@Param('id') id: string, @Body() body: { recipients?: string[]; cadence?: string; format?: string; paused?: boolean }) {
+    return { data: await this.schedules.plan(this.hub.schedule(id, body)) };
   }
 
   @Get('filed-forms')
