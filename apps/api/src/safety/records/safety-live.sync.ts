@@ -666,7 +666,8 @@ export function mapIncident(row: Record<string, unknown>, photos: PhotoMap): Inc
         { label: 'TYPE', value: String(row.incident_type || '') },
         { label: 'CUSTOMER', value: String(row.customer_name || '—') },
         { label: 'INVESTIGATOR', value: investigator },
-        ...(row.supervisor ? [{ label: 'SUPERVISOR', value: shortName(row.supervisor) }] : []),
+        // Some have only a sign (".") there.
+        ...(/\p{L}/u.test(plain(row.supervisor)) ? [{ label: 'SUPERVISOR', value: shortName(row.supervisor) }] : []),
         ...(row.classification ? [{ label: 'CLASSIFICATION', value: String(row.classification).toUpperCase() }] : []),
         { label: 'REPORTED', value: row.reported_date ? yearLabel(row.reported_date) : '—' },
         { label: 'SOURCE', value: source },

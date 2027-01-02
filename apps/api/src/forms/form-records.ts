@@ -216,7 +216,8 @@ export function sseBody(row: ClientRecord, pictures: Pictures): FormBody {
 }
 
 /** The answers under the form's own questions. One of only signs (".") says nothing. */
-const answered = (questions: ClientRecord) => itemsOf(questions, new Map()).filter((item) => /[\p{L}\p{N}]/u.test(item.text ?? ''));
+const says = (text: string | null) => /[\p{L}\p{N}]/u.test(text ?? '');
+const answered = (questions: ClientRecord) => itemsOf(questions, new Map()).filter((item) => says(item.text));
 
 /** The pictures and signatures of a stop card or incident. Its answers don't name them: the picture index has them, each with its question. */
 function filedPictures(filed: LinkedPhoto[], signers: Record<string, unknown>) {
@@ -227,7 +228,8 @@ function filedPictures(filed: LinkedPhoto[], signers: Record<string, unknown>) {
     .filter((photo) => photo.kind === 'signature')
     .map(({ url, columnName }): FormItem => {
       const question = labelOf(columnName || 'SIGNATURE');
-      return { question, kind: 'signature', text: null, photos: [{ url }], signer: words(signers[question]) || null };
+      const signer = words(signers[question]);
+      return { question, kind: 'signature', text: null, photos: [{ url }], signer: says(signer) ? signer : null };
     });
   return { photos, signed };
 }

@@ -51,6 +51,7 @@ describe('an incident of the client', () => {
     });
     expect(body.sections[1].items[1].problem).toBe(true);
     expect(body.sections[3].items[2].signer).toBe('SAM SAMPLE');
+    expect(incidentBody({ ...report, supervisor: '.' }, pictures).sections[3].items.map(({ signer }) => signer ?? null)).toEqual([null, null]);
   });
 
   it('keeps what happened and the injury from everyone else, and the actions of an injury', () => {
