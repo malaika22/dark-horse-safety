@@ -44,6 +44,15 @@ export class EmployeeAccessController {
     return this.access.create(id, dto, user);
   }
 
+  @Post('preview')
+  @ApiOperation({
+    summary:
+      'A short, read-only session as this person, to see the dashboard as they do',
+  })
+  preview(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.access.preview(id, user);
+  }
+
   @Post('approve')
   @ApiOperation({
     summary:

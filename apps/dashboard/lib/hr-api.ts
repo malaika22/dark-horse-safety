@@ -1235,6 +1235,8 @@ export const hrApi = {
     body: { name: string; expiresAt?: string; status?: string },
   ) =>
     api.post<ApiData<HrEmployeeDetail>>(`/hr/employees/${id}/training`, body),
+  /** A short, read-only session as this person. */
+  previewAsEmployee: (id: string) => api.post<ApiData<{ accessToken: string; expiresAt: string; name: string; role: string }>>(`/hr/employees/${id}/login/preview`, {}),
   resetEmployeePassword: (id: string) =>
     api.post<ApiData<{ message: string; email: string }>>(
       `/hr/employees/${id}/reset-password`,

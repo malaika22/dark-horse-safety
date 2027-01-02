@@ -235,6 +235,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /hr/employees/:id/login/approve | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.approve",
   "POST /hr/employees/:id/login/disable | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.disable",
   "POST /hr/employees/:id/login/enable | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.enable",
+  "POST /hr/employees/:id/login/preview | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.preview",
   "POST /hr/employees/:id/login/reset | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.reset",
   "POST /hr/employees/:id/login/role | admin | office only | JwtAuthGuard+AdminGuard | EmployeesModule.EmployeeAccessController.changeRole",
   "POST /hr/employees/:id/notes | manager | office only | JwtAuthGuard+ManagerGuard | EmployeesModule.EmployeesController.addNote",

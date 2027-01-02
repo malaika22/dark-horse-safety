@@ -9,7 +9,11 @@ export type AccessTokenPayload = {
   email: string;
   role: UserRole;
   status: AccountStatus;
+  /** The admin who looks at the dashboard as this user. Such a token only reads (JwtStrategy). */
+  previewBy?: string;
 };
+
+const PREVIEW_MINUTES = 30;
 
 @Injectable()
 export class TokenService {
@@ -35,6 +39,21 @@ export class TokenService {
     return {
       accessToken,
       expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  /** For "Preview As This User": short, and only good for reading. */
+  signPreviewToken(user: User, adminId: string) {
+    const payload: AccessTokenPayload = {
+      sub: user.id,
+      email: user.email ?? user.phone ?? '',
+      role: user.role,
+      status: user.status,
+      previewBy: adminId,
+    };
+    return {
+      accessToken: this.jwt.sign(payload, { expiresIn: PREVIEW_MINUTES * 60 }),
+      expiresAt: new Date(Date.now() + PREVIEW_MINUTES * 60_000).toISOString(),
     };
   }
 

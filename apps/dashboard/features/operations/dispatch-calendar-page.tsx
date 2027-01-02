@@ -13,6 +13,7 @@ import { askedWeek, mondayOf, shownView, stateWords } from "@/lib/dispatch-calen
 import { checksSentence, groupChecks } from "@/lib/dispatch-checks";
 import { operationsApi, type DispatchCard, type DispatchOptions } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { DISPATCH_REFRESH_MS, useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
 import { CalendarBones, HeadingBones, MapBones, Skeleton, TabBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
@@ -101,6 +102,8 @@ function DispatchWeek() {
   const filters = { ...shared, state: url.state, only: url.only };
   const wanted = askedWeek(url.week);
   const load = useRecordData(JSON.stringify([wanted, filters]), () => operationsApi.dispatchSchedule({ ...(wanted ? { from: wanted } : {}), ...filters }));
+  // Every open dialog holds its own copy, so what is being filled in stays. The map reads for itself.
+  useAutoRefresh(() => (view === "MAP" ? Promise.resolve() : load.refresh()), DISPATCH_REFRESH_MS);
   const [version, setVersion] = React.useState(0);
   const refresh = () => {
     load.reload();

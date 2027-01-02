@@ -872,4 +872,47 @@ describe('app access from the employee page', () => {
     expect(JSON.stringify(db.rows.recordEvent)).not.toContain('5550107777');
     expect((await show()).signInName).toBe('5550107777');
   });
+
+  describe('preview as this user', () => {
+    const preview = (as = 'boss') => access('/preview', {}, 'e1', as);
+
+    it('gives a session that reads as them and changes nothing', async () => {
+      const userId = await working('SUPERVISOR');
+      const res = await preview();
+      expect(res.status).toBe(201);
+      expect(res.data).toMatchObject({ role: 'SUPERVISOR' });
+      const token = res.data!.accessToken as string;
+      const me = await call('get', '/auth/me', undefined, token);
+      expect(me.data).toMatchObject({ id: userId, role: 'supervisor' });
+      const write = await call(
+        'post',
+        '/mobile/v1/auth/refresh',
+        undefined,
+        token,
+      );
+      expect(write.status).toBe(403);
+      expect(write.text).toContain('This is a preview');
+      // No way from a preview of a supervisor to what only the admin may see.
+      expect(
+        (await call('get', '/hr/employees/e1/login', undefined, token)).status,
+      ).toBe(403);
+    });
+
+    it('ends when the admin loses their own access', async () => {
+      await working('SUPERVISOR');
+      const token = (await preview()).data!.accessToken as string;
+      row('boss').role = 'OPERATOR';
+      forgetUser(app.get(PrismaService), 'boss');
+      expect((await call('get', '/auth/me', undefined, token)).status).toBe(401);
+    });
+
+    it('is refused for no login, a technician, and anyone but an admin', async () => {
+      expect((await preview()).text).toContain('has no login');
+      const userId = await working('TECHNICIAN');
+      expect((await preview()).text).toContain('only use the phone app');
+      row(userId).role = 'SUPERVISOR';
+      forgetUser(app.get(PrismaService), userId);
+      expect((await preview(userId)).status).toBe(403);
+    });
+  });
 });

@@ -313,6 +313,8 @@ export class MobileProfileService {
   /** DV-1 */
   async registerDevice(userId: string, dto: DeviceDto) {
     const { employee } = await this.ctx.actor(userId);
+    // A push token belongs to one install: an older row with it (the app was reinstalled) may be someone else's.
+    if (dto.pushToken) await this.prisma.mobileDevice.updateMany({ where: { pushToken: dto.pushToken, deviceId: { not: dto.deviceId } }, data: { pushToken: null } });
     const row = await this.prisma.mobileDevice.upsert({
       where: { deviceId: dto.deviceId },
       create: { userId, deviceId: dto.deviceId, platform: dto.platform, pushToken: dto.pushToken, appVersion: dto.appVersion, locationPermission: dto.locationPermission, pushEnabled: dto.pushEnabled ?? true },

@@ -90,6 +90,51 @@ describe('EmployeesService.update (edit form save)', () => {
     const { service } = setup();
     await expect(service.update('e1', { supervisorId: 'e1' }, actor)).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  describe('supervisor loops', () => {
+    /** who → their supervisor */
+    function team(above: Record<string, string | null>) {
+      const made = setup();
+      const employee = Object.assign(made.prisma.employee, {
+        findUnique: jest.fn(({ where: { id } }: { where: { id: string } }) =>
+          Promise.resolve(id in above ? { supervisorId: above[id], displayName: id.toUpperCase(), firstName: id, lastName: '' } : null),
+        ),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      });
+      return { ...made, employee };
+    }
+
+    it('refuses a loop of two and of three', async () => {
+      const { service, prisma } = team({ b: 'e1', c: 'b', e1: null });
+      await expect(service.update('e1', { supervisorId: 'b' }, actor)).rejects.toThrow('E1 is above this supervisor already');
+      await expect(service.update('e1', { supervisorId: 'c' }, actor)).rejects.toThrow('reporting to each other');
+      expect(prisma.employee.update).not.toHaveBeenCalled();
+    });
+
+    it('takes a supervisor who is not below them, also above an old loop, and refuses one who does not exist', async () => {
+      const { service, prisma } = team({ b: 'c', c: 'b', d: null });
+      await service.update('e1', { supervisorId: 'd' }, actor);
+      await service.update('e1', { supervisorId: 'b' }, actor);
+      expect(prisma.employee.update).toHaveBeenCalledTimes(2);
+      await expect(service.update('e1', { supervisorId: 'nobody' }, actor)).rejects.toThrow('does not exist');
+    });
+
+    it('does not stop other edits of someone already in a loop', async () => {
+      const { service, prisma, employee } = team({ b: 'e1' });
+      prisma.employee.findFirst.mockResolvedValue({ id: 'e1', code: 'PAY-1', displayName: null, payHistory: [], supervisorId: 'b' });
+      await service.update('e1', { supervisorId: 'b', crew: 'Alpha' }, actor);
+      expect(employee.findUnique).not.toHaveBeenCalled();
+      expect(prisma.employee.update).toHaveBeenCalled();
+    });
+
+    it('assigns nobody in bulk when one of them is above the supervisor', async () => {
+      const { service, employee } = team({ s: 'boss', boss: null });
+      await expect(service.bulkAssign({ ids: ['x', 'boss'], supervisorId: 's' })).rejects.toThrow('BOSS is above');
+      expect(employee.updateMany).not.toHaveBeenCalled();
+      await service.bulkAssign({ ids: ['x', 's'], supervisorId: 's' });
+      expect(employee.updateMany).toHaveBeenCalledTimes(2);
+    });
+  });
 });
 
 describe('EmployeesService.exportCsv', () => {

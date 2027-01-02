@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Bone, cn, useScrollLock } from "@dark-horse-safety/ui";
 import { APP_NAV, isNavGroup } from "./nav";
 import { AppHeader, AppPageToolbar } from "./app-header";
+import { PreviewBanner } from "./preview-banner";
 import { AppSidebar } from "./app-sidebar";
 import { CRM_LIST_HEADER_ACTIONS } from "./crm-header-actions";
 import {
@@ -608,6 +609,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         onClose={() => setMobileMenuPath(null)}
       />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <PreviewBanner />
         <AppHeader
           breadcrumb={breadcrumb}
           actions={actionsInHeader ? actions : undefined}

@@ -26,7 +26,14 @@ export function useRecordData<T>(key: string, load: () => Promise<ApiData<T>>) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
   const busy = result.key !== wanted;
-  return { data: result.data, error: busy ? null : result.error, busy, reload: () => setVersion((v) => v + 1) };
+  /** Reads again behind what is on screen: nothing dims, and when it fails the last answer stays. */
+  const refresh = async () => {
+    if (busy) return;
+    const res = await load();
+    // Another page or filter was asked for meanwhile: this answer is not for it.
+    setResult((now) => (now.key === wanted ? { key: wanted, data: res.data, error: null } : now));
+  };
+  return { data: result.data, error: busy ? null : result.error, busy, reload: () => setVersion((v) => v + 1), refresh };
 }
 
 /** Loading and "could not load" for one part of a page; the rest of the page still works. */

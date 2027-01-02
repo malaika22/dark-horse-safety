@@ -5,6 +5,7 @@ import { DashboardBadge, DashboardDrawer, DashboardPagination, DashboardPanel, D
 import { assetUrl } from "@/lib/api";
 import { techMessagesApi, type TechMessage, type TechMessageDetail } from "@/lib/tech-messages-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { pushUrl, useUrlParams, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
 import { RecordLoad, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
@@ -53,7 +54,8 @@ function TechMessages() {
   const pageSize = Number(url.pageSize) || 25;
   const asked = Object.fromEntries(Object.keys(FILTERS).flatMap((key) => (url[key as keyof typeof FILTERS] ? [[key, url[key as keyof typeof FILTERS]]] : [])));
   const filtered = Object.keys(asked).length > 0;
-  const { data, error, busy, reload } = useRecordData(JSON.stringify([asked, page, pageSize]), () => techMessagesApi.list({ ...asked, page, pageSize }));
+  const { data, error, busy, reload, refresh } = useRecordData(JSON.stringify([asked, page, pageSize]), () => techMessagesApi.list({ ...asked, page, pageSize }));
+  useAutoRefresh(refresh, 30_000);
   /** Another filter starts at the first page. */
   const filter = (patch: Partial<typeof FILTERS>) => setUrl({ ...patch, page: "1" });
 
