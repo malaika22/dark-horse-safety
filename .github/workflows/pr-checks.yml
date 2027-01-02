@@ -58,6 +58,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm test -w @dark-horse-safety/api
 
+      - name: Dashboard tests
+        if: ${{ !cancelled() }}
+        run: npm test -w @dark-horse-safety/ui
+
       - name: Lint, no worse than the ceiling
         if: ${{ !cancelled() }}
         run: node scripts/lint-ceiling.cjs

@@ -6,7 +6,7 @@ type Env = Record<string, string | undefined>;
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 const DATABASE_NAME = /^(dhs_reset_test|ci(_\w+)?)$/;
-const OUTSIDE_SERVICE = /^(RESEND_|SMTP_|R2_)/;
+const OUTSIDE_SERVICE = /^(RESEND_|SMTP_|R2_|FIREBASE_)/;
 
 /** The settings the API would end up with: ConfigModule fills in from these files whatever the shell left out. */
 export function effectiveEnv(): Env {
