@@ -12,14 +12,6 @@ import {
 import { describeWithDatabase } from './test-app';
 import { effectiveEnv } from './test-env';
 
-// The fleet pages create missing tables and fill old profiles on first use; a test must not.
-jest.mock('../src/fleet/ensure-fleet-tables', () => ({
-  ensureFleetTables: () => Promise.resolve(),
-}));
-jest.mock('../src/fleet/unaccounted/ensure-unaccounted-table', () => ({
-  ensureUnaccountedTable: () => Promise.resolve(),
-}));
-
 type Hash = { rows: number; checksum: string };
 type Taken = {
   tables: Record<string, Hash>;
