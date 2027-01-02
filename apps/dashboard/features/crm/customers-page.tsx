@@ -16,9 +16,6 @@ import {
   DashboardSaveViewsModal,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardTableBadgeStack,
   DashboardTablePrimaryCell,
   DashboardTableTruncatedText,
@@ -31,7 +28,7 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi, downloadCsv, downloadPdf, downloadXlsx } from "@/lib/crm-api";
 import { mapCustomerRow } from "@/lib/crm-mappers";
-import { kpiCellsFromApi } from "@/lib/crm-ui";
+import { formatKpiValue } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
@@ -39,13 +36,11 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
-import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordTabs } from "@/features/records/record-tabs";
 import { RequirementsPage } from "./requirements-page";
 import { useCustomerNetSuite } from "./customer-netsuite";
 import {
-  CUSTOMERS_KPI_SHELL,
   CUSTOMERS_SORT_OPTIONS,
 } from "./crm-constants";
 import type { CustomerRow } from "./crm-types";
@@ -53,6 +48,8 @@ import { openListTab, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearc
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { money } from "@/features/dashboard/cockpit-ui";
 import { dayText, rangeText } from "@/features/dashboard/period-picker";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const CUSTOMERS_DEFAULT_FILTERS: DashboardListFiltersState = {
   ...DEFAULT_LIST_FILTERS,
@@ -201,8 +198,10 @@ function figureColumns(work: boolean, quiet: boolean): DashboardDataTableColumn<
 export function CustomersPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <CustomersTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <CustomersTabs /> : <ListSkeleton {...SHAPE} tabs={2} />;
 }
+
+const SHAPE = { what: "customers", tiles: 4, filters: 5, cols: 10 };
 
 function CustomersTabs() {
   const tab = useUrlValue("tab");
@@ -320,10 +319,12 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
 
   const netsuite = useCustomerNetSuite(reload);
 
-  const kpiCells = React.useMemo(
-    () => kpiCellsFromApi(CUSTOMERS_KPI_SHELL, kpiData),
-    [kpiData],
-  );
+  // These two numbers are customers, so the list can show them; the other two count jobs and requirements.
+  const only = onlyFilter({ ...URL_DEFAULTS, sort: "", dir: "", page: "", pageSize: "" }, { ...url, sort: "", dir: "", page: "", pageSize: "" }, query, ({ status, pricing }) => {
+    clearListFilters();
+    setUrl({ status, pricing });
+    setQuery("");
+  });
 
   const bulkOpen = selectedIds.length > 0;
 
@@ -523,7 +524,6 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
           <DashboardTablePrimaryCell
             title={row.name}
             subtitle={row.code}
-            underline
           />
         ),
       },
@@ -702,16 +702,17 @@ function CustomerList({ onChanged }: { onChanged: () => void }) {
       hasData={!initialLoading}
       error={error}
       onRetry={reload}
-      kpiCount={4}
+      skeleton={<ListSkeleton {...SHAPE} look="bare" className="space-y-5" />}
     >
     <div className="space-y-5 overflow-x-hidden">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          {kpiCells.map((cell) => (
-            <DashboardStatCell key={cell.title} {...cell} />
-          ))}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "customer", label: "Active customers", value: formatKpiValue(kpiData.active), ...only({ status: "ACTIVE" }) },
+          { kind: "price", label: "Without own prices", value: formatKpiValue(kpiData.pricingRulesMissing), about: "Active customers on list price", ...only({ status: "ACTIVE", pricing: "no" }) },
+          { kind: "job", label: "Open jobs", value: formatKpiValue(kpiData.openJobs) },
+          { kind: "rule", label: "Requirements to review", value: formatKpiValue(kpiData.requirementsToReview), tone: "act" },
+        ]}
+      />
 
       {bulkOpen ? (
         <DashboardBulkSelectBar

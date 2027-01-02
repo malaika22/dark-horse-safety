@@ -8,15 +8,19 @@ import { toastApiError } from "@/lib/toast";
 import { useRememberListUrl, useUrlParams, useUrlReady } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { FilterChip, FilterChoice, FilterFigures, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
+import { FigureRow } from "@/features/records/figures";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const FILTERS = { q: "", kind: "", type: "", status: "", problem: "", due: "", customer: "", person: "", reviewer: "", wo: "", from: "", to: "" };
 // `dir` is the direction's name in links from the old JSA and permit list.
 const URL_DEFAULTS = { ...FILTERS, sort: "date", direction: "", dir: "", page: "1", pageSize: "25" };
 
-const KINDS: Record<FormKind, string> = { jsa: "JSAs", permit: "Permits", air: "Air reports", site: "Equipment inspections", submittal: "Document submittals", other: "Other forms from the phone" };
+const KINDS: Record<FormKind, string> = { jsa: "JSAs", permit: "Permits", air: "Air reports", site: "Equipment inspections", submittal: "Document submittals", calibration: "Calibration reports", rental: "Rental reports", "stop-card": "Stop cards", incident: "Incident reports", other: "Other forms from the phone" };
+/** Only from the phone: a chip once there is one. */
+const PHONE_KINDS: FormKind[] = ["calibration", "rental", "stop-card", "incident"];
 const PROBLEMS: FormProblem[] = ["waiting", "action", "expiring", "mismatch", "not-completed"];
 const DUE: Record<FormDue, string> = {
   expired: "Expired",
@@ -119,8 +123,10 @@ const COLUMNS: RecordColumn<FiledSafetyForm>[] = [
 /** Safety & Compliance → Safety Forms: every filed form as one list. Each row opens the form. */
 export function FiledFormsPage() {
   // On a link from another page the first render still reads the old address.
-  return useUrlReady() ? <FiledForms /> : null;
+  return useUrlReady() ? <FiledForms /> : <FiledFormsSkeleton />;
 }
+
+const FiledFormsSkeleton = () => <ListSkeleton what="the safety forms" look="records" heading tiles={6} filters={7} cols={COLUMNS.length} />;
 
 function FiledForms() {
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
@@ -171,6 +177,7 @@ function FiledForms() {
     [key, total],
   );
 
+  if (!data && !error) return <FiledFormsSkeleton />;
   if (!data) {
     return (
       <div data-readable className="bg-shell p-3 sm:p-5">
@@ -193,14 +200,14 @@ function FiledForms() {
         </p>
       </div>
 
-      <FilterFigures
+      <FigureRow
         figures={[
-          { title: "All forms", value: count(summary.all), meta: "Client's records and phone", on: !filtered, onPick: () => only("") },
-          { title: "Waiting for review", value: count(summary.waiting), meta: "Sent from the phone", on: problem === "waiting", onPick: () => only("waiting") },
-          { title: "Action needed", value: count(summary.action), meta: "Failed or needs work", on: problem === "action", onPick: () => only("action") },
-          { title: "Expired or due", value: count(summary.expired + summary.dueSoon), meta: `${count(summary.expired)} expired, ${count(summary.dueSoon)} soon`, on: problem === "expiring", onPick: () => only("expiring") },
-          { title: "No matching job", value: count(summary.noJob + summary.unknownJob), meta: `${count(summary.noJob)} blank, ${count(summary.unknownJob)} unknown`, on: problem === "mismatch", onPick: () => only("mismatch") },
-          { title: "Not completed", value: count(summary.notCompleted), meta: "JSAs marked so", on: problem === "not-completed", onPick: () => only("not-completed") },
+          { label: "All forms", value: count(summary.all), about: "Client's records and phone", on: !filtered, onPick: () => only("") },
+          { kind: "waiting", label: "Waiting for review", value: count(summary.waiting), about: "Sent from the phone", tone: "act", on: problem === "waiting", onPick: () => only("waiting") },
+          { kind: "problem", label: "Action needed", value: count(summary.action), about: "Failed or needs work", tone: "bad", on: problem === "action", onPick: () => only("action") },
+          { kind: "date", label: "Expired or due", value: count(summary.expired + summary.dueSoon), note: `${count(summary.expired)} expired, ${count(summary.dueSoon)} soon`, tone: "act", on: problem === "expiring", onPick: () => only("expiring") },
+          { kind: "job", label: "No matching job", value: count(summary.noJob + summary.unknownJob), note: `${count(summary.noJob)} blank, ${count(summary.unknownJob)} unknown`, on: problem === "mismatch", onPick: () => only("mismatch") },
+          { kind: "draft", label: "Not completed", value: count(summary.notCompleted), about: "JSAs marked so", on: problem === "not-completed", onPick: () => only("not-completed") },
         ]}
       />
 
@@ -208,7 +215,7 @@ function FiledForms() {
         <FilterChip on={!kinds.length} onClick={() => filter({ kind: "" })}>
           Every kind · {count(everyKind)}
         </FilterChip>
-        {(Object.keys(KINDS) as FormKind[]).map((kind) => (
+        {(Object.keys(KINDS) as FormKind[]).filter((kind) => !PHONE_KINDS.includes(kind) || ofKind(kind) || kinds.includes(kind)).map((kind) => (
           <FilterChip key={kind} on={kinds.includes(kind)} onClick={() => filter({ kind: (kinds.includes(kind) ? kinds.filter((one) => one !== kind) : [...kinds, kind]).join(",") })}>
             {KINDS[kind]} · {count(ofKind(kind))}
           </FilterChip>

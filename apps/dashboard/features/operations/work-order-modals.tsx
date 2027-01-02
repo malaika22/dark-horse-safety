@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Bone,
   DashboardSelect,
   DashboardModal,
   DashboardToolbarButton,
@@ -308,7 +309,7 @@ export function CloseRuleModal({
           type="button"
           disabled={busy}
           onClick={() => void cancelInstead()}
-          className="font-sans text-[12px] font-normal uppercase text-[#E86A6A] hover:underline disabled:opacity-50"
+          className="font-sans text-[12px] font-normal uppercase text-[#E86A6A] hover:opacity-80 disabled:opacity-50"
         >
           Cancel Work Order Instead
         </button>
@@ -532,9 +533,11 @@ export function CancelWorkOrderModal({
         </div>
       }
     >
-      <p className="mb-4 font-sans text-[13px] uppercase text-[#A1A1AA]">
-        {preview?.subtitle ?? "Loading…"}
-      </p>
+      {preview ? (
+        <p className="mb-4 font-sans text-[13px] uppercase text-[#A1A1AA]">{preview.subtitle}</p>
+      ) : (
+        <Bone className="mb-5 mt-1 h-3 w-48" />
+      )}
 
       <div className="space-y-4">
         <label className="block space-y-1.5">

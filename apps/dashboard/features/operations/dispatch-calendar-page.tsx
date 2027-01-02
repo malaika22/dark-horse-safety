@@ -6,14 +6,16 @@ import { useRouter } from "next/navigation";
 import { DashboardDateInput, DashboardFilterTabs, DashboardSearchInput, DashboardToolbarButton, cn, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { rangeText } from "@/features/dashboard/period-picker";
-import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty } from "@/features/records/record-parts";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { askedWeek, mondayOf, shownView, stateWords } from "@/lib/dispatch-calendar";
 import { checksSentence, groupChecks } from "@/lib/dispatch-checks";
 import { operationsApi, type DispatchCard, type DispatchOptions } from "@/lib/operations-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardTodayYmd } from "@/lib/yard-time";
+import { CalendarBones, HeadingBones, MapBones, Skeleton, TabBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { DispatchBoard } from "./dispatch-board";
 import { DispatchList } from "./dispatch-list";
 import {
@@ -27,10 +29,14 @@ import {
   isDispatchEditable,
   isDispatchRemovable,
 } from "./dispatch-modals";
-import { OpsDetailStateGate, OpsLoadingListState } from "./operations-states";
+import { OpsDetailStateGate } from "./operations-states";
 
 const DispatchMap = dynamic(() => import("@/features/operations/dispatch-map").then((mod) => mod.DispatchMap), {
-  loading: () => <OpsLoadingListState rows={5} />,
+  loading: () => (
+    <Skeleton what="the map">
+      <MapBones />
+    </Skeleton>
+  ),
 });
 
 const NO_FILTERS = { state: "", only: "", tech: "", customer: "", jobType: "", crew: "" };
@@ -44,13 +50,13 @@ type Url = typeof URL_DEFAULTS;
 
 /** The figures on top, always there; the other states show as a chip when a job has them. */
 const FIGURES = [
-  ["NO_TECHNICIAN", "Assign somebody"],
-  ["TO_DISPATCH", "Not on the phone yet"],
-  ["POSTED", "For an answer"],
-  ["NO_RESPONSE", "Post again or reassign"],
-  ["DECLINED", "Assign somebody else"],
-  ["ACCEPTED", "Ready to go"],
-] as const;
+  { state: "NO_TECHNICIAN", kind: "person", about: "Assign somebody", tone: "act" },
+  { state: "TO_DISPATCH", kind: "phone", about: "Not on the phone yet" },
+  { state: "POSTED", kind: "waiting", about: "For an answer" },
+  { state: "NO_RESPONSE", kind: "call", about: "Post again or reassign", tone: "act" },
+  { state: "DECLINED", kind: "stopped", about: "Assign somebody else", tone: "act" },
+  { state: "ACCEPTED", kind: "done", about: "Ready to go" },
+] satisfies Array<{ state: string } & Partial<Figure>>;
 const MORE_STATES = ["COMPLETED", "CONFLICT", "CANCELLED", "REASSIGNED"];
 const ONLY = [["HIGH", "High priority"], ["PROBLEM", "With a problem"]] as const;
 
@@ -67,8 +73,18 @@ const useNarrow = () => React.useSyncExternalStore(onWidth, () => window.matchMe
 
 export function DispatchCalendarPage() {
   // The first render may still read the previous page's URL: wait for this page's week and filters.
-  return useUrlReady() ? <DispatchWeek /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <DispatchWeek /> : LOADING;
 }
+
+const LOADING = (
+  <Skeleton what="the week" look="records">
+    <HeadingBones actions={3} />
+    <TabBones count={3} />
+    <TileBones kind="list" count={7} />
+    <ToolbarBones filters={5} />
+    <CalendarBones lead rows={7} />
+  </Skeleton>
+);
 
 function DispatchWeek() {
   const router = useRouter();
@@ -117,7 +133,7 @@ function DispatchWeek() {
   const week = load.data;
   if (!week) {
     return (
-      <OpsDetailStateGate loading={!load.error} error={load.error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!load.error} skeleton={LOADING} error={load.error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );
@@ -226,10 +242,10 @@ function DispatchWeek() {
 
       {/* The map shows one day and places, not answers. */}
       {view === "MAP" ? null : (
-        <FilterFigures
+        <FigureRow
           figures={[
-            { title: "All", value: count(week.all), meta: "In these days", on: !url.state, onPick: () => setUrl({ state: "" }) },
-            ...FIGURES.map(([state, meta]) => ({ title: state === "POSTED" ? "Waiting" : stateWords(state), value: count(n(choices.state, state)), meta, on: url.state === state, onPick: () => setUrl({ state: url.state === state ? "" : state }) })),
+            { label: "All jobs", value: count(week.all), about: "In these days", on: !url.state, onPick: () => setUrl({ state: "" }) },
+            ...FIGURES.map(({ state, ...look }) => ({ ...look, label: state === "POSTED" ? "Waiting" : stateWords(state), value: count(n(choices.state, state)), on: url.state === state, onPick: () => setUrl({ state: url.state === state ? "" : state }) })),
           ]}
         />
       )}

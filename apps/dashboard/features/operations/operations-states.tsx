@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@dark-horse-safety/ui";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 /* -------------------------------------------------------------------------- */
 /* Icons                                                                      */
@@ -135,7 +136,7 @@ export function OpsStateButton({
     "inline-flex h-8 items-center justify-center rounded-lg px-3 font-sans text-[12px] font-normal uppercase disabled:opacity-50",
     variant === "muted" &&
       "border-[0.5px] border-[#27272A] bg-[#18181B] text-[#E4E4E7] hover:bg-[#333]",
-    variant === "ghost-blue" && "text-[#6EA8FE] hover:underline",
+    variant === "ghost-blue" && "action-link",
   );
   if (href) {
     return (
@@ -154,15 +155,6 @@ export function OpsStateButton({
 /* -------------------------------------------------------------------------- */
 /* Primitives                                                                 */
 /* -------------------------------------------------------------------------- */
-
-function Bone({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn("animate-pulse rounded-md bg-[#27272A]", className)}
-      aria-hidden
-    />
-  );
-}
 
 function IconSquare({
   children,
@@ -357,75 +349,6 @@ export function OpsNoWorkOrdersMatchState({
         ) : null
       }
     />
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Loading                                                                    */
-/* -------------------------------------------------------------------------- */
-
-export function OpsLoadingListState({
-  rows = 4,
-  className,
-}: {
-  rows?: number;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-lg border-[0.5px] border-[#27272A] bg-[#161616] p-4",
-        className,
-      )}
-      aria-busy
-      aria-label="Loading list"
-    >
-      <div className="space-y-4">
-        {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="flex items-start gap-3">
-            <Bone className="h-8 w-8 shrink-0 rounded-md" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Bone className="h-2.5 w-[78%]" />
-              <Bone className="h-2.5 w-[62%]" />
-              <Bone className="h-2.5 w-[48%]" />
-              <Bone className="h-2.5 w-[36%]" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** A record page while it loads: header with its facts, the tabs, two panels. */
-export function OpsLoadingRecordState() {
-  const card = "rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] p-4";
-  return (
-    <div className="space-y-4" aria-busy role="status" aria-label="Loading">
-      <div className={card}>
-        <Bone className="h-3 w-24" />
-        <Bone className="mt-3 h-6 w-56 max-w-full" />
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="space-y-2">
-              <Bone className="h-2.5 w-16" />
-              <Bone className="h-3 w-[80%]" />
-            </div>
-          ))}
-        </div>
-      </div>
-      <Bone className="h-9 w-full rounded-lg bg-[#18181B]" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        {[4, 5].map((lines) => (
-          <div key={lines} className={cn(card, "space-y-4")}>
-            <Bone className="h-4 w-32" />
-            {Array.from({ length: lines }).map((_, i) => (
-              <Bone key={i} className="h-3 w-[70%]" />
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -636,6 +559,7 @@ export function OpsWorkOrdersEmptyState({
 
 export function OpsDetailStateGate({
   loading,
+  skeleton,
   error,
   cancelled,
   cancelledDescription,
@@ -646,6 +570,8 @@ export function OpsDetailStateGate({
   className,
 }: {
   loading?: boolean;
+  /** The page's own loading shape; without it, a record page. */
+  skeleton?: React.ReactNode;
   error?: string | null;
   cancelled?: boolean;
   cancelledDescription?: string;
@@ -656,13 +582,7 @@ export function OpsDetailStateGate({
   children: React.ReactNode;
   className?: string;
 }) {
-  if (loading) {
-    return (
-      <div className={cn("bg-shell p-5", className)}>
-        <OpsLoadingRecordState />
-      </div>
-    );
-  }
+  if (loading) return skeleton ?? <RecordSkeleton what="the record" />;
   if (error) {
     return (
       <div className={cn("bg-shell p-5", className)}>

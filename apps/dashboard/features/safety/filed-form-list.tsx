@@ -21,12 +21,12 @@ import { safetyApi, type FiledListItem } from "@/lib/safety-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { clientFormName } from "./filed-form-words";
 
 const FILTERS = { kind: "", form: "", result: "", from: "", to: "" };
 const DEFAULTS = { ...FILTERS, dir: "desc", page: "1", size: "25" };
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 /** The words on a form that mean somebody has to look at it. */
 const BAD = ["FAIL", "DAMAGED", "NOT COMPLETED", "AT-RISK", "RETURNED"];
 const resultWords = (value: string) => (value === "NONE" ? "No result on the form" : sentenceCase(value));
@@ -60,7 +60,7 @@ const COLUMNS: RecordColumn<FiledListItem>[] = [
     id: "job",
     header: "Work order",
     className: "w-[130px]",
-    cell: ({ workOrder }) => (workOrder ? <RecordLink href={workOrder.id ? `/operations/work-orders/${workOrder.id}` : null} className={workOrder.id ? plainLink : undefined}>{workOrder.code}</RecordLink> : null),
+    cell: ({ workOrder }) => (workOrder ? <RecordLink href={workOrder.id ? `/operations/work-orders/${workOrder.id}` : null}>{workOrder.code}</RecordLink> : null),
   },
   {
     id: "customer",
@@ -99,7 +99,7 @@ export function FiledFormList() {
   const { data, error, busy, reload } = useRecordData(JSON.stringify([asked, page, pageSize]), () => safetyApi.filedForms({ ...asked, page, pageSize }));
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<ListSkeleton what="filed forms" look="bare" filters={5} cols={7} records />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

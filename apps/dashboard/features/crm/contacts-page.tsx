@@ -12,9 +12,11 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { EmailLink, PhoneLink } from "@/features/records/contact-links";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
 
@@ -57,7 +59,6 @@ function filtersFromView(saved: Record<string, unknown>, missingEmail: unknown):
 }
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<CrmContact>[] = [
   {
@@ -67,7 +68,7 @@ const COLUMNS: RecordColumn<CrmContact>[] = [
       const more = (customers ?? []).filter((link) => link.customer && link.customer.id !== primaryCustomer?.id).length;
       return primaryCustomer ? (
         <>
-          <RecordLink href={`/crm/accounts/${primaryCustomer.id}`} className={plainLink}>
+          <RecordLink href={`/crm/accounts/${primaryCustomer.id}`}>
             {nameCase(primaryCustomer.name)}
           </RecordLink>
           {more ? <span className={cn("block", quiet)}>and {count(more, "more customer")}</span> : null}
@@ -90,8 +91,10 @@ const COLUMNS: RecordColumn<CrmContact>[] = [
 export function ContactsPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <ContactList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <ContactList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="contacts" look="records" tiles={3} filters={7} cols={6} />;
 
 function ContactList() {
   const canManage = useCanManage();
@@ -128,7 +131,7 @@ function ContactList() {
   if (!list.data || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -208,9 +211,9 @@ function ContactList() {
   ];
 
   const n = (key: "isPrimary" | "hasPhone", value: string) => choices[key].find((choice) => choice.value === value)?.n ?? 0;
-  const figure = (title: string, value: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+  const figure = (label: string, value: number, about: string, patch: Partial<typeof NO_FIGURE>) => {
     const on = url.primary === (patch.primary ?? "") && url.hasPhone === (patch.hasPhone ?? "");
-    return { title, value: value.toLocaleString("en-US"), meta, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
+    return { label, value: value.toLocaleString("en-US"), about, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
   };
   const chips = [
     url.role ? { id: "role", label: `Job title: ${url.role}`, reset: { role: "" } } : null,
@@ -222,11 +225,11 @@ function ContactList() {
 
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
-      <FilterFigures
+      <FigureRow
         figures={[
           figure("All contacts", all, "People at your customers", {}),
-          figure("Main contacts", n("isPrimary", "true"), "The first person to call", { primary: "true" }),
-          figure("No phone number", n("hasPhone", "false"), "Nothing to call them on", { hasPhone: "false" }),
+          { kind: "star", ...figure("Main contacts", n("isPrimary", "true"), "The first person to call", { primary: "true" }) },
+          { kind: "phone", tone: "act", ...figure("No phone number", n("hasPhone", "false"), "Nothing to call them on", { hasPhone: "false" }) },
         ]}
       />
 

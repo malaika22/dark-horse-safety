@@ -23,6 +23,7 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { RecordSelect } from "@/features/records/record-list";
 import { RecordLink } from "@/features/records/record-parts";
 import { useIsAdmin } from "@/features/settings/settings-frame";
+import { FieldsSkeleton, ListSkeleton } from "@/features/loading/skeletons";
 import { CrmListLoadGate } from "./crm-list-skeleton";
 import { CrmEmptyListState, CrmListEmptyState } from "./crm-states";
 import { useCrmDialogs } from "./use-crm-dialogs";
@@ -137,7 +138,7 @@ export function FormRulesPage() {
   ];
 
   return (
-    <CrmListLoadGate loading={loading} hasData={!initialLoading} error={error} onRetry={reload} kpiCount={0}>
+    <CrmListLoadGate loading={loading} hasData={!initialLoading} error={error} onRetry={reload} skeleton={<ListSkeleton what="form rules" heading filters={3} cols={5} />}>
       <div className="space-y-5 overflow-x-hidden bg-shell p-5">
         <div className="max-w-3xl space-y-1 font-sans text-[13px] text-[#A1A1AA]">
           <p>A job a rule applies to does not complete by itself until the form is filed. The client&apos;s imported jobs are left as they are.</p>
@@ -278,7 +279,7 @@ function StartCheck() {
       {isAdmin ? (
         <>
           {" "}
-          <button type="button" disabled={busy} onClick={() => void change()} className="text-[#E4E4E7] underline underline-offset-2">
+          <button type="button" disabled={busy} onClick={() => void change()} className="action-link">
             {on ? "Only warn" : "Refuse to start instead"}
           </button>
         </>
@@ -489,7 +490,7 @@ function RulePanel({
         {missing ? (
           <p className="font-sans text-[13px] text-[#A1A1AA]">This rule does not exist any more.</p>
         ) : !draft ? (
-          <p className="font-sans text-[13px] text-[#A1A1AA]">Loading…</p>
+          <FieldsSkeleton what="the rule" fields={5} columns={1} />
         ) : (
           <div className="space-y-4">
             <DashboardSelectField

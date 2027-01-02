@@ -12,6 +12,7 @@ import { useSetHeaderActions } from "@/features/app-shell/header-actions-context
 import { FilterChip, RecordLoad, RecordSearch, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton, TableSkeleton } from "@/features/loading/skeletons";
 
 export const REVIEW_PATH = "/operations/review";
 const FILTERS = { q: "", type: "", state: "waiting" };
@@ -99,7 +100,7 @@ const COLUMNS: RecordColumn<ReviewItem>[] = [
 /** Operations → Review: everything from the phone that the office decides on. Each row opens the page where that is done. */
 export function ReviewPage() {
   // On a link from another page the first render still reads the old address.
-  return useUrlReady() ? <Review /> : null;
+  return useUrlReady() ? <Review /> : <ListSkeleton what="what is waiting" look="records" heading filterTabs={5} filters={1} cols={6} />;
 }
 
 function Review() {
@@ -170,7 +171,7 @@ function Review() {
 
       {!data ? (
         <DashboardPanel className="p-4">
-          <RecordLoad what="what is waiting" error={error} onRetry={reload} />
+          <RecordLoad what="what is waiting" error={error} onRetry={reload} skeleton={<TableSkeleton what="what is waiting" cols={6} bare />} />
         </DashboardPanel>
       ) : data.items.length ? (
         <div aria-busy={busy} className={cn("space-y-4", busy && "opacity-60")}>

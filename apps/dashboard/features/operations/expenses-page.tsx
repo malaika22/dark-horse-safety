@@ -8,9 +8,11 @@ import { pushUrl, useRememberListUrl, useUrlParams, useUrlReady, useUrlValue } f
 import { formatYardDate } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { PeriodPicker, dayText, rangeText } from "@/features/dashboard/period-picker";
-import { FilterChip, FilterChoice, FilterFigures, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordLoad, RecordSearch, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { ExpenseForm } from "./expense-form";
 import { EXPENSE_STATE, ExpensePanel, decisionWords } from "./expense-panel";
 
@@ -41,7 +43,7 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
       return (
         <>
           {/* The whole row opens too; the button is for the keyboard and for screen readers. */}
-          <button type="button" onClick={() => pushUrl({ open: row.id })} className="text-left font-[510] underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <button type="button" onClick={() => pushUrl({ open: row.id })} className="page-link text-left font-[510]">
             {row.merchant ? nameCase(row.merchant) : (reason ?? "No vendor given")}
           </button>
           {reason && row.merchant && row.merchant.toLowerCase() !== reason.toLowerCase() ? <div className="text-[13px] text-[#A1A1AA]">{reason}</div> : null}
@@ -75,8 +77,10 @@ const COLUMNS: RecordColumn<CrmExpense>[] = [
 /** Operations → Expenses: every company expense, the client's card history and what is added here, as one list. */
 export function ExpensesPage() {
   // On a link from another page the first render still reads the old address.
-  return useUrlReady() ? <Expenses /> : null;
+  return useUrlReady() ? <Expenses /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="the expenses" look="records" heading tiles={6} filters={4} cols={6} />;
 
 function Expenses() {
   const [url, setUrl] = useUrlParams(URL_DEFAULTS);
@@ -144,6 +148,7 @@ function Expenses() {
     </>
   );
 
+  if (!data && !error) return <>{LOADING}{dialogs}</>;
   if (!data) {
     return (
       <div data-readable className="bg-shell p-3 sm:p-5">
@@ -161,9 +166,9 @@ function Expenses() {
   const everything = choices.state.reduce((sum, one) => ({ n: sum.n + one.n, amount: sum.amount + one.amount }), { n: 0, amount: 0 });
   /** With the client's records alone, every figure would be a zero or the same total again. */
   const ownOnes = Boolean(status) || choices.state.some((one) => one.value !== "client");
-  const figure = (state: CrmExpenseState, title: string) => {
+  const figure = (state: CrmExpenseState, look: Pick<Figure, "kind" | "label" | "tone">) => {
     const one = choices.state.find((choice) => choice.value === state);
-    return { title, value: count(one?.n ?? 0), meta: one ? money(one.amount) : "None", on: status === state, onPick: () => filter({ status: status === state ? "" : state }) };
+    return { ...look, value: count(one?.n ?? 0), note: one ? money(one.amount) : null, on: status === state, onPick: () => filter({ status: status === state ? "" : state }) };
   };
 
   return (
@@ -179,14 +184,14 @@ function Expenses() {
         <PeriodPicker what="expenses" period={period} onPick={(pick) => filter(pick)} onAll={() => filter({ ...DATES, period: "all" })} />
       </div>
 
-      {ownOnes ? <FilterFigures
+      {ownOnes ? <FigureRow
         figures={[
-          { title: "All expenses", value: count(everything.n), meta: money(everything.amount), on: !status, onPick: () => filter({ status: "" }) },
-          figure("waiting", "Waiting for approval"),
-          figure("returned", "Sent back"),
-          figure("approved", "Approved"),
-          figure("draft", "Drafts"),
-          figure("client", "Client records"),
+          { label: "All expenses", value: count(everything.n), note: money(everything.amount), on: !status, onPick: () => filter({ status: "" }) },
+          figure("waiting", { kind: "waiting", label: "Waiting for approval", tone: "act" }),
+          figure("returned", { kind: "stopped", label: "Sent back" }),
+          figure("approved", { kind: "done", label: "Approved" }),
+          figure("draft", { kind: "draft", label: "Drafts" }),
+          figure("client", { kind: "archived", label: "Client records" }),
         ]}
       /> : null}
 

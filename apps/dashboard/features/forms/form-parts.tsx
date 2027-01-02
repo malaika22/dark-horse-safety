@@ -174,7 +174,7 @@ function Folded({ line, paper, questions }: { line: string; paper: string; quest
   return (
     <>
       <details className="font-sans text-[13px] leading-5 text-[#A1A1AA] print:hidden">
-        <summary className="w-fit py-1 underline decoration-[#52525B] underline-offset-2 hover:text-[#E4E4E7]">{line}</summary>
+        <summary className="action-link w-fit py-1">{line}</summary>
         <ul className="mt-1 list-disc space-y-0.5 pl-5">
           {questions.map((question, index) => (
             <li key={index} className="break-words">{question}</li>
@@ -205,14 +205,14 @@ function Problem({ problem }: { problem: FormProblem }) {
       <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[#D4D4D8]">
         {problem.places.map((place, index) => (
           <li key={index} className={cn("min-w-0 break-words", !all && index >= PLACES && "hidden print:list-item")}>
-            <JumpLink to={placeId(place)} className="underline decoration-[#71717B] underline-offset-2 hover:decoration-current">
+            <JumpLink to={placeId(place)} className="action-link">
               {place.label}
             </JumpLink>
           </li>
         ))}
         {problem.places.length > PLACES ? (
           <li className="print:hidden">
-            <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]">
+            <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="action-link">
               {all ? "Show fewer" : `${problem.places.length - PLACES} more`}
             </button>
           </li>

@@ -14,6 +14,7 @@ import { toastApiError } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { listBackHref } from "@/lib/use-url-search";
 import { AckBadge } from "@/features/safety/safety-policies-page";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 const AUDIENCES = ["ALL EMPLOYEES", "FIELD TECHNICIANS", "SUPERVISORS"];
 const DEADLINES = ["7 DAYS FROM PUBLISH", "14 DAYS FROM PUBLISH", "30 DAYS FROM PUBLISH"];
@@ -84,13 +85,13 @@ export function SafetyPolicyDetailPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Policy {id} doesn&apos;t exist.</p>
-        <Link href={listBackHref("/safety/policies")} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to safety policies</Link>
+        <Link href={listBackHref("/safety/policies")} className="page-link text-[13px] uppercase text-[#C8C8C8]">Back to safety policies</Link>
       </div>
     );
   }
 
   if (!policy) {
-    return <LoadPage what="policy" failure={failure} />;
+    return <LoadPage what="policy" failure={failure} skeleton={<RecordSkeleton what="the policy" look="page" facts={0} left={[8]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
 
   const written = policy.content.filter((section) => section.body.trim());

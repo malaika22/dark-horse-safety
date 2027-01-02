@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, SafetyForm } from '@prisma/client';
+import { isManager } from '../auth/guards/admin.guard';
 import { isLinkedPhotoUrl, isStoredUploadUrl, linkedWorkOrderPhotos, photosForForm } from '../common/r2-media';
 import { PrismaService } from '../prisma/prisma.service';
 import { handoffCoverageForWorkOrder, handoffCoversForm, handoffFilingById, woMatchKeys, type HandoffJobFiling } from '../settings/form-handoff.filings';
@@ -139,7 +140,8 @@ export class MobileFormsService {
     }
     // A form a rule asks for is only done by filing that form, so it stays on the list until then.
     const alreadyFiled = (item: (typeof forms)[number]) => handoff.kinds.length > 0 && !needed.some((need) => need.formId === item.id) && (handoffCoversForm(item.title, handoff.kinds) || handoffCoversForm(item.code, handoff.kinds));
-    const pool = forms.filter((f) => !doneIds.has(f.id) && !draftIds.has(f.id) && !alreadyFiled(f));
+    const manager = forms.some((f) => f.managersOnly) && (await isManager(this.prisma, userId));
+    const pool = forms.filter((f) => !doneIds.has(f.id) && !draftIds.has(f.id) && !alreadyFiled(f) && (manager || !f.managersOnly));
     return { data: { ...job, items: pool.filter(found).filter((f) => !isReq(f)).map(form) } };
   }
 
@@ -184,9 +186,20 @@ export class MobileFormsService {
    * `fieldTypes` lists every type the builder can produce.
    */
   async template(userId: string, formId: string) {
-    await this.ctx.actor(userId);
-    const f = await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: formId }, { code: formId }], status: 'ACTIVE' } }), 'Form');
+    const f = await this.formToFile(await this.ctx.actor(userId), formId);
     return { data: { formId: f.id, code: f.code, title: f.title, version: f.version, fieldTypes: MOBILE_FIELD_TYPES, definition: normalizeDefinition(f.definition) } };
+  }
+
+  /**
+   * A form on the phones that this person can file. One for admins and supervisors is not there for anybody else, unless
+   * a job of theirs requires it: that job could not go on without it.
+   */
+  private async formToFile({ userId, employee }: MobileActor, formId: string): Promise<SafetyForm> {
+    const form = await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: formId }, { code: formId }], status: 'ACTIVE' } }), 'Form');
+    if (!form.managersOnly || (await isManager(this.prisma, userId))) return form;
+    const needs = await requiredFormsOf(this.prisma, (await this.openJobs(employee.id)).map((job) => job.id));
+    const asked = [...needs.values()].flat().some((need) => isRequiredForm(need, form));
+    return this.ctx.mustFind(Promise.resolve(asked ? form : null), 'Form');
   }
 
   private async storeFiles(input: Record<string, unknown>, keys: string[]) {
@@ -206,8 +219,13 @@ export class MobileFormsService {
   }
 
   private async persist(actor: MobileActor, formId: string, dto: FormSubmitDto, status: 'DRAFT' | 'SUBMITTED') {
-    const f = await this.ctx.mustFind(this.prisma.safetyForm.findFirst({ where: { OR: [{ id: formId }, { code: formId }], status: 'ACTIVE' } }), 'Form');
-    const definition = normalizeDefinition(f.definition);
+    const f = await this.formToFile(actor, formId);
+    // Filled in without a connection on a version that changed since: it stays that version.
+    const earlierVersion = dto.formVersion && dto.formVersion !== f.version
+      ? await this.prisma.safetyFormVersion.findUnique({ where: { formId_version: { formId: f.id, version: dto.formVersion } }, select: { version: true, definition: true } })
+      : null;
+    const { version: formVersion, definition: asked } = earlierVersion ?? f;
+    const definition = normalizeDefinition(asked);
     // A job they have or had, as for a message to the office: a form for a job that is not theirs would be lost to everybody.
     const wo = dto.workOrderId
       ? await this.ctx.mustFind(
@@ -245,7 +263,7 @@ export class MobileFormsService {
       source: 'MOBILE',
       ...(dto.deviceId ? { deviceId: dto.deviceId } : {}),
       ...readyFormKind(f.code),
-      formVersion: f.version,
+      formVersion,
       // The definition exactly as it was when this was filled in, so old submissions always display correctly.
       definition,
     } as unknown as Prisma.InputJsonValue;
@@ -254,6 +272,7 @@ export class MobileFormsService {
       values: values as Prisma.InputJsonValue, meta, status,
       submittedById: actor.employee.id, submittedByName: full(actor.employee),
       submittedAt: status === 'SUBMITTED' ? new Date() : null,
+      needsApproval: f.needsApproval,
     };
     // A form sent in for a job may be the last thing it was waiting for: then the job completes in the same step.
     const row = await this.flow.run(async (tx) => {
@@ -268,7 +287,7 @@ export class MobileFormsService {
       if (filing) await this.flow.completeIfDone(tx, filing, 'FORM_FILED', technicianUser(actor.userId));
       return saved;
     });
-    return { data: { submissionId: row.id, code: row.code, status: row.status, formVersion: f.version, title: f.title, workOrderCode: row.workOrderCode, submittedAt: row.submittedAt, submittedBy: row.submittedByName, savedAt: row.updatedAt } };
+    return { data: { submissionId: row.id, code: row.code, status: row.status, formVersion, title: f.title, workOrderCode: row.workOrderCode, submittedAt: row.submittedAt, submittedBy: row.submittedByName, savedAt: row.updatedAt } };
   }
 
   /** FM-3 */

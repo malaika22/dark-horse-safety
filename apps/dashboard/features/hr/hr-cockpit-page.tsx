@@ -7,12 +7,12 @@ import { DashboardPanel, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { hrApi, type HrCockpit } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
-import { Calendar03Icon, Clock01Icon, FileValidationIcon, Location01Icon, LockIcon, Time04Icon, UserAdd01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
-import { PageLoader } from "@/features/loading/brand-loader";
-import { AMBER, BLUE, GREEN, GREY, Legend, Pill, RED, Row, SectionHead, SegBar, StatCard, money, payLabel } from "@/features/dashboard/cockpit-ui";
+import { AMBER, BLUE, GREEN, Legend, Pill, RED, Row, SectionHead, SegBar, money, payLabel } from "@/features/dashboard/cockpit-ui";
 import { CYCLE_URL_DEFAULTS, CycleHeading, cycleWords } from "@/features/dashboard/cycle-heading";
+import { FigureTiles } from "@/features/records/figures";
 import { useUrlParams } from "@/lib/use-url-search";
 import { formatYardDate, formatYardTime } from "@/lib/yard-time";
+import { LineBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
 
 const hoursLabel = (h: number) => `${h.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
 const day = (ymd: string | null) => (ymd ? formatYardDate(`${ymd}T00:00:00.000Z`) : "No date");
@@ -57,14 +57,14 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
     <>
       <tr>
         <td data-strong className="px-4 py-2.5">
-          <Link href={`/hr/employees/${c.id}`} className="text-[#E4E4E7] hover:underline">{c.name}</Link>
+          <Link href={`/hr/employees/${c.id}`} className="page-link">{c.name}</Link>
         </td>
         <td className="px-4 py-2.5">{c.hours == null ? "No time entry" : hoursLabel(c.hours)}</td>
         <td className="px-4 py-2.5">
           {c.jobs === 0 ? (
             <span className="text-[#A1A1AA]">No jobs</span>
           ) : c.jobsMissing.length ? (
-            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="uppercase underline underline-offset-2" style={{ color: RED }}>
+            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="page-link uppercase" style={{ color: RED }}>
               {docs}
             </button>
           ) : (
@@ -84,7 +84,7 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
             <ul className="space-y-1">
               {c.jobsMissing.map((job) => (
                 <li key={job.id} className="text-[#A1A1AA]">
-                  <Link href={`/operations/work-orders/${job.id}`} className="text-[#E4E4E7] hover:underline">{job.code}</Link>
+                  <Link href={`/operations/work-orders/${job.id}`} className="page-link text-[#E4E4E7]">{job.code}</Link>
                   {` · ${day(job.date)}${job.customer ? ` · ${job.customer}` : ""}`}
                 </li>
               ))}
@@ -93,6 +93,40 @@ function CrewRow({ c, certs }: { c: HrCockpit["crew"][number]; certs: boolean })
         </tr>
       ) : null}
     </>
+  );
+}
+
+function HrDashboardSkeleton() {
+  const panel = (lines: number) => (
+    <SectionBones>
+      <DashboardPanel className="p-4">
+        <LineBones lines={lines} />
+      </DashboardPanel>
+    </SectionBones>
+  );
+  return (
+    <Skeleton what="the HR dashboard" look="page">
+      <SectionBones>
+        <TileBones kind="dashboard" count={4} />
+      </SectionBones>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
+          {panel(5)}
+          <SectionBones>
+            <TileBones kind="dashboard" count={4} />
+          </SectionBones>
+          <SectionBones>
+            <TableBones cols={6} rows={6} />
+          </SectionBones>
+          {panel(3)}
+        </div>
+        <div className="min-w-0 space-y-5">
+          {panel(3)}
+          {panel(6)}
+          {panel(3)}
+        </div>
+      </div>
+    </Skeleton>
   );
 }
 
@@ -162,11 +196,7 @@ export function HrCockpitPage() {
     };
   }, [reload, cycleId]);
 
-  if (loading && !d) {
-    return (
-      <PageLoader label="Loading HR dashboard" />
-    );
-  }
+  if (loading && !d) return <HrDashboardSkeleton />;
   if (!d) {
     return (
       <div className="bg-[#09090B] p-5">
@@ -208,17 +238,19 @@ export function HrCockpitPage() {
           href={payAccess ? link("/hr/payroll") : undefined}
           action="Open payroll"
         />
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard title={`Current staff${now}`} icon={UserGroupIcon} value={k.staff} href="/hr/employees" meta={`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`} />
-          <StatCard title="Compliance docs" icon={FileValidationIcon} value={k.docsPct == null ? "—" : `${k.docsPct}%`} tone={k.docsPct == null ? undefined : k.docsPct === 100 ? GREEN : AMBER} meta={k.docsRequired ? `${k.docsSubmitted} of ${plural(k.docsRequired, "job", "jobs")} with forms filed` : `No jobs ${inCycle}`} />
-          <StatCard title={`Awaiting your decision${now}`} icon={LockIcon} value={k.decisions} tone={k.decisions ? AMBER : undefined} href={waiting[0]?.href} meta={waiting.length ? waiting.map((q) => q.words).join(" · ") : "Nothing is waiting for you"} />
-          <StatCard
-            title={open ? "Payroll locks in" : "Cycle status"}
-            icon={Clock01Icon}
-            value={d.cycle.lockIn}
-            meta={isCurrent ? `Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking` : `${plural(k.blocking, "time entry", "time entries")} not approved`}
-          />
-        </div>
+        <FigureTiles
+          tiles={[
+            { kind: "person", label: `Current staff${now}`, value: String(k.staff), to: "/hr/employees", notes: [`${k.blockedAtGate} blocked at the gate · ${k.leaving} leaving`] },
+            { kind: "form", label: "Compliance docs", value: k.docsPct == null ? "—" : `${k.docsPct}%`, parts: [{ words: `${k.docsSubmitted} of ${plural(k.docsRequired, "job", "jobs")} with forms filed`, value: k.docsSubmitted, color: GREEN }, { words: `${k.docsRequired - k.docsSubmitted} without`, value: k.docsRequired - k.docsSubmitted }], notes: [k.docsRequired ? null : `No jobs ${inCycle}`] },
+            { kind: "waiting", label: `Awaiting your decision${now}`, value: String(k.decisions), act: true, to: waiting[0]?.href, notes: [waiting.length ? waiting.map((q) => q.words).join(" · ") : "Nothing is waiting for you"] },
+            {
+              kind: "date",
+              label: open ? "Payroll locks in" : "Cycle status",
+              value: d.cycle.lockIn,
+              notes: [isCurrent ? `Day ${d.cycle.day} of ${d.cycle.totalDays} · ${k.blocking} blocking` : `${plural(k.blocking, "time entry", "time entries")} not approved`],
+            },
+          ]}
+        />
       </section>
 
       {/* grid-cols-1 + min-w-0: on a phone the single column is the screen width, not its widest child. */}
@@ -260,12 +292,21 @@ export function HrCockpitPage() {
 
           <section>
             <SectionHead title={`Awaiting your decision${now}`} href={waiting[0]?.href} action={waiting[0]?.action} />
-            <div className="grid gap-5 sm:grid-cols-2">
-              <StatCard title="Time edits" icon={Time04Icon} value={dd.timeEdits.count} tone={dd.timeEdits.count ? AMBER : undefined} meta={dd.timeEdits.count ? `To approve or reject · ${dd.timeEdits.clarify} waiting for an answer` : "Nothing to decide"} href="/hr/time-entries?tab=edit-requests" />
-              <StatCard title="Time off" icon={Calendar03Icon} value={dd.timeOff.count} tone={dd.timeOff.count ? AMBER : undefined} meta={`${dd.timeOff.count ? "To approve or deny" : "Nothing to decide"}${dd.timeOff.needsCoverage ? ` · ${plural(dd.timeOff.needsCoverage, "needs", "need")} cover` : ""}`} href={dd.timeOff.count ? "/hr/time-off?status=PENDING" : dd.timeOff.needsCoverage ? "/hr/time-off?coverage=NEEDED" : "/hr/time-off"} />
-              <StatCard title="GPS flags" icon={Location01Icon} value={dd.gpsFlags.count} tone={dd.gpsFlags.count ? RED : undefined} meta={dd.gpsFlags.count ? `To review · ${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech` : "Nothing to decide"} href="/hr/time-entries?tab=gps-flags" />
-              <StatCard title="New hires" icon={UserAdd01Icon} value={dd.newHires.count} meta="Last 30 days · nothing to decide" href="/hr/employees" />
-            </div>
+            <FigureTiles
+              tiles={[
+                { kind: "hours", label: "Time edits", value: String(dd.timeEdits.count), act: true, to: "/hr/time-entries?tab=edit-requests", notes: [dd.timeEdits.count ? `To approve or reject · ${dd.timeEdits.clarify} waiting for an answer` : "Nothing to decide"] },
+                {
+                  kind: "date",
+                  label: "Time off",
+                  value: String(dd.timeOff.count),
+                  act: true,
+                  to: dd.timeOff.count ? "/hr/time-off?status=PENDING" : dd.timeOff.needsCoverage ? "/hr/time-off?coverage=NEEDED" : "/hr/time-off",
+                  notes: [dd.timeOff.count ? "To approve or deny" : "Nothing to decide", dd.timeOff.needsCoverage ? `${plural(dd.timeOff.needsCoverage, "needs", "need")} cover` : null],
+                },
+                { kind: "site", label: "GPS flags", value: String(dd.gpsFlags.count), act: true, to: "/hr/time-entries?tab=gps-flags", notes: [dd.gpsFlags.count ? `To review · ${dd.gpsFlags.explained} explained · ${dd.gpsFlags.awaiting} awaiting tech` : "Nothing to decide"] },
+                { kind: "person", label: "New hires", value: String(dd.newHires.count), to: "/hr/employees", notes: ["Last 30 days · nothing to decide"] },
+              ]}
+            />
           </section>
 
           <section>
@@ -274,7 +315,7 @@ export function HrCockpitPage() {
                 {`Crew compliance · cycle ${String(d.cycle.number).padStart(2, "0")}${d.crew.length ? ` · ${plural(d.crew.length, "person", "people")}` : ""}`}
               </h2>
               {d.crew.length > CREW_ROWS ? (
-                <button type="button" onClick={() => setAllCrew((v) => !v)} className="shrink-0 font-sans text-[13px] uppercase leading-5 text-[#E4E4E7] hover:text-white">
+                <button type="button" onClick={() => setAllCrew((v) => !v)} className="action-link shrink-0 font-sans text-[13px] uppercase leading-5">
                   {allCrew ? `Show first ${CREW_ROWS}` : `Show all ${d.crew.length}`}
                 </button>
               ) : null}

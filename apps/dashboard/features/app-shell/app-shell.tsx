@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { cn, useScrollLock } from "@dark-horse-safety/ui";
+import { Bone, cn, useScrollLock } from "@dark-horse-safety/ui";
 import { APP_NAV, isNavGroup } from "./nav";
 import { AppHeader, AppPageToolbar } from "./app-header";
 import { AppSidebar } from "./app-sidebar";
@@ -13,6 +13,7 @@ import {
 } from "./header-actions-context";
 import { SessionProvider, useSession } from "./session-context";
 import { BrandLoader } from "@/features/loading/brand-loader";
+import { DashboardSkeleton, FormSkeleton, ListSkeleton, RecordSkeleton } from "@/features/loading/skeletons";
 
 export type HeaderMeta = {
   breadcrumb: string;
@@ -116,8 +117,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/fleet/customer-owned-equipment",
-    breadcrumb: "Fleet & Assets",
-    pageTitle: "Customer-Owned Equipment",
+    breadcrumb: "Fleet & Assets / Customers' equipment",
+    pageTitle: null,
   },
   {
     path: "/fleet/trucks/locations/new",
@@ -225,8 +226,8 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   },
   {
     path: "/safety/forms",
-    breadcrumb: "Safety & Comp.",
-    pageTitle: "Form templates",
+    breadcrumb: "Safety & Comp. / Forms",
+    pageTitle: null,
   },
   {
     path: "/safety/incidents",
@@ -389,7 +390,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Operations / Billing / Invoice", pageTitle: null };
   }
   if (/^\/safety\/forms\/[^/]+\/preview$/.test(pathname)) {
-    return { breadcrumb: "Safety & Comp. / Forms / Print Preview", pageTitle: null };
+    return { breadcrumb: "Safety & Comp. / Forms / Blank form", pageTitle: null };
   }
   if (/^\/forms\/[^/]+$/.test(pathname)) {
     return { breadcrumb: "Safety & Comp. / Forms", pageTitle: null };
@@ -420,7 +421,7 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: "Fleet & Assets / Checkout & Check-In", pageTitle: null };
   }
   if (pathname === "/fleet/inventory") {
-    return { breadcrumb: "Fleet & Assets / Inventory", pageTitle: null };
+    return { breadcrumb: "Fleet & Assets / Truck stock", pageTitle: null };
   }
   // Truck and location records: the URL carries the name's slug ("dhs-1017", "andrews-hq") or a location's uuid.
   const placeRecord = pathname.match(/^\/fleet\/trucks\/(locations\/)?([^/]+)(\/edit)?$/);
@@ -431,13 +432,10 @@ function headerMetaForPath(pathname: string): HeaderMeta {
     return { breadcrumb: `Fleet & Assets / Trucks & Locations / ${trail}`, pageTitle: null };
   }
   if (pathname === "/fleet/customer-owned-equipment/new") {
-    return { breadcrumb: "Fleet & Assets / Customer Equipment / Add", pageTitle: null };
+    return { breadcrumb: "Fleet & Assets / Customers' equipment / Add", pageTitle: null };
   }
   if (/^\/fleet\/customer-owned-equipment\/[^/]+\/edit$/.test(pathname)) {
-    return { breadcrumb: "Fleet & Assets / Customer Equipment / Edit", pageTitle: null };
-  }
-  if (/^\/fleet\/customer-owned-equipment\/[^/]+$/.test(pathname)) {
-    return { breadcrumb: "Fleet & Assets / Customer-Owned Equipment", pageTitle: null };
+    return { breadcrumb: "Fleet & Assets / Customers' equipment / Edit", pageTitle: null };
   }
   if (pathname === "/fleet/assets/new") {
     return { breadcrumb: "Fleet & Assets / Assets / Add Asset", pageTitle: null };
@@ -593,13 +591,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const actionsInHeader = !pageTitle && ["/dashboard", "/hr", "/fleet", "/operations", "/safety", "/settings"].includes(pathname);
   const hasPageToolbar = Boolean(pageTitle) || (Boolean(actions) && !actionsInHeader);
 
-  if (loading) {
-    return (
-      <div className="flex h-dvh w-full items-center justify-center bg-shell p-6">
-        <BrandLoader label="Loading" />
-      </div>
-    );
-  }
+  if (loading) return <ShellSkeleton pathname={pathname} toolbar={hasPageToolbar} />;
 
   if (!user) {
     return (
@@ -634,6 +626,53 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         >
           <AppPageToolbar pageTitle={pageTitle} actions={actionsInHeader ? null : actions} />
           {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** The first load, before the session is known: the shell itself, with the likely shape of the page in it. */
+function ShellSkeleton({ pathname, toolbar }: { pathname: string; toolbar: boolean }) {
+  const parts = pathname.split("/").filter(Boolean);
+  const what = "the page";
+  return (
+    <div data-app-root className="flex h-dvh overflow-hidden bg-shell">
+      <div aria-hidden className="hidden h-full w-[256px] shrink-0 flex-col border-r-[0.5px] border-[#27272A] bg-[#09090B] lg:flex print:hidden">
+        <div className="flex h-[72px] shrink-0 items-center gap-2 border-b-[0.5px] border-[#27272A] px-[30px]">
+          <Bone className="h-5 w-5 rounded-full" />
+          <Bone className="h-3 w-32" />
+        </div>
+        <div className="space-y-5 px-[30px] py-6">
+          {["w-24", "w-16", "w-28", "w-14", "w-20", "w-24", "w-16"].map((width, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <Bone className="h-4 w-4" />
+              <Bone className={cn("h-3", width)} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div aria-hidden className="flex h-[72px] shrink-0 items-center gap-2 border-b-[0.5px] border-[#27272A] bg-[#09090B] p-5 sm:gap-4">
+          <Bone className="h-8 w-8 shrink-0 rounded-[8px] lg:hidden" />
+          <Bone className="h-3 w-40" />
+          <Bone className="ml-auto h-8 w-8 shrink-0 rounded-[8px]" />
+        </div>
+        <main className={cn("min-h-0 flex-1 overflow-hidden bg-shell", toolbar && "[&>*:last-child]:!pt-0")}>
+          {toolbar ? (
+            <div aria-hidden className="px-3 py-3 sm:px-6 sm:py-3.5">
+              <Bone className="my-0.5 h-6 w-48" />
+            </div>
+          ) : null}
+          {parts.length < 2 ? (
+            <DashboardSkeleton what={what} tiles={5} />
+          ) : ["new", "edit"].includes(parts[parts.length - 1]) ? (
+            <FormSkeleton what={what} sections={[4, 6]} />
+          ) : parts.length > 2 ? (
+            <RecordSkeleton what={what} />
+          ) : (
+            <ListSkeleton what={what} tiles={5} filters={3} cols={7} />
+          )}
         </main>
       </div>
     </div>

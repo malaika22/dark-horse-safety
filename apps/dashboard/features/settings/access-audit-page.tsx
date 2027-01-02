@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { DashboardSelect, cn, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn, DashboardStatCell, DashboardStatGrid, DashboardStatRow, type StatIconName } from "@dark-horse-safety/ui";
+import { DashboardSelect, DashboardDataTable, DashboardMenuPopover, Dialog, SheetContent, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { toastApiError } from "@/lib/toast";
 import { downloadCsv, everyPage } from "@/features/fleet/fleet-ui";
 import { settingsApi, type AccessAuditEvent, type AccessAuditPage } from "@/lib/settings-api";
 import { AccessSectionLinks, fieldClass, labelClass, SettingsPanel, SettingsStatusBadge, settingsPageClass } from "./settings-frame";
 import { useUrlSearch } from "@/lib/use-url-search";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
+import { TileBones } from "@/features/loading/skeletons";
 
 const emptyFilters = { type: "ALL", result: "ALL", severity: "ALL", actor: "ALL", range: "ALL" };
 
@@ -43,6 +45,13 @@ export function AccessAuditPage() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const filtersOn = Object.values(filters).some((value) => value !== "ALL");
 
+  const only = onlyFilter({ ...emptyFilters, chip: "ALL" }, { ...filters, chip }, query, ({ chip: type, ...rest }) => {
+    setChip(type);
+    setFilters(rest);
+    setPage(1);
+    setQuery("");
+  });
+
   async function exportCsv() {
     try {
       const rows = await everyPage((exportPage) => settingsApi.accessAudit({
@@ -71,14 +80,18 @@ export function AccessAuditPage() {
       </div>
 
       {summary ? (
-        <DashboardStatGrid><DashboardStatRow columns={5}>
-          <Stat icon="lightning" value={summary.today} label="Changes & alerts today" caption="Today" />
-          <Stat icon="document" value={summary.week} label="Changes & alerts" caption="This week" />
-          <Stat icon="time" value={summary.permChanges} label="This week" caption="Perm changes" />
-          <Stat icon="alert" value={summary.logins} label="Sign-ins today" caption="Logins" />
-          <Stat icon="folder" value={summary.failed} label="This week" caption="Failed" />
-        </DashboardStatRow></DashboardStatGrid>
-      ) : null}
+        <FigureRow
+          figures={[
+            { kind: "date", label: "This week", value: String(summary.week), about: "Changes & alerts", ...only({ range: "WEEK" }) },
+            { kind: "login", label: "Perm changes", value: String(summary.permChanges), note: "This week", ...only({ range: "WEEK", chip: "PERMISSION" }) },
+            { kind: "problem", label: "Failed", value: String(summary.failed), note: "This week", tone: "bad", ...only({ range: "WEEK", result: "FAILED" }) },
+            { kind: "date", label: "Today", value: String(summary.today), about: "Changes & alerts" },
+            { kind: "person", label: "Logins", value: String(summary.logins), about: "Sign-ins today" },
+          ]}
+        />
+      ) : (
+        <TileBones kind="list" count={5} />
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Search actor, action or target" className={`${fieldClass} max-w-sm`} />
@@ -101,19 +114,19 @@ export function AccessAuditPage() {
         <button type="button" onClick={() => void exportCsv()} className="inline-flex h-10 items-center rounded-lg border-[0.5px] border-[#27272A] px-3 text-[12px] uppercase text-[#E4E4E7]">Export</button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: "PERMISSION", label: `Permission changes · ${summary?.permission ?? 0}` },
-          { id: "USER", label: `User changes · ${summary?.user ?? 0}` },
-          { id: "AUTH", label: `Auth · ${summary?.auth ?? 0}` },
-          { id: "DATA", label: `Data access · ${summary?.data ?? 0}` },
-          { id: "ALL", label: "All" },
-        ].map((item) => (
-          <button key={item.id} type="button" onClick={() => { setPage(1); setChip(item.id); }} className={cn("rounded-full border-[0.5px] px-3 py-1 font-sans text-[12px] uppercase", chip === item.id ? "border-white text-white" : "border-[#27272A] text-[#A1A1AA]")}>
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {summary ? (
+        <FigureRow
+          figures={[
+            { label: "All events", value: "", ...only({}) },
+            { kind: "login", label: "Permission changes", value: String(summary.permission), ...only({ chip: "PERMISSION" }) },
+            { kind: "person", label: "User changes", value: String(summary.user), ...only({ chip: "USER" }) },
+            { kind: "safety", label: "Auth", value: String(summary.auth), ...only({ chip: "AUTH" }) },
+            { kind: "form", label: "Data access", value: String(summary.data), ...only({ chip: "DATA" }) },
+          ]}
+        />
+      ) : (
+        <TileBones kind="list" count={5} />
+      )}
 
       <SettingsPanel>
         <DashboardDataTable
@@ -124,6 +137,7 @@ export function AccessAuditPage() {
           rows={data?.items ?? []}
           getRowId={(row) => row.id}
           onRowClick={setSelected}
+          loading={!data && "audit events"}
           emptyMessage="No audit events match these filters."
         />
         <div className="flex justify-end gap-2 px-4 py-3">
@@ -204,10 +218,6 @@ const auditColumns: DashboardDataTableColumn<AccessAuditEvent>[] = [
   { id: "result", header: "Result", width: "86px", cell: (row) => <SettingsStatusBadge value={row.result} /> },
   { id: "severity", header: "Severity", width: "77px", cell: (row) => <SettingsStatusBadge value={row.severity} /> },
 ];
-
-function Stat({ value, label, caption, icon }: { value: number; label: string; caption: string; icon: StatIconName }) {
-  return <DashboardStatCell icon={icon} title={caption} value={String(value)} meta={label} />;
-}
 
 function Select({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string; options: string[]; onChange: (value: string) => void }) {
   return (

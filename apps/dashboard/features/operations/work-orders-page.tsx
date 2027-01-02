@@ -24,9 +24,11 @@ import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUr
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterChip, FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChip, FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate, OpsWorkOrdersEmptyState } from "./operations-states";
 import { CancelWorkOrderModal, CloseRuleModal } from "./work-order-modals";
 
@@ -99,7 +101,6 @@ function billedWord(row: CrmOpsWorkOrderRow) {
 const quiet = "text-[#A1A1AA]";
 /** The only colour in the table: somebody in the office has to act. */
 const act = "text-[#FFB900]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
   {
@@ -121,12 +122,12 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
     header: "Customer and site",
     cell: (row) => (
       <>
-        <RecordLink href={`/crm/accounts/${row.customerId}`} className={plainLink}>{nameCase(row.customerName)}</RecordLink>
+        <RecordLink href={`/crm/accounts/${row.customerId}`}>{nameCase(row.customerName)}</RecordLink>
         {row.locationName === "—" ? (
           <span className={cn("block", quiet)}>No site given</span>
         ) : (
           <span className={cn("block", quiet)} title={row.location ? undefined : "As the client typed it; not in the site list"}>
-            <RecordLink href={row.location ? `/crm/locations/${row.location.id}` : null} className={row.location ? plainLink : undefined}>
+            <RecordLink href={row.location ? `/crm/locations/${row.location.id}` : null}>
               {nameCase(row.locationName)}
             </RecordLink>
           </span>
@@ -167,7 +168,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
         <>
           {shown.map((person) => (
             <span key={person.id ?? person.name} className="block">
-              <RecordLink href={person.id ? `/hr/employees/${person.id}` : null} className={person.id ? plainLink : undefined}>
+              <RecordLink href={person.id ? `/hr/employees/${person.id}` : null}>
                 {personCase(person.name)}
               </RecordLink>
             </span>
@@ -186,7 +187,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
       row.trucks?.length ? (
         row.trucks.map((truck) => (
           <span key={truck.name} className="block">
-            <RecordLink href={truckHref(truck)} className={plainLink}>{truck.name}</RecordLink>
+            <RecordLink href={truckHref(truck)}>{truck.name}</RecordLink>
             {truck.old ? <span className={cn("block", quiet)}>{NOT_LISTED}</span> : null}
             {truck.people?.length ? <span className={cn("block", quiet)}>{truck.people.map(personCase).join(", ")}</span> : null}
           </span>
@@ -203,7 +204,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
       const { text, act: waits } = formsWord(row);
       const some = Boolean(row.formsFiled || row.closeoutForms);
       return (
-        <RecordLink href={some ? `/operations/work-orders/${row.id}?tab=forms` : null} className={cn(waits ? act : !some && quiet, some && plainLink)}>
+        <RecordLink href={some ? `/operations/work-orders/${row.id}?tab=forms` : null} className={cn(waits ? act : !some && quiet)}>
           {text}
         </RecordLink>
       );
@@ -222,7 +223,7 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
           {row.salesTicketId ? (
             <span className={cn("block", quiet)}>
               {row.billing === "WAITING" && row.ticketValue ? `${money(row.ticketValue)}, ` : ""}
-              <RecordLink href={`/operations/sales-tickets/${row.salesTicketId}`} className={plainLink}>
+              <RecordLink href={`/operations/sales-tickets/${row.salesTicketId}`}>
                 {row.billing === "WAITING" ? "ticket" : "Ticket"} {row.salesTicketNumber ?? row.salesTicketCode}
               </RecordLink>
             </span>
@@ -236,8 +237,10 @@ const COLUMNS: RecordColumn<CrmOpsWorkOrderRow>[] = [
 export function WorkOrdersPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <JobList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <JobList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="work orders" look="records" heading tiles={6} filters={6} cols={8} />;
 
 function JobList() {
   const router = useRouter();
@@ -270,7 +273,7 @@ function JobList() {
   if (!jobs.data || !summary.data) {
     const error = jobs.error ?? summary.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );
@@ -431,27 +434,24 @@ function Figures({ data, url, onPick }: { data: CrmWorkOrderFilters; url: typeof
   const n = (choices: CrmWorkOrderChoice[], value: string) => choices.find((choice) => choice.value === value)?.n ?? 0;
   const { status, billing, forms } = data.choices;
   const open = status.filter((choice) => isOpen(choice.value));
-  const figures: Array<{ title: string; n: number; value?: string; meta: string; patch: Partial<typeof NO_FIGURE> }> = [
-    { title: "All jobs", n: data.all, meta: data.period.label, patch: {} },
-    { title: "Open", n: open.reduce((sum, choice) => sum + choice.n, 0), meta: "Not finished yet", patch: { status: url.status && open.some(({ value }) => value === url.status) ? url.status : open.map(({ value }) => value).join(",") } },
-    { title: "Billed", n: n(billing, "BILLED"), value: `$${Math.round(data.billed).toLocaleString("en-US")}`, meta: `On ${plural(n(billing, "BILLED"), "job")}`, patch: { billing: "BILLED" } },
-    { title: "Waiting for approval", n: n(billing, "WAITING"), meta: "Tickets to approve", patch: { billing: "WAITING" } },
-    { title: "Not billed", n: n(billing, "NOT_BILLED"), meta: "Work on file, no bill", patch: { billing: "NOT_BILLED" } },
-    { title: "No safety forms", n: n(forms, "NONE"), meta: "Finished without one", patch: { forms: "NONE" } },
-    ...(["NO_PAPERWORK", "SCHEDULED", "ARCHIVED"] as const).map((state) => ({
-      title: statusWord(state),
-      n: n(status, state),
-      meta: { NO_PAPERWORK: "Only the work order", SCHEDULED: "Planned, not started yet", ARCHIVED: "Called off" }[state],
-      patch: { status: state },
-    })),
+  const figures: Array<{ n: number; value?: string; patch: Partial<typeof NO_FIGURE> } & Omit<Figure, "value">> = [
+    { label: "All jobs", n: data.all, note: data.period.label, patch: {} },
+    { kind: "job", label: "Open", n: open.reduce((sum, choice) => sum + choice.n, 0), about: "Not finished yet", patch: { status: url.status && open.some(({ value }) => value === url.status) ? url.status : open.map(({ value }) => value).join(",") } },
+    { kind: "bill", label: "Billed", n: n(billing, "BILLED"), value: `$${Math.round(data.billed).toLocaleString("en-US")}`, note: `On ${plural(n(billing, "BILLED"), "job")}`, patch: { billing: "BILLED" } },
+    { kind: "waiting", label: "Waiting for approval", n: n(billing, "WAITING"), about: "Tickets to approve", tone: "act", patch: { billing: "WAITING" } },
+    { kind: "money", label: "Not billed", n: n(billing, "NOT_BILLED"), about: "Work on file, no bill", tone: "act", patch: { billing: "NOT_BILLED" } },
+    { kind: "form", label: "No safety forms", n: n(forms, "NONE"), about: "Finished without one", tone: "act", patch: { forms: "NONE" } },
+    { kind: "draft", label: statusWord("NO_PAPERWORK"), n: n(status, "NO_PAPERWORK"), about: "Only the work order", patch: { status: "NO_PAPERWORK" } },
+    { kind: "date", label: statusWord("SCHEDULED"), n: n(status, "SCHEDULED"), about: "Planned, not started yet", patch: { status: "SCHEDULED" } },
+    { kind: "archived", label: statusWord("ARCHIVED"), n: n(status, "ARCHIVED"), about: "Called off", patch: { status: "ARCHIVED" } },
   ];
   const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
   const shown = figures.filter((figure, index) => !index || figure.n || (Object.values(figure.patch).some(Boolean) && isOn(figure.patch)));
   return (
-    <FilterFigures
-      figures={shown.map((figure) => {
-        const on = isOn(figure.patch);
-        return { title: figure.title, value: figure.value ?? count(figure.n), meta: figure.meta, on, onPick: () => onPick(on ? {} : figure.patch) };
+    <FigureRow
+      figures={shown.map(({ n, patch, ...figure }) => {
+        const on = isOn(patch);
+        return { ...figure, value: figure.value ?? count(n), on, onPick: () => onPick(on ? {} : patch) };
       })}
     />
   );

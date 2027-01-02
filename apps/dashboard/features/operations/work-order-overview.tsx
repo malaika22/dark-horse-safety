@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn, nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
+import { nameCase, personCase, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi, type CrmJobOverview, type CrmJobPacket } from "@/lib/crm-api";
 import { formatYardDate } from "@/lib/yard-time";
 import { formText } from "@/features/forms/form-text";
@@ -16,14 +16,13 @@ import { QuoteFacts, crewRows, isFinished } from "./work-order-tabs";
 
 const FIRST_LINES = 5;
 const FIRST_PHOTOS = 6;
-const LINK = "underline decoration-[#52525B] underline-offset-2 hover:decoration-current";
 /** The API's "—" is "nothing on file". */
 const known = (value?: string | null) => (value && value !== "—" ? value : null);
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 function TabButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className={cn("mt-3 font-sans text-[13px] text-[#A1A1AA] hover:text-[#E4E4E7]", LINK)}>
+    <button type="button" onClick={onClick} className="page-link mt-3 font-sans text-[13px] text-[#A1A1AA]">
       {children}
     </button>
   );
@@ -31,7 +30,7 @@ function TabButton({ onClick, children }: { onClick: () => void; children: React
 
 function OutLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={LINK}>
+    <a href={href} target="_blank" rel="noreferrer" className="page-link">
       {children}
     </a>
   );
@@ -87,7 +86,7 @@ export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo, onRe
       {error ? (
         <p role="status" className="font-sans text-[13px] leading-6 text-[#A1A1AA]">
           The description of the work, site details and nearby jobs could not be loaded.{" "}
-          <button type="button" onClick={reload} className={LINK}>
+          <button type="button" onClick={reload} className="action-link">
             Try again
           </button>
         </p>
@@ -171,7 +170,7 @@ function WorkDone({ packet, more }: { packet: CrmJobPacket; more: CrmJobOverview
             </ul>
           ) : null}
           {work.length > 3 ? (
-            <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className={cn("text-[13px] text-[#A1A1AA] hover:text-[#E4E4E7]", LINK)}>
+            <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="action-link text-[13px]">
               {all ? "Show fewer" : `Show all ${work.length} descriptions`}
             </button>
           ) : null}

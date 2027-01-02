@@ -18,6 +18,7 @@ import { AccountHistory } from "@/features/records/history-timeline";
 import { RecordList } from "@/features/records/record-list";
 import { EmptyLine, Facts, MapLink, RecordEmpty, RecordHeader, RecordLink, RecordMenu, RecordMissing, RecordNeighbors, RecordPanel, RecordRows, money } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { ActivityRow, FormsTab, JobRow, JobsTab, TextButton, count, pageOf } from "./customer-tabs";
 import { QuoteRow } from "./customer-quotes";
 import { NotesPanel } from "./notes-panel";
@@ -79,6 +80,7 @@ function SitePage({ locationId }: { locationId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the site" facts={5} tabs={7} />}
         error={error?.message}
         errorTitle={error?.missing ? "Site not found" : undefined}
         backHref={error?.missing ? listBackHref("/crm/locations") : undefined}
@@ -430,7 +432,7 @@ function Emergency({ site }: { site: Site }) {
     { label: "Hospital address", value: site.hospitalAddress ? nameCase(site.hospitalAddress) : null },
     { label: "Drive to the hospital", value: site.hospitalDriveTime },
     { label: "Where to meet in an emergency", value: site.musterPoint },
-    { label: "Evacuation map", value: site.evacuationMapUrl ? <a href={assetUrl(site.evacuationMapUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2">Open the map</a> : null },
+    { label: "Evacuation map", value: site.evacuationMapUrl ? <a href={assetUrl(site.evacuationMapUrl)} target="_blank" rel="noreferrer" className="page-link">Open the map</a> : null },
   ];
   return items.some((item) => item.value) ? (
     <RecordPanel title="Emergency" icon="activity">

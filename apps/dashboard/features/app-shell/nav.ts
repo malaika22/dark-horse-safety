@@ -116,7 +116,7 @@ export const APP_NAV: NavItem[] = [
       { id: "fleet-checkout", label: "Checkout", href: "/fleet/checkout" },
       {
         id: "fleet-inventory",
-        label: "Inventory / Consumables",
+        label: "Truck stock",
         href: "/fleet/inventory",
       },
       { id: "fleet-trucks", label: "Trucks & Locations", href: "/fleet/trucks" },
@@ -137,7 +137,7 @@ export const APP_NAV: NavItem[] = [
       },
       {
         id: "fleet-customer-owned",
-        label: "Customer-Owned Equipment",
+        label: "Customers' equipment",
         href: "/fleet/customer-owned-equipment",
       },
       {

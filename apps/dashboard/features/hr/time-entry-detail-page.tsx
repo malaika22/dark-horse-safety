@@ -15,6 +15,7 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMenu, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { useRecordData } from "@/features/records/record-list";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { AskForCorrection, Breaks, EditHours, EntryHistory, FormsAskedFor, Location, OfficeNote, PaidAndBilled, type RunChange } from "./time-entry-app-parts";
 import { categoryWords, clockRange, clockTime, endsNextDay, hours, hoursInWords, insteadOfJob, isClientEntry, statusWords, typedJob } from "./time-words";
 
@@ -24,7 +25,6 @@ type PeriodRow = Entry["period"]["entries"][number];
 const entryHref = (id: string) => `/hr/time-entries/${id}`;
 const jobHref = (id: string) => `/operations/work-orders/${id}`;
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const plainLink = "no-underline hover:underline focus-visible:underline";
 const quiet = "text-[#A1A1AA]";
 const needsJob = (entry: Entry) => insteadOfJob(entry) === null;
 const dates = (range: { startDate: string; endDate: string }) => cycleDates(range);
@@ -53,6 +53,7 @@ function EntryPage({ entryId }: { entryId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the time entry" left={[5, 4]} right={[5, 3]} />}
         error={error ?? undefined}
         errorTitle={missing ? "Time entry not found" : undefined}
         backHref={missing ? listBackHref("/hr/time-entries") : undefined}
@@ -314,7 +315,7 @@ function Period({ entry }: { entry: Entry }) {
       id: "date",
       header: "Date",
       className: "w-[110px]",
-      cell: (row) => (row.id === entry.id ? <span className="font-[590]">{formatYardDate(row.date)}</span> : <RecordLink href={entryHref(row.id)} className={plainLink}>{formatYardDate(row.date)}</RecordLink>),
+      cell: (row) => (row.id === entry.id ? <span className="font-[590]">{formatYardDate(row.date)}</span> : <RecordLink href={entryHref(row.id)}>{formatYardDate(row.date)}</RecordLink>),
     },
     {
       id: "what",
@@ -323,7 +324,7 @@ function Period({ entry }: { entry: Entry }) {
         const code = row.workOrderId || typedJob(row.workOrderCode) ? row.workOrderCode : null;
         return (
           <>
-            {code ? <RecordLink href={row.workOrderId ? jobHref(row.workOrderId) : null} className={plainLink}>{code}</RecordLink> : <span className={quiet}>{insteadOfJob(row) ?? "No work order"}</span>}
+            {code ? <RecordLink href={row.workOrderId ? jobHref(row.workOrderId) : null}>{code}</RecordLink> : <span className={quiet}>{insteadOfJob(row) ?? "No work order"}</span>}
             {row.customerName ? <span className={`block ${quiet}`}>{nameCase(row.customerName)}</span> : null}
           </>
         );

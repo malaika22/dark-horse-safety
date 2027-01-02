@@ -22,8 +22,9 @@ export function useLoadFailure() {
   return { error, tries, fail, retry };
 }
 
-/** The whole page while its record loads, or why it could not load, with a button to try again. */
-export function LoadPage({ what, failure }: { what: string; failure: ReturnType<typeof useLoadFailure> }) {
+/** The whole page while its record loads (`skeleton`: its shape), or why it could not load, with a button to try again. */
+export function LoadPage({ what, failure, skeleton }: { what: string; failure: ReturnType<typeof useLoadFailure>; skeleton: React.ReactNode }) {
+  if (!failure.error) return skeleton;
   return (
     <div className="overflow-x-hidden bg-[#09090B] p-5">
       <RecordLoad what={what} error={failure.error} onRetry={failure.retry} />

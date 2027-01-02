@@ -9,6 +9,7 @@ import { pushUrl, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordNeighbors, RecordPanel, RelatedList, RelatedRow } from "@/features/records/record-parts";
+import { PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { filledInFacts, formDate, formStatus } from "./form-page";
 import { FormChanges, FormReviewBar, FormRounds } from "./form-review";
@@ -98,7 +99,7 @@ export function JobFormsSummary({ packet, problems }: { packet: CrmJobPacket; pr
         render={(form) => (
           <RelatedRow
             title={
-              <FormLink formKey={keyOf(form)} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+              <FormLink formKey={keyOf(form)} className="page-link">
                 {formName(form.name)}
               </FormLink>
             }
@@ -150,7 +151,7 @@ function RequiredForms({ packet, onRequest, onAllowStart }: { packet: CrmJobPack
             <li key={form.formId ?? form.name} className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words">
                 {form.submissionId ? (
-                  <FormLink formKey={form.submissionId} className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  <FormLink formKey={form.submissionId} className="page-link">
                     {formText(form.name)}
                   </FormLink>
                 ) : (
@@ -226,7 +227,7 @@ function FormGroup({ title, forms, open, problems }: { title: string; forms: Job
           type="button"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
-          className="mx-3 mt-1 font-sans text-[13px] leading-6 text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+          className="action-link mx-3 mt-1 font-sans text-[13px] leading-6"
         >
           {all ? "Show fewer" : `View all ${forms.length}`}
         </button>
@@ -260,9 +261,10 @@ export function JobFormsTab({
   // Their order depends on the problems, so nothing moves or opens before those are in.
   if (problems === undefined) {
     return (
-      <DashboardPanel className="min-h-[70dvh] animate-pulse motion-reduce:animate-none">
-        <span role="status" className="sr-only">Loading the forms</span>
-      </DashboardPanel>
+      <Skeleton what="the forms" className="grid grid-cols-1 items-start gap-4 space-y-0 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <PanelBones lines={8} />
+        <PanelBones lines={10} className="min-h-[70dvh]" />
+      </Skeleton>
     );
   }
   // The required ones are listed with their state; what is left is only on the closeout's own list.
@@ -312,7 +314,7 @@ export function JobFormsTab({
             <button
               type="button"
               onClick={() => closeForm(picked)}
-              className="font-sans text-[14px] leading-6 text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2 hover:decoration-current @3xl/forms:hidden"
+              className="action-link font-sans text-[14px] leading-6 @3xl/forms:hidden"
             >
               <span aria-hidden>‹ </span>All forms on this job
             </button>
@@ -413,14 +415,10 @@ function FormPane({ form, neighbors, onDecided }: { form: JobForm; neighbors: Re
           <FormRounds form={filed} />
         </>
       ) : loading ? (
-        <div role="status" className="min-h-[70dvh] space-y-4">
-          <span className="sr-only">Loading the form</span>
-          {[0, 1, 2].map((n) => (
-            <DashboardPanel key={n} className="h-40 animate-pulse motion-reduce:animate-none">
-              {null}
-            </DashboardPanel>
-          ))}
-        </div>
+        <Skeleton what="the form" className="min-h-[70dvh]">
+          <PanelBones lines={3} />
+          <PanelBones lines={6} />
+        </Skeleton>
       ) : (
         <NotOpen form={form} onRetry={id ? () => setVersion((v) => v + 1) : undefined} />
       )}
@@ -445,7 +443,7 @@ function NotOpen({ form, onRetry }: { form: JobForm; onRetry?: () => void }) {
           <ul className="flex flex-wrap gap-x-4 gap-y-1 font-sans text-[14px] leading-6 text-[#E4E4E7]">
             {form.assets.map((asset) => (
               <li key={asset.href}>
-                <Link href={asset.href} className="underline decoration-[#52525B] underline-offset-2">
+                <Link href={asset.href} className="page-link">
                   {asset.code}
                 </Link>
               </li>

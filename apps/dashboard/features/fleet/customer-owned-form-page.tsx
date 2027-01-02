@@ -2,339 +2,172 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardSelect, DashboardToolbarButton, DashboardDateInput } from "@dark-horse-safety/ui";
+import { DashboardSelectField, DashboardTextAreaField, DashboardTextField, DashboardToolbarButton, nameCase } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
-import { fleetApi } from "@/lib/fleet-api";
-import { toastApiError, toastSuccess } from "@/lib/toast";
-import { CrmLoadFailedState } from "@/features/crm/crm-states";
-import { PageLoader } from "@/features/loading/brand-loader";
-import { useSession } from "@/features/app-shell/session-context";
+import { fleetApi, type FleetCustomerOwned } from "@/lib/fleet-api";
+import { assetUrl } from "@/lib/api";
+import { toastSuccess } from "@/lib/toast";
 import { listBackHref, useDebouncedValue } from "@/lib/use-url-search";
-import { yardYmd } from "@/lib/yard-time";
+import { yardTodayYmd } from "@/lib/yard-time";
+import { ManagersOnly } from "@/features/app-shell/managers-only";
+import { FormSkeleton } from "@/features/loading/skeletons";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { useRecordData } from "@/features/records/record-list";
+import { EmptyLine, Facts, RecordPanel } from "@/features/records/record-parts";
+import { DateField, FORM_GRID, FleetForm, UploadButton } from "./fleet-form";
 
-const field =
-  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
-
-const TYPES = ["RIG", "VESSEL", "MONITOR", "GAS DETECTOR", "OTHER"];
-const FREQUENCIES = ["MONTHLY", "QUARTERLY", "ANNUAL", "PRE-JOB"];
-const RESULTS = ["PASS", "PASS WITH FINDINGS", "FAIL"];
 const LIST = "/fleet/customer-owned-equipment";
 
-/** Choices plus the stored value, so an edit never swaps the client's text for another option. */
-function withStored(options: string[], stored: string) {
-  return stored && !options.includes(stored) ? [stored, ...options] : options;
-}
-
-/** "YYYY-MM-DD" for a date input, by yard day. */
-function day(value?: string | null) {
-  return value ? yardYmd(value) || value.slice(0, 10) : "";
-}
-
-function fileToBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export function CustomerOwnedFormPage({ id }: { id?: string }) {
+  return <ManagersOnly>{id ? <EditDevice id={id} /> : <DeviceForm />}</ManagersOnly>;
+}
+
+function EditDevice({ id }: { id: string }) {
+  const { data, error, reload } = useRecordData(id, () => fleetApi.getCustomerOwned(id));
+  return (
+    <OpsDetailStateGate
+      loading={!data && !error}
+      skeleton={<FormSkeleton what="the device" back={false} className="space-y-4 bg-shell p-3 sm:p-5" sections={[6, 1]} columns={3} />}
+      error={error}
+      backHref={LIST}
+      onRetry={reload}
+    >
+      {data ? <DeviceForm device={data} /> : null}
+    </OpsDetailStateGate>
+  );
+}
+
+function DeviceForm({ device }: { device?: FleetCustomerOwned }) {
   const router = useRouter();
-  const { user } = useSession();
-  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
-  const [loading, setLoading] = React.useState(Boolean(id));
-  const [failed, setFailed] = React.useState<string | null>(null);
-  const [version, setVersion] = React.useState(0);
-  const [busy, setBusy] = React.useState(false);
-  const [customers, setCustomers] = React.useState<Array<{ id: string; name: string }>>([]);
   const [form, setForm] = React.useState({
-    name: "",
-    type: "",
-    customerId: "",
-    customerName: "",
-    serial: "",
-    location: "",
-    operationalStatus: "ACTIVE",
-    frequency: "",
-    formName: "",
-    nextDue: "",
+    name: device?.description ?? "",
+    serial: device?.serial ?? "",
+    customerId: device?.customerId ?? "",
+    customerName: device?.customerName ?? "",
+    location: device?.wellSite ?? "",
+    notes: device?.notes ?? "",
+    photoUrl: device?.photoUrl ?? "",
+    operationalStatus: device?.operationalStatus || "ACTIVE",
     lastInspected: "",
     lastResult: "",
-    notes: "",
-    photoUrl: "",
   });
+  const [tried, setTried] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const customersId = React.useId();
+  // Customers that match what is typed: the server searches all of them.
+  const customerQ = useDebouncedValue(form.customerName.trim());
+  const customers = useRecordData(customerQ, () => crmApi.listCustomers({ pageSize: 50, q: customerQ || undefined }));
+  const names = (customers.data?.items ?? []).map(({ id, name }) => ({ id, name }));
+  const fromForm = Boolean(device?.clientRecord);
 
-  // Customers matching what is typed (the server searches all of them, not the first page).
-  const customerQ = useDebouncedValue(form.customerName.trim(), 300);
-  React.useEffect(() => {
-    let live = true;
-    crmApi
-      .listCustomers({ pageSize: 50, q: customerQ || undefined })
-      .then((listed) => {
-        if (live) setCustomers((listed.data.items ?? []).map((item) => ({ id: item.id, name: item.name })));
-      })
-      .catch(toastApiError);
-    return () => {
-      live = false;
-    };
-  }, [customerQ]);
-
-  React.useEffect(() => {
-    if (!id) return;
-    void (async () => {
-      try {
-        const res = await fleetApi.getCustomerOwned(id);
-        const row = res.data;
-        setForm({
-          name: row.description,
-          type: row.type || "",
-          customerId: row.customerId ?? "",
-          customerName: row.customerName,
-          serial: row.serial ?? "",
-          location: row.wellSite || "",
-          operationalStatus: row.operationalStatus || "ACTIVE",
-          frequency: row.frequency || "",
-          formName: row.formName || "",
-          nextDue: day(row.nextDueAt),
-          lastInspected: day(row.lastInspectionAt),
-          lastResult: row.lastInspectionResult || "",
-          notes: row.notes || "",
-          photoUrl: row.photoUrl || "",
-        });
-      } catch (error) {
-        setFailed(error instanceof Error ? error.message : "Couldn't load this equipment.");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [id, version]);
-
-  function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
-  }
-
-  async function upload(file: File) {
-    const contentBase64 = await fileToBase64(file);
-    const uploaded = await crmApi.uploadFile({
-      folder: "fleet-customer-owned",
-      fileName: file.name,
-      mimeType: file.type,
-      contentBase64,
-    });
-    set("photoUrl", uploaded.data.url);
-    toastSuccess("Photo uploaded");
-  }
+  const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }));
+  const field = (key: "name" | "serial" | "location" | "notes" | "lastResult" | "operationalStatus") => ({
+    value: form[key],
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => set({ [key]: event.target.value }),
+  });
+  const errors = {
+    name: form.name.trim() ? null : "Enter what it is",
+    customer: form.customerName.trim() ? null : "Enter the customer",
+    result: form.lastInspected && !form.lastResult ? "Choose the result of that check" : null,
+    checked: form.lastResult && !form.lastInspected ? "Enter the day of that check" : null,
+  };
 
   async function save() {
-    if (!form.name.trim() || !form.customerName.trim() || !form.type.trim()) {
-      toastApiError(new Error("Equipment name, type and owning customer are required"));
-      return;
-    }
+    setTried(true);
+    if (Object.values(errors).some(Boolean)) return setFailed("Some fields need your attention.");
     setBusy(true);
+    setFailed(null);
     try {
-      const res = await fleetApi.saveCustomerOwned(
+      const { data } = await fleetApi.saveCustomerOwned(
         {
           name: form.name,
-          type: form.type,
           customerName: form.customerName,
           customerId: form.customerId || undefined,
           serial: form.serial,
           location: form.location,
-          operationalStatus: form.operationalStatus,
-          frequency: form.frequency || undefined,
-          formName: form.formName,
-          nextDue: form.nextDue || undefined,
-          lastInspected: form.lastInspected || undefined,
-          lastResult: form.lastResult || undefined,
+          operationalStatus: form.operationalStatus || "ACTIVE",
           notes: form.notes,
           photoUrl: form.photoUrl,
+          ...(form.lastInspected ? { lastInspected: form.lastInspected, lastResult: form.lastResult } : {}),
         },
-        id,
+        device?.id,
       );
-      toastSuccess(id ? "Equipment updated" : `${res.data.code} registered`);
+      toastSuccess(`${data.code} ${device ? "saved" : "added"}`);
       router.push(listBackHref(LIST));
-    } catch (error) {
-      toastApiError(error);
-    } finally {
+    } catch (err) {
+      setFailed(err instanceof Error ? err.message : "The device could not be saved");
       setBusy(false);
     }
   }
 
-  if (loading) return <PageLoader />;
-  // An empty form here would save over the record.
-  if (failed) {
-    return (
-      <div className="bg-shell p-5">
-        <CrmLoadFailedState description={failed} onRetry={() => { setFailed(null); setLoading(true); setVersion((v) => v + 1); }} />
-      </div>
-    );
-  }
-  if (!canManage) {
-    return (
-      <div className="space-y-3 bg-shell p-5">
-        <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Only admins and supervisors can add or edit customer-owned equipment.</p>
-        <DashboardToolbarButton onClick={() => router.push(listBackHref(LIST))}>Back to list</DashboardToolbarButton>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4 bg-shell p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#E4E4E7]">
-          {id ? "Edit customer-owned equipment" : "Add customer-owned equipment"}
-        </h1>
-        <DashboardToolbarButton disabled={busy} onClick={() => void save()}>
-          Save equipment
-        </DashboardToolbarButton>
-      </div>
-
-      <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Equipment identity</h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Equipment name</span>
-            <input className={field} value={form.name} onChange={(e) => set("name", e.target.value)} />
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Type</span>
-            <DashboardSelect className={field} value={form.type} onChange={(e) => set("type", e.target.value)}>
-              <option value="">Select a type</option>
-              {withStored(TYPES, form.type).map((type) => (
-                <option key={type}>{type}</option>
-              ))}
-            </DashboardSelect>
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Owning customer</span>
-            <input
-              className={field}
-              list="customer-owned-customers"
-              value={form.customerName}
-              onChange={(e) => {
-                const name = e.target.value;
-                const match = customers.find((item) => item.name.toUpperCase() === name.toUpperCase());
-                setForm((current) => ({
-                  ...current,
-                  customerName: name,
-                  customerId: match?.id ?? "",
-                }));
-              }}
-            />
-            <datalist id="customer-owned-customers">
-              {customers.map((item) => (
-                <option key={item.id} value={item.name} />
-              ))}
-            </datalist>
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Serial / unit no.</span>
-            <input className={field} value={form.serial} onChange={(e) => set("serial", e.target.value)} />
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Location / well</span>
-            <input className={field} value={form.location} onChange={(e) => set("location", e.target.value)} />
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Status</span>
-            <DashboardSelect
-              className={field}
-              value={form.operationalStatus}
-              onChange={(e) => set("operationalStatus", e.target.value)}
-            >
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="OUT OF SERVICE">OUT OF SERVICE</option>
-            </DashboardSelect>
-          </label>
-        </div>
-      </section>
-
-      <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Inspection requirements</h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Inspection frequency</span>
-            <DashboardSelect className={field} value={form.frequency} onChange={(e) => set("frequency", e.target.value)}>
-              <option value="">Not set</option>
-              {withStored(FREQUENCIES, form.frequency).map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </DashboardSelect>
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Inspection form to use</span>
-            <input className={field} value={form.formName} onChange={(e) => set("formName", e.target.value)} />
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Next due</span>
-            <DashboardDateInput className={field} value={form.nextDue} onChange={(e) => set("nextDue", e.target.value)} />
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Last inspected</span>
-            <DashboardDateInput
-              className={field}
-              value={form.lastInspected}
-              onChange={(e) => set("lastInspected", e.target.value)}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Last result</span>
-            <DashboardSelect className={field} value={form.lastResult} onChange={(e) => set("lastResult", e.target.value)}>
-              <option value="">Not recorded</option>
-              {withStored(RESULTS, form.lastResult).map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </DashboardSelect>
-          </label>
-          <label className="space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Ownership</span>
-            <input className={field} value="CUSTOMER OWNED" readOnly />
-          </label>
-        </div>
-      </section>
-
-      <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Photo</h2>
-        <label className="flex h-28 cursor-pointer flex-col items-center justify-center rounded-lg border-[0.5px] border-dashed border-[#27272A] text-center">
-          <span className="font-sans text-[12px] uppercase text-[#E4E4E7]">
-            {form.photoUrl ? "Photo attached" : "Upload equipment photo"}
-          </span>
-          <span className="font-sans text-[12px] text-[#A1A1AA]">PNG · JPG</span>
-          <input
-            type="file"
-            accept="image/png,image/jpeg"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file).catch(toastApiError);
+    <FleetForm
+      title={device ? `Edit ${device.code}` : "Add a customer's device"}
+      about={
+        fromForm
+          ? "Managers only. This device came from the client's forms: what they say stays as it was written. A new check is added from the list."
+          : device
+            ? "Managers only. A new check is added from the list; older checks are never changed."
+            : "Managers only. Fields with a star are needed."
+      }
+      error={failed}
+      buttons={
+        <>
+          <DashboardToolbarButton onClick={() => router.push(listBackHref(LIST))}>Cancel</DashboardToolbarButton>
+          <DashboardToolbarButton variant="primary" disabled={busy} onClick={() => void save()}>{device ? "Save changes" : "Save device"}</DashboardToolbarButton>
+        </>
+      }
+    >
+      <RecordPanel title="The device">
+        {fromForm && device ? (
+          <Facts
+            className="mb-4"
+            items={[
+              { label: "Serial number", value: device.serial },
+              { label: "Site", value: device.wellSite && nameCase(device.wellSite) },
+              { label: "Customer, as the form says", value: device.formCustomerName && nameCase(device.formCustomerName) },
+            ]}
+          />
+        ) : null}
+        <div className={FORM_GRID}>
+          {fromForm ? null : <DashboardTextField label="What is it? *" placeholder="Gas detector" maxLength={200} {...field("name")} error={tried ? errors.name : null} />}
+          {fromForm ? null : <DashboardTextField label="Serial number" {...field("serial")} />}
+          <DashboardTextField
+            label="Customer *"
+            list={customersId}
+            value={form.customerName}
+            error={tried ? errors.customer : null}
+            hint={form.customerId ? "Linked to this customer's page" : form.customerName.trim() ? "Not one of our customers: only the name is kept" : null}
+            onChange={(event) => {
+              const name = event.target.value;
+              set({ customerName: name, customerId: names.find((item) => item.name.toUpperCase() === name.trim().toUpperCase())?.id ?? "" });
             }}
           />
-        </label>
-      </section>
-
-      <section className="space-y-3 rounded-lg border-[0.5px] border-[#27272A] bg-[#141416] p-4">
-        <h2 className="font-sans text-[12px] uppercase tracking-wide text-[#A1A1AA]">Notes</h2>
-        <textarea
-          aria-label="Notes"
-          rows={4}
-          className="min-h-[96px] w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 py-2 font-sans text-[13px] text-[#E4E4E7] outline-none"
-          value={form.notes}
-          onChange={(e) => set("notes", e.target.value)}
-        />
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            className="font-sans text-[12px] uppercase text-[#A1A1AA]"
-            onClick={() => router.push(listBackHref(LIST))}
-          >
-            Cancel
-          </button>
-          <DashboardToolbarButton disabled={busy} onClick={() => void save()}>
-            Save equipment
-          </DashboardToolbarButton>
+          <datalist id={customersId}>{names.map(({ id, name }) => <option key={id} value={name} />)}</datalist>
+          {fromForm ? null : <DashboardTextField label="Site" {...field("location")} />}
+          {device ? (
+            <DashboardSelectField label="Service" placeholder="Choose" options={[{ value: "ACTIVE", label: "In service" }, { value: "OUT OF SERVICE", label: "Out of service" }]} {...field("operationalStatus")} />
+          ) : (
+            <>
+              <DateField label="Last check, if there was one" value={form.lastInspected} max={yardTodayYmd()} error={tried ? errors.checked : null} onChange={(lastInspected) => set({ lastInspected })} />
+              <DashboardSelectField label="Result of that check" placeholder="No check yet" options={[{ value: "PASS", label: "Passed" }, { value: "FAIL", label: "Failed" }]} {...field("lastResult")} error={tried ? errors.result : null} />
+            </>
+          )}
+          <DashboardTextAreaField label="Notes" rows={3} containerClassName="md:col-span-3" {...field("notes")} />
         </div>
-      </section>
-    </div>
+      </RecordPanel>
+      <RecordPanel
+        title="Picture"
+        trailing={<UploadButton label={form.photoUrl ? "Replace the picture" : "Add a picture"} accept="image/png,image/jpeg" folder="fleet-customer-owned" onDone={({ url }) => set({ photoUrl: url })} onError={setFailed} />}
+      >
+        {form.photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={assetUrl(form.photoUrl)} alt="" className="max-h-[220px] rounded-lg" />
+        ) : (
+          <EmptyLine>No picture yet</EmptyLine>
+        )}
+      </RecordPanel>
+    </FleetForm>
   );
 }

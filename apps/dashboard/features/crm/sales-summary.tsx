@@ -3,13 +3,14 @@
 import * as React from "react";
 import { DashboardToolbarButton, nameCase, personCase, plainText, sentenceCase } from "@dark-horse-safety/ui";
 import { crmApi, type CrmListParams, type CrmSalesActivitySummary } from "@/lib/crm-api";
-import { WAY_WORDS } from "@/lib/sales-activity-words";
+import { WAY_KIND, WAY_WORDS } from "@/lib/sales-activity-words";
 import { RED } from "@/features/dashboard/cockpit-ui";
-import { Quiet, ShortLists, link } from "@/features/dashboard/dashboard-parts";
+import { Quiet, ShortLists } from "@/features/dashboard/dashboard-parts";
 import { dayText } from "@/features/dashboard/period-picker";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { CardBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 import type { SalesFilters } from "./sales-activity-page";
 
 type Pick = (patch: Partial<SalesFilters>) => void;
@@ -23,7 +24,7 @@ export const nextStepWords = (next: string) => (/^other$/i.test(next.trim()) ? "
 function Num({ n, label, onOpen }: { n: number; label: string; onOpen: () => void }) {
   if (!n) return null;
   return (
-    <button type="button" aria-label={`${n} ${label}. Show them`} onClick={onOpen} className={`tabular-nums ${link}`}>
+    <button type="button" aria-label={`${n} ${label}. Show them`} onClick={onOpen} className="page-link tabular-nums">
       {n.toLocaleString("en-US")}
     </button>
   );
@@ -36,7 +37,7 @@ export function SalesSummary({ params, version, onPick }: { params: CrmListParam
   // The figure picked on top is of the list only.
   const asked = { ...params, way: undefined, show: undefined };
   const { data, error, reload } = useRecordData(JSON.stringify([asked, version]), () => crmApi.salesActivitiesSummary(asked));
-  if (!data) return <RecordLoad what="the summary" error={error} onRetry={reload} />;
+  if (!data) return <RecordLoad what="the summary" error={error} onRetry={reload} skeleton={<Skeleton what="the summary"><PanelBones /><CardBones count={4} className="xl:grid-cols-2" /></Skeleton>} />;
   const { callBack, byRep, nextSteps, followUps, tasks } = data;
   return (
     <div className="space-y-4">
@@ -126,7 +127,7 @@ function ByRep({ rows, ways, onPick }: { rows: RepRow[]; ways: CrmSalesActivityS
           getKey={(row) => row.id}
           columns={[
             { id: "rep", header: "Rep", cell: name },
-            ...ways.map((way) => number(way, WAY_WORDS[way], (row) => row.ways.find((own) => own.way === way)?.n ?? 0, { way })),
+            ...ways.map((way) => ({ ...number(way, WAY_WORDS[way], (row) => row.ways.find((own) => own.way === way)?.n ?? 0, { way }), kind: WAY_KIND[way] })),
             number("total", "Total", (row) => row.total, {}),
             number("companies", "Companies", (row) => row.companies, { show: "companies" }),
             number("potential", "Potential 4 or 5", (row) => row.potential, { show: "potential" }),

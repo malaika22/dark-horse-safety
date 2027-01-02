@@ -121,6 +121,14 @@ describe('compliance documents', () => {
       service.resolveMismatch('C', { reason: 'typo' }, 'R. ROE'),
     ).toThrow(/no WO mismatch/);
   });
+
+  it("opens and refuses the client's own form read from the database; what was saved here wins over it", () => {
+    const client = doc('Z');
+    expect(service.document('Z', client)).toMatchObject({ id: 'Z', readOnlyReason: expect.stringMatching(/client's own form/) as string });
+    expect(() => service.requestDocument('Z', 'R. ROE', client)).toThrow(/client's own form/);
+    expect(() => service.document('Z')).toThrow(/not found/);
+    expect(service.document('C', doc('C')).source).toBe('INTERNAL');
+  });
 });
 
 describe('policies', () => {

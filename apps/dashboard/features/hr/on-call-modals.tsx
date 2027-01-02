@@ -16,6 +16,7 @@ import {
 import { settingsApi, type OnCallRules } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 
 function ChipToggle({
   options,
@@ -835,9 +836,7 @@ export function GenerateRotationModal({
                 </div>
               </>
             ) : (
-              <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                Loading preview…
-              </p>
+              <LinesSkeleton what="the preview" lines={7} />
             )}
           </div>
         ) : null}

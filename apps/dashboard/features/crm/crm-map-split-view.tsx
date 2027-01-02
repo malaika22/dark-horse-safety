@@ -12,14 +12,12 @@ const GREY = "#6B6B6B";
 /** The sites of the list on a map. Sites without coordinates are counted under it. */
 export function CrmMapPanel({
   pins,
-  loading,
   selectedId,
   onPinClick,
   onOpenSite,
   full,
 }: {
   pins: CrmMapPin[];
-  loading?: boolean;
   selectedId: string | null;
   onPinClick: (id: string) => void;
   onOpenSite: (id: string) => void;
@@ -49,7 +47,7 @@ export function CrmMapPanel({
       >
         {plotted.length ? null : (
           <div className="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center">
-            <p className="rounded-md bg-[#0D0D0D]/85 px-3 py-2 font-sans text-[13px] text-[#A1A1AA]">{loading ? "Loading the sites" : "None of these sites has coordinates"}</p>
+            <p className="rounded-md bg-[#0D0D0D]/85 px-3 py-2 font-sans text-[13px] text-[#A1A1AA]">None of these sites has coordinates</p>
           </div>
         )}
         {selected ? (

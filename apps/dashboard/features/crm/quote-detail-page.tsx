@@ -17,6 +17,7 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { HistoryTimeline } from "@/features/records/history-timeline";
 import { RecordLoad, useRecordData } from "@/features/records/record-list";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { LinkPicker, useQuoteLink } from "./quote-link";
 import { useCrmDialogs } from "./use-crm-dialogs";
 import { SendQuoteModal, type SendQuotePayload } from "./send-quote-modal";
@@ -99,6 +100,7 @@ function QuotePage({ quoteId }: { quoteId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the quote" facts={5} tabs={6} />}
         error={error?.message}
         errorTitle={error?.missing ? "Quote not found" : undefined}
         backHref={error?.missing ? listBackHref("/crm/quotes") : undefined}

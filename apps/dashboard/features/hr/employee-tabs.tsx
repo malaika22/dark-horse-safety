@@ -11,6 +11,7 @@ import { TicketLines } from "@/features/records/ticket-lines";
 import { jobStatusBadge } from "@/lib/job-label";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 
 const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
 const hours = (n: number) => `${Math.round(n * 100) / 100} h`;
@@ -39,8 +40,8 @@ export function Loaded<T>({ load, what, children }: { /** Memoised: a new functi
   }
   if (state.data === undefined) {
     return (
-      <DashboardPanel className="p-4" role="status">
-        <EmptyLine>Loading {what.toLowerCase()}…</EmptyLine>
+      <DashboardPanel className="p-4">
+        <LinesSkeleton what={what.toLowerCase()} lines={6} />
       </DashboardPanel>
     );
   }
@@ -408,7 +409,7 @@ export function TrainingTab({ person }: { person: HrEmployeeDetail }) {
               ]}
               trailing={
                 record.certificateUrl ? (
-                  <a href={assetUrl(record.certificateUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  <a href={assetUrl(record.certificateUrl)} target="_blank" rel="noreferrer" className="page-link">
                     Certificate
                   </a>
                 ) : record.score ? (

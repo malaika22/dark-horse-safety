@@ -7,7 +7,7 @@ import { crmApi } from "@/lib/crm-api";
 import { toastApiError, toastInfo } from "@/lib/toast";
 import { RecordMenu, RecordPanel, money } from "@/features/records/record-parts";
 import { CrmPickModal } from "./crm-action-modals";
-import { LINK, MUTED, quoteTotals, splitItem, type QuoteLine, type QuoteRates } from "./quote-parts";
+import { MUTED, quoteTotals, splitItem, type QuoteLine, type QuoteRates } from "./quote-parts";
 
 const UNITS = { HOUR: ["hour", "hours"], DAY: ["day", "days"], MILE: ["mile", "miles"] } as const;
 
@@ -221,7 +221,7 @@ function ItemsEditor({ quoteId, customerId, lines, onSave, onClose }: { quoteId:
             { id: "clear", label: "Remove all items", destructive: true, onSelect: () => setDraft([]) },
           ]}
         />
-        <Link href={`/crm/quotes/${quoteId}/edit`} className={cn(MUTED, LINK)}>
+        <Link href={`/crm/quotes/${quoteId}/edit`} className={cn("page-link", MUTED)}>
           Open the full form
         </Link>
       </div>

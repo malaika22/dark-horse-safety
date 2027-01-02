@@ -235,7 +235,7 @@ export function DashboardToggle({
         className,
       )}
     >
-      <span className="font-sans text-[12px] font-normal uppercase leading-none text-[#E4E4E7] md:text-[13px]">
+      <span className="font-sans text-[12px] font-normal uppercase readable:normal-case leading-none text-[#E4E4E7] md:text-[13px]">
         {label}
       </span>
       <span

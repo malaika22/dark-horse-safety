@@ -1,4 +1,4 @@
-import { cycleGaps, tally, timeTotals, type CycleJob } from './cycle-work';
+import { cycleGaps, dailyFigures, tally, timeTotals, type CycleJob } from './cycle-work';
 
 const job = (code: string, more: Partial<CycleJob> = {}): CycleJob => ({
   id: `id-${code}`, code, day: '2020-03-02', customerId: 'c1', customer: 'Example Oil', types: ['TRAINING'], state: 'COMPLETE', billing: 'BILLED', forms: 'FILED', ...more,
@@ -21,6 +21,21 @@ describe('cycleGaps', () => {
 it('tally puts the most frequent first', () => {
   expect(tally(['B', 'A', 'C', 'C'])).toEqual([{ id: 'C', n: 2 }, { id: 'A', n: 1 }, { id: 'B', n: 1 }]);
   expect(tally([])).toEqual([]);
+});
+
+it('dailyFigures has every day of the cycle and adds up', () => {
+  const daily = dailyFigures(
+    { from: '2020-02-28', to: '2020-03-02' },
+    [{ day: '2020-02-28' }, { day: '2020-03-02' }, { day: '2020-03-02' }, { day: '2020-03-09' }],
+    [{ day: '2020-03-02', billed: 0.1 }, { day: '2020-03-02', billed: 0.2 }],
+    [{ day: '2020-02-29', hours: 8.5 }],
+  );
+  expect(daily).toEqual([
+    { day: '2020-02-28', jobs: 1, billed: 0, hours: 0 },
+    { day: '2020-02-29', jobs: 0, billed: 0, hours: 8.5 },
+    { day: '2020-03-01', jobs: 0, billed: 0, hours: 0 },
+    { day: '2020-03-02', jobs: 2, billed: 0.3, hours: 0 },
+  ]);
 });
 
 describe('timeTotals', () => {

@@ -8,9 +8,6 @@ import {
   DashboardDataTable,
   DashboardPagination,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardMenuPopover,
   DashboardToolbarButton,
   cn,
@@ -31,7 +28,8 @@ import { downloadCsv } from "@/features/fleet/fleet-ui";
 import { formatYardDate } from "@/lib/yard-time";
 import { dayText, rangeText } from "@/features/dashboard/period-picker";
 import { FilterChip } from "@/features/records/record-list";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 function approvalTone(v?: string | null) {
   const s = (v ?? "").toUpperCase();
@@ -56,7 +54,7 @@ const SORT_LABELS: Record<string, string> = { date: "Date", amount: "Amount", co
 
 const LIST_DEFAULTS = { status: "", from: "", to: "", billed: "", sort: "date", page: "1", pageSize: "25" };
 
-const BILLED_LABELS: Record<string, string> = { ticket: "billed on a sales ticket", other: "billed on another document" };
+const BILLED_LABELS: Record<string, string> = { ticket: "billed on a sales ticket", other: "billed on another document", any: "billed" };
 
 /** "2026-09-19" → "Sep 19, 2026"; other stored labels as they are. */
 const jobDate = (v?: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? formatYardDate(v) : v || "—");
@@ -171,7 +169,7 @@ export function SalesTicketsPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={`/operations/sales-tickets/${row.id}`}
-                className="font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
+                className="page-link font-sans text-[13px] uppercase"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.code}
@@ -189,7 +187,7 @@ export function SalesTicketsPage() {
                     ? `/operations/work-orders/${row.workOrderId}`
                     : `/operations/sales-tickets/${row.id}`
                 }
-                className="font-sans text-[12px] uppercase text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]"
+                className="page-link font-sans text-[12px] uppercase text-[#A1A1AA]"
                 onClick={(e) => e.stopPropagation()}
               >
                 {row.workOrderCode}
@@ -296,7 +294,7 @@ export function SalesTicketsPage() {
 
   // The full-page states are for the first load only: a refetch keeps the search box mounted and focused.
   if (!loaded && loading) {
-    return <CrmListSkeleton kpiCount={4} />;
+    return <ListSkeleton what="sales tickets" tiles={4} filters={4} cols={9} />;
   }
   if (!loaded && loadError) {
     return (
@@ -311,14 +309,14 @@ export function SalesTicketsPage() {
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {kpi ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell title="Approved Value" value={`$${Math.round(kpi.approvedValue).toLocaleString("en-US")}`} meta="All tickets" icon="document" />
-            <DashboardStatCell title="Hours Billed" value={hours1(kpi.billedHours)} meta={`${hours1(kpi.workedHours)} worked · ${hours1(kpi.underbilledHours)} worked, not billed`} icon="time" />
-            <DashboardStatCell title="Hours Match" value={kpi.matched.toLocaleString("en-US")} meta={`of ${kpi.compared.toLocaleString("en-US")} billed by the hour, with time`} icon="folder" />
-            <DashboardStatCell title="Not Approved Yet" value={kpi.notApproved.toLocaleString("en-US")} meta={kpi.returned ? `${kpi.returned.toLocaleString("en-US")} with the technician` : "Nobody has to correct one"} icon="alert" />
-          </DashboardStatRow>
-        </DashboardStatGrid>
+        <FigureRow
+          figures={[
+            { kind: "money", label: "Approved value", value: `$${Math.round(kpi.approvedValue).toLocaleString("en-US")}`, note: "All tickets" },
+            { kind: "waiting", label: "Not approved yet", value: kpi.notApproved.toLocaleString("en-US"), note: kpi.returned ? `${kpi.returned.toLocaleString("en-US")} with the technician` : "Nobody has to correct one", tone: "act" },
+            { kind: "hours", label: "Hours billed", value: hours1(kpi.billedHours), note: `${hours1(kpi.workedHours)} worked · ${hours1(kpi.underbilledHours)} worked, not billed` },
+            { kind: "done", label: "Hours match", value: kpi.matched.toLocaleString("en-US"), note: `Of ${kpi.compared.toLocaleString("en-US")} billed by the hour, with time` },
+          ]}
+        />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -379,10 +377,10 @@ export function SalesTicketsPage() {
 
       {loadError ? (
         <OpsLoadFailedState description={loadError} onRetry={refresh} />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !loading ? (
         // Its own block, not a table row: a wide table would push the text off a narrow screen.
         <p className="rounded-lg border-[0.5px] border-[#27272A] py-10 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">
-          {loading ? "Loading…" : emptyMessage}
+          {emptyMessage}
         </p>
       ) : (
         <DashboardDataTable
@@ -393,7 +391,7 @@ export function SalesTicketsPage() {
           onRowClick={(row) =>
             router.push(`/operations/sales-tickets/${row.id}`)
           }
-          emptyMessage={emptyMessage}
+          loading="sales tickets"
         />
       )}
 

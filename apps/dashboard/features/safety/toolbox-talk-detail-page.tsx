@@ -14,6 +14,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { RecordLink } from "@/features/records/record-parts";
 import { toastApiError } from "@/lib/toast";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 
 function roleTone(role: string): DashboardBadgeVariant {
@@ -84,12 +85,12 @@ export function ToolboxTalkDetailPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Toolbox talk {id} doesn&apos;t exist.</p>
-        <Link href={listBackHref("/safety/toolbox-talks")} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to toolbox talks</Link>
+        <Link href={listBackHref("/safety/toolbox-talks")} className="page-link text-[13px] uppercase text-[#C8C8C8]">Back to toolbox talks</Link>
       </div>
     );
   }
   if (!talk) {
-    return <LoadPage what="toolbox talk" failure={failure} />;
+    return <LoadPage what="toolbox talk" failure={failure} skeleton={<RecordSkeleton what="the toolbox talk" look="page" facts={0} left={[3, 6]} right={[3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
   const columns: DashboardDataTableColumn<(typeof talk.attendance)[number]>[] = [
     { id: "name", header: "Attendee", cell: (row) => <RecordLink href={row.employeeId && `/hr/employees/${row.employeeId}`}>{row.name}</RecordLink> },

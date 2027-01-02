@@ -32,6 +32,7 @@ import { yardTodayYmd } from "@/lib/yard-time";
 import { AttentionPanel, ClockIcon, EodReportsPage } from "./eod-reports-page";
 import { EodSendReminderModal, type SendReminderPayload } from "./eod-flow-modals";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { Skeleton, TableBones } from "@/features/loading/skeletons";
 
 const TABS = ["overview", "daily", "weekly", "monthly"] as const;
 type Tab = (typeof TABS)[number];
@@ -109,7 +110,12 @@ function OverviewTab() {
   }, [week]);
   React.useEffect(load, [load]);
   const reminders = useReminders(REMIND_MESSAGE.ALL, load);
-  if (!data) return <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading…</p>;
+  if (!data)
+    return (
+      <Skeleton what="the summary">
+        <TableBones cols={5} records />
+      </Skeleton>
+    );
 
   const groups = (["EOD", "WEEKLY", "MONTHLY"] as const)
     .map((kind) => ({ kind, items: data.attention.filter((item) => item.kind === kind && item.status === "MISSING") }))
@@ -341,7 +347,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
       />
       <AttentionPanel items={panelItems(attention)} onRemind={canManage ? (id) => reminders.open(attention.filter((item) => attentionId(item) === id)) : undefined} onView={canManage || detail ? openLate : undefined} />
       {/* Fixed columns at their set widths; below 760px the table scrolls inside its card. */}
-      <DashboardDataTable fixedLayout className="[&_table]:min-w-[760px]" columns={withMenu} rows={shown} getRowId={(row) => row.id} onRowClick={detail ? setViewing : undefined} emptyMessage={!loaded ? "Loading…" : rows.length ? "No reports match this filter." : search ? "Nothing matches this search." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} on file yet.`} />
+      <DashboardDataTable fixedLayout className="[&_table]:min-w-[760px]" columns={withMenu} rows={shown} getRowId={(row) => row.id} onRowClick={detail ? setViewing : undefined} loading={!loaded && (noun === "book club entry" ? "book club entries" : "weekly reports")} emptyMessage={rows.length ? "No reports match this filter." : search ? "Nothing matches this search." : `No ${noun === "book club entry" ? "book club entries" : "weekly reports"} on file yet.`} />
       {detail ? (
         <DashboardModal open={viewing !== null} onClose={() => setViewing(null)} title={`${noun} · ${viewing?.rep ?? ""}`} widthClassName="max-w-2xl">
           {viewing ? detail(viewing) : null}
@@ -354,7 +360,7 @@ function ReportsTab<T extends { id: string; rep: string; reviewed: boolean }>({
 }
 
 const WEEKLY_COLUMNS: DashboardDataTableColumn<WeeklyReportRow>[] = [
-  { id: "week", header: "Week ending", width: "13%", cell: (row) => <div><p>{row.weekLabel}</p><p className={`text-[12px] underline ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted {row.submittedLabel}</p></div> },
+  { id: "week", header: "Week ending", width: "13%", cell: (row) => <div><p>{row.weekLabel}</p><p className={`text-[12px] ${row.status === "LATE" ? "text-[#E8C07A]" : "text-[#A1A1AA]"}`}>Submitted {row.submittedLabel}</p></div> },
   { id: "rep", header: "Rep", width: "9%", cell: (row) => row.rep },
   { id: "wins", header: "Wins", width: "15%", cell: (row) => <p className="line-clamp-2">{row.wins}</p> },
   { id: "issues", header: "Issues", width: "8%", cell: (row) => String(row.issuesCount) },

@@ -20,6 +20,7 @@ import { yardTodayYmd } from "@/lib/yard-time";
 import { CrmFormPageShell } from "./crm-form-page-shell";
 import { CrmDetailStateGate } from "./crm-states";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FormSkeleton } from "@/features/loading/skeletons";
 
 type FieldErrors = Record<string, string | undefined>;
 
@@ -687,11 +688,7 @@ function CustomerForm({
     );
   }
   if (!ready) {
-    return (
-      <div className="bg-shell p-6 font-sans text-sm text-[#A1A1AA]">
-        Loading…
-      </div>
-    );
+    return <FormSkeleton what="the customer" divided sections={[1, 14, 4, 2, 2]} />;
   }
 
   const msaDoc = existingDocs.find((d) => (d.kind || "").toUpperCase() === "MSA");
@@ -857,7 +854,7 @@ function CustomerForm({
                   {existingDuplicateId ? (
                     <Link
                       href={`/crm/accounts/${existingDuplicateId}`}
-                      className="font-sans text-[12px] uppercase text-[#E5484D] underline"
+                      className="action-link font-sans text-[12px] uppercase"
                     >
                       Open existing record →
                     </Link>
@@ -1663,14 +1660,14 @@ function ComplianceFileRow({
       <button
         type="button"
         onClick={onUpload}
-        className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
+        className="action-link font-sans text-[12px] font-normal uppercase"
       >
         Upload
       </button>
       <button
         type="button"
         onClick={onReplace}
-        className="font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:text-white"
+        className="action-link font-sans text-[12px] font-normal uppercase"
       >
         Replace
       </button>

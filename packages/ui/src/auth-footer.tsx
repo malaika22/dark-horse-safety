@@ -37,7 +37,7 @@ export function AuthFooter({
       your administrator.
       <br />
       Having trouble? Contact{" "}
-      <a href={`mailto:${supportEmail}`} className="auth-footer-link">
+      <a href={`mailto:${supportEmail}`} className="action-link auth-footer-link">
         {emailPrefix}
         {emailSuffix ? (
           <>

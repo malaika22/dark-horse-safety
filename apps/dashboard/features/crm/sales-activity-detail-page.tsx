@@ -30,6 +30,7 @@ import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { CreateTaskModal, TaskCreatedSuccessModal, type CreateTaskFormPayload } from "./create-task-modals";
 import { balanceText } from "./customer-tabs";
 import { ExpenseForm } from "@/features/operations/expense-form";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { QuoteStatusBadge, count, plainSubject } from "./quote-parts";
 import { TaskDetailsDrawer } from "./task-details-drawer";
 
@@ -104,6 +105,7 @@ function ActivityPage({ activityId }: { activityId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the activity" facts={8} tabs={5} />}
         error={error?.message}
         errorTitle={error?.missing ? "Activity not found" : undefined}
         backHref={error?.missing ? listBackHref("/crm/sales") : undefined}
@@ -546,7 +548,7 @@ function LogPanel({ activity }: { activity: Activity }) {
     {
       label: "Filled in at",
       value: log?.gps ? (
-        <a href={`https://www.google.com/maps?q=${log.gps.lat},${log.gps.lng}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+        <a href={`https://www.google.com/maps?q=${log.gps.lat},${log.gps.lng}`} target="_blank" rel="noreferrer" className="page-link">
           Show on a map
         </a>
       ) : null,
@@ -745,7 +747,7 @@ function TasksTab({ activity, onOpen }: { activity: Activity; onOpen: (id: strin
           return (
             <RelatedRow
               title={
-                <button type="button" onClick={() => onOpen(task.id)} className="text-left underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                <button type="button" onClick={() => onOpen(task.id)} className="page-link text-left">
                   {task.title}
                 </button>
               }

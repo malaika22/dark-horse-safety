@@ -8,17 +8,6 @@ export {
   type DashboardBadgeVariant,
 } from "./badge";
 export {
-  DashboardStatCell,
-  DashboardStatCard,
-  DashboardStatGrid,
-  DashboardStatRow,
-  type DashboardStatCellProps,
-  type DashboardStatCardProps,
-  type DashboardStatGridProps,
-  type DashboardStatRowProps,
-  type DashboardStatMetric,
-} from "./stat-card";
-export {
   DashboardControlHeader,
   type DashboardControlHeaderProps,
 } from "./control-header";
@@ -28,14 +17,6 @@ export {
   type DashboardGoldLinkProps,
   type DashboardMutedLinkProps,
 } from "./gold-link";
-export {
-  DashboardCycleKpiCard,
-  DashboardCycleKpiStrip,
-  type DashboardCycleKpiCardProps,
-  type DashboardCycleKpiItem,
-  type DashboardCycleKpiStripProps,
-  type CycleKpiIconName,
-} from "./cycle-kpi";
 export {
   DashboardFooterButton,
   type DashboardFooterButtonProps,
@@ -121,10 +102,6 @@ export {
   ArrowRightIcon,
   ArrowLeftIcon,
   SyncIcon,
-  StatIcon,
-  isAssetStatIcon,
-  STAT_ICON_SRC,
-  type StatIconName,
 } from "./icons";
 export {
   DashboardSearchInput,
@@ -141,6 +118,7 @@ export {
   type DashboardFilterChipsProps,
   type DashboardListToolbarProps,
 } from "./toolbar";
+export { Bone, BoneRows } from "./bone";
 export {
   DashboardDataTable,
   DashboardTablePrimaryCell,
@@ -219,12 +197,9 @@ export {
 export {
   DashboardMetaRow,
   DashboardMetaList,
-  DashboardMetricGrid,
   DashboardPageHeader,
   type DashboardMetaRowProps,
   type DashboardMetaListProps,
-  type DashboardMetricItem,
-  type DashboardMetricGridProps,
   type DashboardPageHeaderProps,
 } from "./meta-list";
 export { DashboardSelect, type DashboardSelectProps } from "./select";

@@ -19,6 +19,10 @@ export const REVIEW_STATE: Record<FormReview["state"], { label: string; variant:
   RETURNED: { label: "Returned", variant: "operations" },
 };
 
+/** Where it stands. One that needs no approval waits for nobody. */
+export const reviewBadge = ({ state, needed }: FormReview): (typeof REVIEW_STATE)[keyof typeof REVIEW_STATE] =>
+  state === "WAITING" && needed === false ? { label: "Filed, no approval needed", variant: "neutral" } : REVIEW_STATE[state];
+
 const roundHref = (form: FiledForm, round: number) =>
   `/forms/${encodeURIComponent(form.id)}${form.review && round < form.review.round ? `?round=${round}` : ""}`;
 const said = ({ decision, decidedBy, decidedAt, reason, sections }: FormRoundDecision) =>
@@ -70,7 +74,7 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
   return (
     <>
       <ReviewPanel
-        title={`${state === "RETURNED" ? "Returned to the technician" : REVIEW_STATE[state].label}${which}`}
+        title={`${state === "RETURNED" ? "Returned to the technician" : reviewBadge(review).label}${which}`}
         lines={[
           state !== "WAITING" && now ? said(now) : null,
           earlier ? `Round ${review.round - 1} was ${said(earlier).replace(/^R/, "r")}` : null,
@@ -86,8 +90,8 @@ export function FormReviewBar({ form, onDecided }: { form: FiledForm; onDecided:
                   Return form
                 </DashboardToolbarButton>
               ) : null}
-              <DashboardToolbarButton variant={state === "WAITING" ? "primary" : undefined} disabled={busy} onClick={() => setAsking("approve")}>
-                {state === "WAITING" ? "Approve form" : "Approve form anyway"}
+              <DashboardToolbarButton variant={state === "WAITING" && review.needed !== false ? "primary" : undefined} disabled={busy} onClick={() => setAsking("approve")}>
+                {state === "WAITING" && review.needed !== false ? "Approve form" : "Approve form anyway"}
               </DashboardToolbarButton>
             </>
           ) : null

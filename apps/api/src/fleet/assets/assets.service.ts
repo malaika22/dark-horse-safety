@@ -16,6 +16,8 @@ import { isUnconfirmed } from '../unaccounted/unaccounted.service';
 import { yardTodayYmd, yardYmd } from '../../common/utils/yard-time.util';
 import { nextCode } from '../../common/services/next-code';
 import { truckJobs } from '../../crm/work-orders/job-trucks';
+import { paginate } from '../../common/utils/pagination.util';
+import { assetList, type AssetView } from './asset-list';
 
 export { assetKey };
 
@@ -47,6 +49,10 @@ export type FleetAssetRow = {
   checkoutLabel: string;
   /** The day its latest calibration runs out (YYYY-MM-DD), when a record gives one. */
   calibrationDueOn: string | null;
+  /** The day of its latest inspection (YYYY-MM-DD). */
+  lastInspectedOn: string | null;
+  /** The last condition on record; '' when nobody wrote one. */
+  condition: string;
   exception: string | null;
   exceptionLabel: string | null;
   exceptionTone: string | null;
@@ -125,6 +131,7 @@ export function assetReadiness(input: { calibration: string; failed: boolean; op
 }
 
 const isOutOfUse = (status: string) => status === 'OUT OF SERVICE' || status === 'RETIRED';
+const CALIBRATION_FIELDS = ['calibrationRequired', 'calibrationDate', 'calibrationInterval', 'nextCalibrationDue'] as const;
 
 function isPlace(name: string | null) {
   return Boolean(name && /yard|bay|shop|hq|location|storage/i.test(name));
@@ -203,11 +210,12 @@ export class AssetsService {
           assetLabel: string;
           parentTruck: string | null;
           result: string;
+          inspectedAt: Date | null;
           flags: { outOfService?: boolean } | null;
         }>
       >`
         SELECT DISTINCT ON ("assetCode")
-          id, "assetCode", "assetLabel", "parentTruck", result::text AS result, flags
+          id, "assetCode", "assetLabel", "parentTruck", result::text AS result, "inspectedAt", flags
         FROM "FleetInspection"
         WHERE "archivedAt" IS NULL ${only}
         -- Two forms on one day: the higher form number is the later one, so every screen picks the same latest.
@@ -266,6 +274,8 @@ export class AssetsService {
           blockingDispatch: false,
           checkoutLabel: 'Yes',
           calibrationDueOn: null,
+          lastInspectedOn: null,
+          condition: '',
           exception: null,
           exceptionLabel: null,
           exceptionTone: null,
@@ -318,6 +328,7 @@ export class AssetsService {
         row.parentTruck = asciiSafe(inspection.parentTruck.toUpperCase());
       }
       row.inspectionId = row.inspectionId ?? inspection.id;
+      row.lastInspectedOn = inspection.inspectedAt ? yardYmd(inspection.inspectedAt) : null;
       const flags = (inspection.flags ?? {});
       if (flags.outOfService) row.status = 'OUT_OF_SERVICE';
       if (inspection.result === 'FAILED' && !row.exceptions.includes('FAILED_INSPECTION')) {
@@ -393,6 +404,7 @@ export class AssetsService {
     // Same condition field the asset detail shows, so its "Out of service" is counted here too.
     for (const [code, condition] of conditionByCode) {
       const row = byCode.get(code);
+      if (row) row.condition = asciiSafe(condition);
       if (row && condition === 'OUT OF SERVICE' && row.status !== 'CHECKED_OUT') row.status = 'OUT_OF_SERVICE';
     }
 
@@ -466,6 +478,18 @@ export class AssetsService {
 
   async list() {
     return { data: { items: await this.catalog() } };
+  }
+
+  /** One page of the Assets list, with the number behind every filter; readiness stays the one rule of `catalog`. */
+  async page({ page = 1, pageSize = 25, sort, ...view }: AssetView & { page?: number; pageSize?: number; sort?: string }) {
+    const items = await this.catalog();
+    const { rows, choices } = assetList(items, view, sort);
+    return { data: { ...paginate(rows.slice((page - 1) * pageSize, page * pageSize), rows.length, page, pageSize), all: items.length, choices } };
+  }
+
+  /** The client's own types, for the filter and the forms; what the app adds joins them. */
+  async types() {
+    return { data: [...new Set((await this.catalog()).map((row) => row.equipmentType).filter(Boolean))].sort() };
   }
 
   labelDate(date: Date | null) {
@@ -636,8 +660,9 @@ export class AssetsService {
     const key = this.resolveCode(code, items);
     const current = await this.readProfile(key);
     const next = normalizeProfile(current, body);
-    if (!next.name.trim()) throw new BadRequestException('Asset name is required');
-    if (!next.home.trim()) throw new BadRequestException('Home location is required');
+    // Only what was sent can be wrong: an asset on no truck, or known by the register's name only, must still save.
+    if (body.name !== undefined && !next.name.trim()) throw new BadRequestException('Asset name is required');
+    if (body.home !== undefined && !next.home.trim()) throw new BadRequestException('Home location is required');
     // Only a newly typed serial: some client assets share one, and must still save.
     const known = [current.serial, items.find((item) => item.assetCode === key)?.serial].map((one) => (one ?? '').trim().toUpperCase());
     if (!known.includes(next.serial.trim().toUpperCase())) {
@@ -648,28 +673,33 @@ export class AssetsService {
       }
     }
     await this.writeProfile(key, next);
+    const label = asciiSafe(next.name.trim().toUpperCase());
+    const names = label ? { assetLabel: label } : {};
     const home = asciiSafe(next.home.trim().toUpperCase());
+    const place = home ? { parentTruck: home } : {};
     // The profile above holds the truck, the name and the serial now; a client's record keeps what is written on it.
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
         where: { ...NOT_CLIENT.CALIBRATION, assetCode: key, archivedAt: null },
         data: {
-          parentTruck: home,
-          assetLabel: asciiSafe(next.name.trim().toUpperCase()),
+          ...place,
+          ...names,
           ...(next.model ? { model: asciiSafe(next.model) } : {}),
           ...(next.serial ? { serial: asciiSafe(next.serial) } : {}),
         },
       }),
       this.prisma.fleetInspection.updateMany({
         where: { ...NOT_CLIENT.INSPECTION, assetCode: key, archivedAt: null },
-        data: { parentTruck: home, assetLabel: asciiSafe(next.name.trim().toUpperCase()) },
+        data: { ...place, ...names },
       }),
       this.prisma.fleetRepairRequest.updateMany({
         where: { ...NOT_CLIENT.REPAIR, assetCode: key, archivedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] } },
-        data: { parentTruck: home },
+        data: place,
       }),
     ]);
-    await this.syncCalibration(key, next, { by, backInService: isOutOfUse(current.status) && !isOutOfUse(next.status) });
+    const backInService = isOutOfUse(current.status) && !isOutOfUse(next.status);
+    // A new name or note is no calibration: it must not start a calibration record for a hose.
+    if (backInService || CALIBRATION_FIELDS.some((field) => body[field] !== undefined)) await this.syncCalibration(key, next, { by, backInService });
     return this.detail(key);
   }
 
@@ -699,11 +729,8 @@ export class AssetsService {
       errors.nextCalibrationDue = ['Must be after the calibration date'];
     }
     const kind = inferKind(key, `${body.name ?? ''} ${body.category ?? ''}`, body.kind ?? '');
-    if (kind !== 'CONSUMABLE' && (body.replacementValue == null || Number(body.replacementValue) <= 0)) {
-      errors.replacementValue = ['Required. Used for unaccounted equipment value.'];
-    }
     if (!asciiSafe(body.name ?? '').trim()) errors.name = ['Asset name is required'];
-    if (!asciiSafe(body.home ?? '').trim()) errors.home = ['Home is required'];
+    if (!asciiSafe(body.home ?? '').trim()) errors.home = ['Pick the truck or yard it belongs to'];
     const count = Object.keys(errors).length;
     if (count) {
       throw new BadRequestException({
@@ -727,12 +754,14 @@ export class AssetsService {
     return asciiSafe(actorLabel(user?.firstName, user?.lastName, user?.email));
   }
 
-  async bulk(codes: string[], action: string, to?: string, movedBy?: string) {
+  async bulk(codes: string[], action: string, to?: string, movedBy?: string, why?: string) {
     const unique = [...new Set(codes.map((code) => asciiSafe(code).trim().toUpperCase()).filter(Boolean))];
     if (!unique.length) throw new BadRequestException('Select at least one asset');
     if ((action === 'MOVE' || action === 'ASSIGN') && !asciiSafe(to ?? '').trim()) {
       throw new BadRequestException('Choose a truck or location');
     }
+    const reason = asciiSafe(why ?? '').trim();
+    if (action === 'OUT_OF_SERVICE' && !reason) throw new BadRequestException('Write why it is out of service');
     // One wrong code is refused before anything moves, not halfway through the list.
     const items = await this.catalog();
     for (const code of unique) {
@@ -742,11 +771,13 @@ export class AssetsService {
     }
     for (const code of unique) {
       if (action === 'MOVE') {
-        await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: 'N/A', movedBy });
+        await this.move(code, { to: to ?? '', reason: reason || 'JOB ASSIGNMENT', newParentTruck: 'N/A', movedBy });
       } else if (action === 'ASSIGN') {
-        await this.move(code, { to: to ?? '', reason: 'JOB ASSIGNMENT', newParentTruck: to, movedBy });
+        await this.move(code, { to: to ?? '', reason: reason || 'JOB ASSIGNMENT', newParentTruck: to, movedBy });
       } else if (action === 'OUT_OF_SERVICE') {
-        await this.markOut(code, movedBy);
+        const key = this.resolveCode(code, items);
+        await this.markOut(key, movedBy);
+        await this.addNote(key, `OUT OF SERVICE: ${reason}`);
       }
     }
     return { data: { updated: unique.length, message: asciiSafe(`${unique.length} ASSET${unique.length === 1 ? '' : 'S'} UPDATED`) } };
@@ -930,10 +961,11 @@ export class AssetsService {
     ]);
     const profile = await this.readProfile(key);
     profile.home = parent;
-    profile.checkedOutTo = body.checkedOutTo?.trim() ? asciiSafe(body.checkedOutTo.trim()) : '';
+    // A move says where it is kept, not who has it: a check-out ends with its check-in.
+    if (body.checkedOutTo !== undefined) profile.checkedOutTo = asciiSafe(body.checkedOutTo.trim());
     await this.writeProfile(key, profile);
     const who = asciiSafe(body.movedBy?.trim() || 'DISPATCH');
-    const why = asciiSafe(body.notes?.trim() || reason);
+    const why = [reason, asciiSafe((body.notes ?? '').trim())].filter(Boolean).join(': ');
     await this.appendMovement(fromName, { asset: key, from: fromName || 'UNASSIGNED', to: parent, who, why });
     if (parent && parent !== fromName) {
       await this.appendMovement(parent, { asset: key, from: fromName || 'UNASSIGNED', to: parent, who, why });
@@ -962,39 +994,38 @@ export class AssetsService {
     const key = this.resolveCode(code, items);
     const origin = asciiSafe(from.trim().toUpperCase());
     const destination = asciiSafe(to.trim().toUpperCase());
-    if (!origin) throw new BadRequestException('Original location is required');
     // Only the move that was just made can be undone: a typo, or an older one, must not send the asset somewhere new.
     const { cards } = await loadFleetPlaces(this.prisma);
-    if (!cards.some((card) => card.name === origin)) throw new BadRequestException(`${origin} is not a truck or location`);
+    // Empty: it was on no truck before.
+    if (origin && !cards.some((card) => card.name === origin)) throw new BadRequestException(`${origin} is not a truck or location`);
     if ((await this.readProfile(key)).home.trim().toUpperCase() !== destination) {
       throw new ConflictException(`${key} is no longer at ${destination || 'that place'}. Reload and move it again.`);
     }
     await Promise.all([
       this.prisma.fleetCalibration.updateMany({
         where: { ...NOT_CLIENT.CALIBRATION, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
-        data: { parentTruck: origin },
+        data: { parentTruck: origin || null },
       }),
       this.prisma.fleetInspection.updateMany({
         where: { ...NOT_CLIENT.INSPECTION, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
-        data: { parentTruck: origin },
+        data: { parentTruck: origin || null },
       }),
       this.prisma.fleetRepairRequest.updateMany({
         where: { ...NOT_CLIENT.REPAIR, assetCode: key, archivedAt: null, parentTruck: { equals: destination, mode: 'insensitive' } },
-        data: { parentTruck: origin },
+        data: { parentTruck: origin || null },
       }),
     ]);
     const profile = await this.readProfile(key);
     profile.home = origin;
-    profile.checkedOutTo = '';
     await this.writeProfile(key, profile);
-    await this.appendMovement(origin, {
+    await this.appendMovement(origin || destination, {
       asset: key,
       from: destination,
-      to: origin,
+      to: origin || 'UNASSIGNED',
       who: by,
       why: 'MOVE UNDONE',
     });
-    return { data: { message: asciiSafe(`${key} RETURNED TO ${origin}`) } };
+    return { data: { message: asciiSafe(`${key} RETURNED TO ${origin || 'NO TRUCK'}`) } };
   }
 
   private async savedProfiles(code?: string) {
@@ -1091,6 +1122,8 @@ export class AssetsService {
       });
       return;
     }
+    // Put back in service, with nothing known about a calibration: no empty record.
+    if (edit.backInService && !last && !next && !frequency) return;
     await this.prisma.fleetCalibration.create({
       data: {
         code: await nextCode(this.prisma, 'calibration'),

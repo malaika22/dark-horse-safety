@@ -7,19 +7,21 @@ import { operationsApi, type RecurringSeriesRow } from "@/lib/operations-api";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
-import { FilterFigures, useRecordData } from "@/features/records/record-list";
+import { useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { OpsDetailStateGate } from "./operations-states";
 
 /** A series starts with its first work order, so it is made on the same form. */
 const NEW_SERIES = "/operations/work-orders/new?repeat=1";
 const URL_DEFAULTS = { status: "", page: "1", pageSize: "25" };
 const FIGURES = [
-  { title: "All series", status: "ALL", meta: "Jobs that repeat" },
-  { title: "Active", status: "ACTIVE", meta: "Work orders can be made" },
-  { title: "Paused", status: "PAUSED", meta: "Nothing is made until resumed" },
-  { title: "Ended", status: "ENDED", meta: "Kept to look back at" },
+  { label: "All series", status: "ALL", about: "Jobs that repeat" },
+  { kind: "date", label: "Active", status: "ACTIVE", about: "Work orders can be made" },
+  { kind: "paused", label: "Paused", status: "PAUSED", about: "Nothing is made until resumed" },
+  { kind: "archived", label: "Ended", status: "ENDED", about: "Kept to look back at" },
 ] as const;
 
 /** A series that made all its work orders stays active, so that more can be added; it says so. */
@@ -33,7 +35,6 @@ export const seriesBadge = ({ status, made, endsAfter }: Pick<RecurringSeriesRow
         : { label: "Active", variant: "success" as const };
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
   {
@@ -54,12 +55,12 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
     header: "Customer and site",
     cell: (row) => (
       <>
-        <RecordLink href={`/crm/accounts/${row.customer.id}`} className={plainLink}>
+        <RecordLink href={`/crm/accounts/${row.customer.id}`}>
           {nameCase(row.customer.name)}
         </RecordLink>
         <span className={cn("block", quiet)}>
           {row.site ? (
-            <RecordLink href={`/crm/locations/${row.site.id}`} className={plainLink}>
+            <RecordLink href={`/crm/locations/${row.site.id}`}>
               {nameCase(row.site.name)}
             </RecordLink>
           ) : (
@@ -87,7 +88,7 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
       row.crew.length ? (
         row.crew.map((person) => (
           <span key={person.id} className="block">
-            <RecordLink href={`/hr/employees/${person.id}`} className={plainLink}>
+            <RecordLink href={`/hr/employees/${person.id}`}>
               {personCase(person.name)}
             </RecordLink>
             {person.truck ? <span className={quiet}> in {person.truck}</span> : null}
@@ -109,8 +110,10 @@ const COLUMNS: RecordColumn<RecurringSeriesRow>[] = [
 export function RecurringSeriesPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <SeriesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <SeriesList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="the recurring series" look="records" heading tiles={4} filters={0} cols={6} />;
 
 function SeriesList() {
   const router = useRouter();
@@ -125,7 +128,7 @@ function SeriesList() {
 
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -155,10 +158,10 @@ function SeriesList() {
         />
       ) : (
         <>
-          <FilterFigures
-            figures={FIGURES.map(({ title, status, meta }) => {
+          <FigureRow
+            figures={FIGURES.map(({ status, ...figure }) => {
               const value = status === "ALL" ? "" : status;
-              return { title, value: counts[status].toLocaleString("en-US"), meta, on: url.status === value, onPick: () => setUrl({ status: url.status === value ? "" : value, page: "1" }) };
+              return { ...figure, value: counts[status].toLocaleString("en-US"), on: url.status === value, onPick: () => setUrl({ status: url.status === value ? "" : value, page: "1" }) };
             })}
           />
           <DashboardSearchInput

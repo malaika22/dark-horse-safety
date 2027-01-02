@@ -95,7 +95,7 @@ export function CycleHeading({
         <p className="flex flex-wrap items-center gap-x-2 font-sans text-[12px] uppercase leading-4 text-[#A1A1AA] readable:text-[13px] readable:normal-case readable:leading-5">
           {note}
           {jump ? (
-            <button type="button" disabled={busy} onClick={() => onPick(jump.to)} className="uppercase readable:normal-case text-[#E4E4E7] underline disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => onPick(jump.to)} className="page-link uppercase readable:normal-case text-[#E4E4E7] disabled:opacity-50">
               {jump.label}
             </button>
           ) : null}

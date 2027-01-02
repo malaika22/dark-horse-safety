@@ -27,7 +27,7 @@ import {
 import { parseCrmRecordStatus } from '../../common/utils/crm-status.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { yardDayRangeWhere, yardTodayYmd } from '../../common/utils/yard-time.util';
-import { ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
+import { latestChecks, ownedByWhere } from '../../fleet/customer-owned/customer-owned-status';
 import { billedByYear, invoicedTotals } from '../common/job-billing';
 import { openWorkOrderWhere, REAL_WORK_ORDER } from '../common/open-jobs.util';
 import { CHARGED_TICKET, jobCharges, type ClientBilling } from '../work-orders/work-order-detail';
@@ -417,7 +417,7 @@ export class CustomersService {
       this.prisma.salesTicket.count({ where: billedTickets(id) }),
       this.prisma.contact.count({ where: contacts }),
       this.prisma.location.count({ where: live }),
-      this.prisma.customerOwnedEquipment.count({ where: { AND: [{ archivedAt: null }, ownedByWhere(id, customer.name)] } }),
+      latestChecks(this.prisma).then((latest) => this.prisma.customerOwnedEquipment.count({ where: { AND: [latest, ownedByWhere(id, customer.name)] } })),
       this.prisma.salesActivity.count({ where: { ...live, ...REP_ACTIVITY } }),
       this.prisma.crmTask.count({ where: live }),
       this.prisma.crmTask.count({ where: { ...live, status: CrmRecordStatus.OPEN, dueAt: { lt: new Date() } } }),

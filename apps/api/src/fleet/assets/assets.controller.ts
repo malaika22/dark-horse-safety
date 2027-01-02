@@ -4,8 +4,19 @@ import { IsArray, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } fr
 import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { IsOptionalDay } from '../../common/validators/day.decorator';
+import { ASSET_SORTS } from './asset-list';
 import { AssetsService } from './assets.service';
+
+class AssetListQueryDto extends ListQueryDto {
+  @IsOptional() @IsString() @MaxLength(40) status?: string;
+  @IsOptional() @IsString() @MaxLength(40) issue?: string;
+  @IsOptional() @IsString() @MaxLength(120) type?: string;
+  @IsOptional() @IsString() @MaxLength(120) truck?: string;
+  @IsOptional() @IsString() @MaxLength(40) condition?: string;
+  @IsOptional() @IsIn(ASSET_SORTS) declare sort?: string;
+}
 
 class SaveAssetDto {
   @IsOptional() @IsString() @MaxLength(40) kind?: string;
@@ -65,6 +76,12 @@ class BulkAssetDto {
   @IsString()
   @MaxLength(80)
   to?: string;
+
+  /** Required for OUT_OF_SERVICE; kept in the asset's notes. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  reason?: string;
 }
 
 class CheckoutAssetDto {
@@ -114,6 +131,18 @@ export class AssetsController {
     return this.service.list();
   }
 
+  @Get('list')
+  @ApiOperation({ summary: 'One page of the Assets list: filters, sort, and how many assets every filter value gives' })
+  page(@Query() query: AssetListQueryDto) {
+    return this.service.page(query);
+  }
+
+  @Get('types')
+  @ApiOperation({ summary: 'The asset types in use' })
+  types() {
+    return this.service.types();
+  }
+
   @Get('rental-reports')
   @ApiOperation({ summary: 'Client rental check in/out reports: assets still out per the last report, latest check-ins' })
   rentalReports(@Query('q') q?: string) {
@@ -131,7 +160,7 @@ export class AssetsController {
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Move, assign, or mark selected assets out of service' })
   async bulk(@Body() body: BulkAssetDto, @CurrentUser() user: AuthUser) {
-    return this.service.bulk(body.codes, body.action, body.to, await this.service.actorName(user.id));
+    return this.service.bulk(body.codes, body.action, body.to, await this.service.actorName(user.id), body.reason);
   }
 
   @Get(':code')

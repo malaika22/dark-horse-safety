@@ -20,13 +20,13 @@ import {
   type CrmPaymentCard,
 } from "@/lib/crm-api";
 import { toastApiError, toastSuccess, toastValidationError } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { CrmEmptyTabState, CrmLoadFailedState } from "@/features/crm/crm-states";
 import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
 import { CrmPromptFieldsModal } from "@/features/crm/crm-action-modals";
 import { ExpenseForm } from "@/features/operations/expense-form";
 import { useSession } from "@/features/app-shell/session-context";
 import { ManageCardsModal } from "@/features/crm/manage-cards-modal";
+import { FactBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 
 function formatMoney(n: number) {
   return n.toLocaleString("en-US", {
@@ -253,7 +253,12 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
 
   if (loading && !data) {
     return (
-      <PageLoader />
+      <Skeleton what="the reconciliation" look="page">
+        <PanelBones>
+          <FactBones count={3} className="grid-cols-1 sm:grid-cols-3" />
+        </PanelBones>
+        <PanelBones lines={6} />
+      </Skeleton>
     );
   }
 
@@ -315,7 +320,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
           {canManage && cards.length ? (
             <button
               type="button"
-              className="mt-3 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
+              className="action-link mt-3 font-sans text-[12px] uppercase"
               onClick={() => setNewCardOpen(true)}
             >
               + Add another card

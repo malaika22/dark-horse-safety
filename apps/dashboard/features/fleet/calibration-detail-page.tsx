@@ -14,6 +14,7 @@ import { FormBody } from "@/features/forms/form-parts";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { fieldClass, labelClass } from "./asset-actions";
 import { dueText, itemName } from "./asset-form";
 import { CalibrationRow, CustomerLink, PersonLink, STATE, calibrationResult } from "./asset-tabs";
@@ -62,6 +63,7 @@ function CalibrationPage({ code }: { code: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the calibration" facts={6} left={[5, 6, 3]} right={[]} />}
         error={error?.message}
         errorTitle={error?.missing ? "This calibration does not exist" : undefined}
         backHref={error?.missing ? listBackHref("/fleet/calibration") : undefined}
@@ -201,7 +203,7 @@ function Calibration({ row, version, reload }: { row: FleetCalibrationDetail; ve
   );
 }
 
-const link = "font-sans text-[14px] text-[#D4D4D8] underline decoration-[#52525B] underline-offset-2 hover:decoration-current";
+const link = "page-link font-sans text-[14px] text-[#D4D4D8]";
 
 /** The gas it was checked with, this device's result and the next date; the form with every device on it is below. */
 function Gas({ row }: { row: FleetCalibrationDetail }) {

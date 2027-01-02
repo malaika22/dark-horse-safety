@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { paginate, parsePage } from '../../common/utils/pagination.util';
 import {
   yardDayRangeWhere,
   yardTodayYmd,
+  yardYmd,
 } from '../../common/utils/yard-time.util';
 import { isRealDay } from '../../common/validators/day.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -18,24 +20,30 @@ import {
   labelOf,
 } from '../common/fleet.util';
 import {
-  CO_STATUSES,
   coStatusOf,
-  coStatusWhere,
+  isFailResult,
+  latestChecks,
   ownedByWhere,
 } from './customer-owned-status';
 import {
   BulkReviewDto,
   CustomerOwnedListQueryDto,
+  NewCheckDto,
   SaveCustomerOwnedDto,
 } from './dto/customer-owned.dto';
 import { nextCode } from '../../common/services/next-code';
+import { isClientRecord } from '../../common/client-record';
+import { recordFormId } from '../../forms/form-records';
+import { listView } from '../common/list-view';
 
 type CustomerExtra = {
-  frequency?: string;
-  formName?: string;
   notes?: string;
   photoUrl?: string;
   operationalStatus?: string;
+  /** On a check added in the app: the first row of its device. */
+  deviceId?: string;
+  /** Who did the check, where it was added in the app. */
+  checkedBy?: string;
 };
 
 type EquipmentRow = Prisma.CustomerOwnedEquipmentGetPayload<{
@@ -44,6 +52,15 @@ type EquipmentRow = Prisma.CustomerOwnedEquipmentGetPayload<{
 
 const OUT_OF_SERVICE = 'OUT OF SERVICE';
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const up = (value: string) => asciiSafe(value.trim().toUpperCase());
+/** For comparing what was typed with what is stored. */
+const plain = (value: string | null) => up(value ?? '').replace(/\s+/g, ' ');
+
+/** The same day a year later; Feb 29 becomes Feb 28. */
+function yearAfter(ymd: string) {
+  const year = Number(ymd.slice(0, 4)) + 1;
+  return ymd.endsWith('-02-29') ? `${year}-02-28` : `${year}${ymd.slice(4)}`;
+}
 const withCustomer = { customer: { select: { name: true } } } as const;
 
 function customerOwnedStatusTone(status: CustomerOwnedStatus) {
@@ -107,13 +124,20 @@ export class CustomerOwnedService {
       serial: row.serial,
       reviewedAt: row.reviewedAt,
       reviewedBy: row.reviewedBy,
-      frequency: extra?.frequency ?? '',
-      formName: extra?.formName || row.formName || '',
+      formName: row.formName ?? '',
       submissionNumber: row.submissionNumber,
       deviceCount: row.deviceCount,
       notes: extra?.notes ?? '',
       photoUrl: extra?.photoUrl ?? '',
       operationalStatus: operational,
+      checkedBy: extra?.checkedBy ?? '',
+      /** From the client's files: only its customer, notes, picture and service state can be set beside it. */
+      clientRecord: isClientRecord('DEVICE', row),
+      // All 896 of the client's device rows come from its calibration forms.
+      formHref:
+        row.submissionNumber && isClientRecord('DEVICE', row)
+          ? `/forms/${encodeURIComponent(recordFormId('calibration', row.submissionNumber))}`
+          : null,
     };
   }
 
@@ -141,70 +165,9 @@ export class CustomerOwnedService {
     return rows.map((row) => row.id);
   }
 
-  private async save(dto: SaveCustomerOwnedDto, existing?: EquipmentRow) {
-    const up = (value: string) => asciiSafe(value.trim().toUpperCase());
-    const name = up(dto.name);
-    const customerName = up(dto.customerName);
-    const type = up(dto.type ?? '');
-    if (!name || !customerName || !type) {
-      throw new BadRequestException(
-        'Equipment name, type, and customer are required',
-      );
-    }
-    // A re-save of what the form showed keeps the client's own text (letter case, "·", the owner name as typed).
-    const norm = (value: string) => up(value).replace(/\s+/g, ' ');
-    const keep = (stored: string | null | undefined, typed: string) =>
-      existing && stored != null && norm(stored) === norm(typed)
-        ? stored
-        : typed;
-    const serial = dto.serial?.trim() ? up(dto.serial) : null;
-    const nextDue = dayOf(dto.nextDue);
-    const lastInspected = dayOf(dto.lastInspected);
-    const result = dto.lastResult?.trim() ? up(dto.lastResult) : null;
-    const sameOwner =
-      existing &&
-      (dto.customerId || null) === existing.customerId &&
-      (norm(existing.customerName) === norm(customerName) ||
-        (existing.customer &&
-          norm(existing.customer.name) === norm(customerName)));
-    const data = {
-      description: keep(existing?.description, name),
-      type: keep(existing?.type, type),
-      customerName: sameOwner ? existing.customerName : customerName,
-      customerId: dto.customerId || null,
-      serial: serial ? keep(existing?.serial, serial) : null,
-      wellSite: dto.location?.trim()
-        ? keep(existing?.wellSite, up(dto.location))
-        : '',
-      lastInspectionAt: lastInspected,
-      lastInspectionResult: result,
-      nextDueAt: nextDue,
-      status: coStatusOf({
-        lastInspectionResult: result,
-        reviewedAt: null,
-        nextDueAt: nextDue,
-      }),
-      customerOwned: true,
-      // A new inspection result or date needs its own review.
-      ...(existing &&
-      (existing.lastInspectionResult !== result ||
-        existing.lastInspectionAt?.getTime() !== lastInspected?.getTime())
-        ? { reviewedAt: null, reviewedBy: null }
-        : {}),
-    };
-    const row = existing
-      ? await this.prisma.customerOwnedEquipment.update({
-          where: { id: existing.id },
-          data,
-          include: withCustomer,
-        })
-      : await this.prisma.customerOwnedEquipment.create({
-          data: { ...data, code: await nextCode(this.prisma, 'customerOwned') },
-          include: withCustomer,
-        });
-    const extra: CustomerExtra = {
-      frequency: dto.frequency ? up(dto.frequency) : '',
-      formName: dto.formName ? up(dto.formName) : '',
+  private extraOf(dto: SaveCustomerOwnedDto, before: CustomerExtra = {}): CustomerExtra {
+    return {
+      ...before,
       notes: dto.notes ? asciiSafe(dto.notes.trim()) : '',
       photoUrl: /^https?:\/\//i.test(dto.photoUrl?.trim() ?? '')
         ? dto.photoUrl!.trim()
@@ -214,8 +177,6 @@ export class CustomerOwnedService {
           ? OUT_OF_SERVICE
           : 'ACTIVE',
     };
-    await this.writeExtra(row.id, extra);
-    return { data: this.mapRow(row, extra) };
   }
 
   private async findRow(id: string) {
@@ -230,12 +191,128 @@ export class CustomerOwnedService {
     return row;
   }
 
+  /** A device nobody has on file yet, with its first check when one was done. */
   async create(dto: SaveCustomerOwnedDto) {
-    return this.save(dto);
+    const [description, customerName] = [up(dto.name), up(dto.customerName)];
+    if (!description || !customerName)
+      throw new BadRequestException('The device and its customer are required');
+    const lastInspectionAt = dayOf(dto.lastInspected);
+    const lastInspectionResult = up(dto.lastResult ?? '') || null;
+    const nextDueAt = dayOf(dto.nextDue || (dto.lastInspected && yearAfter(dto.lastInspected)));
+    const row = await this.prisma.customerOwnedEquipment.create({
+      data: {
+        code: await nextCode(this.prisma, 'customerOwned'),
+        description,
+        type: up(dto.type ?? '') || null,
+        customerName,
+        customerId: dto.customerId || null,
+        serial: up(dto.serial ?? '') || null,
+        wellSite: up(dto.location ?? ''),
+        lastInspectionAt,
+        lastInspectionResult,
+        nextDueAt,
+        status: coStatusOf({ lastInspectionResult, reviewedAt: null, nextDueAt }),
+        customerOwned: true,
+      },
+      include: withCustomer,
+    });
+    const extra = this.extraOf(dto);
+    await this.writeExtra(row.id, extra);
+    return { data: this.mapRow(row, extra) };
   }
 
+  /**
+   * Corrects what a device is and whose it is. What a check found is never changed here: a new check is a record of its
+   * own (`addCheck`). On a row from the client's files only the customer link, notes, picture and service state change.
+   */
   async update(id: string, dto: SaveCustomerOwnedDto) {
-    return this.save(dto, await this.findRow(id));
+    const row = await this.findRow(id);
+    const typed = {
+      description: up(dto.name),
+      type: dto.type === undefined ? null : up(dto.type),
+      serial: up(dto.serial ?? ''),
+      wellSite: up(dto.location ?? ''),
+    };
+    const customerName = up(dto.customerName);
+    if (!typed.description || !customerName)
+      throw new BadRequestException('The device and its customer are required');
+    const differs = (was: string | null, now: string) => plain(was) !== plain(now);
+    const day = (value: Date | null) => value?.toISOString().slice(0, 10) ?? '';
+    if (
+      (dto.lastInspected !== undefined && dto.lastInspected !== day(row.lastInspectionAt)) ||
+      (dto.nextDue !== undefined && dto.nextDue !== day(row.nextDueAt)) ||
+      (dto.lastResult !== undefined && differs(row.lastInspectionResult, dto.lastResult))
+    )
+      throw new ConflictException('A check is never changed. Add a new check instead');
+    // A re-save of what the form showed keeps the text as it was typed (letter case, "·", the owner's name).
+    const changed = (Object.keys(typed) as Array<keyof typeof typed>).filter(
+      (key) => typed[key] !== null && differs(row[key], typed[key]!),
+    );
+    if (changed.length && isClientRecord('DEVICE', row))
+      throw new ConflictException({
+        code: 'CLIENT_RECORD',
+        message: "This device came from the client's forms: its name, type, serial and site stay as they were written",
+      });
+    const sameOwner =
+      (dto.customerId || null) === row.customerId &&
+      (!differs(row.customerName, customerName) ||
+        (row.customer !== null && !differs(row.customer.name, customerName)));
+    const data: Prisma.CustomerOwnedEquipmentUncheckedUpdateInput = {
+      ...Object.fromEntries(changed.map((key) => [key, typed[key] || (key === 'wellSite' ? '' : null)])),
+      ...(sameOwner
+        ? {}
+        : {
+            customerId: dto.customerId || null,
+            // The name written on the client's form stays on its row; the link says whose it is.
+            ...(isClientRecord('DEVICE', row) ? {} : { customerName }),
+          }),
+    };
+    const updated = Object.keys(data).length
+      ? await this.prisma.customerOwnedEquipment.update({ where: { id: row.id }, data, include: withCustomer })
+      : row;
+    const extra = this.extraOf(dto, (await this.extraMap([row.id])).get(row.id));
+    await this.writeExtra(row.id, extra);
+    return { data: this.mapRow(updated, extra) };
+  }
+
+  /** A new check of a device: a new row beside the older ones, which stay as they are. */
+  async addCheck(id: string, dto: NewCheckDto, by: string) {
+    const row = await this.findRow(id);
+    if (dto.date > yardTodayYmd()) throw new BadRequestException('The check date is still to come');
+    if (dto.nextDue && dto.nextDue <= dto.date)
+      throw new BadRequestException('The next check must be after this one');
+    const before = (await this.extraMap([row.id])).get(row.id) ?? {};
+    const lastInspectionAt = dayOf(dto.date);
+    // Yearly, as the client's own devices were loaded, unless another day is given.
+    const nextDueAt = dayOf(dto.nextDue || yearAfter(dto.date));
+    const check = await this.prisma.customerOwnedEquipment.create({
+      data: {
+        code: await nextCode(this.prisma, 'customerOwned'),
+        description: row.description,
+        type: row.type,
+        model: row.model,
+        serial: row.serial,
+        customerId: row.customerId,
+        customerName: row.customerName,
+        wellSite: dto.location === undefined ? row.wellSite : up(dto.location),
+        county: row.county,
+        customerOwned: true,
+        lastInspectionAt,
+        lastInspectionResult: dto.result,
+        nextDueAt,
+        status: coStatusOf({ lastInspectionResult: dto.result, reviewedAt: null, nextDueAt }),
+      },
+      include: withCustomer,
+    });
+    const extra: CustomerExtra = {
+      deviceId: before.deviceId ?? row.id,
+      checkedBy: asciiSafe(by),
+      notes: asciiSafe((dto.notes ?? '').trim()),
+      photoUrl: before.photoUrl ?? '',
+      operationalStatus: before.operationalStatus ?? 'ACTIVE',
+    };
+    await this.writeExtra(check.id, extra);
+    return { data: this.mapRow(check, extra) };
   }
 
   /** Only the operational status changes; the client's fields stay as they are. */
@@ -260,11 +337,8 @@ export class CustomerOwnedService {
     const today = yardTodayYmd();
     // Each filter is its own AND part, so search narrows the other filters instead of replacing them.
     const and: Prisma.CustomerOwnedEquipmentWhereInput[] = [
-      { archivedAt: null },
+      await latestChecks(this.prisma),
     ];
-    if (query.status === 'OUT_OF_SERVICE')
-      and.push({ id: { in: await this.outOfServiceIds() } });
-    else if (query.status) and.push(coStatusWhere(query.status, today));
     if (asset) {
       and.push({
         OR: [
@@ -282,9 +356,9 @@ export class CustomerOwnedService {
           to || '2999-12-31',
         ),
       );
-    if (query.customerId) {
+    // A customer's own page also takes devices typed with its name and linked to nobody.
+    if (query.customerId && query.customerName)
       and.push(ownedByWhere(query.customerId, query.customerName));
-    }
     if (q) {
       and.push({
         OR: [
@@ -296,6 +370,7 @@ export class CustomerOwnedService {
           { wellSite: { contains: q, mode: 'insensitive' } },
           { county: { contains: q, mode: 'insensitive' } },
           { model: { contains: q, mode: 'insensitive' } },
+          { submissionNumber: { contains: q, mode: 'insensitive' } },
         ],
       });
     }
@@ -314,31 +389,56 @@ export class CustomerOwnedService {
               : [{ nextDueAt: { sort: dir, nulls: 'last' } }];
     // id tie-break: rows sharing a due date never repeat or go missing across pages.
     const orderBy = [...primary, { id: 'asc' as const }];
-    const skip = (page - 1) * pageSize;
-    const [total, rows] = await this.prisma.$transaction([
-      this.prisma.customerOwnedEquipment.count({ where }),
+    // The status depends on today, so the filters run over a few columns of every device that fits the search.
+    const [found, outOfService] = await Promise.all([
       this.prisma.customerOwnedEquipment.findMany({
         where,
         orderBy,
-        skip,
-        take: pageSize,
-        include: withCustomer,
+        select: {
+          id: true, customerId: true, customerName: true, customer: { select: { name: true } }, formName: true,
+          lastInspectionAt: true, lastInspectionResult: true, nextDueAt: true, reviewedAt: true,
+        },
       }),
+      this.outOfServiceIds().then((ids) => new Set(ids)),
     ]);
+    const { rows: fitting, choices } = listView(
+      found,
+      { ...query, customer: query.customerName ? undefined : query.customerId },
+      {
+        status: (row) => [coStatusOf(row, today), ...(outOfService.has(row.id) ? ['OUT_OF_SERVICE'] : [])],
+        customer: (row) => [
+          row.customerId
+            ? { value: row.customerId, label: row.customer?.name ?? row.customerName }
+            : { value: 'NONE', label: 'NOT LINKED' },
+        ],
+        result: (row) => [!row.lastInspectionResult ? 'NONE' : isFailResult(row.lastInspectionResult) ? 'FAIL' : 'PASS'],
+        year: (row) => [row.lastInspectionAt ? yardYmd(row.lastInspectionAt).slice(0, 4) : 'NONE'],
+        form: (row) => [row.formName || 'NONE'],
+      },
+    );
+    const ids = fitting.slice((page - 1) * pageSize, page * pageSize).map((row) => row.id);
+    const full = new Map(
+      (await this.prisma.customerOwnedEquipment.findMany({ where: { id: { in: ids } }, include: withCustomer })).map((row) => [row.id, row]),
+    );
+    const rows = ids.flatMap((id) => full.get(id) ?? []);
+    const total = fitting.length;
     const [extras, sites] = await Promise.all([
       this.extraMap(rows.map((row) => row.id)),
       this.siteIds(rows),
     ]);
     return {
-      data: paginate(
-        rows.map((r) => ({
-          ...this.mapRow(r, extras.get(r.id), today),
-          locationId: sites.get(siteKey(r)) ?? null,
-        })),
-        total,
-        page,
-        pageSize,
-      ),
+      data: {
+        ...paginate(
+          rows.map((r) => ({
+            ...this.mapRow(r, extras.get(r.id), today),
+            locationId: sites.get(siteKey(r)) ?? null,
+          })),
+          total,
+          page,
+          pageSize,
+        ),
+        choices,
+      },
     };
   }
 
@@ -367,59 +467,6 @@ export class CustomerOwnedService {
     return ids;
   }
 
-  async kpi() {
-    const today = yardTodayYmd();
-    const [counts, [owners]] = await Promise.all([
-      this.prisma.$transaction(
-        CO_STATUSES.map((status) =>
-          this.prisma.customerOwnedEquipment.count({
-            where: {
-              AND: [{ archivedAt: null }, coStatusWhere(status, today)],
-            },
-          }),
-        ),
-      ),
-      // Owners: the linked CRM customers, plus typed names with no link.
-      this.prisma.$queryRaw<Array<{ n: number }>>`
-        SELECT count(DISTINCT COALESCE("customerId", 'name:' || lower(trim("customerName"))))::int AS n
-        FROM "CustomerOwnedEquipment" WHERE "archivedAt" IS NULL`,
-    ]);
-    const countOf = (status: (typeof CO_STATUSES)[number]) =>
-      counts[CO_STATUSES.indexOf(status)] ?? 0;
-    const assetCount = counts.reduce((sum, n) => sum + n, 0);
-
-    return {
-      data: {
-        total: assetCount,
-        cells: [
-          {
-            title: 'Overdue',
-            value: String(countOf('OVERDUE')),
-            meta: 'PAST INSPECTION DUE DATE',
-            filterKey: 'OVERDUE',
-          },
-          {
-            title: 'Expiring Soon',
-            value: String(countOf('EXPIRING')),
-            meta: 'WITHIN 30 DAYS',
-            filterKey: 'EXPIRING',
-          },
-          {
-            title: 'Needs Review',
-            value: String(countOf('NEEDS_REVIEW')),
-            meta: 'FAILED OR NO DUE DATE',
-            filterKey: 'NEEDS_REVIEW',
-          },
-          {
-            title: 'Customers',
-            value: String(owners?.n ?? 0),
-            meta: `${assetCount} REGISTERED ASSETS`,
-          },
-        ],
-      },
-    };
-  }
-
   async bulkMarkReviewed(dto: BulkReviewDto, reviewer: string) {
     if (!dto.ids?.length) throw new BadRequestException('ids required');
     // Reviewing clears "needs review" for a failed inspection; the due date still decides overdue / expiring.
@@ -440,10 +487,30 @@ export class CustomerOwnedService {
     };
   }
 
+  /** Every check of the device this row is about, newest first. */
+  private async checksOf(id: string) {
+    const ids = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT e.id FROM "CustomerOwnedEquipment" e LEFT JOIN "FleetCustomerOwnedExtra" x ON x."equipmentId" = e.id
+      WHERE e."archivedAt" IS NULL AND COALESCE(x.extra->>'deviceId', e.id) =
+        COALESCE((SELECT extra->>'deviceId' FROM "FleetCustomerOwnedExtra" WHERE "equipmentId" = ${id}), ${id})`;
+    const rows = await this.prisma.customerOwnedEquipment.findMany({
+      where: { id: { in: ids.map((one) => one.id) } },
+      orderBy: [{ lastInspectionAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'asc' }],
+      include: withCustomer,
+    });
+    const extras = await this.extraMap(rows.map((one) => one.id));
+    return rows.map((one) => {
+      const { id, code, lastInspectionAt, lastInspectionResult, nextDueAt, checkedBy, notes, formHref, submissionNumber } = this.mapRow(one, extras.get(one.id));
+      return { id, code, lastInspectionAt, lastInspectionResult, nextDueAt, checkedBy, notes, formHref, submissionNumber };
+    });
+  }
+
   async getById(id: string) {
     const row = await this.findRow(id);
-    const [extras, [brand], sites] = await Promise.all([
+    const [extras, checks, sites, [brand]] = await Promise.all([
       this.extraMap([row.id]),
+      this.checksOf(row.id),
+      this.siteIds([row]),
       // No model on the source forms; the device's brand is on the client's calibration forms, by serial.
       row.model || !row.serial
         ? Promise.resolve([] as Array<{ brand: string }>)
@@ -453,16 +520,16 @@ export class CustomerOwnedService {
               AND upper(trim(payload->>'device_serial')) = upper(trim(${row.serial}))
               AND COALESCE(payload->'fields'->>'BRAND', '') <> ''
             ORDER BY payload->>'submission_date' DESC LIMIT 1`,
-      this.siteIds([row]),
     ]);
     const data = this.mapRow(row, extras.get(row.id));
     return {
       data: {
         ...data,
-        locationId: sites.get(siteKey(row)) ?? null,
         model:
           data.model ??
           (brand ? asciiSafe(brand.brand.trim().toUpperCase()) : null),
+        locationId: sites.get(siteKey(row)) ?? null,
+        checks,
       },
     };
   }

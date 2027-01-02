@@ -8,9 +8,6 @@ import {
   DashboardFilterTabs,
   DashboardModal,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardDateInput,
 } from "@dark-horse-safety/ui";
@@ -18,11 +15,12 @@ import { fleetApi, type FleetAsset, type FleetRentalReport } from "@/lib/fleet-a
 import { CalibrationWarning } from "./asset-actions";
 import { fleetBadgeTone } from "./fleet-ui";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useDebouncedValue, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate, formatYardDateTime, yardTodayYmd } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton, PanelBones } from "@/features/loading/skeletons";
 
 const field =
   "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
@@ -222,7 +220,17 @@ export function CheckoutPage() {
     }
   }
 
-  if (loading || !reports) return <PageLoader />;
+  if (loading || !reports)
+    return (
+      <ListSkeleton what="the checkouts" className="space-y-4 bg-shell p-5" heading tiles={4} filters={0}>
+        <div className="grid gap-3 xl:grid-cols-4">
+          <PanelBones icon={false} lines={6} />
+          <PanelBones icon={false} lines={6} className="max-xl:hidden" />
+          <PanelBones icon={false} lines={6} className="max-xl:hidden" />
+          <PanelBones icon={false} lines={6} className="max-xl:hidden" />
+        </div>
+      </ListSkeleton>
+    );
 
   const columnTabs = [
     { id: "available", label: `Available · ${available.length}` },
@@ -255,30 +263,14 @@ export function CheckoutPage() {
         ) : null}
       </div>
 
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Available to check out"
-            value={String(available.length)}
-            meta={blocked ? `${blocked} CAN'T BE ISSUED` : "READY TO ISSUE"}
-          />
-          <DashboardStatCell
-            title="Checked out"
-            value={String(out.length + reportOut.length)}
-            meta={reportOut.length ? `${out.length} IN APP · ${reportOut.length} ON FORMS` : "ON A TECHNICIAN"}
-          />
-          <DashboardStatCell
-            title="Overdue return"
-            value={String(overdue.length)}
-            meta={overdue[0]?.checkoutDue ? `OLDEST DUE ${formatYardDate(overdue[0].checkoutDue)}` : "NONE PAST DUE"}
-          />
-          <DashboardStatCell
-            title="Check-ins"
-            value={String(returned.length + returnsTotal)}
-            meta={`${returned.length} IN APP · ${returnsTotal} ON FORMS`}
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "done", label: "Available to check out", value: String(available.length), note: blocked ? `${blocked} can't be issued` : "Ready to issue" },
+          { kind: "person", label: "Checked out", value: String(out.length + reportOut.length), note: reportOut.length ? `${out.length} in app · ${reportOut.length} on forms` : "On a technician" },
+          { kind: "problem", label: "Overdue return", value: String(overdue.length), note: overdue[0]?.checkoutDue ? `Oldest due ${formatYardDate(overdue[0].checkoutDue)}` : "None past due", tone: "act" },
+          { kind: "equipment", label: "Check-ins", value: String(returned.length + returnsTotal), note: `${returned.length} in app · ${returnsTotal} on forms` },
+        ]}
+      />
 
       {available.length ? (
         <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
@@ -412,7 +404,7 @@ export function CheckoutPage() {
                   ) : null}
                   <button
                     type="button"
-                    className="font-sans text-[12px] uppercase text-[#8EB4FF]"
+                    className="page-link font-sans text-[12px] uppercase text-[#E4E4E7]"
                     onClick={() => router.push(`/fleet/assets/${encodeURIComponent(row.assetCode)}`)}
                   >
                     View
@@ -664,7 +656,7 @@ function ReportCard({ report, label, onView }: { report: FleetRentalReport; labe
         <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">Condition · {report.condition}</p>
       ) : null}
       {onView ? (
-        <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={onView}>
+        <button type="button" className="page-link font-sans text-[12px] uppercase text-[#E4E4E7]" onClick={onView}>
           View
         </button>
       ) : null}

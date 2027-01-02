@@ -17,6 +17,7 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { crmApi } from "@/lib/crm-api";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 function badgeTone(value: string): DashboardBadgeVariant {
   const text = value.toUpperCase();
@@ -118,13 +119,13 @@ export function ComplianceDocumentDetailPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Compliance document {id} doesn&apos;t exist.</p>
-        <Link href={listBackHref(LIST)} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to Safety Forms</Link>
+        <Link href={listBackHref(LIST)} className="page-link text-[13px] uppercase text-[#C8C8C8]">Back to Safety Forms</Link>
       </div>
     );
   }
 
   if (!doc) {
-    return <LoadPage what="document" failure={failure} />;
+    return <LoadPage what="document" failure={failure} skeleton={<RecordSkeleton what="the document" look="page" facts={0} left={[9]} right={[5, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
   const detail = doc.detail;
   const links = doc.links;

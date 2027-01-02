@@ -8,6 +8,7 @@ import { RecordEmpty, RecordLink, RecordPanel, RecordRows } from "@/features/rec
 import { agoWords, awayWords, clockText, sentWords, type LastPositions } from "@/lib/last-positions";
 import { operationsApi, type DispatchFilters } from "@/lib/operations-api";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
+import { MapBones, Skeleton } from "@/features/loading/skeletons";
 
 const PERSON = "#ACEBCE";
 const SITE = "#6EA8FE";
@@ -113,7 +114,7 @@ export function DispatchMap({ day, week, onDay, filters, version, onClearFilters
       </div>
 
       {!shown ? (
-        <RecordLoad what="the last known positions" error={error} onRetry={reload} />
+        <RecordLoad what="the last known positions" error={error} onRetry={reload} skeleton={<Skeleton what="the last known positions"><MapBones /></Skeleton>} />
       ) : !shown.jobs.length && !shown.technicians.length ? (
         onClearFilters ? (
           <RecordEmpty bare icon="document" title={`No job on ${dayName} matches`} why="The search and filters above leave no job on this day." action={{ label: "Clear search and filters", onClick: onClearFilters }} />

@@ -15,10 +15,11 @@ import {
   yardTodayYmd,
   yardYmd,
 } from "@/lib/yard-time";
-import { activityKind, activityPurpose } from "@/lib/sales-activity-words";
+import { activityKind, activityPurpose, wordKind } from "@/lib/sales-activity-words";
 import type { SelectOption } from "@/lib/use-crm-lookups";
 import { EmptyLine, RecordLink, RecordPanel, RecordRows, RelatedRow } from "@/features/records/record-parts";
-import { PageLoader } from "@/features/loading/brand-loader";
+import { KindDot } from "@/features/records/kinds";
+import { CalendarBones, Skeleton } from "@/features/loading/skeletons";
 import {
   EventDetailPopover,
   NewActivityModal,
@@ -65,10 +66,10 @@ const KIND_STYLE: Record<
   EventKind,
   { bg: string; border: string; label: string; solid: boolean }
 > = {
-  CALL: { bg: "#1F3A2E", border: "#22C55E", label: "Call", solid: true },
-  VISIT: { bg: "#3A2E1A", border: "#CAC897", label: "Visit", solid: true },
-  MEETING: { bg: "#3A1515", border: "#A33B3B", label: "Meeting", solid: true },
-  EMAIL: { bg: "#172A3A", border: "#60A5FA", label: "Email", solid: true },
+  CALL: { bg: "#0D2B26", border: "#00A888", label: "Call", solid: true },
+  VISIT: { bg: "#16273A", border: "#338CED", label: "Visit", solid: true },
+  MEETING: { bg: "#25223A", border: "#9887EF", label: "Meeting", solid: true },
+  EMAIL: { bg: "#30240D", border: "#D28E05", label: "Email", solid: true },
   TASK: { bg: "transparent", border: "#38BDF8", label: "Task", solid: false },
   OTHER: { bg: "#18181B", border: "#27272A", label: "Other", solid: true },
 };
@@ -333,6 +334,11 @@ function EventCard({
             <span className="truncate">{ev.title}</span>
           </p>
           <p className="mt-1 truncate font-sans text-[12px] uppercase text-[#E4E4E7]/80">
+            {isTask ? null : (
+              <span className="mr-1.5 inline-block">
+                <KindDot kind={wordKind(ev.kindLabel)} />
+              </span>
+            )}
             {ev.kindLabel}
             {ev.timeLabel ? ` · ${ev.timeLabel}` : ""}
             {isConflict ? " · Conflict" : ""}
@@ -871,7 +877,9 @@ export function SalesCalendar({
       ) : null}
 
       {loading ? (
-        <PageLoader className="min-h-[50vh]" label="Loading calendar" />
+        <Skeleton what="the calendar">
+          <CalendarBones lead days={days.length} />
+        </Skeleton>
       ) : (
         <div className="overflow-hidden rounded-lg border-[0.5px] border-divider bg-panel">
           <div className="overflow-x-auto [-ms-overflow-style:auto] [scrollbar-width:thin]">

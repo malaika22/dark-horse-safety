@@ -33,11 +33,10 @@ export const STATE: Record<FleetCheckState, { label: string; variant: DashboardB
   none: { label: "Not recorded", variant: "neutral" },
 };
 
-export const TEXT_BUTTON = "font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]";
-
-export function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+/** Opens a tab or list. `stays`: does something right here instead. */
+export function TextButton({ onClick, stays, children }: { onClick: () => void; stays?: boolean; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className={TEXT_BUTTON}>
+    <button type="button" onClick={onClick} className={cn("font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]", stays ? "action-link" : "page-link")}>
       {children}
     </button>
   );
@@ -688,7 +687,7 @@ export function PhotosTab({ asset, version, none }: TabProps & { none: RecordEmp
     {!others ? null : url.photoPage ? (
       <OtherPhotos asset={asset} version={version} page={pageOf(url.photoPage)} onPage={(page) => setUrl({ photoPage: String(page) })} />
     ) : (
-      <TextButton onClick={() => setUrl({ photoPage: "1" })}>
+      <TextButton stays onClick={() => setUrl({ photoPage: "1" })}>
         {`${others.toLocaleString("en-US")} ${own.length ? "more " : ""}${others === 1 ? "picture" : "pictures"} from forms that list this asset`}
       </TextButton>
     )}
@@ -751,7 +750,7 @@ export function NotesTab({ asset }: { asset: FleetAssetOverview }) {
           <RelatedRow
             title={
               doc.url ? (
-                <a href={doc.url} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                <a href={doc.url} target="_blank" rel="noreferrer" className="page-link break-all">
                   {doc.name}
                 </a>
               ) : (

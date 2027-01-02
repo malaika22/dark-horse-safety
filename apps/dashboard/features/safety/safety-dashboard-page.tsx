@@ -3,12 +3,13 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { DashboardPanel, DashboardToolbarButton, rowLinkProps } from "@dark-horse-safety/ui";
-import { Alert02Icon, Calendar03Icon, Cancel01Icon, Certificate01Icon, CheckListIcon, Clock01Icon, EyeIcon, FileUnknownIcon, FileValidationIcon, Search01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { formatYardDate, formatYardTime } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { safetyRecordsApi, type SafetyDashboard } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
-import { AMBER, GREEN, GREY, Legend, Pill, RED, SectionHead, SegBar, StatCard } from "@/features/dashboard/cockpit-ui";
+import { AMBER, GREEN, GREY, Legend, Pill, RED, SectionHead, SegBar } from "@/features/dashboard/cockpit-ui";
+import { LineBones, SectionBones, Skeleton, TableBones, TileBones } from "@/features/loading/skeletons";
+import { FigureTiles } from "@/features/records/figures";
 import { LogIncidentDialog } from "./log-incident-dialog";
 
 /** Safety & Compliance → Safety Dashboard (Figma 98018:84959). */
@@ -23,10 +24,17 @@ function statusTone(s: string): "green" | "amber" | "red" | "grey" {
   return "green";
 }
 
-function leadTone(value: string): string {
-  const n = parseFloat(value);
-  if (Number.isNaN(n)) return "#E4E4E7";
-  return value.includes("%") ? (n >= 80 ? GREEN : AMBER) : AMBER;
+function SafetyDashboardSkeleton() {
+  return (
+    <Skeleton what="the safety dashboard" look="page">
+      <SectionBones><TileBones kind="dashboard" count={4} /></SectionBones>
+      <SectionBones><DashboardPanel className="p-4"><LineBones lines={2} /></DashboardPanel></SectionBones>
+      <SectionBones><TileBones kind="dashboard" count={4} /></SectionBones>
+      <SectionBones><DashboardPanel className="p-4"><LineBones lines={5} /></DashboardPanel></SectionBones>
+      <SectionBones><TableBones cols={7} rows={6} /></SectionBones>
+      <SectionBones><TileBones kind="dashboard" count={4} /></SectionBones>
+    </Skeleton>
+  );
 }
 
 export function SafetyDashboardPage() {
@@ -56,13 +64,7 @@ export function SafetyDashboardPage() {
     [router, loadedAt],
   );
 
-  if (!data) {
-    return (
-      <div className="overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Loading safety dashboard...</p>
-      </div>
-    );
-  }
+  if (!data) return <SafetyDashboardSkeleton />;
 
   const { record, incidents, leading, documents, behaviours } = data;
   const maxCount = Math.max(1, ...behaviours.items.map((b) => b.count));
@@ -84,13 +86,15 @@ export function SafetyDashboardPage() {
       {/* recordable safety record */}
       <section>
         <SectionHead title="Recordable safety record" href="/safety/incidents" action="View incidents" />
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={Calendar03Icon} title="Days since last recordable" value={record.daysSince ?? "—"} tone={AMBER} meta={record.daysSince == null ? "No incident marked recordable" : `Since ${record.since}`} />
-          <StatCard icon={Shield01Icon} title="TRIR" value={rate(record.trir)} meta={rateMeta(record.recordables, "recordables")} />
-          <StatCard icon={Alert02Icon} title="Recordables YTD" value={record.ytd} meta={`Of ${incidents.logged} incidents logged this year`} />
-          <StatCard icon={Search01Icon} title="DART" value={rate(record.dart)} meta={rateMeta(record.dartCases, "DART cases")} />
-        </div>
-        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="mt-2 text-left font-sans text-[12px] uppercase leading-4 text-[#A1A1AA] underline-offset-2 hover:underline">
+        <FigureTiles
+          tiles={[
+            { kind: "date", label: "Days since last recordable", value: String(record.daysSince ?? "—"), notes: [record.daysSince == null ? "No incident marked recordable" : `Since ${record.since}`] },
+            { kind: "rate", label: "TRIR", value: rate(record.trir), notes: [rateMeta(record.recordables, "recordables")] },
+            { kind: "problem", label: "Recordables YTD", value: String(record.ytd), notes: [`Of ${incidents.logged} incidents logged this year`] },
+            { kind: "rate", label: "DART", value: rate(record.dart), notes: [rateMeta(record.dartCases, "DART cases")] },
+          ]}
+        />
+        <button type="button" aria-expanded={formula} onClick={() => setFormula((value) => !value)} className="action-link mt-2 text-left font-sans text-[12px] uppercase leading-4">
           {formula ? "Hide" : "Show"} how TRIR and DART are worked out
         </button>
         {formula ? (
@@ -117,12 +121,14 @@ export function SafetyDashboardPage() {
       {/* leading indicators */}
       <section>
         <SectionHead title="Leading indicators · what prevents the next one" href="/safety/bbs" action="View BBS" />
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={EyeIcon} title="BBS submitted" value={leading.bbs} tone={AMBER} meta={bbsMissing != null ? `${bbsMissing} staff missing · cycle ${leading.cycle ?? "—"}` : undefined} href="/safety/bbs" />
-          <StatCard icon={CheckListIcon} title="Inspections" value={leading.inspections} tone={leadTone(leading.inspections)} meta={`Completion · cycle ${leading.cycle ?? "—"}`} href="/fleet/inspections" />
-          <StatCard icon={Certificate01Icon} title="Training enrolled" value={leading.training} tone={GREEN} meta="Payroll staff with a training record" href="/hr/training" />
-          <StatCard icon={Cancel01Icon} title="JSA rejected" value={leading.jsaRejected} tone={AMBER} meta="All time" href="/safety/filed-forms?status=REJECTED" />
-        </div>
+        <FigureTiles
+          tiles={[
+            { kind: "safety", label: "BBS submitted", value: leading.bbs, to: "/safety/bbs", notes: [bbsMissing != null ? `${bbsMissing} staff missing · cycle ${leading.cycle ?? "—"}` : null] },
+            { kind: "equipment", label: "Inspections", value: leading.inspections, to: "/fleet/inspections", notes: [`Completion · cycle ${leading.cycle ?? "—"}`] },
+            { kind: "training", label: "Training enrolled", value: leading.training, to: "/hr/training", notes: ["Payroll staff with a training record"] },
+            { kind: "stopped", label: "JSA rejected", value: String(leading.jsaRejected), to: "/safety/filed-forms?status=REJECTED", notes: ["All time"] },
+          ]}
+        />
       </section>
 
       {/* BBS pattern */}
@@ -185,12 +191,14 @@ export function SafetyDashboardPage() {
       {/* compliance documents */}
       <section>
         <SectionHead title="Compliance documents · cycle" href={DOCUMENTS} action="View documents" />
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={FileValidationIcon} title="Submitted" value={documents.submitted.split(" ")[0]} tone={GREEN} meta={documents.submitted.split(" ").slice(1).join(" ")} href={DOCUMENTS} />
-          <StatCard icon={Alert02Icon} title="Missing" value={documents.missing} tone={RED} meta="Work orders with no forms · block payroll" href={DOCUMENTS} />
-          <StatCard icon={Clock01Icon} title="Expiring" value={documents.expiring} tone={AMBER} meta="Calibration and permits" href="/safety/filed-forms?problem=expiring" />
-          <StatCard icon={FileUnknownIcon} title="WO mismatch" value={documents.mismatch} meta="Wrong work order reference" href="/safety/filed-forms?problem=mismatch" />
-        </div>
+        <FigureTiles
+          tiles={[
+            { kind: "done", label: "Submitted", value: documents.submitted.split(" ")[0] ?? "—", to: DOCUMENTS, notes: [documents.submitted.split(" ").slice(1).join(" ")] },
+            { kind: "problem", label: "Missing", value: String(documents.missing), act: true, to: DOCUMENTS, notes: ["Work orders with no forms · block payroll"] },
+            { kind: "waiting", label: "Expiring", value: String(documents.expiring), act: true, to: "/safety/filed-forms?problem=expiring", notes: ["Calibration and permits"] },
+            { kind: "job", label: "WO mismatch", value: String(documents.mismatch), to: "/safety/filed-forms?problem=mismatch", notes: ["Wrong work order reference"] },
+          ]}
+        />
       </section>
 
       <LogIncidentDialog open={logOpen} onClose={() => setLogOpen(false)} />

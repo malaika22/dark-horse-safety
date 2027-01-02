@@ -9,12 +9,12 @@ import { yardYmd } from '../../common/utils/yard-time.util';
 import { AssetsService } from '../assets/assets.service';
 import { latestCalibrations } from '../calibration/calibration-now';
 import { CalStatus, calStatusOf } from '../calibration/calibration-status';
-import { coStatusWhere } from '../customer-owned/customer-owned-status';
+import { coStatusWhere, latestChecks } from '../customer-owned/customer-owned-status';
 import { inspectionListWhere, inspectionOrder, InspectionsService } from '../inspections/inspections.service';
 import { NOT_CLOSED, RepairRequestsService } from '../repair-requests/repair-requests.service';
 import { TrucksService } from '../trucks/trucks.service';
 import { currentTrucks, equipmentOn, loadFleetPlaces, loadTruckForms, truckCards, truckStatus } from '../trucks/trucks.snapshot';
-import { isUnconfirmed, statusWhere } from '../unaccounted/unaccounted.service';
+import { isUnconfirmed } from '../unaccounted/unaccounted.service';
 import { byType, calibrationClock, inspectionMonths, SHORT, unusable, type InspectionMonth } from './fleet-summary';
 
 function ageLabel(from: Date) {
@@ -84,10 +84,8 @@ export class FleetDashboardService {
       // Latest calibration per asset, status worked out from Texas today (same rule as the Calibration screen).
       latestCalibrations(this.prisma),
       this.inspections.openCount(),
-      this.prisma.customerOwnedEquipment.count({ where: { archivedAt: null } }),
-      this.prisma.customerOwnedEquipment.count({
-        where: { AND: [{ archivedAt: null }, coStatusWhere('NEEDS_REVIEW')] },
-      }),
+      latestChecks(this.prisma).then((where) => this.prisma.customerOwnedEquipment.count({ where })),
+      latestChecks(this.prisma).then((where) => this.prisma.customerOwnedEquipment.count({ where: { AND: [where, coStatusWhere('NEEDS_REVIEW')] } })),
       this.prisma.fleetInspection.findMany({
         where: { archivedAt: null, result: 'FAILED' },
         orderBy: { updatedAt: 'desc' },
@@ -364,8 +362,8 @@ export class FleetDashboardService {
       }),
       // The rows and the order the Missing or not confirmed tab of Assets opens with.
       this.prisma.unaccountedAsset.findMany({
-        where: { archivedAt: null, ...statusWhere() },
-        orderBy: [{ markedMissingAt: 'desc' }, { id: 'asc' }],
+        where: { archivedAt: null, status: { not: 'RECOVERED' } },
+        orderBy: [{ markedMissingAt: 'asc' }, { id: 'asc' }],
         select: { id: true, assetCode: true, assetLabel: true, lastTruck: true, markedMissingAt: true, status: true, history: true },
       }),
       latestCalibrations(this.prisma),

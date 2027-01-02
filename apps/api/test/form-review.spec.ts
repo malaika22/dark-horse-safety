@@ -7,6 +7,7 @@ import { yardTodayYmd } from '../src/common/utils/yard-time.util';
 import { JobFlowService, technicianUser } from '../src/crm/work-orders/job-flow.service';
 import * as notices from '../src/mobile/notices';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { restoreSaved } from '../src/safety/records/safety-store';
 import { createDatabaseTestApp, describeWithDatabase } from './test-app';
 import { signInAs } from './test-users';
 
@@ -79,6 +80,8 @@ describeWithDatabase('approve or return a filed form', () => {
   beforeAll(async () => {
     app = await createDatabaseTestApp();
     prisma = app.get(PrismaService);
+    // Safety writes wait for the saved records.
+    await restoreSaved(prisma);
     boss = await signInAs(app, 'SUPERVISOR');
     phone = { one: await signInAs(app, 'TECHNICIAN'), two: await signInAs(app, 'TECHNICIAN_2') };
     one = (await prisma.employee.findUniqueOrThrow({ where: { code: 'QA-TECH-ONE' }, select: { id: true, userId: true } })) as typeof one;
@@ -95,7 +98,7 @@ describeWithDatabase('approve or return a filed form', () => {
       const forms = { formId: { in: [formId, clientFormId] } };
       const submissions = (await prisma.safetyFormSubmission.findMany({ where: forms, select: { id: true } })).map((row) => row.id);
       await prisma.mobileNotification.deleteMany({ where: { userId: one.userId, createdAt: { gte: started } } });
-      await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...submissions] } } });
+      await prisma.recordEvent.deleteMany({ where: { recordId: { in: [...jobIds, ...submissions, formId] } } });
       await prisma.safetyFormSubmission.deleteMany({ where: forms });
       await prisma.safetyForm.deleteMany({ where: { id: { in: [formId, clientFormId] } } });
       await prisma.salesTicket.deleteMany({ where: { customerId } });
@@ -433,7 +436,9 @@ describeWithDatabase('approve or return a filed form', () => {
   });
 
   it('a save that would empty a form is refused, and a new title leaves its questions alone', async () => {
-    const save = (body: object) => call(boss, 'patch', `/safety/forms/${formId}`, body);
+    // The form is on the phones, so only an admin changes it.
+    const admin = await signInAs(app, 'ADMIN');
+    const save = (body: object) => call(admin, 'patch', `/safety/forms/${formId}`, body);
     expect((await save({ sections: [] })).status).toBe(409);
     ok(await save({ title: `${tag} JSA` }));
     const template = ok(await call(phone.one, 'get', `/mobile/v1/forms/${formId}/template`)) as { definition: { sections: Array<{ fields: unknown[] }> } };

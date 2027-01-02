@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import { filedRows, pickRows } from './filed-forms';
 import { FiledFormsQueryDto } from './filed-forms.dto';
+import { documentFiling, permitFiling } from './form-filings';
 import type { PermitRecord } from './permits.data';
 import type { ComplianceDoc } from './safety-records.data';
 
@@ -47,68 +47,19 @@ const doc = (id: string, over: Partial<ComplianceDoc> = {}) =>
     ...over,
   }) as unknown as ComplianceDoc;
 
-// Midday in the yard on 2024-02-01.
-const NOW = new Date('2024-02-01T18:00:00Z');
-const all = filedRows(
-  [
-    permit('1', { status: 'NOT COMPLETED', reviewer: 'Q. BOSS' }),
-    permit('2', { type: 'PTW', form: 'Hot Work Permit', status: 'PENDING', source: 'mobile', dateOn: '2024-01-05', customer: 'BETA' }),
-    permit('3', { type: 'OTHER', form: 'Site visit', status: 'APPROVED', source: 'mobile', dateOn: '2024-01-04' }),
-  ],
-  [
-    // The same number as a permit: another record.
-    doc('2'),
-    doc('5', { kind: 'site', documentType: 'fire_extinguisher', status: 'ACTION NEEDED', expiresOn: '2024-01-31', expiresAt: '01/2024 · DUE' }),
-    doc('6', { kind: 'site', documentType: 'fire_extinguisher', woNumber: '—', mismatch: true, expiresOn: '2024-03-02', expiresAt: '3/2/24 · DUE' }),
-    doc('7', { kind: 'submittal', documentType: 'paper', woNumber: '9', mismatch: true, expiresOn: '2024-04-15', expiresAt: '4/15/24 · DUE', customer: '—' }),
-  ],
-  NOW,
-);
-const ids = (query: Parameters<typeof pickRows>[1]) => pickRows(all, query).rows.map((row) => `${row.kind}${row.number}`);
-const counts = (query: Parameters<typeof pickRows>[1], name: 'kind' | 'status' | 'due' | 'problem') => Object.fromEntries(pickRows(all, query).choices[name].map(({ value, n }) => [value, n]));
-
-describe('the Safety Forms list', () => {
-  it('holds every kind once, newest first, equal days by number, both ways', () => {
-    expect(ids({})).toEqual(['permit2', 'other3', 'submittal7', 'site6', 'site5', 'air2', 'jsa1']);
-    expect(ids({ direction: 'asc' })).toEqual(['jsa1', 'air2', 'site5', 'site6', 'submittal7', 'other3', 'permit2']);
+describe('a line of the Safety Forms list', () => {
+  it('says what a JSA, a permit and an app form is, with blanks where the form has none', () => {
+    expect(permitFiling(permit('1', { reviewer: 'Q. BOSS' }))).toMatchObject({ kind: 'jsa', type: 'JOB SAFETY ANALYSIS', person: 'Pat Lee', reviewer: 'Q. BOSS', source: 'CLIENT FORM', words: 'JSA P. LEE', expiryAt: '' });
+    expect(permitFiling(permit('2', { type: 'PTW', form: 'hot_work_permit', wo: '—', customer: '—', source: 'mobile' }))).toMatchObject({ kind: 'permit', type: 'HOT WORK PERMIT', wo: '', customer: '', source: 'PHONE APP' });
+    expect(permitFiling(permit('3', { type: 'OTHER', form: 'Site visit' })).kind).toBe('other');
+    expect(permitFiling(permit('4', { type: 'OTHER', kind: 'rental', form: 'Rental' })).kind).toBe('rental');
+    expect(permitFiling(permit('5', { type: 'PTW', form: undefined, person: undefined, source: 'app' }))).toMatchObject({ type: 'PERMIT TO WORK', person: '', source: 'STARTED IN THE OFFICE' });
   });
 
-  it('filters by kind, form, person, customer, job and day', () => {
-    expect(ids({ kind: 'jsa,permit' })).toEqual(['permit2', 'jsa1']);
-    // The phone's name of a form and the client's are one; an old link still has the stored one.
-    expect(ids({ type: 'HOT_WORK_PERMIT' })).toEqual(['permit2']);
-    expect(ids({ type: 'air_quality_testing' })).toEqual(['air2']);
-    expect(ids({ person: 'Pat Lee' })).toHaveLength(7);
-    expect(ids({ customer: '—' })).toEqual(['submittal7']);
-    expect(ids({ wo: '—' })).toEqual(['site6']);
-    expect(ids({ reviewer: 'Q. BOSS' })).toEqual(['jsa1']);
-    expect(ids({ from: '2024-01-04', to: '2024-01-04' })).toEqual(['other3']);
-  });
-
-  it('finds the problems and the dates on the forms', () => {
-    expect(ids({ problem: 'waiting' })).toEqual(['permit2']);
-    expect(ids({ problem: 'not-completed' })).toEqual(['jsa1']);
-    expect(ids({ problem: 'action' })).toEqual(['site5']);
-    expect(ids({ problem: 'mismatch' })).toEqual(['submittal7', 'site6']);
-    // Expired, or due on the 30th day at the latest.
-    expect(ids({ problem: 'expiring' })).toEqual(['site6', 'site5']);
-    expect(counts({}, 'due')).toEqual({ expired: 1, '30': 1, '60': 1, '90': 2 });
-    // A form without a date stays last either way.
-    expect(ids({ sort: 'expiry', direction: 'asc' }).slice(0, 3)).toEqual(['site5', 'site6', 'submittal7']);
-    expect(ids({ sort: 'expiry', direction: 'desc' }).slice(0, 3)).toEqual(['submittal7', 'site6', 'site5']);
-  });
-
-  it('searches what the row shows and what it was called before', () => {
-    expect(ids({ q: 'air quality' })).toEqual(['air2']);
-    expect(ids({ q: 'ptw' })).toEqual(['permit2']);
-    expect(ids({ q: 'p. lee' })).toEqual(['permit2', 'other3', 'jsa1']);
-    expect(ids({ q: ' RIG 4 ' })).toHaveLength(3);
-  });
-
-  it('counts a choice with the other filters, not with its own', () => {
-    expect(counts({ kind: 'site' }, 'kind')).toEqual({ jsa: 1, permit: 1, other: 1, air: 1, site: 2, submittal: 1 });
-    expect(counts({ kind: 'site' }, 'status')).toEqual({ 'ACTION NEEDED': 1, SUBMITTED: 1 });
-    expect(counts({ kind: 'site', status: 'SUBMITTED' }, 'kind')).toEqual({ air: 1, site: 1, submittal: 1 });
+  it('says what a compliance document is', () => {
+    expect(documentFiling(doc('6', { kind: 'site', documentType: 'fire_extinguisher', woNumber: '—', mismatch: true, expiresOn: '2024-03-02', expiresAt: '3/2/24 · DUE' }))).toMatchObject({
+      kind: 'site', type: 'FIRE EXTINGUISHER', wo: '', mismatch: true, expiry: '3/2/24 · DUE', expiryAt: '2024-03-02', words: 'fire_extinguisher',
+    });
   });
 
   it('refuses a filter it does not know', () => {

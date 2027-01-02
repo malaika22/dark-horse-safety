@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
-import { DashboardBadge, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
+import { DashboardPanel, DashboardBadge, DashboardToolbarButton, type DashboardBadgeVariant } from "@dark-horse-safety/ui";
 import { safetyRecordsApi, type ReportDocument } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
+import { FactBones, HeadingBones, Skeleton, TableBones, ToolbarBones } from "@/features/loading/skeletons";
 
 function tone(value?: string): DashboardBadgeVariant {
   if (value === "bad") return "error";
@@ -26,11 +27,22 @@ export function ReportDocumentPage() {
     safetyRecordsApi.hubReport(params.id, scope || undefined).then((res) => setDoc(res.data)).catch((error) => { setFailed(true); toastApiError(error); });
   }, [params.id, scope]);
 
+  if (!doc && !failed)
+    return (
+      <Skeleton what="the report" look="page">
+        <ToolbarBones search={false} filters={4} />
+        <DashboardPanel className="space-y-5 p-5">
+          <HeadingBones badges />
+          <FactBones count={3} />
+          <TableBones cols={6} bare />
+        </DashboardPanel>
+      </Skeleton>
+    );
   if (!doc) {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
-        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">{failed ? "This report couldn't be loaded." : "Loading report..."}</p>
-        {failed ? <DashboardToolbarButton onClick={() => router.push("/reports")}>All reports</DashboardToolbarButton> : null}
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">This report couldn&apos;t be loaded.</p>
+        <DashboardToolbarButton onClick={() => router.push("/reports")}>All reports</DashboardToolbarButton>
       </div>
     );
   }

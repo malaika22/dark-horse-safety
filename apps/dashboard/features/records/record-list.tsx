@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { DashboardPagination, DashboardSearchInput, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
+import { DashboardPagination, DashboardSearchInput, DashboardToolbarButton, cn, type PanelIconName, DashboardSelect } from "@dark-horse-safety/ui";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 import type { ApiData, ApiList, CrmChoice } from "@/lib/crm-api";
 import { useDebouncedValue } from "@/lib/use-url-search";
 import { EmptyLine, RecordEmpty, RecordPanel, RecordRows } from "./record-parts";
@@ -29,14 +30,8 @@ export function useRecordData<T>(key: string, load: () => Promise<ApiData<T>>) {
 }
 
 /** Loading and "could not load" for one part of a page; the rest of the page still works. */
-export function RecordLoad({ what, error, onRetry }: { what: string; error: string | null; onRetry: () => void }) {
-  if (!error) {
-    return (
-      <div role="status">
-        <EmptyLine>Loading {what}…</EmptyLine>
-      </div>
-    );
-  }
+export function RecordLoad({ what, error, onRetry, skeleton }: { what: string; error: string | null; onRetry: () => void; /** The shape of what is loading; without it, a few rows of a list. */ skeleton?: React.ReactNode }) {
+  if (!error) return skeleton ?? <LinesSkeleton what={what} />;
   return (
     <RecordEmpty bare kind="failed" title={`Could not load ${what}`} why={error} action={{ label: "Try again", onClick: onRetry }} />
   );
@@ -86,21 +81,6 @@ export function RecordSelect({ label, value, onChange, options }: { label: strin
         </option>
       ))}
     </DashboardSelect>
-  );
-}
-
-/** The figures on top of a list. Each one is a filter; the first one is the whole list, unless they are all `parts` of it. */
-export function FilterFigures({ figures, parts }: { parts?: boolean; figures: Array<{ title: string; value: string; meta: string; on: boolean; onPick: () => void }> }) {
-  return (
-    <DashboardStatGrid>
-      <DashboardStatRow className={cn("grid-cols-2", figures.length >= 7 ? "xl:grid-cols-7" : figures.length === 6 && "xl:grid-cols-6")}>
-        {figures.map(({ title, value, meta, on, onPick }, index) => (
-          <button key={title} type="button" aria-pressed={on} className={cn("text-left hover:bg-white/[0.03]", on && (parts || index > 0) && "bg-white/[0.06]")} onClick={onPick}>
-            <DashboardStatCell title={title} value={value} meta={meta} />
-          </button>
-        ))}
-      </DashboardStatRow>
-    </DashboardStatGrid>
   );
 }
 
@@ -154,7 +134,7 @@ export function RecordList<T>({
 }: {
   title: string;
   icon?: PanelIconName;
-  /** "jobs": used in "Loading jobs…" and "Could not load jobs". */
+  /** "jobs": used in "Loading jobs" (for screen readers) and "Could not load jobs". */
   what: string;
   /** Everything `load` reads besides the page: filters, and a number that changes to load again. */
   listKey: string;

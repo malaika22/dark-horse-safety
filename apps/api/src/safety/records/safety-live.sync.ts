@@ -4,9 +4,12 @@ import { r2ObjectUrl, recordPhotosMap, type LinkedPhoto } from '../../common/r2-
 import { reviewOf } from '../../forms/form-review';
 import { filingIn, isFilingFact } from '../../forms/filing-facts';
 import { appAnswerTo } from '../../forms/form-view';
+import { READY_KINDS, readyTemplateOf } from '../../forms/ready-forms';
 import type { MobileDefinition } from '../../mobile/mobile-form-schema';
-import { applyLiveSafetyOps, withForms } from './safety-ops.service';
-import { applyLiveSafetyRecords, safetyDocuments, safetyIncidents, safetyObservations } from './safety-records.service';
+import type { FormKind } from './filed-forms.dto';
+import { fillFormFilings } from './form-filings';
+import { applyLiveSafetyOps } from './safety-ops.service';
+import { applyLiveSafetyRecords, safetyIncidents, safetyObservations } from './safety-records.service';
 import { addDays, dayLabel, eventDay, oshaRate, today } from './safety-input';
 import type { OshaFacts } from './safety-library.data';
 import { COMPANY_PROFILE } from '../../settings/settings.defaults';
@@ -20,8 +23,6 @@ import { cycleWorkOrderGaps, opsPayCycle } from '../../operations/common/cycle-w
 
 /** Waits between boot sync attempts; the last one repeats until a sync gets through. */
 export const SYNC_RETRY_MS = [5_000, 15_000, 60_000, 5 * 60_000];
-
-const PERMIT_DETAIL: Array<keyof PermitRecord> = ['fields', 'sections', 'signoffs', 'history', 'priorOverrides', 'photos'];
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -64,7 +65,7 @@ function gpsOf(row: Record<string, unknown>) {
   return row.latitude != null && row.longitude != null ? `${row.latitude}, ${row.longitude}` : null;
 }
 
-function asRecord(value: unknown) {
+export function asRecord(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
@@ -72,6 +73,7 @@ function asRecord(value: unknown) {
 export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(SafetyLiveSync.name);
   private retry?: NodeJS.Timeout;
+  private loaded = false;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -85,7 +87,8 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
 
   /** Loads in the background; if the database isn't answering, tries again later instead of leaving the screens empty. */
   private async sync(attempt: number) {
-    if (await exclusive(() => this.load())) return;
+    this.loaded ||= await exclusive(() => this.load());
+    if (this.loaded && (await this.fill())) return;
     const wait = SYNC_RETRY_MS[Math.min(attempt, SYNC_RETRY_MS.length - 1)];
     this.log.warn(`Safety database sync retrying in ${wait / 1000}s (attempt ${attempt + 2})`);
     this.retry = setTimeout(() => void this.sync(attempt + 1), wait);
@@ -96,38 +99,25 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
   private async load() {
     let ok = true;
     try {
-      const [safetyPhotos, sitePhotos] = await Promise.all([
+      const [safetyPhotos, incidents, observations, audits, talks] = await Promise.all([
         recordPhotosMap(this.prisma, 'dhs_safety_seed'),
-        recordPhotosMap(this.prisma, 'dhs_jobsite_compliance_seed'),
-      ]);
-      const [incidents, observations, audits, documents, mobile, talks] = await Promise.all([
         this.payloads('incident', 500),
         this.payloads('bbs', 1000),
         this.payloads('audit', 200),
-        this.compliance(sitePhotos),
-        appPermits(this.prisma),
         this.safetyMeetings(),
       ]);
       const incidentRows = incidents.map((row) => mapIncident(row, safetyPhotos));
       const observationRows = observations.map((row) => mapObservation(row, safetyPhotos));
       // Photos and signatures come through the media controller when one audit is opened.
       const auditRows = audits.map((row) => pack(mapAudit(row), ['detail']));
-      // Lists, filters and figures read only the other fields; the detail is unpacked when a record is shown.
-      for (const row of documents) pack(row, ['detail']);
-      // The two biggest reads run one after the other (documents packed first) to keep the boot peak low on the 512 MB instance.
-      const permits = await this.permitsFromWorkOrders();
-      applyLiveSafetyRecords({ incidents: incidentRows, observations: observationRows, documents });
-      const byId = new Map<string, PermitRecord>();
-      for (const row of [...mobile, ...permits]) byId.set(row.id, row);
-      const permitRows = [...byId.values()].map((row) => pack(row, PERMIT_DETAIL));
+      applyLiveSafetyRecords({ incidents: incidentRows, observations: observationRows });
       applyLiveSafetyOps({
-        permits: permitRows,
         audits: auditRows,
         actions: correctiveActions(incidentRows, auditRows, new Map(incidents.map((row) => [String(row.incident_id || row.id || ''), String(row.incident_date || '').slice(0, 10)]))),
         talks,
       });
       this.log.log(
-        `Safety screens reading the database · incidents ${incidents.length} · bbs ${observations.length} · audits ${audits.length} · documents ${documents.length} · jsa/ptw ${byId.size}`,
+        `Safety screens reading the database · incidents ${incidents.length} · bbs ${observations.length} · audits ${audits.length}`,
       );
     } catch (error) {
       this.log.warn(`Safety database sync skipped: ${(error as Error).message}`);
@@ -142,6 +132,18 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
       ok = false;
     }
     return ok;
+  }
+
+  /** The lines of the Safety Forms list. Not in `load`: changes don't wait for it, and a retry of it leaves the records alone. */
+  private async fill() {
+    try {
+      const rows = await fillFormFilings(this.prisma);
+      if (rows !== null) this.log.log(`Safety Forms list filled from the client's records · ${rows}`);
+      return true;
+    } catch (error) {
+      this.log.warn(`Safety Forms list not filled: ${(error as Error).message}`);
+      return false;
+    }
   }
 
   /** Safety meetings signed off in the training records. */
@@ -164,137 +166,26 @@ export class SafetyLiveSync implements OnModuleInit, OnModuleDestroy {
     `;
     return rows.map((row) => asRecord(row.payload));
   }
-
-  private async compliance(photos: PhotoMap): Promise<ComplianceDoc[]> {
-    const air = await this.prisma.$queryRaw<Array<{ payload: unknown }>>`
-      SELECT payload FROM "HandoffRecord"
-      WHERE dataset = 'air_report'
-      ORDER BY COALESCE(payload->>'date', '') DESC
-      LIMIT 5000
-    `;
-    const gear = await this.prisma.$queryRaw<Array<{ payload: unknown }>>`
-      SELECT payload FROM "HandoffRecord"
-      WHERE dataset = 'equipment_inspection'
-      ORDER BY COALESCE(payload->>'date', '') DESC
-      LIMIT 5000
-    `;
-    // The client's DEVON / PAPER documentation submittals; their customer is the work order's (the form has none).
-    const submittals = await this.prisma.$queryRaw<Array<{ payload: unknown; customer: string | null }>>`
-      SELECT h.payload, c.name AS customer FROM "HandoffRecord" h
-      LEFT JOIN "WorkOrder" w ON w.code = h.payload->>'wo_number'
-      LEFT JOIN "Customer" c ON c.id = w."customerId"
-      WHERE h.dataset = 'supp_document_submittals'
-      ORDER BY h.payload->>'submission_date' DESC, h.payload->>'form_name', (h.payload->>'source_row')::int
-    `;
-    const seen = new Map<string, number>();
-    return [
-      ...air.map((row) => mapAir(asRecord(row.payload), photos)),
-      ...gear.map((row) => mapEquipment(asRecord(row.payload), photos)),
-      ...submittals.map((row) => mapSubmittal(asRecord(row.payload), row.customer, seen)),
-    ];
-  }
-
-  private async permitsFromWorkOrders(): Promise<PermitRecord[]> {
-    const rows = await this.prisma.$queryRaw<Array<{ payload: unknown }>>`
-      SELECT jsonb_build_object(
-        'wo_number', payload->>'wo_number',
-        'customer_name', COALESCE(payload->>'customer_name', ''),
-        'location_name', COALESCE(payload->>'location_name', ''),
-        'job_type', COALESCE(payload->>'job_type', ''),
-        'approved_by', COALESCE(payload->>'approved_by', ''),
-        'jsa_forms', COALESCE(payload->'jsa_forms', '[]'::jsonb),
-        'ptw_forms', COALESCE(payload->'ptw_forms', '[]'::jsonb)
-      ) AS payload
-      FROM "HandoffRecord"
-      WHERE dataset = 'work_order'
-        AND (
-          (jsonb_typeof(payload->'jsa_forms') = 'array' AND jsonb_array_length(payload->'jsa_forms') > 0)
-          OR (jsonb_typeof(payload->'ptw_forms') = 'array' AND jsonb_array_length(payload->'ptw_forms') > 0)
-        )
-      ORDER BY COALESCE(payload->>'job_date', '') DESC
-      LIMIT 4000
-    `;
-    // From the client's supplement (v7.11): the monitor calibration due date the crew wrote on the JSA.
-    const jsaExtras = new Map<string, Array<{ label: string; value: string }>>();
-    const extraRows = await this.prisma.$queryRaw<Array<{ sub: string; label: string; value: string }>>`
-      SELECT payload->>'submission_number' sub, 'MONITOR CALIBRATION DUE' label,
-             COALESCE(NULLIF(payload->>'calibration_due_date', ''), payload->>'calibration_due_raw') value
-      FROM "HandoffRecord" WHERE dataset = 'supp_jsa_calibration_due_dates'
-    `;
-    // Hazards per JSA, counted in the database the way the review screen counts them (jsaDetail: distinct job step,
-    // hazard and control, plus the ticked "other hazards"), so the list needn't hold the 55k detail rows.
-    const hazardRows = await this.prisma.$queryRaw<Array<{ sub: string; hazards: number }>>`
-      SELECT payload->>'submission_number' AS sub,
-        COUNT(DISTINCT (title, hazard, control)) FILTER (WHERE title <> '' OR hazard <> '')::int
-          + COALESCE((array_agg(other ORDER BY (payload->>'source_row')::int) FILTER (WHERE other IS NOT NULL))[1], 0) AS hazards
-      FROM (
-        SELECT payload,
-          CASE WHEN lsr <> '' THEN COALESCE(NULLIF(step, ''), 'STEP NOT COVERED IN LSR') ELSE js END AS title,
-          CASE WHEN lsr <> '' THEN phc ELSE hz END AS hazard,
-          CASE WHEN lsr <> '' THEN msa ELSE mit END AS control,
-          -- "Other hazards" ticked on the form (one per line; NONE is not one)
-          CASE WHEN checked IS NOT NULL THEN (SELECT COUNT(*)::int FROM regexp_split_to_table(replace(checked, chr(13), ''), chr(10)) item
-            WHERE trim(item) <> '' AND upper(trim(item)) <> 'NONE') END AS other
-        FROM (
-          SELECT payload,
-            COALESCE(NULLIF(trim(payload->'fields'->>'POTENTIAL HAZARDS & CONSEQUENCES'), ''), trim(payload->'fields'->>'HIGH POTENTIAL CONSEQUENCES TASK STEP'), '') AS lsr,
-            COALESCE(trim(payload->'fields'->>'HIGH POTENTIAL CONSEQUENCES TASK STEP'), '') AS step,
-            COALESCE(trim(payload->'fields'->>'POTENTIAL HAZARDS & CONSEQUENCES'), '') AS phc,
-            COALESCE(trim(payload->'fields'->>'MITIGATION / SAFEGUARDS / ACTIONS'), '') AS msa,
-            COALESCE(trim(payload->'fields'->>'JOB STEP'), '') AS js,
-            COALESCE(trim(payload->'fields'->>'HAZARD'), '') AS hz,
-            COALESCE(trim(payload->'fields'->>'MITIGATION'), '') AS mit,
-            NULLIF(trim(payload->'fields'->>'CHECK ALL THAT APPLY:'), '') AS checked
-          FROM "HandoffRecord" WHERE dataset = 'supp_jsa_details'
-        ) r
-      ) s GROUP BY 1
-    `;
-    const hazards = new Map(hazardRows.map((row) => [row.sub, row.hazards]));
-    for (const extra of extraRows) {
-      if (!extra.value?.trim()) continue;
-      const list = jsaExtras.get(extra.sub) ?? [];
-      if (!list.some((item) => item.label === extra.label)) list.push({ label: extra.label, value: extra.value.trim().toUpperCase() });
-      jsaExtras.set(extra.sub, list);
-    }
-    // Seed permits from 2026 carry only a summary; their answers, gas readings and crew are in the supplement sheet.
-    const bare = rows
-      .flatMap((row) => { const list = asRecord(row.payload).ptw_forms; return Array.isArray(list) ? list.map(asRecord) : []; })
-      .filter((form) => !Array.isArray(form.personnel) && !Array.isArray(form.atmospheric_readings))
-      .map((form) => String(form.submission_number || ''))
-      .filter(Boolean);
-    const sheetRows = bare.length
-      ? await this.prisma.$queryRaw<Array<{ sub: string; fields: unknown }>>`
-          SELECT payload->>'submission_number' AS sub, payload->'fields' AS fields FROM "HandoffRecord"
-          WHERE dataset = 'supp_permit_to_work_details' AND payload->>'submission_number' = ANY(${bare})
-          ORDER BY (payload->>'source_row')::int`
-      : [];
-    const sheets = new Map<string, Array<Record<string, unknown>>>();
-    for (const row of sheetRows) sheets.set(row.sub, [...(sheets.get(row.sub) ?? []), asRecord(row.fields)]);
-    const permits: PermitRecord[] = [];
-    for (const row of rows) {
-      const order = asRecord(row.payload);
-      const customer = String(order.customer_name || '');
-      const location = String(order.location_name || '');
-      const job = String(order.job_type || '');
-      for (const form of Array.isArray(order.jsa_forms) ? order.jsa_forms : []) {
-        const jsa = mapJsa(asRecord(form), order, customer, location, job);
-        jsa.fields.push(...(jsaExtras.get(jsa.id) ?? []));
-        jsa.hazards = hazards.get(jsa.id) ?? 0;
-        permits.push(jsa);
-      }
-      for (const form of Array.isArray(order.ptw_forms) ? order.ptw_forms : []) {
-        const ptw = asRecord(form);
-        const sheet = sheets.get(String(ptw.submission_number || ''));
-        permits.push(mapPtw(sheet ? { ...ptwFromSheet(sheet), ...ptw } : ptw, order, customer, location));
-      }
-    }
-    return permits;
-  }
 }
+
+/** A form made from a ready template is of the kind of the client's own; "other" is left for the office's own forms. */
+const READY_FORM: Record<string, FormKind> = {
+  'job-safety-analysis': 'jsa',
+  'permit-to-work': 'permit',
+  'gas-sampling': 'air',
+  'noise-exposure': 'air',
+  'fire-extinguisher': 'site',
+  'customer-equipment': 'site',
+  'rig-inspection': 'site',
+  'calibration-report': 'calibration',
+  'rental-equipment': 'rental',
+  'bbs-stop-card': 'stop-card',
+  'incident-investigation': 'incident',
+};
 
 /** Every form filed in the app, each with the office's decisions on it (forms/form-review). */
 export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
-  // shortcut: reads a row for every form filed in the app (the client's are in memory); page it in SQL when those are tens of thousands.
+  // shortcut: reads a row for every form filed in the app (the client's are in FormFiling); page it in SQL when those are tens of thousands.
   const rows = await prisma.safetyFormSubmission.findMany({
     // The handoff's own JSA / PTW copies (load-handoff-links) are already listed from the work orders.
     where: { status: { in: ['SUBMITTED', 'LOCKED'] }, form: { code: { not: { startsWith: 'SF-HANDOFF-' } } } },
@@ -313,10 +204,12 @@ export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
   );
   return rows.map((row) => {
     const type = typeOf(row);
+    const ready = readyTemplateOf(row.form.code);
     const at = row.submittedAt ?? row.createdAt;
     const when = yardYmd(at);
     const { state, round, standing } = reviewOf(row.reviews);
-    const waits = !standing && row.status !== 'LOCKED';
+    // As in the review queue: one that needs no approval waits for nobody, until it was returned once.
+    const waits = !standing && row.status !== 'LOCKED' && (row.needsApproval || row.reviews.length > 0);
     // How long it holds, when the form asks it: read as on the client's permits (mapPtw).
     const answers = filled.get(row.id);
     const { definition } = (answers?.meta ?? {}) as { definition?: MobileDefinition };
@@ -328,6 +221,7 @@ export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
     return permit({
       id: row.code || row.id,
       type,
+      ...(type === 'OTHER' && ready ? { kind: READY_FORM[READY_KINDS[ready.template].filed] } : {}),
       wo: row.workOrderCode || '—',
       customer: row.customerName || '—',
       location: row.locationLabel || '—',
@@ -335,8 +229,8 @@ export async function appForms(prisma: PrismaService): Promise<PermitRecord[]> {
       form: row.form.title,
       person: row.submittedByName ?? '',
       submittedBy: shortName(row.submittedByName),
-      // Without a decision: SUBMITTED waits for review; LOCKED is locked on the mobile side, not an approval.
-      status: standing ? state : waits ? 'PENDING' : 'LOCKED',
+      // Without a decision: it waits for review or needs none; LOCKED is locked on the mobile side, not an approval.
+      status: standing ? state : waits ? 'PENDING' : row.status,
       version: `V${round}`,
       reviewer: standing?.decidedByName ?? '—',
       reviewerMeta: standing ? yardStamp(standing.decidedAt.toISOString()) : waits ? 'IN QUEUE' : '',
@@ -534,6 +428,9 @@ type DashboardCounts = {
   docsMissing: number;
 };
 
+/** Of the Safety Forms list: rejected permits, and documents expired or due in 30 days or without a job of ours. */
+export type FormTotals = { rejected: number; expiring: number; mismatch: number };
+
 /** The same day a year earlier (Feb 29 → Mar 1): the rolling 12 months are (that day, today]. */
 function yearBefore(day: string) {
   const at = new Date(`${day}T12:00:00Z`);
@@ -585,9 +482,9 @@ export async function dashboardCounts(prisma: PrismaService, now = new Date()): 
   };
 }
 
-/** The safety dashboard as of this request: the live records (edits included) and this cycle's counts. */
-export async function liveDashboard(prisma: PrismaService, now = new Date()) {
-  return dashboardFigures(safetyIncidents(), safetyObservations(), safetyDocuments(), withForms(await appPermits(prisma)), await dashboardCounts(prisma, now), now);
+/** The safety dashboard as of this request: the live records (edits included) and this cycle's counts. `forms`: FiledFormsService.totals. */
+export async function liveDashboard(prisma: PrismaService, forms: FormTotals, now = new Date()) {
+  return dashboardFigures(safetyIncidents(), safetyObservations(), forms, await dashboardCounts(prisma, now), now);
 }
 
 /** Per request: the 300A year's hours and average headcount from the time entries, and the company details from Settings. */
@@ -637,8 +534,7 @@ export function lastRecordable(incidents: IncidentRecord[], now = new Date()) {
 export function dashboardFigures(
   incidents: IncidentRecord[],
   observations: BbsRecord[],
-  documents: ComplianceDoc[],
-  permits: PermitRecord[],
+  forms: FormTotals,
   counts: DashboardCounts,
   now = new Date(),
 ): SafetyDashboard {
@@ -688,7 +584,7 @@ export function dashboardFigures(
       bbs: `${counts.bbsTechs}/${counts.activeTechs}`,
       inspections: counts.inspectionsDue ? `${Math.round((counts.inspectionsDone / counts.inspectionsDue) * 100)}%` : '—',
       training: `${counts.trained}/${counts.activeTechs}`,
-      jsaRejected: permits.filter((row) => row.status === 'REJECTED').length,
+      jsaRejected: forms.rejected,
       cycle: counts.cycle,
     },
     behaviours: {
@@ -707,8 +603,8 @@ export function dashboardFigures(
         : '—',
       missing: counts.docsMissing,
       // Same rule as the Safety Forms list's "Expired or due in 30 days", as of today (yard time).
-      expiring: documents.filter((row) => row.expiresOn && row.expiresOn <= addDays(day, 30)).length,
-      mismatch: documents.filter((row) => row.mismatch).length,
+      expiring: forms.expiring,
+      mismatch: forms.mismatch,
     },
   };
 }
@@ -1053,7 +949,7 @@ function signedBy(other: Record<string, unknown>) {
   return [...new Set(names)].join(' · ');
 }
 
-function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
+export function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
   const id = String(row.report_id || row.id || '');
   return complianceDoc({
     id,
@@ -1079,7 +975,7 @@ function mapAir(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
   });
 }
 
-function mapEquipment(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
+export function mapEquipment(row: Record<string, unknown>, photos: PhotoMap): ComplianceDoc {
   const id = String(row.inspection_id || row.id || '');
   const items = (Array.isArray(row.items) ? row.items : []).map(asRecord);
   const other = asRecord(row.other_fields);
@@ -1126,17 +1022,13 @@ function mapEquipment(row: Record<string, unknown>, photos: PhotoMap): Complianc
   });
 }
 
-/** A DEVON / PAPER documentation submittal: photos of the paper JSA, H2S or confined space plan for a work order. */
-function mapSubmittal(row: Record<string, unknown>, customer: string | null, seen: Map<string, number>): ComplianceDoc {
+/** A DEVON / PAPER documentation submittal: photos of the paper JSA, H2S or confined space plan for a work order. `number`: its own, when it shares one. */
+export function mapSubmittal(row: Record<string, unknown>, customer: string | null, number?: string): ComplianceDoc {
   const fields = asRecord(row.fields);
   const paper = /^PAPER/i.test(textOf(row.form_name));
-  // A paper submittal lists one row per document, under one number.
-  const base = `${paper ? 'PDS ' : ''}${textOf(row.submission_number)}`;
-  const n = (seen.get(base) ?? 0) + 1;
-  seen.set(base, n);
   const sent = filingIn([fields]);
   return complianceDoc({
-    id: n === 1 ? base : `${base}-${n}`,
+    id: number ?? `${paper ? 'PDS ' : ''}${textOf(row.submission_number)}`,
     kind: 'submittal',
     gps: sent.place ? `${sent.place.lat}, ${sent.place.lng}` : null,
     photos: (Array.isArray(row.photo_storage_keys) ? row.photo_storage_keys : []).flatMap((key, index) => {
@@ -1158,7 +1050,7 @@ function mapSubmittal(row: Record<string, unknown>, customer: string | null, see
   });
 }
 
-function mapJsa(form: Record<string, unknown>, order: Record<string, unknown>, customer: string, location: string, job: string): PermitRecord {
+export function mapJsa(form: Record<string, unknown>, order: Record<string, unknown>, customer: string, location: string, job: string): PermitRecord {
   // The client's GoCanvas status as it is (COMPLETED / NOT COMPLETED / NOT APPLICABLE); there is no review or gate in the data.
   const status = textOf(form.status).toUpperCase() || 'NOT RECORDED';
   return permit({
@@ -1274,7 +1166,7 @@ export function ptwDetail(form: Record<string, unknown>) {
   return { sections, signoffs };
 }
 
-function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, customer: string, location: string): PermitRecord {
+export function mapPtw(form: Record<string, unknown>, order: Record<string, unknown>, customer: string, location: string): PermitRecord {
   const permitType = String(form.permit_type || form.source_form || 'permit').replace(/_/g, ' ').toUpperCase();
   const technician = form.technician || (Array.isArray(form.personnel) ? asRecord(form.personnel[0]).name : '');
   const { sections, signoffs } = ptwDetail(form);

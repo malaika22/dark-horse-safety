@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardBadge, DashboardDataTable, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardPanel, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type AuditItem, type AuditRecord } from "@/lib/safety-records-api";
@@ -12,11 +12,12 @@ import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
 import { toastApiError } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { SafetyFormModal } from "@/features/safety/safety-form-modal";
 import { listBackHref } from "@/lib/use-url-search";
 import { PointLink, RecordLink } from "@/features/records/record-parts";
+import { FigureRow } from "@/features/records/figures";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { PanelBones, RecordSkeleton, TableBones } from "@/features/loading/skeletons";
 
 type Photo = { url: string; columnName: string | null; kind: string | null };
 
@@ -43,6 +44,22 @@ function KV({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="text-[#A1A1AA]">{label}</span>
       <span className="break-words text-[#E4E4E7]">{value || "—"}</span>
     </div>
+  );
+}
+
+function AuditSkeleton() {
+  return (
+    <RecordSkeleton what="the audit" look="page" facts={0} tiles={4}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4">
+          <TableBones cols={4} />
+          <PanelBones lines={8} />
+        </div>
+        <div className="space-y-4">
+          <PanelBones lines={4} />
+        </div>
+      </div>
+    </RecordSkeleton>
   );
 }
 
@@ -82,12 +99,12 @@ export function AuditDetailPage() {
     return (
       <div className="space-y-3 bg-[#09090B] p-5">
         <p className="text-sm uppercase text-white">Audit {id} doesn&apos;t exist</p>
-        <Link href={listBackHref("/safety/audits")} className="text-xs uppercase text-[#E6D7A2]">Back to audits</Link>
+        <Link href={listBackHref("/safety/audits")} className="page-link text-xs uppercase text-[#C8C8C8]">Back to audits</Link>
       </div>
     );
   }
   if (!audit) {
-    return failure.error ? <LoadPage what="audit" failure={failure} /> : <PageLoader label="Loading audit" />;
+    return <LoadPage what="audit" failure={failure} skeleton={<AuditSkeleton />} />;
   }
   const index = selected >= 0 ? selected : Math.max(0, audit.items.findIndex((item) => item.status === "OPEN"));
   const finding: AuditItem | undefined = audit.items[index];
@@ -114,14 +131,14 @@ export function AuditDetailPage() {
           {audit.client ? <span className="text-xs uppercase text-[#A1A1AA]">{CLIENT_REASON}</span> : null}
         </div>
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell icon="document" title="Questions" value={String(audit.questions)} meta="Answered on the form" />
-          <DashboardStatCell icon="alert" title="Failed" value={String(audit.findings)} meta={`${audit.open} open`} />
-          <DashboardStatCell icon="folder" title="Passed" value={String(passed)} />
-          <DashboardStatCell icon="time" title="Not applicable" value={String(na)} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "form", label: "Questions", value: String(audit.questions), about: "Answered on the form" },
+          { kind: "problem", label: "Failed", value: String(audit.findings), note: `${audit.open} open`, tone: audit.open ? "act" : undefined },
+          { kind: "done", label: "Passed", value: String(passed) },
+          { kind: "other", label: "Not applicable", value: String(na) },
+        ]}
+      />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <DashboardDataTable fixedLayout columns={columns} rows={audit.items} getRowId={(row) => row.id} emptyMessage="No questions or findings on this audit" onRowClick={(row) => setSelected(audit.items.findIndex((item) => item.id === row.id))} />
@@ -164,7 +181,7 @@ export function AuditDetailPage() {
             <Panel title={`${finding.id} · ${finding.status}`}>
               <p className="text-sm text-white">{finding.text}</p>
               <p className="text-[12px] uppercase text-[#A1A1AA]">Answer · {finding.answer || "Added in app"}{finding.addedBy ? ` · ${finding.addedBy} · ${formatYardDateTime(finding.addedAt)}` : ""}</p>
-              {finding.action ? <Link href={`/safety/corrective-actions/${encodeURIComponent(finding.action)}`} className="block text-xs uppercase text-[#E6D7A2]">{finding.action} · open</Link> : null}
+              {finding.action ? <Link href={`/safety/corrective-actions/${encodeURIComponent(finding.action)}`} className="page-link block text-xs uppercase text-[#C8C8C8]">{finding.action} · open</Link> : null}
               {finding.status === "OPEN" || finding.status === "CLOSED" ? (
                 <>
                   <p className="text-[12px] uppercase text-[#A1A1AA]">Evidence of closure</p>

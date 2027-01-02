@@ -11,9 +11,6 @@ import {
   DashboardPagination,
   DashboardSaveNewViewModal,
   DashboardSaveViewsModal,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
   type DashboardDataTableColumn,
@@ -28,13 +25,13 @@ import {
 } from "@/lib/hr-api";
 import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-views";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
 import { WaitingSignUps } from "@/features/settings/waiting-sign-ups";
 import { rangeText } from "@/features/dashboard/period-picker";
 import type { DashboardPeriod } from "@/lib/operations-api";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import {
   OffboardingChecklistModal,
   TerminationConfirmModal,
@@ -46,6 +43,7 @@ import {
   useUrlReady,
   useUrlSearch,
 } from "@/lib/use-url-search";
+import { TableSkeleton, TileBones } from "@/features/loading/skeletons";
 
 type SortKey = "name" | "code" | "role" | "status" | "hours";
 type EmployeeFilters = {
@@ -388,6 +386,7 @@ export function EmployeesPage() {
   const [options, setOptions] = React.useState<HrEmployeeFilterOptions | null>(
     null,
   );
+  const [kpiLoaded, setKpiLoaded] = React.useState(false);
   const [kpi, setKpi] = React.useState({
     active: 0,
     activeDelta: 0,
@@ -438,7 +437,8 @@ export function EmployeesPage() {
           trainingFlagsMeta: res.data.trainingFlagsMeta ?? "Clear",
         });
       })
-      .catch(toastApiError);
+      .catch(toastApiError)
+      .finally(() => setKpiLoaded(true));
     return () => {
       cancelled = true;
     };
@@ -672,7 +672,7 @@ export function EmployeesPage() {
             className="min-w-0 text-left"
             onClick={() => router.push(`/hr/employees/${row.id}`)}
           >
-            <p className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7] underline decoration-[#52525B] underline-offset-2">
+            <p className="whitespace-nowrap font-sans text-[13px] uppercase text-[#E4E4E7]">
               {row.name}
             </p>
             <span className="mt-1 block font-sans text-[12px] uppercase text-[#A1A1AA]">
@@ -790,39 +790,28 @@ export function EmployeesPage() {
     [rows, selected, router, kpi.period],
   );
 
+  const only = onlyFilter(DEFAULT_FILTERS, filters, search, (next) => {
+    setFilters(next);
+    setDraftFilters(next);
+    setSearch("");
+  });
   const rowMenu = rows.find((r) => r.id === rowMenuId) ?? null;
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
       {user?.role?.toUpperCase() === "ADMIN" ? <WaitingSignUps /> : null}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Active"
-            value={String(kpi.active)}
-            meta={`+${kpi.activeDelta} This Month`}
-            icon="document"
-          />
-          <DashboardStatCell
-            title={hoursLabel}
-            value={kpi.hoursThisCycle.toFixed(1)}
-            meta={`Per Tech Avg ${kpi.hoursAvg.toFixed(1)}H`}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Pending Requests"
-            value={String(kpi.pendingRequests)}
-            meta={`${kpi.pendingEdits} Edits · ${kpi.pendingTimeOff} Time Off`}
-            icon="folder"
-          />
-          <DashboardStatCell
-            title="Training Flags"
-            value={String(kpi.trainingFlags)}
-            meta={kpi.trainingFlagsMeta}
-            icon="lightning"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      {kpiLoaded ? (
+        <FigureRow
+          figures={[
+            { kind: "person", label: "Active", value: String(kpi.active), note: `+${kpi.activeDelta} this month`, ...only({ status: "ACTIVE" }) },
+            { kind: "training", label: "Training flags", value: String(kpi.trainingFlags), note: kpi.trainingFlagsMeta, tone: "act" },
+            { kind: "waiting", label: "Pending requests", value: String(kpi.pendingRequests), note: `${kpi.pendingEdits} edits · ${kpi.pendingTimeOff} time off`, tone: "act" },
+            { kind: "hours", label: hoursLabel, value: kpi.hoursThisCycle.toFixed(1), note: `Per tech avg ${kpi.hoursAvg.toFixed(1)}h` },
+          ]}
+        />
+      ) : (
+        <TileBones kind="list" count={4} />
+      )}
 
       {selected.size > 0 ? (
         <DashboardBulkSelectBar
@@ -977,7 +966,7 @@ export function EmployeesPage() {
       )}
 
       {loading && rows.length === 0 ? (
-        <PageLoader className="min-h-[50vh]" label="Loading employees" />
+        <TableSkeleton what="employees" cols={columns.length} records={false} />
       ) : (
         <div className={cn("space-y-5 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
           <DashboardDataTable

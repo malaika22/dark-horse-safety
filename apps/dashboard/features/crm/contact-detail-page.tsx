@@ -17,6 +17,7 @@ import { AccountHistory } from "@/features/records/history-timeline";
 import { RecordList, RecordSelect } from "@/features/records/record-list";
 import { EmptyLine, Facts, RecordEmpty, RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordMissing, RecordNeighbors, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { ActivityRow, JobRow, JobsTab, TextButton, WithActions, count, pageOf } from "./customer-tabs";
 import { QuoteRow } from "./customer-quotes";
 import { NotesPanel } from "./notes-panel";
@@ -91,6 +92,7 @@ function ContactPage({ contactId }: { contactId: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the contact" media facts={6} tabs={5} />}
         error={error?.message}
         errorTitle={error?.missing ? "Contact not found" : undefined}
         backHref={error?.missing ? listBackHref("/crm/contacts") : undefined}
@@ -345,7 +347,7 @@ function Overview({
                 {
                   label: "LinkedIn",
                   value: linkedIn ? (
-                    <a href={/^https?:\/\//i.test(linkedIn) ? linkedIn : `https://${linkedIn}`} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">
+                    <a href={/^https?:\/\//i.test(linkedIn) ? linkedIn : `https://${linkedIn}`} target="_blank" rel="noreferrer" className="page-link break-all">
                       {linkedIn}
                     </a>
                   ) : null,

@@ -7,9 +7,6 @@ import {
   DashboardBadge,
   DashboardMenuPopover,
   DashboardModal,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
@@ -35,6 +32,8 @@ import {
 } from "./eod-flow-modals";
 import { repDayActivitiesHref } from "./eod-reports-page";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow } from "@/features/records/figures";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type ThreadComment = {
   id: string;
@@ -321,7 +320,7 @@ function ReportLine({ line }: { line: NonNullable<CrmEodReport["activityLines"]>
   const name = line.customerName?.trim();
   if (!name) return <>{line.summary}</>;
   const customer = line.customerId ? (
-    <Link href={`/crm/accounts/${line.customerId}`} className="underline underline-offset-2 hover:opacity-80">
+    <Link href={`/crm/accounts/${line.customerId}`} className="page-link">
       {name}
     </Link>
   ) : (
@@ -652,6 +651,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
     return (
       <CrmDetailStateGate
         loading={loading}
+        skeleton={<RecordSkeleton what="the report" look="page" facts={0} tiles={4} left={[6]} right={[3]} columns="lg:grid-cols-3 lg:[&>*:first-child]:col-span-2" />}
         error={loadError}
         missing={!loading && !detail && !loadError}
         missingTitle="Report Not Found"
@@ -892,31 +892,14 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         </span>
       </div>
 
-      {/* KPI row */}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell
-            title="Activities"
-            value={String(totalActs ?? 0)}
-            icon="lightning"
-          />
-          <DashboardStatCell
-            title="Calls"
-            value={String(calls ?? 0)}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Visits"
-            value={String(visits ?? 0)}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Meetings"
-            value={String(meetings ?? 0)}
-            icon="folder"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "date", label: "Activities", value: String(totalActs ?? 0) },
+          { kind: "call", label: "Calls", value: String(calls ?? 0) },
+          { kind: "visit", label: "Visits", value: String(visits ?? 0) },
+          { kind: "meeting", label: "Meetings", value: String(meetings ?? 0) },
+        ]}
+      />
 
       {/* Main grid */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
@@ -982,7 +965,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                     <li key={a.id}>
                       <Link
                         href={`/crm/sales/${a.id}`}
-                        className="font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
+                        className="page-link font-sans text-[12px] uppercase leading-relaxed text-[#E4E4E7]"
                       >
                         {activityLine(a)}
                       </Link>
@@ -995,7 +978,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
                 <button
                   type="button"
                   onClick={() => router.push(activitiesHref)}
-                  className="mt-4 font-sans text-[12px] font-normal uppercase text-[#E4E4E7] underline underline-offset-2 hover:opacity-80"
+                  className="action-link mt-4 font-sans text-[12px] font-normal uppercase"
                 >
                   View All {activitiesTotal} {activitiesTotal === 1 ? "Activity" : "Activities"} →
                 </button>

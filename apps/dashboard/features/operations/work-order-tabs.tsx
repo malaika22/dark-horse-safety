@@ -171,7 +171,7 @@ export function CrewTab({ packet, equipment }: { packet: CrmJobPacket; equipment
                     <span className="flex items-center gap-3 text-[12px] text-[#A1A1AA]">
                       {inspection ? <RecordLink href={inspection.href}>Inspected: {words(inspection.result)}</RecordLink> : null}
                       {equipment ? (
-                        <button type="button" aria-label={`Take ${code} off the job`} onClick={() => void equipment.remove(code)} className="underline underline-offset-2 hover:text-[#E4E4E7]">
+                        <button type="button" aria-label={`Take ${code} off the job`} onClick={() => void equipment.remove(code)} className="action-link">
                           Take off
                         </button>
                       ) : null}

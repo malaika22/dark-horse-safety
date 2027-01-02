@@ -8,7 +8,6 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { EmptyLine, Facts, RecordPanel } from "@/features/records/record-parts";
 
-const LINK = "underline decoration-[#52525B] underline-offset-2 hover:decoration-current";
 /** Uploads go in as JSON (base64), which the API caps at 12 MB: keep the file well under it. */
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
@@ -25,7 +24,7 @@ export function CustomerPo({ packet, onAdd, onRequest }: { packet: CrmJobPacket;
     {
       label: "File",
       value: po.fileUrl ? (
-        <a href={assetUrl(po.fileUrl)} target="_blank" rel="noreferrer" className={LINK}>
+        <a href={assetUrl(po.fileUrl)} target="_blank" rel="noreferrer" className="page-link">
           {po.fileName ?? "Open the file"}
         </a>
       ) : (

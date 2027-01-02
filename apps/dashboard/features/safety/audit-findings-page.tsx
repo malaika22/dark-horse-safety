@@ -2,14 +2,16 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardTextField, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection, DashboardDateRange, DashboardField } from "@dark-horse-safety/ui";
+import { Bone, DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardToolbarButton, type DashboardBadgeVariant, type DashboardDataTableColumn, type DashboardSortDirection, DashboardDateRange, DashboardField } from "@dark-horse-safety/ui";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type AuditRecord, type AuditSummary } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { SafetyFormModal, type SafetyFormField } from "@/features/safety/safety-form-modal";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
+import { TileBones } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "date", label: "Audit date" },
@@ -84,6 +86,10 @@ export function AuditFindingsPage() {
     [newOpen, canManage],
   );
 
+  const only = onlyFilter({ ...NO_FILTERS, chip: "" }, state, q, (next) => {
+    setState(next);
+    setQ("");
+  });
   const filtered = Boolean(q || chip || type || status || auditor || from || to);
   const columns: DashboardDataTableColumn<AuditRecord>[] = [
     { id: "name", header: "Audit", className: "min-w-[220px]", cell: (row) => <div><p>{row.id}</p><p className="text-[12px] text-[#A1A1AA]">{row.name} · {row.findings} finding{row.findings === 1 ? "" : "s"}{row.open ? ` · ${row.open} open` : ""}</p></div> },
@@ -97,17 +103,26 @@ export function AuditFindingsPage() {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-      <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open findings {summary?.openFindings ?? 0} · closed audits {summary?.closed ?? 0}</p>
       {summary ? (
-        <DashboardStatGrid>
-          <DashboardStatRow columns={4}>
-            <DashboardStatCell icon="document" title="Open findings" value={String(summary.openFindings)} meta={`Across ${summary.openAudits} audits`} />
-            <DashboardStatCell icon="folder" title="Closed" value={String(summary.closed)} meta="Audits" />
-            <DashboardStatCell icon="lightning" title="Audits" value={String(summary.audits)} meta={`${summary.internal} internal · ${summary.audits - summary.internal} external`} />
-            <DashboardStatCell icon="document" title="Linked CAs" value={String(summary.linked)} />
-          </DashboardStatRow>
-        </DashboardStatGrid>
-      ) : null}
+        <p className="font-sans text-[13px] uppercase text-[#A1A1AA]">Open findings {summary.openFindings} · closed audits {summary.closed}</p>
+      ) : (
+        <Bone className="h-3 w-72 max-w-full" />
+      )}
+      {summary ? (
+        <FigureRow
+          figures={[
+            { label: "All audits", value: String(summary.audits), note: `${summary.internal} internal · ${summary.audits - summary.internal} external`, ...only({}) },
+            { kind: "problem", label: "With open findings", value: String(summary.openAudits), note: `${summary.openFindings} open finding${summary.openFindings === 1 ? "" : "s"}`, tone: "act", ...only({ chip: "open" }) },
+            { kind: "done", label: "Closed", value: String(summary.closed), ...only({ status: "CLOSED" }) },
+            { kind: "person", label: "Internal", value: String(summary.internal), ...only({ chip: "INTERNAL" }) },
+            { kind: "customer", label: "Customer", value: String(summary.customer), ...only({ chip: "CUSTOMER" }) },
+            { kind: "rule", label: "Regulatory", value: String(summary.regulatory), ...only({ chip: "REGULATORY" }) },
+            { kind: "repair", label: "Linked CAs", value: String(summary.linked) },
+          ]}
+        />
+      ) : (
+        <TileBones kind="list" count={7} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search audit ID, form, auditor, scope..." />
         <DashboardToolbarButton onClick={() => { setDraft({ type, status, auditor, from, to }); setOpen(true); }}>Filter</DashboardToolbarButton>
@@ -115,16 +130,12 @@ export function AuditFindingsPage() {
           <DashboardSortMenu options={SORTS} field={sort} direction={dir as DashboardSortDirection} directionFormat="long" onFieldChange={(next) => setState({ sort: next })} onDirectionChange={(next) => setState({ dir: next })} showDirectionInTrigger={false} />
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["open", `Open · ${summary?.openAudits ?? 0}`], ["INTERNAL", `Internal · ${summary?.internal ?? 0}`], ["CUSTOMER", `Customer · ${summary?.customer ?? 0}`], ["REGULATORY", `Regulatory · ${summary?.regulatory ?? 0}`]].map(([id, label]) => (
-          <button key={label} type="button" onClick={() => setState({ chip: id })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${chip === id ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
-        ))}
-      </div>
       <DashboardDataTable
         columns={columns}
         rows={items}
         getRowId={(row) => row.id}
-        emptyMessage={loading ? "Loading audits…" : filtered ? "No audits match this search or filter" : "No audits yet"}
+        loading={loading && "audits"}
+        emptyMessage={filtered ? "No audits match this search or filter" : "No audits yet"}
         onRowClick={(row) => router.push("/safety/audits/" + encodeURIComponent(row.id))}
         rowHref={(row) => "/safety/audits/" + encodeURIComponent(row.id)}
       />

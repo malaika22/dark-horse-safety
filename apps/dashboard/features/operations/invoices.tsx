@@ -8,16 +8,23 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { pushUrl, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterFigures, RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
+import { RecordLoad, RecordPager, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink, RecordPanel, RecordRows, RelatedRow, money } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { TicketLines, splitItem } from "@/features/records/ticket-lines";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { dueDate } from "./billing-list";
 
 export const INVOICE_STATE: Record<InvoiceState, { label: string; variant: DashboardBadgeVariant }> = {
   prepared: { label: "Prepared, not sent", variant: "warning" },
   sent: { label: "Marked as sent", variant: "success" },
   undone: { label: "Undone", variant: "neutral" },
+};
+const LOOKS: Record<InvoiceState, Pick<Figure, "kind" | "tone">> = {
+  prepared: { kind: "waiting", tone: "act" },
+  sent: { kind: "done" },
+  undone: { kind: "stopped" },
 };
 export const invoiceHref = (id: string) => `/operations/billing/invoices/${id}`;
 export const invoiceName = (number: string | null) => (number ? `Invoice ${number}` : "Invoice without a number");
@@ -45,7 +52,7 @@ export function exportLines(filename: string, tickets: InvoiceTicket[]) {
 export function InvoicesOf({ of, empty }: { of: { ticketId: string } | { workOrderId: string } | { customerId: string }; empty?: string }) {
   const [page, setPage] = React.useState(1);
   const { data, error, reload } = useRecordData(JSON.stringify([of, page]), () => operationsApi.listInvoices({ ...of, page, pageSize: 25 }));
-  if (!data) return error ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : null;
+  if (!data) return error || empty ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : null;
   if (!data.total && !empty) return null;
   return (
     <RecordPanel title={data.total ? `Invoices · ${data.total}` : "Invoices"} icon="document">
@@ -82,7 +89,7 @@ export function InvoicesOf({ of, empty }: { of: { ticketId: string } | { workOrd
 const LIST_URL = { state: "", page: "1", pageSize: "25" };
 const COLUMNS: RecordColumn<InvoiceListItem>[] = [
   { id: "number", header: "Invoice", className: "w-[170px]", cell: (row) => <RecordLink href={invoiceHref(row.id)} className="font-[510]">{row.number ?? "No number yet"}</RecordLink> },
-  { id: "customer", header: "Customer", cell: (row) => <RecordLink href={`/crm/accounts/${row.customer.id}?tab=billing`} className="no-underline hover:underline focus-visible:underline">{nameCase(row.customer.name)}</RecordLink> },
+  { id: "customer", header: "Customer", cell: (row) => <RecordLink href={`/crm/accounts/${row.customer.id}?tab=billing`}>{nameCase(row.customer.name)}</RecordLink> },
   {
     id: "tickets",
     header: "Tickets",
@@ -128,15 +135,15 @@ export function InvoiceList() {
         <DashboardToolbarButton onClick={() => pushUrl({ view: "", state: "", q: "", page: "", pageSize: "" })}>Back to the tickets</DashboardToolbarButton>
       </div>
       {!data ? (
-        <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel>
+        error ? <RecordPanel title="Invoices" icon="document"><RecordLoad what="the invoices" error={error} onRetry={reload} /></RecordPanel> : <ListSkeleton what="the invoices" look="bare" records tiles={4} filters={0} cols={7} />
       ) : (
         <>
-          <FilterFigures
-            parts
+          <FigureRow
             figures={data.states.map((one) => ({
-              title: INVOICE_STATE[one.state].label,
+              ...LOOKS[one.state],
+              label: INVOICE_STATE[one.state].label,
               value: one.n.toLocaleString("en-US"),
-              meta: one.n ? money(one.amount) : "None",
+              note: one.n ? money(one.amount) : null,
               on: one.state === state,
               onPick: () => setUrl({ state: one.state === state ? "" : one.state, page: "1" }),
             }))}

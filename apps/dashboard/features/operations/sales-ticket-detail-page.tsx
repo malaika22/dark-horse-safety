@@ -39,6 +39,7 @@ import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
 import { TicketLines } from "@/features/records/ticket-lines";
 import { useRecordData } from "@/features/records/record-list";
 import { ReviewPanel } from "@/features/forms/form-review";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type Packet = SalesTicketDetail["detail"];
 
@@ -184,7 +185,7 @@ function Contacts({ ticket }: { ticket: SalesTicketDetail }) {
               href={`https://www.google.com/maps?q=${site.gps.lat},${site.gps.lng}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-block font-sans text-[13px] text-[#D4D4D8] underline underline-offset-2"
+              className="page-link inline-block font-sans text-[13px] text-[#D4D4D8]"
             >
               {site.gps.from === "form" ? "Where the form was filled in" : "Where the site is"}: open map
             </a>
@@ -501,7 +502,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
           title="Sales ticket not found"
           description={notFound}
           actions={
-            <Link href={listBackHref("/operations/sales-tickets")} className="font-sans text-[13px] text-[#A1A1AA] underline">
+            <Link href={listBackHref("/operations/sales-tickets")} className="page-link font-sans text-[13px] text-[#A1A1AA]">
               Back to Sales Tickets
             </Link>
           }
@@ -513,6 +514,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   return (
     <OpsDetailStateGate
       loading={loading}
+      skeleton={<RecordSkeleton what="the ticket" facts={6} tabs={6} />}
       error={error}
       onRetry={() => void reload()}
     >

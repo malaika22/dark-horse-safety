@@ -3,61 +3,81 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  DashboardSelect,
-  DashboardBadge,
-  DashboardDataTable,
   DashboardExportMenu,
-  DashboardListToolbar,
   DashboardMenuPopover,
   DashboardModal,
+  DashboardPagination,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
+  DashboardSelectField,
+  DashboardTextField,
   DashboardToolbarButton,
-  DashboardToolbarIcons,
-  type DashboardDataTableColumn,
-  type DashboardSortDirection,
+  cn,
+  personCase,
+  sentenceCase,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetInventoryLine } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { downloadCsv, fleetBadgeTone } from "./fleet-ui";
-import { PageLoader } from "@/features/loading/brand-loader";
-import { useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
-import { useSession } from "@/features/app-shell/session-context";
+import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { useCanManage } from "@/features/app-shell/managers-only";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { ListSkeleton } from "@/features/loading/skeletons";
+import { OpsDetailStateGate } from "@/features/operations/operations-states";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { FilterChip, FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
+import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { downloadCsv, everyPage } from "./fleet-ui";
 
-const field =
-  "h-10 w-full rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] uppercase text-[#E4E4E7] outline-none";
-
+/** `show`: the figure on top that is pressed. */
+const FILTERS = { truck: "", item: "", show: "", year: "" };
+const URL_DEFAULTS = { ...FILTERS, sort: "item", page: "1", pageSize: "25" };
 const SORTS = [
-  { id: "status", label: "Status (out first)" },
-  { id: "item", label: "Item" },
-  { id: "location", label: "Location" },
-  { id: "updated", label: "Last counted" },
-  { id: "qty", label: "Qty on hand" },
+  { value: "item", label: "By item" },
+  { value: "truck", label: "By truck" },
+  { value: "checked", label: "Checked longest ago" },
 ];
-const STATUSES = ["OUT", "CRITICAL", "LOW", "STOCKED"];
 
-// View, filters and sort live in the URL, so refresh and Back from a truck keep them.
-const LIST_DEFAULTS = { view: "item", status: "", place: "", sort: "status", dir: "asc" };
+const quiet = "text-[#A1A1AA]";
+const count = (n: number) => n.toLocaleString("en-US");
 
-type Line = FleetInventoryLine & { locations: number };
-
-function rank(status: string) {
-  const i = STATUSES.indexOf(status);
-  return i < 0 ? STATUSES.length : i;
+/** The crews' form asks yes or no; the office writes a number. */
+function onTruck(line: FleetInventoryLine) {
+  const counted = line.formCount || !line.formHref;
+  if (!line.qty) return "No";
+  return counted ? `${count(line.qty)}${line.unit ? ` ${line.unit.toLowerCase()}` : ""}` : "Yes";
 }
-
-/** Same rule as the API (trucks.snapshot inventoryStatus): no minimum set means only OUT or STOCKED. */
-function statusOf(qty: number, minimum: number | null) {
-  if (qty <= 0) return "OUT";
-  if (minimum != null && minimum > 0 && qty < minimum) return qty / minimum <= 0.3 ? "CRITICAL" : "LOW";
-  return "STOCKED";
+function noteOf(line: FleetInventoryLine) {
+  if (line.formCount) return `The form said ${line.formCount.note ? `“${line.formCount.note}”` : line.formCount.qty ? "yes" : "no"}`;
+  return line.countNote;
 }
+const placeHref = (line: FleetInventoryLine) => (line.kind === "TRUCK" ? `/fleet/trucks/${line.placeId}?tab=stock` : `/fleet/trucks/locations/${line.placeId}`);
+
+const COLUMNS: RecordColumn<FleetInventoryLine>[] = [
+  { id: "item", header: "Item", cell: (line) => sentenceCase(line.item) },
+  { id: "truck", header: "Truck", className: "w-[120px]", cell: (line) => line.place },
+  {
+    id: "has",
+    header: "On the truck?",
+    className: "w-[130px]",
+    cell: (line) => (
+      <>
+        <span className={line.qty ? undefined : "text-[#FFB900]"}>{onTruck(line)}</span>
+        {line.minimum != null ? <span className={cn("block", quiet)}>At least {line.minimum}</span> : null}
+      </>
+    ),
+  },
+  { id: "note", header: "Note", className: "w-[190px]", cell: (line) => noteOf(line) },
+  { id: "checked", header: "Last checked", className: "w-[130px]", cell: (line) => (line.countedAt ? formatYardDate(line.countedAt.slice(0, 10)) : <span className={quiet}>Never</span>) },
+  {
+    id: "person",
+    header: "Checked by",
+    className: "w-[170px]",
+    cell: (line) => (line.countedBy ? <RecordLink href={line.person?.id && `/hr/employees/${line.person.id}`}>{personCase(line.countedBy)}</RecordLink> : <span className={quiet}>Not written down</span>),
+  },
+  { id: "form", header: "Form", className: "w-[130px]", cell: (line) => (line.formHref ? <RecordLink href={line.formHref}>{line.formNumber}</RecordLink> : <span className={quiet}>Entered in the office</span>) },
+];
 
 /** Splits CSV text into rows, honouring quoted fields ("a, b" and "" escapes). */
 function parseCsv(text: string) {
@@ -96,222 +116,73 @@ function wholeOrNull(value: string | undefined) {
   return Number.isInteger(n) && n >= 0 ? n : Number.NaN;
 }
 
+const LOADING = <ListSkeleton what="truck stock" look="records" heading tiles={3} filters={5} cols={COLUMNS.length + 1} />;
+
+/** Fleet, Truck stock: what the crews said is on each truck, on which form, and what the office counted since. */
 export function InventoryPage() {
+  useRememberListUrl();
+  // The first render may still read the previous page's URL: wait for this page's filters.
+  return useUrlReady() ? <StockList /> : LOADING;
+}
+
+function StockList() {
   const router = useRouter();
-  const addRef = React.useRef<HTMLButtonElement>(null);
-  const { user } = useSession();
-  const canManage = ["ADMIN", "SUPERVISOR"].includes(user?.role?.toUpperCase() ?? "");
+  const canManage = useCanManage();
   const { askConfirm, dialogs } = useCrmDialogs();
-  const [loading, setLoading] = React.useState(true);
-  const [lines, setLines] = React.useState<FleetInventoryLine[]>([]);
-  const [places, setPlaces] = React.useState<Array<{ id: string; name: string; kind: string }>>([]);
-  const [q, setQ] = useUrlSearch();
-  const [params, setParams] = useUrlParams(LIST_DEFAULTS);
-  const view = params.view === "location" ? "location" : "item";
-  const { status, place } = params;
-  const sortField = params.sort;
-  const sortDirection: DashboardSortDirection = params.dir === "desc" ? "desc" : "asc";
-  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const [url, setUrl] = useUrlParams(URL_DEFAULTS);
+  const [typed, setTyped] = useUrlSearch();
+  const q = useDebouncedValue(typed.trim());
+  const addRef = React.useRef<HTMLButtonElement>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
-  const [addOpen, setAddOpen] = React.useState(false);
-  const [adjust, setAdjust] = React.useState<FleetInventoryLine | null>(null);
-  const [qty, setQty] = React.useState("");
-  const blankDraft = { placeId: "", item: "", sku: "", qty: "", minimum: "", unit: "", vendor: "" };
-  const [draft, setDraft] = React.useState(blankDraft);
+  const [adding, setAdding] = React.useState(false);
+  const [counting, setCounting] = React.useState<FleetInventoryLine | null>(null);
 
-  const load = React.useCallback(async () => {
-    const res = await fleetApi.listInventory();
-    setLines(res.data.items);
-    setPlaces(res.data.places);
-  }, []);
+  const page = Math.max(1, Number(url.page) || 1);
+  const pageSize = Number(url.pageSize) || 25;
+  const sort = SORTS.some(({ value }) => value === url.sort) ? url.sort : URL_DEFAULTS.sort;
+  const asked = { q, truck: url.truck, item: url.item, show: url.show, year: url.year };
+  const narrowed = Object.values(asked).some(Boolean);
+  const list = useRecordData(JSON.stringify([asked, sort, page, pageSize]), () => fleetApi.listStock({ ...asked, sort, page, pageSize }));
+  const filter = (patch: Partial<typeof FILTERS>) => setUrl({ ...patch, page: "1" });
+  const clear = () => {
+    setTyped("");
+    filter(FILTERS);
+  };
 
-  React.useEffect(() => {
-    void load()
-      .catch(toastApiError)
-      .finally(() => setLoading(false));
-  }, [load]);
+  if (!list.data) {
+    return (
+      <OpsDetailStateGate loading={!list.error} skeleton={LOADING} error={list.error ?? undefined} onRetry={list.reload}>
+        {null}
+      </OpsDetailStateGate>
+    );
+  }
+  const { items, total, choices, places } = list.data;
 
-  const query = q.trim().toLowerCase();
-  const filtered = lines.filter((line) => {
-    const blob = `${line.item} ${line.sku} ${line.place} ${line.countNote ?? ""}`.toLowerCase();
-    if (query && !blob.includes(query)) return false;
-    if (place && line.place !== place) return false;
-    return true;
-  });
+  /** Every figure is a filter, and shows the number of lines it gives. */
+  const figure = (show: string, look: Pick<Figure, "kind" | "label" | "about" | "tone">) => {
+    const n = choices.show.find(({ value }) => value === (show || "TRACKED"))?.n ?? 0;
+    const on = url.show === show;
+    return n || on || !show ? { ...look, value: count(n), on, onPick: () => filter({ show: on ? "" : show }) } : null;
+  };
 
-  // Status filters the grouped rows so it matches the badge shown on each row.
-  const grouped: Line[] = (
-    view === "location"
-      ? filtered.map((line) => ({ ...line, locations: 1 }))
-      : Object.values(
-          filtered.reduce<Record<string, Line>>((acc, line) => {
-            const key = (line.sku || line.item).toUpperCase();
-            const current = acc[key];
-            if (!current) {
-              acc[key] = { ...line, locations: 1 };
-              return acc;
-            }
-            current.qty += line.qty;
-            // A total minimum only means something when every location has one.
-            current.minimum = current.minimum != null && line.minimum != null ? current.minimum + line.minimum : null;
-            current.docs += line.docs;
-            current.locations += 1;
-            current.place = `${current.locations} LOCATIONS`;
-            if (current.unit !== line.unit) current.unit = "";
-            current.countNote = null;
-            // The group was last counted when its most recent line was.
-            if (line.countedAt && (!current.countedAt || line.countedAt > current.countedAt)) current.countedAt = line.countedAt;
-            current.status = statusOf(current.qty, current.minimum);
-            current.statusTone = current.status === "OUT" || current.status === "CRITICAL" ? "danger" : current.status === "LOW" ? "warning" : "success";
-            return acc;
-          }, {}),
-        )
-  ).filter((row) => !status || row.status === status);
-
-  grouped.sort((a, b) => {
-    const dir = sortDirection === "asc" ? 1 : -1;
-    const by =
-      sortField === "status"
-        ? rank(a.status) - rank(b.status)
-        : sortField === "location"
-          ? a.locations - b.locations || a.place.localeCompare(b.place)
-          : sortField === "updated"
-            ? String(a.countedAt ?? "").localeCompare(String(b.countedAt ?? ""))
-            : sortField === "qty"
-              ? a.qty - b.qty
-              : 0;
-    // Unique tie-break so rows keep their order between refreshes.
-    return by * dir || a.item.localeCompare(b.item) || a.place.localeCompare(b.place) || a.id.localeCompare(b.id);
-  });
-
-  // KPI tiles count item types the way the By item table shows them (all locations together).
-  const typeStatus = Object.values(
-    lines.reduce<Record<string, { name: string; qty: number; minimum: number | null }>>((acc, line) => {
-      const key = (line.sku || line.item).toUpperCase();
-      const current = acc[key];
-      if (!current) acc[key] = { name: line.item, qty: line.qty, minimum: line.minimum };
-      else {
-        current.qty += line.qty;
-        current.minimum = current.minimum != null && line.minimum != null ? current.minimum + line.minimum : null;
-      }
-      return acc;
-    }, {}),
-  ).map((row) => ({ name: row.name, status: statusOf(row.qty, row.minimum) }));
-  const low = typeStatus.filter((row) => row.status === "LOW" || row.status === "CRITICAL");
-  const out = typeStatus.filter((row) => row.status === "OUT");
-  const truckLines = lines.filter((line) => line.kind === "TRUCK");
-  const yardLines = lines.filter((line) => line.kind !== "TRUCK");
-  const noMinimum = lines.filter((line) => line.minimum == null).length;
-  const filterCount = [status, place].filter(Boolean).length;
-
-  const placeHref = (row: Line) =>
-    row.locations > 1 ? undefined : row.kind === "TRUCK" ? `/fleet/trucks/${row.placeId}` : `/fleet/trucks/locations/${row.placeId}`;
-
-  async function stopTracking(row: Line) {
-    const ok = await askConfirm({
-      title: `Stop tracking ${row.item} on ${row.place}?`,
-      description: "It leaves this list and the truck's readiness score. The change is kept in the truck's audit log.",
-      confirmLabel: "Stop tracking",
-      destructive: true,
-    });
-    if (!ok) return;
+  async function track(line: FleetInventoryLine, tracked: boolean) {
+    if (
+      !tracked &&
+      !(await askConfirm({
+        title: `Stop tracking ${sentenceCase(line.item)} on ${line.place}?`,
+        description: "It leaves this list and no longer counts for the truck. What was counted is kept, and you can track it again.",
+        confirmLabel: "Stop tracking",
+        destructive: true,
+      }))
+    )
+      return;
     try {
-      await fleetApi.updateTruckInventory(row.placeId, row.id, { tracked: false });
-      await load();
-      toastSuccess(`${row.item} is no longer tracked on ${row.place}`);
+      await fleetApi.updateTruckInventory(line.placeId, line.id, { tracked });
+      toastSuccess(`${sentenceCase(line.item)} is ${tracked ? "tracked again" : "no longer tracked"} on ${line.place}`);
+      list.reload();
     } catch (err) {
       toastApiError(err);
-    }
-  }
-
-  const columns: DashboardDataTableColumn<Line>[] = [
-    {
-      id: "item",
-      header: "Item",
-      cell: (row) => (
-        <div>
-          <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">{row.item}</p>
-          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{row.vendor || ""}</p>
-        </div>
-      ),
-    },
-    { id: "sku", header: "SKU", cell: (row) => row.sku || "—" },
-    ...(view === "item"
-      ? [
-          {
-            id: "location",
-            header: "Location",
-            cell: (row: Line) => (row.locations > 1 ? `${row.locations} LOCATIONS` : row.place),
-          },
-        ]
-      : []),
-    {
-      id: "qty",
-      header: "On hand",
-      cell: (row) => (
-        <div>
-          <p>{`${row.qty}${row.unit ? ` ${row.unit}` : ""}`}</p>
-          {row.countNote ? <p className="font-sans text-[12px] normal-case text-[#A1A1AA]">Form: “{row.countNote}”</p> : null}
-        </div>
-      ),
-    },
-    { id: "min", header: "Minimum", cell: (row) => (row.minimum == null ? "Not set" : `MIN ${row.minimum}`) },
-    {
-      id: "status",
-      header: "Status",
-      cell: (row) => <DashboardBadge variant={fleetBadgeTone(row.statusTone)}>{row.status}</DashboardBadge>,
-    },
-    {
-      id: "counted",
-      // The truck's latest consumables checklist; the truck page's "asset register count" is a different form.
-      header: "Last counted",
-      cell: (row) => (row.countedAt ? formatYardDate(row.countedAt.slice(0, 10)) : "—"),
-    },
-    { id: "docs", header: "Docs", cell: (row) => (row.docs ? `${row.docs} DOCS` : "—") },
-    {
-      id: "actions",
-      header: "",
-      cell: (row) =>
-        row.locations > 1 || !canManage ? null : (
-          <DashboardRowActionMenu
-            items={[
-              {
-                id: "adjust",
-                label: "Adjust count",
-                onSelect: () => {
-                  setAdjust(row);
-                  setQty(String(row.qty));
-                },
-              },
-              { id: "stop", label: "Stop tracking", destructive: true, onSelect: () => void stopTracking(row) },
-            ]}
-          />
-        ),
-    },
-  ];
-
-  async function addItem() {
-    const qtyValue = wholeOrNull(draft.qty);
-    const minimum = wholeOrNull(draft.minimum);
-    if (!draft.placeId || !draft.item.trim() || qtyValue == null || Number.isNaN(qtyValue) || Number.isNaN(minimum)) {
-      toastApiError(new Error("Pick a location, name the item and enter whole-number quantities (minimum is optional)"));
-      return;
-    }
-    try {
-      await fleetApi.addTruckInventory(draft.placeId, {
-        item: draft.item.trim(),
-        sku: draft.sku.trim() || undefined,
-        qty: qtyValue,
-        minimum,
-        unit: draft.unit.trim() || undefined,
-        preferredVendor: draft.vendor.trim() || undefined,
-      });
-      setAddOpen(false);
-      setDraft(blankDraft);
-      toastSuccess("Item added");
-      await load();
-    } catch (error) {
-      toastApiError(error);
     }
   }
 
@@ -327,321 +198,271 @@ export function InventoryPage() {
       const line = i + (hasHeader ? 2 : 1);
       const get = (index: number) => (index >= 0 ? row[index] ?? "" : "");
       const match = places.find((entry) => entry.name.toUpperCase() === get(at.place).toUpperCase());
-      const qtyValue = wholeOrNull(get(at.qty));
+      const qty = wholeOrNull(get(at.qty));
       const minimum = wholeOrNull(get(at.minimum));
-      if (!match) skipped.push(`line ${line}: unknown location "${get(at.place)}"`);
+      if (!match) skipped.push(`line ${line}: no truck or yard is called "${get(at.place)}"`);
       else if (!get(at.item)) skipped.push(`line ${line}: no item`);
-      else if (qtyValue == null || Number.isNaN(qtyValue) || Number.isNaN(minimum)) skipped.push(`line ${line}: qty / minimum must be whole numbers`);
-      else plan.push({ placeId: match.id, place: match.name, item: get(at.item), sku: get(at.sku) || undefined, qty: qtyValue, minimum });
+      else if (qty == null || Number.isNaN(qty) || Number.isNaN(minimum)) skipped.push(`line ${line}: the amounts must be whole numbers`);
+      else plan.push({ placeId: match.id, place: match.name, item: get(at.item), sku: get(at.sku) || undefined, qty, minimum });
     });
     const ok = await askConfirm({
-      title: `Import ${plan.length} inventory line${plan.length === 1 ? "" : "s"}?`,
+      title: plan.length ? `Import ${plan.length} ${plan.length === 1 ? "line" : "lines"}?` : "Nothing in this file can be imported",
       description: [
-        "Columns: place, item, sku, qty, minimum (minimum may be blank).",
-        skipped.length ? `Skipped ${skipped.length}: ${skipped.slice(0, 8).join(" · ")}${skipped.length > 8 ? " …" : ""}` : "",
+        "Columns: place, item, sku, qty, minimum. Sku and minimum may be empty.",
+        skipped.length ? `Skipped ${skipped.length}: ${skipped.slice(0, 8).join("; ")}${skipped.length > 8 ? " and more" : ""}` : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
-      confirmLabel: "Import",
+      confirmLabel: plan.length ? "Import" : "Close",
     });
     if (!ok || !plan.length) return;
-    let added = 0;
     const failed: string[] = [];
     for (const row of plan) {
       try {
         await fleetApi.addTruckInventory(row.placeId, { item: row.item, sku: row.sku, qty: row.qty, minimum: row.minimum });
-        added += 1;
       } catch {
         failed.push(`${row.place} ${row.item}`);
       }
     }
-    toastSuccess(`${added} line${added === 1 ? "" : "s"} imported${failed.length ? `, ${failed.length} failed (${failed.slice(0, 3).join(", ")})` : ""}`);
-    await load();
+    const added = plan.length - failed.length;
+    if (added) toastSuccess(`${added} ${added === 1 ? "line" : "lines"} imported`);
+    if (failed.length) toastApiError(new Error(`${failed.length} not imported: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? " and more" : ""}`));
+    list.reload();
   }
 
-  if (loading) return <PageLoader />;
-
-  const locationGroups =
-    view === "location"
-      ? Object.entries(
-          grouped.reduce<Record<string, Line[]>>((acc, line) => {
-            (acc[line.place] ??= []).push(line);
-            return acc;
-          }, {}),
-        ).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-      : [];
-  const emptyMessage =
-    lines.length === 0
-      ? "No consumables are recorded yet."
-      : `No items match ${query ? `“${q.trim()}”` : "these filters"}.`;
+  const exportAll = () =>
+    everyPage((next) => fleetApi.listStock({ ...asked, sort, page: next, pageSize: 100 })).then(
+      (lines) =>
+        downloadCsv(
+          "truck-stock.csv",
+          ["Item", "Truck", "On the truck", "Note", "Minimum", "Last checked", "Checked by", "Form", "Sku", "Vendor"],
+          lines.map((line) => [sentenceCase(line.item), line.place, onTruck(line), noteOf(line), line.minimum, line.countedAt?.slice(0, 10), line.countedBy && personCase(line.countedBy), line.formNumber, line.sku, line.vendor]),
+        ),
+      toastApiError,
+    );
 
   return (
-    <div className="space-y-4 bg-shell p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-sans text-[18px] font-semibold uppercase tracking-wide text-[#E4E4E7]">
-            Inventory / consumables
-          </h1>
-          <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-            {typeStatus.length} item types · {lines.length} stock lines
-          </p>
+          <h1 className="font-sans text-[18px] font-[590] text-[#E4E4E7] md:text-[22px]">Truck stock</h1>
+          <p className={cn("mt-1 font-sans text-[13px] leading-5", quiet)}>What the crews marked on their truck inventory forms, and what the office counted since.</p>
         </div>
-        {canManage ? (
-          <>
-            <DashboardToolbarButton ref={addRef} onClick={() => setMenuOpen((open) => !open)}>
-              Add item
-            </DashboardToolbarButton>
-            <DashboardMenuPopover
-              open={menuOpen}
-              onClose={() => setMenuOpen(false)}
-              anchorRef={addRef}
-              items={[
-                { id: "single", label: "Add single item", onSelect: () => { setDraft(blankDraft); setAddOpen(true); } },
-                {
-                  id: "csv",
-                  label: "Import items (CSV)",
-                  hint: "Columns: place, item, sku, qty, minimum",
-                  onSelect: () => document.getElementById("inventory-csv")?.click(),
-                },
-              ]}
-            />
-            <input
-              id="inventory-csv"
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                void file.text().then(importCsv).catch(toastApiError);
-              }}
-            />
-          </>
-        ) : null}
-      </div>
-
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          <DashboardStatCell title="Total items" value={String(typeStatus.length)} meta={`${lines.length} STOCK LINES · ${noMinimum} NO MIN`} />
-          <DashboardStatCell title="Low stock" value={String(low.length)} meta={low.slice(0, 2).map((row) => row.name).join(" · ") || "NONE (NEEDS A MINIMUM)"} />
-          <DashboardStatCell title="In trucks" value={String(truckLines.length)} meta={`LINES ON ${new Set(truckLines.map((line) => line.placeId)).size} TRUCKS`} />
-          <DashboardStatCell title="In yard" value={String(yardLines.length)} meta={`LINES AT ${new Set(yardLines.map((line) => line.placeId)).size} LOCATIONS`} />
-          <DashboardStatCell title="Out" value={String(out.length)} meta={out.slice(0, 2).map((row) => row.name).join(" · ") || "NONE"} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
-
-      <DashboardListToolbar
-        search={
-          <DashboardSearchInput
-            placeholder="Search item, SKU, location…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        }
-        filters={
-          <>
-            <DashboardToolbarButton
-              leftIcon={<DashboardToolbarIcons.Filter className="shrink-0" />}
-              onClick={() => setFiltersOpen(true)}
-            >
-              {filterCount ? `Filter · ${filterCount}` : "Filter"}
-            </DashboardToolbarButton>
-            <DashboardToolbarButton variant={view === "item" ? "primary" : "glass"} onClick={() => setParams({ view: "item" })}>
-              By item
-            </DashboardToolbarButton>
-            <DashboardToolbarButton variant={view === "location" ? "primary" : "glass"} onClick={() => setParams({ view: "location" })}>
-              By location
-            </DashboardToolbarButton>
-          </>
-        }
-        actions={
-          <>
-            <DashboardSortMenu
-              options={SORTS}
-              field={sortField}
-              direction={sortDirection}
-              onFieldChange={(next) => setParams({ sort: next })}
-              onDirectionChange={(next) => setParams({ dir: next })}
-              showDirectionInTrigger={false}
-            />
-            <DashboardExportMenu
-              items={[
-                {
-                  id: "csv",
-                  label: "Export current view · CSV",
-                  onSelect: () =>
-                    downloadCsv(
-                      "inventory.csv",
-                      ["item", "sku", "location", "qty", "unit", "minimum", "status", "last counted", "form note"],
-                      grouped.map((row) => [row.item, row.sku, row.place, row.qty, row.unit, row.minimum ?? "", row.status, row.countedAt?.slice(0, 10) ?? "", row.countNote ?? ""]),
-                    ),
-                },
-              ]}
-            />
-          </>
-        }
-      />
-
-      {view === "item" ? (
-        <DashboardDataTable
-          columns={columns}
-          rows={grouped}
-          getRowId={(row) => `${row.placeId}-${row.id}`}
-          emptyMessage={emptyMessage}
-          rowHref={placeHref}
-          onRowClick={(row) => {
-            const href = placeHref(row);
-            if (href) router.push(href);
-          }}
-        />
-      ) : locationGroups.length === 0 ? (
-        <p className="py-10 text-center font-sans text-[13px] uppercase text-[#A1A1AA]">{emptyMessage}</p>
-      ) : (
-        <div className="space-y-4">
-          {locationGroups.map(([name, rows]) => (
-            <section key={name} className="space-y-2">
-              <h2 className="font-sans text-[12px] uppercase text-[#A1A1AA]">
-                {name} · {rows.length} {rows.length === 1 ? "LINE" : "LINES"}
-              </h2>
-              <DashboardDataTable
-                columns={columns}
-                rows={rows}
-                getRowId={(row) => `${row.placeId}-${row.id}`}
-                rowHref={placeHref}
-                onRowClick={(row) => {
-                  const href = placeHref(row);
-                  if (href) router.push(href);
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardExportMenu items={[{ id: "csv", label: `Export these ${count(total)} lines (CSV)`, onSelect: () => void exportAll() }]} />
+          {canManage ? (
+            <>
+              <DashboardToolbarButton ref={addRef} variant="primary" onClick={() => setMenuOpen((open) => !open)}>Add item</DashboardToolbarButton>
+              <DashboardMenuPopover
+                open={menuOpen}
+                onClose={() => setMenuOpen(false)}
+                anchorRef={addRef}
+                items={[
+                  { id: "single", label: "Add one item", onSelect: () => setAdding(true) },
+                  { id: "csv", label: "Import items (CSV)", hint: "Columns: place, item, sku, qty, minimum", onSelect: () => fileRef.current?.click() },
+                ]}
+              />
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,text/csv"
+                aria-label="Items to import (CSV)"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void file.text().then(importCsv).catch(toastApiError);
                 }}
               />
-            </section>
-          ))}
+            </>
+          ) : null}
         </div>
+      </div>
+
+      <FigureRow
+        figures={[
+          figure("", { label: "All lines" }),
+          figure("ON", { kind: "done", label: "On the truck", about: "Marked yes, or counted" }),
+          figure("OFF", { kind: "problem", label: "Not on the truck", about: "Marked no, or counted as none", tone: "act" }),
+          figure("LOW", { kind: "waiting", label: "Below its minimum", about: "Only lines that have a minimum", tone: "act" }),
+          figure("UNTRACKED", { kind: "paused", label: "No longer tracked" }),
+        ]}
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSearchInput
+          containerClassName="w-full flex-none sm:w-[260px]"
+          aria-label="Search item, truck, person or form"
+          placeholder="Search item, truck, person or form"
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            if (page !== 1) setUrl({ page: "1" });
+          }}
+        />
+        <FilterChoice label="Truck" all="All trucks" value={url.truck} choices={choices.truck} words={(name) => name} onChange={(truck) => filter({ truck })} />
+        <FilterChoice label="Item" all="All items" value={url.item} choices={choices.item} words={sentenceCase} onChange={(item) => filter({ item })} />
+        <FilterChoice label="Year checked" all="Checked any year" value={url.year} choices={[...choices.year].reverse()} words={(year) => (year === "NONE" ? "Never checked" : `Checked in ${year}`)} onChange={(year) => filter({ year })} />
+        <RecordSelect label="Sort" value={sort} onChange={(next) => setUrl({ sort: next, page: "1" })} options={SORTS} />
+        {narrowed ? <FilterChip on={false} onClick={clear}>Clear all filters</FilterChip> : null}
+      </div>
+
+      {total && !items.length ? (
+        <RecordEmpty title="Nothing on this page" action={{ label: "First page", onClick: () => setUrl({ page: "1" }) }} />
+      ) : items.length ? (
+        <>
+          <div aria-busy={list.busy} className={cn("overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-4 pt-3 transition-opacity sm:px-2 sm:pt-2", list.busy && "pointer-events-none opacity-50")}>
+            <RecordTable
+              label="Truck stock"
+              className="sm:min-w-[1040px]"
+              columns={COLUMNS}
+              rows={items}
+              getKey={(line) => `${line.placeId}-${line.id}`}
+              rowHref={placeHref}
+              menu={(line) => (
+                <DashboardRowActionMenu
+                  items={[
+                    ...(canManage && line.tracked ? [{ id: "count", label: "Update the count", onSelect: () => setCounting(line) }] : []),
+                    { id: "open", label: line.kind === "TRUCK" ? "Open truck" : "Open yard", onSelect: () => router.push(placeHref(line)) },
+                    ...(line.formHref ? [{ id: "form", label: "Open the form", onSelect: () => router.push(line.formHref!) }] : []),
+                    ...(canManage
+                      ? [line.tracked ? { id: "stop", label: "Stop tracking", destructive: true, onSelect: () => void track(line, false) } : { id: "resume", label: "Track it again", onSelect: () => void track(line, true) }]
+                      : []),
+                  ]}
+                />
+              )}
+            />
+          </div>
+          <DashboardPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(next) => setUrl({ page: String(next) })}
+            onPageSizeChange={(size) => setUrl({ pageSize: String(size), page: "1" })}
+          />
+        </>
+      ) : narrowed ? (
+        <RecordEmpty title="No line matches" why={q ? `Nothing found for “${q}” with these filters.` : "No line matches these filters together."} action={{ label: "Clear all filters", onClick: clear }} />
+      ) : (
+        <RecordEmpty title="No truck stock yet" why="Items show here once a truck inventory form lists them, or somebody adds them." />
       )}
 
-      <DashboardModal
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        title="Filters"
-        footer={
-          <DashboardToolbarButton disabled={!filterCount} onClick={() => setParams({ status: "", place: "" })}>
-            Reset filters
-          </DashboardToolbarButton>
-        }
-      >
-        <div className="space-y-3">
-          <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Status</span>
-            <DashboardSelect className={field} value={status} onChange={(e) => setParams({ status: e.target.value })}>
-              <option value="">ANY</option>
-              {STATUSES.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </DashboardSelect>
-          </label>
-          <label className="block space-y-1">
-            <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">Location</span>
-            <DashboardSelect className={field} value={place} onChange={(e) => setParams({ place: e.target.value })}>
-              <option value="">ANY</option>
-              {[...new Set(lines.map((line) => line.place))]
-                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-                .map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-            </DashboardSelect>
-          </label>
-        </div>
-      </DashboardModal>
-
-      <DashboardModal
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        title="Add item"
-        footer={
-          <>
-            <DashboardToolbarButton onClick={() => setAddOpen(false)}>Cancel</DashboardToolbarButton>
-            <DashboardToolbarButton variant="primary" onClick={() => void addItem()}>Save item</DashboardToolbarButton>
-          </>
-        }
-      >
-        <div className="grid gap-3">
-          <Labeled label="Location *">
-            <DashboardSelect className={field} value={draft.placeId} onChange={(e) => setDraft({ ...draft, placeId: e.target.value })}>
-              <option value="">Select location</option>
-              {places.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </DashboardSelect>
-          </Labeled>
-          <Labeled label="Item *">
-            <input className={field} value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} />
-          </Labeled>
-          <Labeled label="SKU">
-            <input className={field} value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value })} />
-          </Labeled>
-          <Labeled label="Qty on hand *">
-            <input className={field} type="number" min={0} step={1} value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} />
-          </Labeled>
-          <Labeled label="Minimum (optional)">
-            <input className={field} type="number" min={0} step={1} value={draft.minimum} onChange={(e) => setDraft({ ...draft, minimum: e.target.value })} />
-          </Labeled>
-          <Labeled label="Unit">
-            <input className={field} placeholder="EA, ROLLS, LBS…" value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })} />
-          </Labeled>
-          <Labeled label="Preferred vendor">
-            <input className={field} value={draft.vendor} onChange={(e) => setDraft({ ...draft, vendor: e.target.value })} />
-          </Labeled>
-        </div>
-      </DashboardModal>
-
-      <DashboardModal
-        open={Boolean(adjust)}
-        onClose={() => setAdjust(null)}
-        title={adjust ? `Adjust count · ${adjust.item} · ${adjust.place}` : "Adjust count"}
-        footer={
-          <>
-            <DashboardToolbarButton onClick={() => setAdjust(null)}>Cancel</DashboardToolbarButton>
-            <DashboardToolbarButton
-              variant="primary"
-              onClick={() => {
-                if (!adjust) return;
-                const next = wholeOrNull(qty);
-                // A typo must not save 0.
-                if (next == null || Number.isNaN(next)) {
-                  toastApiError(new Error("Enter a whole number"));
-                  return;
-                }
-                void fleetApi
-                  .updateTruckInventory(adjust.placeId, adjust.id, { qty: next })
-                  .then(load)
-                  .then(() => {
-                    setAdjust(null);
-                    toastSuccess("Count updated");
-                  })
-                  .catch(toastApiError);
-              }}
-            >
-              Save count
-            </DashboardToolbarButton>
-          </>
-        }
-      >
-        <Labeled label={`On hand now${adjust ? ` (was ${adjust.qty}${adjust.unit ? ` ${adjust.unit}` : ""})` : ""}`}>
-          <input className={field} type="number" min={0} step={1} value={qty} onChange={(e) => setQty(e.target.value)} />
-        </Labeled>
-      </DashboardModal>
+      {adding ? (
+        <AddItem
+          places={places}
+          names={choices.item.map(({ label }) => sentenceCase(label))}
+          onClose={() => setAdding(false)}
+          onDone={() => {
+            setAdding(false);
+            list.reload();
+          }}
+        />
+      ) : null}
+      {counting ? (
+        <UpdateCount
+          line={counting}
+          onClose={() => setCounting(null)}
+          onDone={() => {
+            setCounting(null);
+            list.reload();
+          }}
+        />
+      ) : null}
       {dialogs}
     </div>
   );
 }
 
-function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
+const NUMBER = { type: "number", min: 0, step: 1, inputMode: "numeric" } as const;
+
+/** A dialog that saves, and keeps what was typed when saving fails. */
+function SaveDialog({ title, label, onClose, save, children }: { title: string; label: string; onClose: () => void; save: () => Promise<void>; children: React.ReactNode }) {
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   return (
-    <label className="block space-y-1">
-      <span className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</span>
-      {children}
-    </label>
+    <DashboardModal
+      open
+      onClose={onClose}
+      title={title}
+      footer={
+        <>
+          <DashboardToolbarButton onClick={onClose}>Cancel</DashboardToolbarButton>
+          <DashboardToolbarButton
+            variant="primary"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              save().catch((err: unknown) => {
+                setError(err instanceof Error ? err.message : "That did not work");
+                setBusy(false);
+              });
+            }}
+          >
+            {label}
+          </DashboardToolbarButton>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {children}
+        {error ? <p role="alert" className="font-sans text-[13px] leading-5 text-[#FF6467]">{error}</p> : null}
+      </div>
+    </DashboardModal>
+  );
+}
+
+function AddItem({ places, names, onClose, onDone }: { places: Array<{ id: string; name: string }>; names: string[]; onClose: () => void; onDone: () => void }) {
+  const [form, setForm] = React.useState({ placeId: "", item: "", qty: "", minimum: "", unit: "" });
+  const namesId = React.useId();
+  const field = (key: keyof typeof form) => ({ value: form[key], onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: event.target.value }) });
+  return (
+    <SaveDialog
+      title="Add item"
+      label="Add item"
+      onClose={onClose}
+      save={async () => {
+        const qty = wholeOrNull(form.qty);
+        const minimum = wholeOrNull(form.minimum);
+        if (!form.placeId) throw new Error("Pick the truck or yard");
+        if (!form.item.trim()) throw new Error("Enter the item's name");
+        if (qty == null || Number.isNaN(qty)) throw new Error("Enter how many there are, as a whole number");
+        if (Number.isNaN(minimum)) throw new Error("Enter a whole number for the minimum, or leave it empty");
+        await fleetApi.addTruckInventory(form.placeId, { item: form.item.trim(), qty, minimum, unit: form.unit.trim() || undefined });
+        toastSuccess(`${form.item.trim()} added`);
+        onDone();
+      }}
+    >
+      <DashboardSelectField label="Truck or yard" placeholder="Pick one" options={places.map(({ id, name }) => ({ value: id, label: name }))} {...field("placeId")} />
+      <DashboardTextField label="Item" list={namesId} {...field("item")} />
+      <datalist id={namesId}>{names.map((name) => <option key={name} value={name} />)}</datalist>
+      <DashboardTextField label="How many" {...NUMBER} {...field("qty")} />
+      <DashboardTextField label="Counted in (optional)" placeholder="Each, rolls, pounds" {...field("unit")} />
+      <DashboardTextField label="Minimum (optional)" hint="Below this it shows as low" {...NUMBER} {...field("minimum")} />
+    </SaveDialog>
+  );
+}
+
+function UpdateCount({ line, onClose, onDone }: { line: FleetInventoryLine; onClose: () => void; onDone: () => void }) {
+  const [qty, setQty] = React.useState("");
+  const said = line.formCount ? noteOf(line) : line.formHref ? `The form said ${line.countNote ? `“${line.countNote}”` : line.qty ? "yes" : "no"}` : null;
+  return (
+    <SaveDialog
+      title="Update the count"
+      label="Save count"
+      onClose={onClose}
+      save={async () => {
+        const next = wholeOrNull(qty);
+        // A typo must not save 0.
+        if (next == null || Number.isNaN(next)) throw new Error("Enter a whole number");
+        await fleetApi.updateTruckInventory(line.placeId, line.id, { qty: next });
+        toastSuccess("Count saved");
+        onDone();
+      }}
+    >
+      <p className="font-sans text-[14px] leading-5 text-[#E4E4E7]">{sentenceCase(line.item)} on {line.place}</p>
+      {said ? <p className={cn("font-sans text-[13px] leading-5", quiet)}>{said}. That answer stays on the line, next to your count.</p> : null}
+      <DashboardTextField label="How many are there now?" {...NUMBER} value={qty} onChange={(event) => setQty(event.target.value)} />
+    </SaveDialog>
   );
 }

@@ -20,12 +20,13 @@ import { toastApiError } from "@/lib/toast";
 import { openListTab, useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch, useUrlValue } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
-import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChoice, FilterFigures, RecordLoad, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordLoad, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { AssignTrainingModal, CertificateRecordModal } from "@/features/hr/training-modals";
+import { HeadingBones, Skeleton, TabBones, TableBones, TableSkeleton, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { SseForms, SsePairs } from "./training-sse";
 
 // Filters, sort and page live in the URL, so refresh, Back and shared links keep them. `people` empty: our own people.
@@ -64,10 +65,26 @@ const table = "overflow-x-auto rounded-lg border-[0.5px] border-[#27272A] bg-[#1
 type Assigned = HrTrainingDashboard["widgets"]["assignments"]["rows"][number];
 type Certificate = HrTrainingDashboard["widgets"]["certificates"]["added"][number];
 
+const RecordBones = () => (
+  <>
+    <TileBones kind="list" count={3} />
+    <ToolbarBones filters={3} />
+    <TableBones cols={6} records />
+  </>
+);
+
 /** HR → Training: every training record, the SSE rating forms with their pairs, what is assigned, and certificates added here. */
 export function TrainingPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <Training /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? (
+    <Training />
+  ) : (
+    <Skeleton what="training" look="records">
+      <HeadingBones actions={3} />
+      <TabBones count={5} />
+      <RecordBones />
+    </Skeleton>
+  );
 }
 
 function Training() {
@@ -91,8 +108,8 @@ function Training() {
     }),
   );
   const { assignments, certificates } = totals.data?.widgets ?? {};
-  const totalsLoad = <RecordLoad what="training" error={totals.error} onRetry={totals.reload} />;
-  const sseLoad = <RecordLoad what="the SSE forms" error={sse.error} onRetry={sse.reload} />;
+  const totalsLoad = <RecordLoad skeleton={<TableSkeleton what="training" cols={6} />} what="training" error={totals.error} onRetry={totals.reload} />;
+  const sseLoad = <RecordLoad skeleton={<TableSkeleton what="the SSE forms" cols={7} />} what="the SSE forms" error={sse.error} onRetry={sse.reload} />;
 
   return (
     <div data-readable className="space-y-4 bg-shell p-3 sm:p-5">
@@ -178,24 +195,29 @@ function Records({ totals, manager }: { totals: HrTrainingDashboard | null; mana
       list.reload();
       choices.reload();
     };
-    return <RecordLoad what="the training records" error={error} onRetry={retry} />;
+    return <RecordLoad skeleton={<Skeleton what="the training records"><RecordBones /></Skeleton>} what="the training records" error={error} onRetry={retry} />;
   }
   const { items, total } = list.data;
   const groups = choices.data.people;
-  const figures = [
-    { id: "", title: "Our people", n: groups.employees, meta: plural(groups.employeePeople, "person", "people") },
-    { id: "outside", title: "Outside trainees", n: groups.outside, meta: `${plural(groups.outsidePeople, "person", "people")}, not on our payroll` },
-    { id: "all", title: "Everyone", n: groups.everyone, meta: "Our people and outside trainees" },
-  ];
+  const figure = (id: string, n: number, words: Omit<Figure, "value">): Figure => ({ ...words, value: count(n), on: people === id, onPick: () => filter({ people: people === id ? "" : id }) });
 
   return (
     <div className="space-y-4">
       {totals ? (
         <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>
-          {plural(totals.kpis.activeEmployees, "active employee")}, {totals.kpis.enrolledLabel}. {plural(totals.kpis.expiringSoon, "record")} {totals.kpis.expiringSoon === 1 ? "expires" : "expire"} in the next 30 days. {totals.kpis.dueLabel}.
+          {plural(totals.kpis.activeEmployees, "active employee")}, {totals.kpis.enrolledLabel}.{" "}
+          {totals.kpis.withExpiry === 0
+            ? "No record has an expiry date, so how long a certificate stays valid is not known."
+            : `${plural(totals.kpis.expiringSoon, "record")} ${totals.kpis.expiringSoon === 1 ? "expires" : "expire"} in the next 30 days. ${totals.kpis.dueLabel}.`}
         </p>
       ) : null}
-      <FilterFigures parts figures={figures.map(({ id, title, n, meta }) => ({ title, value: count(n), meta, on: people === id, onPick: () => filter({ people: id }) }))} />
+      <FigureRow
+        figures={[
+          figure("all", groups.everyone, { label: "Everyone", about: "Our people and outside trainees" }),
+          figure("", groups.employees, { kind: "person", label: "Our people", note: plural(groups.employeePeople, "person", "people") }),
+          figure("outside", groups.outside, { kind: "customer", label: "Outside trainees", note: plural(groups.outsidePeople, "person", "people"), about: "Not on our payroll" }),
+        ]}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput
@@ -290,7 +312,7 @@ const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrain
       <>
         {row.outside ? (
           // Not an employee, so no employee page: all their training is in this list.
-          <button type="button" className="text-left font-[510] hover:underline" title="Show all training of this person" onClick={() => showPerson(row.employeeCode)}>
+          <button type="button" className="page-link text-left font-[510]" title="Show all training of this person" onClick={() => showPerson(row.employeeCode)}>
             {personCase(row.employee)}
           </button>
         ) : (
@@ -317,10 +339,11 @@ const recordColumns = (showPerson: (code: string) => void): RecordColumn<HrTrain
       <>
         {sentenceCase(row.topic)}
         {row.certificateUrl ? (
-          <a href={assetUrl(row.certificateUrl)} target="_blank" rel="noreferrer" className="block underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <a href={assetUrl(row.certificateUrl)} target="_blank" rel="noreferrer" className="page-link block">
             {row.certificateName || "Certificate"}
           </a>
         ) : null}
+        {row.notes ? <span className={cn("block whitespace-pre-line text-[13px]", quiet)}>{row.notes}</span> : null}
       </>
     ),
   },
@@ -415,7 +438,7 @@ function CertificateList({ total, added, onAdd }: HrTrainingDashboard["widgets"]
       header: "File",
       cell: (row) =>
         row.fileUrl ? (
-          <a href={assetUrl(row.fileUrl)} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+          <a href={assetUrl(row.fileUrl)} target="_blank" rel="noreferrer" className="page-link">
             {row.fileName || "Open"}
           </a>
         ) : (

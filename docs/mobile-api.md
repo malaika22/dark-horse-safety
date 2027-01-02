@@ -1522,7 +1522,7 @@ Every tab also returns the job the screen is about and its counts:
 
 | `review.state` | Meaning |
 |---|---|
-| `WAITING` | Nobody decided yet, or it was sent again. `reason`, `decidedAt` and `decidedBy` are `null` |
+| `WAITING` | Nobody decided yet, or it was sent again. `reason`, `decidedAt` and `decidedBy` are `null`. A form the office set to need no approval stays `WAITING` too, unless a manager returns it: nothing waits for it |
 | `RETURNED` | It came back. `reason` says what to correct. Send it again (below) |
 | `APPROVED` | Nothing to do. `reason` is the office’s note, or `null` |
 
@@ -1579,6 +1579,10 @@ Render `definition.sections` in `order`. Post `values` keyed by each field’s `
 
 The office can publish a form at any time (Safety → Form templates). Only published forms are in `GET /forms`; the template of any other form answers `404`. A form taken off the phones answers `404` on `template`, `draft` and `submissions` too; a returned form can still be read and sent again.
 
+The office can also say that only admins and supervisors file a form. For anybody else it is not in the `OPTIONAL` tab and answers `404`, unless one of their accepted jobs requires it: then it is in `REQUIRED` and works as any other form.
+
+**Versions.** When an admin changes a form that is on the phones, `version` goes up at once (`V1.0`, then `V2.0`). Send the version the technician filled in as `formVersion` with the draft and the submission (below).
+
 The ready-made safety forms use more of this than the forms before them:
 
 - **Conditions.** `visibleWhen` is `{ "field": "<key>", "equals": <value> }`: show the field only while that answer is exactly this value. `equals` is a text such as `"YES"` for a choice, or `true` for a checkbox. A hidden field is never checked, also when it is `required`. Leave hidden answers out of `values`. When every field of a section is hidden, hide the section.
@@ -1603,9 +1607,12 @@ Idempotent. Creates a draft or updates the existing draft for this employee + fo
   "lat": 32.78,
   "lng": -96.8,
   "deviceId": "optional, max 100; comes back in meta",
+  "formVersion": "optional: the template's version it was filled in on",
   "clientRequestId": "uuid"
 }
 ```
+
+`formVersion` is new and optional. With it the form is checked against, and kept as, the version the technician saw, also when the office published a newer one before the phone had a connection. Without it, or with a version that does not exist, it is the version that is on the phones now, as before; a question that is new and required can then answer `400`. `formVersion` in the response is the one it was kept as.
 
 `values` is required (use `{}` if the form is still empty). `workOrderId` must be a job this technician has or had: `404` otherwise.
 
@@ -1668,7 +1675,7 @@ A form sent for a work order can be the last thing the job was waiting for. The 
 }
 ```
 
-`sections[].state` is `COMPLETE`, `NEEDS_CORRECTION` (the office marked it), `NOT_SIGNED` or `INCOMPLETE`. `rounds` has the newest first. `resubmissionCode` is the form’s code with `-R1`, `-R2` … once it was sent again. A draft has no `sections` and no `rounds`.
+`sections[].state` is `COMPLETE`, `NEEDS_CORRECTION` (the office marked it), `NOT_SIGNED` or `INCOMPLETE`. `rounds` has the newest first. `resubmissionCode` is the form’s code with `-R1`, `-R2` … once it was sent again. A draft has no `sections` and no `rounds`. A draft that was saved on an earlier version than the one on the phones now comes back with the questions of now, `outdated: true`, and in `droppedKeys` the answers whose question is gone: show it to the technician before it is sent.
 
 `review` is the same object as in the list. `keptFiles` holds the keys of the file answers that are on record but come back as `null` in `values`.
 

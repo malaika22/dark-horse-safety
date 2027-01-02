@@ -22,6 +22,7 @@ import {
   useSetHeaderBreadcrumb,
 } from "@/features/app-shell/header-actions-context";
 import { TaskDetailsDrawer } from "@/features/crm/task-details-drawer";
+import { HeadingBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 
 function userShort(
   user?: {
@@ -200,6 +201,12 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
     return (
       <CrmDetailStateGate
         loading={loading}
+        skeleton={
+          <Skeleton what="the task" look="page" className="space-y-4">
+            <HeadingBones />
+            <PanelBones icon={false} lines={7} className="sm:p-5" />
+          </Skeleton>
+        }
         error={error}
         missing={!loading && !task && !error}
         missingTitle="Task Not Found"
@@ -297,7 +304,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
               href={assetUrl(task.attachmentUrl)}
               target="_blank"
               rel="noreferrer"
-              className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
+              className="page-link font-sans text-[13px] uppercase text-[#E4E4E7]"
             >
               {task.attachmentFileName || "Attachment"}
             </a>
@@ -310,7 +317,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             </p>
             <Link
               href={`/crm/sales/${task.salesActivityId}`}
-              className="mt-1.5 inline-block font-sans text-[13px] uppercase text-[#7EB6FF] underline underline-offset-2"
+              className="page-link mt-1.5 inline-block font-sans text-[13px] uppercase text-[#E4E4E7]"
             >
               {task.salesActivity?.activityCode ?? "Sales Activity"}
               {task.salesActivity?.type

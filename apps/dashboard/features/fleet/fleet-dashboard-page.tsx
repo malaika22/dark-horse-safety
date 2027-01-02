@@ -13,7 +13,7 @@ import { RecordLoad, RecordSelect, useRecordData } from "@/features/records/reco
 import { EmptyLine, RecordLink, RecordRows, RelatedRow } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { ShortList } from "@/features/records/short-list";
-import { NO_TYPE, UNUSABLE } from "./asset-list";
+import { CardBones, ChartBones, HeadingBones, SectionBones, Skeleton, TableBones } from "@/features/loading/skeletons";
 import { monthName } from "./fleet-ui";
 import { PROBLEMS, assetHref, byUrgency, reasonsOf, truckStatusBadge } from "./truck-tabs";
 
@@ -45,7 +45,7 @@ const whereabouts = ({ code, name, truck }: { code: string; name: string; truck:
 function NeedsAction({ data }: { data: FleetCockpit }) {
   const { unusable, repairs, unplaced } = data;
   const why = (problems: string[]) =>
-    PROBLEMS.filter(({ key }) => UNUSABLE.includes(key) && problems.includes(key))
+    PROBLEMS.filter(({ key }) => ["OUT_OF_SERVICE", "FAILED_INSPECTION", "CALIBRATION_FAILED"].includes(key) && problems.includes(key))
       .map(({ label }, index) => (index ? label.toLowerCase() : label))
       .join(", ");
   const assets = (issue: string) => href("/fleet/assets", { issue });
@@ -252,7 +252,7 @@ const TRUCK_COLUMNS: RecordColumn<FleetPlaceCard>[] = [
     id: "ready",
     header: "Equipment ready",
     align: "right",
-    cell: (card) => (card.truck?.total ? <RecordLink href={href("/fleet/assets", { parent: card.name })} className="whitespace-nowrap">{`${card.truck.ready} of ${card.truck.total}`}</RecordLink> : <Quiet>None listed</Quiet>),
+    cell: (card) => (card.truck?.total ? <RecordLink href={href("/fleet/assets", { truck: card.name })} className="whitespace-nowrap">{`${card.truck.ready} of ${card.truck.total}`}</RecordLink> : <Quiet>None listed</Quiet>),
   },
   {
     id: "form",
@@ -340,8 +340,8 @@ function EquipmentByType({ data }: { data: FleetCockpit }) {
         <ul>
           {(all ? types : types.slice(0, TYPE_ROWS)).map((type) => (
             <li key={type.name}>
-              <Link href={href("/fleet/assets", { type: type.name || NO_TYPE })} className="group grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_84px] items-center gap-3 py-1.5 text-[14px] leading-5 text-[#E4E4E7]">
-                <span className="break-words group-hover:underline group-focus-visible:underline">{type.name ? sentenceCase(type.name) : "No type"}</span>
+              <Link href={href("/fleet/assets", { type: type.name || "NONE" })} className="group grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_84px] items-center gap-3 py-1.5 text-[14px] leading-5 text-[#E4E4E7]">
+                <span className="break-words group-hover:text-[#B5D4F4] group-focus-visible:text-[#B5D4F4]">{type.name ? sentenceCase(type.name) : "No type"}</span>
                 <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-[#3F3F46]">
                   <span className="block h-full rounded-full" style={{ width: `${(type.ready / type.total) * 100}%`, background: GREEN }} />
                 </span>
@@ -353,7 +353,7 @@ function EquipmentByType({ data }: { data: FleetCockpit }) {
           ))}
         </ul>
         {types.length > TYPE_ROWS ? (
-          <button type="button" aria-expanded={all} onClick={() => setAll((was) => !was)} className="mt-2 text-[13px] leading-5 text-[#E4E4E7] underline underline-offset-2">
+          <button type="button" aria-expanded={all} onClick={() => setAll((was) => !was)} className="action-link mt-2 text-[13px] leading-5">
             {all ? `Show the ${TYPE_ROWS} largest` : `Show all ${types.length} types`}
           </button>
         ) : null}
@@ -371,10 +371,29 @@ export function FleetDashboardPage() {
   const go = (month: string) => router.push(month === data?.latestMonth?.id ? "/fleet" : href("/fleet", { month }), { scroll: false });
 
   if (!data) {
-    return (
+    return error ? (
       <div className="p-5">
         <RecordLoad what="the Fleet dashboard" error={error} onRetry={reload} />
       </div>
+    ) : (
+      <Skeleton what="the Fleet dashboard" look="dashboard">
+        <HeadingBones actions={1} />
+        <SectionBones>
+          <CardBones count={3} className="gap-2 md:grid-cols-1 lg:grid-cols-3" />
+        </SectionBones>
+        <SectionBones>
+          <ChartBones />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-2 xl:grid-cols-2" />
+        </SectionBones>
+        <SectionBones>
+          <TableBones records cols={6} rows={5} />
+        </SectionBones>
+        <SectionBones>
+          <CardBones count={2} className="gap-6 xl:grid-cols-2" />
+        </SectionBones>
+      </Skeleton>
     );
   }
   const { month, latestMonth, months } = data;

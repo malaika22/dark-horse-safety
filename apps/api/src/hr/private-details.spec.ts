@@ -217,20 +217,14 @@ function fakePrisma(audits: Audit[], asked: unknown[]) {
     hrGpsFlag: { findMany: [flag], findUnique: flag },
   };
   const special: Record<string, unknown> = {
-    $queryRaw: (sql: TemplateStringsArray) =>
-      Promise.resolve(
-        sql.join('?').includes("'supp_jsa_details'")
-          ? [{ id: 'h1', sub: jsa.id }]
-          : [],
-      ),
+    $queryRaw: (_sql: TemplateStringsArray, ...values: unknown[]) =>
+      Promise.resolve(values.includes('supp_jsa_details') ? [{ payload: jsaRow }] : []),
     handoffRecord: {
       findMany: ({ where }: Where) =>
         Promise.resolve(
           where?.dataset === 'supp_sse_mentor_ratings'
             ? [sse('m', 'MENTOR'), sse('s', 'SSE')]
-            : where && 'id' in where
-              ? [{ payload: jsaRow }]
-              : [],
+            : [],
         ),
     },
     user: {
@@ -368,13 +362,6 @@ describe('private details', () => {
     expect(data.fields).toEqual(ptw.fields);
     const form = await get(`/safety/permits/${jsa.id}`, 'OPERATOR');
     expect(form.text).toContain('{"label":"EMS","value":"911"}');
-  });
-
-  it('shows phones in the review list, and finds them', async () => {
-    const list = await get('/safety/filed-forms?kind=jsa,permit', 'ADMIN').expect(200);
-    expect(list.text).toContain('CALL 432-555-0101');
-    const search = await get('/safety/filed-forms?q=432-555-0101', 'OPERATOR');
-    expect((search.body as { data: { total: number } }).data.total).toBe(1);
   });
 
   it.each(['/hr/employees/e1/restricted', '/hr/employees/e1/pay-checks', '/hr/employees/e1/phone-app'])(

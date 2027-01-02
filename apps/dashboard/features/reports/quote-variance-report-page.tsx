@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
+  DashboardPanel,
   DashboardSelect,
   DashboardDrawer,
   DashboardToolbarButton,
@@ -17,11 +18,9 @@ import {
 } from "@/lib/reports-api";
 import { toastApiError } from "@/lib/toast";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
-import {
-  OpsLoadFailedState,
-  OpsLoadingListState,
-} from "@/features/operations/operations-states";
+import { OpsLoadFailedState } from "@/features/operations/operations-states";
 import { RecordLink } from "@/features/records/record-parts";
+import { ChartBones, FactBones, HeadingBones, Skeleton, TableBones, ToolbarBones } from "@/features/loading/skeletons";
 
 type Filters = {
   customerId: string;
@@ -235,13 +234,17 @@ export function QuoteVarianceReportPage() {
       filters.varianceThreshold,
   );
 
-  if (loading && !report) {
-    return (
-      <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
-        <OpsLoadingListState rows={6} />
-      </div>
+  if (loading && !report) return (
+      <Skeleton what="the quote variance report" look="page">
+        <DashboardPanel className="space-y-6 p-4 sm:p-6">
+          <ToolbarBones search={false} />
+          <HeadingBones />
+          <FactBones count={4} className="md:grid-cols-4" />
+          <ChartBones />
+          <TableBones cols={8} bare />
+        </DashboardPanel>
+      </Skeleton>
     );
-  }
 
   if (loadError && !report) {
     return (

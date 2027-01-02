@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { DashboardBadge, DashboardToolbarButton } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetTruckDetail } from "@/lib/fleet-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { RecordLink } from "@/features/records/record-parts";
 import { fleetBadgeTone } from "./fleet-ui";
 import { assetHref } from "./truck-tabs";
 import { useSession } from "@/features/app-shell/session-context";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
+import { FigureRow } from "@/features/records/figures";
+import { CardBones, ListSkeleton } from "@/features/loading/skeletons";
 
 export function LocationDetailPage({ id }: { id: string }) {
   const router = useRouter();
@@ -34,11 +35,7 @@ export function LocationDetailPage({ id }: { id: string }) {
     })();
   }, [id]);
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading location" />
-    );
-  }
+  if (loading) return <ListSkeleton what="the location" className="space-y-4 bg-shell p-5" heading tiles={4}><CardBones /></ListSkeleton>;
   if (!detail) return <p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Location not found.</p>;
 
   const place = detail.location;
@@ -60,12 +57,14 @@ export function LocationDetailPage({ id }: { id: string }) {
         </div>
         <DashboardBadge variant={detail.card.status === "ACTIVE" ? "success" : "warning"}>{detail.card.statusLabel}</DashboardBadge>
       </div>
-      <div className="grid gap-3 md:grid-cols-4">
-        <Stat label="Capacity used" value={capacity ? `${used}%` : "—"} meta={capacity ? `${detail.children.length} of ${capacity}` : "No capacity set"} />
-        <Stat label="Open repairs" value={String(detail.card.repairs)} meta="AT THIS LOCATION" />
-        <Stat label="Expired calib" value={String(detail.card.calibExpired)} meta="ASSETS" />
-        <Stat label="Last audit" value={detail.card.lastAudit ?? "—"} meta={place?.address ?? ""} />
-      </div>
+      <FigureRow
+        figures={[
+          { kind: "rate", label: "Capacity used", value: capacity ? `${used}%` : "—", note: capacity ? `${detail.children.length} of ${capacity}` : "No capacity set" },
+          { kind: "repair", label: "Open repairs", value: String(detail.card.repairs), note: "At this location", tone: "act" },
+          { kind: "date", label: "Expired calib", value: String(detail.card.calibExpired), note: "Assets", tone: "act" },
+          { kind: "safety", label: "Last audit", value: detail.card.lastAudit ?? "—", note: place?.address },
+        ]}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Assets here · {detail.children.length}</p>
         <div className="flex flex-wrap gap-2">
@@ -152,16 +151,6 @@ export function LocationDetailPage({ id }: { id: string }) {
         </div>
       )}
       {dialogs}
-    </div>
-  );
-}
-
-function Stat({ label, value, meta }: { label: string; value: string; meta: string }) {
-  return (
-    <div className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
-      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{label}</p>
-      <p className="mt-2 font-sans text-[22px] text-[#E4E4E7]">{value}</p>
-      <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{meta}</p>
     </div>
   );
 }

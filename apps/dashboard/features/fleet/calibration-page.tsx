@@ -12,12 +12,8 @@ import {
   DashboardRowActionMenu,
   DashboardSearchInput,
   DashboardSortMenu,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   DashboardToolbarIcons,
-  cn,
   personCase,
   sentenceCase,
   useConfirm,
@@ -46,7 +42,8 @@ import {
 } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
-import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORT_OPTIONS = [
   { id: "nextDueAt", label: "Next Due" },
@@ -62,6 +59,14 @@ const STATUS_CHIPS = [
   { id: "NO_INTERVAL", label: "No Interval" },
   { id: "OUT_OF_SERVICE", label: "Failed / Out of Service" },
 ];
+
+const LOOKS: Record<string, Pick<Figure, "kind" | "tone">> = {
+  CURRENT: { kind: "done" },
+  DUE_SOON: { kind: "date" },
+  OVERDUE: { kind: "problem", tone: "act" },
+  NO_INTERVAL: { kind: "rule" },
+  OUT_OF_SERVICE: { kind: "stopped", tone: "bad" },
+};
 
 const CAL_STATUSES = STATUS_CHIPS.map((chip) => chip.id);
 
@@ -246,10 +251,10 @@ export function CalibrationPage() {
         id: "asset",
         header: "Asset",
         className: "min-w-[150px] max-w-[240px]",
-        // Figma: underlined asset code, then serial · truck (label as tooltip).
+        // Figma: asset code, then serial · truck (label as tooltip).
         cell: (row) => (
           <div className="min-w-0" title={row.assetLabel}>
-            <div className="truncate font-sans text-[13px] text-[#E4E4E7] underline underline-offset-2">
+            <div className="truncate font-sans text-[13px] text-[#E4E4E7]">
               {row.assetCode}
             </div>
             <div className="truncate font-sans text-[13px] text-[#A1A1AA]">
@@ -366,7 +371,7 @@ export function CalibrationPage() {
 
   // The full-page loader only before the first answer; later refetches keep the table (and the search box focus).
   if (!loaded && !error) {
-    return <CrmListSkeleton kpiCount={5} />;
+    return <ListSkeleton what="calibrations" className="p-3 sm:p-5" tiles={5} filters={3} cols={columns.length} />;
   }
   if (error && !loaded) {
     return <OpsLoadFailedState className="m-5" description={error} onRetry={reload} />;
@@ -375,27 +380,17 @@ export function CalibrationPage() {
   return (
     <div data-readable className="space-y-5 bg-[#09090B] p-3 sm:p-5">
       {confirmDialog}
-      <DashboardStatGrid>
-        <DashboardStatRow columns={5}>
-          {kpi.map((cell) => {
-            const key = cell.filterKey ?? "";
-            const active = Boolean(key && statusFilter === key);
-            return (
-              <button
-                key={cell.title}
-                type="button"
-                onClick={() => key && applyStatusFilter(key)}
-                className={cn(
-                  "text-left transition-colors",
-                  active && "border-b-2 border-[#E4E4E7]",
-                )}
-              >
-                <DashboardStatCell title={sentenceCase(cell.title)} value={cell.value} meta={cell.meta && sentenceCase(cell.meta)} />
-              </button>
-            );
-          })}
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={kpi.map(({ title, value, meta, filterKey: key = "" }) => ({
+          ...LOOKS[key],
+          label: sentenceCase(title),
+          value,
+          // The next due date is a value; the others say what is counted.
+          [key === "DUE_SOON" ? "note" : "about"]: meta && sentenceCase(meta),
+          on: statusFilter === key,
+          onPick: () => applyStatusFilter(key),
+        }))}
+      />
 
       <DashboardListToolbar
         search={
@@ -415,24 +410,6 @@ export function CalibrationPage() {
           >
             {filterCount > 0 ? `Filter (${filterCount})` : "Filter"}
           </DashboardToolbarButton>
-        }
-        chips={
-          <div className="flex flex-wrap items-center gap-2">
-            {STATUS_CHIPS.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => applyStatusFilter(chip.id)}
-                className={`rounded-md border-[0.5px] px-2.5 py-1 font-sans text-[13px] transition-colors ${
-                  statusFilter === chip.id
-                    ? "border-[#3B82F6] bg-[#1E3A5F] text-[#93C5FD]"
-                    : "border-[#27272A] text-[#A1A1AA] hover:text-[#E4E4E7]"
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
         }
         actions={
           <>
@@ -467,7 +444,7 @@ export function CalibrationPage() {
           </span>
           <button
             type="button"
-            className="text-[#A1A1AA] underline underline-offset-2"
+            className="action-link"
             onClick={clearStatusFilter}
           >
             Clear Filter

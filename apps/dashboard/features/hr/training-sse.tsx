@@ -7,9 +7,10 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { formatYardDate } from "@/lib/yard-time";
 import { downloadCsv } from "@/features/fleet/fleet-ui";
-import { FilterFigures, RecordPager } from "@/features/records/record-list";
+import { RecordPager } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink, RecordPanel } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { FigureRow, type Figure } from "@/features/records/figures";
 import { PayrollPrimaryButton } from "@/features/hr/payroll-resolve-modals";
 import { listAllEmployees } from "@/features/hr/training-modals";
 
@@ -48,10 +49,9 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
     setUrl(FORM_DEFAULTS);
   };
   const dates = sse.forms.length ? `${formatYardDate(sse.forms[sse.forms.length - 1]!.date)} to ${formatYardDate(sse.forms[0]!.date)}` : "";
-  const figure = (id: string, title: string, meta: string) => ({
-    title,
+  const figure = (id: string, words: Omit<Figure, "value">): Figure => ({
+    ...words,
     value: String(id ? found.filter((form) => form.by === id).length : found.length),
-    meta,
     on: by === id,
     onPick: () => setUrl({ by: by === id ? "" : id, page: "1" }),
   });
@@ -64,7 +64,7 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
 
   if (!sse.forms.length) return <RecordEmpty icon="clipboard" title="No SSE rating forms on file" later="Rating forms from the client's records show here." />;
   const columns: RecordColumn<HrSseForm>[] = [
-    { id: "date", header: "Date", className: "w-[145px]", cell: (form) => <>{formatYardDate(form.date)}{form.number ? under(`No. ${form.number}`) : null}</> },
+    { id: "date", header: "Date", className: "w-[145px]", cell: (form) => <><RecordLink href={manager && form.number ? `/forms/${encodeURIComponent(`sse~${form.number}`)}` : null}>{formatYardDate(form.date)}</RecordLink>{form.number ? under(`No. ${form.number}`) : null}</> },
     { id: "sse", header: "New employee (SSE)", className: "w-[135px]", cell: (form) => person(form.sse, form.sseId) },
     { id: "mentor", header: "Mentor", className: "w-[135px]", cell: (form) => person(form.mentor, form.mentorId) },
     { id: "by", header: "Filled in by", className: "w-[100px]", cell: (form) => BY_WORDS[form.by] },
@@ -85,14 +85,14 @@ export function SseForms({ sse, manager }: { sse: HrSseDashboard; manager: boole
   return (
     <>
       <p className={cn("max-w-[100ch] font-sans text-[14px] leading-5", quiet)}>
-        A new employee (SSE) and their mentor rate each other on these forms. A form that is also in the training file shows under Training records too, with only its score.
+        A new employee (SSE) and their mentor rate each other on these forms. A form that is also in the training file shows under Training records too, with only its score.{manager ? " Open one by its date to read every rating on it." : ""}
       </p>
-      <FilterFigures
+      <FigureRow
         figures={[
-          figure("", "Rating forms", `${dates} · ${sse.thisWeek || "none"} this week`),
-          figure("MENTOR", "By mentors", "Rate the SSE"),
-          figure("SSE", "By SSEs", "Rate the mentor"),
-          figure("ONBOARDING", "Onboarding", "Older forms with no rating"),
+          figure("", { label: "All rating forms", note: `${dates} · ${sse.thisWeek || "none"} this week` }),
+          figure("MENTOR", { kind: "training", label: "By mentors", about: "Rate the SSE" }),
+          figure("SSE", { kind: "person", label: "By SSEs", about: "Rate the mentor" }),
+          figure("ONBOARDING", { kind: "form", label: "Onboarding", about: "Older forms with no rating" }),
         ]}
       />
       <div className="flex flex-wrap items-center gap-2">

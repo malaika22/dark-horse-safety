@@ -92,8 +92,7 @@ export function AssetActionDialog({ action, asset, onClose, onDone }: { action: 
         return `${code} ${unconfirmed ? "confirmed" : "found"}${destination ? ` on ${destination}` : ""}`;
       }
       case "oos":
-        await fleetApi.bulkAssets({ codes: [code], action: "OUT_OF_SERVICE" });
-        await fleetApi.addAssetNote(code, `OUT OF SERVICE · ${why}`);
+        await fleetApi.bulkAssets({ codes: [code], action: "OUT_OF_SERVICE", reason: why });
         if (createRepair) await fleetApi.createRepair({ assetCode: code, assetLabel: name, parentTruck: home || undefined, issue: why, issueType: "OUT OF SERVICE" });
         return `${code} marked out of service`;
       case "missing":

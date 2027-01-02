@@ -22,6 +22,7 @@ import { hrApi, type HrEmployee, type HrLoginRole, type HrTemporaryPassword } fr
 import { settingsApi, type LoginDetail } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
+import { PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { AdminsOnly, EmployeePicker, LOGINS_PATH, loginStatus, MARKS } from "./logins-page";
 import { SettingsPanel, settingsPageClass } from "./settings-frame";
 
@@ -191,14 +192,22 @@ function LoginView({ id }: { id: string }) {
     if (ok) await save(settingsApi.untieLogin(id), "Untied").catch(toastApiError);
   };
 
+  if (!login && !problem)
+    return (
+      <Skeleton what="the login" look="page">
+        <PanelBones icon={false} lines={5} />
+        <PanelBones icon={false} lines={2} />
+        <PanelBones icon={false} />
+      </Skeleton>
+    );
   if (!login)
     return (
       <div className={settingsPageClass}>
         <p className={NOTE}>
-          {problem === "missing" ? "There is no such login." : problem ? "Could not load the login." : "Loading…"}
+          {problem === "missing" ? "There is no such login." : "Could not load the login."}
         </p>
         {problem === "failed" ? <DashboardToolbarButton onClick={() => void load()}>Retry</DashboardToolbarButton> : null}
-        <Link href={LOGINS_PATH} className="font-sans text-[13px] text-[#7DD3FC]">All logins</Link>
+        <Link href={LOGINS_PATH} className="page-link font-sans text-[13px]">All logins</Link>
       </div>
     );
 
@@ -259,7 +268,7 @@ function LoginView({ id }: { id: string }) {
           {employee ? (
             <>
               <p className="font-sans text-[13px]">
-                <Link href={`/hr/employees/${employee.id}`} className="text-[#7DD3FC] hover:underline">{employee.name}</Link>{" "}
+                <Link href={`/hr/employees/${employee.id}`} className="page-link">{employee.name}</Link>{" "}
                 <span className="text-[#A1A1AA]">{employee.code}</span>
               </p>
               <DashboardToolbarButton onClick={() => void untie()}>Untie, Wrong Person</DashboardToolbarButton>

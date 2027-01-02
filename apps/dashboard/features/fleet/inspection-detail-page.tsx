@@ -15,6 +15,7 @@ import { FormBody, Picture } from "@/features/forms/form-parts";
 import { ReviewPanel } from "@/features/forms/form-review";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { EmptyLine, Facts, RecordHeader, RecordLink, RecordMenu, RecordNeighbors, RecordPanel, RecordRows, RelatedList, RelatedRow } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { dueText, splitAssetForm, itemName, type ItemOnForm } from "./asset-form";
 import { CustomerLink, PersonLink, withDates } from "./asset-tabs";
 import { CorrectiveActionModal } from "./corrective-action-modal";
@@ -74,6 +75,7 @@ function InspectionPage({ id }: { id: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the inspection" facts={6} left={[4, 6, 3]} right={[]} />}
         error={error?.message}
         errorTitle={error?.missing ? "This inspection does not exist" : undefined}
         backHref={error?.missing ? listBackHref("/fleet/inspections") : undefined}

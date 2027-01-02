@@ -37,6 +37,7 @@ import { RecordList, RecordLoad, RecordPager, RecordSearch, RecordSelect, useRec
 import { InvoicesOf } from "@/features/operations/invoices";
 import { EmptyLine, Facts, RecordEmpty, RecordLink, RecordMissing, RecordPanel, RelatedList, RelatedRow, money } from "@/features/records/record-parts";
 import { TicketLines } from "@/features/records/ticket-lines";
+import { PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { CrmHistoryModal } from "./crm-action-modals";
 import { ruleFormName, ruleStage } from "./form-rules-page";
 import { RequirementsPage } from "./requirements-page";
@@ -59,7 +60,7 @@ export const balanceText = (balance: number) => (balance < 0 ? `${money(-balance
 
 export function TextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA] underline underline-offset-2 hover:text-[#E4E4E7]">
+    <button type="button" onClick={onClick} className="page-link font-sans text-[12px] uppercase readable:normal-case text-[#A1A1AA]">
       {children}
     </button>
   );
@@ -190,7 +191,7 @@ export function OverviewTab({ customer, openTab }: { customer: Customer; openTab
     { label: "Mailing address", value: mailing === "—" || mailing === address ? null : mailing },
     { label: "Phone", value: customer.phone ? <PhoneLink phone={customer.phone} /> : null },
     { label: "Email", value: customer.email ? <EmailLink email={customer.email} /> : null },
-    { label: "Website", value: customer.website ? <a href={customer.website} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2">{customer.website}</a> : null },
+    { label: "Website", value: customer.website ? <a href={customer.website} target="_blank" rel="noreferrer" className="page-link break-all">{customer.website}</a> : null },
     { label: "Parent company", value: customer.parentCompany ? <RecordLink href={`/crm/accounts/${customer.parentCompany.id}`}>{nameCase(customer.parentCompany.name)}</RecordLink> : null },
     { label: "NetSuite ID", value: customer.netsuiteId || "No NetSuite ID" },
     { label: "NetSuite error", value: customer.netsuiteSyncError },
@@ -448,7 +449,7 @@ export function BillingTab({ customer }: { customer: Customer }) {
                         type="button"
                         aria-pressed={year === String(row.year)}
                         onClick={() => setUrl({ ticketYear: year === String(row.year) ? "" : String(row.year), ticketPage: "1" })}
-                        className="uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2 hover:decoration-current"
+                        className="action-link uppercase readable:normal-case"
                       >
                         {row.year}
                       </button>
@@ -701,7 +702,7 @@ export function RulesTab({ customer, onChanged }: TabProps) {
     reload();
     onChanged();
   };
-  if (!data) return <RecordLoad what="rules" error={error} onRetry={reload} />;
+  if (!data) return <RecordLoad what="rules" error={error} onRetry={reload} skeleton={<Skeleton what="rules"><PanelBones /><PanelBones /></Skeleton>} />;
   const { requirements } = customer.counts;
   return (
     <div className="space-y-6">
@@ -975,7 +976,7 @@ function DocumentList({ customer, onChanged }: TabProps) {
             <RelatedRow
               title={
                 doc.url ? (
-                  <a href={doc.url} target="_blank" rel="noreferrer" className="break-words underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+                  <a href={doc.url} target="_blank" rel="noreferrer" className="page-link break-words">
                     {doc.name}
                   </a>
                 ) : (
@@ -1005,7 +1006,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
     { label: "Insurance certificate", at: customer.coiExpiry },
   ].filter(({ at }) => at && at.slice(0, 10) < today);
   const lines: Array<{ key: string; bad?: boolean; text: React.ReactNode }> = [
-    ...(figures?.creditHold ? [{ key: "hold", bad: true, text: <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>On credit hold</button> }] : []),
+    ...(figures?.creditHold ? [{ key: "hold", bad: true, text: <button type="button" className="page-link text-left uppercase readable:normal-case" onClick={() => openTab("billing")}>On credit hold</button> }] : []),
     ...(figures && figures.overdue > 0
       ? [
           {
@@ -1013,7 +1014,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
             bad: true,
             text: (
               <>
-                <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("billing")}>
+                <button type="button" className="page-link text-left uppercase readable:normal-case" onClick={() => openTab("billing")}>
                   {money(figures.overdue)} overdue
                 </button>
                 <span className="text-[#A1A1AA]">
@@ -1047,7 +1048,7 @@ export function AttentionPanel({ customer, openTab }: { customer: Customer; open
           {
             key: "tasks",
             text: (
-              <button type="button" className="text-left uppercase readable:normal-case underline decoration-[#52525B] underline-offset-2" onClick={() => openTab("activity")}>
+              <button type="button" className="page-link text-left uppercase readable:normal-case" onClick={() => openTab("activity")}>
                 {count(customer.overdueTasks, "task")} overdue
               </button>
             ),

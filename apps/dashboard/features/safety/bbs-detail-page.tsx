@@ -14,6 +14,7 @@ import { toastApiError } from "@/lib/toast";
 import { listBackHref } from "@/lib/use-url-search";
 import { useStaffNames } from "@/lib/use-staff-names";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 type Card = BbsRecord & { links: BbsLinks; sent?: FormSent | null };
 type FollowType = BbsRecord["follow"]["type"];
@@ -64,6 +65,7 @@ function CardPage({ id }: { id: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the card" facts={7} left={[4, 3]} right={[4]} columns="lg:grid-cols-[minmax(0,1.6fr)_280px]" />}
         error={error?.message}
         errorTitle={error?.missing ? "Card not found" : undefined}
         backHref={error?.missing ? listBackHref("/safety/bbs") : undefined}
@@ -277,7 +279,7 @@ function PlacePanel({ card, site }: { card: Card; site: string | null }) {
           {
             label: "Card filled in at",
             value: gps && (
-              <a href={`https://www.google.com/maps?q=${gps[1]},${gps[2]}`} target="_blank" rel="noreferrer" className="underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+              <a href={`https://www.google.com/maps?q=${gps[1]},${gps[2]}`} target="_blank" rel="noreferrer" className="page-link">
                 Open map
               </a>
             ),

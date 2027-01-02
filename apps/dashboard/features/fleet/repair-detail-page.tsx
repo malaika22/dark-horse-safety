@@ -17,6 +17,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { formatYardDateTime } from "@/lib/yard-time";
 import { useSession } from "@/features/app-shell/session-context";
 import { RecordLink } from "@/features/records/record-parts";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { fleetBadgeTone } from "./fleet-ui";
 
 const fieldClass =
@@ -92,14 +93,14 @@ export function RepairDetailPage({ code }: { code: string }) {
     return (
       <div className="space-y-3 p-6">
         <p className="font-sans text-[13px] uppercase text-[#FF8A9A]">{error}</p>
-        <Link href="/fleet/repair-requests" className="font-sans text-[13px] uppercase text-[#8EB4FF]">
+        <Link href="/fleet/repair-requests" className="action-link font-sans text-[13px] uppercase">
           ← Back to repair requests
         </Link>
       </div>
     );
   }
   if (!repair) {
-    return <p className="p-6 font-sans text-[13px] uppercase text-[#A1A1AA]">Loading repair request…</p>;
+    return <RecordSkeleton what="the repair request" look="page" className="space-y-4 bg-shell p-5" facts={0} left={[2, 4, 4]} right={[4, 3]} columns="xl:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.8fr)]" />;
   }
 
   const peers = repair.peers ?? [];
@@ -191,7 +192,7 @@ export function RepairDetailPage({ code }: { code: string }) {
               <Fact
                 label="Asset"
                 value={
-                  <Link href={`/fleet/assets/${encodeURIComponent(repair.assetCode)}`} className="text-[#8EB4FF]">
+                  <Link href={`/fleet/assets/${encodeURIComponent(repair.assetCode)}`} className="page-link">
                     {repair.assetLabel} · {repair.assetCode}
                   </Link>
                 }
@@ -214,7 +215,7 @@ export function RepairDetailPage({ code }: { code: string }) {
                 label="Linked inspection"
                 value={
                   repair.inspectionCode ? (
-                    <Link href={repair.inspectionId ? `/fleet/inspections/${repair.inspectionId}` : "/fleet/inspections"} className="text-[#8EB4FF]">
+                    <Link href={repair.inspectionId ? `/fleet/inspections/${repair.inspectionId}` : "/fleet/inspections"} className="page-link">
                       {repair.inspectionCode}
                     </Link>
                   ) : "—"

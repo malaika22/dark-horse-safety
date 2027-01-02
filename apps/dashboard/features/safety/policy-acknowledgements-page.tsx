@@ -4,12 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
-import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardStatCell, DashboardStatGrid, DashboardStatRow, DashboardToolbarButton, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
+import { DashboardBadge, DashboardDataTable, DashboardDrawer, DashboardSearchInput, DashboardSelectField, DashboardSortMenu, DashboardToolbarButton, type DashboardDataTableColumn, type DashboardSortDirection } from "@dark-horse-safety/ui";
 import { useSetHeaderActions, useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-context";
+import { FigureRow, onlyFilter } from "@/features/records/figures";
 import { safetyRecordsApi, type AckLog } from "@/lib/safety-records-api";
 import { toastApiError } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { listBackHref, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 const SORTS = [
   { id: "outstanding", label: "Outstanding first" },
@@ -59,13 +61,13 @@ export function PolicyAcknowledgementsPage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Policy {id} doesn&apos;t exist.</p>
-        <Link href={listBackHref("/safety/policies")} className="text-[13px] uppercase text-[#C8C8C8] underline">Back to safety policies</Link>
+        <Link href={listBackHref("/safety/policies")} className="page-link text-[13px] uppercase text-[#C8C8C8]">Back to safety policies</Link>
       </div>
     );
   }
 
   if (!log) {
-    return <LoadPage what="acknowledgements" failure={failure} />;
+    return <LoadPage what="acknowledgements" failure={failure} skeleton={<ListSkeleton what="acknowledgements" heading tiles={7} filters={2} cols={5} />} />;
   }
   const columns: DashboardDataTableColumn<(typeof log.items)[number]>[] = [
     { id: "name", header: "Employee", cell: (row) => row.name },
@@ -74,6 +76,10 @@ export function PolicyAcknowledgementsPage() {
     { id: "acked", header: "Acknowledged", cell: (row) => row.acknowledged },
     { id: "days", header: "Outstanding days", cell: (row) => row.outstandingDays ? <DashboardBadge variant="error">{row.outstandingDays} days outstanding</DashboardBadge> : "—" },
   ];
+  const only = onlyFilter({ chip: "", status: "" }, url, q, (next) => {
+    update(next);
+    setQ("");
+  });
   const filtered = Boolean(q || url.chip || url.status);
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
@@ -81,23 +87,21 @@ export function PolicyAcknowledgementsPage() {
         <h1 className="break-words font-sans text-[22px] uppercase leading-7 text-[#E4E4E7]">{log.policy}</h1>
         <p className="text-xs uppercase text-[#A1A1AA]">Effective {log.published} · deadline {log.deadline}</p>
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell icon="document" title="Sent" value={String(log.summary.sent)} />
-          <DashboardStatCell icon="time" title="Viewed" value={String(log.summary.viewed)} />
-          <DashboardStatCell icon="alert" title="Acknowledged" value={String(log.summary.acknowledged)} meta={log.summary.sent ? `${Math.round((log.summary.acknowledged / log.summary.sent) * 100)}%` : undefined} />
-          <DashboardStatCell icon="folder" title="Outstanding" value={String(log.summary.outstanding)} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { label: "All sent", value: String(log.summary.sent), ...only({}) },
+          { kind: "done", label: "Acknowledged", value: String(log.summary.acknowledged), note: log.summary.sent ? `${Math.round((log.summary.acknowledged / log.summary.sent) * 100)}%` : null, ...only({ chip: "acked" }) },
+          { kind: "waiting", label: "Not signed", value: String(log.summary.unsigned), tone: "act", ...only({ chip: "outstanding" }) },
+          { kind: "form", label: "Viewed, not signed", value: String(log.summary.viewedOnly), ...only({ chip: "viewed" }) },
+          { kind: "email", label: "Not viewed", value: String(log.summary.notViewed), ...only({ chip: "unopened" }) },
+          { kind: "person", label: "Viewed", value: String(log.summary.viewed) },
+          { kind: "date", label: "Outstanding", value: String(log.summary.outstanding), about: "With outstanding days" },
+        ]}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <DashboardSearchInput value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search employee..." className="min-w-0 flex-1 sm:min-w-[240px]" />
         <DashboardToolbarButton onClick={() => { setStatus(url.status); setOpen(true); }}>Filter</DashboardToolbarButton>
         <div className="ml-auto"><DashboardSortMenu options={SORTS} field={url.sort} direction={url.direction as DashboardSortDirection} onFieldChange={(sort) => update({ sort })} onDirectionChange={(direction) => update({ direction })} showDirectionInTrigger={false} /></div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["outstanding", `Outstanding · ${log.summary.unsigned}`], ["viewed", `Viewed, not signed · ${log.summary.viewedOnly}`], ["unopened", `Not viewed · ${log.summary.notViewed}`], ["acked", `Acknowledged · ${log.summary.acknowledged}`]].map(([chip, label]) => (
-          <button key={label} type="button" onClick={() => update({ chip })} className={`rounded-full px-3 py-1 text-[12px] uppercase ${url.chip === chip ? "bg-white text-black" : "bg-[#18181B] text-[#E4E4E7]"}`}>{label}</button>
-        ))}
       </div>
       <DashboardDataTable
         columns={columns}

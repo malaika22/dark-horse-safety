@@ -144,16 +144,15 @@ export function OverrideLogPage() {
               columns={columns}
               rows={data?.items ?? []}
               getRowId={(row) => row.id}
+              loading={!data && !failed && "overrides"}
               emptyMessage={
                 failed ? (
                   <span className="inline-flex items-center gap-3">
                     Could not load the Override Log.
                     <DashboardToolbarButton onClick={() => setReloadKey((key) => key + 1)}>Try again</DashboardToolbarButton>
                   </span>
-                ) : data ? (
-                  "No override matches this search or filter."
                 ) : (
-                  "Loading…"
+                  "No override matches this search or filter."
                 )
               }
             />

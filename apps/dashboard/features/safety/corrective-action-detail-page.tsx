@@ -16,6 +16,7 @@ import { sourceHref, useStaffUsers } from "@/features/safety/corrective-actions-
 import { listBackHref } from "@/lib/use-url-search";
 import { RecordLink } from "@/features/records/record-parts";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 
 const CLIENT_REASON = "From the client's records · read-only";
 type Modal = "" | "complete" | "verify" | "reject" | "extend" | "reassign";
@@ -65,12 +66,12 @@ export function CorrectiveActionDetailPage() {
     return (
       <div className="space-y-3 bg-[#09090B] p-5">
         <p className="text-sm uppercase text-white">Corrective action {id} doesn&apos;t exist</p>
-        <Link href={listBackHref("/safety/corrective-actions")} className="text-xs uppercase text-[#E6D7A2]">Back to corrective actions</Link>
+        <Link href={listBackHref("/safety/corrective-actions")} className="page-link text-xs uppercase text-[#C8C8C8]">Back to corrective actions</Link>
       </div>
     );
   }
   if (!row) {
-    return <LoadPage what="corrective action" failure={failure} />;
+    return <LoadPage what="corrective action" failure={failure} skeleton={<RecordSkeleton what="the corrective action" look="page" facts={0} left={[7, 3]} right={[4, 3]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
 
   const source = sourceHref(row);
@@ -83,7 +84,7 @@ export function CorrectiveActionDetailPage() {
             <SectionHead title={`${row.id} · ${row.summary || row.description}`} href={source ?? undefined} action="View source record" />
             <DashboardPanel className="divide-y-[0.5px] divide-transparent px-4 py-2">
               <KV label="Status" value={<span className="flex flex-wrap gap-2"><DashboardBadge variant={row.status === "CLOSED" ? "success" : "warning"}>{row.status}</DashboardBadge>{pending ? <DashboardBadge variant="warning">Awaiting verification</DashboardBadge> : null}</span>} />
-              <KV label="Source record" value={source ? <Link href={source} className="text-[#E6D7A2]">{row.source} {row.sourceRef}</Link> : `${row.source} ${row.sourceRef}`} />
+              <KV label="Source record" value={source ? <Link href={source} className="page-link">{row.source} {row.sourceRef}</Link> : `${row.source} ${row.sourceRef}`} />
               <KV label="Description" value={row.description} />
               <KV label="Owner" value={<RecordLink href={row.ownerHref}>{row.owner}</RecordLink>} />
               <KV label="Source date" value={formatYardDate(row.assignedOn)} />

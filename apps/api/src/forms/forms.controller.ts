@@ -40,8 +40,8 @@ export class FormsController {
 
   @Get(':id')
   @ApiOperation({ summary: 'One filed form as it was filled in: its sections, questions in order, answers, pictures and signatures. `round` gives an earlier round of a form filed in the app' })
-  one(@Param('id') id: string, @Query('round') round?: string) {
-    return this.service.one(id, round);
+  one(@Param('id') id: string, @CurrentUser() user: AuthUser, @Query('round') round?: string) {
+    return this.service.one(id, round, user.id);
   }
 
   @UseGuards(ManagerGuard)

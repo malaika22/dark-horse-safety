@@ -34,7 +34,7 @@ import {
   type CrmTask,
 } from "@/lib/crm-api";
 import { mapSalesActivityRow } from "@/lib/crm-mappers";
-import { WAY_WORDS } from "@/lib/sales-activity-words";
+import { WAY_KIND, WAY_WORDS, wordKind } from "@/lib/sales-activity-words";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useCrmLookups, lookupOptions, optionLabel, type SelectOption } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
@@ -43,7 +43,7 @@ import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { count } from "@/features/dashboard/dashboard-parts";
 import { PeriodPicker, dayText, rangeText, type PeriodInfo } from "@/features/dashboard/period-picker";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import type { SalesActivityRow } from "./crm-types";
@@ -59,6 +59,9 @@ import { calendarDays, calendarStart, repsIn, viewOf } from "./sales-views";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlReady, useUrlSearch } from "@/lib/use-url-search";
 import { addDaysYmd, yardDateTimeToIso, yardTodayYmd } from "@/lib/yard-time";
 import { useCanManage } from "@/features/app-shell/managers-only";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { KindDot } from "@/features/records/kinds";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 /** The figures on top set one of these; pressing one replaces the other. */
 const NO_FIGURE = { way: "", show: "" };
@@ -236,7 +239,6 @@ function SalesFiltersDrawer({
 }
 
 const QUIET = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 function combineDueAt(date: string, time: string) {
   return yardDateTimeToIso(`${date}T${time || "10:00"}`);
@@ -255,30 +257,29 @@ function fileToBase64(file: File) {
   });
 }
 
-const SHOW_FIGURES: Array<{ show: CrmSalesShow; title: string; meta: string }> = [
-  { show: "companies", title: "Companies reached", meta: "The last contact with each" },
-  { show: "potential", title: "Potential 4 or 5", meta: "Out of 5, as the rep scored it" },
-  { show: "callBack", title: "Companies to call back", meta: "Potential 4 or 5, no quote or job since" },
-  { show: "open", title: "Next step still open", meta: "Nothing with them on file after it" },
+const SHOW_FIGURES: Array<{ show: CrmSalesShow } & Pick<Figure, "kind" | "label" | "about" | "tone">> = [
+  { show: "companies", kind: "customer", label: "Companies reached", about: "The last contact with each" },
+  { show: "potential", kind: "star", label: "Potential 4 or 5", about: "Out of 5, as the rep scored it" },
+  { show: "callBack", kind: "call", label: "Companies to call back", about: "Potential 4 or 5, no quote or job since", tone: "act" },
+  { show: "open", kind: "waiting", label: "Next step still open", about: "Nothing with them on file after it", tone: "act" },
 ];
 
 /** Every figure is a filter, and shows the number of rows it gives. One with none is left out. */
 function Figures({ data, url, onPick }: { data: CrmSalesFilters; url: typeof NO_FIGURE; onPick: (patch: Partial<typeof NO_FIGURE>) => void }) {
-  const figure = (title: string, n: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+  const figure = (n: number, patch: Partial<typeof NO_FIGURE>, words: Omit<Figure, "value">): Figure => {
     const wanted = { ...NO_FIGURE, ...patch };
     const on = url.way === wanted.way && url.show === wanted.show;
-    return { title, value: n.toLocaleString("en-US"), meta, on, onPick: () => onPick(on ? {} : patch) };
+    return { ...words, value: n.toLocaleString("en-US"), on, onPick: () => onPick(on ? {} : patch) };
   };
-  const shows = SHOW_FIGURES.filter(({ show }) => data.shows[show] || url.show === show);
   return (
-    <div className="space-y-2">
-      <FilterFigures
+    <div className="space-y-1.5">
+      <FigureRow
         figures={[
-          figure("All activity", data.all, "Every way of contact", {}),
-          ...data.ways.map(({ way, n }) => figure(WAY_WORDS[way], n, `${Math.round((n / data.all) * 100)}% of all`, { way })),
+          figure(data.all, {}, { label: "All activity", about: "Every way of contact" }),
+          ...data.ways.map(({ way, n }) => figure(n, { way }, { kind: WAY_KIND[way], label: WAY_WORDS[way], note: `${Math.round((n / data.all) * 100)}%`, about: "Share of all activity" })),
         ]}
       />
-      {shows.length ? <FilterFigures parts figures={shows.map(({ show, title, meta }) => figure(title, data.shows[show], meta, { show }))} /> : null}
+      <FigureRow figures={SHOW_FIGURES.filter(({ show }) => data.shows[show] || url.show === show).map(({ show, ...words }) => figure(data.shows[show], { show }, words))} />
     </div>
   );
 }
@@ -311,8 +312,10 @@ export function SalesActivityPage() {
     window.history.replaceState(window.history.state, "", address);
   }, []);
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <SalesList /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <SalesList /> : LOADING;
 }
+
+const LOADING = <ListSkeleton what="sales activity" look="records" heading tiles={[6, 4]} filterTabs={3} filters={7} cols={7} />;
 
 function SalesList() {
   const canManage = useCanManage();
@@ -529,7 +532,7 @@ function SalesList() {
             className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#E4E4E7]"
           />
           <div className="min-w-0">
-            <RecordLink href={`/crm/sales/${row.id}`} className={plainLink}>
+            <RecordLink href={`/crm/sales/${row.id}`}>
               {row.byApp ?? (row.customer ? nameCase(row.customer) : row.contact ? personCase(row.contact) : <span className={QUIET}>No company named</span>)}
             </RecordLink>
             {row.byApp && row.customer ? <span className={cn("block", QUIET)}>{nameCase(row.customer)}</span> : null}
@@ -555,7 +558,10 @@ function SalesList() {
       className: "w-[130px]",
       cell: (row) => (
         <>
-          {row.kind}
+          <span className="inline-flex items-center gap-1.5">
+            <KindDot kind={wordKind(row.kind)} />
+            {row.kind}
+          </span>
           {row.purpose ? <span className={cn("block", QUIET)}>{row.purpose}</span> : null}
         </>
       ),
@@ -578,7 +584,7 @@ function SalesList() {
   if ((!list.data && !calendar) || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={LOADING} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

@@ -1,4 +1,5 @@
 import { YARD_TZ, yardDayEnd, yardDayStart } from '../../common/utils/yard-time.util';
+import type { FormKind } from './filed-forms.dto';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
@@ -88,6 +89,8 @@ export type PermitRecord = {
   id: string;
   /** OTHER: a form filed in the app that is neither; only on the Safety Forms list. */
   type: 'JSA' | 'PTW' | 'OTHER';
+  /** What an OTHER form is, when it was made from a ready template. */
+  kind?: FormKind;
   /** The form's own name, and who filed it in full; a review started here has neither. */
   form?: string;
   person?: string;

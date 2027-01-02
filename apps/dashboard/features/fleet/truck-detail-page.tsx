@@ -18,6 +18,7 @@ import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { RecordHeader, RecordLink, RecordMedia, RecordMenu, RecordNeighbors } from "@/features/records/record-parts";
 import { MissingParts } from "@/features/records/missing-parts";
 import { RecordTabs, useRecordTab } from "@/features/records/record-tabs";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { AssetPicture } from "./asset-detail-page";
 import { InspectionsTab, PersonLink, ReasonsPanel, mainProblem } from "./asset-tabs";
 import { downloadCsv } from "./fleet-ui";
@@ -46,7 +47,7 @@ export function TruckDetailPage({ id }: { id: string }) {
 
 const EQUIPMENT_URL = { eqSearch: "", eqType: "", eqProblem: "" };
 
-type StockAction = { kind: "add" | "count" | "min" | "po" | "move" | "docs"; itemId?: string };
+type StockAction = { kind: "add" | "count" | "min" | "move" | "docs"; itemId?: string };
 
 /** The truck, and its own record in the asset list (its forms and repairs). A truck no form names has none. */
 async function loadTruck(id: string) {
@@ -104,6 +105,7 @@ function TruckPage({ id }: { id: string }) {
     return (
       <OpsDetailStateGate
         loading={!error}
+        skeleton={<RecordSkeleton what="the truck" media tabs={8} left={[5, 4]} right={[5, 4]} />}
         error={error?.message}
         errorTitle={error?.missing ? "Truck not found" : undefined}
         backHref={error?.missing ? listBackHref("/fleet/trucks") : undefined}
@@ -191,7 +193,6 @@ function TruckPage({ id }: { id: string }) {
     return [
       act("count", "Adjust count"),
       act("min", "Set minimum"),
-      act("po", "Ask to buy more"),
       act("move", "Move stock"),
       act("docs", "Documents"),
       { id: "stop", label: "Stop tracking", destructive: true, onSelect: () => void stopTracking(item) },
@@ -569,18 +570,17 @@ function AssignDriverModal({ truck, onClose, onDone }: { truck: FleetTruckDetail
   );
 }
 
-const STOCK_TITLES: Record<StockAction["kind"], string> = { add: "Add stock item", count: "Adjust count", min: "Set minimum", po: "Ask to buy more", move: "Move stock", docs: "Documents" };
+const STOCK_TITLES: Record<StockAction["kind"], string> = { add: "Add stock item", count: "Adjust count", min: "Set minimum", move: "Move stock", docs: "Documents" };
 
 /** A whole number, or null when it is not one. Blank is not 0. */
 const whole = (value: string) => (/^\d+$/.test(value.trim()) ? Number(value) : null);
 
 function StockActionModal({ truck, action, item, onClose, onDone }: { truck: FleetTruckDetail; action: StockAction["kind"]; item: FleetInventoryItem | null; onClose: () => void; onDone: () => void }) {
   const { id } = truck.card;
-  const needed = item ? Math.max((item.minimum ?? 0) - item.qty, item.minimum || 1) : 1;
   const [name, setName] = React.useState("");
   const [sku, setSku] = React.useState("");
-  const [vendor, setVendor] = React.useState(item?.preferredVendor ?? "");
-  const [qty, setQty] = React.useState(action === "count" ? String(item?.qty ?? "") : action === "po" ? String(needed) : action === "move" ? "1" : "");
+  const [vendor, setVendor] = React.useState("");
+  const [qty, setQty] = React.useState(action === "count" ? String(item?.qty ?? "") : action === "move" ? "1" : "");
   const [minimum, setMinimum] = React.useState(item?.minimum == null ? "" : String(item.minimum));
   const [to, setTo] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -591,7 +591,7 @@ function StockActionModal({ truck, action, item, onClose, onDone }: { truck: Fle
     const n = whole(qty);
     const least = minimum.trim() ? whole(minimum) : null;
     if ((action === "add" || action === "min") && minimum.trim() && least === null) throw new Error("Enter a whole number for the minimum, or leave it blank");
-    if (action !== "min" && (n === null || (n === 0 && (action === "po" || action === "move")))) throw new Error("Enter a whole number for the quantity");
+    if (action !== "min" && (n === null || (n === 0 && action === "move"))) throw new Error("Enter a whole number for the quantity");
     switch (action) {
       case "add":
         if (!name.trim()) throw new Error("Enter the item's name");
@@ -600,9 +600,6 @@ function StockActionModal({ truck, action, item, onClose, onDone }: { truck: Fle
       case "min":
         await fleetApi.updateTruckInventory(id, item!.id, { minimum: least });
         return `${label} updated`;
-      case "po":
-        await fleetApi.updateTruckInventory(id, item!.id, { purchaseQty: n!, ...(vendor.trim() ? { preferredVendor: vendor.trim() } : {}) });
-        return `Request to buy ${label} saved`;
       case "move":
         if (!to) throw new Error("Pick where it goes");
         await fleetApi.moveTruckInventory(id, item!.id, { to, qty: n! });
@@ -664,10 +661,10 @@ function StockActionModal({ truck, action, item, onClose, onDone }: { truck: Fle
           </>
         ) : null}
         {action === "add" ? <DashboardTextField label="Item *" value={name} onChange={(event) => setName(event.target.value)} /> : null}
-        {action === "add" || action === "count" || action === "po" || action === "move" ? (
+        {action === "add" || action === "count" || action === "move" ? (
           <DashboardTextField
             {...number}
-            label={action === "po" ? "How many to buy" : action === "move" ? "How many to move" : "On hand now"}
+            label={action === "move" ? "How many to move" : "On hand now"}
             hint={action === "move" ? `${item!.qty} on hand` : action === "count" ? `It was ${item!.qty}` : null}
             value={qty}
             onChange={(event) => setQty(event.target.value)}
@@ -675,7 +672,7 @@ function StockActionModal({ truck, action, item, onClose, onDone }: { truck: Fle
         ) : null}
         {action === "add" || action === "min" ? <DashboardTextField {...number} label="Minimum to keep" hint="Leave blank when there is none" value={minimum} onChange={(event) => setMinimum(event.target.value)} /> : null}
         {action === "add" ? <DashboardTextField label="SKU" value={sku} onChange={(event) => setSku(event.target.value)} /> : null}
-        {action === "add" || action === "po" ? <DashboardTextField label="Preferred vendor" value={vendor} onChange={(event) => setVendor(event.target.value)} /> : null}
+        {action === "add" ? <DashboardTextField label="Preferred vendor" value={vendor} onChange={(event) => setVendor(event.target.value)} /> : null}
         {action === "move" ? (
           <DashboardSelectField
             label="To"
@@ -695,7 +692,7 @@ function StockActionModal({ truck, action, item, onClose, onDone }: { truck: Fle
 
 function RecordFile({ name, url }: { name: string; url?: string }) {
   return url ? (
-    <a href={url} target="_blank" rel="noreferrer" className="break-all underline decoration-[#52525B] underline-offset-2 hover:decoration-current">
+    <a href={url} target="_blank" rel="noreferrer" className="page-link break-all">
       {name}
     </a>
   ) : (

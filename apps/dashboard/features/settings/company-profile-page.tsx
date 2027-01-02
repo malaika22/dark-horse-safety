@@ -6,6 +6,7 @@ import { toastApiError, toastSuccess } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { FieldBones, PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { AdminOnlyNote, fieldClass, labelClass, LockedFields, settingsPageClass, SettingsPanel, useIsAdmin } from "./settings-frame";
 import { DashboardSelect } from "@dark-horse-safety/ui";
 
@@ -43,7 +44,19 @@ export function CompanyProfilePage() {
     }
   }
 
-  if (!form) return <LoadPage what="company profile" failure={failure} />;
+  if (!form) return (
+      <LoadPage
+        what="company profile"
+        failure={failure}
+        skeleton={
+          <Skeleton what="the company profile" look="page">
+            <PanelBones className="p-5">
+              <FieldBones count={12} />
+            </PanelBones>
+          </Skeleton>
+        }
+      />
+    );
 
   return (
     <div className={settingsPageClass}>

@@ -2867,7 +2867,7 @@ export type CrmDashboardSummary = {
   };
   chart: {
     unit: "month" | "year";
-    bars: { id: string; inPeriod: boolean; billed: number | null; jobs: number }[];
+    bars: { id: string; inPeriod: boolean; billed: number | null; jobs: number; quoted?: number }[];
   };
   attention: {
     quiet: {

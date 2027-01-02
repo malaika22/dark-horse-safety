@@ -6,16 +6,14 @@ import {
   DashboardBadge,
   DashboardRowActionMenu,
   DashboardSearchInput,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
 } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
 import { toastApiError } from "@/lib/toast";
-import { PageLoader } from "@/features/loading/brand-loader";
 import { useUrlSearch } from "@/lib/use-url-search";
 import { useSession } from "@/features/app-shell/session-context";
+import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton } from "@/features/loading/skeletons";
 
 export function LocationsPage() {
   const router = useRouter();
@@ -51,11 +49,7 @@ export function LocationsPage() {
   const active = rows.filter((row) => row.status === "ACTIVE").length;
   const holding = rows.filter((row) => (row.assets ?? 0) > 0).length;
 
-  if (loading) {
-    return (
-      <PageLoader label="Loading locations" />
-    );
-  }
+  if (loading) return <ListSkeleton what="locations" className="space-y-4 bg-shell p-5" heading tiles={4} filters={0} cols={6} />;
 
   return (
     <div className="space-y-4 bg-shell p-5">
@@ -83,14 +77,14 @@ export function LocationsPage() {
         </div>
         ) : null}
       </div>
-      <DashboardStatGrid>
-        <DashboardStatRow columns={4}>
-          <DashboardStatCell title="Locations" value={String(rows.length)} meta={`${rows.length - yards} BAYS / STORAGE`} />
-          <DashboardStatCell title="Active" value={String(active)} meta={`${rows.length - active} INACTIVE`} />
-          <DashboardStatCell title="Assets Held" value={String(assets)} meta={`AT ${holding} LOCATION${holding === 1 ? "" : "S"}`} />
-          <DashboardStatCell title="Yards" value={String(yards)} meta={`${rows.filter((row) => row.type === "YARD" && row.status === "ACTIVE").length} ACTIVE`} />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "site", label: "Locations", value: String(rows.length), note: `${rows.length - yards} bays / storage` },
+          { kind: "done", label: "Active", value: String(active), note: `${rows.length - active} inactive` },
+          { kind: "equipment", label: "Assets held", value: String(assets), note: `At ${holding} location${holding === 1 ? "" : "s"}` },
+          { kind: "truck", label: "Yards", value: String(yards), note: `${rows.filter((row) => row.type === "YARD" && row.status === "ACTIVE").length} active` },
+        ]}
+      />
       <DashboardSearchInput placeholder="Search location or address" value={q} onChange={(e) => setQ(e.target.value)} />
       {/* Scrolls sideways on a phone instead of squeezing six columns into 375px. */}
       <div className="overflow-x-auto rounded-lg border-[0.5px] border-[#27272A]">
@@ -105,7 +99,7 @@ export function LocationsPage() {
         ) : null}
         {visible.map((row) => (
           <div key={row.id} className="grid grid-cols-[1.2fr_0.8fr_1.2fr_0.6fr_0.8fr_0.7fr] items-center gap-2 border-b-[0.5px] border-[#27272A] px-4 py-3 last:border-b-0">
-            <button type="button" className="text-left font-sans text-[13px] uppercase text-[#8EB4FF]" onClick={() => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`)}>
+            <button type="button" className="page-link text-left font-sans text-[13px] uppercase text-[#E4E4E7]" onClick={() => router.push(`/fleet/trucks/locations/${row.slug ?? row.id}`)}>
               {row.name}
             </button>
             <span className="font-sans text-[12px] uppercase text-[#C8C8C8]">{row.type.replace("_", " ")}</span>

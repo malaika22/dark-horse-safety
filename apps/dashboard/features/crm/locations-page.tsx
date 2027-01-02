@@ -11,10 +11,12 @@ import { useCanManage } from "@/features/app-shell/managers-only";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useCrmDialogs } from "@/features/crm/use-crm-dialogs";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow } from "@/features/records/figures";
+import { ListSkeleton, MapBones, Skeleton } from "@/features/loading/skeletons";
 import { CrmLocationsListPanel, CrmMapPanel, CrmViewModeToggle } from "./crm-map-split-view";
 import { ExportMenu, SavedViews } from "./list-tools";
 import { count } from "./quote-parts";
@@ -51,7 +53,6 @@ function filtersFromView(saved: Record<string, unknown>): Filters {
 }
 
 const quiet = "text-[#A1A1AA]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 const area = (site: CrmLocation) => [site.county ? nameCase(site.county) : null, site.state].filter(Boolean).join(", ");
 const hasGps = (site: CrmLocation) => site.latitude != null && site.longitude != null;
 
@@ -77,7 +78,7 @@ const COLUMNS: RecordColumn<CrmLocation>[] = [
     header: "Customer",
     cell: ({ customer }) =>
       customer ? (
-        <RecordLink href={`/crm/accounts/${customer.id}`} className={plainLink}>
+        <RecordLink href={`/crm/accounts/${customer.id}`}>
           {nameCase(customer.name)}
         </RecordLink>
       ) : null,
@@ -106,8 +107,10 @@ const COLUMNS: RecordColumn<CrmLocation>[] = [
 export function LocationsPage() {
   useRememberListUrl();
   // The first render may still read the previous page's URL: wait for this page's filters.
-  return useUrlReady() ? <LocationsTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>;
+  return useUrlReady() ? <LocationsTabs /> : <ListSkeleton {...SHAPE} look="records" tabs={2} />;
 }
+
+const SHAPE = { what: "locations", records: true, tiles: 3, filters: 8, children: <MapBones /> };
 
 function LocationsTabs() {
   const tab = useUrlValue("tab");
@@ -176,7 +179,7 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
   if (!list.data || !figures.data) {
     const error = list.error ?? figures.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<ListSkeleton {...SHAPE} look="bare" />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );
@@ -210,9 +213,9 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
   );
 
   const n = (key: keyof typeof NO_FIGURE, value: string) => choices[key].find((choice) => choice.value === value)?.n ?? 0;
-  const figure = (title: string, value: number, meta: string, patch: Partial<typeof NO_FIGURE>) => {
+  const figure = (label: string, value: number, about: string, patch: Partial<typeof NO_FIGURE>) => {
     const on = url.workOrders === (patch.workOrders ?? "") && url.gps === (patch.gps ?? "");
-    return { title, value: value.toLocaleString("en-US"), meta, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
+    return { label, value: value.toLocaleString("en-US"), about, on, onPick: () => filter({ ...NO_FIGURE, ...(on ? {} : patch) }) };
   };
   const chips = [
     url.status ? { id: "status", label: `Status: ${sentenceCase(url.status.replace(/_/g, " "))}`, reset: { status: "" } } : null,
@@ -222,10 +225,13 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
   const map = showMap ? (
     pins.error ? (
       <DashboardToolbarButton onClick={pins.reload}>The map could not load. Try again</DashboardToolbarButton>
+    ) : !pins.data ? (
+      <Skeleton what="the map">
+        <MapBones places={0} full={view === "map"} />
+      </Skeleton>
     ) : (
       <CrmMapPanel
-        pins={pins.data ?? []}
-        loading={!pins.data}
+        pins={pins.data}
         selectedId={url.site || null}
         onPinClick={(site) => setUrl({ site })}
         onOpenSite={(id) => router.push(`/crm/locations/${id}`)}
@@ -236,11 +242,11 @@ function LocationList({ onChanged }: { onChanged: () => void }) {
 
   return (
     <div data-readable className="space-y-4">
-      <FilterFigures
+      <FigureRow
         figures={[
           figure("All sites", all, "Wells, pads and yards", {}),
-          figure("With work orders", n("workOrders", "any"), "At least one job here", { workOrders: "any" }),
-          figure("No GPS", n("gps", "missing"), "Clock-in cannot be checked", { gps: "missing" }),
+          { kind: "job", ...figure("With work orders", n("workOrders", "any"), "At least one job here", { workOrders: "any" }) },
+          { kind: "site", tone: "act", ...figure("No GPS", n("gps", "missing"), "Clock-in cannot be checked", { gps: "missing" }) },
         ]}
       />
 

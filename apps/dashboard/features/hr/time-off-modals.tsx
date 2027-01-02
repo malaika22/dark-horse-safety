@@ -12,8 +12,8 @@ import {
   type HrTimeOffReview,
 } from "@/lib/hr-api";
 import { toastApiError } from "@/lib/toast";
-import { BrandLoader } from "@/features/loading/brand-loader";
 import { formatYardDate, formatYardDateTime } from "@/lib/yard-time";
+import { LinesSkeleton } from "@/features/loading/skeletons";
 
 /** A "YYYY-MM-DD" day as "Jun 6, 2024" ("—" when empty). */
 export function formatDay(ymd?: string | null) {
@@ -94,7 +94,7 @@ export function TimeOffRequestFacts({ req }: { req: HrTimeOffRequest }) {
             label="Attachments"
             value={files.map((a, i) =>
               a.url ? (
-                <a key={i} href={a.url} target="_blank" rel="noreferrer" className="mr-3 text-[#6B9EFF] underline">
+                <a key={i} href={a.url} target="_blank" rel="noreferrer" className="page-link mr-3">
                   {a.name || a.kind || "File"}
                 </a>
               ) : (
@@ -173,9 +173,7 @@ export function TimeOffDetailModal({
           <TimeOffRequestFacts req={req} />
         </div>
       ) : (
-        <div className="flex justify-center py-8">
-          <BrandLoader />
-        </div>
+        <LinesSkeleton what="the request" lines={6} />
       )}
     </DashboardModal>
   );
@@ -266,9 +264,7 @@ export function DenyTimeOffModal({
       }
     >
       {loading || !req ? (
-        <div className="flex justify-center py-8">
-          <BrandLoader />
-        </div>
+        <LinesSkeleton what="the request" lines={6} />
       ) : (
         <div className="space-y-5">
           <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">
@@ -397,9 +393,7 @@ export function ApproveTimeOffModal({
       }
     >
       {loading || !review ? (
-        <div className="flex justify-center py-8">
-          <BrandLoader />
-        </div>
+        <LinesSkeleton what="the request" lines={6} />
       ) : (
         <div className="space-y-5">
           <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">

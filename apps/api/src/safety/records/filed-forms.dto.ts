@@ -2,8 +2,8 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, Matches } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
 
-/** `air`, `site` and `submittal` are the client's compliance documents; `other`: filed in the app, neither a JSA nor a permit. */
-export const FORM_KINDS = ['jsa', 'permit', 'air', 'site', 'submittal', 'other'] as const;
+/** From `calibration` on: only what is filed in the app; `other` is a form of the office's own, from no ready template. */
+export const FORM_KINDS = ['jsa', 'permit', 'air', 'site', 'submittal', 'calibration', 'rental', 'stop-card', 'incident', 'other'] as const;
 export type FormKind = (typeof FORM_KINDS)[number];
 
 /** `action`: an item on it is out of service, needs repair or service, or failed. `expiring`: expired or due in 30 days. `mismatch`: no job of ours. */

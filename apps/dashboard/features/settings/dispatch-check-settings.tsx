@@ -7,6 +7,7 @@ import { HistoryTimeline } from "@/features/records/history-timeline";
 import type { CrmRecordEvent } from "@/lib/crm-api";
 import { settingsApi, type DispatchCheckLevel, type DispatchCheckSetting } from "@/lib/settings-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { PanelBones, Skeleton } from "@/features/loading/skeletons";
 import { AdminOnlyNote, SettingsPanel, useIsAdmin } from "./settings-frame";
 
 const LEVELS: Record<DispatchCheckLevel, string> = { OFF: "Off", WARNING: "Warn", BLOCK: "Block" };
@@ -27,6 +28,7 @@ export function DispatchCheckSettings() {
   const isAdmin = useIsAdmin();
   const { askConfirm, dialogs } = useCrmDialogs();
   const [items, setItems] = React.useState<DispatchCheckSetting[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
   const [history, setHistory] = React.useState<{ items: CrmRecordEvent[]; total: number } | null>(null);
   const [busy, setBusy] = React.useState(false);
   /** Null until it is loaded, or from a server without the setting. */
@@ -47,7 +49,8 @@ export function DispatchCheckSettings() {
         setItems(res.data.items);
         setResponseMinutes(res.data.responseMinutes ?? null);
       })
-      .catch(toastApiError);
+      .catch(toastApiError)
+      .finally(() => setLoaded(true));
     void loadHistory();
   }, [loadHistory]);
 
@@ -86,6 +89,12 @@ export function DispatchCheckSettings() {
     }
   }
 
+  if (!loaded)
+    return (
+      <Skeleton what="the dispatch checks">
+        <PanelBones icon={false} lines={8} className="p-5" />
+      </Skeleton>
+    );
   if (!items.length) return null;
   return (
     <>

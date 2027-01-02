@@ -21,6 +21,7 @@ import {
 import { ManagerGuard } from '../../auth/guards/admin.guard';
 import { JwtAuthGuard } from '../../auth/guards/auth.guards';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
+import { IsOptionalDay } from '../../common/validators/day.decorator';
 import { UnaccountedService } from './unaccounted.service';
 
 export class UnaccountedListQueryDto extends ListQueryDto {
@@ -34,6 +35,33 @@ export class UnaccountedListQueryDto extends ListQueryDto {
     'RECOVERED',
   ])
   status?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  truck?: string;
+
+  /** Who saw it last. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  person?: string;
+
+  @IsOptionalDay()
+  from?: string;
+
+  @IsOptionalDay()
+  to?: string;
+
+  @IsOptional()
+  @IsIn(['oldest', 'newest', 'truck'])
+  declare sort?: string;
+}
+
+class WriteOffDto {
+  @IsString()
+  @MaxLength(400)
+  reason!: string;
 }
 
 class ReportMissingDto {
@@ -101,12 +129,6 @@ export class UnaccountedController {
     return this.service.list(query);
   }
 
-  @Get('kpi')
-  @ApiOperation({ summary: 'Unaccounted equipment KPI strip' })
-  kpi() {
-    return this.service.kpi();
-  }
-
   @Post('report')
   @UseGuards(ManagerGuard)
   @ApiOperation({ summary: 'Report a missing asset' })
@@ -128,8 +150,8 @@ export class UnaccountedController {
 
   @Post(':id/write-off')
   @UseGuards(ManagerGuard)
-  writeOff(@Param('id') id: string) {
-    return this.service.writeOff(id);
+  writeOff(@Param('id') id: string, @Body() dto: WriteOffDto) {
+    return this.service.writeOff(id, dto.reason);
   }
 
   @Post(':id/charge')

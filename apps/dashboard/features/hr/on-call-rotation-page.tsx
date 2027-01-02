@@ -4,9 +4,6 @@ import * as React from "react";
 import {
   DashboardModal,
   DashboardPanelTitle,
-  DashboardStatCell,
-  DashboardStatGrid,
-  DashboardStatRow,
   DashboardToolbarButton,
   cn,
 } from "@dark-horse-safety/ui";
@@ -16,12 +13,12 @@ import {
   type HrOnCallMonth,
 } from "@/lib/hr-api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
-import { BrandLoader, PageLoader } from "@/features/loading/brand-loader";
 import { useSession } from "@/features/app-shell/session-context";
 import { openListTab, useUrlParams, useUrlReady, useUrlValue } from "@/lib/use-url-search";
 import { yardTodayYmd } from "@/lib/yard-time";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow } from "@/features/records/figures";
 import { OnCallRulesPage } from "@/features/settings/on-call-rules-page";
 import {
   AssignmentDetailModal,
@@ -29,6 +26,7 @@ import {
   SwapRequestModal,
 } from "@/features/hr/on-call-modals";
 import { OnCallSwaps } from "@/features/hr/on-call-swaps";
+import { CalendarBones, PanelBones, Skeleton, TabBones, TileBones } from "@/features/loading/skeletons";
 
 // ?month=YYYY-MM; "" is the yard's current month.
 const URL_DEFAULTS = { month: "" };
@@ -109,8 +107,23 @@ function ZonePill({ zone }: { zone: string }) {
 /** HR → On-Call: who is on call, and the rules the rotation follows. */
 export function OnCallPage() {
   // The first render may still read the previous page's URL.
-  return useUrlReady() ? <OnCallTabs /> : <PageLoader />;
+  return useUrlReady() ? (
+    <OnCallTabs />
+  ) : (
+    <Skeleton what="the rotation" look="page">
+      <TabBones count={2} />
+      <RotationBones />
+    </Skeleton>
+  );
 }
+
+const RotationBones = () => (
+  <>
+    <TileBones kind="list" count={3} />
+    <CalendarBones cell="min-h-[108px]" />
+    <PanelBones lines={6} />
+  </>
+);
 
 function OnCallTabs() {
   const tab = useUrlValue("tab");
@@ -238,34 +251,21 @@ function Rotation() {
 
   if (loading && !data.year) {
     return (
-      <PageLoader />
+      <Skeleton what="the rotation" className="space-y-5">
+        <RotationBones />
+      </Skeleton>
     );
   }
 
   return (
     <div className="space-y-5">
-      <DashboardStatGrid>
-        <DashboardStatRow columns={3}>
-          <DashboardStatCell
-            title="On-Call Today"
-            value={data.kpis.onCallToday}
-            meta={data.kpis.onCallTodayMeta}
-            icon="document"
-          />
-          <DashboardStatCell
-            title="Unassigned Days"
-            value={String(data.kpis.unassignedDays)}
-            meta={data.kpis.unassignedMeta}
-            icon="time"
-          />
-          <DashboardStatCell
-            title="Swap Requests"
-            value={String(data.kpis.swapRequests)}
-            meta={data.kpis.swapMeta}
-            icon="time"
-          />
-        </DashboardStatRow>
-      </DashboardStatGrid>
+      <FigureRow
+        figures={[
+          { kind: "phone", label: "On-call today", value: data.kpis.onCallToday, note: data.kpis.onCallTodayMeta },
+          { kind: "date", label: "Unassigned days", value: String(data.kpis.unassignedDays), note: data.kpis.unassignedMeta, tone: "act" },
+          { kind: "waiting", label: "Swap requests", value: String(data.kpis.swapRequests), note: data.kpis.swapMeta, tone: "act" },
+        ]}
+      />
 
       <OnCallSwaps version={reloadKey} canDecide={canEdit} onDecided={() => setReloadKey((k) => k + 1)} />
 
@@ -287,17 +287,13 @@ function Rotation() {
               ‹
             </button>
             <span className="inline-flex min-w-[88px] items-center justify-center">
-              {loading ? (
-                <BrandLoader />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setUrl({ month: "" })}
-                  className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
-                >
-                  This month
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setUrl({ month: "" })}
+                className="font-sans text-[12px] uppercase text-[#A1A1AA] hover:text-[#E4E4E7]"
+              >
+                This month
+              </button>
             </span>
             <button
               type="button"

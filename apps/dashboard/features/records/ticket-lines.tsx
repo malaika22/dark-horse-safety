@@ -97,7 +97,7 @@ export function TicketLines({ doc, open = true, context, onTakeOff, forCustomer 
                               <span className="block">
                                 {office.by}, {formatYardDateTime(office.at)}
                                 {onTakeOff ? (
-                                  <button type="button" data-print-hide className="ml-3 text-[#E4E4E7] underline underline-offset-2" onClick={() => onTakeOff({ ...line, office })}>
+                                  <button type="button" data-print-hide className="action-link ml-3" onClick={() => onTakeOff({ ...line, office })}>
                                     Take off
                                   </button>
                                 ) : null}

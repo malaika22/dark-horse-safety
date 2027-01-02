@@ -27,10 +27,12 @@ import { cycleDates } from "@/features/dashboard/cycle-heading";
 import { CyclePicker, cycleYear } from "@/features/dashboard/cycle-picker";
 import { OpsDetailStateGate } from "@/features/operations/operations-states";
 import { MissingParts } from "@/features/records/missing-parts";
-import { FilterChoice, FilterFigures, RecordSelect, useRecordData } from "@/features/records/record-list";
+import { FilterChoice, RecordSelect, useRecordData } from "@/features/records/record-list";
 import { RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
 import { RecordTabs } from "@/features/records/record-tabs";
+import { FigureRow, type Figure } from "@/features/records/figures";
+import { HeadingBones, Skeleton, TabBones, TableBones, TileBones, ToolbarBones } from "@/features/loading/skeletons";
 import { GpsFlagList } from "./gps-flag-list";
 import { TimeEditRequests } from "./time-edit-requests-page";
 import { FLAG_WORDS, categoryWords, clockRange, hours, insteadOfJob, isClientEntry, statusWords, typedJob } from "./time-words";
@@ -56,7 +58,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n ==
 const quiet = "text-[#A1A1AA]";
 /** The only colour in the table: somebody in the office has to act. */
 const act = "text-[#FFB900]";
-const plainLink = "no-underline hover:underline focus-visible:underline";
 
 const canApprove = (entry: HrTimeEntry) => !isClientEntry(entry) && !entry.locked && !["APPROVED", "LOCKED"].includes(entry.status);
 
@@ -71,7 +72,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     id: "person",
     header: "Person",
     className: "w-[145px]",
-    cell: (entry) => <RecordLink href={`/hr/employees/${entry.technician.id}`} className={plainLink}>{personCase(entry.technician.name)}</RecordLink>,
+    cell: (entry) => <RecordLink href={`/hr/employees/${entry.technician.id}`}>{personCase(entry.technician.name)}</RecordLink>,
   },
   {
     id: "job",
@@ -84,7 +85,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
       }
       return (
         <>
-          <RecordLink href={entry.workOrderId ? `/operations/work-orders/${entry.workOrderId}` : null} className={entry.workOrderId ? plainLink : undefined}>{job}</RecordLink>
+          <RecordLink href={entry.workOrderId ? `/operations/work-orders/${entry.workOrderId}` : null}>{job}</RecordLink>
           <span className={cn("block", quiet)}>{entry.customerName ? nameCase(entry.customerName) : entry.workOrderId ? null : "Not in the work order list"}</span>
         </>
       );
@@ -95,7 +96,7 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
     header: "Sales ticket",
     className: "w-[100px]",
     cell: (entry) =>
-      entry.salesTicketId ? <RecordLink href={`/operations/sales-tickets/${entry.salesTicketId}`} className={plainLink}>{entry.salesTicketCode ?? "Open"}</RecordLink> : null,
+      entry.salesTicketId ? <RecordLink href={`/operations/sales-tickets/${entry.salesTicketId}`}>{entry.salesTicketCode ?? "Open"}</RecordLink> : null,
   },
   {
     id: "category",
@@ -145,11 +146,31 @@ const COLUMNS: RecordColumn<HrTimeEntry>[] = [
   },
 ];
 
+const EntryBones = () => (
+  <>
+    <TileBones kind="list" count={5} />
+    <ToolbarBones filters={10} />
+    <TableBones cols={COLUMNS.length} records />
+  </>
+);
+
 /** HR → Time Entries: the hours, the requests to change them, and the clock-ins with a GPS problem. */
 export function TimeEntriesPage() {
   // The first render may still read the previous page's URL: wait for this page's filters.
   const ready = useUrlReady();
-  return <ManagersOnly>{ready ? <TimeTabs /> : <OpsDetailStateGate loading>{null}</OpsDetailStateGate>}</ManagersOnly>;
+  return (
+    <ManagersOnly>
+      {ready ? (
+        <TimeTabs />
+      ) : (
+        <Skeleton what="time entries" look="records">
+          <HeadingBones />
+          <TabBones count={3} />
+          <EntryBones />
+        </Skeleton>
+      )}
+    </ManagersOnly>
+  );
 }
 
 function TimeTabs() {
@@ -240,7 +261,7 @@ function EntryList() {
   if (!list.data || !figures.data || !options.data) {
     const error = list.error ?? figures.error ?? options.error;
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={refresh}>
+      <OpsDetailStateGate loading={!error} skeleton={<Skeleton what="time entries"><EntryBones /></Skeleton>} error={error ?? undefined} onRetry={refresh}>
         {null}
       </OpsDetailStateGate>
     );
@@ -461,38 +482,34 @@ function Figures({
 }) {
   const isOn = (patch: Partial<typeof NO_FIGURE>) => Object.entries({ ...NO_FIGURE, ...patch }).every(([key, value]) => url[key as keyof typeof NO_FIGURE] === value);
   const byPerson = url.sort === "person";
-  const waiting: Array<{ title: string; n: number; meta: string; patch: Partial<typeof NO_FIGURE> }> = [
-    { title: "To approve", n: kpi.toApprove, meta: "Sent from the phone", patch: { status: "TO_APPROVE" } },
-    { title: "Missing clock-out", n: kpi.missingClockOut, meta: "Clocked in, never out", patch: { mco: "1" } },
-    { title: "No work order", n: kpi.jobMissing, meta: "Regular time without a job", patch: { wo: "missing" } },
-    { title: "GPS flags", n: kpi.gpsFlagged, meta: "Outside the job site or no GPS", patch: { gps: "1" } },
-    { title: "Repeated rows", n: kpi.repeated, meta: "Not counted in the hours", patch: { flag: "repeated" } },
+  const pick = (patch: Partial<typeof NO_FIGURE>) => ({ on: isOn(patch), onPick: () => onPick(isOn(patch) ? {} : patch) });
+  const waiting: Array<{ n: number; patch: Partial<typeof NO_FIGURE> } & Omit<Figure, "value">> = [
+    { kind: "waiting", label: "To approve", n: kpi.toApprove, about: "Sent from the phone", tone: "act", patch: { status: "TO_APPROVE" } },
+    { kind: "problem", label: "Missing clock-out", n: kpi.missingClockOut, about: "Clocked in, never out", tone: "act", patch: { mco: "1" } },
+    { kind: "job", label: "No work order", n: kpi.jobMissing, about: "Regular time without a job", tone: "act", patch: { wo: "missing" } },
+    { kind: "site", label: "GPS flags", n: kpi.gpsFlagged, about: "Outside the job site or no GPS", patch: { gps: "1" } },
+    { kind: "archived", label: "Repeated rows", n: kpi.repeated, about: "Not counted in the hours", patch: { flag: "repeated" } },
   ];
   return (
-    <FilterFigures
+    <FigureRow
       figures={[
-        { title: "Hours", value: hours(kpi.hours), meta: plural(kpi.entries, "entry", "entries"), on: isOn({}), onPick: () => onPick({}) },
+        { label: "All hours", value: hours(kpi.hours), note: plural(kpi.entries, "entry", "entries"), ...pick({}) },
         {
-          title: "People",
+          kind: "person",
+          label: "People",
           value: count(kpi.people),
-          meta: byPerson ? "Listed by person" : "Press to list by person",
+          about: byPerson ? "Listed by person" : "Press to list by person",
           on: byPerson,
           onPick: () => onPeople(byPerson ? { sort: "date", dir: "desc" } : { sort: "person", dir: "asc" }),
         },
-        ...(kpi.billableEntries || url.bill === "BILLABLE"
-          ? [
-              {
-                title: "Billable hours",
-                value: hours(kpi.billableHours),
-                meta: `In ${plural(kpi.billableEntries, "entry", "entries")}`,
-                on: isOn({ bill: "BILLABLE" }),
-                onPick: () => onPick(isOn({ bill: "BILLABLE" }) ? {} : { bill: "BILLABLE" }),
-              },
-            ]
-          : []),
-        ...waiting
-          .filter((figure) => figure.n || isOn(figure.patch))
-          .map((figure) => ({ title: figure.title, value: count(figure.n), meta: figure.meta, on: isOn(figure.patch), onPick: () => onPick(isOn(figure.patch) ? {} : figure.patch) })),
+        (kpi.billableEntries || url.bill === "BILLABLE") && {
+          kind: "money",
+          label: "Billable hours",
+          value: hours(kpi.billableHours),
+          note: `In ${plural(kpi.billableEntries, "entry", "entries")}`,
+          ...pick({ bill: "BILLABLE" }),
+        },
+        ...waiting.filter(({ n, patch }) => n || isOn(patch)).map(({ n, patch, ...figure }) => ({ ...figure, value: count(n), ...pick(patch) })),
       ]}
     />
   );

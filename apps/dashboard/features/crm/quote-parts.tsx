@@ -6,7 +6,6 @@ import type { CrmQuoteOverview } from "@/lib/crm-api";
 import { formatYardDate, yardTodayYmd, yardYmd } from "@/lib/yard-time";
 
 export const MUTED = "text-[13px] leading-5 text-[#A1A1AA]";
-export const LINK = "underline decoration-[#52525B] underline-offset-2 hover:decoration-current focus-visible:decoration-current";
 
 /** A quote's one line: item names in capitals joined by "and" ("SITE SAFETY and AIR TRUCK") are capitals too. */
 export function plainSubject(subject: string) {
@@ -85,7 +84,7 @@ export function Rows<T>({ items, getKey, render, first }: { items: T[]; getKey: 
         ))}
       </ul>
       {first && items.length > first ? (
-        <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className={cn("mt-3 font-sans", MUTED, LINK)}>
+        <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className={cn("action-link mt-3 font-sans", MUTED)}>
           {all ? "Show fewer" : `Show all ${items.length}`}
         </button>
       ) : null}

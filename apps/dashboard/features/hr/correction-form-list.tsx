@@ -10,6 +10,7 @@ import { MissingParts } from "@/features/records/missing-parts";
 import { FilterChoice, useRecordData } from "@/features/records/record-list";
 import { EmptyLine, RecordEmpty, RecordLink } from "@/features/records/record-parts";
 import { RecordTable, type RecordColumn } from "@/features/records/record-table";
+import { ListSkeleton } from "@/features/loading/skeletons";
 import { clockRange } from "./time-words";
 
 const PAGE_SIZE = 25;
@@ -33,7 +34,7 @@ const COLUMNS: RecordColumn<HrCorrectionForm>[] = [
     className: "w-[190px]",
     cell: (form) => (
       <>
-        <RecordLink href={form.person.id ? `/hr/employees/${form.person.id}` : null} className={form.person.id ? "no-underline hover:underline focus-visible:underline" : undefined}>
+        <RecordLink href={form.person.id ? `/hr/employees/${form.person.id}` : null}>
           {personCase(form.person.name)}
         </RecordLink>
         {form.person.id ? null : <span className={cn("block", quiet)}>Not in the staff list</span>}
@@ -62,7 +63,7 @@ export function CorrectionFormList({
   const { data, error, busy, reload } = useRecordData(JSON.stringify([asked, page]), () => hrApi.correctionForms({ ...asked, page, pageSize: PAGE_SIZE }));
   if (!data) {
     return (
-      <OpsDetailStateGate loading={!error} error={error ?? undefined} onRetry={reload}>
+      <OpsDetailStateGate loading={!error} skeleton={<ListSkeleton what="the correction forms" look="bare" filters={2} cols={COLUMNS.length} records />} error={error ?? undefined} onRetry={reload}>
         {null}
       </OpsDetailStateGate>
     );

@@ -25,6 +25,10 @@ describe('asset writes', () => {
     await expect(service('A. TECH').svc.checkout('TST-1', 'B. TECH')).rejects.toThrow('checked out to A. TECH');
   });
 
+  it('takes nothing out of service without a reason', async () => {
+    await expect(service().svc.bulk(['TST-1'], 'OUT_OF_SERVICE', undefined, 'A. BOSS', '  ')).rejects.toThrow('why it is out of service');
+  });
+
   it('refuses a return date in the past', async () => {
     await expect(service().svc.checkout('TST-1', 'B. TECH', '2020-01-01')).rejects.toThrow('already past');
   });

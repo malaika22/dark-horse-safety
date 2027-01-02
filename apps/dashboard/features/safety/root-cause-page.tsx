@@ -10,6 +10,7 @@ import { useSession } from "@/features/app-shell/session-context";
 import { safetyRecordsApi, type RootCause } from "@/lib/safety-records-api";
 import { FlashIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/features/dashboard/cockpit-ui";
+import { RecordSkeleton } from "@/features/loading/skeletons";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { LoadPage, useLoadFailure } from "@/features/records/load-failed";
 
@@ -51,12 +52,12 @@ export function RootCausePage() {
     return (
       <div className="space-y-3 overflow-x-hidden bg-[#09090B] p-5">
         <p className="font-sans text-[13px] uppercase text-[#E4E4E7]">Incident {id} doesn&apos;t exist.</p>
-        <Link href="/safety/incidents" className="text-[12px] uppercase text-[#E6D7A2] underline">Back to incidents</Link>
+        <Link href="/safety/incidents" className="page-link text-[12px] uppercase text-[#C8C8C8]">Back to incidents</Link>
       </div>
     );
   }
   if (!row) {
-    return <LoadPage what="root cause analysis" failure={failure} />;
+    return <LoadPage what="root cause analysis" failure={failure} skeleton={<RecordSkeleton what="the root cause analysis" look="page" facts={0} left={[2, 5]} right={[1, 1, 1]} columns="lg:grid-cols-[minmax(0,1fr)_320px]" />} />;
   }
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">

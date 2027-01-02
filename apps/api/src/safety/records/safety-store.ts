@@ -116,9 +116,9 @@ export function exclusive<T>(fn: () => Promise<T>) {
  * the sender was told it was saved. Refuses the change when the saved records are not in.
  */
 export async function readyForChanges() {
-  // The load at start-up is queued before the first request comes in.
+  await loaded;
   await queue;
-  if (state === 'failed') throw new ServiceUnavailableException("Safety data didn't load, so changes can't be saved. Try again shortly.");
+  if (state !== 'ready') throw new ServiceUnavailableException("Safety data didn't load, so changes can't be saved. Try again shortly.");
 }
 
 /** Writes every record that changed since the last save. Runs one at a time. */
@@ -151,8 +151,7 @@ export function saveChanges(prisma: PrismaService) {
 }
 
 /**
- * Bulky detail fields kept out of the record and compressed (to about 40%), so the 16k permits and
- * 6k compliance documents fit in the instance's memory. The keys stay on the record as undefined: key order is
+ * Bulky detail fields kept out of the record and compressed (to about 40%): the answers of the audits. The keys stay on the record as undefined: key order is
  * unchanged and the save baseline (JSON) leaves them out. A record edited later is made whole first (`whole`).
  */
 const packed = new WeakMap<object, string>();
