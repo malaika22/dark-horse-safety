@@ -172,5 +172,6 @@ describe('equipment rule job type match', () => {
     );
     expect(ruleAppliesTo('TRAINING', 'TRAINING & COMPLIANCE')).toBe(false);
     expect(ruleAppliesTo('HOT WORK', null)).toBe(false);
+    expect(ruleAppliesTo('SITE SAFETY / STANBY', 'Site Safety / Standby')).toBe(true);
   });
 });

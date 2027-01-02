@@ -26,6 +26,7 @@ import { useSetHeaderBreadcrumb } from "@/features/app-shell/header-actions-cont
 import { CrmPromptFieldsModal } from "@/features/crm/crm-action-modals";
 import { ExpenseForm } from "@/features/operations/expense-form";
 import { useSession } from "@/features/app-shell/session-context";
+import { ManageCardsModal } from "@/features/crm/manage-cards-modal";
 
 function formatMoney(n: number) {
   return n.toLocaleString("en-US", {
@@ -104,6 +105,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
   );
   const [addChargeOpen, setAddChargeOpen] = React.useState(false);
   const [newCardOpen, setNewCardOpen] = React.useState(false);
+  const [cardsOpen, setCardsOpen] = React.useState(false);
   const [chargeDate, setChargeDate] = React.useState("");
   const [chargeMerchant, setChargeMerchant] = React.useState("");
   const [chargeAmount, setChargeAmount] = React.useState("");
@@ -234,6 +236,16 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
   }
 
   const cancelHref = `/crm/accounts/${customerId}`;
+  const cardsModal = cardsOpen ? (
+    <ManageCardsModal
+      cards={cards}
+      onClose={() => setCardsOpen(false)}
+      onChanged={async () => {
+        setSelectedCardId("");
+        await load();
+      }}
+    />
+  ) : null;
   const finished = data?.status === "FINISHED";
   const unresolved = data?.unresolvedCharges ?? [];
   const showWarning = unresolved.length > 0 && !finished;
@@ -309,12 +321,22 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
               + Add another card
             </button>
           ) : null}
+          {canManage && cards.length ? (
+            <button
+              type="button"
+              className="mt-3 ml-4 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
+              onClick={() => setCardsOpen(true)}
+            >
+              Edit or remove cards
+            </button>
+          ) : null}
         </DashboardPanel>
         <div className="flex justify-end">
           <Link href={cancelHref}>
             <DashboardToolbarButton>Cancel</DashboardToolbarButton>
           </Link>
         </div>
+        {cardsModal}
         <DashboardModal
           open={newCardOpen}
           onClose={() => setNewCardOpen(false)}
@@ -360,6 +382,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
 
   return (
     <div className="space-y-5 overflow-x-hidden bg-[#09090B] p-5">
+      {cardsModal}
       <DashboardPanel className="overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3">
           <h2 className="min-w-0 font-sans text-[13px] font-normal uppercase leading-snug text-[#A1A1AA] md:text-[14px]">
@@ -374,6 +397,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
                 Add statement charge
               </DashboardToolbarButton>
             ) : null}
+            {canManage ? <DashboardToolbarButton disabled={busy} onClick={() => setCardsOpen(true)}>Cards</DashboardToolbarButton> : null}
             <DashboardBadge variant="gold">
               {data.exceptionCount} EXCEPTION
               {data.exceptionCount === 1 ? "" : "S"}

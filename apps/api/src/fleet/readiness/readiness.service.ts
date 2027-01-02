@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AssetsService, VEHICLE_TYPES } from '../assets/assets.service';
-import { equipmentOn, loadFleetPlaces, truckKey } from '../trucks/trucks.snapshot';
+import { overridesOf, ruleAppliesTo, typeOfJob } from '../equipment-rules/rule-applies';
+import { equipmentOn, loadFleetPlaces, truckKey, truckStatus } from '../trucks/trucks.snapshot';
 import { assetReadinessOf, truckReadinessOf, type Readiness } from './readiness';
+import { requirement, type Piece } from './required-equipment';
 
 /** The one answer about a truck or an item, for the fleet pages and the dispatch checks. */
 @Injectable()
@@ -43,6 +45,45 @@ export class ReadinessService {
     if (!row) return null;
     // A truck asked for by its asset code is still a truck.
     return VEHICLE_TYPES.has(row.equipmentType) ? this.trucks([key]).then((found) => found.get(key)!) : assetReadinessOf(row);
+  }
+
+  /** The equipment the rules ask for on a job, against what is on its trucks and on the job. Says it; stops nothing. */
+  async job(id: string) {
+    const job = await this.prisma.workOrder.findUnique({
+      where: { id },
+      select: {
+        jobType: true,
+        category: true,
+        recordKind: true,
+        customerId: true,
+        assets: { select: { assetCode: true } },
+        dispatchAssignments: { where: { status: { notIn: ['CANCELLED', 'DECLINED'] } }, select: { truckName: true, employeeId: true } },
+      },
+    });
+    if (!job) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Work order not found' });
+    const names = [...new Set(job.dispatchAssignments.flatMap((row) => truckKey(row.truckName) ?? []))];
+    const [snap, catalog, rules] = await Promise.all([
+      loadFleetPlaces(this.prisma),
+      this.assets.catalog(),
+      this.prisma.equipmentRule.findMany({ where: { archivedAt: null, status: 'ACTIVE' }, orderBy: [{ equipment: 'asc' }, { id: 'asc' }] }),
+    ]);
+    const codes = new Set(job.assets.map((row) => truckKey(row.assetCode)));
+    const pieces: Piece[] = catalog
+      .filter((row) => codes.has(row.assetCode) || names.some((name) => row.parentTruck === name))
+      .map((row) => ({ ...row, onJob: codes.has(row.assetCode) }));
+    const facts = { customerId: job.customerId, technicians: new Set(job.dispatchAssignments.flatMap((row) => row.employeeId ?? [])).size, trucks: names.length };
+    return {
+      data: {
+        jobType: typeOfJob(job),
+        trucks: names.map((name) => {
+          const card = snap.cards.find((row) => row.kind === 'TRUCK' && row.name === name);
+          return { name, id: card?.id ?? null, readiness: card?.readiness ?? null, status: card ? truckStatus(card, equipmentOn(catalog, name)) : null };
+        }),
+        required: rules
+          .filter((rule) => ruleAppliesTo(rule.jobType, typeOfJob(job)))
+          .map((rule) => requirement({ ...rule, overrides: overridesOf(rule.overrides) }, pieces, facts)),
+      },
+    };
   }
 
   async answer(asked: { truck?: string; asset?: string }) {

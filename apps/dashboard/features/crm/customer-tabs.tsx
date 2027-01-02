@@ -658,7 +658,7 @@ export function EquipmentTab({ customer }: { customer: Customer }) {
       getKey={(item) => item.id}
       render={(item) => (
         <RelatedRow
-          title={<RecordLink href={`/fleet/customer-owned-equipment?q=${encodeURIComponent(item.code)}`}>{item.description ? sentenceCase(item.description) : item.code}</RecordLink>}
+          title={<RecordLink href={`/fleet/customer-owned-equipment/${item.id}`}>{item.description ? sentenceCase(item.description) : item.code}</RecordLink>}
           meta={[
             item.code,
             item.type ? sentenceCase(item.type) : null,

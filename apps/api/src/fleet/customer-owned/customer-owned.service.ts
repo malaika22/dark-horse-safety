@@ -442,7 +442,7 @@ export class CustomerOwnedService {
 
   async getById(id: string) {
     const row = await this.findRow(id);
-    const [extras, [brand]] = await Promise.all([
+    const [extras, [brand], sites] = await Promise.all([
       this.extraMap([row.id]),
       // No model on the source forms; the device's brand is on the client's calibration forms, by serial.
       row.model || !row.serial
@@ -453,11 +453,13 @@ export class CustomerOwnedService {
               AND upper(trim(payload->>'device_serial')) = upper(trim(${row.serial}))
               AND COALESCE(payload->'fields'->>'BRAND', '') <> ''
             ORDER BY payload->>'submission_date' DESC LIMIT 1`,
+      this.siteIds([row]),
     ]);
     const data = this.mapRow(row, extras.get(row.id));
     return {
       data: {
         ...data,
+        locationId: sites.get(siteKey(row)) ?? null,
         model:
           data.model ??
           (brand ? asciiSafe(brand.brand.trim().toUpperCase()) : null),

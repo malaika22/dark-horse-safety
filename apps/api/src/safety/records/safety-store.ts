@@ -116,9 +116,9 @@ export function exclusive<T>(fn: () => Promise<T>) {
  * the sender was told it was saved. Refuses the change when the saved records are not in.
  */
 export async function readyForChanges() {
-  await loaded;
+  // The load at start-up is queued before the first request comes in.
   await queue;
-  if (state !== 'ready') throw new ServiceUnavailableException("Safety data didn't load, so changes can't be saved. Try again shortly.");
+  if (state === 'failed') throw new ServiceUnavailableException("Safety data didn't load, so changes can't be saved. Try again shortly.");
 }
 
 /** Writes every record that changed since the last save. Runs one at a time. */

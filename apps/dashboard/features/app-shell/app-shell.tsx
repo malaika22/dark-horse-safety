@@ -110,6 +110,11 @@ const HEADER_TITLES: { path: string; breadcrumb: string; pageTitle: string | nul
   { path: "/hr/employees", breadcrumb: "Employees & HR", pageTitle: "Employees" },
   { path: "/hr", breadcrumb: "Employees & HR / HR Dashboard", pageTitle: null },
   {
+    path: "/fleet/required-equipment-rules",
+    breadcrumb: "Fleet & Assets",
+    pageTitle: "Required Equipment Rules",
+  },
+  {
     path: "/fleet/customer-owned-equipment",
     breadcrumb: "Fleet & Assets",
     pageTitle: "Customer-Owned Equipment",
@@ -430,6 +435,9 @@ function headerMetaForPath(pathname: string): HeaderMeta {
   }
   if (/^\/fleet\/customer-owned-equipment\/[^/]+\/edit$/.test(pathname)) {
     return { breadcrumb: "Fleet & Assets / Customer Equipment / Edit", pageTitle: null };
+  }
+  if (/^\/fleet\/customer-owned-equipment\/[^/]+$/.test(pathname)) {
+    return { breadcrumb: "Fleet & Assets / Customer-Owned Equipment", pageTitle: null };
   }
   if (pathname === "/fleet/assets/new") {
     return { breadcrumb: "Fleet & Assets / Assets / Add Asset", pageTitle: null };

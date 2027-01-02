@@ -142,7 +142,7 @@ function ActivityPage({ activityId }: { activityId: string }) {
     try {
       let file: { url: string; fileName: string } | undefined;
       if (payload.file) {
-        if (payload.file.size > 10 * 1024 * 1024) throw new Error("File must be 10MB or smaller");
+        if (payload.file.size > 8 * 1024 * 1024) throw new Error("The file is over 8 MB");
         const contentBase64 = await toBase64(payload.file);
         file = (await crmApi.uploadFile({ folder: "tasks", fileName: payload.file.name, mimeType: payload.file.type || undefined, contentBase64 })).data;
       }

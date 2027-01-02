@@ -399,8 +399,8 @@ export function RequiredEquipmentRulesPage() {
     <div className="space-y-4 bg-shell p-5">
       {confirmDialog}
       <div className="rounded-lg border-[0.5px] border-[#E8C547]/40 bg-[#3A3218] px-4 py-3 font-sans text-[12px] uppercase leading-relaxed text-[#E8C547]">
-        Rules are recorded here only. Dispatch, truck checkout and truck readiness don&apos;t check them yet, so
-        &quot;Blocks Dispatch&quot; blocks nothing today.
+        Each open work order shows these rules against its trucks (Crew &amp; equipment). Nothing is stopped by them yet:
+        &quot;Blocks Dispatch&quot; is a reminder only.
       </div>
       {error ? (
         <div className="rounded-lg border-[0.5px] border-[#B84A4A]/50 bg-[#2A1212] px-4 py-3 font-sans text-[13px] uppercase text-[#E86A6A]">
@@ -934,8 +934,8 @@ export function RequiredEquipmentRulesPage() {
           />
         </label>
         <p className="mt-2 font-sans text-[12px] uppercase text-[#A1A1AA]">
-          Shows whether the rule applies to the work order&apos;s job type. Equipment on a job isn&apos;t recorded, so
-          it can&apos;t say whether the equipment is there.
+          Shows whether the rule applies to the work order&apos;s job type, and whether the equipment is on its trucks
+          or on the job. Items are matched by their type, name or model.
         </p>
       </DashboardModal>
 

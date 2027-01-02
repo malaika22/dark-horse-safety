@@ -37,13 +37,13 @@ function OutLink({ href, children }: { href: string; children: React.ReactNode }
   );
 }
 
-type Props = { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void; /** Opens "Add PO", for people who may change the job's PO. */ onAddPo?: (() => void) | null | false; /** Picks a quote for a job that has none; managers only. */ onLinkQuote?: () => void };
+type Props = { packet: CrmJobPacket; formProblems: JobFormProblems; openTab: (id: string) => void; /** Opens "Add PO", for people who may change the job's PO. */ onAddPo?: (() => void) | null | false; /** Emails the customer for the PO. */ onRequestPo?: (() => void) | null | false; /** Picks a quote for a job that has none; managers only. */ onLinkQuote?: () => void };
 
 /**
  * The job at a glance, in the order the office asks: what was done and what was billed, who was there, anything wrong,
  * then where it was and what surrounds it. A block with nothing in it is left out; the last line names what is missing.
  */
-export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo, onLinkQuote }: Props) {
+export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo, onRequestPo, onLinkQuote }: Props) {
   // Read again with the page (a new packet), so the two always tell the same.
   const { data: more, error, reload } = useRecordData(`${packet.id}@${packet.generatedAt}`, () => crmApi.getWorkOrderOverview(packet.id));
   const billed = packet.charges.billed != null || packet.charges.waiting != null;
@@ -60,7 +60,7 @@ export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo, onLi
             <Billed packet={packet} openTab={openTab} />
           </div>
           <div className="order-3 empty:hidden">
-            <CustomerPo packet={packet} onAdd={onAddPo} />
+            <CustomerPo packet={packet} onAdd={onAddPo} onRequest={onRequestPo} />
           </div>
           <div className="order-4 space-y-4 empty:hidden">
             <JobFormsSummary packet={packet} problems={formProblems} />

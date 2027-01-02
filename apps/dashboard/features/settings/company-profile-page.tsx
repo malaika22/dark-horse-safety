@@ -56,7 +56,7 @@ export function CompanyProfilePage() {
           </div>
           {isAdmin ? <button type="button" onClick={() => void save()} className="rounded-lg bg-white px-4 py-2 text-[12px] font-[590] uppercase text-black">Save profile</button> : null}
         </div>
-        <LockedFields locked={!isAdmin} className="grid gap-4 md:grid-cols-2">
+        <LockedFields locked={!isAdmin} className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
           <label className={labelClass}>Company name<input className={fieldClass} value={form.companyName} onChange={(event) => set("companyName", event.target.value)} /></label>
           <label className={labelClass}>Establishment name<input className={fieldClass} value={form.establishmentName} onChange={(event) => set("establishmentName", event.target.value)} /></label>
           <label className={labelClass}>Street address<input className={fieldClass} value={form.streetAddress} onChange={(event) => set("streetAddress", event.target.value)} /></label>

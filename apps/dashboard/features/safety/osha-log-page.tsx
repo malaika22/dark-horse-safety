@@ -104,7 +104,7 @@ export function OshaLogPage() {
       : undefined;
   useSetHeaderActions(
     tab === "300" ? (
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <DashboardToolbarButton disabled={!log} onClick={() => log && exportCsv(log.items, year)}>Export 300 log · CSV</DashboardToolbarButton>
         {canManage ? (
           <>
@@ -132,7 +132,7 @@ export function OshaLogPage() {
         ) : null}
       </div>
     ) : isAdmin ? (
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <DashboardToolbarButton variant="primary" disabled={Boolean(certifyBlocked)} title={certifyBlocked} onClick={() => setCertifyOpen(true)}>
           {certification ? `Certified · ${certification.name} · ${certification.date}` : "Certify"}
         </DashboardToolbarButton>

@@ -2030,7 +2030,10 @@ export class WorkOrdersService {
         requestedLabel,
         reminderLabel: null,
         banner: `${wo.code} · PO REQUESTED ${requestedLabel}`,
-        message: `EMAILED TO ${to}${cc ? ` (CC ${cc})` : ''}.`,
+        emailed: this.mail.canSend,
+        message: this.mail.canSend
+          ? `EMAILED TO ${to}${cc ? ` (CC ${cc})` : ''}.`
+          : 'NO EMAIL SERVICE IS SET UP, SO NOTHING WAS SENT.',
       },
     };
   }
@@ -2829,6 +2832,10 @@ export class WorkOrdersService {
   }
 
   /** What the job page's Overview shows besides the packet. */
+  equipmentReadiness(id: string) {
+    return this.readiness.job(id);
+  }
+
   overview(id: string) {
     return jobOverview(this.prisma, id);
   }

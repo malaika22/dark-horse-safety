@@ -1785,7 +1785,7 @@ export type FleetCustomerOwned = {
   customerId: string | null;
   customerName: string;
   wellSite: string;
-  /** List rows only: the customer's site that wellSite names, when there is exactly one. */
+  /** The customer's site that wellSite names, when there is exactly one. */
   locationId?: string | null;
   county: string | null;
   lastInspectionResult: string | null;

@@ -116,14 +116,14 @@ export function SwapRequestModal({
   onSaved: () => void;
 }) {
   const [toEmployeeId, setToEmployeeId] = React.useState("");
-  const [swapType, setSwapType] = React.useState("");
+  const [swapType, setSwapType] = React.useState("FULL_SHIFT");
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
     setToEmployeeId("");
-    setSwapType("");
+    setSwapType("FULL_SHIFT");
     setReason("");
   }, [open]);
 
@@ -193,6 +193,11 @@ export function SwapRequestModal({
               { value: "PARTIAL_SHIFT", label: "Partial Shift" },
             ]}
           />
+          <p className="mt-1.5 font-sans text-[12px] text-[#A1A1AA]">
+            {swapType === "PARTIAL_SHIFT"
+              ? "Once approved, both are on the shift: the other technician becomes the backup. Write the hours in the reason."
+              : "Once approved, the other technician takes the whole shift."}
+          </p>
         </div>
         <DashboardSelectField
           label="Swap With"

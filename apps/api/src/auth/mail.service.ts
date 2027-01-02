@@ -161,6 +161,11 @@ export class MailService implements OnModuleInit {
     });
   }
 
+  /** False when no mail provider is set up: an email is then only written to the log. */
+  get canSend() {
+    return Boolean(this.resend || this.smtp);
+  }
+
   async sendCrmEmail(opts: {
     to: string;
     subject: string;

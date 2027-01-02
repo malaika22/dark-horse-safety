@@ -186,6 +186,10 @@ export function EditSeriesModal({ series, onClose, onDone }: Props) {
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
+  // Made already, and nobody has started it: these can still take the change.
+  const waiting = series.workOrders.filter((job) => ["DRAFT", "OPEN"].includes(job.status) && !["IN_PROGRESS", "WAITING_REVIEW"].includes(job.shownStatus ?? ""));
+  const [alsoMade, setAlsoMade] = React.useState(false);
+
   const trucks = useTruckChoices();
   const options = useRecordData("job types", () => crmApi.workOrderFormOptions());
   const sites = usePickerSearch("location", siteQ, series.customer.id);
@@ -231,7 +235,23 @@ export function EditSeriesModal({ series, onClose, onDone }: Props) {
         // Only when it changed: somebody who left since would stop every other change too.
         ...(JSON.stringify(crew) === JSON.stringify(series.crew) ? {} : { crew: crew.map(({ id, truck }) => ({ technicianId: id, truck: truck || undefined })) }),
       });
-      toastSuccess(`${series.code} is changed for its next work orders`);
+      const jobType = jobTypes.join("; ");
+      // Only what was changed here goes to the jobs, so what the office set on one job alone stays.
+      const change = {
+        ...(typed.title !== (series.title ?? "") && typed.title.trim() ? { title: typed.title.trim() } : {}),
+        ...(typed.scope !== (series.scope ?? "") ? { scope: typed.scope } : {}),
+        ...(typed.poNumber !== (series.poNumber ?? "") ? { poNumber: typed.poNumber } : {}),
+        ...(jobType !== series.jobType ? { category: jobType } : {}),
+        ...((site?.value ?? null) !== (series.site?.id ?? null) ? { locationId: site?.value ?? null } : {}),
+        ...((contact?.value ?? null) !== (series.contact?.id ?? null) ? { contactId: contact?.value ?? null } : {}),
+      };
+      const jobs = alsoMade && Object.keys(change).length ? waiting : [];
+      const refused: string[] = [];
+      for (const job of jobs) {
+        await crmApi.updateWorkOrder(job.id, change).catch((err: unknown) => refused.push(`${job.code}: ${err instanceof Error ? err.message : "not changed"}`));
+      }
+      if (refused.length) toastApiError(new Error(`The series is saved. Not changed: ${refused.join(" ")}`));
+      else toastSuccess(jobs.length ? `${series.code} and ${jobs.length} work order${jobs.length === 1 ? "" : "s"} changed` : `${series.code} is changed for its next work orders`);
       onDone();
       onClose();
     } catch (err) {
@@ -256,7 +276,23 @@ export function EditSeriesModal({ series, onClose, onDone }: Props) {
       }
     >
       <div data-readable className="space-y-5">
-        <p className={NOTE}>This changes the work orders that are made from now on. The {series.made === 1 ? "one" : series.made} made already {series.made === 1 ? "stays" : "stay"} as {series.made === 1 ? "it is" : "they are"}. The customer can&apos;t change.</p>
+        {waiting.length ? (
+          <fieldset className="space-y-2 font-sans text-[14px] text-[#E4E4E7]">
+            <legend className="mb-2">What does this change?</legend>
+            <label className="flex items-start gap-2">
+              <input type="radio" name="series-scope" className="mt-1" checked={!alsoMade} onChange={() => setAlsoMade(false)} />
+              Only the work orders made from now on
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="radio" name="series-scope" className="mt-1" checked={alsoMade} onChange={() => setAlsoMade(true)} />
+              <span>
+                Also {waiting.length === 1 ? `${waiting[0]!.code}, which is` : `the ${waiting.length} work orders that are`} made but not started
+                <span className={`block ${NOTE}`}>Changes their job title, work to be done, PO number, job type, location and contact. Their days, hours and people stay: change those in Dispatch.</span>
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
+        <p className={NOTE}>{waiting.length ? "Work orders that are started, finished or on hold stay as they are." : "This changes the work orders that are made from now on. The ones made already stay as they are."} The customer can&apos;t change.</p>
         <DashboardFormGrid className="gap-x-4 gap-y-5">
           <DashboardSelectField
             label="How often"

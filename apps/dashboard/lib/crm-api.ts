@@ -949,6 +949,9 @@ export const crmApi = {
         hoursByPayCycle: { cycles: [] }, audit: [],
       }),
     ),
+  /** The equipment the rules ask for on the job, against its trucks and the equipment on it. */
+  getWorkOrderEquipmentReadiness: (id: string) =>
+    api.get<ApiData<CrmJobEquipmentReadiness>>(`/crm/work-orders/${id}/equipment-readiness`),
   /** What the job page's Overview shows besides the packet. */
   getWorkOrderOverview: (id: string) =>
     api.get<ApiData<CrmJobOverview>>(`/crm/work-orders/${id}/overview`).then(whole<CrmJobOverview>({ work: [], notes: [], contact: {}, roles: {}, assets: [] })),
@@ -1035,6 +1038,8 @@ export const crmApi = {
       ApiData<{
         ok: boolean;
         id: string;
+        /** False: no mail provider is set up, so nothing went out. */
+        emailed: boolean;
         code: string;
         to: string;
         cc: string | null;
@@ -2615,6 +2620,25 @@ export type CrmJobPacket = {
 
 type JobNote = { text: string; formId: string; date: string | null };
 type NearbyJob = { id: string; code: string; date: string | null; jobType: string | null };
+
+/** One piece of equipment a rule asks for, and what was found of it. */
+export type CrmJobRequirement = {
+  id: string;
+  equipment: string;
+  needed: number;
+  found: number;
+  enforcement: string;
+  condition: string | null;
+  state: "READY" | "ATTENTION" | "BLOCKED" | "NOT_FOUND";
+  label: string;
+  substitute: string | null;
+  assets: string[];
+};
+export type CrmJobEquipmentReadiness = {
+  jobType: string | null;
+  trucks: Array<{ name: string; id: string | null; readiness: number | null; status: { key: string; label: string; tone: string } | null }>;
+  required: CrmJobRequirement[];
+};
 
 export type CrmJobOverview = {
   /** Job descriptions on the job's JSAs and permits, newest first, each text once. */

@@ -2,13 +2,20 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DashboardBadge,
   DashboardPanel,
   DashboardToolbarButton,
+  useConfirm,
+  type DashboardSelectOption,
 } from "@dark-horse-safety/ui";
 import { crmApi, type CrmTask } from "@/lib/crm-api";
+import { assetUrl } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
+import { formatYardDateTime, yardDateTimeToIso } from "@/lib/yard-time";
+import { useCanManage } from "@/features/app-shell/managers-only";
+import { CreateTaskModal, type CreateTaskFormPayload } from "@/features/crm/create-task-modals";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
   useSetHeaderActions,
@@ -30,23 +37,9 @@ function userShort(
   return (last || first || user.email || "—").toUpperCase();
 }
 
+/** Yard time, like every other time in the app; never the reader's own clock. */
 function formatDueFull(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const date = d
-    .toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })
-    .toUpperCase();
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const am = h < 12;
-  const h12 = h % 12 || 12;
-  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
-  return `${date} · ${h12}${mm}${am ? "A" : "P"}`;
+  return formatYardDateTime(iso).toUpperCase() || "—";
 }
 
 function overdueByLabel(iso?: string | null, displayStatus?: string) {
@@ -67,6 +60,74 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [editOpen, setEditOpen] = React.useState(false);
+  const [reps, setReps] = React.useState<DashboardSelectOption[]>([]);
+  const [confirm, confirmDialog] = useConfirm();
+  const canManage = useCanManage();
+  const router = useRouter();
+
+  const openEdit = () => {
+    setEditOpen(true);
+    if (reps.length) return;
+    crmApi.lookupReps().then(
+      ({ data }) => setReps(data.map((rep) => ({ value: rep.id, label: [rep.firstName, rep.lastName].filter(Boolean).join(" ") || rep.email || "" }))),
+      toastApiError,
+    );
+  };
+
+  async function saveTask(form: CreateTaskFormPayload) {
+    if (!task) return;
+    setBusy(true);
+    try {
+      let file: { url: string; fileName: string } | undefined;
+      if (form.file) {
+        if (form.file.size > 8 * 1024 * 1024) throw new Error("The file is over 8 MB");
+        const picked = form.file;
+        const contentBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error ?? new Error("Could not read the file"));
+          reader.readAsDataURL(picked);
+        });
+        file = (await crmApi.uploadFile({ folder: "tasks", fileName: picked.name, mimeType: picked.type || undefined, contentBase64 })).data;
+      }
+      const type = form.taskType.trim();
+      const notes = form.notes.trim();
+      // A new task is named after its notes, or its type: the name follows while nobody named it otherwise.
+      const ownTitle = task.title !== (task.notes?.trim() || task.taskType);
+      await crmApi.updateTask(taskId, {
+        taskType: type,
+        ...(ownTitle ? {} : { title: (notes || type).slice(0, 200) }),
+        priority: form.priority,
+        dueAt: yardDateTimeToIso(`${form.dueDate}T${form.dueTime || "10:00"}`),
+        reminder: form.reminder === "NONE" ? "" : form.reminder,
+        notes,
+        relatedLabel: form.relatedTo.trim(),
+        assigneeId: form.assignedTo,
+        ...(file ? { attachmentUrl: file.url, attachmentFileName: file.fileName } : {}),
+      });
+      toastSuccess("Task saved");
+      setEditOpen(false);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteTask() {
+    if (!task || !(await confirm(`Delete task ${task.code}?`, { confirmLabel: "Delete task", destructive: true }))) return;
+    setBusy(true);
+    try {
+      await crmApi.archiveTask(taskId);
+      toastSuccess("Task deleted");
+      router.push(task.salesActivityId ? `/crm/sales/${task.salesActivityId}` : "/crm/sales");
+    } catch (err) {
+      toastApiError(err);
+      setBusy(false);
+    }
+  }
 
   React.useEffect(() => {
     let cancelled = false;
@@ -101,6 +162,8 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         <DashboardToolbarButton onClick={() => setDrawerOpen(true)}>
           Details
         </DashboardToolbarButton>
+        <DashboardToolbarButton onClick={openEdit}>Edit</DashboardToolbarButton>
+        {canManage ? <DashboardToolbarButton disabled={busy} onClick={() => void deleteTask()}>Delete</DashboardToolbarButton> : null}
         {task.salesActivityId ? (
           <Link href={`/crm/sales/${task.salesActivityId}`}>
             <DashboardToolbarButton>View Activity</DashboardToolbarButton>
@@ -130,7 +193,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         ) : null}
       </>
     ) : null,
-    [task, taskId, busy],
+    [task, taskId, busy, canManage, reps.length],
   );
 
   if (loading || !task || error) {
@@ -231,7 +294,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         {task.attachmentUrl ? (
           <div className="mt-5">
             <a
-              href={task.attachmentUrl}
+              href={assetUrl(task.attachmentUrl)}
               target="_blank"
               rel="noreferrer"
               className="font-sans text-[13px] uppercase text-[#E4E4E7] underline"
@@ -258,6 +321,16 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         ) : null}
       </DashboardPanel>
 
+      {confirmDialog}
+      <CreateTaskModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        busy={busy}
+        task={task}
+        defaults={{ relatedTo: "" }}
+        reps={task.assigneeId && !reps.some((rep) => rep.value === task.assigneeId) ? [{ value: task.assigneeId, label: userShort(task.assignee) }, ...reps] : reps}
+        onCreate={saveTask}
+      />
       <TaskDetailsDrawer
         open={drawerOpen}
         taskId={taskId}

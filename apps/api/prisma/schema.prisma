@@ -2004,6 +2004,10 @@ model OnCallSwapRequest {
   swapType       OnCallSwapType   @default(FULL_SHIFT)
   reason         String?
   status         OnCallSwapStatus @default(PENDING)
+  /// The manager who approved or declined it, when, and what they wrote.
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 

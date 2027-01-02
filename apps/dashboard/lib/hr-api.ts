@@ -1794,9 +1794,13 @@ export const hrApi = {
       dispatchAssignmentId?: string | null;
     },
   ) => api.patch<ApiData<HrOnCallAssignment>>(`/hr/on-call/${id}`, body),
+  /** Every swap request that waits, and the ten decided last. */
+  onCallSwaps: () => api.get<ApiData<{ pending: HrOnCallSwap[]; decided: HrOnCallSwap[] }>>(`/hr/on-call/swaps`),
+  decideOnCallSwap: (id: string, decision: "approve" | "decline", note?: string) =>
+    api.post<ApiData<HrOnCallSwap>>(`/hr/on-call/swaps/${id}/${decision}`, { note }),
   createOnCallSwap: (body: {
     assignmentId: string;
-    toEmployeeId?: string;
+    toEmployeeId: string;
     swapType?: string;
     reason?: string;
   }) => api.post<ApiData<{ id: string }>>(`/hr/on-call/swaps`, body),
@@ -1981,6 +1985,22 @@ export type HrOnCallAssignment = {
   dispatchAssignmentId: string | null;
   published: boolean;
   unassigned: boolean;
+};
+
+export type HrOnCallSwap = {
+  id: string;
+  assignmentId: string;
+  /** The shift's day, YYYY-MM-DD. */
+  date: string;
+  from: { id: string; name: string } | null;
+  to: { id: string; name: string } | null;
+  swapType: "FULL_SHIFT" | "PARTIAL_SHIFT";
+  reason: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedAt: string;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  decisionNote: string | null;
 };
 
 export type HrOnCallJob = {

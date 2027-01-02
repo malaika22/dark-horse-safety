@@ -8,7 +8,6 @@ import {
   DashboardDataTable,
   DashboardExportMenu,
   DashboardListToolbar,
-  DashboardModal,
   DashboardPagination,
   DashboardRowActionMenu,
   DashboardSearchInput,
@@ -41,7 +40,6 @@ import {
   OpsLoadFailedState,
 } from "@/features/operations/operations-states";
 import { useSession } from "@/features/app-shell/session-context";
-import { RecordLink } from "@/features/records/record-parts";
 import { useDebouncedValue, useRememberListUrl, useUrlParams, useUrlSearch } from "@/lib/use-url-search";
 import { CrmListSkeleton } from "@/features/crm/crm-list-skeleton";
 
@@ -101,9 +99,6 @@ export function CustomerOwnedEquipmentPage() {
     React.useState<FleetFilterValues>(DEFAULT_FLEET_FILTERS);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
-
-  const [detailOpen, setDetailOpen] = React.useState(false);
-  const [detail, setDetail] = React.useState<FleetCustomerOwned | null>(null);
 
   const filterCount = countActiveFleetFilters(appliedFilters);
   const bulkOpen = selectedIds.length > 0;
@@ -173,15 +168,7 @@ export function CustomerOwnedEquipmentPage() {
     setFilters({ ...appliedFilters, status: appliedFilters.status === status ? "" : status });
   }
 
-  async function openRecord(row: FleetCustomerOwned) {
-    try {
-      const res = await fleetApi.getCustomerOwned(row.id);
-      setDetail(res.data);
-      setDetailOpen(true);
-    } catch (err) {
-      toastApiError(err);
-    }
-  }
+  const openRecord = (row: FleetCustomerOwned) => router.push(`/fleet/customer-owned-equipment/${row.id}`);
 
   async function markReviewed(ids: string[]) {
     if (!ids.length) return;
@@ -245,7 +232,7 @@ export function CustomerOwnedEquipmentPage() {
             className="block max-w-full truncate font-sans text-[12px] uppercase text-[#E4E4E7] underline underline-offset-2"
             onClick={(e) => {
               e.stopPropagation();
-              void openRecord(row);
+              openRecord(row);
             }}
           >
             {row.code}
@@ -348,7 +335,7 @@ export function CustomerOwnedEquipmentPage() {
               {
                 id: "open",
                 label: "Open Record",
-                onSelect: () => void openRecord(row),
+                onSelect: () => openRecord(row),
               },
               ...(canManage
                 ? [{
@@ -498,7 +485,7 @@ export function CustomerOwnedEquipmentPage() {
           columns={columns}
           rows={rows}
           getRowId={(row) => row.id}
-          onRowClick={(row) => void openRecord(row)}
+          onRowClick={(row) => openRecord(row)}
           selectable={canManage}
           selectedIds={selectedIds}
           onSelectedIdsChange={setSelectedIds}
@@ -532,62 +519,6 @@ export function CustomerOwnedEquipmentPage() {
           setFiltersOpen(false);
         }}
       />
-
-      <DashboardModal
-        open={detailOpen}
-        onClose={() => setDetailOpen(false)}
-        title={detail ? detail.code : "Equipment"}
-        footer={
-          detail && canManage ? (
-            <DashboardToolbarButton onClick={() => router.push(`/fleet/customer-owned-equipment/${detail.id}/edit`)}>
-              Edit equipment
-            </DashboardToolbarButton>
-          ) : undefined
-        }
-      >
-        {detail ? (
-          <div className="space-y-4 font-sans text-[12px] uppercase">
-            <section>
-              <p className="mb-2 text-[#A1A1AA]">Equipment Info</p>
-              <p className="text-[#E4E4E7]">{detail.description}</p>
-              {detail.model ? (
-                <p className="text-[#C8C8C8]">Model: {detail.model}</p>
-              ) : null}
-              {detail.serial ? (
-                <p className="text-[#C8C8C8]">Serial: {detail.serial}</p>
-              ) : null}
-            </section>
-            <section>
-              <p className="mb-2 text-[#A1A1AA]">Owning Customer</p>
-              <p className="text-[#E4E4E7]"><RecordLink href={detail.customerId && `/crm/accounts/${detail.customerId}`}>{detail.customerName || "—"}</RecordLink></p>
-              {detail.formCustomerName && detail.formCustomerName !== detail.customerName ? (
-                <p className="text-[#A1A1AA]">On the client form: {detail.formCustomerName}</p>
-              ) : null}
-            </section>
-            <section>
-              <p className="mb-2 text-[#A1A1AA]">Location / Well</p>
-              <p className="text-[#E4E4E7]">
-                {detail.wellSite || "—"}
-                {detail.county ? ` · ${detail.county}` : ""}
-              </p>
-            </section>
-            <section>
-              <p className="mb-2 text-[#A1A1AA]">Inspection History</p>
-              <p className="text-[#C8C8C8]">
-                Last: {detail.dateLabel ?? "—"}{" "}
-                {detail.lastInspectionResult
-                  ? `· ${detail.lastInspectionResult}`
-                  : ""}
-              </p>
-              <p className="text-[#C8C8C8]">{detail.dueLabel ?? "No due date"}</p>
-              {detail.formName ? <p className="text-[#C8C8C8]">Form: {detail.formName}</p> : null}
-              {detail.submissionNumber ? <p className="text-[#C8C8C8]">Submission no.: {detail.submissionNumber}</p> : null}
-              {detail.notes ? <p className="text-[#C8C8C8]">{detail.notes}</p> : null}
-            </section>
-          </div>
-        ) : null}
-      </DashboardModal>
-
     </div>
   );
 }
