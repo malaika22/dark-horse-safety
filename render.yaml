@@ -127,6 +127,10 @@ services:
       - key: GOOGLE_MAPS_API_KEY
         sync: false
 
+      # Pop-up notifications on phones: the Firebase service account key file (JSON, or base64 of it).
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+
       # --- Misc -------------------------------------------------------------
       - key: ADMIN_EMAIL
         sync: false

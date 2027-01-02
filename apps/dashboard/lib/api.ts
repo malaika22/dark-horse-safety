@@ -5,12 +5,39 @@ import { trackApiPromise } from "@/lib/api-loading";
 
 const TOKEN_KEY = "dhs_access_token";
 
+const PREVIEW_KEY = "dhs_preview";
+
+/** "Preview As This User": a read-only session as somebody else, in this browser tab only. */
+export type Preview = { accessToken: string; name: string; role: string; employeeId: string };
+
+export function getPreview(): Preview | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return JSON.parse(window.sessionStorage.getItem(PREVIEW_KEY) ?? "null") as Preview | null;
+  } catch {
+    return null;
+  }
+}
+
+/** A full page load, so nothing read as the admin stays on screen. */
+export function startPreview(preview: Preview) {
+  window.sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(preview));
+  window.location.assign("/dashboard");
+}
+
+export function endPreview() {
+  const preview = getPreview();
+  window.sessionStorage.removeItem(PREVIEW_KEY);
+  window.location.assign(preview ? `/hr/employees/${preview.employeeId}` : "/dashboard");
+}
+
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+  return getPreview()?.accessToken ?? window.localStorage.getItem(TOKEN_KEY);
 }
 
 export function setAccessToken(token: string) {
+  window.sessionStorage.removeItem(PREVIEW_KEY);
   window.localStorage.setItem(TOKEN_KEY, token);
 }
 
@@ -45,6 +72,11 @@ function wrapDataMethod<TArgs extends unknown[], TResult>(
         token &&
         token === getAccessToken()
       ) {
+        // The preview is over, not the admin's own session.
+        if (getPreview()) {
+          endPreview();
+          throw err;
+        }
         clearAccessToken();
         window.location.replace("/");
       }

@@ -24,6 +24,7 @@ import { MobileJobsService } from './mobile-jobs.service';
 import { MobileNotificationsService } from './mobile-notifications.service';
 import { MobileProfileService } from './mobile-profile.service';
 import { MobileRoleGuard } from './mobile-role.guard';
+import { PushService } from './push.service';
 import { MobileTimeService } from './mobile-time.service';
 import {
   MobileClockController, MobileFormsController, MobileGeoController, MobileJobsController,
@@ -48,7 +49,7 @@ import {
   providers: [
     MailService, MobileSettingsLink, MobileContext, MobileAuthService, MobileProfileService, MobileClockService,
     MobileJobsService, MobileJobTabsService, MobileFormsService, MobileTimeService, MobileNotificationsService,
-    MobileFleetService, MobileGeoService, RestrictedService,
+    MobileFleetService, MobileGeoService, RestrictedService, PushService,
     // Technician tokens may only call /mobile/v1 (and sign-in, health, docs, uploads).
     { provide: APP_GUARD, useClass: MobileRoleGuard },
   ],

@@ -184,6 +184,10 @@ export class AuthService {
     };
   }
 
+  previewSession(user: User, adminId: string) {
+    return this.tokens.signPreviewToken(user, adminId);
+  }
+
   async login(dto: LoginDto) {
     const identifier = dto.email;
     let user = await findUserByLoginIdentifier(this.prisma, identifier);

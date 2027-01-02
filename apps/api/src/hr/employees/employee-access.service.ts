@@ -589,6 +589,45 @@ export class EmployeeAccessService {
     return this.oneTimeAnswer(user, password, expiresAt);
   }
 
+  /** "Preview As This User". Kept in the history: it opens what this person can see, under their name. */
+  async preview(employeeId: string, actor: AuthUser) {
+    await this.assertActiveAdmin(actor);
+    const person = await this.person(this.prisma, employeeId);
+    const user =
+      person.userId &&
+      (await this.prisma.user.findUnique({ where: { id: person.userId } }));
+    if (!user)
+      throw new BadRequestException(
+        'This person has no login, so there is nothing to preview. Give one in the Access tab.',
+      );
+    this.assertNotSelf(user, actor, 'This is your own login.');
+    if (user.role === UserRole.TECHNICIAN)
+      throw new BadRequestException(
+        'Technicians only use the phone app. They have no dashboard to preview.',
+      );
+    if (user.status !== AccountStatus.ACTIVE)
+      throw new BadRequestException(
+        'This login is not active, so this person sees nothing now.',
+      );
+    await this.prisma.$transaction((tx) =>
+      this.events.record(tx, {
+        ...this.historyOf(person, user),
+        action: 'PREVIEW',
+        new: { loginId: user.id, role: user.role },
+        user: actor,
+      }),
+    );
+    return {
+      data: {
+        ...this.auth.previewSession(user, actor.id),
+        name:
+          person.displayName ??
+          [person.firstName, person.lastName].filter(Boolean).join(' '),
+        role: user.role,
+      },
+    };
+  }
+
   /** Runs one change of an existing login, with that login and all admins locked, so two changes cannot cross. */
   private async change<T>(
     target: LoginTarget,

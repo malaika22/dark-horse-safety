@@ -1120,6 +1120,9 @@ export class EmployeesService {
     if (dto.firstName !== undefined && !dto.firstName?.trim()) throw new BadRequestException('Enter a first name');
     if (dto.supervisorId && dto.supervisorId === id)
       throw new BadRequestException('An employee cannot be their own supervisor');
+    // Only when it changes: the form always sends it, and an old loop must not block every other edit.
+    if (dto.supervisorId && dto.supervisorId !== existing.supervisorId)
+      await this.refuseSupervisorLoop([id], dto.supervisorId);
 
     // Restricted inputs go only to the encrypted edits row (admins; the interceptor drops them for anyone else).
     const restricted = profileEdits(dto);
@@ -1308,12 +1311,39 @@ export class EmployeesService {
     return this.getOne(id, { manager: true, admin: actor.role === 'ADMIN' });
   }
 
+  /** Nobody may end up above their own supervisor: two people reporting to each other have no one over them. */
+  private async refuseSupervisorLoop(ids: string[], supervisorId: string) {
+    const seen = new Set<string>();
+    let next: string | null = supervisorId;
+    while (next && !seen.has(next)) {
+      seen.add(next);
+      const above: { supervisorId: string | null; displayName: string | null; firstName: string; lastName: string } | null =
+        await this.prisma.employee.findUnique({
+          where: { id: next },
+          select: { supervisorId: true, displayName: true, firstName: true, lastName: true },
+        });
+      if (!above) {
+        if (next === supervisorId) throw new BadRequestException('This supervisor does not exist');
+        return;
+      }
+      if (next !== supervisorId && ids.includes(next)) {
+        const name = above.displayName ?? `${above.firstName} ${above.lastName}`.trim();
+        throw new BadRequestException(
+          `${name} is above this supervisor already, so they would end up reporting to each other. Change the supervisor's own supervisor first.`,
+        );
+      }
+      next = above.supervisorId;
+    }
+  }
+
   async bulkAssign(dto: BulkAssignDto) {
     if (!dto.ids?.length) throw new BadRequestException('No employees selected');
 
     if (!dto.supervisorId && !dto.crew && !dto.trainingLabel) {
       throw new BadRequestException('Nothing to assign');
     }
+    // Before anything is saved, so a refusal leaves nobody half assigned.
+    if (dto.supervisorId) await this.refuseSupervisorLoop(dto.ids, dto.supervisorId);
 
     let updated = 0;
     for (const id of dto.ids) {

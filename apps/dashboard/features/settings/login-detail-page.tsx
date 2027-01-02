@@ -31,6 +31,7 @@ const ACTIONS: Record<string, string> = {
   APPROVE_SIGN_UP: "Sign-up approved",
   REFUSE_SIGN_UP: "Sign-up refused",
   RESET_PASSWORD: "New temporary password",
+  PREVIEW: "Dashboard previewed",
   DISABLE: "Turned off",
   ENABLE: "Turned on",
   CHANGE_ROLE: "Role changed",

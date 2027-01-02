@@ -2335,13 +2335,30 @@ The row is archived and drops off `GET /time-off`.
 
 ## 8. Notifications
 
-Bearer required. Nothing is pushed yet and there is no push payload contract. Register the device (section 3), then poll: call `GET /notifications` or `GET /notifications/unread-count` when the app foregrounds.
+Bearer required. Every notification is also pushed to the phone through Firebase (see Push below). Register the device (section 3), and still call `GET /notifications` or `GET /notifications/unread-count` when the app foregrounds.
 
 A notification is saved at the moment the office decides something, together with the decision. Reading the list creates nothing. Each decision gives one notification: a second return or a second hold is a new one, the same button pressed twice is not. People are not told about their own actions.
 
 **Types you do not know.** More types will come. Every notification has a plain `title` and `body` that make sense alone. For an unknown `type`, or an unknown `reference.type`, show those two and open nothing. Do not hide the row and do not fail on it.
 
-**Switching off.** `PATCH /me/settings` with `notificationsEnabled: false` only silences: no push will be sent once push exists. The notification is still saved, listed and counted. If the app shows its own alert or sound after a poll, it should check `settings.notificationsEnabled` from `GET /me` first.
+**Switching off.** `PATCH /me/settings` with `notificationsEnabled: false` only silences: nothing is pushed. The notification is still saved, listed and counted. If the app shows its own alert or sound after a poll, it should check `settings.notificationsEnabled` from `GET /me` first.
+
+### Push
+
+The server sends through Firebase Cloud Messaging, normally within 10 seconds.
+
+- `pushToken` must be the **FCM registration token**, on iOS too (`getToken()` of Firebase Messaging, for example `@react-native-firebase/messaging`). An `ExponentPushToken[...]` or a raw APNs token does not work.
+- Call `POST /devices` after login, when the user allows or blocks notifications (`pushEnabled`), and every time Firebase gives a new token (`onTokenRefresh`).
+- iOS: upload the APNs key in the Firebase project. Android 13 and later: ask for the notification permission.
+- The phone shows `notification.title` and `notification.body` itself when the app is closed or in the background. In the foreground the app gets the message and decides what to show.
+
+`data` has only text values. `reference` is JSON text, and is left out when there is nothing to open:
+
+```json
+{ "notificationId": "uuid", "type": "NEW_JOB_ASSIGNED", "reference": "{\"type\":\"JOB\",\"id\":\"assignment-uuid\"}" }
+```
+
+On a tap, open `reference` as from the list and call `POST /notifications/:id/read`. Not pushed: notifications already read or settled, and those more than an hour old. Push can be missed, so the list stays the source of truth.
 
 ### Types
 

@@ -7,6 +7,7 @@ import { FilterChip, RecordLoad, useRecordData } from "@/features/records/record
 import { RecordEmpty, RecordLink, RecordPanel, RecordRows } from "@/features/records/record-parts";
 import { agoWords, awayWords, clockText, sentWords, type LastPositions } from "@/lib/last-positions";
 import { operationsApi, type DispatchFilters } from "@/lib/operations-api";
+import { DISPATCH_REFRESH_MS, useAutoRefresh } from "@/lib/use-auto-refresh";
 import { addDaysYmd, formatYardDate, yardTodayYmd } from "@/lib/yard-time";
 import { MapBones, Skeleton } from "@/features/loading/skeletons";
 
@@ -71,14 +72,15 @@ export function DispatchMap({ day, week, onDay, filters, version, onClearFilters
   /** Null when nothing is filtered. */
   onClearFilters: (() => void) | null;
 }) {
-  const { data, error, busy, reload } = useRecordData(JSON.stringify([day, filters, version]), async () => {
+  const { data, error, busy, reload, refresh } = useRecordData(JSON.stringify([day, filters, version]), async () => {
     const answer = await operationsApi.dispatchPositions({ day, ...filters });
     return { ...answer, data: { ...answer.data, readAt: new Date() } };
   });
+  useAutoRefresh(refresh, DISPATCH_REFRESH_MS);
   const [picked, setPicked] = React.useState<string | null>(null);
   const [now, setNow] = React.useState(() => new Date());
   const mapBox = React.useRef<HTMLDivElement>(null);
-  // Places are not read again by themselves, but how old they are stays right.
+  // How old the places are stays right, also when reading them again fails.
   React.useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
@@ -101,7 +103,7 @@ export function DispatchMap({ day, week, onDay, filters, version, onClearFilters
         <h2 className="text-[16px] font-[510] leading-6 text-[#E4E4E7]">Last known positions</h2>
         <p className="mt-1 max-w-[75ch] text-[14px] leading-5 text-[#A1A1AA]">
           The phone sends a position when somebody clocks in or out, sends a form or photo, or checks in. This is not live tracking.
-          {shown ? ` Read at ${clockText(shown.readAt)}; open the page again for newer ones.` : null}
+          {shown ? ` Read at ${clockText(shown.readAt)}, and again every minute.` : null}
         </p>
       </div>
       <div role="group" aria-label="Day" className="flex flex-wrap gap-2">

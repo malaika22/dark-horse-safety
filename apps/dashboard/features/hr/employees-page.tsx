@@ -24,6 +24,7 @@ import {
   type HrListParams,
 } from "@/lib/hr-api";
 import { useCrmSavedViews, type CrmSavedViewItem } from "@/lib/use-crm-saved-views";
+import { startPreview } from "@/lib/api";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
 import { useSession } from "@/features/app-shell/session-context";
@@ -1264,16 +1265,16 @@ export function EmployeesPage() {
                     })();
                   },
                 }] : []),
-                {
+                ...(user?.role?.toUpperCase() === "ADMIN" ? [{
                   id: "preview",
                   label: "Preview As This User",
                   onSelect: () => {
-                    toastSuccess(
-                      `Preview mode · ${rowMenu.name} (session scoped)`,
-                    );
-                    router.push(`/hr/employees/${rowMenu.id}`);
+                    void hrApi
+                      .previewAsEmployee(rowMenu.id)
+                      .then(({ data }) => startPreview({ accessToken: data.accessToken, name: data.name, role: data.role, employeeId: rowMenu.id }))
+                      .catch(toastApiError);
                   },
-                },
+                }] : []),
                 {
                   id: "print",
                   label: "Print Profile",

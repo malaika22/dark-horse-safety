@@ -14,7 +14,8 @@ import {
 } from "@dark-horse-safety/ui";
 import { crmApi } from "@/lib/crm-api";
 import { stepsBack } from "@/lib/leave-guard";
-import { toastApiError } from "@/lib/toast";
+import { toastApiError, toastInfo } from "@/lib/toast";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { LinesSkeleton } from "@/features/loading/skeletons";
 import {
   sessionDisplayName,
@@ -218,11 +219,24 @@ function BreadcrumbTrail({ breadcrumb }: { breadcrumb: string }) {
 
 type NotificationItem = { id: string; title: string; href: string };
 
+const BELL_REFRESH_MS = 30_000;
+/** These can't wait until somebody opens the bell. */
+const URGENT = ["help-calls", "jobs-declined"];
+const howMany = (items: NotificationItem[], id: string) => Number.parseInt(items.find((item) => item.id === id)?.title ?? "", 10) || 0;
+
 function HeaderNotifications() {
   const [open, setOpen] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [items, setItems] = React.useState<NotificationItem[]>([]);
   const [count, setCount] = React.useState(0);
+
+  useAutoRefresh(async () => {
+    const { data } = await crmApi.dashboardNotifications();
+    const now = data.items ?? [];
+    for (const item of now) if (URGENT.includes(item.id) && howMany(now, item.id) > howMany(items, item.id)) toastInfo(item.title, { autoClose: 10_000 });
+    setItems(now);
+    setCount(data.count ?? 0);
+  }, BELL_REFRESH_MS);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -230,6 +244,7 @@ function HeaderNotifications() {
       try {
         const res = await crmApi.dashboardNotifications();
         if (cancelled) return;
+        setItems(res.data.items ?? []);
         setCount(res.data.count ?? 0);
       } catch {
         /* ignore */

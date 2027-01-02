@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@dark-horse-safety/api-client";
 import type { SessionUser } from "@dark-horse-safety/types";
-import { api, clearAccessToken, getAccessToken } from "@/lib/api";
+import { api, clearAccessToken, endPreview, getAccessToken, getPreview } from "@/lib/api";
 import { toastInfo } from "@/lib/toast";
 
 const BOOTSTRAP_USER_KEY = "dhs_session_user";
@@ -69,6 +69,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         err instanceof ApiError &&
         (err.status === 401 || err.status === 403 || err.code === "UNAUTHORIZED");
 
+      // An answer about a session that was left meanwhile, such as a preview that just ended, says nothing about this one.
+      if (unauthorized && token !== getAccessToken()) return;
+      if (unauthorized && getPreview()) {
+        endPreview();
+        return;
+      }
       if (unauthorized) {
         clearAccessToken();
         setUser(null);
@@ -92,6 +98,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = React.useCallback(() => {
+    // Signing out of a preview goes back to the admin's own session.
+    if (getPreview()) return endPreview();
     clearAccessToken();
     try {
       window.sessionStorage.removeItem(BOOTSTRAP_USER_KEY);
