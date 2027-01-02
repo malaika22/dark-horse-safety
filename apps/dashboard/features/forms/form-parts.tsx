@@ -296,6 +296,8 @@ export function FormBody({ form }: { form: FiledForm }) {
 const PAGES: Array<[path: string, label: string]> = [
   ["/safety/audits/", "Open the audit"],
   ["/fleet/inspections/", "Open the inspection"],
+  ["/safety/bbs/", "Open the stop card"],
+  ["/safety/incidents/", "Open the incident"],
 ];
 /** The page the record had before: it can hold a review, findings, the asset's other inspections. */
 export function RecordPageLink({ form }: { form: Pick<FiledForm, "pageHref"> }) {

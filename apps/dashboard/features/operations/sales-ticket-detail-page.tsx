@@ -92,7 +92,7 @@ function ReturnPanel({ ticket, fields }: { ticket: SalesTicketDetail; fields: Sa
 }
 
 function LinesTab({ ticket, onTakeOff }: { ticket: SalesTicketDetail; onTakeOff?: React.ComponentProps<typeof TicketLines>["onTakeOff"] }) {
-  const { documents, total, notes } = ticket.detail;
+  const { documents, total, notes, photos } = ticket.detail;
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
@@ -115,6 +115,12 @@ function LinesTab({ ticket, onTakeOff }: { ticket: SalesTicketDetail; onTakeOff?
         ) : null}
       </div>
       <Contacts ticket={ticket} />
+      {/* On paper the ticket is one form: its signatures and pictures go with the lines. A hidden lazy picture would print empty. */}
+      {photos.length ? (
+        <div className="hidden print:block">
+          <PicturesTab photos={photos} loading="eager" />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -197,7 +203,7 @@ function Contacts({ ticket }: { ticket: SalesTicketDetail }) {
 }
 
 /** A signature is black ink on a see-through picture, so it gets white paper behind it. */
-function Picture({ photo }: { photo: Packet["photos"][number] }) {
+function Picture({ photo, loading = "lazy" }: { loading?: "lazy" | "eager"; photo: Packet["photos"][number] }) {
   const [missing, setMissing] = React.useState(false);
   const signature = /sign/i.test(photo.kind ?? "") || /signature/i.test(photo.columnName ?? "");
   const what = photo.columnName ? words(photo.columnName.trim()) : signature ? "Signature" : "Picture";
@@ -221,7 +227,7 @@ function Picture({ photo }: { photo: Packet["photos"][number] }) {
       <img
         src={assetUrl(photo.url)}
         alt={what}
-        loading="lazy"
+        loading={loading}
         onError={() => setMissing(true)}
         className={cn("h-44 w-full rounded-lg border-[0.5px] border-[#27272A]", signature ? "bg-white object-contain p-2" : "bg-[#09090B] object-cover")}
       />
@@ -230,13 +236,13 @@ function Picture({ photo }: { photo: Packet["photos"][number] }) {
   );
 }
 
-function PicturesTab({ photos }: { photos: Packet["photos"] }) {
+function PicturesTab({ photos, loading }: { photos: Packet["photos"]; loading?: "eager" }) {
   return (
     <DashboardPanel className="p-4">
       <ul className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {photos.map((photo) => (
           <li key={photo.url} className="min-w-0">
-            <Picture photo={photo} />
+            <Picture photo={photo} loading={loading} />
           </li>
         ))}
       </ul>
@@ -447,6 +453,8 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
   useSetHeaderActions(
     detail ? (
       <div className="flex flex-wrap gap-2">
+        {/* Billing has its own, for the customer. */}
+        {tab === "billing" ? null : <DashboardToolbarButton onClick={() => window.print()}>Print</DashboardToolbarButton>}
         {canManage && !locked ? (
           <>
             <DashboardToolbarButton
@@ -489,7 +497,7 @@ export function SalesTicketDetailPage({ ticketId }: { ticketId: string }) {
         ) : null}
       </div>
     ) : null,
-    [detail?.id, detail?.readOnly, detail?.employeeId, lockReason, canManage, busy],
+    [detail?.id, detail?.readOnly, detail?.employeeId, lockReason, canManage, busy, tab],
   );
 
   const d = detail?.detail;

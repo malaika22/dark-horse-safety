@@ -131,6 +131,10 @@ function CardPage({ id }: { id: string }) {
                   Assign coaching
                 </DashboardToolbarButton>
               </>
+            ) : client ? (
+              <RecordLink href={`/forms/${encodeURIComponent(`bbs~${card.id}`)}`} className="font-sans text-[14px] text-[#D4D4D8]">
+                Form as filed
+              </RecordLink>
             ) : null
           }
         />

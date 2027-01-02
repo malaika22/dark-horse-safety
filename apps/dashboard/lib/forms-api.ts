@@ -81,7 +81,7 @@ export type FiledForm = {
   changes: FormChange[] | null;
   /** Where an approved permit is extended. */
   extendHref: string | null;
-  /** The page this record had before it could be opened here: an audit, a compliance document, an inspection. */
+  /** The page this record had before it could be opened here: an audit, a compliance document, an inspection, a stop card, an incident. */
   pageHref: string | null;
   /** The few facts to read first; only the ones this form has. */
   summary: Array<{ label: string; value: string }>;

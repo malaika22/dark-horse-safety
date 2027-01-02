@@ -16,7 +16,7 @@ import { FormBody, FormSummary, RecordPageLink } from "./form-parts";
 import { FormChanges, FormReviewBar, FormRounds, reviewBadge } from "./form-review";
 import { formText, plainForm, versionName } from "./form-text";
 
-const STATUS: Record<string, DashboardBadgeVariant> = { COMPLETED: "success", APPROVED: "success", "NOT COMPLETED": "error", REJECTED: "error" };
+const STATUS: Record<string, DashboardBadgeVariant> = { COMPLETED: "success", APPROVED: "success", "NOT COMPLETED": "error", REJECTED: "error", SAFE: "success", "AT RISK": "warning" };
 
 /** A form filed in the app: what the office decided. The client's: their own word for it. */
 export const formStatus = (form: FiledForm) =>

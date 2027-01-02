@@ -13,8 +13,11 @@ const KINDS: Record<string, { title: string; record?: RecordKind }> = {
   'permit-to-work': { title: 'Permit to Work' },
   'gas-sampling': { title: 'Air Quality Testing', record: 'air' },
   'noise-exposure': { title: 'Noise Exposure Monitoring', record: 'air' },
-  'bbs-stop-card': { title: 'BBS Stop Card' },
-  'incident-investigation': { title: 'Incident Investigation' },
+  'bbs-stop-card': { title: 'BBS Stop Card', record: 'bbs' },
+  'incident-investigation': {
+    title: 'Incident Investigation',
+    record: 'incident',
+  },
   'fire-extinguisher': {
     title: 'Fire Extinguisher Inspection',
     record: 'site',
@@ -111,7 +114,7 @@ const FILED = Prisma.sql`
     WHERE o.dataset = 'work_order') h,
     jsonb_array_elements_text(CASE WHEN jsonb_typeof(h.tickets) = 'array' THEN h.tickets ELSE '[]'::jsonb END) AS t(number)`;
 
-/** Where one opens: a form's own page, or the page of the client's stop card, incident or sales ticket it became. */
+/** Where one opens: a form's own page; for a sales ticket the ticket's page, which is the whole form. */
 export function filedHref({
   id,
   kind,
@@ -122,9 +125,6 @@ export function filedHref({
 }: Pick<Row, 'id' | 'kind' | 'number' | 'ticket' | 'job' | 'client'>): string {
   const at = (path: string, ref: string) =>
     `${path}/${encodeURIComponent(ref)}`;
-  if (client && kind === 'bbs-stop-card') return at('/safety/bbs', number);
-  if (client && kind === 'incident-investigation')
-    return at('/safety/incidents', number);
   if (kind === 'sales-ticket') {
     if (ticket) return at('/operations/sales-tickets', ticket);
     // A few client tickets were never made into one of the app's: their job shows them.
