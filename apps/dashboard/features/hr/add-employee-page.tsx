@@ -333,8 +333,9 @@ function Stepper({
               </span>
               <span
                 className={cn(
-                  "w-full text-center font-sans text-[12px] font-normal uppercase leading-tight",
-                  active ? "text-[#E4E4E7]" : "text-[#A1A1AA]",
+                  "text-center font-sans text-[12px] font-normal uppercase leading-tight",
+                  // Six names do not fit side by side on a phone: there, only the step you are on is named.
+                  active ? "whitespace-nowrap text-[#E4E4E7] md:whitespace-normal" : "sr-only text-[#A1A1AA] md:not-sr-only",
                 )}
               >
                 {label}

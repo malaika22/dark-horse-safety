@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@dark-horse-safety/ui";
+import { currentPosition } from "@/lib/current-position";
 import { toastApiError } from "@/lib/toast";
 import { SitePickerMap } from "@/features/maps/site-maps";
 import {
@@ -174,25 +175,16 @@ export function LocationGpsPanel({
     }
   }
 
-  function useCurrentLocation() {
-    if (!navigator.geolocation) {
-      toastApiError(new Error("Geolocation is not available"));
-      return;
-    }
+  async function goToCurrentLocation() {
     setBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        void applyPlace({
-          lat: Number(pos.coords.latitude.toFixed(4)),
-          lng: Number(pos.coords.longitude.toFixed(4)),
-        }).finally(() => setBusy(false));
-      },
-      (err) => {
-        setBusy(false);
-        toastApiError(err);
-      },
-      { enableHighAccuracy: true, timeout: 12000 },
-    );
+    try {
+      const { lat, lng } = await currentPosition();
+      await applyPlace({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) });
+    } catch (err) {
+      toastApiError(err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -229,7 +221,7 @@ export function LocationGpsPanel({
         <button
           type="button"
           disabled={busy}
-          onClick={useCurrentLocation}
+          onClick={() => void goToCurrentLocation()}
           className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border-[0.5px] border-[#27272A] bg-[#18181B] px-3.5 font-sans text-[12px] uppercase text-[#E4E4E7] hover:bg-[#27272A] disabled:opacity-60"
         >
           <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#3B82F6]/30 text-[12px] text-[#93C5FD]">

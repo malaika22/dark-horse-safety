@@ -94,7 +94,7 @@ export function WorkOrderOverview({ packet, formProblems, openTab, onAddPo, onRe
       <RecordMissing
         openTab={openTab}
         items={[
-          more && !more.work.length && { text: "No description of the work" },
+          more && !more.work.length && !packet.scope?.trim() && { text: "No description of the work" },
           !packet.location && !packet.siteText && { text: "No site recorded" },
           !crewRows(packet) && { text: "No crew or equipment recorded", tab: "crew" },
           !packet.forms.length && { text: "No safety forms filed", tab: "forms" },

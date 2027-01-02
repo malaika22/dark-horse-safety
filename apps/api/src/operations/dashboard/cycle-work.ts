@@ -29,7 +29,7 @@ export async function cycleJobs(prisma: PrismaService, { from, to }: Range): Pro
   const jobs = await prisma.workOrder.findMany({
     where: { archivedAt: null, AND: [REAL_WORK_ORDER, yardDayRangeWhere('serviceDate', from, to)] },
     orderBy: [{ serviceDate: 'desc' }, { code: 'desc' }],
-    select: { id: true, code: true, status: true, serviceDate: true, jobType: true, category: true, customer: { select: { id: true, name: true } } },
+    select: { id: true, code: true, status: true, serviceDate: true, jobType: true, category: true, submissionNumber: true, customer: { select: { id: true, name: true } } },
   });
   const papers = await paperwork(prisma, jobs);
   return jobs.map((job) => {
