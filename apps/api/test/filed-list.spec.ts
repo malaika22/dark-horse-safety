@@ -1,7 +1,9 @@
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ADMIN_ONLY } from '../src/safety/records/safety-input';
 import { createDatabaseTestApp, describeWithDatabase } from './test-app';
 import { signInAs, type QaName } from './test-users';
 
@@ -40,9 +42,9 @@ describeWithDatabase('filed forms', () => {
   const formName = `${tag}_RIG_CHECK`;
   let formId = '';
 
-  const get = async <T>(path: string, name: QaName = 'OPERATOR') => {
+  const read = async <T>(path: string, name: QaName) => {
     const { status, body } = (await request(app.getHttpServer())
-      .get(`/safety/forms${path}`)
+      .get(path)
       .set('Authorization', `Bearer ${tokens[name]}`)) as {
       status: number;
       body: unknown;
@@ -50,6 +52,8 @@ describeWithDatabase('filed forms', () => {
     if (status !== 200) throw new Error(`${status} ${JSON.stringify(body)}`);
     return (body as { data: T }).data;
   };
+  const get = <T>(path: string, name: QaName = 'OPERATOR') =>
+    read<T>(`/safety/forms${path}`, name);
   const list = (query = '') => get<Filed>(`/filed?q=${tag}${query}`);
 
   beforeAll(async () => {
@@ -63,7 +67,7 @@ describeWithDatabase('filed forms', () => {
     ] as const)
       tokens[name] = await signInAs(app, name);
     const customer_name = `${tag} OIL`;
-    const records: Array<[string, object]> = [
+    const records: Array<[string, { [key: string]: unknown }]> = [
       [
         'equipment_inspection',
         {
@@ -91,7 +95,12 @@ describeWithDatabase('filed forms', () => {
           observation_id: `${tag}-BBS`,
           date: '',
           customer_name,
-          classification: 'SAFE',
+          classification: 'AT-RISK',
+          observer: 'QA PAT EXAMPLE',
+          employee_name: 'QA PAT EXAMPLE',
+          at_risk_items: ['PROPER PPE'],
+          safe_item_count: 20,
+          comments: 'QA COMMENT',
         },
       ],
       [
@@ -100,6 +109,14 @@ describeWithDatabase('filed forms', () => {
           source_form: 'ACCIDENT INVESTIGATION',
           incident_id: `${tag}-INC`,
           incident_date: '2025-02-01',
+          reported_date: '2025-02-03',
+          incident_type: 'EMPLOYEE INJURY / ILLNESS',
+          employee_name: 'QA PAT EXAMPLE',
+          description: 'QA PAT EXAMPLE FELL',
+          body_parts_injured: 'HAND',
+          employee_hospitalized: false,
+          root_cause: 'QA ICE',
+          corrective_actions: 'QA SALT',
           customer_name,
         },
       ],
@@ -114,7 +131,7 @@ describeWithDatabase('filed forms', () => {
         },
       ],
       // One report on two assets counts for each; other kinds of history on the asset do not.
-      ...['A', 'B'].map((asset): [string, object] => [
+      ...['A', 'B'].map((asset): [string, { [key: string]: unknown }] => [
         'fleet_asset',
         {
           asset_number: `${tag}-${asset}`,
@@ -154,8 +171,11 @@ describeWithDatabase('filed forms', () => {
     await prisma.handoffRecord.createMany({
       data: records.map(([dataset, payload], index) => ({
         dataset,
-        recordKey: `${tag}-${index}`,
-        payload,
+        // The client's stop cards and incidents are kept under their number.
+        recordKey: String(
+          payload.observation_id ?? payload.incident_id ?? `${tag}-${index}`,
+        ),
+        payload: payload as Prisma.InputJsonObject,
       })),
     });
     await prisma.archivedCanvas.createMany({
@@ -222,6 +242,9 @@ describeWithDatabase('filed forms', () => {
       await prisma.archivedCanvas.deleteMany({
         where: { name: { startsWith: tag } },
       });
+      await prisma.safetyRecord.deleteMany({
+        where: { recordKey: { startsWith: tag } },
+      });
       if (formId) await prisma.safetyForm.delete({ where: { id: formId } });
     }
     await app?.close();
@@ -263,10 +286,87 @@ describeWithDatabase('filed forms', () => {
     expect(items[0]).toMatchObject({ result: 'APPROVED', client: false });
     expect(items[9]).toMatchObject({
       day: null,
-      result: 'SAFE',
+      result: 'AT-RISK',
       client: true,
-      href: `/safety/bbs/${tag}-BBS`,
+      href: `/forms/bbs~${tag}-BBS`,
     });
+    expect(items[6].href).toBe(`/forms/incident~${tag}-INC`);
+  });
+
+  type Form = {
+    name: string;
+    status: string | null;
+    filedAt: string | null;
+    filedBy: { name: string } | null;
+    pageHref: string;
+    links: { customer: { name: string } };
+    problems: Array<{ text: string }>;
+    sections: Array<{ items: Array<{ question: string; text: string }> }>;
+  };
+  const open = (id: string, name: QaName = 'OPERATOR') =>
+    read<Form>(`/forms/${encodeURIComponent(id)}`, name);
+  const answer = ({ sections }: Form, question: string) =>
+    sections
+      .flatMap(({ items }) => items)
+      .find((item) => item.question.includes(question))?.text;
+
+  it("opens the client's stop card as a form, with its points at risk", async () => {
+    const card = await open(`bbs~${tag}-BBS`);
+    expect(card).toMatchObject({
+      status: 'AT RISK',
+      filedBy: { name: 'QA PAT EXAMPLE' },
+      pageHref: `/safety/bbs/${tag}-BBS`,
+      links: { customer: { name: `${tag} OIL` } },
+      problems: [{ text: '1 point marked At risk' }],
+    });
+    expect(answer(card, 'COMMENTS')).toBe('QA COMMENT');
+    await expect(open(`bbs~${tag}-NONE`)).rejects.toThrow(/^404/);
+  });
+
+  it('opens an incident with what this role may read on its own page', async () => {
+    const id = `incident~${tag}-INC`;
+    const read = async (name: QaName) => {
+      const form = await open(id, name);
+      return ['DESCRIPTION', 'BODY PARTS', 'ROOT CAUSE', 'ACTIONS'].map(
+        (question) => answer(form, question),
+      );
+    };
+    expect(await read('ADMIN')).toEqual([
+      'QA PAT EXAMPLE FELL',
+      'HAND',
+      'QA ICE',
+      'QA SALT',
+    ]);
+    for (const name of ['SUPERVISOR', 'OPERATOR'] as const)
+      expect(await read(name)).toEqual([
+        ADMIN_ONLY,
+        ADMIN_ONLY,
+        'QA ICE',
+        ADMIN_ONLY,
+      ]);
+    await expect(open(id, 'TECHNICIAN')).rejects.toThrow(/^403/);
+    expect(await open(id)).toMatchObject({
+      name: 'ACCIDENT INVESTIGATION',
+      filedAt: '2025-02-03T00:00:00.000Z',
+      filedBy: { name: 'QA PAT EXAMPLE' },
+      pageHref: `/safety/incidents/${tag}-INC`,
+    });
+    // Once its OSHA case is a privacy case, the name is for nobody.
+    const osha = { kind: 'osha-case', recordKey: `${tag}-OSHA` };
+    const payload = { id: osha.recordKey, incidentId: `${tag}-INC` };
+    await prisma.safetyRecord.create({
+      data: { ...osha, payload: { ...payload, privacy: false } },
+    });
+    expect(JSON.stringify(await open(id, 'ADMIN'))).toMatch(/PAT EXAMPLE/);
+    await prisma.safetyRecord.update({
+      where: { kind_recordKey: osha },
+      data: { payload: { ...payload, privacy: true } },
+    });
+    for (const name of ['ADMIN', 'OPERATOR'] as const) {
+      const form = await open(id, name);
+      expect(form.filedBy?.name).toBe('PRIVACY CASE');
+      expect(JSON.stringify(form)).not.toMatch(/PAT EXAMPLE/);
+    }
   });
 
   it('filters by kind, form name, result and dates, and pages', async () => {

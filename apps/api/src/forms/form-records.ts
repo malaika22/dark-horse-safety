@@ -1,12 +1,14 @@
 import { answerOf, type FormAnswer, type FormBody, type FormItem, type FormSection } from './form-view';
 import type { QuestionKind } from './form-layouts';
+import type { LinkedPhoto } from '../common/r2-media';
+import { ADMIN_ONLY } from '../safety/records/safety-input';
 
 /**
  * Client forms that are not form submissions in the app: air reports, site and asset inspections, audits, submittals,
- * calibration reports and SSE rating forms. Each is read from the client's own record into the same sections as a JSA or permit. These records
+ * calibration reports, SSE rating forms, stop cards and incident reports. Each is read from the client's own record into the same sections as a JSA or permit. These records
  * keep the answers, not the whole form, so nothing here is ever called left blank.
  */
-export const RECORD_KINDS = ['air', 'site', 'audit', 'submittal', 'calibration', 'asset', 'sse'] as const;
+export const RECORD_KINDS = ['air', 'site', 'audit', 'submittal', 'calibration', 'asset', 'sse', 'bbs', 'incident'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /** The id such a form is opened with, on the job page and at /forms/<id>: its kind and the client's number. */
@@ -210,6 +212,82 @@ export function sseBody(row: ClientRecord, pictures: Pictures): FormBody {
     ratings('Rating of the new employee (SSE)', rated.filter((key) => key.startsWith('SSE ')), OVERALL[0]),
     ratings('Rating of the mentor', rated.filter((key) => !key.startsWith('SSE ')), OVERALL[1]),
     section('Comments and signature', itemsOf(fields, pictures, null, ['COMMENTS', ...SIGNED]).map((item) => (item.kind === 'signature' ? { ...item, signer } : item))),
+  );
+}
+
+/** The answers under the form's own questions. One of only signs (".") says nothing. */
+const answered = (questions: ClientRecord) => itemsOf(questions, new Map()).filter((item) => /[\p{L}\p{N}]/u.test(item.text ?? ''));
+
+/** The pictures and signatures of a stop card or incident. Its answers don't name them: the picture index has them, each with its question. */
+function filedPictures(filed: LinkedPhoto[], signers: Record<string, unknown>) {
+  const byQuestion = [...filed].sort((a, b) => (a.columnName ?? '').localeCompare(b.columnName ?? ''));
+  const taken = byQuestion.filter((photo) => photo.kind !== 'signature');
+  const photos: FormItem[] = taken.length ? [{ question: taken.length > 1 ? 'PICTURES' : 'PICTURE', kind: 'photo', text: null, photos: taken.map(({ url }) => ({ url })) }] : [];
+  const signed = byQuestion
+    .filter((photo) => photo.kind === 'signature')
+    .map(({ url, columnName }): FormItem => {
+      const question = labelOf(columnName || 'SIGNATURE');
+      return { question, kind: 'signature', text: null, photos: [{ url }], signer: words(signers[question]) || null };
+    });
+  return { photos, signed };
+}
+
+/** A BBS stop card: the points at risk by name; of the safe ones the client's record has only the number. */
+export function bbsBody(row: ClientRecord, filed: LinkedPhoto[]): FormBody {
+  const risks = (Array.isArray(row.at_risk_items) ? row.at_risk_items : []).map(words).filter(Boolean);
+  const safe = Number(row.safe_item_count) || 0;
+  const points = safe + risks.length;
+  const { photos, signed } = filedPictures(filed, { 'EMPLOYEE SIGNATURE': row.observer });
+  return body(
+    section('Job site information', answered({ 'JOB TYPE': row.job_type, 'TYPE OF OBSERVATION': row.observation_type })),
+    section('Scorecard', [
+      ...risks.map((question): FormItem => ({ question, kind: 'choice', text: 'AT RISK', photos: [] })),
+      ...(points ? answered({ 'MARKED SAFE': `${risks.length ? `${safe} of ${points}` : `All ${points}`} points. The client's record counts the safe points but does not name them.` }) : []),
+    ]),
+    section('Employee acknowledgement', [...answered({ COMMENTS: row.comments }), ...photos, ...signed]),
+  );
+}
+
+/** The one incident form that is not from the client's form system: there the employee's name is an answer, not who sent it. */
+export const isFieldReport = (row: ClientRecord) => /^FIELD INCIDENT/i.test(words(row.source_form));
+
+/**
+ * An incident as its own page shows it to this reader (hideInjury in safety-records.service): what happened and the injury
+ * are for admins, and so are the actions when the incident is an injury or illness. `privacy`: an OSHA privacy case, which
+ * names the employee to nobody.
+ */
+export function incidentFor(row: ClientRecord, { admin, privacy }: { admin: boolean; privacy: boolean }): ClientRecord {
+  const hidden = admin ? [] : ['description', 'body_parts_injured', 'employee_hospitalized', ...(/INJURY|ILLNESS/i.test(words(row.incident_type)) ? ['corrective_actions'] : [])];
+  const shown = { ...row, ...Object.fromEntries(hidden.filter((key) => words(row[key])).map((key) => [key, ADMIN_ONLY])) };
+  const name = words(row.employee_name);
+  if (!privacy || !name) return shown;
+  const named = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'gi');
+  return Object.fromEntries(Object.entries(shown).map(([key, value]) => [key, typeof value === 'string' ? value.replace(named, 'PRIVACY CASE') : value]));
+}
+
+/** An incident report or investigation, with the questions of the client's investigation form. */
+export function incidentBody(row: ClientRecord, filed: LinkedPhoto[]): FormBody {
+  const hospital = 'WAS THE EMPLOYEE TAKEN TO THE HOSPITAL?';
+  const { photos, signed } = filedPictures(filed, { 'INVESTIGATOR SIGNATURE': row.investigator, 'SUPERVISOR SIGNATURE': row.supervisor });
+  return body(
+    section('Incident information', answered({
+      'INCIDENT DATE': row.incident_date,
+      'INCIDENT TYPE': row.incident_type,
+      CLASSIFICATION: row.classification,
+      'WAS IT A NEAR MISS?': row.near_miss,
+      'EMPLOYEE NAME': isFieldReport(row) ? row.employee_name : null,
+    })),
+    section('General information', answered({
+      'DESCRIPTION OF THE INCIDENT': row.description,
+      [hospital]: row.employee_hospitalized,
+      'LIST ANY EQUIPMENT INVOLVED': row.equipment_involved,
+      'WHICH BODY PARTS WERE INJURED': row.body_parts_injured,
+      'LIST THE ROOT CAUSE OF THE ACCIDENT / INCIDENT': row.root_cause,
+      'ACTIONS RECOMMENDED OR TO BE TAKEN TO PREVENT RECURRENCE': row.corrective_actions,
+      // What makes an incident one of high severity on its own page.
+    }).map((item): FormItem => (item.question === hospital && item.text === 'YES' ? { ...item, problem: true } : item))),
+    section('Pictures', photos),
+    section('Signatures', [...answered({ 'INVESTIGATOR NAME': row.investigator, 'SUPERVISOR NAME': row.supervisor }), ...signed]),
   );
 }
 

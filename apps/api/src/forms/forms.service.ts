@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type SafetyFormSubmission } from '@prisma/client';
-import { isManager } from '../auth/guards/admin.guard';
+import { isAdmin, isManager } from '../auth/guards/admin.guard';
 import { isClientRecord } from '../common/client-record';
 import { linkedRecordPhotosFor, linkedWorkOrderPhotos, r2ObjectUrl, type LinkedPhoto } from '../common/r2-media';
 import { yardYmd } from '../common/utils/yard-time.util';
@@ -12,7 +12,8 @@ import { formProblems, formSummary, markForm } from './form-checks';
 import { filingIn, filingOnRecord, placeOf, type Filing, type Place } from './filing-facts';
 import { formLayout, type FormLayout } from './form-layouts';
 import {
-  airBody, assetBody, auditBody, calibrationBody, parseRecordId, recordFormId, siteBody, sseBody, submittalBody, type ClientRecord, type RecordKind,
+  airBody, assetBody, auditBody, bbsBody, calibrationBody, incidentBody, incidentFor, isFieldReport, parseRecordId, recordFormId, siteBody, sseBody, submittalBody,
+  type ClientRecord, type RecordKind,
 } from './form-records';
 import { reviewOf, roundsOf, sectionsOf } from './form-review';
 import { whyNotReturnable } from './form-review.service';
@@ -53,6 +54,8 @@ const filledInAt = (place: Place | null | undefined, site?: Parameters<typeof mi
 const dayOf = (at: Date | null) => at?.toISOString().slice(0, 10) ?? null;
 /** Two readings of one place by a phone are this close; further apart, the form was sent from somewhere else. */
 const SAME_PLACE_METERS = 200;
+const sentFromElsewhere = (own: Place | null | undefined, sent: Place | null | undefined) =>
+  own && sent && haversineMeters(own.lat, own.lng, sent.lat, sent.lng) > SAME_PLACE_METERS ? sent : null;
 /** The forms a permit's "valid from / until" is about; a JSA has the times of the job. A form made in the app may be renamed, its code stays. */
 const isPermit = ({ form, formName: name }: Pick<Submission, 'form' | 'formName'>) =>
   isClient(form.code) ? /PERMIT/i.test(formName(form, name)) : /PERMIT|PTW/i.test(`${form.title} ${form.code}`);
@@ -75,6 +78,8 @@ type ReadRecord = {
   /** When it was sent and where it was filled in, when the client's record has it. */
   time?: string | null;
   place?: Place | null;
+  /** What the form itself says of the whole. */
+  status?: string;
   /** The page this record already has in the app. */
   pageHref: string | null;
   body: FormBody;
@@ -168,6 +173,7 @@ export class FormsService {
     const record = parseRecordId(id);
     // Two people rate each other on it (HR → Training shows the ratings to managers only).
     if (record?.kind === 'sse' && !(await isManager(this.prisma, userId))) throw new ForbiddenException('Only admins and supervisors can read a rating form');
+    if (record?.kind === 'incident') return this.record(record.kind, record.ref, await isAdmin(this.prisma, userId));
     if (record) return this.record(record.kind, record.ref);
     const row = await this.prisma.safetyFormSubmission.findUnique({
       where: { id },
@@ -311,9 +317,9 @@ export class FormsService {
     return { data: found };
   }
 
-  /** A client form kept as the client's own record: air reports, inspections, audits, submittals, calibration reports. */
-  private async record(kind: RecordKind, ref: string) {
-    const found = await this.readRecord(kind, ref);
+  /** A client form kept as the client's own record: air reports, inspections, audits, submittals, calibration reports, stop cards, incidents. `admin`: who may read an injury. */
+  private async record(kind: RecordKind, ref: string, admin = false) {
+    const found = await this.readRecord(kind, ref, admin);
     if (!found) throw new NotFoundException('Form not found');
     const { wo, technician, body, ...form } = found;
     const onRecord = form.time && form.place ? null : await filingOnRecord(this.prisma, ref, dayOf(form.filedAt));
@@ -329,11 +335,11 @@ export class FormsService {
       data: {
         id: recordFormId(kind, ref),
         source: 'CLIENT_HISTORY' as const,
-        status: null as string | null,
+        status: form.status ?? null,
         filedTime: form.time ?? onRecord?.time ?? null,
         // Two people of one name: the form does not say which.
         filedBy: technician ? { name: technician, employeeId: people.length === 1 ? people[0].id : null } : null,
-        filledIn: filledInAt(form.place ?? onRecord?.place, job?.location),
+        filledIn: filledInAt(form.place ?? onRecord?.place, job?.location, sentFromElsewhere(form.place, onRecord?.place)),
         links: {
           workOrder: job ? { id: job.id, code: job.code } : wo ? { id: null, code: wo } : null,
           customer: job?.customer ?? linked(customers, form.customer),
@@ -349,7 +355,7 @@ export class FormsService {
     };
   }
 
-  private async readRecord(kind: RecordKind, ref: string): Promise<ReadRecord | null> {
+  private async readRecord(kind: RecordKind, ref: string, admin: boolean): Promise<ReadRecord | null> {
     const page = (path: string) => path + encodeURIComponent(ref);
     const base = (row: ClientRecord) => ({
       number: ref, wo: text(row.wo_number), technician: text(row.technician) || text(row.auditor) || text(row.employee_name),
@@ -370,6 +376,27 @@ export class FormsService {
       const row = found.payload as ClientRecord;
       const name = (text(row.monitoring_type) || text(row.inspection_category) || text(row.source_form)).replace(/_/g, ' ');
       return { ...base(row), name, pageHref: page(kind === 'audit' ? '/safety/audits/' : '/safety/compliance-documents/'), body: read(row, byNumber(photos.get(ref) ?? [])) };
+    }
+    if (kind === 'bbs' || kind === 'incident') {
+      const [found, photos, privacy] = await Promise.all([
+        this.prisma.handoffRecord.findUnique({ where: { dataset_recordKey: { dataset: kind, recordKey: ref } }, select: { payload: true } }),
+        linkedRecordPhotosFor(this.prisma, 'dhs_safety_seed', [ref]),
+        kind === 'incident' && this.isPrivacyCase(ref),
+      ]);
+      if (!found) return null;
+      const row = found.payload as ClientRecord;
+      const filed = photos.get(ref) ?? [];
+      const form = { ...base(row), customer: text(row.customer_name) || null, name: text(row.source_form) };
+      if (kind === 'bbs') return { ...form, status: text(row.classification).replace('-', ' '), pageHref: page('/safety/bbs/'), body: bbsBody(row, filed) };
+      const shown = incidentFor(row, { admin, privacy });
+      return {
+        ...form,
+        technician: isFieldReport(row) ? '' : text(shown.employee_name),
+        filedAt: day(row.reported_date),
+        pageHref: page('/safety/incidents/'),
+        // A signature is a name too.
+        body: incidentBody(shown, privacy ? filed.filter((photo) => photo.kind !== 'signature') : filed),
+      };
     }
     if (kind === 'submittal') {
       // The number the job page and the compliance documents know it by: "-2", "-3" ... for the later rows of one paper form.
@@ -453,6 +480,12 @@ export class FormsService {
     };
   }
 
+  /** On the OSHA 300 log as a privacy case (29 CFR 1904.29(b)(6)). */
+  private async isPrivacyCase(incidentId: string) {
+    const marked = [{ path: ['incidentId'], equals: incidentId }, { path: ['privacy'], equals: true }].map((payload) => ({ payload }));
+    return (await this.prisma.safetyRecord.count({ where: { kind: 'osha-case', AND: marked } })) > 0;
+  }
+
   /** The equipment on a calibration or rental report, its state, the customer and who filed it: only the client's asset records have them. */
   private async linesOnAssets(ref: string) {
     const lines = await this.prisma.$queryRaw<Array<{ code: string; type: string | null; customer: string | null; condition: string | null; technician: string | null; listed: boolean }>>`
@@ -489,9 +522,7 @@ export class FormsService {
       if (question === 'COMPANY REP SIGNATURE') return header['COMPANY REP NAME'] || null;
       return null;
     }, filing);
-    const sent = onRecord?.place;
-    const elsewhere = own.place && sent && haversineMeters(own.place.lat, own.place.lng, sent.lat, sent.lng) > SAME_PLACE_METERS;
-    return { body, filing, sentFrom: elsewhere ? sent : null };
+    return { body, filing, sentFrom: sentFromElsewhere(own.place, onRecord?.place) };
   }
 
   /** The client's rows of these JSAs and permits to work, in one read. */

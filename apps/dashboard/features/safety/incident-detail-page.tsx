@@ -134,6 +134,11 @@ export function IncidentDetailPage() {
           <span className="text-[12px] uppercase text-[#A1A1AA]">{row.open ? `DAY ${row.daysOpen} · ` : ""}INVESTIGATION DUE {row.due ? formatYardDate(row.due) : "NOT SET"}</span>
         </div>
         {lock ? <p className="mt-2 text-[12px] uppercase text-[#A1A1AA]">{lock}</p> : null}
+        {row.source === "handoff" ? (
+          <p className="mt-2 text-[12px] uppercase text-[#D4D4D8]">
+            <RecordLink href={`/forms/${encodeURIComponent(`incident~${row.id}`)}`}>Form as filed</RecordLink>
+          </p>
+        ) : null}
       </div>
       <div className="inline-flex flex-wrap gap-1 rounded-lg bg-[#18181B] p-1">
         {TABS.map((item) => (

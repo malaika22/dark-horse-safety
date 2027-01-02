@@ -25,16 +25,18 @@ describe('where a filed form opens', () => {
     );
   });
 
-  it('the page of the record it became', () => {
+  it("the client's stop card or investigation by its number, one filed in the app by its id", () => {
     expect(filedHref({ ...row, kind: 'bbs-stop-card' })).toBe(
-      '/safety/bbs/2025%201-X',
+      '/forms/bbs~2025%201-X',
     );
     expect(filedHref({ ...row, kind: 'incident-investigation' })).toBe(
-      '/safety/incidents/2025%201-X',
+      '/forms/incident~2025%201-X',
     );
-    // A stop card or an investigation filed in the app made no such record.
     for (const kind of ['bbs-stop-card', 'incident-investigation'])
       expect(filedHref({ ...row, kind, client: false })).toBe('/forms/row-1');
+  });
+
+  it('a sales ticket on the page of the ticket it became', () => {
     const ticket = { ...row, kind: 'sales-ticket' };
     expect(filedHref({ ...ticket, ticket: 't1', job: 'j1' })).toBe(
       '/operations/sales-tickets/t1',
