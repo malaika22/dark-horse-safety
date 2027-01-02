@@ -298,12 +298,14 @@ export class UnaccountedService {
       FROM "HandoffRecord"
       WHERE dataset = 'supp_ref_register_asset_register' AND upper(payload->'fields'->>'Asset #') = ${code}
       LIMIT 1`;
-    const label = dto.assetLabel?.trim() || register?.description?.trim();
+    // An asset added in the app is not on the client's register: its own profile names it.
+    const own = (await this.prisma.fleetAssetProfile.findUnique({ where: { assetCode: code }, select: { profile: true } }))?.profile as { name?: string; home?: string } | undefined;
+    const label = dto.assetLabel?.trim() || own?.name?.trim() || register?.description?.trim();
     if (!label)
       throw new BadRequestException(
         `${code} is not in the asset register; enter the asset name`,
       );
-    const truck = dto.lastTruck?.trim() || register?.truck?.trim();
+    const truck = dto.lastTruck?.trim() || own?.home?.trim() || register?.truck?.trim();
     const created = await this.prisma.unaccountedAsset.create({
       data: {
         assetLabel: asciiSafe(label.toUpperCase()),

@@ -791,7 +791,7 @@ export function LocationFormPage({
                     setCounty(e.target.value);
                     clearError("county");
                   }}
-                  options={countyOptions}
+                  options={county && !countyOptions.some((o) => o.value === county) ? [...countyOptions, { value: county, label: county }] : countyOptions}
                   placeholder="Select county"
                   error={errors.county}
                 />
@@ -913,7 +913,12 @@ export function LocationFormPage({
                     setMapRadius(label);
                   }}
                   onPlaceChange={(place) => {
-                    if (place.county) setCounty(place.county);
+                    if (place.county) {
+                      // The map says "Midland", the list "Midland County".
+                      const bare = (name: string) => name.replace(/\s+county$/i, "").trim().toLowerCase();
+                      const known = countyOptions.find((o) => bare(o.value) === bare(place.county!));
+                      setCounty(known?.value ?? `${place.county} County`);
+                    }
                     if (place.state) setState(place.state);
                     if (place.city) setCity(place.city);
                     clearError("county");

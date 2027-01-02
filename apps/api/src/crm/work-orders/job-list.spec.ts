@@ -61,9 +61,13 @@ describe('work order list filters', () => {
   });
 
   it('splits job types, with one spelling of STANDBY', () => {
-    expect(jobTypesOf({ jobType: 'SITE SAFETY / STANBY; HOT WORK', category: 'STANDARD' })).toEqual(['SITE SAFETY / STANDBY', 'HOT WORK']);
-    expect(jobTypesOf({ jobType: null, category: 'RIG' })).toEqual(['RIG']);
-    expect(jobTypesOf({ jobType: null, category: 'STANDARD' })).toEqual([]);
+    expect(jobTypesOf({ jobType: 'SITE SAFETY / STANBY; HOT WORK', category: 'STANDARD', submissionNumber: '4600' })).toEqual(['SITE SAFETY / STANDBY', 'HOT WORK']);
+    expect(jobTypesOf({ jobType: null, category: 'RIG', submissionNumber: '4601' })).toEqual(['RIG']);
+    expect(jobTypesOf({ jobType: null, category: 'STANDARD', submissionNumber: '4602' })).toEqual([]);
+    // A job made in the app keeps its types in category.
+    expect(jobTypesOf({ jobType: null, category: 'FIELD SERVICES; HOT WORK', submissionNumber: null })).toEqual(['FIELD SERVICES', 'HOT WORK']);
+    expect(jobTypesOf({ jobType: null, category: null, submissionNumber: null })).toEqual([]);
+    expect(jobTypeWhere('HOT WORK').OR).toContainEqual({ jobType: null, submissionNumber: null, category: 'HOT WORK' });
     expect(JSON.stringify(jobTypeWhere('SITE SAFETY / STANDBY'))).toContain('SITE SAFETY / STANBY;');
     // TRAINING must not find TRAINING & COMPLIANCE.
     expect(JSON.stringify(jobTypeWhere('TRAINING'))).not.toContain('"contains":"TRAINING"');

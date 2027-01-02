@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardSelect, DashboardToolbarButton, Dialog, DialogContent, DialogTitle } from "@dark-horse-safety/ui";
 import { fleetApi, type FleetLocationRecord } from "@/lib/fleet-api";
+import { currentPosition } from "@/lib/current-position";
 import { toastApiError, toastSuccess } from "@/lib/toast";
 import { ApiError } from "@dark-horse-safety/api-client";
 import { CrmLoadFailedState } from "@/features/crm/crm-states";
@@ -125,19 +126,15 @@ export function LocationFormPage({ id }: { id?: string }) {
     }
   }
 
-  function useCurrent() {
-    if (!navigator.geolocation) {
-      toastApiError(new Error("This browser cannot read the current location"));
-      return;
+  async function goToCurrentLocation() {
+    try {
+      const { lat, lng } = await currentPosition();
+      set("latitude", lat.toFixed(6));
+      set("longitude", lng.toFixed(6));
+      setConfirm(true);
+    } catch (err) {
+      toastApiError(err);
     }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        set("latitude", position.coords.latitude.toFixed(6));
-        set("longitude", position.coords.longitude.toFixed(6));
-        setConfirm(true);
-      },
-      () => toastApiError(new Error("Location permission was denied")),
-    );
   }
 
   if (loading) return <FormSkeleton what="the location" className="space-y-4 bg-shell p-5" sections={[6, 5, 2]} columns={3} />;
@@ -206,7 +203,7 @@ export function LocationFormPage({ id }: { id?: string }) {
       <section className="rounded-lg border-[0.5px] border-[#27272A] bg-[#141414] p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-sans text-[13px] uppercase text-[#E4E4E7]">Coordinates</h2>
-          <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={useCurrent}>Use my current location</button>
+          <button type="button" className="font-sans text-[12px] uppercase text-[#8EB4FF]" onClick={() => void goToCurrentLocation()}>Use my current location</button>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Latitude"><input className={field} value={form.latitude} onChange={(e) => set("latitude", e.target.value)} /></Field>

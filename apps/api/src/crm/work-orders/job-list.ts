@@ -21,23 +21,28 @@ export function billingOf(job: { billed: number | null; waiting: boolean; state:
 /**
  * The work order form's job types come as one text, "MAINTENANCE; HOT WORK". Rig work orders have no such question.
  * The client writes "SITE SAFETY / STANBY" on most jobs and STANDBY on a few: one type here.
+ * A job made in the app (no submission number) keeps its types in category, as woJobType reads them.
  */
-export const jobTypesOf = (job: { jobType: string | null; category: string | null }) =>
-  job.jobType
-    ? job.jobType.split(';').map((type) => type.trim().replace('STANBY', 'STANDBY')).filter(Boolean)
+export const jobTypesOf = (job: { jobType: string | null; category: string | null; submissionNumber: string | null }) =>
+  job.jobType || (job.submissionNumber === null && job.category)
+    ? (job.jobType || job.category!).split(';').map((type) => type.trim().replace('STANBY', 'STANDBY')).filter(Boolean)
     : job.category === 'RIG'
       ? ['RIG']
       : [];
 
 export function jobTypeWhere(type: string): Prisma.WorkOrderWhereInput {
   if (type === 'RIG') return { OR: [{ jobType: 'RIG' }, { jobType: null, category: 'RIG' }] };
+  const names = [type, type.replace('STANDBY', 'STANBY')].flatMap((name) => [
+    name,
+    { startsWith: `${name};` },
+    { endsWith: `; ${name}` },
+    { contains: `; ${name};` },
+  ]);
   return {
-    OR: [type, type.replace('STANDBY', 'STANBY')].flatMap((name) => [
-      { jobType: name },
-      { jobType: { startsWith: `${name};` } },
-      { jobType: { endsWith: `; ${name}` } },
-      { jobType: { contains: `; ${name};` } },
-    ]),
+    OR: [
+      ...names.map((jobType) => ({ jobType })),
+      ...names.map((category) => ({ jobType: null, submissionNumber: null, category })),
+    ],
   };
 }
 
@@ -179,7 +184,7 @@ export async function jobFacts(prisma: PrismaService, where: Prisma.WorkOrderWhe
     prisma.workOrder.findMany({
       where,
       select: {
-        id: true, code: true, status: true, jobType: true, category: true,
+        id: true, code: true, status: true, jobType: true, category: true, submissionNumber: true,
         customer: { select: { id: true, name: true } },
         location: { select: { id: true, name: true } },
         dispatchAssignments: { where: { status: { not: 'CANCELLED' } }, select: { employee: { select: { id: true, firstName: true, lastName: true } } } },
