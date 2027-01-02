@@ -135,6 +135,7 @@ exports[`write routes has the recorded guard on every write route 1`] = `
   "POST /crm/quotes | signed-in | office only | JwtAuthGuard | QuotesModule.QuotesController.create",
   "POST /crm/quotes/:id/archive | manager | office only | JwtAuthGuard+ManagerGuard | QuotesModule.QuotesController.archive",
   "POST /crm/quotes/:id/attachments | signed-in | office only | JwtAuthGuard | QuotesModule.QuotesController.addAttachment",
+  "POST /crm/quotes/:id/cancel-schedule | signed-in | office only | JwtAuthGuard | QuotesModule.QuotesController.cancelSchedule",
   "POST /crm/quotes/:id/duplicate | signed-in | office only | JwtAuthGuard | QuotesModule.QuotesController.duplicate",
   "POST /crm/quotes/:id/line-items | signed-in | office only | JwtAuthGuard | QuotesModule.QuotesController.addLineItem",
   "POST /crm/quotes/:id/mark-lost | manager | office only | JwtAuthGuard+ManagerGuard | QuotesModule.QuotesController.markLost",

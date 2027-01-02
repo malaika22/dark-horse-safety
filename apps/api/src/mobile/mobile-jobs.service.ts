@@ -19,6 +19,7 @@ import { CARD_JOB, MobileSettingsLink } from './mobile-settings-link.service';
 import { normalizeDefinition } from './mobile-form-schema';
 import { postedThread, settle } from './notices';
 import { shiftInstants } from './shift-instants';
+import { siteRadiusFt } from './site-radius';
 import { travelOf } from './travel';
 
 const PHOTO_TYPES: Record<string, string> = {
@@ -146,8 +147,8 @@ export class MobileJobsService {
     const loc = a.workOrder.location;
     const dist = profile?.homeLat != null && loc?.latitude != null && loc.longitude != null
       ? Math.round(haversineMeters(profile.homeLat, profile.homeLng!, loc.latitude, loc.longitude)) : null;
-    const parsedRadius = parseFloat(loc?.geofenceRadius ?? '');
-    const geoFt = Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 500;
+    // The radius the clock-in is checked against.
+    const geoFt = await siteRadiusFt(this.prisma, loc);
     const decline = a.status === 'DECLINED' ? declineOf(a.declineReason) : null;
     const [photos, extras] = await Promise.all([linkedWorkOrderPhotos(this.prisma, a.workOrder.code), this.link.cardExtras([a])]);
     return {

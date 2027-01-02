@@ -1,7 +1,7 @@
-import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, HttpException, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, Prisma } from '@prisma/client';
 import { refuseUnlessManager } from '../../auth/guards/admin.guard';
-import { MailService } from '../../auth/mail.service';
+import { emailNotSent, MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -126,6 +126,28 @@ export function mergeQuoteLines(
     lines.some((l, i) => lineKey(l.item, l.quantity, l.rate) !== lineKey(stored[i]!.item, stored[i]!.quantity, stored[i]!.rate));
   const amount = quoteAmount(itemsSum(lines), discount.to, otherCharges(storedAmount, itemsSum(stored), discount.from));
   return { lines, changed, amount };
+}
+
+/** A send later than this is not caught up: a customer should not get a quote that was meant for last month. */
+const SCHEDULE_LATE_MS = 24 * 60 * 60 * 1000;
+/** Written before the email goes out, so a stop halfway never sends a quote twice. */
+const SCHEDULE_UNSURE = 'Sending was interrupted, so this quote may or may not have gone out. Check with the customer before sending it again.';
+const NO_SCHEDULE = {
+  scheduledSendAt: null,
+  scheduledSubject: null,
+  scheduledMessage: null,
+  scheduledAttachmentIds: [],
+  scheduledAttachPdf: false,
+  scheduledError: null,
+};
+
+/** Why a quote whose time has come must not go out by itself, or null. */
+export function scheduleProblem(quote: { status: string; scheduledSendAt: Date | null }, now: Date) {
+  if (['WON', 'LOST', 'CONVERTED', 'EXPIRED', 'ARCHIVED'].includes(quote.status))
+    return `The quote was already ${quote.status.toLowerCase()} at its send time, so it was not sent.`;
+  if (!quote.scheduledSendAt || now.getTime() - quote.scheduledSendAt.getTime() > SCHEDULE_LATE_MS)
+    return 'The app was not running at the send time, so this quote was not sent. Send it now or pick a new time.';
+  return null;
 }
 
 @Injectable()
@@ -1028,6 +1050,22 @@ export class QuotesService {
     const subject =
       dto?.subject?.trim() || `Quote ${existing.quoteNumber}`;
 
+    const attachPdf =
+      dto?.attachPdf === true ||
+      dto?.attachPdf === 'true' ||
+      dto?.attachPdf === '1';
+    const files = dto?.attachmentIds?.length
+      ? await this.prisma.quoteAttachment.findMany({
+          where: { quoteId: id, id: { in: dto.attachmentIds } },
+        })
+      : [];
+    if (files.length !== new Set(dto?.attachmentIds ?? []).size) {
+      throw new BadRequestException({
+        code: 'INVALID_ATTACHMENTS',
+        message: 'A file that should go with this quote is no longer there. Attach it again and send the quote.',
+      });
+    }
+
     if (dto?.schedule === 'later') {
       if (!dto.scheduledAt) {
         throw new BadRequestException({
@@ -1049,6 +1087,9 @@ export class QuotesService {
           scheduledTo: to,
           scheduledSubject: subject,
           scheduledMessage: dto.message?.trim() || null,
+          scheduledAttachmentIds: files.map((file) => file.id),
+          scheduledAttachPdf: attachPdf,
+          scheduledError: null,
         },
       });
       return { data: quote };
@@ -1059,41 +1100,12 @@ export class QuotesService {
       content: Buffer;
       contentType?: string;
     }[] = [];
-    if (dto?.attachmentIds?.length) {
-      const rows = await this.prisma.quoteAttachment.findMany({
-        where: { quoteId: id, id: { in: dto.attachmentIds } },
-      });
-      if (rows.length !== dto.attachmentIds.length) {
-        throw new BadRequestException({
-          code: 'INVALID_ATTACHMENTS',
-          message: 'One or more attachmentIds are invalid for this quote',
-        });
-      }
-      for (const row of rows) {
-        const content = await this.uploads.read(row.storagePath);
-        mailAttachments.push({
-          filename: row.fileName,
-          content,
-          contentType: row.mimeType ?? undefined,
-        });
-      }
-    }
-
-    const attachPdf =
-      dto?.attachPdf === true ||
-      dto?.attachPdf === 'true' ||
-      dto?.attachPdf === '1';
-    if (attachPdf) {
-      const body = [
-        `Quote ${existing.quoteNumber}`,
-        `Customer: ${existing.customer?.name ?? '—'}`,
-        `Amount: ${Number(existing.amount)}`,
-        `Generated: ${new Date().toISOString()}`,
-      ].join('\n');
+    for (const row of files) {
+      const content = await this.uploads.read(row.storagePath);
       mailAttachments.push({
-        filename: `${existing.quoteNumber}.txt`,
-        content: Buffer.from(body, 'utf8'),
-        contentType: 'text/plain',
+        filename: row.fileName,
+        content,
+        contentType: row.mimeType ?? undefined,
       });
     }
 
@@ -1104,11 +1116,13 @@ export class QuotesService {
           currency: 'USD',
         })
       : String(existing.amount);
+    if (attachPdf) mailAttachments.push(await this.quotePdf(existing, amountLabel));
+
     const messageHtml = dto?.message?.trim()
       ? `<p style="margin:0 0 16px;color:#d1d5db">${dto.message.trim().replace(/\r?\n/g, '<br>')}</p>`
       : '';
 
-    await this.mail.sendCrmEmail({
+    const result = await this.mail.sendCrmEmail({
       to,
       subject,
       title: `Quote ${existing.quoteNumber}`,
@@ -1120,6 +1134,8 @@ export class QuotesService {
       kind: 'crm-quote-send',
       attachments: mailAttachments.length ? mailAttachments : undefined,
     });
+    // Not sent: the quote keeps its status, and the screen says why.
+    if (!result.sent) throw emailNotSent(result.reason);
 
     // A copy for the office is not the customer's: the quote's own "sent" date and address stay.
     if (dto?.copyOnly) return { data: existing };
@@ -1129,11 +1145,9 @@ export class QuotesService {
       data: {
         sentAt: new Date(),
         status: CrmRecordStatus.SENT,
-        scheduledSendAt: null,
+        ...NO_SCHEDULE,
         // Kept after sending: the only record of who the quote went to ("Sent To").
         scheduledTo: to,
-        scheduledSubject: null,
-        scheduledMessage: null,
       },
     });
     await this.captureVersion(id, {
@@ -1143,36 +1157,64 @@ export class QuotesService {
     return { data: quote };
   }
 
-  async sendDueScheduled() {
+  /** Sends the quotes whose time has come, each at most once. What went wrong is kept on the quote. */
+  async sendDueScheduled(now = new Date()) {
     const due = await this.prisma.quote.findMany({
-      where: {
-        archivedAt: null,
-        sentAt: null,
-        scheduledSendAt: { lte: new Date() },
-      },
+      where: { archivedAt: null, scheduledError: null, scheduledSendAt: { lte: now } },
+      orderBy: { scheduledSendAt: 'asc' },
       take: 50,
-      select: { id: true },
     });
     const results: { id: string; ok: boolean; error?: string }[] = [];
-    for (const row of due) {
-      try {
-        const full = await this.prisma.quote.findUnique({ where: { id: row.id } });
-        await this.send(row.id, {
-          to: full?.scheduledTo ?? undefined,
-          subject: full?.scheduledSubject ?? undefined,
-          message: full?.scheduledMessage ?? undefined,
-          schedule: 'now',
-        });
-        results.push({ id: row.id, ok: true });
-      } catch (err) {
-        results.push({
-          id: row.id,
-          ok: false,
-          error: err instanceof Error ? err.message : 'Send failed',
-        });
+    for (const quote of due) {
+      // Taken first, so a second server or a press of Send at the same moment can't send it too.
+      const taken = await this.prisma.quote.updateMany({
+        where: { id: quote.id, scheduledSendAt: quote.scheduledSendAt, scheduledError: null },
+        data: { scheduledError: SCHEDULE_UNSURE },
+      });
+      if (!taken.count) continue;
+      let error = scheduleProblem(quote, now);
+      if (!error) {
+        try {
+          await this.send(quote.id, {
+            to: quote.scheduledTo ?? undefined,
+            subject: quote.scheduledSubject ?? undefined,
+            message: quote.scheduledMessage ?? undefined,
+            attachmentIds: quote.scheduledAttachmentIds,
+            attachPdf: quote.scheduledAttachPdf,
+            schedule: 'now',
+          });
+        } catch (err) {
+          // Anything but a clear refusal may have come after the email left.
+          error = err instanceof HttpException ? err.message : SCHEDULE_UNSURE;
+        }
       }
+      if (error) await this.prisma.quote.update({ where: { id: quote.id }, data: { scheduledError: error } });
+      results.push({ id: quote.id, ok: !error, ...(error ? { error } : {}) });
     }
     return { data: { processed: results.length, results } };
+  }
+
+  /** The quote as the customer gets it: its items and the total. */
+  private async quotePdf(quote: { id: string; quoteNumber: string; amount: Prisma.Decimal; customer?: { name: string } | null }, total: string) {
+    const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    const items = await this.prisma.quoteLineItem.findMany({ where: { quoteId: quote.id }, orderBy: { sortOrder: 'asc' } });
+    const rows = items.map((line) => [line.item, String(Number(line.quantity)), usd(Number(line.rate)), usd(Number(line.quantity) * Number(line.rate))]);
+    const sum = items.reduce((all, line) => all + Number(line.quantity) * Number(line.rate), 0);
+    const other = Math.round((Number(quote.amount) - sum) * 100) / 100;
+    if (items.length && other) rows.push(['Discount and tax', '', '', usd(other)]);
+    rows.push(['Total', '', '', total]);
+    const pdf = await this.exportService.toPdfBase64(
+      `Quote ${quote.quoteNumber}${quote.customer ? ` · ${quote.customer.name}` : ''}`,
+      rows,
+      ['Item', 'Quantity', 'Rate', 'Amount'].map((header, i) => ({ key: header, header, value: (row: string[]) => row[i] })),
+    );
+    return { filename: `${quote.quoteNumber}.pdf`, content: Buffer.from(pdf, 'base64'), contentType: 'application/pdf' };
+  }
+
+  async cancelSchedule(id: string) {
+    await this.ensureExists(id);
+    const quote = await this.prisma.quote.update({ where: { id }, data: NO_SCHEDULE });
+    return { data: quote };
   }
 
   async duplicate(id: string) {

@@ -22,6 +22,7 @@ import {
   UpdateRecipientsDto,
   UpdateRetentionClassDto,
 } from './dto/settings.dto';
+import { OfficeAlertsService } from '../alerts/office-alerts.service';
 import { OverrideLogService } from './override-log.service';
 import { SettingsService } from './settings.service';
 
@@ -33,6 +34,7 @@ export class SettingsController {
   constructor(
     private readonly settings: SettingsService,
     private readonly overrideLog: OverrideLogService,
+    private readonly alerts: OfficeAlertsService,
   ) {}
 
   @Get('company-profile')
@@ -297,8 +299,9 @@ export class SettingsController {
 
   @Get('notifications')
   @ApiOperation({ summary: 'Notification channel preferences' })
-  notificationPreferences() {
-    return this.settings.notificationPreferences();
+  async notificationPreferences() {
+    const { data } = await this.settings.notificationPreferences();
+    return { data: { ...data, emailProblem: await this.alerts.emailProblem() } };
   }
 
   @UseGuards(AdminGuard)

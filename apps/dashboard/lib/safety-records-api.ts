@@ -861,6 +861,8 @@ export type HubReport = {
   status: string;
   recipients: string[];
   paused?: boolean;
+  /** Worked out from the app's own records, so it can go out on a schedule. */
+  live?: boolean;
 };
 
 export type HubSummary = {

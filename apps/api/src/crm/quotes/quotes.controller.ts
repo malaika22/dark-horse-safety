@@ -130,6 +130,12 @@ export class QuotesController {
     return this.quotes.send(id, dto);
   }
 
+  @Post(':id/cancel-schedule')
+  @ApiOperation({ summary: 'Cancel the scheduled send of a quote' })
+  cancelSchedule(@Param('id') id: string) {
+    return this.quotes.cancelSchedule(id);
+  }
+
   @Get(':id/versions')
   @ApiOperation({ summary: 'Quote version history' })
   listVersions(@Param('id') id: string) {

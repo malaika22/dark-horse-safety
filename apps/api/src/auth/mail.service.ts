@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, UnprocessableEntityException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
@@ -25,6 +25,13 @@ type EmailPayload = {
   intendedRecipient?: string;
   attachments?: EmailAttachment[];
 };
+
+/** What became of an email. `reason` is a full sentence for the person who pressed Send. */
+export type EmailResult = { sent: true } | { sent: false; reason: string };
+
+/** For an action that is nothing but its email: the screen shows the reason, and nothing is recorded as sent. */
+export const emailNotSent = (reason: string) =>
+  new UnprocessableEntityException({ code: 'EMAIL_NOT_SENT', message: reason });
 
 type SendResult = {
   ok: boolean;
@@ -107,7 +114,7 @@ export class MailService implements OnModuleInit {
 
     this.logger.log(`[password-reset] recipient=${maskEmails(email)}`);
 
-    await this.deliver({
+    return this.deliver({
       to: email,
       subject,
       title: isResend ? 'Password reset reminder' : 'Password reset',
@@ -132,7 +139,7 @@ export class MailService implements OnModuleInit {
 
     this.logger.log(`[invite] recipient=${maskEmails(email)}`);
 
-    await this.deliver({
+    return this.deliver({
       to: email,
       subject,
       title: isResend ? 'Invite reminder' : 'Team invite',
@@ -151,7 +158,7 @@ export class MailService implements OnModuleInit {
       `[invite-request] requester=${maskEmails(requesterEmail)}`,
     );
 
-    await this.deliver({
+    return this.deliver({
       to: this.adminEmail,
       subject,
       title: 'Invite request',
@@ -161,11 +168,6 @@ export class MailService implements OnModuleInit {
     });
   }
 
-  /** False when no mail provider is set up: an email is then only written to the log. */
-  get canSend() {
-    return Boolean(this.resend || this.smtp);
-  }
-
   async sendCrmEmail(opts: {
     to: string;
     subject: string;
@@ -173,9 +175,9 @@ export class MailService implements OnModuleInit {
     bodyHtml: string;
     kind: string;
     attachments?: EmailAttachment[];
-  }) {
+  }): Promise<EmailResult> {
     this.logger.log(`[${opts.kind}] recipient=${maskEmails(opts.to)}`);
-    await this.deliver({
+    return this.deliver({
       to: opts.to,
       subject: opts.subject,
       title: opts.title,
@@ -186,14 +188,15 @@ export class MailService implements OnModuleInit {
     });
   }
 
-  private async deliver(payload: EmailPayload) {
+  /** Never throws: the caller gets what happened and decides what to show. */
+  private async deliver(payload: EmailPayload): Promise<EmailResult> {
     const html = this.layout(payload.title, payload.body);
 
     if (!this.resend && !this.smtp) {
       this.logger.warn(
         `[${payload.kind}] no mail provider — not sent. to=${maskEmails(payload.to)}`,
       );
-      return;
+      return { sent: false, reason: 'No email service is set up for this app, so nothing was sent.' };
     }
 
     const recipient = payload.intendedRecipient ?? payload.to;
@@ -209,20 +212,21 @@ export class MailService implements OnModuleInit {
       this.logger.log(
         `[${payload.kind}] delivered via ${primary.provider} to=${maskEmails(payload.to)}`,
       );
-      return;
+      return { sent: true };
     }
 
     if (recipient.toLowerCase() === this.adminEmail.toLowerCase()) {
       this.logger.error(
         `[${payload.kind}] failed to deliver to admin: ${maskEmails(primary.error ?? 'unknown')}`,
       );
-      return;
+      return { sent: false, reason: 'The email service refused this email, so it was not sent.' };
     }
 
     // Last resort: only when Resend sandbox blocks and SMTP is not available
     const sandboxBlocked =
       primary.error && this.isResendSandboxError(primary.error);
 
+    let relayed = false;
     if (sandboxBlocked || (!this.smtp && primary.error)) {
       this.logger.warn(
         `[${payload.kind}] relaying to admin (intended recipient=${maskEmails(recipient)})`,
@@ -234,14 +238,19 @@ export class MailService implements OnModuleInit {
          ${payload.body}`,
       );
 
-      await this.tryDeliver({
+      const relay = await this.tryDeliver({
         to: this.adminEmail,
         subject: `[Forward to ${recipient}] ${payload.subject}`,
         html: relayHtml,
         replyTo: recipient,
         attachments: payload.attachments,
       });
+      relayed = relay.ok;
     }
+    const why = sandboxBlocked
+      ? `The app's email service is still in test mode, so ${recipient} did not get this email.`
+      : `The email service refused this email, so ${recipient} did not get it.`;
+    return { sent: false, reason: relayed ? `${why} A copy went to the admin to forward.` : why };
   }
 
   private async tryDeliver(options: {

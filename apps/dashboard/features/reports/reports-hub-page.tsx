@@ -110,7 +110,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
   const columns: DashboardDataTableColumn<HubReport>[] = [
     { id: "name", header: "Report", cell: (row) => <div><p className="text-white">{row.name}</p><p className="text-[12px] text-[#A1A1AA]">{row.id}</p></div> },
     { id: "category", header: "Category", cell: (row) => row.category },
-    { id: "cadence", header: "Cadence", cell: (row) => <div><p>{row.cadence}</p>{row.recipients.length === 0 ? <p className="text-[12px] text-[#E6D7A2]">No recipients</p> : null}</div> },
+    { id: "cadence", header: "Cadence", cell: (row) => <div><p>{row.cadence}</p>{!row.live ? <p className="text-[12px] text-[#A1A1AA]">Not sent by itself yet</p> : row.paused ? <p className="text-[12px] text-[#E6D7A2]">Paused</p> : row.recipients.length === 0 ? <p className="text-[12px] text-[#E6D7A2]">No recipients</p> : null}</div> },
     { id: "last", header: "Last run", cell: (row) => row.lastRun },
     { id: "next", header: "Next run", cell: (row) => row.nextRun },
     { id: "goes", header: "Goes to", cell: (row) => row.goesTo },
@@ -120,10 +120,10 @@ function ReportList({ onRun }: { onRun: () => void }) {
       <DashboardRowActionMenu items={[
         { id: "run", label: "Run now", onSelect: () => safetyRecordsApi.generateHubReport(row.id).then(() => { toastSuccess(`${row.name} generated`); load(); onRun(); }).catch((error) => toastApiError(error)) },
         { id: "options", label: "Generate with options", onSelect: () => setGenerate(row) },
-        ...(canManage ? [{ id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); setSchedCadence(row.cadence.toUpperCase()); setSchedFormat(/csv/i.test(row.format) ? "CSV" : /xls|excel/i.test(row.format) ? "EXCEL" : "PDF"); } }] : []),
+        ...(canManage && row.live ? [{ id: "schedule", label: "Edit schedule", onSelect: () => { setSchedule(row); setPeople(row.recipients.join(", ")); setSchedCadence(row.cadence.toUpperCase()); setSchedFormat(/csv/i.test(row.format) ? "CSV" : /xls|excel/i.test(row.format) ? "EXCEL" : "PDF"); } }] : []),
         { id: "preview", label: "Preview last run", onSelect: () => router.push("/reports/r/" + row.id) },
         { id: "history", label: "View run history", onSelect: () => pushUrl({ q: "", tab: "runs", report: row.id }) },
-        ...(canManage ? [{ id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) }] : []),
+        ...(canManage && row.live ? [{ id: "pause", label: row.paused ? "Resume auto-run" : "Pause auto-run", onSelect: () => safetyRecordsApi.scheduleHubReport(row.id, { paused: !row.paused }).then(() => load()).catch((error) => toastApiError(error)) }] : []),
       ]} />
     ) },
   ];
@@ -157,7 +157,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
         </div>
       </div>
       <DashboardDataTable columns={columns} rows={items} getRowId={(row) => row.id} onRowClick={(row) => router.push("/reports/r/" + row.id)} rowHref={(row) => "/reports/r/" + row.id} loading={!loaded && "reports"} emptyMessage="No reports match these filters." />
-      <p className="text-[12px] uppercase text-[#A1A1AA]">{items.length} reports · recipients are set in each report's schedule · a mark means the auto-run has nowhere to go</p>
+      <p className="text-[12px] uppercase text-[#A1A1AA]">{items.length} reports · only reports worked out from the app's own records can be emailed on a schedule; the others still show the client's file</p>
 
       <DashboardDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" footer={<div className="flex justify-end gap-2"><DashboardToolbarButton onClick={() => { setCategory(""); setCadence(""); setStatus(""); setRecipients(""); }}>Clear all</DashboardToolbarButton><DashboardToolbarButton variant="primary" onClick={() => setFiltersOpen(false)}>Apply</DashboardToolbarButton></div>}>
         <div className="space-y-3">
@@ -172,6 +172,7 @@ function ReportList({ onRun }: { onRun: () => void }) {
         {schedule ? (
           <div className="space-y-5">
             <p className="font-sans text-[12px] uppercase text-[#A1A1AA]">{schedule.id} · {schedule.category}</p>
+            <p className="font-sans text-[13px] leading-5 text-[#A1A1AA]">Emailed after 7 AM yard time with the days that just ended, from the live {schedule.id === "RPT-15" ? "Ticket adjustments" : "Quote variance"} report. Run history shows whether it was sent.</p>
             <div>
               <DashboardSelectField label="Cadence" value={schedCadence} onChange={(event) => setSchedCadence(event.target.value)} options={CADENCES.map((value) => ({ value, label: value }))} />
             </div>
@@ -182,8 +183,8 @@ function ReportList({ onRun }: { onRun: () => void }) {
                   <span key={p} className="inline-flex h-7 items-center gap-1.5 rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-2 font-sans text-[11px] uppercase text-[#E4E4E7]">{p}<button type="button" aria-label={`Remove ${p}`} className="text-[#A1A1AA] hover:text-white" onClick={() => setPeople(people.split(",").map((x) => x.trim()).filter((x) => x && x !== p).join(", "))}>×</button></span>
                 ))}
               </div>
-              <input placeholder="+ Add external email, press enter" className="mt-2 h-9 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[12px] uppercase text-white placeholder:text-[#A1A1AA]" onKeyDown={(event) => { const v = event.currentTarget.value.trim(); if (event.key === "Enter" && v) { setPeople([people, v].filter(Boolean).join(", ")); event.currentTarget.value = ""; } }} />
-              {people.trim() === "" ? <p className="mt-2 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 font-sans text-[12px] uppercase text-[#E6D7A2]">No recipients · this report runs but goes nowhere</p> : null}
+              <input placeholder="+ Add external email, press enter" className="mt-2 h-9 w-full rounded-md border-[0.5px] border-[#27272A] bg-[#18181B] px-3 font-sans text-[13px] text-white placeholder:uppercase placeholder:text-[#A1A1AA]" onBlur={(event) => { const v = event.currentTarget.value.trim(); if (v) { setPeople([people, v].filter(Boolean).join(", ")); event.currentTarget.value = ""; } }} onKeyDown={(event) => { const v = event.currentTarget.value.trim(); if (event.key === "Enter" && v) { setPeople([people, v].filter(Boolean).join(", ")); event.currentTarget.value = ""; } }} />
+              {people.trim() === "" ? <p className="mt-2 rounded-md border-[0.5px] border-[#6B5520] bg-[#3A3018] px-3 py-2 font-sans text-[12px] uppercase text-[#E6D7A2]">No recipients · nothing is sent until you add one</p> : null}
             </div>
             <div>
               <span className="mb-1.5 block font-sans text-[12px] uppercase text-[#E4E4E7]">Format</span>

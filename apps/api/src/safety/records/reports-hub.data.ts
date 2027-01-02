@@ -10,6 +10,8 @@ export type HubReport = {
   status: string;
   recipients: string[];
   paused?: boolean;
+  /** YYYY-MM-DD the schedule goes out next; `nextRun` is its label. */
+  nextRunOn?: string | null;
   /** Custom reports: what the builder saved. */
   base?: string;
   columns?: string[];
@@ -76,6 +78,8 @@ export type HubRun = {
   rows: string;
   status: string;
   delivery: string;
+  /** Why a run failed. */
+  message?: string;
 };
 
 /** What each report failure code means. */

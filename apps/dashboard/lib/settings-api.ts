@@ -229,7 +229,7 @@ export const settingsApi = {
     api.get<{ data: AccessAuditPage }>(`/settings/access/audit${query(params)}`),
   onCallRules: () => api.get<{ data: OnCallRules }>("/settings/on-call-rules"),
   saveOnCallRules: (body: OnCallRules) => api.put<{ data: OnCallRules }>("/settings/on-call-rules", body),
-  notificationPreferences: () => api.get<{ data: { items: NotificationPreference[] } }>("/settings/notifications"),
+  notificationPreferences: () => api.get<{ data: { items: NotificationPreference[]; emailProblem: string | null } }>("/settings/notifications"),
   saveNotificationPreference: (code: string, body: { inApp: boolean; email: boolean; sms: boolean }) =>
     api.patch<{ data: NotificationPreference }>(`/settings/notifications/${code}`, body),
   dataIntegrations: () => api.get<{ data: { items: DataIntegration[] } }>("/settings/integrations"),

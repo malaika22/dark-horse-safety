@@ -13,7 +13,7 @@ import {
 import { crmApi, downloadCsv, type CrmEodReport, type CrmSalesActivity } from "@/lib/crm-api";
 import { eodRepLabel, eodSubmittedLate, yardTime } from "@/lib/crm-mappers";
 import { addDaysYmd, formatYardDate, formatYardDateTime, yardYmd } from "@/lib/yard-time";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError, toastEmailed, toastSuccess } from "@/lib/toast";
 import { CrmDetailStateGate } from "@/features/crm/crm-states";
 import {
   useSetHeaderActions,
@@ -526,7 +526,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
       setDetail((prev) =>
         prev ? { ...prev, ...res.data.report } : res.data.report,
       );
-      toastSuccess("Detail request sent");
+      toastEmailed("Detail request sent", res.data.emailProblem && `${res.data.emailProblem}${res.data.pushed ? " The in-app request was made." : ""}`);
       setReloadKey((k) => k + 1);
     } catch (err) {
       toastApiError(err);
@@ -542,7 +542,7 @@ export function EodReportDetailPage({ reportId }: { reportId: string }) {
         viaPush: payload.viaPush,
         viaEmail: payload.viaEmail,
       });
-      toastSuccess(res.data.sent ? "Reminder sent" : "Not sent: this rep has no login or email");
+      toastEmailed(res.data.sent ? "Reminder sent" : "Not sent: this rep has no login or email", res.data.emailProblem && `${res.data.emailProblem}${res.data.pushed ? " The in-app reminder was made." : ""}`);
       setReloadKey((k) => k + 1);
     } catch (err) {
       toastApiError(err);

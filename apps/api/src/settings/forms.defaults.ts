@@ -12,7 +12,7 @@ export const ON_CALL_RULES = {
 
 export const NOTIFICATION_PREFERENCES = [
   { code: 'NP-01', event: 'BILLING DISCREPANCY DETECTED', detail: '', inApp: false, email: false, sms: false, sortOrder: 1 },
-  { code: 'NP-02', event: 'TIME EDIT REQUEST SUBMITTED', detail: '', inApp: false, email: false, sms: false, sortOrder: 2 },
+  { code: 'NP-02', event: 'TIME EDIT REQUEST SUBMITTED', detail: '', inApp: true, email: false, sms: false, sortOrder: 2 },
   { code: 'NP-03', event: 'TIMESHEET PENDING APPROVAL', detail: 'AWAITING SUPERVISOR SIGN-OFF', inApp: true, email: true, sms: false, sortOrder: 3 },
   { code: 'NP-04', event: 'MOBILE SYNC FAILED', detail: '', inApp: false, email: false, sms: false, sortOrder: 4 },
   { code: 'NP-05', event: 'CALIBRATION / CERT EXPIRING', detail: '', inApp: false, email: false, sms: false, sortOrder: 5 },

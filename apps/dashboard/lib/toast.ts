@@ -41,6 +41,12 @@ export function toastError(message: string, options?: ToastOptions) {
   toast.error(message.trim(), { ...defaultOptions, ...options });
 }
 
+/** After something that also emails: the problem, when the email did not go out. */
+export function toastEmailed(message: string, problem?: string | null) {
+  if (problem) toastError(problem, { autoClose: 10_000 });
+  else toastSuccess(message);
+}
+
 export function toastInfo(message: string, options?: ToastOptions) {
   if (!message?.trim()) return;
   toast.info(message.trim(), { ...defaultOptions, ...options });

@@ -625,68 +625,44 @@ export class AuthService {
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
-    const email = dto.email.trim().toLowerCase();
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    return this.sendReset(dto, false);
+  }
 
-    // Always succeed to avoid email enumeration
-    if (user?.passwordHash && canResetPassword(user.status)) {
-      const raw = generateToken();
-      const minutes = Number(
-        this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60),
-      );
-      const expiresAt = new Date(Date.now() + minutes * 60 * 1000);
+  async resendReset(dto: ForgotPasswordDto) {
+    return this.sendReset(dto, true);
+  }
 
-      await this.prisma.passwordResetToken.create({
-        data: {
-          tokenHash: hashToken(raw),
-          userId: user.id,
-          expiresAt,
-        },
-      });
-
-      const resetUrl = `${this.frontendUrl()}/reset-password/set-new?token=${raw}`;
-      await this.mail.sendPasswordReset(email, resetUrl, false);
-    }
-
+  /** The same answer whatever happened, so nobody can probe which emails exist. */
+  private async sendReset(dto: ForgotPasswordDto, isResend: boolean) {
+    await this.emailResetLink(dto.email, isResend);
     return {
       data: {
         message: RESET_SENT_MESSAGE,
-        expiresInSeconds:
-          Number(this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60)) * 60,
+        expiresInSeconds: this.resetMinutes() * 60,
       },
     };
   }
 
-  async resendReset(dto: ForgotPasswordDto) {
-    const email = dto.email.trim().toLowerCase();
+  private resetMinutes() {
+    return Number(this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60));
+  }
+
+  /** Emails a reset link; null when this email has no login that can reset. For signed-in managers, who may know. */
+  async emailResetLink(address: string, isResend = false) {
+    const email = address.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user?.passwordHash || !canResetPassword(user.status)) return null;
 
-    if (user?.passwordHash && canResetPassword(user.status)) {
-      const raw = generateToken();
-      const minutes = Number(
-        this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60),
-      );
-      const expiresAt = new Date(Date.now() + minutes * 60 * 1000);
-
-      await this.prisma.passwordResetToken.create({
-        data: {
-          tokenHash: hashToken(raw),
-          userId: user.id,
-          expiresAt,
-        },
-      });
-
-      const resetUrl = `${this.frontendUrl()}/reset-password/set-new?token=${raw}`;
-      await this.mail.sendPasswordReset(email, resetUrl, true);
-    }
-
-    return {
+    const raw = generateToken();
+    await this.prisma.passwordResetToken.create({
       data: {
-        message: RESET_SENT_MESSAGE,
-        expiresInSeconds:
-          Number(this.config.get('PASSWORD_RESET_EXPIRES_MINUTES', 60)) * 60,
+        tokenHash: hashToken(raw),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + this.resetMinutes() * 60 * 1000),
       },
-    };
+    });
+    const resetUrl = `${this.frontendUrl()}/reset-password/set-new?token=${raw}`;
+    return this.mail.sendPasswordReset(email, resetUrl, isResend);
   }
 
   async resetPassword(dto: ResetPasswordDto) {
@@ -897,7 +873,8 @@ export class AuthService {
       };
     return {
       data: {
-        message: 'Invite resent',
+        message: result.emailed.sent ? 'Invite resent' : `The invite is ready, but it was not emailed. ${result.emailed.reason}`,
+        emailed: result.emailed.sent,
         email: result.email,
         expiresAt: result.expiresAt,
         expiresInDays: result.expiresInDays,
@@ -986,7 +963,7 @@ export class AuthService {
     if (existing) forgetUser(this.prisma, existing.id);
 
     const inviteUrl = `${this.frontendUrl()}/invite/accept?token=${raw}&email=${encodeURIComponent(email)}`;
-    await this.mail.sendInvite(
+    const emailed = await this.mail.sendInvite(
       email,
       inviteUrl,
       pending?.inviter
@@ -1002,6 +979,7 @@ export class AuthService {
       expiresAt: expiresAt.toISOString(),
       expiresInDays: days,
       inviteUrl,
+      emailed,
     };
   }
 }

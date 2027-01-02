@@ -13,10 +13,11 @@ import { Icon } from "@/features/dashboard/cockpit-ui";
 export function NotificationsPage() {
   const isAdmin = useIsAdmin();
   const [items, setItems] = React.useState<NotificationPreference[] | null>(null);
+  const [emailProblem, setEmailProblem] = React.useState<string | null>(null);
   const failure = useLoadFailure();
 
   React.useEffect(() => {
-    void settingsApi.notificationPreferences().then((res) => setItems(res.data.items)).catch(failure.fail);
+    void settingsApi.notificationPreferences().then((res) => { setItems(res.data.items); setEmailProblem(res.data.emailProblem); }).catch(failure.fail);
   }, [failure.tries, failure.fail]);
 
   async function toggle(row: NotificationPreference, key: "inApp" | "email" | "sms") {
@@ -51,6 +52,8 @@ export function NotificationsPage() {
       <SettingsPanel className="p-4">
         <h3 className="flex items-center gap-2.5 font-sans text-[14px] uppercase leading-5 text-[#E4E4E7]"><span className="flex size-6 items-center justify-center rounded-md bg-[#27272A]"><Icon icon={FlashIcon} size={14} /></span>Notify me about</h3>
         <p className="mt-1 font-sans text-[12px] uppercase text-[#A1A1AA]">Choose which events generate an alert and where it&apos;s delivered.</p>
+        <p className="mt-2 font-sans text-[13px] leading-5 text-[#A1A1AA]">In-app shows the event in the bell for admins and supervisors. Email goes to every admin and supervisor: time corrections and permits at once, the rest once a day after 7 AM yard time. Text messages need an SMS service, which isn&apos;t connected yet.</p>
+        {emailProblem ? <p role="alert" className="mt-3 rounded-lg border-[0.5px] border-[#6B5520] bg-[#3A3018] px-4 py-3 font-sans text-[14px] leading-5 text-[#E6D7A2]">The last alert email didn&apos;t reach everyone. {emailProblem}</p> : null}
         <LockedFields locked={!isAdmin} className="mt-4">
           <DashboardDataTable embedded columns={notificationColumns(toggle)} rows={items} getRowId={(row) => row.id} emptyMessage="No notification events." />
         </LockedFields>
@@ -66,13 +69,13 @@ function notificationColumns(
     { id: "event", header: "Event", width: "360px", cell: (row) => <DashboardTablePrimaryCell title={row.event} subtitle={row.detail || undefined} className="max-w-none" /> },
     { id: "inApp", header: "In-app", width: "88px", align: "center", cell: (row) => <Channel on={row.inApp} label={`${row.event} in-app`} onClick={() => void toggle(row, "inApp")} /> },
     { id: "email", header: "Email", width: "88px", align: "center", cell: (row) => <Channel on={row.email} label={`${row.event} email`} onClick={() => void toggle(row, "email")} /> },
-    { id: "sms", header: "SMS", width: "88px", align: "center", cell: (row) => <Channel on={row.sms} label={`${row.event} sms`} onClick={() => void toggle(row, "sms")} /> },
+    { id: "sms", header: "SMS", width: "88px", align: "center", cell: (row) => <Channel on={false} disabled label={`${row.event} sms: no SMS service is connected`} onClick={() => undefined} /> },
   ];
 }
 
-function Channel({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+function Channel({ on, label, disabled, onClick }: { on: boolean; label: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} aria-pressed={on} onClick={(event) => { event.stopPropagation(); onClick(); }} className={`mx-auto block h-4 w-7 rounded-full ${on ? "bg-[#3DDC84]" : "bg-[#3A3A3C]"}`}>
+    <button type="button" disabled={disabled} title={disabled ? "No SMS service is connected" : undefined} aria-label={label} aria-pressed={on} onClick={(event) => { event.stopPropagation(); onClick(); }} className={`mx-auto block h-4 w-7 rounded-full disabled:cursor-not-allowed disabled:opacity-40 ${on ? "bg-[#3DDC84]" : "bg-[#3A3A3C]"}`}>
       <span className={`block h-3 w-3 rounded-full bg-white ${on ? "ml-3.5" : "ml-0.5"}`} />
     </button>
   );

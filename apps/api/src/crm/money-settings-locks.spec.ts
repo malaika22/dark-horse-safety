@@ -14,6 +14,7 @@ import { UploadsService } from '../common/services/uploads.service';
 import { InvoicesController } from '../operations/invoices/invoices.controller';
 import { InvoicesService } from '../operations/invoices/invoices.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { OfficeAlertsService } from '../alerts/office-alerts.service';
 import { OverrideLogService } from '../settings/override-log.service';
 import { SettingsController } from '../settings/settings.controller';
 import { SettingsService } from '../settings/settings.service';
@@ -159,6 +160,7 @@ async function start(prisma: Row, real: boolean) {
             service(InvoicesService),
             service(SettingsService),
             service(OverrideLogService),
+            service(OfficeAlertsService),
           ]),
       {
         provide: CodeGeneratorService,

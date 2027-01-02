@@ -268,8 +268,8 @@ function QuoteDetails({ quote }: { quote: Quote }) {
     { label: "Location", value: noted("Location") },
     { label: "Approval", value: approval },
     { label: "Customer PO", value: quote.poNumber || (quote.hasPo ? "Received" : null) },
-    { label: "Sent to", value: quote.sentAt && quote.scheduledTo ? <Email value={quote.scheduledTo} /> : null },
-    { label: "Will be sent", value: quote.scheduledSendAt && !quote.sentAt ? formatYardDateTime(quote.scheduledSendAt) : null },
+    { label: "Sent to", value: quote.sentAt && !quote.scheduledSendAt && quote.scheduledTo ? <Email value={quote.scheduledTo} /> : null },
+    { label: "Will be sent", value: quote.scheduledSendAt && !quote.scheduledError ? formatYardDateTime(quote.scheduledSendAt) : null },
   ];
   if (items.every(({ value }) => !value)) return null;
   return (

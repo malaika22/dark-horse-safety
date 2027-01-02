@@ -75,7 +75,7 @@ describe('app access from the employee page', () => {
   let app: NestExpressApplication;
   let tokens: TokenService;
   const logged: string[] = [];
-  const mail = { sendPasswordReset: jest.fn(), sendCrmEmail: jest.fn() };
+  const mail = { sendPasswordReset: jest.fn().mockResolvedValue({ sent: true }), sendCrmEmail: jest.fn().mockResolvedValue({ sent: true }) };
 
   beforeAll(async () => {
     const config = {

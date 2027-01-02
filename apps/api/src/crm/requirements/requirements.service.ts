@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmRecordStatus, EnforcementLevel, Prisma } from '@prisma/client';
-import { MailService } from '../../auth/mail.service';
+import { emailNotSent, MailService } from '../../auth/mail.service';
 import { CodeGeneratorService } from '../../common/services/code-generator.service';
 import {
   ExportService,
@@ -494,7 +494,7 @@ export class RequirementsService {
       });
     }
 
-    await this.mail.sendCrmEmail({
+    const result = await this.mail.sendCrmEmail({
       to,
       subject: `Evidence requested: ${req.name}`,
       title: 'Evidence request',
@@ -502,6 +502,7 @@ export class RequirementsService {
         <p style="margin:0;color:#9ca3af;font-size:13px">Customer: ${req.customer.name}</p>`,
       kind: 'crm-requirement-request',
     });
+    if (!result.sent) throw emailNotSent(result.reason);
 
     const updated = await this.prisma.customerRequirement.update({
       where: { id },

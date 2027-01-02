@@ -33,7 +33,7 @@ import { formatKpiValue } from "@/lib/crm-ui";
 import { useCrmList } from "@/lib/use-crm-list";
 import { useCrmLookups, lookupOptions, optionLabel } from "@/lib/use-crm-lookups";
 import { useCrmSavedViews } from "@/lib/use-crm-saved-views";
-import { toastApiError, toastSuccess } from "@/lib/toast";
+import { toastApiError, toastEmailed, toastSuccess } from "@/lib/toast";
 import { CrmListLoadGate } from "@/features/crm/crm-list-skeleton";
 import { CrmListEmptyState } from "@/features/crm/crm-states";
 import { useSetHeaderActions } from "@/features/app-shell/header-actions-context";
@@ -70,8 +70,10 @@ export function repDayActivitiesHref(rep: string | null | undefined, day: string
 }
 
 /** "Reminders sent to 1 rep · 2 not sent (no login or email)". */
-function remindResult(data: { sent: number; results?: Array<{ sent: boolean }> }) {
-  const notSent = (data.results ?? []).filter((r) => !r.sent).length;
+function remindResult(data: { sent: number; results?: Array<{ sent: boolean; emailProblem?: string | null }> }) {
+  const failed = (data.results ?? []).filter((r) => r.emailProblem);
+  if (failed.length) toastEmailed("", `${failed.length} email${failed.length === 1 ? "" : "s"} not sent. ${failed[0]!.emailProblem}`);
+  const notSent = (data.results ?? []).filter((r) => !r.sent && !r.emailProblem).length;
   const sent = `Reminders sent to ${data.sent} rep${data.sent === 1 ? "" : "s"}`;
   return notSent ? `${sent} · ${notSent} not sent (no login or email)` : sent;
 }
@@ -733,7 +735,7 @@ export function EodReportsPage() {
   async function handleRemind(id: string) {
     try {
       const res = await crmApi.remindEodReport(id, { viaEmail: true, viaPush: true });
-      toastSuccess(res.data.sent ? "Reminder sent" : "Not sent: this rep has no login or email");
+      toastEmailed(res.data.sent ? "Reminder sent" : "Not sent: this rep has no login or email", res.data.emailProblem && `${res.data.emailProblem}${res.data.pushed ? " The in-app reminder was made." : ""}`);
       reload();
       setAttentionTick((t) => t + 1);
     } catch (err) {

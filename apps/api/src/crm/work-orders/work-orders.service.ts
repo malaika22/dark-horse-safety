@@ -1998,23 +1998,25 @@ export class WorkOrdersService {
         message: 'Enter one email address in To (and Cc)',
       });
     }
-    // A real email through the app's mail service (logged only when no provider is set up, as for quotes).
     const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
     const body = esc(dto.message?.trim() || `Please send the purchase order for work order ${wo.code}.`).replace(/\n/g, '<br>');
     const neededBy = dto.neededBy?.trim() ? `<p style="margin:16px 0 0;color:#9ca3af">Needed by: ${esc(dto.neededBy.trim())}</p>` : '';
+    const problems: string[] = [];
     for (const recipient of [to, ...(cc ? [cc] : [])]) {
-      await this.mail.sendCrmEmail({
+      const result = await this.mail.sendCrmEmail({
         to: recipient,
         subject: dto.subject.trim(),
         title: `Purchase order for ${wo.code}`,
         bodyHtml: `<p style="margin:0;color:#d1d5db">${body}</p>${neededBy}`,
         kind: 'crm-po-request',
       });
+      if (!result.sent) problems.push(result.reason);
     }
+    const emailed = !problems.length;
     const requestedAt = new Date();
     await this.flow.run(async (tx) => {
       await tx.workOrder.update({ where: { id }, data: { poRequestedAt: requestedAt } });
-      await this.flow.note(tx, id, 'PO_REQUESTED', user, { new: { to, ...(cc ? { cc } : {}) } });
+      await this.flow.note(tx, id, 'PO_REQUESTED', user, { new: { to, ...(cc ? { cc } : {}), ...(emailed ? {} : { email: 'not sent' }) } });
     });
     const requestedLabel = poDayLabel(requestedAt)!;
 
@@ -2030,10 +2032,10 @@ export class WorkOrdersService {
         requestedLabel,
         reminderLabel: null,
         banner: `${wo.code} · PO REQUESTED ${requestedLabel}`,
-        emailed: this.mail.canSend,
-        message: this.mail.canSend
+        emailed,
+        message: emailed
           ? `EMAILED TO ${to}${cc ? ` (CC ${cc})` : ''}.`
-          : 'NO EMAIL SERVICE IS SET UP, SO NOTHING WAS SENT.',
+          : [...new Set(problems)].join(' '),
       },
     };
   }
