@@ -329,7 +329,7 @@ export function CardReconciliationPage({ customerId }: { customerId: string }) {
           {canManage && cards.length ? (
             <button
               type="button"
-              className="mt-3 ml-4 font-sans text-[12px] uppercase text-[#CAC897] hover:underline"
+              className="action-link mt-3 ml-4 font-sans text-[12px] uppercase"
               onClick={() => setCardsOpen(true)}
             >
               Edit or remove cards

@@ -157,7 +157,7 @@ export class OfficeAlertsService {
 
   private async syncFailed(): Promise<AlertState> {
     const rows = await this.prisma.fieldDevice.findMany({ where: { failed: { gt: 0 } }, select: { id: true } });
-    return { keys: rows.map((row) => `${row.id}:${yardYmd(new Date())}`), title: `${s(rows.length, 'phone')} could not send everything`, href: '/settings/mobile-sync' };
+    return { keys: rows.map((row) => `${row.id}:${yardYmd(new Date())}`), title: `${s(rows.length, 'phone')} could not send everything`, href: '/settings/integrations?tab=mobile-sync' };
   }
 
   private async expiring(): Promise<AlertState> {
@@ -193,6 +193,6 @@ export class OfficeAlertsService {
 
   private async permits(): Promise<AlertState> {
     const rows = await this.expiringPermits();
-    return { keys: rows.map((row) => `${row.id}:${row.expiresAt}`), title: `${s(rows.length, 'permit')} expiring within 2 hours`, href: rows.length === 1 ? `/safety/permits/${encodeURIComponent(rows[0].id)}` : '/safety/permits' };
+    return { keys: rows.map((row) => `${row.id}:${row.expiresAt}`), title: `${s(rows.length, 'permit')} expiring within 2 hours`, href: rows.length === 1 ? `/safety/permits/${encodeURIComponent(rows[0].id)}` : '/safety/filed-forms?kind=permit&due=ending' };
   }
 }

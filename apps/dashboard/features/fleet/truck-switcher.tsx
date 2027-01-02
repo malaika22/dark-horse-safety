@@ -108,7 +108,7 @@ export function TruckSwitcher({ current, onPick }: { current: string; onPick: (i
           {failed ? (
             <p className="px-2 py-2 text-[13px] text-[#A1A1AA]">
               Could not load the trucks.{" "}
-              <button type="button" onClick={load} className="underline underline-offset-2">
+              <button type="button" onClick={load} className="action-link">
                 Try again
               </button>
             </p>

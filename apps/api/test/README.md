@@ -17,7 +17,7 @@ The run stops before the first write unless (`test-env.ts`):
 
 - `DATABASE_URL` and `DIRECT_URL` are on this machine and name `dhs_reset_test`, `ci` or `ci_*`, and the database gives such a name itself
 - `LOAD_HANDOFF` is `false`
-- every `RESEND_*`, `SMTP_*` and `R2_*` setting is empty. If your `.env` has one, pass it empty, e.g. `RESEND_API_KEY= `
+- every `RESEND_*`, `SMTP_*`, `R2_*` and `FIREBASE_*` setting is empty. If your `.env` has one, pass it empty, e.g. `RESEND_API_KEY= `
 
 Settings missing from the shell are read from `.env`, as the API does. `JWT_SECRET` must be set in one of the two.
 
